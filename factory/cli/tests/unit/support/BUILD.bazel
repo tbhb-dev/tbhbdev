@@ -66,6 +66,7 @@ cli_py_test(
         "//factory/cli/tests:fake_tool",
         "//factory/cli/tests/unit/pull_request:pr_test_support",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

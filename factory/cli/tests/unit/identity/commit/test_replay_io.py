@@ -45,6 +45,7 @@ from unit.identity.identity_fixtures import (
     stage,
     trailers,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import attribution, records, sessions
 from tbhbdev.identity import trailers as identity_trailers
@@ -56,28 +57,34 @@ from tbhbdev.support import git as git_repo
 
 
 def test_amended_trailers_reads_head_only_when_amending(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     stage(repo, "a.txt")
     commit(repo, f"s\n\n{GEN_SUB[0]}: {GEN_SUB[1]}\n")
-    monkeypatch.setattr(claude_ancestry, "ancestry", returning(["git commit -m x"]))
-    assert commit_replay.amended_trailers(repo) == []
-    monkeypatch.setattr(
-        claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
+    ancestry = mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git commit -m x"]),
     )
+    assert commit_replay.amended_trailers(repo) == []
+    ancestry.side_effect = returning(["git commit --amend -m x"])
     assert commit_replay.amended_trailers(repo) == [GEN_SUB]
 
 
 def test_cmd_trailer_amend_keeps_the_amended_commits_trailers(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     """Regression: ``--amend -m`` dropped a subagent's consumed Generated-by."""
     session = records.sha256_64("session-raw")
     sub = f"LLM harness=claude-code;session={session};subagent={CHILD}"
     stage(repo, "a.txt")
     commit(repo, f"s\n\nGenerated-by: {sub}\nAssisted-by: {ASSIST_OTHER[1]}\n")
-    monkeypatch.setattr(
-        claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git commit --amend -m x"]),
     )
     path = msg_file(tmp_path, "reworded\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
@@ -102,17 +109,20 @@ def test_cmd_trailer_amend_keeps_the_amended_commits_trailers(
 
 
 def test_cmd_trailer_human_amend_keeps_trailers_and_adds_none(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     stage(repo, "a.txt")
     commit(repo, f"s\n\n{GEN_SUB[0]}: {GEN_SUB[1]}\n")
     path = msg_file(tmp_path, "human\n")
-    monkeypatch.setattr(claude_ancestry, "ancestry", returning(["git commit -m x"]))
+    ancestry = mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git commit -m x"]),
+    )
     assert commit_hooks.cmd_trailer(str(path), "message", {}) == 0
     assert path.read_text(encoding="utf-8") == "human\n"
-    monkeypatch.setattr(
-        claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
-    )
+    ancestry.side_effect = returning(["git commit --amend -m x"])
     assert commit_hooks.cmd_trailer(str(path), "message", {}) == 0
     assert path.read_text(encoding="utf-8") == f"human\n\n{GEN_SUB[0]}: {GEN_SUB[1]}\n"
 
@@ -496,14 +506,17 @@ def test_cmd_trailer_pick_credits_the_picker_only_as_assisted(
 
 
 def test_cmd_trailer_pick_asks_git_in_the_repository_top(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     """The exact CHERRY_PICK_HEAD lookup, and every other call anchored at the top."""
     picking(repo, f"s\n\nGenerated-by: {SRC_GEN}\n")
     (repo / "sub").mkdir()
     monkeypatch.chdir(repo / "sub")
-    monkeypatch.setattr(
-        claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git commit --amend -m x"]),
     )
     calls = observe_git(monkeypatch)
     path = msg_file(tmp_path, "hand\n")
@@ -591,7 +604,7 @@ def test_rebasing_sees_either_rebase_directory(
 
 
 def test_rebasing_asks_git_for_the_exact_directory_names(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     """Exact names: a case-insensitive file system finds a directory in any case."""
     asked: list[tuple[str, ...]] = []
@@ -600,7 +613,7 @@ def test_rebasing_asks_git_for_the_exact_directory_names(
         asked.append(args)
         return 0, ""
 
-    monkeypatch.setattr(git_repo, "git", spy)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=spy)
     assert not commit_replay.rebasing()
     assert asked == [
         ("rev-parse", "--git-path", "rebase-merge", "--git-path", "rebase-apply")
@@ -651,15 +664,18 @@ def test_cmd_trailer_in_a_rebase_is_never_a_pick(
 
 
 def test_cmd_trailer_amend_takes_the_start_from_the_record(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     session = records.sha256_64("session-raw")
     base = f"harness=claude-code:2.1.316;model=anthropic:m;session={session}"
     stage(repo, "a.txt")
     commit(repo, f"s\n\nGenerated-by: LLM {base};started_at={EARLY};surface=cli\n")
     sessions.write_record(session, {}, once={"started_at": LATE, "launch": LAUNCH})
-    monkeypatch.setattr(
-        claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git commit --amend -m x"]),
     )
     hook = (
         f"Generated-by: LLM harness=claude-code:2.1.316;launch={LAUNCH};"

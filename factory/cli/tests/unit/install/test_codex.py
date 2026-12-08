@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 
 def codex_env(isolated_home: Path) -> tuple[dict[str, str], Path]:
     codex = isolated_home / "codex-home"
@@ -145,10 +147,10 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
 
 def test_install_config_codex_keeps_everything_else_in_config_toml(
     isolated_home: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(files, "stamp", lambda: "T")
+    mocker.patch.object(files, "stamp", autospec=True, side_effect=lambda: "T")
     env, codex = codex_env(isolated_home)
     config = codex / "config.toml"
     codex.mkdir()

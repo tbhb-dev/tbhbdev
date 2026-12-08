@@ -25,6 +25,7 @@ from unit.identity.identity_fixtures import (
     returning,
     run_git,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import records, sessions, trailers
 from tbhbdev.identity.claude import ancestry as claude_ancestry
@@ -55,10 +56,12 @@ def test_add_trailers_formats_and_dedupes(tmp_path: Path) -> None:
 
 
 def test_add_trailers_leaves_the_file_when_git_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     path = msg_file(tmp_path)
-    monkeypatch.setattr(git_repo, "git", returning((1, "garbage")))
+    mocker.patch.object(
+        git_repo, "git", autospec=True, side_effect=returning((1, "garbage"))
+    )
     commit_message.add_trailers(path, [make_ident()], [])
     assert path.read_text(encoding="utf-8") == "subject\n\nbody\n"
 
@@ -90,7 +93,7 @@ def test_add_trailers_rewrites_existing_ones_in_order(tmp_path: Path) -> None:
 
 
 def test_add_trailers_asks_git_to_add_only_different_values(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     calls: list[tuple[str, ...]] = []
 
@@ -98,7 +101,7 @@ def test_add_trailers_asks_git_to_add_only_different_values(
         calls.append(args)
         return 1, ""
 
-    monkeypatch.setattr(git_repo, "git", spy)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=spy)
     path = msg_file(tmp_path)
     commit_message.add_trailers(
         path, [make_ident(model=None)], [make_ident(model=None, root=OTHER)]
@@ -238,11 +241,13 @@ def test_with_record_preserves_prose_and_spacing() -> None:
 def test_with_record_reads_registered_child_fields(
     repo: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     child_launch: str | None,
 ) -> None:
     other = init_repo(tmp_path / "other")
-    monkeypatch.setattr(sessions, "write_user_record", returning(None))
+    mocker.patch.object(
+        sessions, "write_user_record", autospec=True, side_effect=returning(None)
+    )
     sessions.write_record(ROOT, {"started_at": LATE, "launch": LAUNCH}, other)
     sessions.write_record(
         CHILD, {"root": ROOT, "started_at": EARLY, "launch": child_launch}, other
@@ -298,10 +303,15 @@ def test_cmd_trailer_squash_of_agent_and_human_moves_single_trailer(
 
 
 def test_cmd_trailer_interactive_squash_of_two_sessions_moves_every_line(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     (repo / ".git" / "rebase-merge").mkdir()
-    monkeypatch.setattr(claude_ancestry, "ancestry", returning(["git rebase -i main"]))
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git rebase -i main"]),
+    )
     one, two = line_of(LATE), line_of(EARLY, who=OTHER)
     joined = (
         "# This is a combination of 2 commits.\n# This is the 1st commit message:\n\n"
@@ -331,7 +341,7 @@ def test_cmd_trailer_interactive_squash_of_two_sessions_moves_every_line(
 def test_cmd_trailer_interactive_squash_respects_comment_char(
     repo: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     comment_char: str | None,
 ) -> None:
     """Distinct sessions with identical starts still move into one trailer block."""
@@ -339,7 +349,12 @@ def test_cmd_trailer_interactive_squash_respects_comment_char(
         run_git(repo, "config", "core.commentChar", comment_char)
     # Git validates the configuration, including support for the auto value.
     run_git(repo, "var", "GIT_COMMITTER_IDENT")
-    monkeypatch.setattr(claude_ancestry, "ancestry", returning(["git rebase -i main"]))
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git rebase -i main"]),
+    )
     marker = ";" if comment_char == "auto" else (comment_char or "#")
     one, two = line_of(EARLY), line_of(EARLY, who=OTHER)
     joined = (
@@ -372,11 +387,16 @@ def test_cmd_trailer_interactive_squash_respects_comment_char(
 
 
 def test_cmd_trailer_interactive_squash_keeps_the_earliest_start(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     """Git joins the squashed commits' messages, and the hook merges their lines."""
     (repo / ".git" / "rebase-merge").mkdir()
-    monkeypatch.setattr(claude_ancestry, "ancestry", returning(["git rebase -i main"]))
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git rebase -i main"]),
+    )
     joined = (
         "# This is a combination of 2 commits.\n# This is the 1st commit message:\n\n"
         f"one\n\nGenerated-by: {line_of(LATE)}\n\n"

@@ -35,6 +35,7 @@ from unit.identity.identity_fixtures import (
     run_git,
     stage,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import records, storage
 from tbhbdev.identity.commit import claims as commit_claims
@@ -52,11 +53,13 @@ def test_write_claim_keys_the_receipts_by_the_index_tree(repo: Path) -> None:
 
 
 def test_write_claim_writes_nothing_when_the_index_has_no_tree(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     info = storage.repo_info()
     assert info is not None
-    monkeypatch.setattr(git_repo, "git", returning((128, "")))
+    mocker.patch.object(
+        git_repo, "git", autospec=True, side_effect=returning((128, ""))
+    )
     commit_claims.write_claim(info, ROOT, [Path("a.json")])
     assert not (repo / ".git" / "tbhbdev-state").exists()
 

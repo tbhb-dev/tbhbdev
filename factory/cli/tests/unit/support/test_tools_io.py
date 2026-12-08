@@ -10,6 +10,7 @@ import pytest
 from fake_tool import write_fake
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import TOOL_VERSIONS, World, pin_vale
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.support import tools
 
@@ -184,18 +185,20 @@ def test_root_outside_a_repository_is_the_directory_given(
 
 
 def test_run_refreshes_gh_token_before_invoking_gh(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     gh, rf = tmp_path / "gh", tools.github_refresh
     events: list[int] = []
     write_fake(gh, "print('ok')")
     refusal = rf.FRESH_REFUSAL
-    monkeypatch.setattr(rf, "refresh_if_served", lambda: events.append(1))
+    refresh = mocker.patch.object(
+        rf, "refresh_if_served", autospec=True, side_effect=lambda: events.append(1)
+    )
     assert (tools.run([str(gh), "pr", "create"]).stdout, events) == ("ok\n", [1])
 
     def refuse() -> None:
         raise rf.RefreshError(refusal)
 
-    monkeypatch.setattr(rf, "refresh_if_served", refuse)
+    refresh.side_effect = refuse
     with pytest.raises(SystemExit, match=refusal):
         tools.run([str(gh), "pr", "create"])

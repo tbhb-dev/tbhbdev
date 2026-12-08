@@ -62,6 +62,7 @@ from unit.identity.identity_fixtures import (
     write_rollout,
     write_transcript,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import dispatcher, records, sessions, storage
 from tbhbdev.identity import trailers as identity_trailers
@@ -185,12 +186,15 @@ def test_check_warns_about_a_missing_start_whatever_the_gap(
 
 
 def test_cmd_trailer_keeps_the_fallback_without_any_generated_by(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     stage(repo, "a.txt")
     commit(repo, f"s\n\n{ASSIST_OTHER[0]}: {ASSIST_OTHER[1]}\n")
-    monkeypatch.setattr(
-        claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git commit --amend -m x"]),
     )
     path = msg_file(tmp_path, "x\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
@@ -385,14 +389,14 @@ def test_e2e_an_agent_commit_with_another_identity_fails(
 
 
 def test_ident_problems_accepts_the_agent_identity(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(git_repo, "git", agent_git)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=agent_git)
     assert commit_hooks.ident_problems("", {"CLAUDE_CODE_SESSION_ID": "s"}) == []
 
 
 def test_ident_problems_refuses_an_identity_git_cannot_give(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     asked: list[tuple[str, ...]] = []
 
@@ -400,7 +404,7 @@ def test_ident_problems_refuses_an_identity_git_cannot_give(
         asked.append(args)
         return 128, ""
 
-    monkeypatch.setattr(git_repo, "git", failing)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=failing)
     must = f"an agent commit must use {commit_policy.AGENT_IDENT}"
     assert commit_hooks.ident_problems("", {"CODEX_SESSION_ID": "s"}) == [
         f"author is ''; {must}",
@@ -433,9 +437,9 @@ SIGNOFF_BASE = (
     ids=["agent", "noreply", "human", "co-author", "lowercase", "uppercase", "space"],
 )
 def test_ident_problems_refuses_a_signoff_or_co_author(
-    monkeypatch: pytest.MonkeyPatch, line: str
+    mocker: MockerFixture, line: str
 ) -> None:
-    monkeypatch.setattr(git_repo, "git", agent_git)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=agent_git)
     text = f"feat: a\n\nbody\n\n{line}\n"
     assert commit_hooks.ident_problems(text, {"CODEX_SESSION_ID": "s"}) == [
         SIGNOFF_BASE
@@ -444,9 +448,9 @@ def test_ident_problems_refuses_a_signoff_or_co_author(
 
 
 def test_ident_problems_reports_the_trailers_once(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(git_repo, "git", agent_git)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=agent_git)
     text = "feat: a\n\nSigned-off-by: A <a@x>\nCo-authored-by: B <b@x>\n"
     assert commit_hooks.ident_problems(text, {"CODEX_SESSION_ID": "s"}) == [
         SIGNOFF_BASE
@@ -463,16 +467,16 @@ def test_ident_problems_reports_the_trailers_once(
     ids=["none", "other-trailer", "mid-line"],
 )
 def test_ident_problems_accepts_a_message_without_the_trailers(
-    monkeypatch: pytest.MonkeyPatch, text: str
+    mocker: MockerFixture, text: str
 ) -> None:
-    monkeypatch.setattr(git_repo, "git", agent_git)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=agent_git)
     assert commit_hooks.ident_problems(text, {"CODEX_SESSION_ID": "s"}) == []
 
 
 def test_ident_problems_ignores_trailers_outside_a_harness(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(git_repo, "git", agent_git)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=agent_git)
     text = (
         f"feat: a\n\nGenerated-by: LLM {GOOD}\n"
         "Signed-off-by: A <a@x>\nCo-authored-by: B <b@x>\n"
@@ -481,11 +485,11 @@ def test_ident_problems_ignores_trailers_outside_a_harness(
 
 
 def test_cmd_check_reads_the_signoff_from_the_message(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(git_repo, "git", agent_git)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=agent_git)
     msg = tmp_path / "msg"
     msg.write_text(f"feat: a\n\nSigned-off-by: {NOREPLY}\n")
     assert commit_hooks.cmd_check(str(msg), {"CODEX_SESSION_ID": "s"}) == 1
@@ -649,9 +653,11 @@ def test_run_trailer_refuses_a_successful_noop(tmp_path: Path) -> None:
 
 
 def test_run_trailer_preserves_a_hook_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    monkeypatch.setattr(commit_hooks, "cmd_trailer", returning(3))
+    mocker.patch.object(
+        commit_hooks, "cmd_trailer", autospec=True, side_effect=returning(3)
+    )
     env = CLAUDE_COMMIT_ENV | {commit_policy.RUN_HOOK_ENV: "1"}
     assert commit_hooks.trailer_command(str(tmp_path / "absent"), "merge", env) == 3
     assert (
@@ -715,7 +721,7 @@ def test_cmd_trailer_unstamped_merge_without_cherry_pick_head_returns_early(
 
 @pytest.mark.parametrize("operation", ["rm", "mv", "mode", "empty"])
 def test_cmd_trailer_no_receipt_commit_cannot_suppress_committer(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+    repo: Path, tmp_path: Path, mocker: MockerFixture, operation: str
 ) -> None:
     stage(repo, "a.txt")
     commit(repo)
@@ -725,7 +731,12 @@ def test_cmd_trailer_no_receipt_commit_cannot_suppress_committer(
         run_git(repo, "mv", "a.txt", "b.txt")
     elif operation == "mode":
         run_git(repo, "update-index", "--chmod=+x", "a.txt")
-    monkeypatch.setattr(claude_ancestry, "ancestry", returning(["git commit -m x"]))
+    mocker.patch.object(
+        claude_ancestry,
+        "ancestry",
+        autospec=True,
+        side_effect=returning(["git commit -m x"]),
+    )
     forged = line_of(EARLY, f"launch={LAUNCH};", who=OTHER)
     path = msg_file(tmp_path, f"subject\n\nGenerated-by: {forged}\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0

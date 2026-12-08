@@ -12,6 +12,8 @@ from tbhbdev.identity.verify_range import main as verify_main
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 
 class Change(TypedDict, total=False):
     author: str
@@ -475,7 +477,7 @@ def test_missing_headers() -> None:
     )
 
 
-def test_git_invocation(repo: Repository, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_git_invocation(repo: Repository, mocker: MockerFixture) -> None:
     run = subprocess.run
     calls: list[tuple[list[str], dict[str, object]]] = []
 
@@ -487,7 +489,7 @@ def test_git_invocation(repo: Repository, monkeypatch: pytest.MonkeyPatch) -> No
         )
         return run(args, check=check, capture_output=capture_output, text=text)
 
-    monkeypatch.setattr(subprocess, "run", capture)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=capture)
     assert verify_range.git_output(
         str(repo.path), "cat-file", "commit", repo.base
     ).startswith("tree ")
@@ -499,14 +501,14 @@ def test_git_invocation(repo: Repository, monkeypatch: pytest.MonkeyPatch) -> No
     assert options == {"check": True, "capture_output": True, "text": False}
 
 
-def test_git_failure(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_git_failure(mocker: MockerFixture, capsys: pytest.CaptureFixture[str]) -> None:
     def unavailable(*_args: str) -> str:
         msg = "unavailable\x1b\u202e"
         raise OSError(msg)
 
-    monkeypatch.setattr(verify_range, "git_output", unavailable)
+    mocker.patch.object(
+        verify_range, "git_output", autospec=True, side_effect=unavailable
+    )
     assert verify_range.main(["base", "tip"], "custom") == 2
     assert capsys.readouterr() == ("", "custom: unavailable\n")
 
@@ -531,7 +533,7 @@ def test_subject_paragraph(message: str, subject: str, repo: Repository) -> None
 
 
 def test_missing_identities_delegate_empty_values(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     parse_email = identity_commit_policy.ident_email
     values: list[str] = []
@@ -540,12 +542,14 @@ def test_missing_identities_delegate_empty_values(
         values.append(value)
         return parse_email(value)
 
-    monkeypatch.setattr(identity_commit_policy, "ident_email", capture)
+    mocker.patch.object(
+        identity_commit_policy, "ident_email", autospec=True, side_effect=capture
+    )
     verify_range.inspect_commit("tree ignored\n\n")
     assert values == ["", "", identity_commit_policy.AGENT_IDENT]
 
 
-def test_range_git_arguments(repo: Repository, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_range_git_arguments(repo: Repository, mocker: MockerFixture) -> None:
     read_git = verify_range.git_output
     calls: list[tuple[str, ...]] = []
     tip = repo.commit()
@@ -554,7 +558,7 @@ def test_range_git_arguments(repo: Repository, monkeypatch: pytest.MonkeyPatch) 
         calls.append(args)
         return read_git(*args)
 
-    monkeypatch.setattr(verify_range, "git_output", capture)
+    mocker.patch.object(verify_range, "git_output", autospec=True, side_effect=capture)
     assert verify_range.main([repo.base, tip], PROG) == 0
     assert calls == [
         (".", "rev-parse", "--verify", "--end-of-options", repo.base + "^{commit}"),
@@ -661,14 +665,14 @@ def test_replace_does_not_hide_original(
 
 
 def test_git_decodes_bytes_without_newline_translation(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     def output(
         args: list[str], **_kwargs: object
     ) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(args, 0, stdout=b"name\rvalue\xff\n")
 
-    monkeypatch.setattr(subprocess, "run", output)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=output)
     assert (
         verify_range.git_output(".", "cat-file", "commit", "HEAD")
         == "name\rvalue\ufffd\n"

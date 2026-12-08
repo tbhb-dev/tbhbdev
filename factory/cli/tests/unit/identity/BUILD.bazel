@@ -216,6 +216,7 @@ cli_py_test(
         "//factory/cli/tests/unit/identity:identity_fixtures",
         "@cli_pip//hypothesis",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -266,6 +267,7 @@ cli_py_test(
     name = "test_verify_range_io",
     srcs = ["test_verify_range_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/identity:verify_range",

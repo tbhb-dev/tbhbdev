@@ -26,6 +26,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/run_telemetry:records",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -44,7 +45,10 @@ cli_py_test(
     name = "test_refusals",
     srcs = ["test_refusals.py"],
     imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest"],
+    pyi_deps = [
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
         "//factory/cli/tests:conftest",

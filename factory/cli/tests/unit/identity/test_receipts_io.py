@@ -25,6 +25,7 @@ from unit.identity.identity_fixtures import (
     spy_dirs,
 )
 lazy import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import models, receipts, records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
@@ -57,7 +58,7 @@ def test_rel_to_repo_defaults_to_cwd(
 
 
 def test_rel_to_repo_rejects_paths_above_the_top(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -66,7 +67,9 @@ def test_rel_to_repo_rejects_paths_above_the_top(
         elsewhere / ".git" / "tbhbdev-state",
         elsewhere / ".git" / "tbhbdev-state",
     )
-    monkeypatch.setattr(storage, "repo_info", lambda _cwd=None: fake)
+    mocker.patch.object(
+        storage, "repo_info", autospec=True, side_effect=lambda _cwd=None: fake
+    )
     assert receipts.rel_to_repo(str(repo / "f"), repo) is None
     inside = receipts.rel_to_repo(str(elsewhere / "f"), repo)
     assert inside is not None
@@ -81,14 +84,14 @@ def test_rel_to_repo_follows_symlinked_directories(repo: Path, tmp_path: Path) -
     assert found[0] == "real/f.txt"
 
 
-def test_blob_of(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_blob_of(repo: Path, mocker: MockerFixture) -> None:
     (repo / "f.txt").write_text("hello\n", encoding="utf-8")
     expected = run_git(repo, "hash-object", "f.txt").strip()
     assert receipts.blob_of(repo, "f.txt") == expected
     assert receipts.blob_of(repo, "missing.txt") is None
     (repo / "d").mkdir()
     assert receipts.blob_of(repo, "d") is None
-    monkeypatch.setattr(git_repo, "git", returning((1, "x")))
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=returning((1, "x")))
     assert receipts.blob_of(repo, "f.txt") is None
 
 
@@ -138,7 +141,7 @@ def test_load_edits_skips_consumed_and_unreadable(repo: Path) -> None:
 
 
 def test_store_is_read_from_the_same_names(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     store = repo / ".git" / "tbhbdev-state"
     info = storage.repo_info()
@@ -159,7 +162,7 @@ def test_store_is_read_from_the_same_names(
         paths.append(path)
         return {}
 
-    monkeypatch.setattr(storage, "read_record", spy)
+    mocker.patch.object(storage, "read_record", autospec=True, side_effect=spy)
     sessions.load_record(ROOT)
     assert paths == [
         storage.user_store() / f"{records.hx(ROOT)}.json",

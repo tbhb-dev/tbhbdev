@@ -25,6 +25,7 @@ from unit.identity.identity_fixtures import (
     patch_paths_of,
     turn,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
@@ -266,7 +267,7 @@ class FakeRun:
     [("Xa\n", "Xa"), ("  Xa  \n\n", "  Xa  "), (" a \n", " a "), ("\n", "")],
 )
 def test_git_trims_only_newlines(
-    monkeypatch: pytest.MonkeyPatch, stdout: str, expected: str
+    mocker: MockerFixture, stdout: str, expected: str
 ) -> None:
     calls: list[tuple[list[str], dict[str, object]]] = []
 
@@ -274,7 +275,7 @@ def test_git_trims_only_newlines(
         calls.append((argv, kwargs))
         return FakeRun(3, stdout)
 
-    monkeypatch.setattr(subprocess, "run", fake)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fake)
     assert git_repo.git("status", "-s", cwd=Path("/w")) == (3, expected)
     assert calls == [
         (

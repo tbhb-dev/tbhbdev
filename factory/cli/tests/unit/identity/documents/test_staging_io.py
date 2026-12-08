@@ -18,6 +18,7 @@ from unit.identity.identity_fixtures import (
     staged_text,
 )
 lazy import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity.documents import frontmatter as documents_frontmatter
 from tbhbdev.identity.documents import staging as documents_staging
@@ -186,7 +187,7 @@ def test_staged_docs_keeps_a_file_the_merge_moved_and_edited(repo: Path) -> None
 
 
 def test_staged_docs_reads_git_output_as_bytes(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     # Work trees on some file systems can't hold a non-UTF-8 name, so the bytes git
     # would print are faked under the helper: raw bytes unless text mode is asked.
@@ -217,7 +218,7 @@ def test_staged_docs_reads_git_output_as_bytes(
             return subprocess.CompletedProcess(cmd, 0, stdout=raw.decode())
         return subprocess.CompletedProcess(cmd, 0, stdout=raw)
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fake_run)
     assert [d[0] for d in documents_staging.staged_docs(repo)] == ["docs/a.md"]
 
 

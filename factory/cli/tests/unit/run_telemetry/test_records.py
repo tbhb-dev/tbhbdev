@@ -1,6 +1,7 @@
 """Without an endpoint a run-free sender posts nothing; the environment names it."""
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.run_telemetry import records
 
@@ -9,12 +10,12 @@ KEYS = {"tbhb.run.id": "run-1", "host.name": "box"}
 
 @pytest.mark.parametrize("endpoint", [None, ""])
 def test_without_an_endpoint_nothing_is_sent(
-    monkeypatch: pytest.MonkeyPatch, endpoint: str | None
+    mocker: MockerFixture, endpoint: str | None
 ) -> None:
     def refuse(*_: object, **__: object) -> None:
         pytest.fail("posted without an endpoint")
 
-    monkeypatch.setattr(records.httpx2, "post", refuse)
+    mocker.patch.object(records.httpx2, "post", autospec=True, side_effect=refuse)
 
     records.send(endpoint, KEYS, "hello")
 
