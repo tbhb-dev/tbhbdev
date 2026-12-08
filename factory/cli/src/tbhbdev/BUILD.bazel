@@ -189,7 +189,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":content_vet",
-        ":gitleaks_check",
         ":issue_check",
         ":issue_help",
         ":issue_ids",
@@ -197,6 +196,7 @@ cli_py_library(
         ":issue_move_touches",
         ":issue_record_audit",
         ":issue_status",
+        ":issue_vet",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_pickup",
@@ -209,10 +209,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
-        "//factory/cli/src/tbhbdev/pull_request:prose",
-        "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:locks",
-        "//factory/cli/src/tbhbdev/support:resolve",
     ],
 )
 
@@ -501,6 +498,20 @@ cli_py_library(
     srcs = ["issue_status.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "issue_vet",
+    srcs = ["issue_vet.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":content_model",
+        ":gitleaks_check",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:resolve",
+    ],
 )
 
 cli_py_library(

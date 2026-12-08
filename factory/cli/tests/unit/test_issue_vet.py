@@ -1,0 +1,72 @@
+"""The vault text vetting refuses a secret or a Vale error before a note changes."""
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tbhbdev import gitleaks_check, issue_vet
+from tbhbdev.content_model import Refused
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+CANARY = "canary-secret-value"
+type Lint = list[tuple[int, str]]
+
+
+@pytest.fixture
+def linted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
+    """Replace gitleaks and Vale: the canary is a secret, 'flagged' a Vale error.
+
+    Returns the bodies Vale linted.
+    """
+    bodies: list[str] = []
+
+    def git(*_args: str) -> tuple[int, str]:
+        return 0, str(tmp_path)
+
+    def resolve(name: str, *_args: object, **_kwargs: object) -> str:
+        return name
+
+    def scan_text(text: str, what: str, **_kwargs: object) -> None:
+        if CANARY in text:
+            message = f"{what}: finding"
+            raise gitleaks_check.ScanRefused(message, kind="finding")
+
+    def lint(lines: list[str], _first: int, **kwargs: object) -> Lint:
+        assert kwargs == {"vale_only": True}
+        bodies.append("\n".join(lines))
+        if "missing" in bodies[-1]:
+            message = "missing lint config"
+            raise SystemExit(message)
+        return [(1, "vale error")] if "flagged" in bodies[-1] else []
+
+    monkeypatch.setattr("tbhbdev.issue_vet.git", git)
+    monkeypatch.setattr("tbhbdev.issue_vet.resolve", resolve)
+    monkeypatch.setattr("tbhbdev.issue_vet.gitleaks_check.scan_text", scan_text)
+    monkeypatch.setattr("tbhbdev.issue_vet.pr_prose.lint", lint)
+    return bodies
+
+
+@pytest.mark.usefixtures("linted")
+@pytest.mark.parametrize(
+    ("title", "body", "message"),
+    [
+        (None, f"token {CANARY}", "issue comment: finding"),
+        (f"token {CANARY}", None, "issue title: finding"),
+        (None, "a flagged phrase", "prose findings\nline 1: vale error"),
+        (None, "missing config", "cannot check the issue note text"),
+    ],
+)
+def test_vet_refuses_flagged_text(
+    title: str | None, body: str | None, message: str
+) -> None:
+    with pytest.raises(Refused, match=message):
+        issue_vet.vet(title=title, body=body)
+
+
+def test_vet_passes_clean_text_and_lints_only_the_body(linted: list[str]) -> None:
+    issue_vet.vet(title="Clean title", body="Fine.")
+    issue_vet.vet(title="Clean title", body=None)
+
+    assert linted == ["Fine."]

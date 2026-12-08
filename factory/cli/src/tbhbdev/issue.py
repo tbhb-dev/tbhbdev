@@ -7,7 +7,7 @@ import re
 import subprocess  # nosec B404
 import sys
 from argparse import ArgumentTypeError
-from contextlib import chdir, nullcontext
+from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,7 +16,6 @@ from uuid import uuid4
 
 from tbhbdev import (
     content_vet,
-    gitleaks_check,
     issue_check,
     issue_help,
     issue_ids,
@@ -24,6 +23,7 @@ from tbhbdev import (
     issue_move_touches,
     issue_record_audit,
     issue_status,
+    issue_vet,
     userconfig,
 )
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
@@ -31,10 +31,7 @@ from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
 from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
-from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.support import locks
-from tbhbdev.support.git import git
-from tbhbdev.support.resolve import resolve
 from tbhbdev.userconfig import ConfigError
 lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
 lazy from tbhbdev.pull_request import close, issue_creation
@@ -246,44 +243,16 @@ def _fields(args: argparse.Namespace, state: object) -> dict[str, str]:
     }
 
 
-def _vet_vault_text(args: argparse.Namespace) -> None:
-    """Refuse a title or comment body that gitleaks flags, or a body Vale flags."""
-    body = args.body if args.verb == "comment" else None
-    texts = {"issue title": getattr(args, "title", None), "issue comment": body}
-    code, top = git("rev-parse", "--show-toplevel")
-    root = Path(top) if code == 0 else Path.cwd()
-    problems: list[tuple[int, str]] = []
-    try:
-        for what, text in texts.items():
-            if text:
-                gitleaks_check.scan_text(
-                    text,
-                    what,
-                    root=root,
-                    gitleaks=resolve("gitleaks", root, unwrapped=True),
-                    visibility="PUBLIC",
-                )
-        if body:
-            with chdir(root):
-                problems = pr_prose.lint(body.splitlines(), 1, vale_only=True)
-    except gitleaks_check.ScanRefused as exc:
-        raise content.Refused(str(exc)) from None
-    except SystemExit, OSError:
-        msg = "cannot check the issue note text for secrets and prose"
-        raise content.Refused(msg) from None
-    if problems:
-        findings = "".join(f"\nline {line}: {rule}" for line, rule in problems)
-        msg = f"refusing issue comment: prose findings{findings}"
-        raise content.Refused(msg)
-
-
 def _run_vault(args: argparse.Namespace, vault: Path) -> str:
     filename = args.id if args.id.endswith(".md") else f"{args.id}.md"
     note = (vault / filename).resolve()
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
-    _vet_vault_text(args)
+    issue_vet.vet(
+        title=getattr(args, "title", None),
+        body=args.body if args.verb == "comment" else None,
+    )
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
     with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
         raw = note.read_bytes()

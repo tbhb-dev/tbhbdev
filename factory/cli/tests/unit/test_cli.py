@@ -11,10 +11,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from tbhbdev import cli, gitleaks_check
+from tbhbdev import cli
 from tbhbdev.content import issue_client, issue_roll_up, issues
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content_model import Json
+from tbhbdev.content_model import Json, Refused
 from tbhbdev.self_improve import command as self_improve
 from tbhbdev.self_improve import records
 
@@ -564,72 +564,56 @@ def test_vault_writer_requires_frontmatter(
     assert note.read_bytes() == before
 
 
-CANARY = "canary-secret-value"
-
-
 @pytest.fixture
-def vault_scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
-    """Replace gitleaks and Vale: the canary is a secret, 'flagged' a Vale error."""
-    seen: list[str] = []
+def vault_vet(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
+    """Select the vault store and replace its text vetting: a canary is refused."""
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
 
-    def scan_text(text: str, what: str, **_kwargs: object) -> None:
-        seen.append(text)
-        if CANARY in text:
-            message = f"{what}: finding"
-            raise gitleaks_check.ScanRefused(message, kind="finding")
+    def vet(*, title: str | None, body: str | None) -> None:
+        if "canary-secret" in f"{title} {body}":
+            msg = "issue comment: finding"
+            raise Refused(msg)
 
-    def lint(lines: list[str], _first: int, **kwargs: object) -> list[tuple[int, str]]:
-        assert kwargs == {"vale_only": True}
-        return [(1, "vale error")] if "flagged" in "\n".join(lines) else []
-
-    monkeypatch.setattr("tbhbdev.issue.git", Mock(return_value=(0, str(tmp_path))))
-    monkeypatch.setattr("tbhbdev.issue.resolve", Mock(return_value="gitleaks"))
-    monkeypatch.setattr("tbhbdev.issue.gitleaks_check.scan_text", scan_text)
-    monkeypatch.setattr("tbhbdev.issue.pr_prose.lint", lint)
-    return seen
+    mock = Mock(side_effect=vet)
+    monkeypatch.setattr("tbhbdev.issue.issue_vet.vet", mock)
+    return mock
 
 
-@pytest.mark.usefixtures("vault_scans")
 @pytest.mark.parametrize(
-    ("flags", "message"),
+    ("flags", "refused"),
     [
-        (["comment", "--body", f"token {CANARY}"], "issue comment: finding"),
-        (["update", "--title", f"token {CANARY}"], "issue title: finding"),
-        (["comment", "--body", "a flagged phrase"], "prose findings\nline 1: vale"),
+        (["comment", "--body", "token canary-secret"], True),
+        (["update", "--title", "token canary-secret"], True),
+        (["comment", "--body", "Fine."], False),
     ],
 )
-def test_vault_write_refuses_text_the_scans_flag(
+def test_vault_write_vets_text_before_the_note_changes(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    vault_vet: Mock,
     flags: list[str],
-    message: str,
+    refused: bool,
 ) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     note = tmp_path / "2.md"
     before = b"---\nstate: open\n---\nIssue text.\n"
     note.write_bytes(before)
 
-    command = ["issue", flags[0], "2", *flags[1:]]
-    assert cli.main([*command, "--if-sha", sha256(before).hexdigest()]) == 1
-    assert message in capsys.readouterr().err
-    assert note.read_bytes() == before
-
-
-def test_vault_write_scans_a_clean_comment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vault_scans: list[str]
-) -> None:
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-    note = tmp_path / "2.md"
-    before = b"---\nstate: open\n---\nIssue text.\n"
-    note.write_bytes(before)
-
-    command = ["issue", "comment", "2", "--body", "Fine.", "--if-sha"]
-    assert cli.main([*command, sha256(before).hexdigest()]) == 0
-    assert vault_scans == ["Fine."]
-    assert note.read_bytes().endswith(b"## Comment\n\nFine.\n")
+    command = [
+        "issue",
+        flags[0],
+        "2",
+        *flags[1:],
+        "--if-sha",
+        sha256(before).hexdigest(),
+    ]
+    assert cli.main(command) == (1 if refused else 0)
+    vault_vet.assert_called_once()
+    if refused:
+        assert "finding" in capsys.readouterr().err
+        assert note.read_bytes() == before
+    else:
+        assert note.read_bytes().endswith(b"## Comment\n\nFine.\n")
 
 
 def test_vault_write_without_request_id_preserves_previous_id(
@@ -682,7 +666,7 @@ def test_github_close_dry_run_validates_without_patching(
         ("reopen", [], b"state: open\r\n"),
     ],
 )
-@pytest.mark.usefixtures("vault_scans")
+@pytest.mark.usefixtures("vault_vet")
 def test_writer_selects_one_store(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
