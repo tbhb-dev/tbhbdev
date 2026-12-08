@@ -85,9 +85,8 @@ def test_arc42_and_links(tmp_path: Path) -> None:
     _w(bad, "01-intro.md", "# 2. Wrong\nBody.\n")
     _w(bad, "bad.md", "---\n: [\n---\n# Bad\n")
     bad_errs = check_docs.check_tree(bad, "arc42", all_sec=True)
-    assert any("section 1" in e for e in bad_errs)
-    assert any("invalid YAML" in e for e in bad_errs)
-    assert any("missing arc42 section 02" in e for e in bad_errs)
+    for m in ("section 1", "invalid YAML", "missing arc42 section 02"):
+        assert any(m in e for e in bad_errs)
 
 
 def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
