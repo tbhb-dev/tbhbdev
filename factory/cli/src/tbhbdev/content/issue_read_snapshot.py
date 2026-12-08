@@ -343,7 +343,8 @@ def run_snapshot_read(
     sections = args.include or []
     repos = _snapshot_repos(args, ref, ops)
     store = snapshot_store(repos)
-    if ref is None and (gateway := os.environ.get("TBHBDEV_EVENT_GATEWAY")):
+    gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
+    if ref is None and gateway and not getattr(args, "offline", False):
         refresh_from_gateway(store, GitHubClient(), gateway)
     rows = store.run_snapshot(offline=True).rows["issue"]
     repo_set = {repo.casefold() for repo in repos}

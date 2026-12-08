@@ -769,3 +769,107 @@ def test_v4_refresh_refuses_a_bad_address_and_an_unpublished_store(
     store = snap.IssueSnapshotStore(tmp_path / "empty.sqlite3", _SCOPE)
     with pytest.raises(Refused, match="no snapshot published"):
         reads.refresh_events(store, world, [], (0, 1), None)
+
+
+def _gateway_env(monkeypatch: pytest.MonkeyPatch, path: Path) -> reads.SnapshotReadOps:
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(path))
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "app-cred-1")
+    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "http://gateway.example/")
+    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY_TOKEN", FAKE)
+    unused = Mock()
+    return reads.SnapshotReadOps(str, unused, unused, unused, Mock(return_value=0))
+
+
+def _pages(
+    monkeypatch: pytest.MonkeyPatch, pages: dict[int, dict[str, object]]
+) -> list[int]:
+    seen: list[int] = []
+
+    def get(url: str, params: dict[str, int], **_k: object) -> httpx2.Response:
+        seen.append(params["after"])
+        page = pages.get(params["after"], {"events": [], "last_seq": params["after"]})
+        return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
+
+    monkeypatch.setattr(httpx2, "get", get)
+    return seen
+
+
+def _issue_event(seq: int, repo: str, number: int) -> dict[str, object]:
+    return {
+        "seq": seq,
+        "provider": "github",
+        "event": "issues",
+        "delivery": f"d{seq}",
+        "received_at": datetime.now(UTC).isoformat(),
+        "repository": repo,
+        "payload": {"issue": {"number": number}},
+    }
+
+
+def test_v5_explicit_offline_list_never_contacts_the_gateway(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    _work_store(path, _world({1: "a"}, []))
+    ops = _gateway_env(monkeypatch, path)
+    contacted: list[object] = []
+
+    def down(*a: object, **_k: object) -> httpx2.Response:
+        contacted.append(a)
+        msg = "down"
+        raise httpx2.ConnectError(msg)
+
+    monkeypatch.setattr(httpx2, "get", down)
+    monkeypatch.setattr(reads, "GitHubClient", lambda: contacted.append("gh"))
+    args = argparse.Namespace(
+        repo=["tbhb-dev/alpha"],
+        include=None,
+        limit=None,
+        cursor=0,
+        offline=True,
+        snapshot=False,
+    )
+    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert [r["title"] for r in cast("Mock", ops.emit).call_args[0][2]] == ["a"]
+    assert contacted == []
+    args.offline, args.snapshot = False, True
+    with pytest.raises(Refused, match="gateway read failed"):
+        reads.run_snapshot_read(args, {}, None, ops)
+    assert ("http://gateway.example/v1/events",) in contacted
+
+
+def test_v6_unrelated_page_advances_the_cursor_and_mixed_pages_fetch_in_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    store = _work_store(path, _world({1: "a"}, []))
+    ops = _gateway_env(monkeypatch, path)
+    fetched: list[object] = []
+    world = _world({1: "edited"}, [])
+
+    def record(query: str, variables: dict[str, object]) -> dict[str, object]:
+        fetched.append(variables)
+        return world.graphql(query, variables)
+
+    monkeypatch.setattr(reads, "GitHubClient", lambda: sc.SnapClient(record))
+    seen = _pages(
+        monkeypatch,
+        {
+            0: {"events": [_issue_event(1, "other/repo", 5)], "last_seq": 1},
+            1: {
+                "events": [
+                    _issue_event(2, "other/repo", 6),
+                    _issue_event(3, "TBHB-dev/Alpha", 1),
+                ],
+                "last_seq": 3,
+            },
+        },
+    )
+    args = argparse.Namespace(
+        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0, offline=False
+    )
+    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert seen == [0, 1, 3]
+    assert [v["number"] for v in cast("list[dict[str, int]]", fetched)] == [1]
+    assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
+    assert store.event_state()[0] == 3
