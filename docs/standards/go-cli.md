@@ -20,7 +20,7 @@ Stable rule IDs (`go-cli-NNN`) let reviews and build briefs cite the same obliga
 
 ## Scope
 
-This standard applies to every Go binary in this repository, service binaries included, and to each command in its tree.
+This standard covers each command in the tree of every Go binary in this repository. Service binaries are included.
 The [human command-line experience](ux-cli-human.md), [agent command-line experience](ux-cli-agent.md), and [configuration](configuration.md) standards set the output, input, and settings these commands use.
 The [output and exit status design](../../factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md) sets the exit classes.
 
@@ -42,7 +42,7 @@ The [output and exit status design](../../factory/docs/designs/go-cli-bootstrap/
 
 Reviewers check each rule against the changed commands and the tests in its `enforced_by` cell.
 `go_arch_lint_test` and `golangci_lint_test` enforce the import and call rules where a module defines them.
-Until the command and UX test kit supplies the named tests, reviewers check each case against the changed command and its tests.
+Until the command and UX test kit supplies the tests that rules cite, reviewers check each case against the changed command and its tests.
 
 ## Exceptions
 
