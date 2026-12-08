@@ -26,6 +26,10 @@ filegroup(
 exports_files([
     "roles/nats/files/stream-backup.py",
     "roles/nats/tasks/backup.yml",
+    "roles/nats/tasks/restart_storage.yml",
+    "roles/nats/tasks/storage.yml",
+    "roles/nats/templates/compose.yaml.j2",
+    "roles/nats/templates/start-on-boot.sh.j2",
     "pyproject.toml",
     "requirements.lock.json",
     "requirements.yml",

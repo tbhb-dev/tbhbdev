@@ -10,6 +10,18 @@ argument_specs:
         role holds no value of any host, so the caller sets the addresses, routes and credentials.
         Ports, limits and timings are the design's values, set in vars/main.yml.
     options:
+      nats_host_class:
+        type: str
+        required: false
+        default: voter
+        choices: [voter, storage]
+        description: >-
+          voter runs JetStream under systemd. storage runs a routing server with JetStream off in a
+          container under Container Manager's Docker and ignores the backup variables.
+      nats_storage_image:
+        type: str
+        required: false
+        description: Server image pinned by digest. The storage host class needs it.
       nats_bind_addr:
         type: str
         required: true
