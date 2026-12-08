@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Offline tests for shared Postgres provisioning SQL and vault runner."""
+
+import os
+import re
+import stat
+import subprocess
+from pathlib import Path
+
+APP = Path(__file__).parents[1]
+PROVISION_SQL = APP / "provision.sql"
+PROVISION_SH = APP / "provision.sh"
+PROVISION_ENV = APP / "provision.env"
+VERIFY_SH = APP / "verify.sh"
+
+DATABASES = {
+    "temporal": ("temporal", ["temporal"]),
+    "temporal_visibility": ("temporal_visibility", ["temporal", "temporal_visibility"]),
+    "factory": ("factory_owner", ["factory_owner", "factory_app", "factory_ro"]),
+    "gateway": ("gateway_owner", ["gateway_owner", "gateway_app", "gateway_ro"]),
+    "graph": ("graph_owner", ["graph_owner", "graph_app", "graph_ro"]),
+}
+
+LOGINS = [
+    "temporal",
+    "factory_owner",
+    "factory_app",
+    "factory_ro",
+    "gateway_owner",
+    "gateway_app",
+    "gateway_ro",
+    "graph_owner",
+    "graph_app",
+    "graph_ro",
+    "exporter_postgres",
+    "pgbouncer_auth",
+]
+
+
+def test_provision_sql_databases_grants_and_revokes() -> None:
+    sql = PROVISION_SQL.read_text(encoding="utf-8")
+    for db, (owner, roles) in DATABASES.items():
+        assert re.search(rf"CREATE DATABASE %I OWNER %I',\s*'{db}',\s*'{owner}'", sql)
+        assert re.search(
+            rf"REVOKE CONNECT,\s*CREATE,\s*TEMPORARY ON DATABASE {db} FROM PUBLIC;", sql
+        )
+        roles_re = r",\s*".join(roles)
+        assert re.search(rf"GRANT CONNECT ON DATABASE {db} TO {roles_re};", sql)
+        assert re.search(
+            rf"\\connect {db}\b.*?REVOKE CREATE ON SCHEMA public FROM PUBLIC;",
+            sql,
+            re.DOTALL,
+        )
+
+
+def test_provision_sql_logins_limits_timeouts_and_infra() -> None:
+    sql = PROVISION_SQL.read_text(encoding="utf-8")
+    assert "SET password_encryption = 'scram-sha-256';" in sql
+    assert "'temporal_visibility'" in sql
+    assert "GRANT temporal_visibility TO temporal;" in sql
+    assert "GRANT pg_monitor TO exporter_postgres;" in sql
+    assert "CREATE SCHEMA IF NOT EXISTS pgbouncer_auth" in sql
+    assert "CREATE OR REPLACE FUNCTION pgbouncer_auth.get_auth(" in sql
+    assert "SECURITY DEFINER" in sql
+    assert "FROM pg_catalog.pg_authid" in sql
+    assert (
+        "GRANT EXECUTE ON FUNCTION pgbouncer_auth.get_auth(text) TO pgbouncer_auth;"
+        in sql
+    )
+
+    for role in LOGINS:
+        assert f"'{role}'" in sql
+        assert f":'{role}_password'" in sql
+        assert re.search(
+            rf"ALTER ROLE {role} WITH LOGIN\b[^\n;]*CONNECTION LIMIT \d+", sql
+        )
+        assert re.search(rf"ALTER ROLE {role} SET statement_timeout =", sql)
+        assert re.search(
+            rf"ALTER ROLE {role} SET idle_in_transaction_session_timeout =", sql
+        )
+
+    for client in ("factory", "gateway", "graph"):
+        assert re.search(
+            rf"ALTER ROLE {client}_ro SET default_transaction_read_only = on\b", sql
+        )
+
+
+def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) -> None:
+    env_text = PROVISION_ENV.read_text(encoding="utf-8")
+    for role in LOGINS:
+        assert (
+            f"{role.upper()}_PASSWORD=op://${{POSTGRES_SECRETS_VAULT}}/{role}/password"
+            in env_text
+        )
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    psql_input = tmp_path / "psql_input.sql"
+    fake_psql = bin_dir / "psql"
+    fake_psql.write_text(
+        f"#!/usr/bin/env bash\ncat > {str(psql_input)!r}\n", encoding="utf-8"
+    )
+    fake_psql.chmod(fake_psql.stat().st_mode | stat.S_IEXEC)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    for role in LOGINS:
+        env[f"{role.upper()}_PASSWORD"] = f"op://vault/{role}/password"
+
+    unresolved = subprocess.run(
+        [str(PROVISION_SH)], check=False, env=env, capture_output=True, text=True
+    )
+    assert unresolved.returncode != 0
+    assert "Unresolved vault reference" in unresolved.stderr
+
+    for role in LOGINS:
+        env[f"{role.upper()}_PASSWORD"] = "fake-secret-value"
+    ok = subprocess.run(
+        [str(PROVISION_SH)], env=env, capture_output=True, text=True, check=True
+    )
+    assert "fake-secret-value" not in ok.stdout + ok.stderr
+    rendered = psql_input.read_text(encoding="utf-8")
+    for role in LOGINS:
+        assert f"\\set {role}_password 'fake-secret-value'" in rendered
+
+
+def test_verify_sh_checks_idempotent_provisioning() -> None:
+    text = VERIFY_SH.read_text(encoding="utf-8")
+    assert "provision.sh" in text
+    assert "pg_database" in text
+    assert "pg_authid" in text

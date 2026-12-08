@@ -67,6 +67,16 @@ def test_pgbouncer_depends_on_healthy_postgres(compose: dict[str, Any]) -> None:
     assert pgbouncer["depends_on"] == {"postgres": {"condition": "service_healthy"}}
 
 
+def test_pgbouncer_uses_auth_query(compose: dict[str, Any]) -> None:
+    env = compose["services"]["pgbouncer"]["environment"]
+    assert env["AUTH_TYPE"] == "scram-sha-256"
+    assert env["AUTH_USER"] == "pgbouncer_auth"
+    assert env["AUTH_DBNAME"] == "postgres"
+    assert (
+        env["AUTH_QUERY"] == "SELECT usename, passwd FROM pgbouncer_auth.get_auth($1)"
+    )
+
+
 def test_exporters_depend_on_their_targets(compose: dict[str, Any]) -> None:
     pg_exporter = compose["services"]["postgres-exporter"]
     pgb_exporter = compose["services"]["pgbouncer-exporter"]
