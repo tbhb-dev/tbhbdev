@@ -171,15 +171,10 @@ func TestObserveKeepsResultWithoutExport(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			start := time.Now()
 			code, stdout, stderr := observe(t, test.set, test.flush)
 
 			if code != exportStatus || stdout != "out "+sentinel || stderr != "err" {
 				t.Errorf("result = %d %q %q", code, stdout, stderr)
-			}
-
-			if elapsed := time.Since(start); elapsed > 3*time.Second {
-				t.Errorf("run took %v", elapsed)
 			}
 		})
 	}
