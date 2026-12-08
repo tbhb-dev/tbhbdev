@@ -5,6 +5,7 @@ package telemetry
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -98,12 +99,12 @@ func (e Exporter) providers(ctx context.Context) (*sdktrace.TracerProvider, *sdk
 
 	traceExp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(e.signalURL("/v1/traces")))
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // The caller only tests for failure.
+		return nil, nil, fmt.Errorf("create exporter: %w", err)
 	}
 
 	logExp, err := otlploghttp.New(ctx, otlploghttp.WithEndpointURL(e.signalURL("/v1/logs")))
 	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // The caller only tests for failure.
+		return nil, nil, fmt.Errorf("create exporter: %w", err)
 	}
 
 	return sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithBatcher(traceExp)),
