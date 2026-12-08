@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 import httpx2
 
 from tbhbdev import runner
-from tbhbdev.adr_decision import read_rulings
+from tbhbdev.adr_decision import (
+    export_rulings,
+    graph_rulings,
+    index_rulings,
+    lint_rulings,
+    read_rulings,
+)
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
@@ -253,6 +259,14 @@ def snapshot_store(repos: Sequence[str]) -> IssueSnapshotStore:
     return IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
 
 
+_INSPECT = {
+    "graph": graph_rulings,
+    "lint": lint_rulings,
+    "index": index_rulings,
+    "export": export_rulings,
+}
+
+
 def _read_decisions(args: argparse.Namespace) -> int:
     try:
         store = snapshot_store(args.repo)
@@ -262,6 +276,14 @@ def _read_decisions(args: argparse.Namespace) -> int:
             for row in snapshot.rows["issue"]
             if row.get("repo") in store.scope.access_set
         ]
+        if args.decision_verb in _INSPECT:
+            report = _INSPECT[args.decision_verb](rows, args)
+            print(json.dumps(report, indent=None if args.json else 2))
+            found = cast("list[Json]", report.get("findings", []))
+            return int(
+                any(f["severity"] == "error" for f in found)
+                or bool(report.get("problems"))
+            )
         decisions = read_rulings(rows, args)
     except (OSError, sqlite3.Error) as exc:
         raise Refused(str(exc)) from exc
@@ -277,6 +299,13 @@ def _read_decisions(args: argparse.Namespace) -> int:
     return 0
 
 
+def _depth(raw: str) -> int:
+    if not raw.isdecimal():
+        msg = f"expected a whole number of links, got {raw!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return int(raw)
+
+
 def main(argv: list[str], prog: str) -> int:
     """Read Decision records from the authorized issue snapshot."""
     parser = argparse.ArgumentParser(prog=f"{prog} decision")
@@ -290,10 +319,18 @@ def main(argv: list[str], prog: str) -> int:
         "--history", action="store_true", help="Include issue comments."
     )
     common.add_argument("--json", action="store_true")
-    for verb in ("show", "view", "search", "list", "precedent"):
+    verbs = ("show", "view", "search", "list", "precedent", "graph", "lint")
+    for verb in (*verbs, "index", "export"):
         read = decisions.add_parser(verb, parents=[common])
-        if verb != "list":
+        if verb == "export":
+            read.add_argument("term", nargs="?")
+        elif verb not in {"list", "lint", "index"}:
             read.add_argument("term")
+        if verb == "index":
+            read.add_argument("--file", type=Path, required=True)
+            read.add_argument("--check", action="store_true")
+        if verb == "graph":
+            read.add_argument("--depth", type=_depth, default=1)
         if verb == "precedent":
             read.add_argument("--scope", action="append", default=[])
     parser.set_defaults(run=_read_decisions)

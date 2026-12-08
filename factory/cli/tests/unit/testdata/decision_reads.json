@@ -35,6 +35,7 @@
     [2, "Replacement", {
       "links": {"supersedes": ["decision:1"]},
       "dates": {"decided": "2026-06-01"},
+      "description": "Replaces the runtime ruling.",
       "authority_basis": {"kind": "pre-authorization", "evidence": "issue:example/demo#7"}
     }],
     [3, "Runtime amendment", {
@@ -63,6 +64,9 @@
     [28, "Stable issue ID basis", {
       "basis": ["issue:12345678-1234-4234-8234-123456789abc"],
       "authority_basis": {"kind": "operator-direct", "evidence": "issue:12345678-1234-4234-8234-123456789abc"}
+    }],
+    [30, "Reversed dates", {
+      "dates": {"decided": "2026-03-01", "closed": "2026-02-01", "review_by": "2026-02-15"}
     }]
   ],
   "issues": [

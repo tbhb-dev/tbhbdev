@@ -1,5 +1,7 @@
 """Read Decision issue drafts and rulings."""
 
+import hashlib
+import json
 import re
 import sqlite3
 from collections import defaultdict
@@ -268,14 +270,18 @@ def _issue_endpoints(rows: list[Json]) -> set[str]:
     return endpoints
 
 
-def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
-    """Read rulings and assess their validity as of the requested day."""
+def _load(rows: list[Json]) -> tuple[dict[str, _Ruling], set[str]]:
     rulings = {
         ruling.record.id if ruling.record else str(row["address"]): ruling
         for row in rows
         if (ruling := _ruling(row))
     }
-    endpoints = rulings.keys() | _issue_endpoints(rows)
+    return rulings, rulings.keys() | _issue_endpoints(rows)
+
+
+def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
+    """Read rulings and assess their validity as of the requested day."""
+    rulings, endpoints = _load(rows)
     graph, unknown = _visible_links(rulings, endpoints)
     validity = _validity(rulings, graph, unknown, args.at)
     keys = _select(rulings, args)
@@ -296,3 +302,259 @@ def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
         | ({"history": row.issue.get("comments", [])} if args.history else {})
         for key, row in ((key, rulings[key]) for key in keys)
     ]
+
+
+type _Edge = tuple[str, str, str]
+
+
+def _edges(graph: dict[str, _Links], key: str) -> set[_Edge]:
+    return {
+        (key, link, t) if link in LINK_INVERSES else (t, _INVERSE[link], key)
+        for link, targets in graph.get(key, {}).items()
+        for t in targets
+    }
+
+
+def _walk(
+    graph: dict[str, _Links], start: list[str], depth: int
+) -> tuple[dict[str, int], set[_Edge]]:
+    depths: dict[str, int] = {}
+    edges: set[_Edge] = set()
+    frontier = start
+    for level in range(depth + 1):
+        fresh = [key for key in dict.fromkeys(frontier) if key not in depths]
+        depths.update(dict.fromkeys(fresh, level))
+        found = {e for key in fresh for e in _edges(graph, key)}
+        frontier = sorted({key for edge in found for key in (edge[0], edge[2])})
+        edges |= found
+    edges = {e for e in edges if e[0] in depths and e[2] in depths}
+    return depths, edges
+
+
+def _node(key: str, row: _Ruling | None, seen: _Links, *, history: bool) -> Json:
+    node: Json = {"id": key}
+    if row is None:
+        return node
+    held = row.record.links.to_dict() if row.record else {}
+    node |= {
+        "title": row.issue["title"],
+        "state": row.issue["state"],
+        "hidden_links": sum(len(set(held[link]) - seen[link]) for link in held),
+    }
+    if history:
+        node["history"] = row.issue.get("comments", [])
+    return node
+
+
+def graph_rulings(rows: list[Json], args: argparse.Namespace) -> Json:
+    """Walk the visible links from the named rulings out to ``args.depth``."""
+    rulings, endpoints = _load(rows)
+    graph, unknown = _visible_links(rulings, endpoints)
+    validity = _validity(rulings, graph, unknown, args.at)
+    depths, edges = _walk(graph, _select(rulings, args), args.depth)
+    nodes = [
+        _node(key, rulings.get(key), graph.get(key, {}), history=args.history)
+        | {"depth": depth, "validity": validity.get(key, "unknown")}
+        for key, depth in depths.items()
+    ]
+    return {"nodes": nodes, "edges": [list(edge) for edge in sorted(edges)]}
+
+
+def _finding(severity: str, key: str, code: str, message: str) -> Json:
+    return {"severity": severity, "id": key, "code": code, "message": message}
+
+
+def _lint_links(key: str, ruling: _Ruling, rulings: dict[str, _Ruling]) -> list[Json]:
+    found: list[Json] = []
+    record = cast("DecisionRecord", ruling.record)
+    for direction, targets in record.links.to_dict().items():
+        for target in targets:
+            other = rulings.get(target)
+            if other is None:
+                if direction != "resolves":
+                    message = f"{direction} names a ruling that is not visible"
+                    found.append(_finding("warning", key, "unresolved-link", message))
+            elif other.record and (
+                key not in other.record.links.to_dict()[_INVERSE[direction]]
+            ):
+                message = f"{direction} {target}, which lacks {_INVERSE[direction]}"
+                found.append(_finding("error", key, "missing-inverse", message))
+    return found
+
+
+def _lint_dates(key: str, ruling: _Ruling, at: date) -> list[Json]:
+    record = cast("DecisionRecord", ruling.record)
+    dates = record.dates
+    decided = datetime.fromisoformat(dates.decided).date()
+    found: list[Json] = []
+    if dates.closed and datetime.fromisoformat(dates.closed).date() < decided:
+        found.append(
+            _finding("error", key, "closed-before-decided", "closed precedes decided")
+        )
+    if dates.review_by:
+        review = datetime.fromisoformat(dates.review_by).date()
+        if review < decided:
+            found.append(
+                _finding(
+                    "warning",
+                    key,
+                    "review-before-decided",
+                    "review_by precedes decided",
+                )
+            )
+        elif review < at and record.status in {"decided", "active", "amended"}:
+            found.append(
+                _finding("warning", key, "review-overdue", "review_by has passed")
+            )
+    if ruling.values.get("pending_steps"):
+        found.append(
+            _finding("warning", key, "pending-steps", "a change is unfinished")
+        )
+    return found
+
+
+def _lint_authority(key: str, ruling: _Ruling, endpoints: set[str]) -> list[Json]:
+    record = cast("DecisionRecord", ruling.record)
+    found: list[Json] = []
+    basis = ruling.values.get("authority_basis")
+    evidence = basis.get("evidence") if isinstance(basis, dict) else None
+    if not isinstance(basis, dict):
+        found.append(
+            _finding("warning", key, "authority-missing", "no authority_basis")
+        )
+    elif (
+        not isinstance(evidence, str)
+        or evidence not in record.basis
+        or (evidence.startswith(("issue:", "decision:")) and evidence not in endpoints)
+    ):
+        found.append(
+            _finding(
+                "error",
+                key,
+                "authority-evidence-broken",
+                "authority evidence is not in the basis or not visible",
+            )
+        )
+    elif _authority(record, basis, endpoints) == "unknown":
+        found.append(
+            _finding(
+                "warning",
+                key,
+                "authority-unverified",
+                "the authority basis does not establish operator authority",
+            )
+        )
+    return found
+
+
+def lint_rulings(rows: list[Json], args: argparse.Namespace) -> Json:
+    """Report broken links, dates, and authority, errors before warnings."""
+    rulings, endpoints = _load(rows)
+    found: list[Json] = []
+    for key, ruling in rulings.items():
+        if ruling.record is None:
+            found.append(
+                _finding("error", key, "invalid-record", "the record is invalid")
+            )
+            continue
+        found += _lint_links(key, ruling, rulings)
+        found += _lint_dates(key, ruling, args.at)
+        found += _lint_authority(key, ruling, endpoints)
+    found.sort(key=lambda f: (f["severity"] != "error", f["id"], f["code"]))
+    return {"findings": found}
+
+
+_MONTH = re.compile(r"^(?=## )", re.MULTILINE)
+
+
+def _month_blocks(
+    rulings: dict[str, _Ruling], graph: dict[str, _Links]
+) -> dict[str, str]:
+    placed = sorted(
+        (row.record.dates.decided, key) for key, row in rulings.items() if row.record
+    )
+    months: dict[str, list[str]] = defaultdict(list)
+    for decided, key in placed:
+        row = rulings[key]
+        text = " ".join(str(row.values.get("description") or "").split())
+        links = ", ".join(
+            f"{name} {' '.join(sorted(ids))}"
+            for name, ids in sorted(graph[key].items())
+            if ids
+        )
+        line = f"- {decided[:10]} [{key}]: {row.issue['title']}"
+        months[decided[:7]].append(
+            line + (f" - {text}" if text else "") + (f" ({links})" if links else "")
+        )
+    return {m: f"## {m}\n\n" + "\n".join(lines) for m, lines in months.items()}
+
+
+def index_rulings(rows: list[Json], args: argparse.Namespace) -> Json:
+    """Rewrite the monthly index, or with ``--check`` report the months that drift."""
+    rulings, endpoints = _load(rows)
+    graph, _ = _visible_links(rulings, endpoints)
+    blocks = _month_blocks(rulings, graph)
+    text = "# Decision index\n\n" + "\n\n".join(blocks.values()) + "\n"
+    current = args.file.read_text("utf-8") if args.file.exists() else ""
+    held = {
+        part.split("\n", 1)[0][3:]: part.strip() for part in _MONTH.split(current)[1:]
+    }
+    stale = sorted(
+        m for m in blocks.keys() | held.keys() if blocks.get(m) != held.get(m)
+    )
+    if text != current and not stale:
+        stale = ["index"]
+    if text != current and not args.check:
+        args.file.write_text(text, "utf-8")
+    drift = stale if args.check else []
+    return {
+        "months": {
+            m: hashlib.sha256(b.encode()).hexdigest() for m, b in blocks.items()
+        },
+        "findings": [
+            _finding("error", m, "index-drift", "the index differs from the rulings")
+            for m in drift
+        ],
+    }
+
+
+def _entry(key: str, row: _Ruling, links: _Links, endpoints: set[str]) -> Json:
+    basis = row.values.get("authority_basis")
+    return {
+        "address": row.issue["address"],
+        "title": row.issue["title"],
+        "state": row.issue["state"],
+        "body": row.body,
+        "decision": {
+            "id": key,
+            "authority": _authority(row.record, basis, endpoints)
+            if row.record
+            else "unknown",
+            "authority_basis": basis,
+            "evidence": list(row.record.basis) if row.record else [],
+            "links": {name: sorted(ids) for name, ids in links.items() if ids},
+            "history": row.issue.get("comments", []),
+        },
+    }
+
+
+def export_rulings(rows: list[Json], args: argparse.Namespace) -> Json:
+    """Bundle the named ruling and the rulings it links to, or every ruling."""
+    rulings, endpoints = _load(rows)
+    graph, _ = _visible_links(rulings, endpoints)
+    keys = list(rulings)
+    problems: list[str] = []
+    if args.term is not None:
+        keys = _select(rulings, args)
+        if keys:
+            keys = [key for key in _walk(graph, keys, 1)[0] if key in rulings]
+        else:
+            problems.append(f"no Decision matches {args.term}")
+    mark = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+    return {
+        "watermarks": {"start": mark, "end": mark},
+        "complete": not problems,
+        "problems": problems,
+        "removed": [],
+        "issues": [_entry(k, rulings[k], graph[k], endpoints) for k in sorted(keys)],
+    }

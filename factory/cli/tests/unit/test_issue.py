@@ -19,9 +19,10 @@ def test_issue_help_lists_every_dispatched_command(
     flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     expected = (
-        "block check close comment create decision export ids import link link-sub "
-        "list lint move move-touches pickup record-audit relations-audit reopen "
-        "restore show unblock unlink-sub update view"
+        "amend block check close comment create decision expire export ids import "
+        "link link-sub list lint move move-touches pickup record-audit "
+        "relations-audit reopen restore show supersede unblock unlink-sub update "
+        "view withdraw"
     )
     with pytest.raises(SystemExit) as exc:
         cli.main(["issue", flag])
