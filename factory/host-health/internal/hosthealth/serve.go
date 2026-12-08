@@ -52,7 +52,13 @@ var errNoCA = errors.New("no certificate in ca.pem")
 // the client key pair on every handshake, so a replaced leaf takes effect on
 // the next connection.
 func clientTLS(dir, serverName string) (*tls.Config, error) {
-	caPEM, err := os.ReadFile(filepath.Join(dir, "ca.pem")) //nolint:gosec // The operator names the directory.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open TLS directory: %w", err)
+	}
+	defer root.Close()
+
+	caPEM, err := root.ReadFile("ca.pem")
 	if err != nil {
 		return nil, fmt.Errorf("read CA: %w", err)
 	}

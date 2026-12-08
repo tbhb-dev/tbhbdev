@@ -105,15 +105,6 @@ func TestRunRetriesWithFreshWorkersWhileUnreachable(t *testing.T) {
 	}
 }
 
-// must panics when err is set, which fails the test run from any goroutine.
-func must[T any](value T, err error) T { //nolint:ireturn // A generic result is the point.
-	if err != nil {
-		panic(err)
-	}
-
-	return value
-}
-
 func encode(kind string, der []byte) []byte {
 	var block pem.Block
 
@@ -140,17 +131,32 @@ func issue(
 	tmpl.KeyUsage, tmpl.ExtKeyUsage = x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign, []x509.ExtKeyUsage{usage}
 	tmpl.IsCA, tmpl.BasicConstraintsValid = authority == nil, true
 
-	key := must(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
-	parent, parentKey := &tmpl, key
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
 
+	parent, parentKey := &tmpl, key
 	if authority != nil {
 		parent, parentKey = authority, caKey
 	}
 
-	der := must(x509.CreateCertificate(rand.Reader, &tmpl, parent, &key.PublicKey, parentKey))
-	keyDER := must(x509.MarshalECPrivateKey(key))
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, parent, key.Public(), parentKey)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	return must(x509.ParseCertificate(der)), key, encode("CERTIFICATE", der), encode("EC PRIVATE KEY", keyDER)
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	parsed, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return parsed, key, encode("CERTIFICATE", der), encode("EC PRIVATE KEY", keyDER)
 }
 
 // materialDir writes a CA, a frontend leaf and two client leaves: the
