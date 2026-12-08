@@ -5,7 +5,7 @@ argument_specs:
     description:
       - >-
           Checks every required input and secret reference, writes the Compose environment file
-          and secret files with mode 0600, and starts the Compose project. The role holds no value
+          and secret files, starts the Compose project, and creates the roles and databases. The role holds no value
           of any host, so the caller sets every variable.
     options:
       postgres_root:
@@ -44,10 +44,14 @@ argument_specs:
         type: str
         required: true
         description: Controller op:// reference for the PgBouncer userlist.txt contents.
-      postgres_exporter_password_ref:
-        type: str
+      postgres_role_password_refs:
+        type: dict
         required: true
-        description: Controller op:// reference for the postgres_exporter role password.
+        description: >-
+          Controller op:// reference for the password of each login role that provisioning creates,
+          keyed by role name: temporal, factory_owner, factory_app, factory_ro, gateway_owner,
+          gateway_app, gateway_ro, graph_owner, graph_app, graph_ro, exporter_postgres and
+          pgbouncer_auth.
       postgres_pgbouncer_exporter_password_ref:
         type: str
         required: true

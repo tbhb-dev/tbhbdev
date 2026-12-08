@@ -11,7 +11,14 @@
       - postgres_lookup_command is match('^.+\Z')
       - postgres_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
       - postgres_pgbouncer_userlist_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
-      - postgres_exporter_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - postgres_role_password_refs is mapping
+      - >-
+        postgres_role_password_refs.keys() | sort | list ==
+        'exporter_postgres factory_app factory_owner factory_ro gateway_app gateway_owner
+        gateway_ro graph_app graph_owner graph_ro pgbouncer_auth temporal'.split()
+      - >-
+        postgres_role_password_refs.values()
+        | reject('match', '^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z') | list | length == 0
       - postgres_pgbouncer_exporter_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
     quiet: true
 
@@ -21,4 +28,9 @@
 # Starting containers has no dry run, and later steps read earlier results.
 - name: Start the shared Postgres Compose project
   ansible.builtin.include_tasks: up.yml
+  when: not ansible_check_mode
+
+# The first run creates the roles and databases on an empty volume.
+- name: Provision the roles and databases
+  ansible.builtin.include_tasks: provision.yml
   when: not ansible_check_mode
