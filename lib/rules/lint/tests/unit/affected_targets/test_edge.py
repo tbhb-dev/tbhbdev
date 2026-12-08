@@ -25,8 +25,8 @@ def _load(name: str, mocker: MockerFixture) -> ModuleType:
 
 
 @pytest.fixture
-def edge(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    return _load("edge", monkeypatch)
+def edge(mocker: MockerFixture) -> ModuleType:
+    return _load("edge", mocker)
 
 
 def _parse_output(path: Path) -> dict[str, str]:
@@ -152,6 +152,9 @@ def test_download_pins_retries_hash_and_cleanup(
             dest, opener=opener, system="Linux", machine="x86_64", retries=retries
         )
 
+    def wrong(*_: object, **__: object) -> io.BytesIO:
+        return io.BytesIO(b"wrong")
+
     def refuse(*_: object, **__: object) -> object:
         raise OSError
 
@@ -160,7 +163,7 @@ def test_download_pins_retries_hash_and_cleanup(
     try:
         assert (fetch(flaky), calls, dest.read_bytes()) == (dest, 3, payload)
         assert stat.S_IMODE(dest.stat().st_mode) == 0o755
-        assert fetch(lambda *_, **__: io.BytesIO(b"wrong")) is None
+        assert fetch(wrong) is None
         assert not dest.exists()
         assert fetch(refuse, retries=2) is None
         assert not dest.exists()
@@ -219,10 +222,9 @@ def test_clean_and_ensure_head(
 def test_finish_outputs_summary_and_restore_failure(
     edge: ModuleType,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
 ) -> None:
-    decide = _load("decide", monkeypatch)
+    decide = _load("decide", mocker)
     repo, env, _base, head = _init_repo(tmp_path)
     out_file, sum_file, targets = (
         tmp_path / "output",

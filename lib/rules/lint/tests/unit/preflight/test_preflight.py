@@ -1103,9 +1103,9 @@ def _record_commands(
 
 
 def test_module_tidy_runs_tidy_then_diffs_the_module_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
 
     asyncio.run(preflight.check("module-tidy", REVISIONS, tmp_path))
 
@@ -1116,14 +1116,14 @@ def test_module_tidy_runs_tidy_then_diffs_the_module_files(
 
 
 def test_prose_rejects_a_skip_entry_that_is_not_a_markdown_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github/prose-lint-debt.txt").write_text(
         "# debt\n\nmissing.md\n", encoding="utf-8"
     )
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
 
     with pytest.raises(preflight.CheckError, match="existing Markdown file"):
         asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
@@ -1132,12 +1132,12 @@ def test_prose_rejects_a_skip_entry_that_is_not_a_markdown_file(
 
 
 def test_prose_stage_runs_pinned_vale_and_sync(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
 
     asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
 
@@ -1161,12 +1161,12 @@ def test_prose_stage_runs_pinned_vale_and_sync(
 
 
 def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
-    commands = _record_commands(monkeypatch, {preflight.BAZEL_RUN: 1})
+    commands = _record_commands(mocker, {preflight.BAZEL_RUN: 1})
 
     with pytest.raises(preflight.CheckError):
         asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
@@ -1255,9 +1255,9 @@ def test_design_report_passes_the_draft_as_the_pull_request_body(
 
 
 def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_base(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
     merge_bases = {
         "base-sha": "stack-merge-base",
         preflight.DEFAULT_BASE: "default-merge-base",

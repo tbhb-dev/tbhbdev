@@ -435,17 +435,17 @@ def run_queue(
 
 
 def test_pull_request_over_ceiling_fails_without_filing(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    status, gh_calls = run_queue(repo, monkeypatch, "pull_request", "[]")
+    status, gh_calls = run_queue(repo, monkeypatch, mocker, "pull_request", "[]")
     assert status == 1
     assert gh_calls == []
 
 
 def test_queue_over_ceiling_passes_and_files_once(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    status, gh_calls = run_queue(repo, monkeypatch, "merge_group", "[]")
+    status, gh_calls = run_queue(repo, monkeypatch, mocker, "merge_group", "[]")
     assert status == 0
     created = [call for call in gh_calls if "create" in call]
     assert len(created) == 1
@@ -456,10 +456,10 @@ def test_queue_over_ceiling_passes_and_files_once(
 
 
 def test_queue_over_ceiling_skips_an_open_issue(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     listing = '[{"title": "chore: split factory/cli/src/issue.py"}]'
-    status, gh_calls = run_queue(repo, monkeypatch, "merge_group", listing)
+    status, gh_calls = run_queue(repo, monkeypatch, mocker, "merge_group", listing)
     assert status == 0
     assert not any("create" in call for call in gh_calls)
 
