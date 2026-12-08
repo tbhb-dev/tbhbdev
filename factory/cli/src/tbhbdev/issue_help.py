@@ -37,6 +37,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("refresh", "Apply event gateway changes to the issue snapshot."),
     ("relations-audit", "Audit issue relations on a snapshot."),
     ("reopen", "Reopen a closed issue."),
+    ("replay", "Replay recorded pickup picks against the snapshot."),
     ("restore", "Check or apply a restore of exported issues."),
     ("show", "Show one issue."),
     ("supersede", "Replace a Decision ruling with a later one."),

@@ -14,9 +14,7 @@ from driver_scenarios import (
 )
 
 from tbhbdev import telemetry
-from tbhbdev.agent.driver import (
-    metadata,
-)
+from tbhbdev.agent import metadata
 
 
 def test_schema_and_prompt_refused_locally(remote: Remote) -> None:
