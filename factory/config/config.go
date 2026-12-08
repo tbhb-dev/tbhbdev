@@ -147,8 +147,14 @@ func convert(key Key, raw any) (any, string) {
 		return convertDuration(raw)
 	case KindString:
 		return convertString(key, raw)
+	case KindBool:
+		if b, ok := raw.(bool); ok {
+			return b, ""
+		}
+
+		return nil, fmt.Sprintf("want a boolean, got %T", raw)
 	case KindStrings:
-		return convertStrings(raw)
+		return convertStrings(key, raw)
 	case KindTables:
 		return convertTables(raw)
 	case KindAny:
@@ -228,30 +234,21 @@ func convertString(key Key, raw any) (any, string) {
 	return text, ""
 }
 
-func convertStrings(raw any) (any, string) {
-	var items []any
-
-	switch list := raw.(type) {
-	case []string:
-		return slices.Clone(list), ""
-	case []any:
-		items = list
-	default:
+func convertStrings(key Key, raw any) (any, string) {
+	entries, ok := toStrings(raw)
+	if !ok {
 		return nil, fmt.Sprintf("want a list of strings, got %T", raw)
 	}
 
-	texts := make([]string, 0, len(items))
-
-	for _, item := range items {
-		text, ok := item.(string)
-		if !ok {
-			return nil, fmt.Sprintf("want a list of strings, got an item of type %T", item)
-		}
-
-		texts = append(texts, text)
+	if key.Min > 0 && len(entries) < key.Min {
+		return nil, "must not be empty"
 	}
 
-	return texts, ""
+	if slices.Contains(entries, "") {
+		return nil, "contains an empty string"
+	}
+
+	return entries, ""
 }
 
 func convertTables(raw any) (any, string) {
@@ -280,4 +277,25 @@ func toInt(raw any) (int, bool) {
 	}
 
 	return 0, false
+}
+
+func toStrings(raw any) ([]string, bool) {
+	switch entries := raw.(type) {
+	case []string:
+		return slices.Clone(entries), true
+	case []any:
+		out := make([]string, len(entries))
+		for idx, entry := range entries {
+			s, ok := entry.(string)
+			if !ok {
+				return nil, false
+			}
+
+			out[idx] = s
+		}
+
+		return out, true
+	}
+
+	return nil, false
 }
