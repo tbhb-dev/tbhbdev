@@ -6,14 +6,17 @@ set -eu
 
 PATH=$PATH:/usr/local/bin:/usr/sbin:/sbin
 
+address='{{ nats_bind_addr }}'
+attempts='{{ nats_boot_wait_seconds // 5 }}'
+
 attempt=0
-while ! ip address show | grep -q 'inet {{ nats_bind_addr }}/'; do
-  attempt=$((attempt + 1))
-  if [ "$attempt" -ge {{ nats_boot_wait_seconds // 5 }} ]; then
-    echo 'NATS boot failed: {{ nats_bind_addr }} did not appear on a host interface.' >&2
-    exit 1
-  fi
-  sleep 5
+while ! ip address show | grep -q "inet $address/"; do
+	attempt=$((attempt + 1))
+	if [ "$attempt" -ge "$attempts" ]; then
+		echo "NATS boot failed: $address did not appear on a host interface." >&2
+		exit 1
+	fi
+	sleep 5
 done
 
-exec docker start {{ nats_container_name }}
+exec docker start '{{ nats_container_name }}'

@@ -20,7 +20,12 @@ case "$*" in
 		echo ' Container nats  Created' >&2
 	fi
 	;;
-restart\ --time\ *\ nats) echo "$*" >>"$state/restarts" ;;
+restart\ --time\ *\ nats)
+	echo "$*" >>"$state/restarts"
+	;;
 'start nats') ;;
-*) echo "unexpected: $*" >&2; exit 2 ;;
+*)
+	echo "unexpected: $*" >&2
+	exit 2
+	;;
 esac
