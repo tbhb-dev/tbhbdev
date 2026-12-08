@@ -1,0 +1,26 @@
+# {{ ansible_managed }}
+name: nats
+services:
+  nats:
+    image: {{ nats_storage_image }}
+    container_name: {{ nats_container_name }}
+    command: [--config, /etc/nats/nats.conf, -m, "{{ nats_monitor_port }}"]
+    # SIGUSR2 puts the server in lame duck mode; it exits when the period ends.
+    stop_signal: SIGUSR2
+    stop_grace_period: {{ nats_lame_duck_seconds + nats_lame_duck_grace_seconds + 30 }}s
+    restart: unless-stopped
+    user: "{{ nats_container_id }}:{{ nats_container_id }}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: {{ nats_memory_max | lower }}
+    pids_limit: {{ nats_container_pids }}
+    ports:
+      - "{{ nats_bind_addr }}:{{ nats_client_port }}:{{ nats_client_port }}/tcp"
+      - "{{ nats_bind_addr }}:{{ nats_cluster_port }}:{{ nats_cluster_port }}/tcp"
+      - "127.0.0.1:{{ nats_monitor_port }}:{{ nats_monitor_port }}/tcp"
+    volumes:
+      - type: bind
+        source: {{ nats_config_dir }}
+        target: /etc/nats
+        read_only: true

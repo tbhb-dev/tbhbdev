@@ -30,3 +30,9 @@ nats_backup_user: nats-backup
 nats_backup_dir: /var/lib/nats-backup
 nats_backup_script: /usr/local/lib/nats-stream-backup.py
 nats_backup_path: /usr/local/bin:/usr/bin:/bin
+# The storage host class runs the server in one container under Container Manager's Docker.
+nats_container_name: nats
+nats_container_id: 65532
+nats_container_pids: 256
+nats_boot_script: /usr/local/bin/nats-start-on-boot.sh
+nats_boot_wait_seconds: 300

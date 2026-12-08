@@ -1,0 +1,19 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Run at boot by a DiskStation Manager task: wait for the overlay network
+# address, then start the server's container if it is stopped.
+set -eu
+
+PATH=$PATH:/usr/local/bin:/usr/sbin:/sbin
+
+attempt=0
+while ! ip address show | grep -q 'inet {{ nats_bind_addr }}/'; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge {{ nats_boot_wait_seconds // 5 }} ]; then
+    echo 'NATS boot failed: {{ nats_bind_addr }} did not appear on a host interface.' >&2
+    exit 1
+  fi
+  sleep 5
+done
+
+exec docker start {{ nats_container_name }}
