@@ -1207,8 +1207,8 @@ groups:
               instant: true
               expr: >-
                 sum by (taskqueue) (delta(approximate_backlog_count{job="prometheus.scrape.temporal"}[15m]))
-                unless sum by (taskqueue) (increase(poll_success{job="prometheus.scrape.temporal"}[15m]) > 0)
-                unless sum by (taskqueue) (increase(poll_timeouts{job="prometheus.scrape.temporal"}[15m]) > 0)
+                unless sum by (taskqueue) (increase(poll_success_total{job="prometheus.scrape.temporal"}[15m]) > 0)
+                unless sum by (taskqueue) (increase(poll_timeouts_total{job="prometheus.scrape.temporal"}[15m]) > 0)
           - refId: C
             datasourceUid: __expr__
             model:

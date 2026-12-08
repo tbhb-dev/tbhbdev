@@ -465,8 +465,9 @@ def test_temporal_task_backlog_rule_needs_growth_and_no_pollers() -> None:
     assert rule["for"] == "15m"
     assert "delta(approximate_backlog_count" in expr
     assert "unless" in expr
-    assert "poll_success" in expr
-    assert "poll_timeouts" in expr
+    for counter in ("poll_success_total", "poll_timeouts_total"):
+        selector = f'increase({counter}{{job="prometheus.scrape.temporal"}}[15m]) > 0'
+        assert f"unless sum by (taskqueue) ({selector})" in expr
     assert threshold["model"]["conditions"] == [
         {"evaluator": {"type": "gt", "params": [0]}}
     ]
