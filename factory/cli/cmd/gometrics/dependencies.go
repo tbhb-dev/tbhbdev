@@ -109,13 +109,9 @@ func requirements(workspace, manifest string) ([]string, error) {
 		return nil, err
 	}
 
-	// go mod edit -json spells its keys in Pascal case, which the decoder matches without tags.
-	var parsed struct {
-		Require []struct {
-			Path     string
-			Indirect bool
-		}
-	}
+	// go mod edit -json spells its keys in Pascal case and omits Indirect unless it is true,
+	// so the keys are read by name.
+	var parsed map[string]any
 
 	err = json.Unmarshal([]byte(text), &parsed)
 	if err != nil {
@@ -124,9 +120,15 @@ func requirements(workspace, manifest string) ([]string, error) {
 
 	var found []string
 
-	for _, require := range parsed.Require {
-		if !require.Indirect {
-			found = append(found, require.Path)
+	if required, ok := parsed["Require"].([]any); ok {
+		for _, item := range required {
+			require, isObject := item.(map[string]any)
+			path, named := require["Path"].(string)
+			_, indirect := require["Indirect"]
+
+			if isObject && named && !indirect {
+				found = append(found, path)
+			}
 		}
 	}
 
