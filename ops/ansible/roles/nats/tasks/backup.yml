@@ -51,6 +51,10 @@
       Type=oneshot
       User={{ nats_backup_user }}
       Environment=PATH={{ nats_backup_path }}
+      Environment=TMPDIR=%C/nats-backup
+      CacheDirectory=nats-backup
+      CacheDirectoryMode=0700
+      PrivateTmp=true
       ExecStart={{ nats_backup_script }} \
         {% for account in nats_backup_accounts %}--account {{ account }} {% endfor %}\
         --bucket {{ nats_backup_bucket }} \

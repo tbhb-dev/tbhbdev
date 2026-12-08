@@ -207,3 +207,29 @@ def test_retention_keeps_seven_days_and_four_weeks(module: ModuleType) -> None:
     days = {name for name in names if name >= "20261222"}
     older_weeks = {"20261220T030000Z.tar.age", "20261213T030000Z.tar.age"}
     assert module.keep(names) == days | older_weeks
+
+
+def _service_unit() -> str:
+    tasks = next(RUNFILES.glob("*/ops/ansible/roles/nats/tasks/backup.yml"))
+    text = tasks.read_text()
+    start = text.index("[Service]")
+    return text[
+        start : text.index("dest: /etc/systemd/system/nats-backup.service", start)
+    ]
+
+
+def test_the_service_unit_gives_the_job_private_writable_scratch() -> None:
+    lines = [line.strip() for line in _service_unit().splitlines()]
+    for line in (
+        "CacheDirectory=nats-backup",
+        "CacheDirectoryMode=0700",
+        "Environment=TMPDIR=%C/nats-backup",
+        "PrivateTmp=true",
+    ):
+        assert line in lines, line
+
+
+def test_the_sandboxed_service_points_tmpdir_at_a_writable_path() -> None:
+    unit = _service_unit()
+    if "ProtectSystem=strict" in unit:
+        assert "TMPDIR=" in unit

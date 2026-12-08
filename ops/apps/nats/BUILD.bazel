@@ -17,6 +17,7 @@ py_test(
     data = [
         "nats.conf.j2",
         "//ops/ansible:roles/nats/files/stream-backup.py",
+        "//ops/ansible:roles/nats/tasks/backup.yml",
     ] + select({
         "@bazel_tools//src/conditions:linux_aarch64": [
             "@age_linux_arm64//:age",
