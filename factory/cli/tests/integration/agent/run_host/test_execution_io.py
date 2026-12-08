@@ -284,7 +284,8 @@ def test_preparation_failure_through_worker_preserves_exit_category(
     assert host_execution.execute(run, "example") == expected_rc
     assert not run.files.path("launched").exists()
     assert run.files.path("exit_code").read_text() == f"{expected_rc}\n"
-    assert "SECRET" not in (log := run.files.path("log").read_text())
+    log = run.files.path("log").read_text()
+    assert "SECRET" not in log
     assert "private detail" not in log
     assert expected_log in log
 
