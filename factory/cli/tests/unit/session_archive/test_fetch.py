@@ -257,13 +257,8 @@ def _write_run(
     if status == "copied":
         name = f"{SESSION}.jsonl"
         (run_dir / name).write_bytes(content)
-        files.append(
-            {
-                "name": name,
-                "size": len(content),
-                "sha256": hashlib.sha256(content).hexdigest(),
-            }
-        )
+        digest = hashlib.sha256(content).hexdigest()
+        files.append({"name": name, "size": len(content), "sha256": digest})
         session_ids.append(SESSION)
     manifest = {
         "run": run,
@@ -300,20 +295,13 @@ def test_upload_writes_session_then_session_index_then_launch_index(
     s_key = f"claude/{s_hash}/{_h16(content)}.jsonl"
     si_key = f"index/session/claude/{s_hash}.json"
     li_key = f"index/launch/{l_hash}.json"
-
-    assert [k for _, k, _ in bucket.puts] == [
-        upload.GUARD_KEY,
-        upload.GUARD_KEY,
-        s_key,
-        si_key,
-        li_key,
-    ]
+    expected_keys = [upload.GUARD_KEY, upload.GUARD_KEY, s_key, si_key, li_key]
+    assert [k for _, k, _ in bucket.puts] == expected_keys
     assert all(h.get("if-none-match") == "*" for _, _, h in bucket.puts)
     assert bucket.objects[("sessions", s_key)] == content
     assert json.loads(bucket.objects[("sessions", si_key)])["session_hash"] == s_hash
-    assert json.loads(bucket.objects[("sessions", li_key)])["session_hashes"] == [
-        s_hash
-    ]
+    li_doc = json.loads(bucket.objects[("sessions", li_key)])
+    assert li_doc["session_hashes"] == [s_hash]
 
     loki_raw = json.dumps(bucket.loki_payloads[0])
     assert "secret transcript line" not in loki_raw
