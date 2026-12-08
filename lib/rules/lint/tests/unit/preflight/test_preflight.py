@@ -1186,7 +1186,7 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
     assert tested == (*preflight.BAZEL_TEST, f"{target}:design_report_test")
     # The head's collector measures the base and then the head directory.
     assert [c[3:5] for c in collected] == [(preflight.GO_METRICS, "--")] * 2
-    assert all(str(c[5]).endswith("factory/cli") for c in collected)
+    assert [Path(str(c[5])) for c in collected] == [tmp_path / "base", Path.cwd()]
     assert f"--run_under=cd {tmp_path} &&" in generated
     paths = generated[generated.index("--") + 1 :]
     assert [Path(str(path)).is_absolute() for path in paths[:2]] == [True, True]
