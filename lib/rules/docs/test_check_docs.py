@@ -110,7 +110,12 @@ def test_inline_exceptions(tmp_path: Path) -> None:
 
     ok = "`// ast-grep-ignore: sample-001 -- legacy fixture` beside the call."
     assert _std_errs(tmp_path / "ok", page(ok)) == []
+    doc = "`ast-grep-ignore: <rule-id> -- <reason>` is the documented form."
+    assert _std_errs(tmp_path / "doc", page(doc)) == []
     for name, line in (
+        ("other_placeholder", "// ast-grep-ignore: <other> -- why"),
+        ("placeholder_no_reason", "// ast-grep-ignore: <rule-id>"),
+        ("placeholder_blank_reason", "// ast-grep-ignore: <rule-id> --  "),
         ("no_reason", "// ast-grep-ignore: sample-001"),
         ("blank_reason", "// ast-grep-ignore: sample-001 --  "),
         ("no_id", "// ast-grep-ignore: -- legacy fixture"),
@@ -118,6 +123,18 @@ def test_inline_exceptions(tmp_path: Path) -> None:
     ):
         errs = _std_errs(tmp_path / name, page(line))
         assert any("inline exception needs a rule ID and a reason" in e for e in errs)
+
+
+def test_standards_row_documents_exception_syntax(tmp_path: Path) -> None:
+    # The standards-008 row of docs/standards/standards.md, verbatim.
+    row = (
+        "| `standards-008` | `must` | Record an inline exception as "
+        "`ast-grep-ignore: <rule-id> -- <reason>`. | A reader can trace each "
+        "departure to one rule and the reason for it. | PR review |"
+    )
+    body = GOOD.replace("| `sample-001` | `must` | C. | W. | PR review |", row)
+    errs = _std_errs(tmp_path, body)
+    assert not any("inline exception" in e for e in errs)
 
 
 def test_arc42(tmp_path: Path) -> None:
