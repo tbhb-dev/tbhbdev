@@ -487,12 +487,12 @@ def test_nonzero_remote_exit_does_not_report_unreachable(
     monkeypatch.setattr(transport, "stream", noop)
     monkeypatch.setattr(launch, "launch_host", Mock(return_value=(LINUX, READING)))
     monkeypatch.setattr(version_heal, "check", Mock(return_value=None))
-    for result in (
-        command.main(launch_argv(brief), PROG),
-        launch.execute(settings(), args),
-    ):
+    for verb in ("launch", "exec"):
+        if verb == "launch":
+            assert command.main(launch_argv(brief), PROG) == 1
+        else:
+            assert launch.execute(settings(), args) == 1
         out = capsys.readouterr().out
-        assert result == 1
         assert "phase=remote-failed" in out
         assert "remote command failed (2): x" in out
         assert "phase=unreachable" not in out
