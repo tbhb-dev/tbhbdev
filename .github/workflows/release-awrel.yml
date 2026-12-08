@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: release-awrel
+
+# The only writer of factory/awrel/v* tags. The module lives in a
+# subdirectory, so Go resolves a version only from a tag with that prefix.
+# Each merge to main that changes the module cuts the next patch version as an
+# annotated tag, starting at v0.1.0. A repository ruleset restricts creation of
+# these tags to this workflow. README-only changes, such as a Renovate bump of
+# the pinned version, do not cut a tag.
+on:
+  push:
+    branches: [main]
+    paths:
+      - factory/awrel/**
+      - '!factory/awrel/README.md'
+      - .github/workflows/release-awrel.yml
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: tag the awrel module
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Create the next annotated tag
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          latest="$(git tag --list 'factory/awrel/v*' --sort=-v:refname | head -n 1)"
+          if [ -z "$latest" ]; then
+            next="factory/awrel/v0.1.0"
+          else
+            base="${latest#factory/awrel/v}"
+            IFS=. read -r major minor patch <<< "$base"
+            next="factory/awrel/v${major}.${minor}.$((patch + 1))"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$next" -m "awrel ${next#factory/awrel/}" "$SHA"
+          git push origin "refs/tags/$next"

@@ -1,0 +1,313 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+repo = "tbhb-dev/awrel"
+commit = "f3a2e1b689c3ddda3f8522d62afa6bc5a117137d"
+dest = "factory/awrel"
+
+[copy]
+".go-arch-lint.yml" = "factory/awrel/.go-arch-lint.yml"
+"cmd/awrel/logfile_internal_test.go" = "factory/awrel/cmd/awrel/logfile_internal_test.go"
+"cmd/awrel/main_internal_test.go" = "factory/awrel/cmd/awrel/main_internal_test.go"
+"go.sum" = "factory/awrel/go.sum"
+"internal/buildmeta/buildmeta.go" = "factory/awrel/internal/buildmeta/buildmeta.go"
+"internal/buildmeta/buildmeta_internal_test.go" = "factory/awrel/internal/buildmeta/buildmeta_internal_test.go"
+"internal/compact/compact.go" = "factory/awrel/internal/compact/compact.go"
+"internal/compact/compact_internal_test.go" = "factory/awrel/internal/compact/compact_internal_test.go"
+"internal/compact/keep.go" = "factory/awrel/internal/compact/keep.go"
+"internal/compact/node.go" = "factory/awrel/internal/compact/node.go"
+"internal/compact/testdata/README.md" = "factory/awrel/internal/compact/testdata/README.md"
+"internal/compact/testdata/check_run/completed.golden.json" = "factory/awrel/internal/compact/testdata/check_run/completed.golden.json"
+"internal/compact/testdata/check_run/completed.json" = "factory/awrel/internal/compact/testdata/check_run/completed.json"
+"internal/compact/testdata/check_run/created.golden.json" = "factory/awrel/internal/compact/testdata/check_run/created.golden.json"
+"internal/compact/testdata/check_run/created.json" = "factory/awrel/internal/compact/testdata/check_run/created.json"
+"internal/compact/testdata/check_suite/completed.golden.json" = "factory/awrel/internal/compact/testdata/check_suite/completed.golden.json"
+"internal/compact/testdata/check_suite/completed.json" = "factory/awrel/internal/compact/testdata/check_suite/completed.json"
+"internal/compact/testdata/create/branch.golden.json" = "factory/awrel/internal/compact/testdata/create/branch.golden.json"
+"internal/compact/testdata/create/branch.json" = "factory/awrel/internal/compact/testdata/create/branch.json"
+"internal/compact/testdata/delete/branch.golden.json" = "factory/awrel/internal/compact/testdata/delete/branch.golden.json"
+"internal/compact/testdata/delete/branch.json" = "factory/awrel/internal/compact/testdata/delete/branch.json"
+"internal/compact/testdata/issue_comment/on-issue.golden.json" = "factory/awrel/internal/compact/testdata/issue_comment/on-issue.golden.json"
+"internal/compact/testdata/issue_comment/on-issue.json" = "factory/awrel/internal/compact/testdata/issue_comment/on-issue.json"
+"internal/compact/testdata/issue_comment/on-pull-request.golden.json" = "factory/awrel/internal/compact/testdata/issue_comment/on-pull-request.golden.json"
+"internal/compact/testdata/issue_comment/on-pull-request.json" = "factory/awrel/internal/compact/testdata/issue_comment/on-pull-request.json"
+"internal/compact/testdata/issues/edited.golden.json" = "factory/awrel/internal/compact/testdata/issues/edited.golden.json"
+"internal/compact/testdata/issues/edited.json" = "factory/awrel/internal/compact/testdata/issues/edited.json"
+"internal/compact/testdata/ping/zen.golden.json" = "factory/awrel/internal/compact/testdata/ping/zen.golden.json"
+"internal/compact/testdata/ping/zen.json" = "factory/awrel/internal/compact/testdata/ping/zen.json"
+"internal/compact/testdata/pull_request/closed.golden.json" = "factory/awrel/internal/compact/testdata/pull_request/closed.golden.json"
+"internal/compact/testdata/pull_request/closed.json" = "factory/awrel/internal/compact/testdata/pull_request/closed.json"
+"internal/compact/testdata/pull_request/opened.golden.json" = "factory/awrel/internal/compact/testdata/pull_request/opened.golden.json"
+"internal/compact/testdata/pull_request/opened.json" = "factory/awrel/internal/compact/testdata/pull_request/opened.json"
+"internal/compact/testdata/pull_request/review-requested.golden.json" = "factory/awrel/internal/compact/testdata/pull_request/review-requested.golden.json"
+"internal/compact/testdata/pull_request/review-requested.json" = "factory/awrel/internal/compact/testdata/pull_request/review-requested.json"
+"internal/compact/testdata/pull_request/synchronize.golden.json" = "factory/awrel/internal/compact/testdata/pull_request/synchronize.golden.json"
+"internal/compact/testdata/pull_request/synchronize.json" = "factory/awrel/internal/compact/testdata/pull_request/synchronize.json"
+"internal/compact/testdata/pull_request_review/submitted.golden.json" = "factory/awrel/internal/compact/testdata/pull_request_review/submitted.golden.json"
+"internal/compact/testdata/pull_request_review/submitted.json" = "factory/awrel/internal/compact/testdata/pull_request_review/submitted.json"
+"internal/compact/testdata/pull_request_review_comment/created.golden.json" = "factory/awrel/internal/compact/testdata/pull_request_review_comment/created.golden.json"
+"internal/compact/testdata/pull_request_review_comment/created.json" = "factory/awrel/internal/compact/testdata/pull_request_review_comment/created.json"
+"internal/compact/testdata/push/branch-update.golden.json" = "factory/awrel/internal/compact/testdata/push/branch-update.golden.json"
+"internal/compact/testdata/push/branch-update.json" = "factory/awrel/internal/compact/testdata/push/branch-update.json"
+"internal/compact/testdata/push/example-provider/branch-update.golden.json" = "factory/awrel/internal/compact/testdata/push/example-provider/branch-update.golden.json"
+"internal/compact/testdata/push/example-provider/branch-update.json" = "factory/awrel/internal/compact/testdata/push/example-provider/branch-update.json"
+"internal/compact/testdata/workflow_job/completed.golden.json" = "factory/awrel/internal/compact/testdata/workflow_job/completed.golden.json"
+"internal/compact/testdata/workflow_job/completed.json" = "factory/awrel/internal/compact/testdata/workflow_job/completed.json"
+"internal/compact/testdata/workflow_job/queued.golden.json" = "factory/awrel/internal/compact/testdata/workflow_job/queued.golden.json"
+"internal/compact/testdata/workflow_job/queued.json" = "factory/awrel/internal/compact/testdata/workflow_job/queued.json"
+"internal/compact/testdata/workflow_run/completed.golden.json" = "factory/awrel/internal/compact/testdata/workflow_run/completed.golden.json"
+"internal/compact/testdata/workflow_run/completed.json" = "factory/awrel/internal/compact/testdata/workflow_run/completed.json"
+"internal/compact/testdata/workflow_run/requested.golden.json" = "factory/awrel/internal/compact/testdata/workflow_run/requested.golden.json"
+"internal/compact/testdata/workflow_run/requested.json" = "factory/awrel/internal/compact/testdata/workflow_run/requested.json"
+"internal/logfile/nofollow_other.go" = "factory/awrel/internal/logfile/nofollow_other.go"
+"internal/logfile/nofollow_unix.go" = "factory/awrel/internal/logfile/nofollow_unix.go"
+"internal/logfile/nofollow_unix_internal_test.go" = "factory/awrel/internal/logfile/nofollow_unix_internal_test.go"
+"internal/persist/lock_other.go" = "factory/awrel/internal/persist/lock_other.go"
+"internal/persist/lock_other_internal_test.go" = "factory/awrel/internal/persist/lock_other_internal_test.go"
+"internal/persist/lock_unix.go" = "factory/awrel/internal/persist/lock_unix.go"
+"internal/persist/lock_unix_internal_test.go" = "factory/awrel/internal/persist/lock_unix_internal_test.go"
+"internal/persist/persist_windows_internal_test.go" = "factory/awrel/internal/persist/persist_windows_internal_test.go"
+"internal/persist/platform_internal_test.go" = "factory/awrel/internal/persist/platform_internal_test.go"
+"internal/protocol/filters.go" = "factory/awrel/internal/protocol/filters.go"
+"internal/protocol/protocol.go" = "factory/awrel/internal/protocol/protocol.go"
+"internal/protocol/protocol_internal_test.go" = "factory/awrel/internal/protocol/protocol_internal_test.go"
+
+[rewrite.".golangci.yml"]
+dest = "factory/awrel/.golangci.yml"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."BUILD.bazel"]
+dest = "factory/awrel/BUILD.bazel"
+replace = [
+  ["# SPDX-License-Identifier: Apache-2.0\n# Copyright Tony Burns\n\nload(\"@bazel_env.bzl\", \"bazel_env\")\nload(\"@bazel_lib//lib:copy_to_bin.bzl\", \"copy_to_bin\")\nload(\"@bazelrc-preset.bzl\", \"bazelrc_preset\")\nload(\"@buildifier_prebuilt//:rules.bzl\", \"buildifier\", \"buildifier_test\")\nload(\"@gazelle//:def.bzl\", \"gazelle\")\nload(\"@npm//:defs.bzl\", \"npm_link_all_packages\")\nload(\"@rules_go//go:def.bzl\", \"nogo\")\nload(\"@tbhb_rules//format:defs.bzl\", \"format\", \"format_test\")\nload(\n    \"@tbhb_rules//lint:defs.bzl\",\n    \"actionlint_test\",\n    \"bats_test\",\n    \"codeowners_test\",\n    \"cspell_test\",\n    \"editorconfig_checker_test\",\n    \"gitleaks_history\",\n    \"gitleaks_test\",\n    \"okf_docs_test\",\n    \"reuse_test\",\n    \"rumdl_test\",\n    \"ryl_test\",\n    \"shellcheck_test\",\n    \"shfmt_test\",\n    \"tombi_test\",\n    \"vale_sync\",\n    \"vale_test\",\n    \"zizmor_test\",\n)\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\nload(\n    \"@tbhb_rules_cloudflare//:defs.bzl\",\n    \"worker_deploy\",\n    \"worker_types_test\",\n    \"workers_eslint_test\",\n    \"workers_knip_test\",\n    \"workers_stryker_test\",\n    \"workers_tsc_test\",\n    \"workers_vitest_test\",\n)\nload(\"@tbhb_rules_go//:defs.bzl\", \"go_arch_lint_test\", \"go_deadcode_test\", \"go_mod_tidy_test\", \"gobco_test\", \"gomutants_test\", \"govulncheck\", \"govulncheck_test\")\nload(\"@tbhb_rules_typescript//:defs.bzl\", \"biome_test\", \"depcruise_test\")\nload(\"//:vale_packages.bzl\", \"VALE_PACKAGES\")\nload(\"//tools/lint:linters.bzl\", \"golangci_lint_test\")\n\n# gazelle:prefix go.tbhb.dev/awrel\n\nexports_files([\n    \".golangci.yml\",\n    \"go.mod\",\n])\n\ngazelle(name = \"gazelle\")\n\n# Generates preset.bazelrc, which .bazelrc imports. The content depends on the\n# Bazel version that runs the generator; the committed copy matches\n# .bazelversion, and `preset.update_test` fails when it is stale.\nbazelrc_preset(\n    name = \"preset\",\n)\n\n# buildifier: `//:buildifier` formats and applies lint fixes in place,\n# `//:buildifier.check` fails on any formatting or lint difference, and the\n# test below makes `bazel test //...` fail on the same findings. Every\n# available warning is on. `.bazel-*` and `bazel-*` convenience symlinks, the\n# Python and tool caches and scratch space hold no Starlark that this repository\n# owns.\nBUILDIFIER_EXCLUDES = [\n    \"./.git/*\",\n    \"./.venv/*\",\n    \"./.mise/*\",\n    \"./.bazel-*\",\n    \"./bazel-*\",\n    \"./node_modules/*\",\n    \"./tmp/*\",\n]\n\nbuildifier(\n    name = \"buildifier\",\n    exclude_patterns = BUILDIFIER_EXCLUDES,\n    lint_mode = \"fix\",\n    lint_warnings = [\"all\"],\n    mode = \"fix\",\n)\n\nbuildifier(\n    name = \"buildifier.check\",\n    exclude_patterns = BUILDIFIER_EXCLUDES,\n    lint_mode = \"warn\",\n    lint_warnings = [\"all\"],\n    mode = \"diff\",\n)\n\nbuildifier_test(\n    name = \"buildifier_test\",\n    exclude_patterns = BUILDIFIER_EXCLUDES,\n    lint_mode = \"warn\",\n    lint_warnings = [\"all\"],\n    no_sandbox = True,\n    workspace = \"//:MODULE.bazel\",\n)\n\n# The vet subset that is accurate enough to fail a build: atomic, bools,\n# buildtag, nilfunc, and printf.\nnogo(\n    name = \"nogo\",\n    vet = True,\n    visibility = [\"//visibility:public\"],\n)\n\n# The Go checks, over every binary and test of the module. golangci-lint runs\n# per package as an aspect, over export data, and fails if any Go file of the\n# tree is never linted. deadcode takes every binary at once, so a function only\n# one binary calls is live. go-arch-lint holds the import contracts in\n# .go-arch-lint.yml, and go mod tidy checks go.mod and go.sum offline against\n# the module proxy.\nGO_TARGETS = [\n    \"//cmd/awrel\",\n    \"//cmd/awrel:awrel_test\",\n    \"//internal/buildmeta:buildmeta_test\",\n    \"//internal/compact:compact_test\",\n    \"//internal/delivery:delivery_test\",\n    \"//internal/logfile:logfile_test\",\n    \"//internal/mcpserver:mcpserver_test\",\n    \"//internal/persist:persist_test\",\n    \"//internal/protocol:protocol_test\",\n    \"//internal/relayclient:relayclient_test\",\n    \"//internal/transport:transport_test\",\n]\n\ngolangci_lint_test(\n    name = \"golangci_lint_test\",\n    srcs = GO_TARGETS,\n    expect_linted = [\":repo_files\"],\n)\n\ngo_deadcode_test(\n    name = \"go_deadcode_test\",\n    srcs = GO_TARGETS,\n)\n\ngo_arch_lint_test(\n    name = \"go_arch_lint_test\",\n    srcs = GO_TARGETS,\n    config = \".go-arch-lint.yml\",\n    go_mod = \"go.mod\",\n)\n\ngo_mod_tidy_test(\n    name = \"go_mod_tidy_test\",\n    srcs = [\":repo_files\"],\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n)\n\n# Reachable vulnerabilities in the module's dependencies and the standard\n# library, against the Go vulnerability database. The database comes over the\n# network, so the test is manual and outside `//...`; run it by name.\ngovulncheck_test(\n    name = \"govulncheck_test\",\n    srcs = GO_TARGETS,\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n)\n\n# The `bazel run` companion of the same scan, which CI runs, keeping\n# its report as an artifact.\ngovulncheck(\n    name = \"govulncheck\",\n    srcs = GO_TARGETS,\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n)\n\n# Mutation testing: every mutant gomutants makes of a package must be killed\n# by that package's tests. One cached run per package; by default every\n# package runs in full. For a diff-scope run, write the changes since a base\n# and point the flag at them:\n#\n#   bazel run @tbhb_rules//quality:mutation_changes -- --base origin/main --out .mutation/changes.json\n#   bazel test --@tbhb_rules//quality:changes=//:mutation_changes //:gomutants_test //:gomutants_persist_test\ngomutants_test(\n    name = \"gomutants_test\",\n    cpus = 2,\n    data = [\"//internal/compact:testdata\"],\n    flags = [\n        \"--exclude-calls=*.DebugContext,*.InfoContext,*.WarnContext,*.ErrorContext\",\n        # A mutant that breaks a wait takes the tests' own one-second limits\n        # to fail, so the 2s default floor would count it as a timeout.\n        \"--timeout-min=20s\",\n        \"--test-flags=-failfast\",\n    ],\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    tags = [\"mutation\"],\n    tests = [\n        \"//cmd/awrel:awrel_test\",\n        \"//internal/buildmeta:buildmeta_test\",\n        \"//internal/compact:compact_test\",\n        \"//internal/delivery:delivery_test\",\n        \"//internal/mcpserver:mcpserver_test\",\n        \"//internal/protocol:protocol_test\",\n        \"//internal/relayclient:relayclient_test\",\n        \"//internal/transport:transport_test\",\n    ],\n)\n\ngomutants_test(\n    name = \"gomutants_persist_test\",\n    cpus = 2,\n    data = [\"//internal/compact:testdata\"],\n    flags = [\n        \"--exclude-calls=*.DebugContext,*.InfoContext,*.WarnContext,*.ErrorContext\",\n        # A mutant that breaks a wait takes the tests' own one-second limits\n        # to fail, so the 2s default floor would count it as a timeout.\n        \"--timeout-min=20s\",\n        \"--test-flags=-failfast\",\n    ],\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    tags = [\"mutation\"],\n    target_compatible_with = select({\n        \"@platforms//os:windows\": [\"@platforms//:incompatible\"],\n        \"//conditions:default\": [],\n    }),\n    # Windows ignores Unix mode bits, so these packages' tests can't assert the\n    # file and directory modes there, and the mode mutants would live.\n    tests = [\n        \"//internal/logfile:logfile_test\",\n        \"//internal/persist:persist_test\",\n    ],\n)\n\n# Condition coverage: every condition of a package reaches both outcomes, as\n# gobco measures it. One target per package, because gobco instruments one\n# package per run. The requirement is fixed at 100%.\ngobco_test(\n    name = \"awrel_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    tests = [\"//cmd/awrel:awrel_test\"],\n)\n\ngobco_test(\n    name = \"buildmeta_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    tests = [\"//internal/buildmeta:buildmeta_test\"],\n)\n\ngobco_test(\n    name = \"compact_gobco_test\",\n    data = [\"//internal/compact:testdata\"],\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    tests = [\"//internal/compact:compact_test\"],\n)\n\ngobco_test(\n    name = \"delivery_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    tests = [\"//internal/delivery:delivery_test\"],\n)\n\ngobco_test(\n    name = \"logfile_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    tests = [\"//internal/logfile:logfile_test\"],\n)\n\ngobco_test(\n    name = \"mcpserver_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    tests = [\"//internal/mcpserver:mcpserver_test\"],\n)\n\ngobco_test(\n    name = \"persist_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    target_compatible_with = select({\n        \"@platforms//os:windows\": [\"@platforms//:incompatible\"],\n        \"//conditions:default\": [],\n    }),\n    tests = [\"//internal/persist:persist_test\"],\n)\n\ngobco_test(\n    name = \"protocol_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    tests = [\"//internal/protocol:protocol_test\"],\n)\n\ngobco_test(\n    name = \"relayclient_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    tests = [\"//internal/relayclient:relayclient_test\"],\n)\n\ngobco_test(\n    name = \"transport_gobco_test\",\n    go_mod = \"go.mod\",\n    go_sum = \"go.sum\",\n    proxy = \"@go_mod_proxy//:proxy\",\n    tests = [\"//internal/transport:transport_test\"],\n)\n\n# The changes file for a diff-scope mutation run: empty, so full scope,\n# unless mutation_changes has written one.\nfilegroup(\n    name = \"mutation_changes\",\n    # buildifier: disable=constant-glob\n    srcs = glob(\n        [\".mutation/changes.json\"],\n        allow_empty = True,\n    ),\n)\n\n# Every file of the repository, for the whole-tree checks below. Each package\n# calls repo_files() too, so the chain covers the tree. Directories that hold\n# no source are ignored in REPO.bazel; these are the gitignored loose files\n# that can sit in a working checkout.\nrepo_files(\n    exclude = [\n        \"**/.DS_Store\",\n        \".bazelrc.user\",\n        \".coverage*\",\n        \".env*\",\n        \".mutation/**\",\n        \".claude/settings.local.json\",\n        \".github/PULL_REQUEST_DRAFT.md\",\n        \"coverage.*\",\n        \"mise.local.toml\",\n        # Synced Vale packages: only the project's own style is tracked.\n        \".vale/Google/**\",\n        \".vale/write-good/**\",\n        \".vale/proselint/**\",\n        \".vale/ai-tells/**\",\n        \".vale/ai-tells-experimental/**\",\n        \".vale/config/scripts/**\",\n        \".vale/config/templates/**\",\n    ],\n)\n\n# The Worker's own npm packages, which the TypeScript checks read.\nnpm_link_all_packages(name = \"node_modules\")\n\n# The Worker project: its sources, tests and tool configs. Every Worker\n# target carries the \"worker\" tag: the Worker runs on Cloudflare's\n# Linux-based runtime, so CI tests it on Linux only and skips the tag on the\n# other operating systems.\nWORKER = glob([\"src/**\"]) + [\n    \".dependency-cruiser.cjs\",\n    \"biome.json\",\n    \"eslint.config.mjs\",\n    \"knip.json\",\n    \"package.json\",\n    \"pnpm-workspace.yaml\",\n    \"stryker.config.mjs\",\n    \"tsconfig.json\",\n    \"vitest.config.mjs\",\n    \"worker-configuration.d.ts\",\n    \"wrangler.jsonc\",\n]\n\n# The handler's sources, for //e2e:check_test, which serves them from Node.\ncopy_to_bin(\n    name = \"worker_sources\",\n    srcs = glob(\n        [\"src/*.ts\"],\n        exclude = [\n            \"src/*.test.ts\",\n            \"src/testing.ts\",\n        ],\n    ),\n    tags = [\"worker\"],\n    visibility = [\"//e2e:__pkg__\"],\n)\n\n# The committed `Env` and runtime types, exactly what the pinned wrangler\n# writes; `bazel run //:worker_types_test.update` regenerates them.\nworker_types_test(\n    name = \"worker_types_test\",\n    srcs = WORKER,\n    tags = [\"worker\"],\n)\n\n# `bazel run //:deploy_stg` (then prd) deploys the Worker and its Durable\n# Object migrations: the new version runs //e2e:check at 0% through the\n# version override, then again on the live URL after it takes all traffic.\n# The workflow supplies the Cloudflare credentials, the GitHub App's webhook\n# secret and the relay's connect token from 1Password; the check signs its\n# test delivery with the secret and probes /connect with the token. Each environment's first deploy is a manual bootstrap.\nWORKER_SECRETS = {\n    \"CONNECT_TOKEN\": \"CONNECT_TOKEN\",\n    \"GITHUB_WEBHOOK_SECRET\": \"GITHUB_WEBHOOK_SECRET\",\n}\n\n# The Grafana route answers 503 until the secret exists.\nWORKER_OPTIONAL_SECRETS = {\"GRAFANA_WEBHOOK_SECRET\": \"GRAFANA_WEBHOOK_SECRET\"}\n\nworker_deploy(\n    name = \"deploy_stg\",\n    srcs = WORKER,\n    env = \"stg\",\n    optional_secrets = WORKER_OPTIONAL_SECRETS,\n    pass_env = [\n        \"CONNECT_TOKEN\",\n        \"GITHUB_WEBHOOK_SECRET\",\n        \"GRAFANA_WEBHOOK_SECRET\",\n    ],\n    post_deploy = [\"//e2e:check\"],\n    pre_deploy = [\"//e2e:check\"],\n    secrets = WORKER_SECRETS,\n    tags = [\"worker\"],\n    url = \"https://awrel-stg.tbhb.dev\",\n)\n\nworker_deploy(\n    name = \"deploy_prd\",\n    srcs = WORKER,\n    env = \"prd\",\n    optional_secrets = WORKER_OPTIONAL_SECRETS,\n    pass_env = [\n        \"CONNECT_TOKEN\",\n        \"GITHUB_WEBHOOK_SECRET\",\n        \"GRAFANA_WEBHOOK_SECRET\",\n    ],\n    post_deploy = [\"//e2e:check\"],\n    pre_deploy = [\"//e2e:check\"],\n    secrets = WORKER_SECRETS,\n    tags = [\"worker\"],\n    url = \"https://awrel.tbhb.dev\",\n)\n\n# The TypeScript gates, each over a copy of the Worker project with its\n# node_modules linked in. The type checks, the linters that read types and\n# the tests use the workerd variants from tbhb_rules_cloudflare: the tests\n# run inside workerd, where the Durable Object runs.\nworkers_tsc_test(\n    name = \"tsc_test\",\n    srcs = WORKER,\n    node_modules = [\":node_modules\"],\n    tags = [\"worker\"],\n)\n\nbiome_test(\n    name = \"biome_test\",\n    srcs = WORKER,\n    tags = [\"worker\"],\n)\n\nworkers_eslint_test(\n    name = \"eslint_test\",\n    srcs = WORKER,\n    node_modules = [\":node_modules\"],\n    tags = [\"worker\"],\n)\n\nworkers_knip_test(\n    name = \"knip_test\",\n    srcs = WORKER,\n    node_modules = [\":node_modules\"],\n    tags = [\"worker\"],\n)\n\ndepcruise_test(\n    name = \"depcruise_test\",\n    srcs = WORKER,\n    node_modules = [\":node_modules\"],\n    tags = [\"worker\"],\n)\n\nworkers_vitest_test(\n    name = \"vitest_test\",\n    srcs = WORKER,\n    node_modules = [\":node_modules\"],\n    tags = [\"worker\"],\n)\n\n# The mutation run outlasts the 300 s default on shared CI runners.\nworkers_stryker_test(\n    name = \"stryker_test\",\n    timeout = \"long\",\n    srcs = WORKER,\n    node_modules = [\":node_modules\"],\n    tags = [\n        \"cpu:2\",\n        \"mutation\",\n        \"worker\",\n    ],\n)\n\n# Whole-tree gates over //:repo_files, from tbhb_rules. Each test runs its\n# tool over a dereferenced copy of the tree, so it is hermetic and cached,\n# and fails when it scanned nothing.\ngitleaks_test(\n    name = \"gitleaks_test\",\n    srcs = [\":repo_files\"],\n    config = \".gitleaks.toml\",\n)\n\n# `bazel run //:gitleaks_history` scans every commit. History is not a\n# declared input, so it cannot be a cached test; CI runs it.\ngitleaks_history(\n    name = \"gitleaks_history\",\n    config = \".gitleaks.toml\",\n)\n\nryl_test(\n    name = \"ryl_test\",\n    srcs = [\":repo_files\"],\n    config = \".ryl.toml\",\n    data = [\".rylignore\"],\n)\n\n# pyproject.toml's embedded schema refers to these by URL; tombi runs\n# offline, so it reads the pinned copies from MODULE.bazel.\ntombi_test(\n    name = \"tombi_test\",\n    srcs = [\":repo_files\"],\n    config = \"tombi.toml\",\n    schemas = {\n        \"https://www.schemastore.org/uv.json\": \"@schemastore_uv//file\",\n    },\n)\n\nrumdl_test(\n    name = \"rumdl_test\",\n    srcs = [\":repo_files\"],\n    config = \".rumdl.toml\",\n)\n\neditorconfig_checker_test(\n    name = \"editorconfig_checker_test\",\n    srcs = [\":repo_files\"],\n    config = \".editorconfig-checker.json\",\n)\n\nactionlint_test(\n    name = \"actionlint_test\",\n    srcs = [\":repo_files\"],\n)\n\n# Offline audits. The online ones need a token and the network; CI runs\n# them outside the test graph.\nzizmor_test(\n    name = \"zizmor_test\",\n    srcs = [\":repo_files\"],\n    config = \".github/zizmor.yml\",\n)\n\n# Shell scripts, found by extension and shebang.\nshellcheck_test(\n    name = \"shellcheck_test\",\n    srcs = [\":repo_files\"],\n)\n\n# shfmt reads its style from .editorconfig.\nshfmt_test(\n    name = \"shfmt_test\",\n    srcs = [\":repo_files\"],\n)\n\nbats_test(\n    name = \"bats_test\",\n    srcs = [\":repo_files\"],\n    tests = [\"tools/get_workspace_status.bats\"],\n)\n\n# Every CODEOWNERS pattern still matches a file. GitHub's owner and syntax\n# validation needs its API, so CI runs that outside the test graph.\ncodeowners_test(\n    name = \"codeowners_test\",\n    srcs = [\":repo_files\"],\n)\n\n# docs/ as an OKF v0.2 bundle, and every Markdown file's frontmatter, against\n# the schemas in docs/schemas.\nokf_docs_test(\n    name = \"okf_docs_test\",\n    srcs = [\":repo_files\"],\n)\n\n# Copyright and licensing information on every file (REUSE.toml, LICENSES/).\nreuse_test(\n    name = \"reuse_test\",\n    srcs = [\":repo_files\"],\n)\n\ncspell_test(\n    name = \"cspell_test\",\n    srcs = [\":repo_files\"],\n    config = \".cspell.jsonc\",\n    data = [\".cspell-words.txt\"],\n)\n\n# Vale style packages, in .vale.ini's `Packages` order.\n# Markdown and Go comments, against the pinned packages, offline.\nvale_test(\n    name = \"vale_test\",\n    srcs = [\":repo_files\"],\n    include = [\n        \"*.md\",\n        \"*.go\",\n    ],\n    config = \".vale.ini\",\n    packages = VALE_PACKAGES,\n)\n\n# `bazel run //:vale_sync` writes the same packages into .vale/, for editors\n# and for running vale by hand.\nvale_sync(\n    name = \"vale_sync\",\n    config = \".vale.ini\",\n    packages = VALE_PACKAGES,\n)\n\n# Formatters. `bazel run //:format` rewrites the workspace in place,\n# `bazel run //:format.check` only reports, and //:format_test makes\n# `bazel test //...` fail on any unformatted file.\nFORMATTERS = [\n    \"@tbhb_rules//format:buildifier\",\n    \"@tbhb_rules//format:rumdl\",\n    \"@tbhb_rules//format:ryl\",\n    \"@tbhb_rules//format:shfmt\",\n    \"@tbhb_rules//format:tombi\",\n    \"@tbhb_rules_go//:golangci_fmt\",\n]\n\nformat(\n    name = \"format\",\n    formatters = FORMATTERS,\n)\n\nformat_test(\n    name = \"format_test\",\n    srcs = [\":repo_files\"],\n    formatters = FORMATTERS,\n)\n\n# `bazel run //:bazel_env` puts shims for the Bazel-pinned tools in\n# .bazel_env/bin, which mise and direnv add to PATH. Git hooks call them\n# directly, so a commit never waits on the Bazel server. bazel_env.bzl builds\n# its bin directory with POSIX tools that fail under Windows' Bash, so the\n# shims are for macOS and Linux.\nbazel_env(\n    name = \"bazel_env\",\n    target_compatible_with = select({\n        \"@platforms//os:windows\": [\"@platforms//:incompatible\"],\n        \"//conditions:default\": [],\n    }),\n    toolchains = {\n        \"go\": \"@rules_go//go:toolchain\",\n    },\n    tools = {\n        \"actionlint\": \"@tbhb_rules_actionlint//:actionlint\",\n        \"buildifier\": \"@buildifier_prebuilt//:buildifier\",\n        \"cog\": \"@tbhb_rules_cog//:cog\",\n        \"cspell\": \"@tbhb_rules//lint/private/cspell\",\n        \"editorconfig-checker\": \"@tbhb_rules_editorconfig_checker//:editorconfig-checker\",\n        \"git\": \"@tbhb_rules_git//:git\",\n        \"gitleaks\": \"@tbhb_rules//lint:gitleaks\",\n        \"go\": \"@rules_go//go\",\n        \"python\": \"//tools:python\",\n        \"rumdl\": \"@tbhb_rules_rumdl//:rumdl\",\n        \"ryl\": \"@tbhb_rules_ryl//:ryl\",\n        \"shellcheck\": \"@tbhb_rules_shellcheck//:shellcheck\",\n        \"shfmt\": \"@tbhb_rules_shfmt//:shfmt\",\n        \"tombi\": \"@tbhb_rules_tombi//:tombi\",\n        \"uv\": \"//tools:uv\",\n        \"vale\": \"@tbhb_rules_vale//:vale\",\n        \"zizmor\": \"@tbhb_rules_zizmor//:zizmor\",\n    },\n)\n", "# SPDX-License-Identifier: Apache-2.0\n# Copyright Tony Burns\n# cspell:words awrel buildmeta logfile mcpserver relayclient\n\nload(\"@tbhb_rules//format:defs.bzl\", \"format_test\")\nload(\"@tbhb_rules//repo:defs.bzl\", \"repo_files\")\nload(\n    \"@tbhb_rules_go//:defs.bzl\",\n    \"go_arch_lint_test\",\n    \"go_deadcode_test\",\n    \"go_fix_test\",\n    \"go_mod_scan_test\",\n    \"go_mod_tidy_test\",\n    \"govulncheck\",\n    \"govulncheck_test\",\n)\nload(\":go_lint.bzl\", \"golangci_lint_test\")\n\n# gazelle:go_visibility //factory/awrel:__subpackages__\n# gazelle:prefix go.tbhb.dev/tbhbdev/factory/awrel\n\npackage(default_visibility = [\"//factory:__subpackages__\"])\n\nrepo_files(visibility = [\"//factory:__pkg__\"])\n\nexports_files(\n    [\n        \"go.mod\",\n        \"go.sum\",\n    ],\n    visibility = [\"//factory/awrel:__subpackages__\"],\n)\n\nGO_TARGETS = [\n    \"//factory/awrel/cmd/awrel\",\n    \"//factory/awrel/cmd/awrel:awrel_test\",\n    \"//factory/awrel/internal/buildmeta:buildmeta_test\",\n    \"//factory/awrel/internal/compact:compact_test\",\n    \"//factory/awrel/internal/delivery:delivery_test\",\n    \"//factory/awrel/internal/logfile:logfile_test\",\n    \"//factory/awrel/internal/mcpserver:mcpserver_test\",\n    \"//factory/awrel/internal/persist:persist_test\",\n    \"//factory/awrel/internal/protocol:protocol_test\",\n    \"//factory/awrel/internal/relayclient:relayclient_test\",\n    \"//factory/awrel/internal/transport:transport_test\",\n]\n\ngolangci_lint_test(\n    name = \"golangci_lint_test\",\n    srcs = GO_TARGETS,\n    expect_linted = [\":repo_files\"],\n)\n\ngo_deadcode_test(\n    name = \"go_deadcode_test\",\n    srcs = GO_TARGETS,\n)\n\ngo_fix_test(\n    name = \"go_fix_test\",\n    srcs = GO_TARGETS,\n    go_mod = \":go.mod\",\n    go_sum = \":go.sum\",\n    proxy = \"@awrel_go_mod_proxy//:proxy\",\n)\n\ngo_arch_lint_test(\n    name = \"go_arch_lint_test\",\n    size = \"small\",\n    srcs = GO_TARGETS,\n    config = \":.go-arch-lint.yml\",\n    go_mod = \":go.mod\",\n)\n\ngo_mod_scan_test(\n    name = \"go_mod_scan_test\",\n    srcs = [\":repo_files\"],\n    go_mod = \":go.mod\",\n    go_sum = \":go.sum\",\n    proxy = \"@awrel_go_mod_proxy//:proxy\",\n)\n\ngo_mod_tidy_test(\n    name = \"go_mod_tidy_test\",\n    srcs = [\":repo_files\"],\n    go_mod = \":go.mod\",\n    go_sum = \":go.sum\",\n    proxy = \"@awrel_go_mod_proxy//:proxy\",\n)\n\n# For `bazel run` and SARIF; the bazel job runs govulncheck_test.\ngovulncheck(\n    name = \"govulncheck\",\n    srcs = GO_TARGETS,\n    go_mod = \":go.mod\",\n    go_sum = \":go.sum\",\n    proxy = \"@awrel_go_mod_proxy//:proxy\",\n)\n\ngovulncheck_test(\n    name = \"govulncheck_test\",\n    srcs = GO_TARGETS,\n    cacheable = True,\n    go_mod = \":go.mod\",\n    go_sum = \":go.sum\",\n    proxy = \"@awrel_go_mod_proxy//:proxy\",\n)\n\nformat_test(\n    name = \"go_format_test\",\n    srcs = [\n        \":.golangci.yml\",\n        \":go.mod\",\n        \":repo_files\",\n    ],\n    formatters = [\"@tbhb_rules_go//:golangci_fmt\"],\n    strip_prefix = \"factory/awrel\",\n)\n"],
+]
+
+[rewrite."cmd/awrel/BUILD.bazel"]
+dest = "factory/awrel/cmd/awrel/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//internal/", "\"//factory/awrel/internal/"],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."cmd/awrel/logfile_timing_internal_test.go"]
+dest = "factory/awrel/cmd/awrel/logfile_timing_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."cmd/awrel/main.go"]
+dest = "factory/awrel/cmd/awrel/main.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."cmd/awrel/mcp.go"]
+dest = "factory/awrel/cmd/awrel/mcp.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."cmd/awrel/mcp_internal_test.go"]
+dest = "factory/awrel/cmd/awrel/mcp_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."cmd/awrel/persist_internal_test.go"]
+dest = "factory/awrel/cmd/awrel/persist_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."cmd/awrel/persist_store_internal_test.go"]
+dest = "factory/awrel/cmd/awrel/persist_store_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."go.mod"]
+dest = "factory/awrel/go.mod"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/buildmeta/BUILD.bazel"]
+dest = "factory/awrel/internal/buildmeta/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/buildmeta/buildmeta_test.go"]
+dest = "factory/awrel/internal/buildmeta/buildmeta_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/compact/BUILD.bazel"]
+dest = "factory/awrel/internal/compact/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/delivery/BUILD.bazel"]
+dest = "factory/awrel/internal/delivery/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//internal/", "\"//factory/awrel/internal/"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/delivery/delivery.go"]
+dest = "factory/awrel/internal/delivery/delivery.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/delivery/delivery_internal_test.go"]
+dest = "factory/awrel/internal/delivery/delivery_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/logfile/BUILD.bazel"]
+dest = "factory/awrel/internal/logfile/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//internal/", "\"//factory/awrel/internal/"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/logfile/logfile.go"]
+dest = "factory/awrel/internal/logfile/logfile.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/logfile/logfile_internal_test.go"]
+dest = "factory/awrel/internal/logfile/logfile_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/mcpserver/BUILD.bazel"]
+dest = "factory/awrel/internal/mcpserver/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//internal/", "\"//factory/awrel/internal/"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/mcpserver/mcpserver.go"]
+dest = "factory/awrel/internal/mcpserver/mcpserver.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/mcpserver/mcpserver_internal_test.go"]
+dest = "factory/awrel/internal/mcpserver/mcpserver_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/persist/BUILD.bazel"]
+dest = "factory/awrel/internal/persist/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//internal/", "\"//factory/awrel/internal/"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/persist/persist.go"]
+dest = "factory/awrel/internal/persist/persist.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/persist/persist_internal_test.go"]
+dest = "factory/awrel/internal/persist/persist_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/protocol/BUILD.bazel"]
+dest = "factory/awrel/internal/protocol/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/relayclient/BUILD.bazel"]
+dest = "factory/awrel/internal/relayclient/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//internal/", "\"//factory/awrel/internal/"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/relayclient/fakerelay_internal_test.go"]
+dest = "factory/awrel/internal/relayclient/fakerelay_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/relayclient/persistence_internal_test.go"]
+dest = "factory/awrel/internal/relayclient/persistence_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/relayclient/relayclient.go"]
+dest = "factory/awrel/internal/relayclient/relayclient.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/relayclient/relayclient_internal_test.go"]
+dest = "factory/awrel/internal/relayclient/relayclient_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/transport/BUILD.bazel"]
+dest = "factory/awrel/internal/transport/BUILD.bazel"
+replace = [
+  ["repo_files()", "repo_files(visibility = [\"//factory/awrel:__subpackages__\"])"],
+  ["\"//internal/", "\"//factory/awrel/internal/"],
+  ["\"//:__subpackages__\"", "\"//factory/awrel:__subpackages__\""],
+  ["\"//:__pkg__\"", "\"//factory/awrel:__pkg__\""],
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/transport/transport.go"]
+dest = "factory/awrel/internal/transport/transport.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]
+
+[rewrite."internal/transport/transport_internal_test.go"]
+dest = "factory/awrel/internal/transport/transport_internal_test.go"
+replace = [
+  ["go.tbhb.dev/awrel", "go.tbhb.dev/tbhbdev/factory/awrel"],
+]

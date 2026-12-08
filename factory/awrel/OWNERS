@@ -1,0 +1,3 @@
+# The awrel relay client and its MCP server.
+# Depends on external Go modules only.
+@tbhb

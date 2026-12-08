@@ -71,6 +71,8 @@ describe("handle", () => {
   it.each([
     "/tbhbdev?go-get=1",
     "/tbhbdev/factory/cli?go-get=1",
+    "/tbhbdev/factory/awrel?go-get=1",
+    "/tbhbdev/factory/awrel/cmd/awrel?go-get=1",
     "/tbhbdev/factory/config?go-get=1",
     "/tbhbdev/factory/x?go-get=1",
     "/tbhbdev/factory/cli/cmd/tbhbdev-next?go-get=1",

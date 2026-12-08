@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/awrel:__subpackages__"])
+
+go_library(
+    name = "persist",
+    srcs = [
+        "lock_other.go",
+        "lock_unix.go",
+        "persist.go",
+    ],
+    importpath = "go.tbhb.dev/tbhbdev/factory/awrel/internal/persist",
+    visibility = ["//factory/awrel:__subpackages__"],
+    deps = [
+        "//factory/awrel/internal/protocol",
+    ],
+)
+
+go_test(
+    name = "persist_test",
+    srcs = [
+        "lock_other_internal_test.go",
+        "lock_unix_internal_test.go",
+        "persist_internal_test.go",
+        "persist_windows_internal_test.go",
+        "platform_internal_test.go",
+    ],
+    embed = [":persist"],
+    # The whole-module Go checks in the root package take the tests too.
+    visibility = ["//factory/awrel:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:android": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:js": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//factory/awrel/internal/protocol",
+        ],
+        "//conditions:default": [],
+    }),
+)

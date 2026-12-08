@@ -5,6 +5,8 @@ version = 1
 
 [[annotations]]
 path = [
+  "factory/awrel/go.mod",
+  "factory/awrel/go.sum",
   "factory/config/go.mod",
   "factory/config/go.sum",
   "factory/event-gateway/go.mod",

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/awrel:__subpackages__"])
+
+go_library(
+    name = "logfile",
+    srcs = [
+        "logfile.go",
+        "nofollow_other.go",
+        "nofollow_unix.go",
+    ],
+    importpath = "go.tbhb.dev/tbhbdev/factory/awrel/internal/logfile",
+    visibility = ["//factory/awrel:__subpackages__"],
+    deps = ["//factory/awrel/internal/persist"],
+)
+
+go_test(
+    name = "logfile_test",
+    srcs = [
+        "logfile_internal_test.go",
+        "nofollow_unix_internal_test.go",
+    ],
+    args = ["-test.v"],
+    embed = [":logfile"],
+    visibility = ["//factory/awrel:__pkg__"],
+    deps = ["//factory/awrel/internal/persist"],
+)

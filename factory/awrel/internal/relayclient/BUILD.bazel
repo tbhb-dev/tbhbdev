@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/awrel:__subpackages__"])
+
+go_library(
+    name = "relayclient",
+    srcs = ["relayclient.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/awrel/internal/relayclient",
+    visibility = ["//factory/awrel:__subpackages__"],
+    deps = [
+        "//factory/awrel/internal/delivery",
+        "//factory/awrel/internal/protocol",
+        "//factory/awrel/internal/transport",
+    ],
+)
+
+go_test(
+    name = "relayclient_test",
+    srcs = [
+        "fakerelay_internal_test.go",
+        "persistence_internal_test.go",
+        "relayclient_internal_test.go",
+    ],
+    embed = [":relayclient"],
+    # The whole-module Go checks in the root package take the tests too.
+    visibility = ["//factory/awrel:__pkg__"],
+    deps = [
+        "//factory/awrel/internal/protocol",
+        "//factory/awrel/internal/transport",
+        "@com_github_coder_websocket//:websocket",
+    ],
+)

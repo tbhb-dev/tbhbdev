@@ -217,6 +217,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/agent-capacity:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "awrel_go_mod_proxy",
+    go_sum = "//factory/awrel:go.sum",
+)
+go_mod_proxy.from_file(
     name = "event_gateway_go_mod_proxy",
     go_sum = "//factory/event-gateway:go.sum",
 )
@@ -235,6 +239,7 @@ go_mod_proxy.from_file(
 use_repo(
     go_mod_proxy,
     "agent_capacity_go_mod_proxy",
+    "awrel_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
     "event_gateway_go_mod_proxy",

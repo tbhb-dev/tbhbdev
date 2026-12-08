@@ -17,6 +17,7 @@ filegroup(
     srcs = glob(["**"]) + [
         "//factory/agent-capacity:repo_files",
         "//factory/apps:repo_files",
+        "//factory/awrel:repo_files",
         "//factory/bazel-r2-cache:repo_files",
         "//factory/cli:repo_files",
         "//factory/config:repo_files",
