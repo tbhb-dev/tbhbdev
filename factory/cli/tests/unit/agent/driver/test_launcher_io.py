@@ -18,8 +18,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from pytest_mock import MockerFixture
-
 type SessionName = tuple[str | None, str | None]
 
 # The conftest replaces `launcher.session`; these tests read the real one.
@@ -36,22 +34,18 @@ def named(name: str | None, session_id: str | None) -> Callable[..., SessionName
 
 
 @pytest.fixture
-def remote(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
-) -> Remote:
+def remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:
     result = setup(tmp_path, monkeypatch)
-    mocker.patch.object(agent_settings, "load", autospec=False, new=settings)
+    monkeypatch.setattr(agent_settings, "load", settings)
     return result
 
 
 @pytest.mark.parametrize("session", ["tools", "example-repo", "helper"])
 @pytest.mark.parametrize("profile", ["build", "review"])
 def test_a_named_session_can_launch_reviews_for_any_repo(
-    remote: Remote, mocker: MockerFixture, session: str, profile: str
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, session: str, profile: str
 ) -> None:
-    mocker.patch.object(
-        launcher, "session", autospec=True, side_effect=named(session, "s")
-    )
+    monkeypatch.setattr(launcher, "session", named(session, "s"))
     arguments = execution_arguments(
         remote.prompt, *(("--role", "reviewer") if profile == "build" else ())
     )
@@ -67,13 +61,11 @@ def test_a_named_session_can_launch_reviews_for_any_repo(
 @pytest.mark.parametrize("profile", ["build", "review"])
 def test_a_reviewer_launch_without_a_session_name_is_refused(
     remote: Remote,
-    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     profile: str,
 ) -> None:
-    mocker.patch.object(
-        launcher, "session", autospec=True, side_effect=named(None, "s")
-    )
+    monkeypatch.setattr(launcher, "session", named(None, "s"))
     arguments = execution_arguments(
         remote.prompt, *(("--role", "reviewer") if profile == "build" else ())
     )
@@ -88,11 +80,9 @@ def test_a_reviewer_launch_without_a_session_name_is_refused(
 
 
 def test_a_build_launch_without_a_session_name_records_unknown(
-    remote: Remote, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    mocker.patch.object(
-        launcher, "session", autospec=True, side_effect=named(None, None)
-    )
+    monkeypatch.setattr(launcher, "session", named(None, None))
     assert run_agent(execution_arguments(remote.prompt)) == 0
     assert run_agent(["status", "sample"]) == 0
     assert "launcher=unknown" in capsys.readouterr().out
@@ -100,11 +90,7 @@ def test_a_build_launch_without_a_session_name_records_unknown(
 
 
 def reading(
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    *,
-    title: str | None,
-    session_id: str | None,
+    monkeypatch: pytest.MonkeyPatch, *, title: str | None, session_id: str | None
 ) -> tuple[str | None, str | None]:
     monkeypatch.delenv("TMUX_PANE", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
@@ -116,17 +102,14 @@ def reading(
         def answer(*_: object, **__: object) -> subprocess.CompletedProcess[bytes]:
             return subprocess.CompletedProcess([], 0, f"{title}\n".encode(), b"")
 
-        mocker.patch(
-            "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=answer
-        )
+        monkeypatch.setattr("tbhbdev.support.process.subprocess.run", answer)
     return REAL_SESSION()
 
 
 def test_the_session_reads_the_pane_title_and_id(
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
-    assert reading(monkeypatch, mocker, title="✳ helper", session_id="abc") == (
+    assert reading(monkeypatch, title="✳ helper", session_id="abc") == (
         "helper",
         "abc",
     )
@@ -134,9 +117,9 @@ def test_the_session_reads_the_pane_title_and_id(
 
 @pytest.mark.parametrize("title", [None, "", "✳", "  "])
 def test_the_session_has_no_name_without_a_pane_or_title(
-    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, title: str | None
+    monkeypatch: pytest.MonkeyPatch, title: str | None
 ) -> None:
-    assert reading(monkeypatch, mocker, title=title, session_id=None) == (None, None)
+    assert reading(monkeypatch, title=title, session_id=None) == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -149,7 +132,7 @@ def test_the_session_has_no_name_without_a_pane_or_title(
     ],
 )
 def test_the_session_has_no_name_when_tmux_fails(
-    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, outcome: object
+    monkeypatch: pytest.MonkeyPatch, outcome: object
 ) -> None:
     monkeypatch.setenv("TMUX_PANE", "%9")
 
@@ -159,9 +142,7 @@ def test_the_session_has_no_name_when_tmux_fails(
         assert isinstance(outcome, subprocess.CompletedProcess)
         return outcome
 
-    mocker.patch(
-        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=fail
-    )
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", fail)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     assert REAL_SESSION() == (None, None)
 
@@ -169,9 +150,7 @@ def test_the_session_has_no_name_when_tmux_fails(
 WORKER = "/opt/worker/bin/worker"
 
 
-def matched(
-    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, *, found: bool
-) -> list[str | None]:
+def matched(monkeypatch: pytest.MonkeyPatch, *, found: bool) -> list[str | None]:
     """Make the worker match or not, and record the path each lookup was given."""
     asked: list[str | None] = []
 
@@ -179,9 +158,7 @@ def matched(
         asked.append(registered)
         return None if found else "no ancestor process runs the worker"
 
-    mocker.patch.object(
-        launcher.worker_identity, "refusal", autospec=True, side_effect=refusal
-    )
+    monkeypatch.setattr(launcher.worker_identity, "refusal", refusal)
     monkeypatch.delenv("TMUX_PANE", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     return asked
@@ -189,9 +166,8 @@ def matched(
 
 def test_a_matched_worker_launches_as_worker_slash_the_workflow(
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
-    asked = matched(monkeypatch, mocker, found=True)
+    asked = matched(monkeypatch, found=True)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "abc")
     assert REAL_SESSION("run:7", WORKER) == ("worker/run:7", "abc")
     assert asked == [WORKER]
@@ -199,9 +175,8 @@ def test_a_matched_worker_launches_as_worker_slash_the_workflow(
 
 def test_an_unmatched_worker_flag_is_refused_with_the_reason(
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
-    matched(monkeypatch, mocker, found=False)
+    matched(monkeypatch, found=False)
     with pytest.raises(Invalid) as caught:
         REAL_SESSION("run:7", WORKER)
     assert str(caught.value) == (
@@ -212,19 +187,17 @@ def test_an_unmatched_worker_flag_is_refused_with_the_reason(
 
 def test_no_flag_and_no_pane_still_has_no_name(
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
-    asked = matched(monkeypatch, mocker, found=True)
+    asked = matched(monkeypatch, found=True)
     assert REAL_SESSION(None, WORKER) == (None, None)
     assert asked == []
 
 
 def test_the_tmux_pane_keeps_priority_over_the_worker(
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
-    asked = matched(monkeypatch, mocker, found=True)
-    assert reading(monkeypatch, mocker, title="✳ helper", session_id=None) == (
+    asked = matched(monkeypatch, found=True)
+    assert reading(monkeypatch, title="✳ helper", session_id=None) == (
         "helper",
         None,
     )
@@ -234,10 +207,9 @@ def test_the_tmux_pane_keeps_priority_over_the_worker(
 
 def test_the_tmux_pane_keeps_priority_over_an_unmatched_worker_flag(
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
-    asked = matched(monkeypatch, mocker, found=False)
-    reading(monkeypatch, mocker, title="✳ helper", session_id=None)
+    asked = matched(monkeypatch, found=False)
+    reading(monkeypatch, title="✳ helper", session_id=None)
     assert REAL_SESSION("run:7", None) == ("helper", None)
     assert asked == []
 
@@ -250,15 +222,14 @@ def worker_arguments(remote: Remote, *options: str) -> list[str]:
 
 
 def test_a_review_prepares_for_a_matched_worker(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    remote: Remote, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    asked = matched(monkeypatch, mocker, found=True)
-    mocker.patch.object(launcher, "session", autospec=True, side_effect=REAL_SESSION)
-    mocker.patch.object(
+    asked = matched(monkeypatch, found=True)
+    monkeypatch.setattr(launcher, "session", REAL_SESSION)
+    monkeypatch.setattr(
         agent_settings,
         "load",
-        autospec=True,
-        side_effect=lambda: dataclasses.replace(settings(), worker_path=WORKER),
+        lambda: dataclasses.replace(settings(), worker_path=WORKER),
     )
     arguments = worker_arguments(remote, "--worker-workflow", "run:7")
     assert run_agent(arguments) == 0
@@ -267,26 +238,20 @@ def test_a_review_prepares_for_a_matched_worker(
 
 
 def test_the_worker_launcher_shows_in_the_status(
-    remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    matched(monkeypatch, mocker, found=True)
-    mocker.patch.object(launcher, "session", autospec=True, side_effect=REAL_SESSION)
+    matched(monkeypatch, found=True)
+    monkeypatch.setattr(launcher, "session", REAL_SESSION)
     assert run_agent(worker_arguments(remote, "--worker-workflow", "w1")) == 0
     assert run_agent(["status", "sample"]) == 0
     assert "launcher=worker/w1" in capsys.readouterr().out
 
 
 def test_a_review_flag_without_a_matched_worker_is_refused(
-    remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    matched(monkeypatch, mocker, found=False)
-    mocker.patch.object(launcher, "session", autospec=True, side_effect=REAL_SESSION)
+    matched(monkeypatch, found=False)
+    monkeypatch.setattr(launcher, "session", REAL_SESSION)
     arguments = worker_arguments(remote, "--worker-workflow", "run:7")
     assert run_agent(arguments) == 1
     assert capsys.readouterr().err == (
@@ -297,13 +262,10 @@ def test_a_review_flag_without_a_matched_worker_is_refused(
 
 
 def test_a_non_tmux_review_without_the_flag_fails_as_before(
-    remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    asked = matched(monkeypatch, mocker, found=True)
-    mocker.patch.object(launcher, "session", autospec=True, side_effect=REAL_SESSION)
+    asked = matched(monkeypatch, found=True)
+    monkeypatch.setattr(launcher, "session", REAL_SESSION)
     assert run_agent(worker_arguments(remote)) != 0
     assert (
         "name the launching session via the tmux pane title" in capsys.readouterr().err
@@ -312,13 +274,10 @@ def test_a_non_tmux_review_without_the_flag_fails_as_before(
 
 
 def test_the_flag_is_refused_for_a_build_without_the_reviewer_role(
-    remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
+    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    asked = matched(monkeypatch, mocker, found=True)
-    mocker.patch.object(launcher, "session", autospec=True, side_effect=REAL_SESSION)
+    asked = matched(monkeypatch, found=True)
+    monkeypatch.setattr(launcher, "session", REAL_SESSION)
     arguments = execution_arguments(remote.prompt, "--worker-workflow", "w1")
     assert run_agent(arguments) == 1
     assert capsys.readouterr().err == (
@@ -348,7 +307,6 @@ def test_exec_help_names_the_flag_and_the_table(
 
 def test_the_session_asks_tmux_for_the_pane_title(
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
 ) -> None:
     calls: list[tuple[list[str], dict[str, object]]] = []
 
@@ -358,9 +316,7 @@ def test_the_session_asks_tmux_for_the_pane_title(
 
     monkeypatch.setenv("TMUX_PANE", "%9")
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
-    mocker.patch(
-        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=run
-    )
+    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", run)
     assert REAL_SESSION() == ("helper", None)
     assert calls == [
         (
