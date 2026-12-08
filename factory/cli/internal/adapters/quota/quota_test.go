@@ -165,6 +165,28 @@ func TestOldLauncherGetsOnlySafeProbe(t *testing.T) {
 	assertEqualArgs(t, runner.calls[0].Args, []string{"quota-protocol"})
 }
 
+func TestResolveLauncherSkipsNonExecutable(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	nonExecDir := filepath.Join(root, "nonexec")
+	execDir := filepath.Join(root, "exec")
+	writeExecutable(t, nonExecDir, "tbhbdev", 0o600)
+	want := writeExecutable(t, execDir, "tbhbdev", 0o700)
+
+	got, err := quota.ResolveLauncher(quota.Options{
+		Launcher: "",
+		Env:      []string{"PATH=" + nonExecDir + string(os.PathListSeparator) + execDir},
+	})
+	if err != nil {
+		t.Fatalf("ResolveLauncher() error = %v", err)
+	}
+
+	if got != want {
+		t.Fatalf("ResolveLauncher() = %q, want %q", got, want)
+	}
+}
+
 func runReserveSnapshotCase(t *testing.T, req quota.Request) {
 	t.Helper()
 
