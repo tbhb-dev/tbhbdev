@@ -1,3 +1,14 @@
+---
+type: Standard
+id: go-boundaries
+practice: software-development
+title: Go boundaries standard
+description: Layered, acyclic Go modules and packages with no leaked test helpers or transport dependencies.
+status: active
+owner: tools
+updated: "2026-12-08"
+---
+
 # Go boundaries standard
 
 <!-- cspell:words depguard forbidigo koanf pflag pkgtest testkit testonly -->

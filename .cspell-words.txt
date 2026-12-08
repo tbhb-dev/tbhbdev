@@ -486,6 +486,7 @@ percentunit
 perfsprint
 permitrootlogin
 pflag
+pgbouncer
 pgdata
 PGDATABASE
 PGHOST
