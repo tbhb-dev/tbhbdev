@@ -243,3 +243,64 @@ def test_check_rejects_opened_by_in_code_too() -> None:
     text = BASE + "\n```text\nOpened-by: x\n```\n"
     assert structure(text) == [(16, pr_body.OPENED_MESSAGE)]
     assert structure(BASE + "\nSee the Opened-by: line.\n") == []
+
+
+@pytest.mark.parametrize(
+    "verification",
+    [
+        "Ran lint-baselines and affected-tests (passed).",
+        "bazelisk run //:preflight -- --check lint-baselines passed.",
+        "```console\n$ bazelisk run //:preflight -- --check gazelle\nPASS\n```",
+        "CI runs the full suite.",
+        "Left the full suite to CI.",
+        "bazelisk test //... passed.",
+        "cli-coverage and pr-size passed.",
+        "All four preflight stages passed at this head.",
+    ],
+)
+def test_verification_rejects_ci_reports(verification: str) -> None:
+    text = replace_once(BASE, "\nv\n", f"\n{verification}\n")
+    problems = structure(text)
+    assert any("CI" in msg or "preflight" in msg for _, msg in problems)
+
+
+@pytest.mark.parametrize(
+    "verification",
+    [
+        "Ran two standalone tests.",
+        "Verified with an ad hoc test script.",
+        "Verified with an ad-hoc check.",
+        "Ran an uncommitted test.",
+        "The test script is not committed.",
+        "Added a test not in the branch.",
+    ],
+)
+def test_verification_rejects_uncommitted_or_ad_hoc_tests(verification: str) -> None:
+    text = replace_once(BASE, "\nv\n", f"\n{verification}\n")
+    problems = structure(text)
+    assert any("committed" in msg for _, msg in problems)
+
+
+def test_verification_accepts_committed_tests_and_ignores_other_sections() -> None:
+    text = replace_once(
+        BASE,
+        "\nw\n",
+        "\nAgent drafts report CI runs and standalone tests.\n",
+    )
+    text = replace_once(
+        text,
+        "\nv\n",
+        "\nRan `test_draft`:\n\n```console\n"
+        "$ bazelisk test //factory/cli/tests/unit/pull_request:test_draft\n"
+        "PASSED\n```\n",
+    )
+    assert structure(text) == []
+
+
+def test_verification_accepts_preflight_mentions_without_report_context() -> None:
+    text = replace_once(
+        BASE,
+        "\nv\n",
+        "\ntest_preflight.py asserts that preflight passes -ci-only.\n",
+    )
+    assert structure(text) == []
