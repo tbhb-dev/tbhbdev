@@ -9,14 +9,18 @@ import sys
 import sysconfig
 import zipfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from runtime.private import launch
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture, MockType
+
 
 @pytest.fixture(autouse=True)
-def no_real_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def run(mocker: MockerFixture) -> MockType:
     # A test whose launcher arguments a mutant misreads must fail rather
     # than run the real tool: `pytest` would run this suite again inside the
     # test, which mutmut then times out.
@@ -24,7 +28,7 @@ def no_real_tools(monkeypatch: pytest.MonkeyPatch) -> None:
         message = f"a test ran the real {tool} {args}"
         raise AssertionError(message)
 
-    monkeypatch.setattr(launch, "run", refuse)
+    return mocker.patch.object(launch, "run", autospec=True, side_effect=refuse)
 
 
 PYPROJECT = """\
@@ -110,31 +114,28 @@ def test_member_wheel_defaults_the_version(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def uv_runs(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> list[tuple[list[str], dict[str, str]]]:
-    calls: list[tuple[list[str], dict[str, str]]] = []
-    codes = [0]
-
-    def fake_run(
-        command: list[str], *, env: dict[str, str], check: bool
-    ) -> subprocess.CompletedProcess[str]:
-        assert check is False
-        calls.append((command, env))
-        return subprocess.CompletedProcess(command, codes[0])
-
-    monkeypatch.setattr(launch.subprocess, "run", fake_run)
-    monkeypatch.setattr(launch, "uv_codes", codes, raising=False)
+def uv_run(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, tmp_path: Path
+) -> MockType:
+    run = mocker.patch.object(
+        launch.subprocess,
+        "run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0),
+    )
     monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
     monkeypatch.setenv("TEST_TMPDIR", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     member(tmp_path)
-    return calls
+    return run
 
 
-def test_install_members(uv_runs: list[tuple[list[str], dict[str, str]]]) -> None:
+def test_install_members(uv_run: MockType) -> None:
     site, scripts = launch.install_members(["m"])
-    [(command, env)] = uv_runs
+    [run] = uv_run.call_args_list
+    command = run.args[0]
+    env = run.kwargs["env"]
+    assert run.kwargs["check"] is False
     prefix = Path(command[command.index("--prefix") + 1])
     assert prefix.parent == Path(os.environ["TEST_TMPDIR"])
     assert prefix.name.startswith("members-")
@@ -159,37 +160,31 @@ def test_install_members(uv_runs: list[tuple[list[str], dict[str, str]]]) -> Non
     assert scripts == sysconfig.get_path("scripts", vars=paths)
 
 
-def test_install_members_leaves_out_members_the_tree_lacks(
-    uv_runs: list[tuple[list[str], dict[str, str]]],
-) -> None:
+def test_install_members_leaves_out_members_the_tree_lacks(uv_run: MockType) -> None:
     launch.install_members(["m", "absent"])
-    [(command, _)] = uv_runs
+    [run] = uv_run.call_args_list
+    command = run.args[0]
     assert command[-1].endswith("demo_pkg_x-1.2.3-py3-none-any.whl")
     assert command[-2] != command[-1]
     assert sum(arg.endswith(".whl") for arg in command) == 1
 
 
-def test_install_members_with_none_present_runs_nothing(
-    uv_runs: list[tuple[list[str], dict[str, str]]],
-) -> None:
+def test_install_members_with_none_present_runs_nothing(uv_run: MockType) -> None:
     site, scripts = launch.install_members(["absent"])
-    assert uv_runs == []
+    uv_run.assert_not_called()
     tmp = Path(os.environ["TEST_TMPDIR"])
     for path in (site, scripts):
         assert Path(path).relative_to(tmp).parts[0].startswith("members-")
 
 
-def test_install_members_reports_a_failed_install(
-    uv_runs: list[tuple[list[str], dict[str, str]]],
-) -> None:
-    codes = getattr(launch, "uv_codes")  # noqa: B009
-    codes[0] = 3
+def test_install_members_reports_a_failed_install(uv_run: MockType) -> None:
+    uv_run.return_value = subprocess.CompletedProcess([], 3)
     with pytest.raises(
         launch.UsageError,
         match=r"^installing the workspace members failed \(3\)$",
     ):
         launch.install_members(["m"])
-    assert len(uv_runs) == 1
+    uv_run.assert_called_once()
 
 
 @pytest.mark.parametrize(
@@ -198,6 +193,7 @@ def test_install_members_reports_a_failed_install(
 )
 def test_use_members(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     pythonpath: str | None,
     path: str | None,
 ) -> None:
@@ -212,8 +208,10 @@ def test_use_members(
         asked.append(members)
         return "/site", "/scripts"
 
-    monkeypatch.setattr(launch, "install_members", fake_install)
-    monkeypatch.setattr(sys, "path", [*sys.path])
+    mocker.patch.object(
+        launch, "install_members", autospec=True, side_effect=fake_install
+    )
+    mocker.patch.object(sys, "path", [*sys.path])
     launch.use_members(["m"])
     assert asked == [["m"]]
     assert sys.path[-1] == "/site"
@@ -223,7 +221,10 @@ def test_use_members(
 
 
 def test_main_installs_members_before_changing_directory(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    run: MockType,
+    tmp_path: Path,
 ) -> None:
     (tmp_path / "cli").mkdir()
     monkeypatch.chdir(tmp_path)
@@ -236,21 +237,21 @@ def test_main_installs_members_before_changing_directory(
         assert tool == "pytest"
         return len(args)
 
-    monkeypatch.setattr(launch, "use_members", fake_use)
-    monkeypatch.setattr(launch, "run", fake_run)
+    mocker.patch.object(launch, "use_members", autospec=True, side_effect=fake_use)
+    run.side_effect = fake_run
     argv = ["--member", "cli", "--member", ".", "--chdir", "cli", "--", "pytest", "x"]
     assert launch.main(argv) == 1
     assert seen == [(["cli", "."], tmp_path.name)]
 
 
 def test_main_reports_a_failed_member_install(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def refuse(_: list[str]) -> None:
         message = "installing the workspace members failed (3)"
         raise launch.UsageError(message)
 
-    monkeypatch.setattr(launch, "use_members", refuse)
+    mocker.patch.object(launch, "use_members", autospec=True, side_effect=refuse)
     assert launch.main(["--member", "m", "--", "pytest"]) == 2
     assert capsys.readouterr().err == (
         "launch.py: installing the workspace members failed (3)\n"
@@ -258,13 +259,14 @@ def test_main_reports_a_failed_member_install(
 
 
 def test_main_without_members_installs_nothing(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    run: MockType,
 ) -> None:
     def fake_run(tool: str, args: list[str]) -> int:
         return 5 if (tool, args) == ("pytest", []) else 1
 
-    monkeypatch.setattr(launch, "use_members", None)
-    monkeypatch.setattr(launch, "run", fake_run)
+    mocker.patch.object(launch, "use_members", None)
+    run.side_effect = fake_run
     assert launch.main(["--", "pytest"]) == 5
 
 

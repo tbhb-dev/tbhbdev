@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from repo.private.tier0_approval import __main__ as gate
 from repo.private.tier0_approval import tier2_map
@@ -94,11 +95,14 @@ def test_real_map_matches(path: str, expected: bool) -> None:
 
 
 def test_main_prints_the_map(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
     agents = tmp_path / "AGENTS.md"
     agents.write_text(SECTION, encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(agents)])
+    mocker.patch.object(sys, "argv", [str(SCRIPT), str(agents)])
     monkeypatch.delitem(sys.modules, "repo.private.tier0_approval.tier2_map")
     runpy.run_path(str(SCRIPT), run_name="__main__")
     assert capsys.readouterr().out == ".github/workflows/**\nlib/rules/**\nAGENTS.md\n"
