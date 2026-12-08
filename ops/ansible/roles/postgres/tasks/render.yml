@@ -81,3 +81,17 @@
     owner: root
     group: root
     mode: '0600'
+
+# Compose and provisioning read these from postgres_root, so they land before up.yml.
+- name: render | Deliver the Compose project files
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/postgres/{{ item }}"
+    dest: "{{ postgres_root }}/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - compose.yaml
+    - provision.sql
+    - serve.json
+    - config.alloy
