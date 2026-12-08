@@ -4,12 +4,13 @@ The worker polls the `host-health` task queue in the `host-health` namespace.
 Build it with `bazelisk build //factory/host-health/cmd/host-health`.
 Run its tests with `bazelisk test --config=ci //factory/host-health/...`.
 
-The worker accepts `-address`, `-tls-ca`, `-tls-cert` and `-tls-key`.
-Without a TLS flag the worker connects in plaintext.
-`-tls-ca` names the PEM file of the CA that signed the frontend.
-`-tls-cert` and `-tls-key` name the client leaf and must be given together.
-The worker reads the leaf again on every handshake, so a renewed leaf needs no restart.
-A stop signal ends the worker with exit status 0.
-Exit status 1 is a failure and 2 is a usage error.
+Set the Temporal address with `-address`. It defaults to `localhost:7233`.
+Without a Transport Layer Security (TLS) flag, the worker connects in plaintext.
+For `-tls-ca`, use the certificate authority file for the frontend in Privacy-Enhanced Mail (PEM) format.
+Supply the client certificate and key together with `-tls-cert` and `-tls-key`.
+Each handshake reloads the certificate and key from disk. Renewed certificates take effect on reconnect.
+
+On a stop signal, the worker exits with status 0.
+Exit status 1 indicates a failure, and status 2 indicates a usage error.
 
 Licensed under the [Apache License 2.0](../../LICENSE).
