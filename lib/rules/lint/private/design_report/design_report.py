@@ -11,6 +11,7 @@ from api import api_section
 from comparison import difference, label
 from coupling import commits, ranking
 from dependencies import unjustified
+from drift import drift_section
 from metrics import Report, budget_failures, measure, median_test_reach
 
 GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
@@ -141,6 +142,14 @@ def main(argv: list[str]) -> int:
         paths = dict(argument.split("=", 1) for argument in argv[1:])
         texts = {m: Path(f).read_text(encoding="utf-8") for m, f in paths.items()}
         sys.stdout.write(api_section(texts))
+        return 0
+    if argv[:1] == ["--drift"]:
+        # The files are go.work, the Structurizr workspace, the go-arch-lint
+        # file and the building block view. Advisory: it never gates.
+        work, workspace, config, view = (
+            Path(path).read_text(encoding="utf-8") for path in argv[1:]
+        )
+        sys.stdout.write(drift_section(work, workspace, config, view))
         return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
