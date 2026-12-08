@@ -4,7 +4,7 @@
 import subprocess
 import sys
 from runpy import run_path
-from unittest.mock import Mock
+from unittest.mock import Mock  # noqa: TID251
 
 import pytest
 
