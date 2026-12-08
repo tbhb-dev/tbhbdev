@@ -66,13 +66,6 @@ def _patch(
         setattr(double, key, value)
 
 
-def raising(error: Exception) -> Callable[..., NoReturn]:
-    def fail(*_args: object, **_kwargs: object) -> NoReturn:
-        raise error
-
-    return fail
-
-
 def forbid(*_args: object, **_kwargs: object) -> NoReturn:
     raise AssertionError
 
@@ -83,6 +76,18 @@ def noop(*_args: object, **_kwargs: object) -> str:
 
 def zero(*_args: object, **_kwargs: object) -> int:
     return 0
+
+
+def _launch_with(
+    mocker: MockerFixture,
+    send: Callable[..., object],
+    call: Callable[..., object] = noop,
+    poll: Callable[..., object] = zero,
+) -> None:
+    """Double the shipping, remote start, and poll steps of a launch."""
+    _patch(mocker, ship, "send", side_effect=send)
+    _patch(mocker, transport, "call", side_effect=call)
+    _patch(mocker, startup, "poll_launch", side_effect=poll)
 
 
 def scan_text(_reference: str, **_kwargs: object) -> str:
@@ -111,8 +116,7 @@ def brief(tmp_path: Path, mocker: MockerFixture, isolated_home: Path) -> Path:
 
 
 def test_main_without_host_refuses(brief: Path, mocker: MockerFixture) -> None:
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     with pytest.raises(Invalid, match="--host"):
         command.main(launch_argv(brief)[2:], PROG)
     assert not metadata.metadata_path("sample").exists()
@@ -126,8 +130,7 @@ def test_host_name_in_run_name_refuses_before_saving_or_shipping(
     _patch(
         mocker, socket, "gethostname", side_effect=lambda: "examplehost01.example.test"
     )
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief)
     argv[-2] = name
     with pytest.raises(Invalid, match="run name contains a host name"):
@@ -141,8 +144,7 @@ def test_host_name_in_start_ref_refuses_before_saving_or_shipping(
     _patch(
         mocker, socket, "gethostname", side_effect=lambda: "examplehost01.example.test"
     )
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief, "--start-ref", "refs/heads/agent/topic-EXAMPLEHOST01")
     with pytest.raises(Invalid, match="start ref contains a host name"):
         command.main(argv, PROG)
@@ -156,9 +158,8 @@ def test_host_name_in_start_ref_refuses_before_saving_or_shipping(
 def test_pack_failure_refuses_before_saving_or_shipping(
     brief: Path, mocker: MockerFixture, error: Exception
 ) -> None:
-    _patch(mocker, cli_bundle, "installed", side_effect=raising(error))
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _patch(mocker, cli_bundle, "installed", side_effect=error)
+    _launch_with(mocker, forbid, forbid, forbid)
     with pytest.raises(Invalid, match=str(error)):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
@@ -183,9 +184,7 @@ def test_launch_resolves_the_harness_from_the_model(
     def fake_send(_cfg: object, _host: object, run: Run, *_rest: object) -> None:
         shipped.append(run.request.harness.value)
 
-    _patch(mocker, ship, "send", side_effect=fake_send)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, fake_send)
     assert command.main(launch_argv(brief, *extra), PROG) == 0
     assert shipped == [harness]
 
@@ -194,8 +193,7 @@ def test_launch_refuses_codex_for_a_claude_model_before_host_work(
     brief: Path, mocker: MockerFixture
 ) -> None:
     _patch(mocker, transport, "shell", side_effect=forbid)
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief, "--model", "claude-sonnet-5-5", "--harness", "codex")
     with pytest.raises(Invalid, match=r"claude-sonnet-5-5.*Claude"):
         command.main(argv, PROG)
@@ -269,9 +267,7 @@ def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    _patch(mocker, ship, "send", side_effect=capture)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, capture)
     argv = launch_argv(
         brief,
         "--attr",
@@ -301,9 +297,7 @@ def test_scratch_launch_ships_a_request_without_a_repo_or_commit(
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    _patch(mocker, ship, "send", side_effect=capture)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, capture)
     _patch(mocker, launch, "listing", side_effect=forbid)
     assert command.main(scratch_argv(brief), PROG) == 0
     sent = json.loads(shipped[0].request)
@@ -318,9 +312,7 @@ def test_launch_stores_job_kind_from_flag(brief: Path, mocker: MockerFixture) ->
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    _patch(mocker, ship, "send", side_effect=capture)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, capture)
     _patch(mocker, launch, "listing", side_effect=forbid)
     assert command.main(scratch_argv(brief, "--job-kind", "mech-fix"), PROG) == 0
     sent = json.loads(shipped[0].request)
@@ -360,8 +352,7 @@ def test_a_repository_launch_without_repo_refuses(
 def test_attr_outside_the_allowed_keys_refuses_before_saving(
     brief: Path, mocker: MockerFixture, attr: str, match: str
 ) -> None:
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     with pytest.raises(Invalid, match=match):
         command.main(launch_argv(brief, "--attr", attr), PROG)
     assert not metadata.metadata_path("sample").exists()
@@ -382,9 +373,7 @@ def test_launch_passes_schema_warnings_and_review_commit(
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    _patch(mocker, ship, "send", side_effect=capture)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, capture)
     argv = launch_argv(
         brief, "--ref", COMMIT, "--schema", str(schema), profile="review"
     )
@@ -426,9 +415,7 @@ def test_review_ref_resolves_to_one_commit_on_the_host(
         return listed
 
     _patch(mocker, launch, "listing", side_effect=listing)
-    _patch(mocker, ship, "send", side_effect=capture)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, capture)
     assert command.main(launch_argv(brief, *extra, profile="review"), PROG) == 0
     assert lookups == [("example-org/example-repo", asked)]
     assert json.loads(shipped[0].request)["commit"] == COMMIT
@@ -443,8 +430,7 @@ def test_review_ref_that_names_two_commits_refuses_before_saving_or_shipping(
         return listed
 
     _patch(mocker, launch, "listing", side_effect=listing)
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief, "--ref", "topic", profile="review")
     with pytest.raises(Invalid, match="doesn't resolve to one commit"):
         command.main(argv, PROG)
@@ -464,12 +450,12 @@ def test_transfer_and_poll_errors(
         unconfirmed.append((run.name, phase))
         return 1
 
-    _patch(mocker, ship, "send", side_effect=raising(transport.CollisionError("taken")))
+    _patch(mocker, ship, "send", side_effect=transport.CollisionError("taken"))
     with pytest.raises(Invalid, match="taken"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
 
-    _patch(mocker, ship, "send", side_effect=raising(ssh.TransportError("offline")))
+    _patch(mocker, ship, "send", side_effect=ssh.TransportError("offline"))
     _patch(mocker, startup, "recover_transfer", side_effect=rec)
     assert command.main(launch_argv(brief), PROG) == 75
     assert recovered == ["sample"]
@@ -482,7 +468,7 @@ def test_transfer_and_poll_errors(
         mocker,
         startup,
         "poll_launch",
-        side_effect=raising(transport.CollisionError("taken")),
+        side_effect=transport.CollisionError("taken"),
     )
     with pytest.raises(Invalid, match="not owner"):
         command.main(launch_argv(brief), PROG)
@@ -491,7 +477,7 @@ def test_transfer_and_poll_errors(
         mocker,
         startup,
         "poll_launch",
-        side_effect=raising(ssh.TransportError("offline")),
+        side_effect=ssh.TransportError("offline"),
     )
     _patch(mocker, startup, "unconfirmed", side_effect=unc)
     assert command.main(launch_argv(brief), PROG) == 1
@@ -503,7 +489,7 @@ def test_nonzero_remote_exit_does_not_report_unreachable(
 ) -> None:
     failure = transport.RemoteExitError("example-linux: remote command failed (2): x")
     _patch(mocker, ship, "send", side_effect=noop)
-    _patch(mocker, transport, "call", side_effect=raising(failure))
+    _patch(mocker, transport, "call", side_effect=failure)
     args = command.build_parser(PROG).parse_args(launch_argv(brief))
     _patch(mocker, launch, "launch_host", return_value=(LINUX, READING))
     _patch(mocker, version_heal, "check", return_value=None)
@@ -522,9 +508,7 @@ def test_nonzero_remote_exit_does_not_report_unreachable(
 @pytest.fixture
 def admitting(brief: Path, mocker: MockerFixture) -> dict[str, object]:
     assert brief.is_file()
-    _patch(mocker, ship, "send", side_effect=noop)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, noop)
     _patch(mocker, version_heal, "heal_candidate", side_effect=forbid)
     tags: dict[str, object] = {}
     _patch(mocker, telemetry, "attributes", side_effect=tags.update)
@@ -604,8 +588,7 @@ def test_launch_refuses_while_the_stop_switch_exists(
     tags: dict[str, object] = {}
     _patch(mocker, telemetry, "attributes", side_effect=tags.update)
     _patch(mocker, transport, "shell", side_effect=forbid)
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     assert command.main(launch_argv(brief), PROG) == 1
     err = capsys.readouterr().err
     assert f"the factory is stopped: remove {stop_switch}" in err
@@ -711,9 +694,7 @@ def test_launch_ships_the_scan_config_and_records_only_its_hash_and_rules(
     def capture(*args: object) -> None:
         sent.append(args[-1])
 
-    _patch(mocker, ship, "send", side_effect=capture)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, capture)
     _patch(mocker, telemetry, "attributes", side_effect=tags.update)
 
     assert command.main(launch_argv(brief), PROG) == 0
@@ -737,8 +718,7 @@ def test_a_failing_client_or_a_text_without_the_canary_refuses_the_launch(
         return text
 
     _patch(mocker, secrets, "read", side_effect=read)
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     with pytest.raises(Invalid, match="private scan config"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
@@ -750,8 +730,7 @@ def test_build_without_scan_config_refuses_before_host_contact(
     userconfig.path().write_text("[scan]\n")
     _patch(mocker, cli_bundle, "installed", side_effect=forbid)
     _patch(mocker, transport, "shell", side_effect=forbid)
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
 
     with pytest.raises(Invalid, match=r"configure \[scan\] config"):
         command.main(launch_argv(brief), PROG)
@@ -771,9 +750,7 @@ def test_launch_without_a_scan_section_warns_and_ships_the_public_config(
     def capture(*args: object) -> None:
         sent.append(args[-1])
 
-    _patch(mocker, ship, "send", side_effect=capture)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, capture)
     _patch(mocker, secrets, "read", side_effect=forbid)
 
     argv = (
@@ -791,15 +768,6 @@ def _agy_argv(brief: Path) -> list[str]:
     return launch_argv(brief, "--harness", "agy", "--model", "gemini-example")
 
 
-def _stub_agy_usage(
-    *windows: usage.AgyWindow,
-) -> Callable[[str], tuple[usage.AgyWindow, ...]]:
-    def read(_account: str) -> tuple[usage.AgyWindow, ...]:
-        return windows
-
-    return read
-
-
 def test_agy_launch_refuses_when_gemini_window_reaches_limit(
     brief: Path, mocker: MockerFixture
 ) -> None:
@@ -813,9 +781,8 @@ def test_agy_launch_refuses_when_gemini_window_reaches_limit(
         reset_time=reset,
         sample_time=now,
     )
-    _patch(mocker, usage, "read_agy_usage", side_effect=_stub_agy_usage(window))
-    _patch(mocker, ship, "send", side_effect=forbid)
-    _patch(mocker, transport, "call", side_effect=forbid)
+    _patch(mocker, usage, "read_agy_usage", return_value=(window,))
+    _launch_with(mocker, forbid, forbid, forbid)
 
     with pytest.raises(Invalid, match=expected_reset):
         command.main(_agy_argv(brief), PROG)
@@ -848,10 +815,8 @@ def test_agy_launch_allows_below_limit_stale_past_reset_and_3p(
         sample_time=now - age,
         freshness=freshness,
     )
-    _patch(mocker, usage, "read_agy_usage", side_effect=_stub_agy_usage(window))
-    _patch(mocker, ship, "send", side_effect=noop)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _patch(mocker, usage, "read_agy_usage", return_value=(window,))
+    _launch_with(mocker, noop)
 
     assert command.main(_agy_argv(brief), PROG) == 0
 
@@ -863,11 +828,9 @@ def test_agy_launch_allows_and_warns_when_usage_source_is_unreadable(
         mocker,
         usage,
         "read_agy_usage",
-        side_effect=raising(OSError("connection refused")),
+        side_effect=OSError("connection refused"),
     )
-    _patch(mocker, ship, "send", side_effect=noop)
-    _patch(mocker, transport, "call", side_effect=noop)
-    _patch(mocker, startup, "poll_launch", side_effect=zero)
+    _launch_with(mocker, noop)
 
     assert command.main(_agy_argv(brief), PROG) == 0
     assert "unreadable" in capsys.readouterr().err
