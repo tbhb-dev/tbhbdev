@@ -606,6 +606,41 @@ def test_github_close_dry_run_validates_without_patching(
     assert close_issue.call_args.kwargs == {"client": client, "dry_run": True}
 
 
+def test_github_update_body_scans_and_patches(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    client = Mock()
+    client.rest.return_value = {"state": "open", "body": "raw"}
+    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
+    monkeypatch.setattr("tbhbdev.content.issue_client.audit", Mock())
+    monkeypatch.setattr("tbhbdev.issue.visibility", Mock(return_value="PUBLIC"))
+    check_text = Mock()
+    monkeypatch.setattr("tbhbdev.issue.content.check_text", check_text)
+    path = "/repos/example/demo/issues/2"
+
+    command = ["issue", "update", "example/demo#2", "--body", "New body"]
+    assert cli.main([*command, "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["issue"]["body"] == "New body"
+    client.rest.assert_called_once_with("GET", path)
+
+    assert cli.main(command) == 0
+    client.rest.assert_any_call("PATCH", path, {"body": "New body"})
+    assert check_text.call_args.args[1:3] == ("New body", "issue body")
+
+
+def test_update_body_needs_the_github_writer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+
+    assert cli.main(["issue", "update", "2", "--body", "New body"]) == 64
+    assert "--body needs TBHBDEV_ISSUE_WRITER=github" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("verb", "flags", "expected"),
     [

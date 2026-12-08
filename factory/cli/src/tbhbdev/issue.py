@@ -117,6 +117,7 @@ def _build_new_parser(prog: str) -> _Parser:
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
     update.add_argument("--state", choices=("open", "closed"), default=None)
+    update.add_argument("--body", default=None, help="Replace the GitHub issue body.")
     comment = sub.add_parser("comment", help="Append a note to owner/repo#N.")
     comment.add_argument("--body", required=True, type=_non_blank)
     comment.add_argument("--kind", choices=content.WORK_NOTE_KINDS)
@@ -188,9 +189,13 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
     current = api.rest("GET", ref.path)
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
-    if title := payload.get("title"):
-        repo = f"{ref.owner}/{ref.repo}"
-        content.check_text(api, title, "issue title", visibility(api, repo), repo=repo)
+    if args.verb == "update" and args.body is not None:
+        payload["body"] = args.body
+    repo = f"{ref.owner}/{ref.repo}"
+    for key in ("title", "body"):
+        if text := payload.get(key):
+            label = f"issue {key}"
+            content.check_text(api, text, label, visibility(api, repo), repo=repo)
     if payload.get("state") == "closed":
         content.close_issue(ref, "completed", client=api, dry_run=True)
     if args.dry_run:
@@ -208,6 +213,9 @@ def _run_write(args: argparse.Namespace) -> str:
             msg = "GitHub writes require owner/repo#N and accept no vault flags"
             raise _UsageError(msg)
         return _run_github(args, ref)
+    if args.verb == "update" and args.body is not None:
+        msg = "--body needs TBHBDEV_ISSUE_WRITER=github and owner/repo#N"
+        raise _UsageError(msg)
     if args.verb == "comment" and any(
         (args.kind, args.corrects, args.original_author, args.original_time)
     ):
@@ -318,8 +326,8 @@ def _run_new(argv: list[str], prog: str) -> int:
     try:
         parser = _build_new_parser(prog)
         args = parser.parse_args(argv)
-        if args.verb == "update" and args.title is None and args.state is None:
-            parser.error("update needs --title or --state")
+        if args.verb == "update" and (args.title, args.state, args.body) == (None,) * 3:
+            parser.error("update needs --title, --state, or --body")
         if (status := issue_restore.run_if_requested(args)) is not None:
             return status
         output = getattr(args, "handler", _run_write)(args)
