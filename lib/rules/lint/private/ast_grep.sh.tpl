@@ -9,6 +9,7 @@ tool="$runfiles/"@@TOOL@@
 sources="$runfiles/"@@SOURCES@@
 selection="$runfiles/"@@MANIFEST@@
 configs=(@@CONFIGS@@)
+baseline=@@BASELINE@@
 
 if (($# != 0)) && [[ $# != 2 || $1 != --changed ]]; then
   echo 'usage: ast_grep_lint [--changed BASE]' >&2
@@ -28,6 +29,17 @@ if (($#)); then
       printf '%s\0' "$path"
     fi
   done <"$work/changed" >"$selection"
+fi
+
+if [[ -n $baseline ]]; then
+  # A baselined file keeps its existing findings until it is fixed or removed.
+  skipped=$(tr -d '\r' <"$runfiles/$baseline")
+  while IFS= read -r -d '' path; do
+    if ! grep -qxF -- "$path" <<<"$skipped"; then
+      printf '%s\0' "$path"
+    fi
+  done <"$selection" >"$work/unbaselined"
+  selection="$work/unbaselined"
 fi
 
 if [[ ! -s $selection ]]; then
