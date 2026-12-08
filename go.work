@@ -8,6 +8,7 @@ use (
 	./factory/config
 	./factory/event-gateway
 	./factory/github-metrics
+	./factory/host-health
 	./factory/x
 	./tools/lint
 )
