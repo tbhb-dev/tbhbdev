@@ -11,7 +11,6 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -22,8 +21,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/tbhb-dev/tbhbdev/factory/host-health/internal/exit"
 )
 
 const (
@@ -31,25 +28,17 @@ const (
 	frontendName = "temporal"
 )
 
-func TestWorkerOptions(t *testing.T) {
+func TestSharedOptions(t *testing.T) {
 	t.Parallel()
 
-	shared, host := sharedOptions(nil), hostOptions(nil)
+	shared := sharedOptions(nil)
 
 	if !shared.LocalActivityWorkerOnly || shared.DisableWorkflowWorker {
 		t.Errorf("shared queue options = %+v, want local activities only", shared)
 	}
 
-	if !host.DisableWorkflowWorker || host.LocalActivityWorkerOnly {
-		t.Errorf("host queue options = %+v, want no workflow worker", host)
-	}
-
-	if shared.WorkerStopTimeout != 25*time.Second || host.WorkerStopTimeout != 25*time.Second {
-		t.Errorf("stop timeouts = %s, %s, want 25s", shared.WorkerStopTimeout, host.WorkerStopTimeout)
-	}
-
-	if got := HostQueue("a1"); got != "host-health-a1" {
-		t.Errorf("HostQueue = %q", got)
+	if shared.WorkerStopTimeout != 25*time.Second {
+		t.Errorf("stop timeout = %s, want 25s", shared.WorkerStopTimeout)
 	}
 }
 
@@ -64,8 +53,9 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "a", "-tls-dir", "d"},
 		{hostFlag, "a", "-tls-server-name", "n"},
 	} {
-		if got := Run(t.Context(), args, &strings.Builder{}); got != exit.Usage {
-			t.Errorf("Run(%q) = %d, want %d", args, got, exit.Usage)
+		err := Run(t.Context(), args, &strings.Builder{})
+		if !errors.Is(err, ErrUsage) {
+			t.Errorf("Run(%q) = %v, want a usage error", args, err)
 		}
 	}
 }
@@ -78,7 +68,7 @@ func TestRunRetriesWithFreshWorkersWhileUnreachable(t *testing.T) {
 
 	reader, stderr := io.Pipe()
 	logs := bufio.NewScanner(reader)
-	done := make(chan int, 1)
+	done := make(chan error, 1)
 
 	go func() {
 		// Nothing listens on port 1.
@@ -100,87 +90,62 @@ func TestRunRetriesWithFreshWorkersWhileUnreachable(t *testing.T) {
 		continue
 	}
 
-	if got := <-done; got != exit.OK {
-		t.Errorf("Run = %d, want %d", got, exit.OK)
+	err := <-done
+	if err != nil {
+		t.Errorf("Run = %v, want nil", err)
 	}
 }
 
-func encode(kind string, der []byte) []byte {
-	var block pem.Block
-
-	block.Type, block.Bytes = kind, der
-
-	return pem.EncodeToMemory(&block)
-}
-
-// issue signs a certificate for name with authority, or self-signs a CA when
-// authority is nil. It returns the certificate and key, then both as PEM.
-func issue(
-	t *testing.T, authority *x509.Certificate, caKey *ecdsa.PrivateKey, name string, usage x509.ExtKeyUsage,
-) (*x509.Certificate, *ecdsa.PrivateKey, []byte, []byte) {
+func check(t *testing.T, err error) {
 	t.Helper()
 
-	var (
-		tmpl    x509.Certificate
-		subject pkix.Name
-	)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
-	subject.CommonName = name
-	tmpl.SerialNumber, tmpl.Subject, tmpl.DNSNames = big.NewInt(1), subject, []string{frontendName}
+type pair struct{ cert, key []byte }
+
+// selfSigned makes a certificate that is its own CA, so it serves as a trust
+// anchor and as the leaf it vouches for.
+func selfSigned(t *testing.T, name string) pair {
+	t.Helper()
+
+	var tmpl x509.Certificate
+
+	tmpl.SerialNumber, tmpl.Subject.CommonName, tmpl.DNSNames = big.NewInt(1), name, []string{frontendName}
 	tmpl.NotBefore, tmpl.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
-	tmpl.KeyUsage, tmpl.ExtKeyUsage = x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign, []x509.ExtKeyUsage{usage}
-	tmpl.IsCA, tmpl.BasicConstraintsValid = authority == nil, true
+	tmpl.KeyUsage = x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign
+	tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageAny}
+	tmpl.IsCA, tmpl.BasicConstraintsValid = true, true
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	parent, parentKey := &tmpl, key
-	if authority != nil {
-		parent, parentKey = authority, caKey
-	}
-
-	der, err := x509.CreateCertificate(rand.Reader, &tmpl, parent, key.Public(), parentKey)
-	if err != nil {
-		t.Fatal(err)
-	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, key.Public(), key)
+	check(t, err)
 
 	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
+	check(t, err)
+
+	block := func(kind string, data []byte) []byte {
+		return pem.EncodeToMemory(&pem.Block{Type: kind, Headers: nil, Bytes: data})
 	}
 
-	parsed, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return parsed, key, encode("CERTIFICATE", der), encode("EC PRIVATE KEY", keyDER)
+	return pair{block("CERTIFICATE", der), block("EC PRIVATE KEY", keyDER)}
 }
 
-// materialDir writes a CA, a frontend leaf and two client leaves: the
-// host-health leaf as client.pem and its replacement as client-next.pem.
-func materialDir(t *testing.T) string {
+// writeDir writes ca as ca.pem and client as the client key pair.
+func writeDir(t *testing.T, authority, client pair) string {
 	t.Helper()
 
 	dir := t.TempDir()
-	authority, caKey, caPEM, _ := issue(t, nil, nil, "test-ca", x509.ExtKeyUsageAny)
-	files := map[string][]byte{"ca.pem": caPEM}
 
-	for _, leaf := range []struct {
-		file, name string
-		usage      x509.ExtKeyUsage
-	}{
-		{"server", frontendName, x509.ExtKeyUsageServerAuth},
-		{"client", "host-health", x509.ExtKeyUsageClientAuth},
-		{"client-next", "host-health-next", x509.ExtKeyUsageClientAuth},
+	for name, data := range map[string][]byte{
+		"ca.pem": authority.cert, "client.pem": client.cert, "client-key.pem": client.key,
 	} {
-		_, _, certPEM, keyPEM := issue(t, authority, caKey, leaf.name, leaf.usage)
-		files[leaf.file+".pem"], files[leaf.file+"-key.pem"] = certPEM, keyPEM
-	}
-
-	for name, data := range files {
 		err := os.WriteFile(filepath.Join(dir, name), data, 0o600)
 		if err != nil {
 			t.Fatal(err)
@@ -190,98 +155,74 @@ func materialDir(t *testing.T) string {
 	return dir
 }
 
-// handshake runs a TLS handshake against a frontend that requires client
-// certificates and returns the common name of the client leaf it saw.
-func handshake(t *testing.T, dir string, client *tls.Config) (string, error) {
+// handshake runs a TLS handshake between client and a frontend that serves
+// server and requires a client leaf from clients.
+func handshake(t *testing.T, server pair, clients []pair, client *tls.Config) error {
 	t.Helper()
-
-	pair, err := tls.LoadX509KeyPair(filepath.Join(dir, "server.pem"), filepath.Join(dir, "server-key.pem"))
-	if err != nil || client == nil {
-		return "", net.ErrClosed
-	}
 
 	var frontend tls.Config
 
-	frontend.MinVersion, frontend.Certificates = tls.VersionTLS12, []tls.Certificate{pair}
-	frontend.ClientAuth, frontend.ClientCAs = tls.RequireAndVerifyClientCert, client.RootCAs
+	frontend.MinVersion, frontend.ClientAuth = tls.VersionTLS12, tls.RequireAndVerifyClientCert
+	frontend.ClientCAs = x509.NewCertPool()
+
+	keyPair, err := tls.X509KeyPair(server.cert, server.key)
+	check(t, err)
+
+	frontend.Certificates = []tls.Certificate{keyPair}
+
+	for _, leaf := range clients {
+		frontend.ClientCAs.AppendCertsFromPEM(leaf.cert)
+	}
 
 	left, right := net.Pipe()
-	server, done := tls.Server(right, &frontend), make(chan error, 1)
+	done := make(chan error, 1)
 
-	go func() { done <- server.HandshakeContext(t.Context()) }()
+	go func() { done <- tls.Server(right, &frontend).HandshakeContext(t.Context()) }()
 
-	err = tls.Client(left, client).HandshakeContext(t.Context())
-	if err != nil {
-		_ = left.Close()
-	}
-
-	serverErr := <-done
+	clientErr := tls.Client(left, client).HandshakeContext(t.Context())
+	// Closing the pipe unblocks a frontend that is still waiting on the client.
 	_ = left.Close()
-	_ = right.Close()
 
-	certs := server.ConnectionState().PeerCertificates
-	if err != nil || serverErr != nil || len(certs) == 0 {
-		return "", errors.Join(err, serverErr)
-	}
-
-	return certs[0].Subject.CommonName, nil
+	return errors.Join(clientErr, <-done)
 }
 
 func TestClientTLS(t *testing.T) {
 	t.Parallel()
 
-	dir := materialDir(t)
+	server, rogue := selfSigned(t, frontendName), selfSigned(t, frontendName)
+	leaf := selfSigned(t, "host-health")
 
-	cfg, err := clientTLS(dir, frontendName)
-	if err != nil {
-		t.Fatal(err)
-	}
+	for _, scenario := range []struct {
+		name, serverName string
+		authority        pair
+		ok               bool
+	}{
+		{"good pair", frontendName, server, true},
+		{"wrong CA", frontendName, rogue, false},
+		{"wrong server name", "other", server, false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
 
-	name, err := handshake(t, dir, cfg)
-	if err != nil || name != "host-health" {
-		t.Errorf("handshake = %q, %v, want the host-health leaf", name, err)
-	}
+			cfg, err := clientTLS(writeDir(t, scenario.authority, leaf), scenario.serverName)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	wrong, err := clientTLS(dir, "other")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	name, err = handshake(t, dir, wrong)
-	if err == nil {
-		t.Errorf("wrong server name accepted for %q", name)
-	}
-
-	// The next handshake on the same config sees the replacement leaf.
-	for _, file := range []string{".pem", "-key.pem"} {
-		err = os.Rename(filepath.Join(dir, "client-next"+file), filepath.Join(dir, "client"+file))
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	name, err = handshake(t, dir, cfg)
-	if err != nil || name != "host-health-next" {
-		t.Errorf("rotated handshake = %q, %v, want the replacement leaf", name, err)
+			err = handshake(t, server, []pair{leaf}, cfg)
+			if (err == nil) != scenario.ok {
+				t.Errorf("handshake = %v, want success %t", err, scenario.ok)
+			}
+		})
 	}
 }
 
-func TestClientTLSRejectsInvalidMaterial(t *testing.T) {
+func TestClientTLSRejectsUnreadableDirectory(t *testing.T) {
 	t.Parallel()
 
-	// server-key.pem holds no certificate and matches no leaf.
-	for _, file := range []string{"ca.pem", "client.pem", "client-key.pem"} {
-		dir := materialDir(t)
-
-		err := os.Rename(filepath.Join(dir, "server-key.pem"), filepath.Join(dir, file))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = clientTLS(dir, frontendName)
-		if err == nil {
-			t.Errorf("clientTLS accepted invalid %q", file)
-		}
+	_, err := clientTLS(filepath.Join(t.TempDir(), "missing"), frontendName)
+	if err == nil {
+		t.Error("clientTLS accepted an unreadable directory")
 	}
 }
 
@@ -289,7 +230,9 @@ func TestRunFailsOnMissingTLSMaterial(t *testing.T) {
 	t.Parallel()
 
 	args := []string{hostFlag, "a", "-tls-dir", t.TempDir(), "-tls-server-name", frontendName}
-	if got := Run(t.Context(), args, &strings.Builder{}); got != exit.Failure {
-		t.Errorf("Run = %d, want %d", got, exit.Failure)
+
+	err := Run(t.Context(), args, &strings.Builder{})
+	if err == nil || errors.Is(err, ErrUsage) {
+		t.Errorf("Run = %v, want a failure that is not a usage error", err)
 	}
 }

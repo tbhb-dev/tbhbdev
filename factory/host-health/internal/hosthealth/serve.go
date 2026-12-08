@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"go.temporal.io/sdk/worker"
@@ -20,28 +19,14 @@ import (
 	sdk "go.temporal.io/sdk/client"
 )
 
-func baseOptions(onFatal func(error)) worker.Options {
+// sharedOptions makes the worker of the shared queue run local activities
+// only, so the shared queue never carries a task for another host.
+func sharedOptions(onFatal func(error)) worker.Options {
 	var options worker.Options
 
 	options.WorkerStopTimeout = stopTimeout
 	options.OnFatalError = onFatal
-
-	return options
-}
-
-// sharedOptions makes the worker of the shared queue run local activities
-// only, so the shared queue never carries a task for another host.
-func sharedOptions(onFatal func(error)) worker.Options {
-	options := baseOptions(onFatal)
 	options.LocalActivityWorkerOnly = true
-
-	return options
-}
-
-// hostOptions makes the worker of the host queue poll activities only.
-func hostOptions(onFatal func(error)) worker.Options {
-	options := baseOptions(onFatal)
-	options.DisableWorkflowWorker = true
 
 	return options
 }
@@ -90,8 +75,8 @@ func clientTLS(dir, serverName string) (*tls.Config, error) {
 	return &config, nil
 }
 
-// serve polls both queues until ctx ends. The SDK memoizes Start, so a failed
-// attempt cannot start again: each attempt builds fresh workers.
+// serve polls the shared queue until ctx ends. The SDK memoizes Start, so a failed
+// attempt cannot start again: each attempt builds a fresh worker.
 func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	var options sdk.Options
 
@@ -115,7 +100,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	defer rpc.Close()
 
 	for ctx.Err() == nil {
-		err = attempt(ctx, rpc, cfg.host)
+		err = attempt(ctx, rpc)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -131,48 +116,29 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	return nil
 }
 
-// attempt builds both workers, starts them, and holds until ctx ends or a
-// worker fails. It stops both workers before it returns.
-func attempt(ctx context.Context, rpc sdk.Client, host string) error {
+// attempt builds the worker, starts it, and holds until ctx ends or the worker
+// fails. It stops the worker before it returns.
+func attempt(ctx context.Context, rpc sdk.Client) error {
 	failed := make(chan error, 1)
-	onFatal := func(err error) {
+	poller := worker.New(rpc, SharedQueue, sharedOptions(func(err error) {
 		select {
 		case failed <- err:
 		default:
 		}
-	}
-	workers := []worker.Worker{
-		worker.New(rpc, SharedQueue, sharedOptions(onFatal)),
-		worker.New(rpc, HostQueue(host), hostOptions(onFatal)),
-	}
+	}))
 
-	var startErr error
-
-	for _, w := range workers {
-		startErr = w.Start()
-		if startErr != nil {
-			break
-		}
-	}
-
-	if startErr == nil {
+	err := poller.Start()
+	if err == nil {
 		select {
 		case <-ctx.Done():
-		case startErr = <-failed:
+		case err = <-failed:
 		}
 	}
 
-	// Stop drains for up to stopTimeout, so stop the workers together.
-	var group sync.WaitGroup
+	poller.Stop()
 
-	for _, w := range workers {
-		group.Go(w.Stop)
-	}
-
-	group.Wait()
-
-	if startErr != nil {
-		return fmt.Errorf("run workers: %w", startErr)
+	if err != nil {
+		return fmt.Errorf("run worker: %w", err)
 	}
 
 	return nil
