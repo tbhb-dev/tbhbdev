@@ -87,7 +87,7 @@ def prune(builds, entry, previous):
         text=True,
         check=False,
     )
-    if admitted.returncode != 0 or admitted.stdout.strip() != "0":
+    if admitted.returncode != 0 or admitted.stdout.split()[:1] != ["0"]:
         return
     candidates = [
         path for path in builds.iterdir()
