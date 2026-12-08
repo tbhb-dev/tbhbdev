@@ -76,6 +76,14 @@ argument_specs:
         type: str
         required: true
         description: Controller op:// reference for the SMTP password.
+      o11y_alert_gateway_url_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the event gateway base URL.
+      o11y_alert_gateway_secret_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the gateway Grafana webhook secret.
       o11y_secrets_vault:
         type: str
         required: true
