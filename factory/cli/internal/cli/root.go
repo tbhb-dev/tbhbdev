@@ -24,8 +24,8 @@ const (
 	usage           = "Usage: tbhbdev-next [--help] [--version [--json]]\n"
 )
 
-// version is "dev" unless a release build stamps it with the release version.
-var version = "dev"
+// version carries the version and commit supplied by the release link action.
+var version = "TBHB_VERSION=dev;TBHB_COMMIT=unknown;"
 
 var (
 	errUnexpectedArgument = errors.New("unexpected argument")
@@ -34,10 +34,12 @@ var (
 
 // Invocation holds the arguments and I/O streams for a command run.
 type Invocation struct {
-	Stdin  io.Reader
-	Stdout io.Writer
-	Stderr io.Writer
-	Args   []string
+	Stdin       io.Reader
+	Stdout      io.Writer
+	Stderr      io.Writer
+	RunLog      string
+	RunStampDir string
+	Args        []string
 }
 
 // CommandInvocation contains the arguments and streams for a dispatched command.
@@ -56,6 +58,8 @@ func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
 	if ctxErr != nil {
 		return writeResult(inv.Stderr, ctxErr)
 	}
+
+	recordStamp(inv)
 
 	if len(inv.Args) > 0 && !strings.HasPrefix(inv.Args[0], "-") {
 		return dispatch(ctx, inv, commands)
@@ -115,15 +119,23 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		return writeResult(stderr, err)
 	}
 
+	ver, commit := releaseIdentity()
 	if *jsonOutput {
-		err := json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "version": version, "commit": ""})
+		err := json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "version": ver, "commit": commit})
 
 		return writeResult(stderr, err)
 	}
 
-	_, err := io.WriteString(stdout, "tbhbdev-next "+version+"\n")
+	_, err := io.WriteString(stdout, "tbhbdev-next "+ver+"\n")
 
 	return writeResult(stderr, err)
+}
+
+func releaseIdentity() (string, string) {
+	ver, rest, _ := strings.Cut(version, ";")
+	commit := strings.TrimSuffix(rest, ";")
+
+	return strings.TrimPrefix(ver, "TBHB_VERSION="), strings.TrimPrefix(commit, "TBHB_COMMIT=")
 }
 
 func writeResult(stderr io.Writer, err error) int {

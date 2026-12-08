@@ -18,7 +18,11 @@ import (
 	"testing"
 )
 
-const stamp = "1.2.3-test"
+const (
+	stamp  = "1.2.3-test"
+	commit = "abcdef0123456789abcdef0123456789abcdef01"
+	marker = "TBHB_VERSION=" + stamp + ";TBHB_COMMIT=" + commit + ";"
+)
 
 const (
 	linuxAMD64  = "tbhbdev-next_linux_amd64"
@@ -35,12 +39,12 @@ func fake(name string) []byte {
 
 	machine, isELF := machines[name]
 	if !isELF {
-		header := make([]byte, 0, 32+len(stamp))
+		header := make([]byte, 0, 32+len(marker))
 		for _, word := range []uint32{macho.Magic64, uint32(cpus[name]), 0, uint32(macho.TypeExec), 0, 0, 0, 0} {
 			header = binary.LittleEndian.AppendUint32(header, word)
 		}
 
-		return append(header, stamp...)
+		return append(header, marker...)
 	}
 
 	header := make([]byte, 64)
@@ -52,7 +56,7 @@ func fake(name string) []byte {
 	binary.LittleEndian.PutUint16(header[54:], 56)
 	binary.LittleEndian.PutUint16(header[58:], 64)
 
-	return slices.Concat(header, []byte(stamp))
+	return slices.Concat(header, []byte(marker))
 }
 
 func openRoot(t *testing.T, dir string) *os.Root {
@@ -147,7 +151,7 @@ func TestVerify(t *testing.T) {
 			dir := release(t, "", nil)
 			scenario.mutate(t, dir)
 
-			err := verify(dir, stamp)
+			err := verify(dir, stamp, commit)
 			if !errors.Is(err, scenario.want) {
 				t.Fatalf("verify() = %v, want %v", err, scenario.want)
 			}
@@ -165,14 +169,20 @@ func TestVerifyContent(t *testing.T) {
 		content []byte
 	}{
 		"cpu":   {errCPU, darwinAMD64, fake(darwinARM64)},
-		"stamp": {errStamp, darwinARM64, bytes.TrimSuffix(fake(darwinARM64), []byte(stamp))},
+		"stamp": {errStamp, darwinARM64, bytes.TrimSuffix(fake(darwinARM64), []byte(marker))},
+		"commit": {
+			errStamp,
+			darwinARM64,
+			bytes.ReplaceAll(fake(darwinARM64), []byte(commit), []byte(strings.Repeat("0", 40))),
+		},
+		"duplicate": {errStamp, darwinARM64, append(fake(darwinARM64), marker...)},
 	}
 
 	for name, scenario := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := verify(release(t, scenario.asset, scenario.content), stamp)
+			err := verify(release(t, scenario.asset, scenario.content), stamp, commit)
 			if !errors.Is(err, scenario.want) {
 				t.Fatalf("verify() = %v, want %v", err, scenario.want)
 			}
@@ -185,7 +195,7 @@ func TestRun(t *testing.T) {
 
 	var stderr bytes.Buffer
 
-	code := run([]string{release(t, "", nil), stamp}, &stderr)
+	code := run([]string{release(t, "", nil), stamp, commit}, &stderr)
 	if code != 0 {
 		t.Fatalf("run() = %d, stderr %q", code, stderr.String())
 	}
@@ -195,7 +205,7 @@ func TestRun(t *testing.T) {
 		t.Fatalf("run() with no version = %d, want %d", code, exitUsage)
 	}
 
-	code = run([]string{t.TempDir(), stamp}, &stderr)
+	code = run([]string{t.TempDir(), stamp, commit}, &stderr)
 	if code != exitFailure {
 		t.Fatalf("run() on an empty directory = %d, want %d", code, exitFailure)
 	}

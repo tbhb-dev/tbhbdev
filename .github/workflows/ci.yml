@@ -16,6 +16,13 @@ on:
         description: Base commit to compare against. Defaults to the dispatched commit's first parent.
         required: false
         type: string
+      release_commit:
+        description: Full reviewed main commit for the CLI v0.1.0 release.
+        type: string
+      publish_release:
+        description: Publish the verified CLI release. Leave unchecked to stage a draft.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,18 +61,19 @@ jobs:
           GH_TOKEN: ${{ steps.release-token.outputs.token }}
           CREATION_RULESET: ${{ vars.GO_MODULE_CREATION_RULESET }}
           IMMUTABILITY_RULESET: ${{ vars.GO_MODULE_IMMUTABILITY_RULESET }}
-        run: |
+          TAG_PREFIXES: '["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"]'
+        run: &verify_release_tag_rulesets |
           check_ruleset() {
             local id=$1 bypass=$2 rules=$3
-            [[ $id =~ ^[1-9][0-9]*$ ]] || { echo 'Missing module tag ruleset ID.' >&2; return 1; }
+            [[ $id =~ ^[1-9][0-9]*$ ]] || { echo 'Missing release tag ruleset ID.' >&2; return 1; }
             gh api "repos/$GITHUB_REPOSITORY/rulesets/$id" | jq -e \
-              --arg bypass "$bypass" --argjson rules "$rules" '
+              --arg bypass "$bypass" --argjson rules "$rules" --argjson prefixes "$TAG_PREFIXES" '
               .target == "tag" and .enforcement == "active" and
               .current_user_can_bypass == $bypass and
               .conditions.ref_name.exclude == [] and
-              (.conditions.ref_name.include | sort) == ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"] and
+              (.conditions.ref_name.include | sort) == ($prefixes | sort) and
               ($rules - [.rules[].type] | length) == 0' >/dev/null || {
-              echo "Module tag ruleset $id does not enforce the required protection." >&2
+              echo "Release tag ruleset $id does not enforce the required protection." >&2
               return 1
             }
           }
@@ -455,11 +463,28 @@ jobs:
     if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      commit: ${{ steps.build.outputs.commit }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          fetch-depth: ${{ inputs.release_commit != '' && '0' || '1' }}
           persist-credentials: false
+
+      - name: Select the reviewed main commit
+        if: inputs.release_commit != '' || inputs.publish_release
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.release_commit }}
+        run: |
+          if [[ $GITHUB_REF != refs/heads/main || ! $COMMIT =~ ^[0-9a-f]{40}$ ]] ||
+            ! git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$COMMIT" >/dev/null; then
+            echo 'The CLI release requires a full commit on reviewed main.' >&2
+            exit 1
+          fi
+          git checkout --detach "$COMMIT"
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
@@ -467,12 +492,45 @@ jobs:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
           targets: ""
 
-      - name: Build the assets twice and compare them
+      - name: Verify fresh CLI module pins
+        if: inputs.release_commit != ''
         shell: bash
+        run: |
+          modules=$(bazelisk run @rules_go//go -- mod edit -json "$PWD/factory/cli/go.mod")
+          jq -e '(.Replace // []) == []' <<<"$modules" >/dev/null
+          pins=$(jq -r '.Require[]? | select(.Path | test("^go[.]tbhb[.]dev/tbhbdev/factory/(config|x)$")) |
+            [.Path, .Version] | @tsv' <<<"$modules")
+          while IFS=$'\t' read -r path pin; do
+            [[ -n $path ]] || break
+            module=factory/${path##*/}
+            tags=$(git for-each-ref --merged=HEAD --sort=-version:refname --format='%(refname)' "refs/tags/$module/v*" |
+              sed -nE '\|/v[0-9]+\.[0-9]+\.[0-9]+$|p')
+            tag=${tags%%$'\n'*}
+            if [[ $tag != "refs/tags/$module/$pin" ]] ||
+              ! git diff --quiet "$tag^{commit}" HEAD -- "$module/go.mod" "$module/go.sum" \
+                ":(glob)$module/**/*.go" ':(exclude,glob)**/*_test.go' ':(exclude,glob)**/doc.go' ||
+              ! grep -Fq "$path $pin h1:" factory/cli/go.sum; then
+              echo "Stale CLI module pin for $path at $pin." >&2
+              exit 1
+            fi
+          done <<<"$pins"
+
+      - name: Verify hook fixture dispatch
+        if: inputs.release_commit != ''
+        run: bazelisk test --build_tests_only //factory/cli/internal/e2e:e2e_test
+
+      - name: Build the assets twice and compare them
+        id: build
+        shell: bash
+        env:
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
         run: |
           flags=(--stamp --workspace_status_command=factory/release_status.sh)
           second=(--output_base="$RUNNER_TEMP/second")
-          version=0.0.0-$(git rev-parse --short=12 HEAD)
+          commit=$(git rev-parse HEAD)
+          version=0.0.0-${commit:0:12}
+          if [[ -n $RELEASE_COMMIT ]]; then version=0.1.0; fi
+          export TBHBDEV_RELEASE_VERSION=$version
           bazelisk build "${flags[@]}" //factory:release_assets
           # The second build has its own output base and no cache, so it rebuilds.
           bazelisk "${second[@]}" build "${flags[@]}" --disk_cache= \
@@ -495,7 +553,8 @@ jobs:
             second_id=$(bazelisk run @rules_go//go -- tool buildid "$PWD/second/$name")
             [[ -n $first_id && $first_id == "$second_id" ]] || { echo "build ID differs for $name" >&2; exit 1; }
           done
-          bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "$version"
+          bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "$version" "$commit"
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >>"$GITHUB_OUTPUT"
 
       - name: Upload the release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -530,11 +589,109 @@ jobs:
         shell: bash
         env:
           ASSET: ${{ matrix.asset }}
+          VERSION: ${{ needs.release-assets.outputs.version }}
+          COMMIT: ${{ needs.release-assets.outputs.commit }}
         run: |
           chmod +x "release/$ASSET"
-          release/"$ASSET" --version --json | tee version.json
-          grep -q '"schema_version":1' version.json
-          grep -Eq '"version":"0\.0\.0-[0-9a-f]{12}"' version.json
+          release/"$ASSET" --help | grep -Fx 'Usage: tbhbdev-next [--help] [--version [--json]]'
+          release/"$ASSET" --version --json | jq -e --arg version "$VERSION" --arg commit "$COMMIT" \
+            '. == {schema_version: 1, version: $version, commit: $commit}'
+
+  publish-cli:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_commit != ''
+    needs: [conclusion, release-assets]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    concurrency:
+      group: cli-release-v0.1.0
+      cancel-in-progress: false
+    environment: cli-release
+    steps:
+      - name: Checkout the release commit and protected tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.release-assets.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the verified release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release-assets
+          path: release
+
+      - name: Get the CLI release App token
+        id: cli-release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.CLI_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.CLI_RELEASE_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-administration: read
+          permission-contents: write
+
+      - name: Verify CLI tag rulesets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.cli-release-token.outputs.token }}
+          CREATION_RULESET: ${{ vars.CLI_RELEASE_CREATION_RULESET }}
+          IMMUTABILITY_RULESET: ${{ vars.CLI_RELEASE_IMMUTABILITY_RULESET }}
+          TAG_PREFIXES: '["refs/tags/factory/cli/v*"]'
+        run: *verify_release_tag_rulesets
+
+      - name: Require immutable releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.cli-release-token.outputs.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/immutable-releases" | jq -e '.enabled == true'
+
+      - name: Stage or publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.cli-release-token.outputs.token }}
+          COMMIT: ${{ needs.release-assets.outputs.commit }}
+          VERSION: ${{ needs.release-assets.outputs.version }}
+          PUBLISH: ${{ inputs.publish_release }}
+        run: |
+          tag=factory/cli/v$VERSION
+          ref=refs/tags/$tag
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          if git show-ref --verify --quiet "$ref"; then
+            kind=$(git cat-file -t "$ref")
+            target=$(git rev-parse "$ref^{commit}")
+            if [[ $kind != tag || $target != "$COMMIT" ]]; then
+              echo "Tag $tag does not match release commit $COMMIT." >&2
+              exit 1
+            fi
+          else
+            gh auth setup-git
+            git -c user.name='GitHub Actions' -c user.email=actions@github.com \
+              tag -a "$tag" -m "tbhbdev-next $VERSION" "$COMMIT"
+            git push origin "$ref:$ref"
+          fi
+
+          id=$(gh api --paginate --slurp "$releases" | jq -r --arg tag "$tag" '
+            [ .[][] | select(.tag_name == $tag) ] |
+            if length <= 1 then .[0].id // empty else error("Ambiguous CLI release") end')
+          if [[ -z $id ]]; then
+            id=$(gh api -X POST "$releases" -F draft=true -f tag_name="$tag" -f target_commitish="$COMMIT" \
+              -f name="tbhbdev-next $VERSION" -f body="CLI skeleton built from $COMMIT." --jq .id)
+            gh release upload "$tag" release/*
+          fi
+
+          expected=$({ cat release/SHA256SUMS; (cd release && sha256sum SHA256SUMS); } |
+            jq -Rn '[inputs | split("  ") | {name: .[1], state: "uploaded", digest: ("sha256:" + .[0])}] |
+              sort_by(.name)')
+          current=$(gh api "$releases/$id")
+          jq -e --arg tag "$tag" --arg commit "$COMMIT" --argjson assets "$expected" '
+            .tag_name == $tag and .target_commitish == $commit and (.draft or .immutable) and
+            ([.assets[] | {name, state, digest}] | sort_by(.name)) == $assets' <<<"$current" >/dev/null || {
+              echo 'The CLI release has a wrong commit, incomplete assets, or mutable publication.' >&2
+              exit 1
+            }
+          if [[ $PUBLISH == true ]] && jq -e '.draft' <<<"$current" >/dev/null; then
+            gh api -X PATCH "$releases/$id" -F draft=false | jq -e '.immutable == true'
+          fi
 
   pr-size:
     name: pr-size

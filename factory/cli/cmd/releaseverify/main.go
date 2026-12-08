@@ -3,7 +3,7 @@
 
 // Command releaseverify checks the four release assets in a directory against
 // their SHA-256 manifest: the digest, the executable format, the CPU, and the
-// stamped version. It reads the files and runs none of them, so it works on
+// stamped version and commit. It reads the files, so it works on
 // any platform.
 package main
 
@@ -24,14 +24,14 @@ const (
 	manifestName = "SHA256SUMS"
 	exitFailure  = 1
 	exitUsage    = 2
-	argCount     = 2
+	argCount     = 3
 )
 
 var (
-	errUsage    = errors.New("usage: releaseverify DIR VERSION")
+	errUsage    = errors.New("usage: releaseverify DIR VERSION COMMIT")
 	errDigest   = errors.New("digest does not match the manifest")
 	errCPU      = errors.New("wrong format or cpu")
-	errStamp    = errors.New("stamp not found")
+	errStamp    = errors.New("expected one matching version and commit stamp")
 	errUnlisted = errors.New("not an asset of this release")
 )
 
@@ -59,8 +59,8 @@ func run(args []string, stderr io.Writer) int {
 	err := errUsage
 
 	if len(args) == argCount {
-		pair := [2]string(args)
-		err = verify(pair[0], pair[1])
+		values := [argCount]string(args)
+		err = verify(values[0], values[1], values[2])
 	}
 
 	if err == nil {
@@ -81,8 +81,8 @@ func run(args []string, stderr io.Writer) int {
 }
 
 // verify checks every asset and the manifest, and reports all failures.
-func verify(dir, version string) (err error) {
-	if version == "" {
+func verify(dir, version, commit string) (err error) {
+	if version == "" || commit == "" {
 		return errUsage
 	}
 
@@ -109,8 +109,10 @@ func verify(dir, version string) (err error) {
 
 	var errs []error
 
+	stamp := fmt.Appendf(nil, "TBHB_VERSION=%s;TBHB_COMMIT=%s;", version, commit)
+
 	for _, target := range assets() {
-		err = verifyAsset(root, target, digests[target.name], version)
+		err = verifyAsset(root, target, digests[target.name], stamp)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", target.name, err))
 		}
@@ -125,7 +127,7 @@ func verify(dir, version string) (err error) {
 	return errors.Join(errs...)
 }
 
-func verifyAsset(root *os.Root, target asset, want, version string) error {
+func verifyAsset(root *os.Root, target asset, want string, stamp []byte) error {
 	data, err := root.ReadFile(target.name)
 	if err != nil {
 		return fmt.Errorf("read: %w", err)
@@ -147,8 +149,8 @@ func verifyAsset(root *os.Root, target asset, want, version string) error {
 		return fmt.Errorf("%w: got %q, want %q", errCPU, got, target.identity)
 	}
 
-	if !bytes.Contains(data, []byte(version)) {
-		return fmt.Errorf("%w: %q", errStamp, version)
+	if bytes.Count(data, stamp) != 1 {
+		return fmt.Errorf("%w: %q", errStamp, stamp)
 	}
 
 	return nil

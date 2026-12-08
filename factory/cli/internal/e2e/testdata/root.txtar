@@ -34,7 +34,7 @@ Usage: tbhbdev-next [--help] [--version [--json]]
 -- version.txt --
 tbhbdev-next dev
 -- version.json --
-{"commit":"","schema_version":1,"version":"dev"}
+{"commit":"unknown","schema_version":1,"version":"dev"}
 -- broken.toml --
 [invalid
 -- bad-flag.txt --

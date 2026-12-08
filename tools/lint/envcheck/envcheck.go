@@ -36,6 +36,8 @@ var registeredEnv = map[string]struct{}{
 	"TBHBDEV_CONFIG":         {},
 	"TBHBDEV_GITHUB_TIMEOUT": {},
 	"TBHBDEV_NO_USER_CONFIG": {},
+	"TBHBDEV_RUN_LOG":        {},
+	"TBHBDEV_RUN_STAMP_DIR":  {},
 	"XDG_CACHE_HOME":         {},
 	"XDG_CONFIG_DIRS":        {},
 	"XDG_CONFIG_HOME":        {},
