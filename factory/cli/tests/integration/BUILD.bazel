@@ -56,7 +56,6 @@ cli_py_test(
     deps = [
         "//factory/cli/tests:conftest",
         "@cli_pip//coverage",
-        "@cli_pip//pytest",
     ],
 )
 
