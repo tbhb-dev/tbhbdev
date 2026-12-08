@@ -140,11 +140,12 @@ func TestInstrumentObservesNamedCommands(t *testing.T) {
 
 		return run(ctx)
 	}
+	name := "probe"
 	commands := cli.Instrument(map[string]cli.Command{
-		"probe": func(context.Context, cli.CommandInvocation) int { return 2 },
+		name: func(context.Context, cli.CommandInvocation) int { return 2 },
 	}, observe)
 
-	inv := cli.Invocation{Args: []string{"probe"}, Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard}
+	inv := cli.Invocation{Args: []string{name}, Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard}
 	if code := cli.Run(t.Context(), inv, commands); code != 2 {
 		t.Errorf("exit = %d, want 2", code)
 	}
@@ -154,7 +155,7 @@ func TestInstrumentObservesNamedCommands(t *testing.T) {
 		t.Errorf("unknown exit = %d, want 1", code)
 	}
 
-	if len(seen) != 1 || seen[0] != "probe" {
+	if len(seen) != 1 || seen[0] != name {
 		t.Errorf("observed = %q, want only the registered name", seen)
 	}
 }
