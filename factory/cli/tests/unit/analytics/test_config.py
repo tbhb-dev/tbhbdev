@@ -1,7 +1,9 @@
 """Connection settings accept known keys and reject mistyped values."""
 
+import tomllib
 from dataclasses import asdict
 from itertools import combinations
+from pathlib import Path
 
 import pytest
 
@@ -145,3 +147,17 @@ def test_distinct_custom_role_names_pass() -> None:
 def test_config_mistakes_are_config_errors(table: dict[str, object]) -> None:
     with pytest.raises(ConfigError):
         parse(table)
+
+
+SCHEMAS = Path(__file__).resolve().parents[3] / "schemas"
+FIXTURES = sorted((SCHEMAS / "testdata" / "analytics-settings").glob("*.toml"))
+
+
+@pytest.mark.parametrize("fixture", FIXTURES, ids=lambda path: path.stem)
+def test_reader_matches_shared_fixture(fixture: Path) -> None:
+    table = tomllib.loads(fixture.read_text())
+    if fixture.stem.startswith("valid_"):
+        parse(table)
+    else:
+        with pytest.raises(ValueError, match=r"^\[analytics\] "):
+            parse(table)
