@@ -14,9 +14,7 @@ from driver_scenarios import (
     launch,
 )
 
-from tbhbdev.agent.driver import (
-    metadata,
-)
+from tbhbdev.agent import metadata
 
 
 @pytest.mark.parametrize(("verb", "profile"), [("log", "build"), ("diff", "review")])
