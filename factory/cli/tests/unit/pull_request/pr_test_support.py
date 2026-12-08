@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 from unittest.mock import Mock
+lazy from collections.abc import Sequence
 
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
@@ -157,6 +158,23 @@ class World:
 REAL_SIZE_COUNTS = size_gate.size_counts
 REAL_TARGET_IS_ORIGIN = pr_repository.target_is_origin
 REAL_GIT = pr_tools.git
+REAL_RUN = pr_tools.run
+
+
+def offline_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the seeded tracking refs: a base fetch succeeds offline."""
+    other = pr_tools.run
+
+    def run(
+        argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
+    ) -> subprocess.CompletedProcess[str]:
+        if argv[1:2] == ["fetch"]:
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return other(argv, cwd=cwd, stdin=stdin)
+
+    monkeypatch.setattr(pr_tools, "run", run)
+
+
 REAL_SCC = shutil.which("scc")
 
 
@@ -245,6 +263,7 @@ def world(
         return REAL_GIT(*argv, cwd=cwd)
 
     monkeypatch.setattr(pr_tools, "git", offline_git)
+    offline_fetch(monkeypatch)
     return made
 
 
@@ -257,12 +276,10 @@ def draft_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv("PATH", f"{made.bin}{os.pathsep}{git_dir}")
     monkeypatch.chdir(made.root)
     base = "refs/remotes/origin/main"
-    fetch_options = ("--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=")
     answers: dict[tuple[str, ...], tuple[int, str]] = {
         ("rev-parse", "--show-toplevel"): (0, str(made.root.resolve())),
         ("ls-remote", "--symref", "origin", "HEAD"): (128, ""),
         ("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"): (0, base),
-        ("fetch", *fetch_options, "origin", f"+refs/heads/main:{base}"): (0, ""),
         ("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"): (0, ""),
         ("branch", "--show-current"): (0, "agent/topic"),
     }
@@ -271,6 +288,7 @@ def draft_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
         return answers[argv]
 
     monkeypatch.setattr(pr_tools, "git", Mock(side_effect=answer_git))
+    offline_fetch(monkeypatch)
     return made
 
 

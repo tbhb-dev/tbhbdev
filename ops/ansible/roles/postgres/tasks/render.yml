@@ -30,8 +30,9 @@
 
     dest: "{{ postgres_root }}/.secrets/pgbouncer_userlist"
     owner: root
-    group: root
-    mode: '0600'
+    # PgBouncer runs as 70:70 and reads the userlist through a bind mount.
+    group: '70'
+    mode: '0640'
   no_log: true
   diff: false
 
@@ -39,11 +40,11 @@
   ansible.builtin.copy:
     content: |
       DATA_SOURCE_URI=postgres:5432/postgres?sslmode=disable
-      DATA_SOURCE_USER=postgres_exporter
+      DATA_SOURCE_USER=exporter_postgres
       DATA_SOURCE_PASS={{
         lookup(
           'ansible.builtin.pipe',
-          postgres_lookup_command + ' ' + (postgres_exporter_password_ref | quote)
+          postgres_lookup_command + ' ' + (postgres_role_password_refs.exporter_postgres | quote)
         )
       }}
     dest: "{{ postgres_root }}/.secrets/postgres-exporter.env"

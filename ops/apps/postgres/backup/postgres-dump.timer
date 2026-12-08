@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Postgres dumps to the RustFS bucket
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

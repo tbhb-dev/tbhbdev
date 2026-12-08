@@ -343,9 +343,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("lint", help="Lint a draft or an issue.")
-    lint.add_argument(
-        "source", help="A draft file, - for standard input, or owner/repo#N."
-    )
+    lint.add_argument("source", help="A draft file, - for stdin, or owner/repo#N.")
     lint.add_argument("--type", choices=sorted(content_vet.WORK_VARIANTS))
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
@@ -499,6 +497,8 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
+    if argv[:1] == ["refresh"]:
+        return issue_read_snapshot.refresh_main(argv[1:], prog)
     if argv[:1] == ["pickup"]:
         return issue_pickup.main(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:

@@ -2,7 +2,6 @@
 
 import argparse
 import os
-import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -294,40 +293,46 @@ def test_ps_runs_the_absolute_ps_with_the_field_and_pid(
 ) -> None:
     calls: list[tuple[list[str], dict[str, object]]] = []
 
-    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    def run(argv: list[str], **kwargs: object) -> worker_identity.process.Result:
         calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, " 42\n", "")
+        return worker_identity.process.Result(
+            worker_identity.process.Outcome.OK, 0, b" 42\n", b""
+        )
 
-    monkeypatch.setattr(worker_identity.subprocess, "run", run)
+    monkeypatch.setattr(worker_identity.process, "run", run)
     assert worker_identity._ps("ppid", 7) == "42"  # noqa: SLF001
     assert calls == [
         (
             ["/bin/ps", "-o", "ppid=", "-p", "7"],
             {
-                "capture_output": True,
-                "text": True,
                 "timeout": 5,
-                "check": True,
+                "options": worker_identity.process.Options(
+                    env=os.environ, capture="stdout"
+                ),
             },
         )
     ]
 
 
 @pytest.mark.parametrize(
-    "error",
+    "ended",
     [
-        OSError("no ps"),
-        subprocess.TimeoutExpired("ps", 5),
-        subprocess.CalledProcessError(1, "darwin"),
+        worker_identity.process.Outcome.MISSING,
+        worker_identity.process.Outcome.TIMED_OUT,
+        worker_identity.process.Outcome.FAILED,
+        PermissionError(),
     ],
 )
 def test_ps_failure_is_no_answer(
-    monkeypatch: pytest.MonkeyPatch, error: Exception
+    monkeypatch: pytest.MonkeyPatch,
+    ended: worker_identity.process.Outcome | OSError,
 ) -> None:
-    def run(*_: object, **__: object) -> None:
-        raise error
+    def run(*_: object, **__: object) -> worker_identity.process.Result:
+        if isinstance(ended, OSError):
+            raise ended
+        return worker_identity.process.Result(ended, None, b"", b"")
 
-    monkeypatch.setattr(worker_identity.subprocess, "run", run)
+    monkeypatch.setattr(worker_identity.process, "run", run)
     assert worker_identity._ps("comm", 7) is None  # noqa: SLF001
 
 
