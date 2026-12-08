@@ -1,13 +1,16 @@
 """Export every issue in the authorized inventory with its private origin."""
 
 import json
-from typing import TYPE_CHECKING
+from hashlib import sha256
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
 lazy import argparse
 lazy from collections.abc import Callable
 
 from tbhbdev.content import issue_transfer
 from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_read import _GitHubReader
+from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue_journal import IssueReceipt
@@ -17,6 +20,17 @@ _TRANSITIONS = (
     "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"
 )
 _TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
+_PAYLOADS = {
+    "plan_order",
+    "leases",
+    "retries",
+    "timers",
+    "seen_revisions",
+    "completed_keys",
+    "watcher_history",
+    "picker",
+    "precedent",
+}
 
 
 def add_flags(
@@ -29,6 +43,9 @@ def add_flags(
     issue_transfer.add_flags(add, listing, view, text)
     export = add("export", help="Export issues with their private journal origin.")
     export.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
+    export.add_argument(
+        "--recovery", type=Path, metavar="DIR", help="Seal with the local checkpoint."
+    )
 
 
 def run_if_requested(args: argparse.Namespace) -> int | None:
@@ -45,8 +62,9 @@ def _run(args: argparse.Namespace) -> tuple[str, int]:
     start = journal.watermark()
     reader = _GitHubReader()
     issues = [_export(reader, row) for row in reader.summaries(args.repo, None)]
-    end = journal.watermark()
-    receipts = [r for r in journal.receipts() if r.issue_id]
+    with journal.lock_ids(["watermark"]):
+        end = journal.watermark()
+        receipts = journal.receipts()
     removed = _removed_issues(args.repo, issues, receipts)
     for issue in issues:
         mine = [r for r in receipts if str(r.issue_id).casefold() == issue["address"]]
@@ -58,14 +76,139 @@ def _run(args: argparse.Namespace) -> tuple[str, int]:
     ]
     if start != end:
         problems.append(f"journal advanced during export: {start} to {end}")
-    result = {
+    if args.recovery is not None and any(r.pending_steps for r in receipts):
+        problems.append("issue journal has pending writes")
+    result: Json = {
         "watermarks": {"start": start, "end": end},
         "complete": not problems,
         "problems": problems,
         "removed": removed,
         "issues": issues,
     }
+    if args.recovery is not None and not problems:
+        result["repositories"] = sorted({repo.casefold() for repo in args.repo})
+        try:
+            root: Path = args.recovery
+            manifest = json.loads((root / "manifest.json").read_bytes())
+            _verify_interval(manifest, result)
+            payloads = _verified_payloads(
+                manifest,
+                lambda name, page: (root / f"{name}-{page}.json").read_bytes().decode(),
+            )
+            manifest["issues"] = _issue_inventory(issues)
+            result.update(
+                manifest=manifest, manifest_sha256=_digest(manifest), payloads=payloads
+            )
+        except (OSError, ValueError, Refused) as exc:
+            result["complete"] = False
+            problems.append(str(exc))
     return json.dumps(result), 1 if problems else 0
+
+
+def _digest(value: object) -> str:
+    raw = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    return sha256(raw).hexdigest()
+
+
+def _issue_inventory(issues: list[Json]) -> Json:
+    return {"count": len(issues), "sha256": _digest(issues)}
+
+
+def _verify_interval(manifest: Json, export: Json) -> None:
+    if not isinstance(manifest, dict) or manifest.get("repositories") != export.get(
+        "repositories"
+    ):
+        msg = "recovery manifest repository scope does not match the export"
+        raise Refused(msg)
+    watermarks = cast("Json", export.get("watermarks"))
+    match watermarks:
+        case {"start": int(start), "end": int(end)} if (
+            type(start) is int and type(end) is int and 0 <= start == end
+        ):
+            pass
+        case _:
+            msg = "recovery bundle needs a stable issue journal watermark"
+            raise Refused(msg)
+    if manifest.get("watermarks") != watermarks:
+        msg = "recovery manifest watermarks do not match the export"
+        raise Refused(msg)
+    issues = cast("list[Json]", export["issues"])
+    revisions = {
+        str(issue.get("address")): {
+            "node_id": issue.get("node_id"),
+            "github": issue.get("revisions"),
+            "journal": issue.get("journal_revision"),
+        }
+        for issue in issues
+    }
+    if len(revisions) != len(issues) or manifest.get("revisions") != revisions:
+        msg = "recovery manifest issue revisions do not match the export"
+        raise Refused(msg)
+
+
+def _verified_payloads(
+    manifest: Json, read_page: Callable[[str, int], object]
+) -> dict[str, list[str]]:
+    index = manifest.get("payloads")
+    if not isinstance(index, dict) or index.keys() != _PAYLOADS:
+        msg = "recovery manifest must list every recovery payload"
+        raise Refused(msg)
+    payloads: dict[str, list[str]] = {}
+    for name, entry in cast("dict[str, Json]", index).items():
+        match entry:
+            case {"count": int(count), "pages": list(hashes)} if type(count) is int:
+                pass
+            case _:
+                msg = f"{name}: expected a record count and ordered page hashes"
+                raise Refused(msg)
+        pages: list[str] = []
+        seen = 0
+        for number, expected in enumerate(cast("list[object]", hashes), 1):
+            page = read_page(name, number)
+            if (
+                not isinstance(page, str)
+                or sha256(page.encode()).hexdigest() != expected
+            ):
+                msg = f"{name} page {number}: sha256 mismatch"
+                raise Refused(msg)
+            records = json.loads(page)
+            if not isinstance(records, list):
+                msg = f"{name} page {number}: expected a JSON array"
+                raise Refused(msg)
+            seen += len(records)
+            pages.append(page)
+        if seen != count:
+            msg = f"{name}: expected {count} records, found {seen}"
+            raise Refused(msg)
+        payloads[name] = pages
+    return payloads
+
+
+def seal_problem(export: Json) -> str | None:
+    """Verify the manifest, interval, and payloads of a sealed export."""
+    match export:
+        case {
+            "complete": True,
+            "problems": [],
+            "removed": [],
+            "manifest": dict(manifest),
+            "manifest_sha256": str(digest),
+            "issues": list(issues),
+            "payloads": dict(payloads),
+        }:
+            pass
+        case _:
+            return "incomplete recovery seal"
+    if _digest(manifest) != digest:
+        return "recovery manifest sha256 mismatch"
+    if manifest.get("issues") != _issue_inventory(issues):
+        return "recovery issue payload count or sha256 mismatch"
+    try:
+        _verify_interval(manifest, export)
+        checked = _verified_payloads(manifest, lambda name, n: payloads[name][n - 1])
+    except (AttributeError, LookupError, Refused, TypeError, ValueError) as exc:
+        return f"invalid recovery payload: {exc}"
+    return None if checked == payloads else "recovery payload inventory mismatch"
 
 
 def _removed_issues(
