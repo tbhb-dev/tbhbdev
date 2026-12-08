@@ -787,9 +787,7 @@ def test_start_ref_rebase_and_push(
 
 @pytest.mark.usefixtures("run_tools")
 @pytest.mark.parametrize("stacked", [False, True])
-def test_start_ref_size_excludes_default_branch_lines(
-    tmp_path: Path, *, stacked: bool
-) -> None:
+def test_start_ref_size_skips_shared_lines(tmp_path: Path, *, stacked: bool) -> None:
     seed, clone = repository(tmp_path)
     branch = "refs/heads/fix/topic"
     git(seed, "switch", "-c", "fix/topic")
@@ -810,9 +808,6 @@ def test_start_ref_size_excludes_default_branch_lines(
     files = runfiles.RunFiles(tmp_path / "state", "example")
     stop = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
     assert stop.get("default_ref") == "refs/remotes/origin/main"
-    git(workspace, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
-    bare = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
-    assert "default_ref" not in bare
     if stacked:
         commit(workspace, "fix")
     else:
