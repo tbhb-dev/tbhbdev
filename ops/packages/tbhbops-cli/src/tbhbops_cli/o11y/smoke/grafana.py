@@ -75,7 +75,12 @@ def dashboard_checkpoint(run: Smoke) -> None:
     paths = ["/api/search?type=dash-db", f"/api/folders/{access.FOLDER}"]
     paths.extend(
         f"/api/dashboards/uid/{uid}"
-        for uid in (*access.AGENTS, access.GITHUB_ACTIVITY, access.HEALTH)
+        for uid in (
+            *access.AGENTS,
+            access.GITHUB_ACTIVITY,
+            access.HEALTH,
+            access.TEMPORAL,
+        )
     )
     require(
         access.dashboard_checkpoint({path: get(run, path) for path in paths}),
