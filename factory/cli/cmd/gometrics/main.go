@@ -170,11 +170,11 @@ func load(dir string) ([]*packages.Package, error) {
 	return loaded, nil
 }
 
-// measure counts the checkout's packages by import path.
-func measure(dir string) (Report, error) {
+// begin loads the checkout and starts its report with the dependency counts.
+func begin(dir string) (Report, []*packages.Package, error) {
 	loaded, err := load(dir)
 	if err != nil {
-		return Report{}, err
+		return Report{}, nil, err
 	}
 
 	report := Report{
@@ -183,15 +183,16 @@ func measure(dir string) (Report, error) {
 		InterfaceViolations: checkInterfaces(loaded),
 	}
 
-	var transitive int
+	return report, loaded, addDependencies(&report, dir)
+}
 
-	report.Dependencies, transitive, err = dependencies(dir)
+// measure counts the checkout's packages by import path.
+func measure(dir string) (Report, error) {
+	report, loaded, err := begin(dir)
 	if err != nil {
 		return Report{}, err
 	}
 
-	report.Totals["direct_dependencies"] = len(report.Dependencies)
-	report.Totals["transitive_dependencies"] = transitive
 	production := slices.DeleteFunc(loaded, func(pkg *packages.Package) bool {
 		return pkg.ForTest != "" || isTestBinary(pkg)
 	})

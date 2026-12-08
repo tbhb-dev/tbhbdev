@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,17 +16,36 @@ import (
 
 // goOutput runs the go command in dir with the workspace the report measures.
 func goOutput(dir, workspace string, args ...string) (string, error) {
+	//nolint:gosec // Only this package's fixed go subcommands are run.
 	command := exec.CommandContext(context.Background(), "go", args...)
 	command.Dir = dir
-	command.Stderr = os.Stderr
+
+	var stderr bytes.Buffer
+
+	command.Stderr = &stderr
+
 	command.Env = append(os.Environ(), "GOWORK="+workspace)
 
 	output, err := command.Output()
 	if err != nil {
-		return "", fmt.Errorf("go %s: %w", strings.Join(args, " "), err)
+		return "", fmt.Errorf("go %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 
 	return string(output), nil
+}
+
+// addDependencies records the dependency counts and direct dependencies.
+func addDependencies(report *Report, dir string) error {
+	direct, transitive, err := dependencies(dir)
+	if err != nil {
+		return err
+	}
+
+	report.Dependencies = direct
+	report.Totals["direct_dependencies"] = len(direct)
+	report.Totals["transitive_dependencies"] = transitive
+
+	return nil
 }
 
 // dependencies lists the external modules that the workspace's manifests
@@ -86,11 +106,12 @@ func requirements(dir, workspace, manifest string) ([]string, error) {
 		return nil, err
 	}
 
+	//nolint:tagliatelle // go mod edit -json spells its keys in Pascal case.
 	var parsed struct {
 		Require []struct {
-			Path     string
-			Indirect bool
-		}
+			Path     string `json:"Path"`
+			Indirect bool   `json:"Indirect"`
+		} `json:"Require"`
 	}
 
 	err = json.Unmarshal([]byte(text), &parsed)
@@ -117,13 +138,7 @@ func reachableModules(dir, workspace string, own map[string]bool, external func(
 		return 0, err
 	}
 
-	edges := map[string][]string{}
-
-	for line := range strings.Lines(graph) {
-		if parent, child, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
-			edges[parent] = append(edges[parent], child)
-		}
-	}
+	edges := graphEdges(graph)
 
 	seen, found, pending := map[string]bool{}, map[string]bool{}, []string{}
 
@@ -154,4 +169,17 @@ func reachableModules(dir, workspace string, own map[string]bool, external func(
 	}
 
 	return len(found), nil
+}
+
+// graphEdges maps each module of `go mod graph` output to its requirements.
+func graphEdges(graph string) map[string][]string {
+	edges := map[string][]string{}
+
+	for line := range strings.Lines(graph) {
+		if parent, child, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			edges[parent] = append(edges[parent], child)
+		}
+	}
+
+	return edges
 }

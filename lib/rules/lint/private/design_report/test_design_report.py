@@ -170,6 +170,7 @@ class DesignReportTest(TestCase):
             (root / "src").mkdir()
             (root / "tests").mkdir()
             base, head = root / "go-base.json", root / "go-head.json"
+            none: list[str] = []
             for old_lines, old_names, lines, names, message in cases:
                 with self.subTest(case=(old_lines, old_names, lines, names)):
                     for path, loc, exports in (
@@ -185,7 +186,7 @@ class DesignReportTest(TestCase):
                         }
                         data = {
                             "totals": totals,
-                            "dependencies": [],
+                            "dependencies": none,
                             "modules": modules if loc else {},
                         }
                         path.write_text(json.dumps(data), encoding="utf-8")

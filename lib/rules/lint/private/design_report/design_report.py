@@ -85,7 +85,9 @@ def dependency_failures(base: Report, head: Report, body: str | None) -> list[st
         if (count := head["totals"][metric]) > ceiling:
             failures.append(f"{count} {unit} (ceiling {ceiling})")
     if body is not None:
-        added = sorted(set(head["dependencies"]) - set(base["dependencies"]))
+        added = sorted(
+            set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
+        )
         failures.extend(
             f"{name} is a new dependency without a justification line"
             for name in unjustified(added, body)
