@@ -38,6 +38,8 @@ var (
 	ErrMalformed = errors.New("github: malformed response")
 	// ErrNoPool reports a missing certificate pool.
 	ErrNoPool = errors.New("github: certificate pool required")
+	// ErrBadOrigin reports an origin that is not an https URL.
+	ErrBadOrigin = errors.New("github: origin must be an https URL")
 )
 
 // Client reads repositories from one origin with one pinned certificate pool.
@@ -47,27 +49,35 @@ type Client struct {
 
 // New builds a client that sends every request to origin, trusts only pool, and
 // calls reserve and token once before each request.
-func New(origin string, pool *x509.CertPool, reserve func(context.Context) error, token func(context.Context) (string, error)) (*Client, error) {
+func New(
+	origin string,
+	pool *x509.CertPool,
+	reserve func(context.Context) error,
+	token func(context.Context) (string, error),
+) (*Client, error) {
 	if pool == nil {
 		return nil, ErrNoPool
 	}
 
 	base, err := url.Parse(origin)
 	if err != nil || base.Scheme != "https" || base.Host == "" {
-		return nil, fmt.Errorf("github: origin %q must be an https URL", origin)
+		return nil, fmt.Errorf("%w: %q", ErrBadOrigin, origin)
 	}
 
 	if !strings.HasSuffix(base.Path, "/") {
 		base.Path += "/"
 	}
 
-	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
-	httpClient := &http.Client{
-		Timeout:   requestTimeout,
-		Transport: &policy{base: transport, reserve: reserve, token: token},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+	transport := new(http.Transport)
+	transport.TLSClientConfig = new(tls.Config)
+	transport.TLSClientConfig.RootCAs = pool
+	transport.TLSClientConfig.MinVersion = tls.VersionTLS12
+
+	httpClient := new(http.Client)
+	httpClient.Timeout = requestTimeout
+	httpClient.Transport = &policy{base: transport, reserve: reserve, token: token}
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
 
 	root := base.String()
@@ -127,11 +137,14 @@ type policy struct {
 
 func (p *policy) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
-	if err := ctx.Err(); err != nil {
+
+	err := ctx.Err()
+	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
 	}
 
-	if err := p.reserve(ctx); err != nil {
+	err = p.reserve(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("github: reserve: %w", err)
 	}
 
@@ -143,5 +156,10 @@ func (p *policy) RoundTrip(req *http.Request) (*http.Response, error) {
 	out := req.Clone(ctx)
 	out.Header.Set("Authorization", "Bearer "+tok)
 
-	return p.base.RoundTrip(out)
+	resp, err := p.base.RoundTrip(out)
+	if err != nil {
+		return nil, fmt.Errorf("github: %w", err)
+	}
+
+	return resp, nil
 }

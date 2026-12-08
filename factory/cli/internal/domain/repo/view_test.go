@@ -9,9 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/repo"
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/repo"
 )
+
+var errBoom = errors.New("boom")
 
 type fakeReader struct {
 	err   error
@@ -22,16 +25,34 @@ type fakeReader struct {
 func (f *fakeReader) Repository(_ context.Context, owner, name string) (repo.Info, error) {
 	f.owner, f.name = owner, name
 
-	return repo.Info{FullName: owner + "/" + name, DefaultBranch: "main"}, f.err
+	return repo.Info{FullName: owner + "/" + name, DefaultBranch: "main", Private: false, Archived: false}, f.err
 }
 
 func TestParseName(t *testing.T) {
 	t.Parallel()
 
-	bad := []string{"", "x", "/x", "x/", "a/b/c", "-a/b", "a-/b", "a_b/c", "a/..", "a/.", "a/b c", "a/é",
-		strings.Repeat("a", 40) + "/b", "a/" + strings.Repeat("b", 101)}
+	long := strings.Repeat("a", 40) + "/b"
+	longName := "a/" + strings.Repeat("b", 101)
+	bad := []string{
+		"",
+		"x",
+		"/x",
+		"x/",
+		"a/b/c",
+		"-a/b",
+		"a-/b",
+		"a_b/c",
+		"a/..",
+		"a/.",
+		"a/b c",
+		"a/é",
+		long,
+		longName,
+	}
+
 	for _, in := range bad {
-		if _, _, err := repo.ParseName(in); !errors.Is(err, repo.ErrInvalidName) {
+		_, _, err := repo.ParseName(in)
+		if !errors.Is(err, repo.ErrInvalidName) {
 			t.Errorf("ParseName(%q) error = %v, want ErrInvalidName", in, err)
 		}
 	}
@@ -58,13 +79,13 @@ func FuzzParseName(f *testing.F) {
 func TestParseNameRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(t *rapid.T) {
-		owner := rapid.StringMatching(`[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?`).Draw(t, "owner")
-		name := rapid.StringMatching(`[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,98}`).Draw(t, "name")
+	rapid.Check(t, func(draw *rapid.T) {
+		owner := rapid.StringMatching(`[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?`).Draw(draw, "owner")
+		name := rapid.StringMatching(`[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,98}`).Draw(draw, "name")
 
 		gotOwner, gotName, err := repo.ParseName(owner + "/" + name)
 		if err != nil || gotOwner != owner || gotName != name {
-			t.Fatalf("ParseName(%q/%q) = %q %q %v", owner, name, gotOwner, gotName, err)
+			draw.Fatalf("ParseName(%q/%q) = %q %q %v", owner, name, gotOwner, gotName, err)
 		}
 	})
 }
@@ -72,19 +93,23 @@ func TestParseNameRoundTrip(t *testing.T) {
 func TestView(t *testing.T) {
 	t.Parallel()
 
-	reader := &fakeReader{}
+	reader := new(fakeReader)
 
 	info, err := repo.View(t.Context(), reader, "o/n")
 	if err != nil || info.FullName != "o/n" || reader.owner != "o" || reader.name != "n" {
 		t.Fatalf("View = %+v, %v", info, err)
 	}
 
-	if _, err := repo.View(t.Context(), reader, "nope"); !errors.Is(err, repo.ErrInvalidName) {
+	_, err = repo.View(t.Context(), reader, "nope")
+	if !errors.Is(err, repo.ErrInvalidName) {
 		t.Fatalf("View bad name error = %v", err)
 	}
 
-	boom := errors.New("boom")
-	if _, err := repo.View(t.Context(), &fakeReader{err: boom}, "o/n"); !errors.Is(err, boom) {
+	failing := new(fakeReader)
+	failing.err = errBoom
+
+	_, err = repo.View(t.Context(), failing, "o/n")
+	if !errors.Is(err, errBoom) {
 		t.Fatalf("View reader error = %v", err)
 	}
 }

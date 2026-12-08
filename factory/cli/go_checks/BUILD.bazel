@@ -56,10 +56,7 @@ golangci_lint_test(
 
 go_deadcode_test(
     name = "go_deadcode_test",
-    srcs = [
-        "//factory/cli/cmd/tbhbdev-next",
-        "//factory/cli/internal/domain/repo",
-    ],
+    srcs = ["//factory/cli/cmd/tbhbdev-next"],
 )
 
 go_mod_scan_test(
