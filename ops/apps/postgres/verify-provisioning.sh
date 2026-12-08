@@ -13,12 +13,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker run -d \
-  --name "${container_name}" \
-  --user 999:999 \
-  --cap-drop=ALL \
-  --security-opt=no-new-privileges:true \
-  -e POSTGRES_HOST_AUTH_METHOD=trust \
+docker run -d --name "${container_name}" --user 999:999 --cap-drop=ALL \
+  --security-opt=no-new-privileges:true -e POSTGRES_HOST_AUTH_METHOD=trust \
   postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 >/dev/null
 
 ready=0
@@ -45,10 +41,8 @@ ORDER BY datname;
 SELECT rolname, rolcanlogin, rolcreatedb, rolcreaterole, rolsuper, rolconnlimit, rolpassword
 FROM pg_authid
 WHERE rolname IN (
-  'temporal', 'temporal_visibility',
-  'factory_owner', 'factory_app', 'factory_ro',
-  'gateway_owner', 'gateway_app', 'gateway_ro',
-  'graph_owner', 'graph_app', 'graph_ro',
+  'temporal', 'temporal_visibility', 'factory_owner', 'factory_app', 'factory_ro',
+  'gateway_owner', 'gateway_app', 'gateway_ro', 'graph_owner', 'graph_app', 'graph_ro',
   'exporter_postgres', 'pgbouncer_auth'
 )
 ORDER BY rolname;
@@ -57,10 +51,8 @@ SELECT r.rolname, COALESCE(s.setconfig::text, '')
 FROM pg_roles r
 LEFT JOIN pg_db_role_setting s ON s.setrole = r.oid
 WHERE r.rolname IN (
-  'temporal', 'factory_owner', 'factory_app', 'factory_ro',
-  'gateway_owner', 'gateway_app', 'gateway_ro',
-  'graph_owner', 'graph_app', 'graph_ro',
-  'exporter_postgres', 'pgbouncer_auth'
+  'temporal', 'factory_owner', 'factory_app', 'factory_ro', 'gateway_owner', 'gateway_app',
+  'gateway_ro', 'graph_owner', 'graph_app', 'graph_ro', 'exporter_postgres', 'pgbouncer_auth'
 )
 ORDER BY r.rolname;
 SQL
@@ -68,18 +60,12 @@ SQL
 
 run_provisioning() {
   POSTGRES_CONTAINER="${container_name}" \
-    TEMPORAL_PASSWORD="verify-temporal" \
-    FACTORY_OWNER_PASSWORD="verify-factory-owner" \
-    FACTORY_APP_PASSWORD="verify-factory-app" \
-    FACTORY_RO_PASSWORD="verify-factory-ro" \
-    GATEWAY_OWNER_PASSWORD="verify-gateway-owner" \
-    GATEWAY_APP_PASSWORD="verify-gateway-app" \
-    GATEWAY_RO_PASSWORD="verify-gateway-ro" \
-    GRAPH_OWNER_PASSWORD="verify-graph-owner" \
-    GRAPH_APP_PASSWORD="verify-graph-app" \
-    GRAPH_RO_PASSWORD="verify-graph-ro" \
-    EXPORTER_POSTGRES_PASSWORD="verify-exporter" \
-    PGBOUNCER_AUTH_PASSWORD="verify-pgbouncer" \
+    TEMPORAL_PASSWORD="verify-temporal" FACTORY_OWNER_PASSWORD="verify-factory-owner" \
+    FACTORY_APP_PASSWORD="verify-factory-app" FACTORY_RO_PASSWORD="verify-factory-ro" \
+    GATEWAY_OWNER_PASSWORD="verify-gateway-owner" GATEWAY_APP_PASSWORD="verify-gateway-app" \
+    GATEWAY_RO_PASSWORD="verify-gateway-ro" GRAPH_OWNER_PASSWORD="verify-graph-owner" \
+    GRAPH_APP_PASSWORD="verify-graph-app" GRAPH_RO_PASSWORD="verify-graph-ro" \
+    EXPORTER_POSTGRES_PASSWORD="verify-exporter" PGBOUNCER_AUTH_PASSWORD="verify-pgbouncer" \
     "${script_dir}/provision.sh"
 }
 

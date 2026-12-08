@@ -70,21 +70,52 @@ def test_provision_sql_logins_limits_timeouts_and_infra() -> None:
         in sql
     )
 
+    assert "ALTER ROLE %I WITH LOGIN" in sql
+    assert "CONNECTION LIMIT %s" in sql
+    assert "ALTER ROLE %I SET statement_timeout =" in sql
+    assert "ALTER ROLE %I SET idle_in_transaction_session_timeout =" in sql
+    assert "ALTER ROLE %I SET lock_timeout =" in sql
+    assert "ALTER ROLE %I SET default_transaction_read_only = on" in sql
+
     for role in LOGINS:
-        assert f"'{role}'" in sql
-        assert f":'{role}_password'" in sql
+        assert f"'{role}', :'{role}_password'" in sql
         assert re.search(
-            rf"ALTER ROLE {role} WITH LOGIN\b[^\n;]*CONNECTION LIMIT \d+", sql
-        )
-        assert re.search(rf"ALTER ROLE {role} SET statement_timeout =", sql)
-        assert re.search(
-            rf"ALTER ROLE {role} SET idle_in_transaction_session_timeout =", sql
+            rf"\('{role}',\s*\d+,\s*'\d+s',\s*'\d+s',\s*(?:'\d+s'|NULL),\s*(?:true|false)\)",
+            sql,
         )
 
     for client in ("factory", "gateway", "graph"):
-        assert re.search(
-            rf"ALTER ROLE {client}_ro SET default_transaction_read_only = on\b", sql
-        )
+        assert re.search(rf"\('{client}_ro',[^)]*,\s*true\)", sql)
+
+
+def _make_fake_psql(
+    tmp_path: Path, exit_code: int = 0, capture: Path | None = None
+) -> Path:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    fake_psql = bin_dir / "psql"
+    sink = str(capture) if capture is not None else "/dev/null"
+    fake_psql.write_text(
+        f"#!/usr/bin/env bash\ncat > {sink!r}\nexit {exit_code}\n",
+        encoding="utf-8",
+    )
+    fake_psql.chmod(fake_psql.stat().st_mode | stat.S_IEXEC)
+    return bin_dir
+
+
+def _provision_env(
+    bin_dir: Path,
+    userlist_file: Path,
+    pgbouncer_password: str,
+    prefix: str = "dummy",
+) -> dict[str, str]:
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["PGBOUNCER_USERLIST_FILE"] = str(userlist_file)
+    for role in LOGINS:
+        env[f"{role.upper()}_PASSWORD"] = f"{prefix}-{role}-secret"
+    env["PGBOUNCER_AUTH_PASSWORD"] = pgbouncer_password
+    return env
 
 
 def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) -> None:
@@ -95,18 +126,10 @@ def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) ->
             in env_text
         )
 
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
     psql_input = tmp_path / "psql_input.sql"
-    fake_psql = bin_dir / "psql"
-    fake_psql.write_text(
-        f"#!/usr/bin/env bash\ncat > {str(psql_input)!r}\n", encoding="utf-8"
-    )
-    fake_psql.chmod(fake_psql.stat().st_mode | stat.S_IEXEC)
-
-    env = os.environ.copy()
-    env["PATH"] = f"{bin_dir}:{env['PATH']}"
-    env["PGBOUNCER_USERLIST_FILE"] = str(tmp_path / ".secrets" / "pgbouncer_userlist")
+    bin_dir = _make_fake_psql(tmp_path, capture=psql_input)
+    userlist_file = tmp_path / ".secrets" / "pgbouncer_userlist"
+    env = _provision_env(bin_dir, userlist_file, "op://vault/pgbouncer_auth/password")
     for role in LOGINS:
         env[f"{role.upper()}_PASSWORD"] = f"op://vault/{role}/password"
 
@@ -116,39 +139,20 @@ def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) ->
     assert unresolved.returncode != 0
     assert "Unresolved vault reference" in unresolved.stderr
 
-    for role in LOGINS:
-        env[f"{role.upper()}_PASSWORD"] = "fake-secret-value"
     ok = subprocess.run(
-        [str(PROVISION_SH)], env=env, capture_output=True, text=True, check=True
+        [str(PROVISION_SH)],
+        env=_provision_env(bin_dir, userlist_file, "fake-secret-value", prefix="fake"),
+        capture_output=True,
+        text=True,
+        check=True,
     )
     assert "fake-secret-value" not in ok.stdout + ok.stderr
     rendered = psql_input.read_text(encoding="utf-8")
     for role in LOGINS:
-        assert f"\\set {role}_password 'fake-secret-value'" in rendered
-
-
-def _make_fake_psql(tmp_path: Path, exit_code: int = 0) -> Path:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    fake_psql = bin_dir / "psql"
-    fake_psql.write_text(
-        f"#!/usr/bin/env bash\ncat >/dev/null\nexit {exit_code}\n",
-        encoding="utf-8",
-    )
-    fake_psql.chmod(fake_psql.stat().st_mode | stat.S_IEXEC)
-    return bin_dir
-
-
-def _provision_env(
-    bin_dir: Path, userlist_file: Path, pgbouncer_password: str
-) -> dict[str, str]:
-    env = os.environ.copy()
-    env["PATH"] = f"{bin_dir}:{env['PATH']}"
-    env["PGBOUNCER_USERLIST_FILE"] = str(userlist_file)
-    for role in LOGINS:
-        env[f"{role.upper()}_PASSWORD"] = f"dummy-{role}-secret"
-    env["PGBOUNCER_AUTH_PASSWORD"] = pgbouncer_password
-    return env
+        expected = (
+            "fake-secret-value" if role == "pgbouncer_auth" else f"fake-{role}-secret"
+        )
+        assert f"\\set {role}_password '{expected}'" in rendered
 
 
 def test_provision_sh_updates_pgbouncer_userlist_idempotently(tmp_path: Path) -> None:

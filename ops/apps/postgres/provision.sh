@@ -27,23 +27,14 @@ vars_file="${work_dir}/vars.sql"
 chmod 0600 "${vars_file}"
 
 ROLES=(
-  "temporal:TEMPORAL_PASSWORD"
-  "factory_owner:FACTORY_OWNER_PASSWORD"
-  "factory_app:FACTORY_APP_PASSWORD"
-  "factory_ro:FACTORY_RO_PASSWORD"
-  "gateway_owner:GATEWAY_OWNER_PASSWORD"
-  "gateway_app:GATEWAY_APP_PASSWORD"
-  "gateway_ro:GATEWAY_RO_PASSWORD"
-  "graph_owner:GRAPH_OWNER_PASSWORD"
-  "graph_app:GRAPH_APP_PASSWORD"
-  "graph_ro:GRAPH_RO_PASSWORD"
-  "exporter_postgres:EXPORTER_POSTGRES_PASSWORD"
-  "pgbouncer_auth:PGBOUNCER_AUTH_PASSWORD"
+  temporal factory_owner factory_app factory_ro
+  gateway_owner gateway_app gateway_ro
+  graph_owner graph_app graph_ro
+  exporter_postgres pgbouncer_auth
 )
 
-for entry in "${ROLES[@]}"; do
-  role=${entry%%:*}
-  env_var=${entry#*:}
+for role in "${ROLES[@]}"; do
+  env_var="${role^^}_PASSWORD"
   secret=${!env_var:-}
   if [[ -z "${secret}" ]]; then
     echo "Missing required password environment variable: ${env_var}" >&2

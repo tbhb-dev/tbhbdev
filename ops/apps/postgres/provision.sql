@@ -6,15 +6,49 @@
 
 SET password_encryption = 'scram-sha-256';
 
--- Temporal roles (moved from the Temporal deployment setup).
+-- Login roles: temporal, client roles (factory, gateway, graph), and infra roles.
 SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 50 PASSWORD %L',
-  'temporal', :'temporal_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'temporal')\gexec
-ALTER ROLE temporal WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 50;
-ALTER ROLE temporal SET statement_timeout = '60s';
-ALTER ROLE temporal SET idle_in_transaction_session_timeout = '60s';
-ALTER ROLE temporal SET lock_timeout = '10s';
+  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT %s PASSWORD %L',
+  r.name, r.conn, r.pw
+)
+FROM (VALUES
+  ('temporal', :'temporal_password', 50),
+  ('factory_owner', :'factory_owner_password', 5),
+  ('factory_app', :'factory_app_password', 25),
+  ('factory_ro', :'factory_ro_password', 10),
+  ('gateway_owner', :'gateway_owner_password', 5),
+  ('gateway_app', :'gateway_app_password', 25),
+  ('gateway_ro', :'gateway_ro_password', 10),
+  ('graph_owner', :'graph_owner_password', 5),
+  ('graph_app', :'graph_app_password', 25),
+  ('graph_ro', :'graph_ro_password', 10),
+  ('exporter_postgres', :'exporter_postgres_password', 5),
+  ('pgbouncer_auth', :'pgbouncer_auth_password', 10)
+) AS r(name, pw, conn)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.name)\gexec
+
+SELECT format(
+  'ALTER ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT %s;'
+  || ' ALTER ROLE %I SET statement_timeout = %L;'
+  || ' ALTER ROLE %I SET idle_in_transaction_session_timeout = %L;'
+  || CASE WHEN r.lock IS NOT NULL THEN format(' ALTER ROLE %I SET lock_timeout = %L;', r.name, r.lock) ELSE '' END
+  || CASE WHEN r.ro THEN format(' ALTER ROLE %I SET default_transaction_read_only = on;', r.name) ELSE '' END,
+  r.name, r.conn, r.name, r.stmt, r.name, r.idle
+)
+FROM (VALUES
+  ('temporal', 50, '60s', '60s', '10s', false),
+  ('factory_owner', 5, '300s', '60s', '10s', false),
+  ('factory_app', 25, '30s', '30s', '5s', false),
+  ('factory_ro', 10, '30s', '30s', NULL, true),
+  ('gateway_owner', 5, '300s', '60s', '10s', false),
+  ('gateway_app', 25, '30s', '30s', '5s', false),
+  ('gateway_ro', 10, '30s', '30s', NULL, true),
+  ('graph_owner', 5, '300s', '60s', '10s', false),
+  ('graph_app', 25, '30s', '30s', '5s', false),
+  ('graph_ro', 10, '30s', '30s', NULL, true),
+  ('exporter_postgres', 5, '10s', '10s', NULL, false),
+  ('pgbouncer_auth', 10, '5s', '5s', NULL, false)
+) AS r(name, conn, stmt, idle, lock, ro)\gexec
 
 SELECT format(
   'CREATE ROLE %I WITH NOLOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION',
@@ -22,106 +56,7 @@ SELECT format(
 ) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'temporal_visibility')\gexec
 ALTER ROLE temporal_visibility WITH NOLOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION;
 GRANT temporal_visibility TO temporal;
-
--- Client roles: factory, gateway, graph (owner, app, read-only).
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5 PASSWORD %L',
-  'factory_owner', :'factory_owner_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'factory_owner')\gexec
-ALTER ROLE factory_owner WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5;
-ALTER ROLE factory_owner SET statement_timeout = '300s';
-ALTER ROLE factory_owner SET idle_in_transaction_session_timeout = '60s';
-ALTER ROLE factory_owner SET lock_timeout = '10s';
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 25 PASSWORD %L',
-  'factory_app', :'factory_app_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'factory_app')\gexec
-ALTER ROLE factory_app WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 25;
-ALTER ROLE factory_app SET statement_timeout = '30s';
-ALTER ROLE factory_app SET idle_in_transaction_session_timeout = '30s';
-ALTER ROLE factory_app SET lock_timeout = '5s';
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10 PASSWORD %L',
-  'factory_ro', :'factory_ro_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'factory_ro')\gexec
-ALTER ROLE factory_ro WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10;
-ALTER ROLE factory_ro SET statement_timeout = '30s';
-ALTER ROLE factory_ro SET idle_in_transaction_session_timeout = '30s';
-ALTER ROLE factory_ro SET default_transaction_read_only = on;
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5 PASSWORD %L',
-  'gateway_owner', :'gateway_owner_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gateway_owner')\gexec
-ALTER ROLE gateway_owner WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5;
-ALTER ROLE gateway_owner SET statement_timeout = '300s';
-ALTER ROLE gateway_owner SET idle_in_transaction_session_timeout = '60s';
-ALTER ROLE gateway_owner SET lock_timeout = '10s';
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 25 PASSWORD %L',
-  'gateway_app', :'gateway_app_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gateway_app')\gexec
-ALTER ROLE gateway_app WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 25;
-ALTER ROLE gateway_app SET statement_timeout = '30s';
-ALTER ROLE gateway_app SET idle_in_transaction_session_timeout = '30s';
-ALTER ROLE gateway_app SET lock_timeout = '5s';
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10 PASSWORD %L',
-  'gateway_ro', :'gateway_ro_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gateway_ro')\gexec
-ALTER ROLE gateway_ro WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10;
-ALTER ROLE gateway_ro SET statement_timeout = '30s';
-ALTER ROLE gateway_ro SET idle_in_transaction_session_timeout = '30s';
-ALTER ROLE gateway_ro SET default_transaction_read_only = on;
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5 PASSWORD %L',
-  'graph_owner', :'graph_owner_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'graph_owner')\gexec
-ALTER ROLE graph_owner WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5;
-ALTER ROLE graph_owner SET statement_timeout = '300s';
-ALTER ROLE graph_owner SET idle_in_transaction_session_timeout = '60s';
-ALTER ROLE graph_owner SET lock_timeout = '10s';
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 25 PASSWORD %L',
-  'graph_app', :'graph_app_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'graph_app')\gexec
-ALTER ROLE graph_app WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 25;
-ALTER ROLE graph_app SET statement_timeout = '30s';
-ALTER ROLE graph_app SET idle_in_transaction_session_timeout = '30s';
-ALTER ROLE graph_app SET lock_timeout = '5s';
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10 PASSWORD %L',
-  'graph_ro', :'graph_ro_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'graph_ro')\gexec
-ALTER ROLE graph_ro WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10;
-ALTER ROLE graph_ro SET statement_timeout = '30s';
-ALTER ROLE graph_ro SET idle_in_transaction_session_timeout = '30s';
-ALTER ROLE graph_ro SET default_transaction_read_only = on;
-
--- Infrastructure roles: metrics exporter and PgBouncer auth_query.
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5 PASSWORD %L',
-  'exporter_postgres', :'exporter_postgres_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'exporter_postgres')\gexec
-ALTER ROLE exporter_postgres WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 5;
-ALTER ROLE exporter_postgres SET statement_timeout = '10s';
-ALTER ROLE exporter_postgres SET idle_in_transaction_session_timeout = '10s';
 GRANT pg_monitor TO exporter_postgres;
-
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10 PASSWORD %L',
-  'pgbouncer_auth', :'pgbouncer_auth_password'
-) WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pgbouncer_auth')\gexec
-ALTER ROLE pgbouncer_auth WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT 10;
-ALTER ROLE pgbouncer_auth SET statement_timeout = '5s';
-ALTER ROLE pgbouncer_auth SET idle_in_transaction_session_timeout = '5s';
 
 -- Databases, owners, and connect grants.
 SELECT format('CREATE DATABASE %I OWNER %I', 'temporal', 'temporal')
