@@ -38,6 +38,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("relations-audit", "Audit issue relations on a snapshot."),
     ("render", "Render the issue snapshot as read-only Markdown notes."),
     ("reopen", "Reopen a closed issue."),
+    ("replay", "Replay recorded pickup picks against the snapshot."),
     ("restore", "Check or apply a restore of exported issues."),
     ("show", "Show one issue."),
     ("supersede", "Replace a Decision ruling with a later one."),

@@ -21,7 +21,7 @@ def test_issue_help_lists_every_dispatched_command(
     expected = (
         "amend block check close comment create decision expire export ids import "
         "link link-sub list lint move move-touches pickup record-audit "
-        "refresh relations-audit render reopen restore show supersede unblock "
+        "refresh relations-audit render reopen replay restore show supersede unblock "
         "unlink-sub update view withdraw"
     )
     with pytest.raises(SystemExit) as exc:
