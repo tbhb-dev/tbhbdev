@@ -5,12 +5,19 @@
 # Run by ExecStopPost of postgres-dump.service. postgres-dump.sh records its
 # own runs, but it never starts when op run cannot resolve the credentials, so
 # a failed unit would leave the last good status behind. When the unit did not
-# succeed, record the failure in the same shape as postgres-dump.sh.
+# succeed and this run recorded nothing, record the failure in the same shape
+# as postgres-dump.sh. A status file newer than the start marker was written by
+# this run, so its size and exit code are kept.
 set -euo pipefail
 
 status=${POSTGRES_DUMP_STATUS:?Set the status file path}
+started=${POSTGRES_DUMP_STARTED:?Set the start marker path}
 
 if [[ ${SERVICE_RESULT:-} == success ]]; then
+  exit 0
+fi
+
+if [[ -e ${status} && ${status} -nt ${started} ]]; then
   exit 0
 fi
 

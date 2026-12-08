@@ -9,7 +9,11 @@ Type=oneshot
 # variable) and op:// references for the keys; op run resolves them at start,
 # so no key is stored on the host or in the repository.
 StateDirectory=postgres-dump
-Environment=POSTGRES_DUMP_STATUS=/var/lib/postgres-dump/status.json
+# The start marker lets the stop hook tell whether this run recorded a status.
+# The runtime directory is kept until ExecStopPost has run.
+RuntimeDirectory=postgres-dump
+Environment=POSTGRES_DUMP_STATUS=/var/lib/postgres-dump/status.json POSTGRES_DUMP_STARTED=/run/postgres-dump/started
+ExecStartPre=/usr/bin/touch /run/postgres-dump/started
 ExecStart=/usr/bin/op run --env-file=/etc/postgres-dump/refs.env -- /usr/local/libexec/postgres-dump.sh
 # Record a failed run even when op run exits before postgres-dump.sh starts.
 ExecStopPost=/usr/local/libexec/postgres-dump-status.sh

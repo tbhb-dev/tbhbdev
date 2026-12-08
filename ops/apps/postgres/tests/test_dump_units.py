@@ -32,7 +32,7 @@ def test_timer_runs_nightly_and_catches_up() -> None:
 def test_service_reports_status_and_takes_secrets_from_references() -> None:
     service = _unit("postgres-dump.service")["Service"]
     assert service["Type"] == "oneshot"
-    assert service["Environment"] == (
+    assert service["Environment"].startswith(
         "POSTGRES_DUMP_STATUS=/var/lib/postgres-dump/status.json"
     )
     assert service["ExecStart"].startswith(
@@ -57,12 +57,22 @@ def test_service_records_failures_with_one_exec_stop_post() -> None:
     assert service["ExecStopPost"] == "/usr/local/libexec/postgres-dump-status.sh"
 
 
+def test_service_marks_the_start_of_each_run() -> None:
+    service = _unit("postgres-dump.service")["Service"]
+    assert service["RuntimeDirectory"] == "postgres-dump"
+    assert "RuntimeDirectoryPreserve" not in service
+    marker = service["Environment"].split("POSTGRES_DUMP_STARTED=")[1].split()[0]
+    assert marker == "/run/postgres-dump/started"
+    assert service["ExecStartPre"] == f"/usr/bin/touch {marker}"
+
+
 def _run_status(
-    status: Path, result: str, exit_status: str
+    status: Path, result: str, exit_status: str, started: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "POSTGRES_DUMP_STATUS": str(status),
+        "POSTGRES_DUMP_STARTED": str(started or status.parent / "started"),
         "SERVICE_RESULT": result,
         "EXIT_STATUS": exit_status,
     }
@@ -98,6 +108,44 @@ def test_status_recorder_leaves_a_successful_run_alone(tmp_path: Path) -> None:
     done = _run_status(status, "success", "")
     assert done.returncode == 0, done.stderr
     assert status.read_text(encoding="utf-8") == '{"time":"x","size":5,"exit_code":0}\n'
+
+
+RECORDED = '{"time":"x","size":4096,"exit_code":1}\n'
+
+
+def test_status_recorder_keeps_the_status_this_run_recorded(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    started = tmp_path / "started"
+    started.touch()
+    status.write_text(RECORDED, encoding="utf-8")
+    os.utime(started, (1000, 1000))
+    os.utime(status, (2000, 2000))
+    done = _run_status(status, "exit-code", "1", started)
+    assert done.returncode == 0, done.stderr
+    assert status.read_bytes() == RECORDED.encode()
+
+
+def test_status_recorder_replaces_a_stale_status(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    started = tmp_path / "started"
+    started.touch()
+    status.write_text('{"time":"x","size":5,"exit_code":0}\n', encoding="utf-8")
+    os.utime(status, (1000, 1000))
+    os.utime(started, (2000, 2000))
+    done = _run_status(status, "exit-code", "203", started)
+    assert done.returncode == 0, done.stderr
+    record = json.loads(status.read_text(encoding="utf-8"))
+    assert record["size"] == 0
+    assert record["exit_code"] == 203
+
+
+def test_status_recorder_writes_without_a_marker(tmp_path: Path) -> None:
+    status = tmp_path / "status.json"
+    done = _run_status(status, "exit-code", "1", tmp_path / "missing")
+    assert done.returncode == 0, done.stderr
+    record = json.loads(status.read_text(encoding="utf-8"))
+    assert record["size"] == 0
+    assert record["exit_code"] == 1
 
 
 @pytest.mark.parametrize(
