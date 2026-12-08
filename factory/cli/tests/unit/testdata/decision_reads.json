@@ -47,9 +47,14 @@
     }],
     [5, "Runtime partial", {"pending_steps": ["link"]}],
     [6, "Runtime outside scope", {"scope": ["docs"]}],
-    [8, "Runtime inaccessible", {"links": {"amended_by": ["decision:hidden"]}}],
+    [8, "Runtime inaccessible", {
+      "links": {"amended_by": ["decision:hidden"], "amends": ["decision:25"]}
+    }],
     [9, "Runtime unsupported", {"decided_by": "agent"}],
-    [22, "Draft ruling", {"status": "proposed"}],
+    [22, "Draft ruling", {
+      "status": "proposed",
+      "links": {"resolves": ["issue:example/demo#7"]}
+    }],
     [23, "Withdrawn ruling", {"status": "revoked", "authority_basis": null}],
     [24, "Unlinked ruling", {"status": "superseded"}],
     [25, "Dependent ruling", {"links": {"amended_by": ["decision:8"]}}],
@@ -57,12 +62,17 @@
       "authority_basis": {"kind": "operator-direct", "evidence": "issue:example/demo#99"}
     }],
     [27, "Inaccessible basis", {
+      "dates": {"decided": "2026-01-01", "review_by": "2026-02-01"},
       "basis": ["issue:example/demo#99"],
       "authority_basis": {"kind": "operator-direct", "evidence": "issue:example/demo#99"}
     }],
     [28, "Stable issue ID basis", {
+      "dates": {"decided": "2026-01-01", "review_by": "2027-01-01"},
       "basis": ["issue:12345678-1234-4234-8234-123456789abc"],
       "authority_basis": {"kind": "operator-direct", "evidence": "issue:12345678-1234-4234-8234-123456789abc"}
+    }],
+    [30, "Reversed dates", {
+      "dates": {"decided": "2026-03-01", "closed": "2026-02-01", "review_by": "2026-02-15"}
     }]
   ],
   "issues": [
