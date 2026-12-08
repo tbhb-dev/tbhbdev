@@ -13,14 +13,14 @@ This guide creates the `NATS` operator, the `SYS` and `OPS` accounts, their thre
 ## Rules
 
 - Work on one machine with `nsc` and the 1Password command-line tool. Keep it offline while you generate keys. Never write a seed to a file that stays after the session ends.
-- Work in two phases on that machine: generation offline, then storage online. Do not reboot, sleep to disk, or log out between the phases, because the memory-backed directory must survive.
+- Work in two phases on that machine: generation offline, then storage online. Don't reboot, sleep to disk, or log out between the phases, because the memory-backed directory must survive.
 - Keep `nsc` state in a temporary directory on a memory-backed filesystem. Point the `nsc` key and home variables at it, and remove it at the end.
 - Operator seeds and operator-use credentials go in the operator vault. The apply path's own token must not read that vault.
 - The vault and item names come from the authentication appendix of the cluster design, so this guide doesn't repeat them.
 
 ## Create the keys
 
-Disconnect the machine from the network first. Turn off its network interfaces, not only the VPN.
+Disconnect the machine from the network first. Turn off every network interface, including tunnel interfaces.
 
 ```sh
 export NSC_HOME="$(mktemp -d /dev/shm/nsc.XXXXXX)"
@@ -62,7 +62,7 @@ Keep the temporary directory in place and go to the storage phase.
 
 ## Clean up
 
-Do this only after every item is stored and read back.
+Do this after you store every item and read it back.
 
 ```sh
 rm -rf "$NSC_HOME"
