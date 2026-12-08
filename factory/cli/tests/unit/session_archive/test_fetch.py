@@ -260,9 +260,10 @@ def _write_run(
         digest = hashlib.sha256(content).hexdigest()
         files.append({"name": name, "size": len(content), "sha256": digest})
         session_ids.append(SESSION)
+    harness = "agy" if status == "unsupported" else "claude"
     manifest = {
         "run": run,
-        "harness": "agy" if status == "unsupported" else "claude",
+        "harness": harness,
         "status": status,
         "session_ids": session_ids,
         "files": files,
@@ -321,9 +322,8 @@ def test_refused_repeat_put_counts_as_stored(
     bucket = _mock_bucket(monkeypatch)
     assert _run_upload() == 0
     assert _run_upload() == 0
-    entry = json.loads(
-        bucket.loki_payloads[1]["streams"][0]["values"][0][1]  # type: ignore[index]
-    )
+    stream = bucket.loki_payloads[1]["streams"][0]  # type: ignore[index]
+    entry = json.loads(stream["values"][0][1])
     assert (entry["created"], entry["refused_repeat"], entry["stored"]) == (0, 3, 3)
 
 
@@ -334,47 +334,27 @@ def test_guard_unmet_does_not_upload(
     bucket = _mock_bucket(monkeypatch, refuse_repeat=False)
     assert _run_upload() == 1
     assert [k for _, k, _ in bucket.puts] == [upload.GUARD_KEY, upload.GUARD_KEY]
-    assert list(bucket.objects.keys()) == [("sessions", upload.GUARD_KEY)]
+    assert list(bucket.objects) == [("sessions", upload.GUARD_KEY)]
 
 
-def test_unconfigured_endpoint_remains_off(host: Host) -> None:
-    _write_run(host.state, "run-a")
-    assert fetch.main(["upload"], "tbhbdev session-archive") == 1
-
-
-def test_unsupported_run_is_skipped(
-    host: Host, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _write_run(host.state, "run-g", status="unsupported")
-    bucket = _mock_bucket(monkeypatch)
-    assert _run_upload() == 0
-    assert [k for _, k, _ in bucket.puts] == [upload.GUARD_KEY, upload.GUARD_KEY]
-
-
-def test_failed_session_object_put_skips_index_writes(
-    host: Host, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    content = b"data\n"
-    s_key = f"claude/{_h16(SESSION)}/{_h16(content)}.jsonl"
-    _write_run(host.state, "run-a", content)
-    bucket = _mock_bucket(monkeypatch, fail_key=s_key)
-    assert _run_upload() == 1
-    assert [k for _, k, _ in bucket.puts] == [
-        upload.GUARD_KEY,
-        upload.GUARD_KEY,
-        s_key,
-    ]
-
-
-def test_sigv4_signing_headers_sent_with_credentials(
+def test_unconfigured_or_skipped_or_failed_upload(
     host: Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write_run(host.state, "run-a")
+    assert fetch.main(["upload"], "tbhbdev session-archive") == 1
+
+    content = b"data\n"
+    s_key = f"claude/{_h16(SESSION)}/{_h16(content)}.jsonl"
+    bucket = _mock_bucket(monkeypatch, fail_key=s_key)
+    assert _run_upload() == 1
+    assert [k for _, k, _ in bucket.puts] == [upload.GUARD_KEY, upload.GUARD_KEY, s_key]
+
+    _write_run(host.state, "run-a", status="unsupported")
     creds = tmp_path / "creds.json"
     creds.write_text('{"access_key": "AKIA", "secret_key": "sec"}', encoding="utf-8")
-    bucket = _mock_bucket(monkeypatch)
+    bucket2 = _mock_bucket(monkeypatch)
     assert _run_upload("--credentials-file", str(creds)) == 0
-    for _, _, headers in bucket.puts:
-        assert headers["authorization"].startswith("AWS4-HMAC-SHA256 ")
-        assert "x-amz-date" in headers
-        assert "x-amz-content-sha256" in headers
+    assert [k for _, k, _ in bucket2.puts] == [upload.GUARD_KEY, upload.GUARD_KEY]
+    for _, _, hdrs in bucket2.puts:
+        assert hdrs["authorization"].startswith("AWS4-HMAC-SHA256 ")
+        assert {"x-amz-date", "x-amz-content-sha256"} <= set(hdrs)

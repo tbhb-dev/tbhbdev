@@ -111,22 +111,12 @@ def main(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("fetch", help="copy ended runs' session files into the raw archive")
-    up = sub.add_parser(
-        "upload", help="copy fetched session sets to the sessions bucket"
-    )
-    up.add_argument("--endpoint", default="", help="S3 endpoint URL")
-    up.add_argument("--bucket", default="sessions", help="target S3 bucket name")
-    up.add_argument("--region", default="us-east-1", help="S3 signing region")
-    up.add_argument(
-        "--credentials-file",
-        default="",
-        help="JSON file with access_key and secret_key",
-    )
-    up.add_argument(
-        "--loki-url",
-        default="",
-        help="Loki base URL (defaults to TBHBDEV_LOKI_URL)",
-    )
+    up = sub.add_parser("upload", help="copy fetched sets to the sessions bucket")
+    up.add_argument("--endpoint", default="")
+    up.add_argument("--bucket", default="sessions")
+    up.add_argument("--region", default="us-east-1")
+    up.add_argument("--credentials-file", default="")
+    up.add_argument("--loki-url", default="")
     ns = parser.parse_args(argv)
     if ns.command == "upload":
         creds = Path(ns.credentials_file) if ns.credentials_file else None

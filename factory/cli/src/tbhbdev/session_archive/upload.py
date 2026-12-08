@@ -70,16 +70,13 @@ def _sign(
     keys = sorted(k.lower() for k in signed)
     lower = {k.lower(): v.strip() for k, v in signed.items()}
     canon_hdrs = "".join(f"{k}:{lower[k]}\n" for k in keys)
-    canon_req = "\n".join(
-        ["PUT", url.path or "/", "", canon_hdrs, ";".join(keys), body_hash]
-    )
+    canon_req = f"PUT\n{url.path or '/'}\n\n{canon_hdrs}\n{';'.join(keys)}\n{body_hash}"
     scope = f"{stamp}/{region}/s3/aws4_request"
     req_hash = hashlib.sha256(canon_req.encode()).hexdigest()
     sts = f"AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{req_hash}"
-    k = _hmac(
-        _hmac(_hmac(_hmac(f"AWS4{creds[1]}".encode(), stamp), region), "s3"),
-        "aws4_request",
-    )
+    k = f"AWS4{creds[1]}".encode()
+    for part in (stamp, region, "s3", "aws4_request"):
+        k = _hmac(k, part)
     sig = hmac.new(k, sts.encode(), hashlib.sha256).hexdigest()
     signed["Authorization"] = (
         f"AWS4-HMAC-SHA256 Credential={creds[0]}/{scope}, "
