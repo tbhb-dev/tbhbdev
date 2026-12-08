@@ -137,7 +137,6 @@ func openStream(
 		Name:       streamName,
 		Subjects:   []string{"events.>"},
 		Storage:    jetstream.FileStorage,
-		Replicas:   1,
 		MaxAge:     maxAge,
 		MaxBytes:   5 << 30,
 		Duplicates: maxAge,
