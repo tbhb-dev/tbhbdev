@@ -782,7 +782,7 @@ def _render_client(query: str, _variables: dict[str, object]) -> dict[str, objec
     assert "repository(" in query
     issues: list[object] = [
         sc.snap_issue(2, 'Second "quoted"'),
-        sc.snap_issue(1, "First"),
+        sc.snap_issue(1, "First") | {"comments": sc.sp([{"id": "IC_1", "body": "Hi"}])},
     ]
     return sc.snap_repo(issues)
 
@@ -838,6 +838,9 @@ def test_v1_render_writes_the_expected_notes(
         'graph: {"blocked_by": [], "parent": null, "sub_issues": []}\n'
         "updated_at: null\n"
         "---\n\n\n"
+    )
+    assert (
+        tree["tbhb-dev/alpha/1.md"].decode().endswith("---\n\n\n\n## Comment\n\nHi\n")
     )
 
 
