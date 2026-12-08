@@ -25,6 +25,7 @@ from tbhbdev.agent.driver import (
     metadata,
 )
 from tbhbdev.agent.driver import launch as coordinator
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -333,7 +334,7 @@ def test_lost_clean_reply_cannot_clean_new_owner(
             remote.file(".owner", "new-owner\n")
             remote.file(".exit_code", "0\n")
             message = "lost clean reply"
-            raise transport.TransportError(message)
+            raise ssh.TransportError(message)
         return result
 
     monkeypatch.setattr(transport, "shell", lose)
@@ -371,7 +372,7 @@ def test_clean_retry_after_rc_was_trashed(
         if 'trash="$d/trash/' in script:
             (remote.state / "sample.exit_code").rename(remote.root / "saved-rc")
             message = "failed before owner move"
-            raise transport.TransportError(message)
+            raise ssh.TransportError(message)
         return original(config, host, script, stdin, timeout=timeout)
 
     monkeypatch.setattr(transport, "shell", fail)
