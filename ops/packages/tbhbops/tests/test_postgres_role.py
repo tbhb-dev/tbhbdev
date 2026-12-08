@@ -72,6 +72,7 @@ printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json", "config.alloy"]
 BUILD_FILES = ["build.sh", "Dockerfile"]
 IMAGE = "shared-postgres:17"
+APP = ANSIBLE.parent / "apps" / "postgres"
 
 
 def _tasks(name: str) -> list[dict]:
@@ -454,3 +455,27 @@ def test_unhealthy_service_fails_the_gate(tmp_path: Path) -> None:
     run = _run_up(tmp_path, ps=_lines(containers))
     assert run.failed
     assert run.commands[-1] == "ps --all --format json"
+
+
+def test_compose_runs_the_image_the_build_task_produces() -> None:
+    (build,) = (
+        t
+        for t in _tasks("up.yml")
+        if t.get("name") == "up | Build the shared-postgres image"
+    )
+    built_tag = build["ansible.builtin.command"]["argv"][1]
+    compose = yaml.safe_load((APP / "compose.yaml").read_text())
+    assert built_tag == IMAGE
+    assert compose["services"]["postgres"]["image"] == built_tag
+
+
+def test_no_all_zero_digest_ships_in_the_compose_project_or_role() -> None:
+    zero_digest = "sha256:" + "0" * 64
+    files = [
+        path
+        for root in (APP, ROLE)
+        for path in root.rglob("*")
+        if path.is_file() and "tests" not in path.relative_to(root).parts
+    ]
+    assert files
+    assert [p for p in files if zero_digest in p.read_text(errors="replace")] == []
