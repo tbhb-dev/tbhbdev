@@ -47,9 +47,9 @@ flags, rollback, and anything irreversible. -->
 
 ## Verification
 
-<!-- Required, at most 150 words of prose plus any commands. Literal commands
-with their results, or output from the command log. Leave out what CI already
-reports. -->
+<!-- Required, at most 150 words of prose plus any commands. Name the committed
+tests or a command a reviewer can run again, with its result. Leave out what
+CI reports or runs, and never cite standalone, ad hoc, or uncommitted tests. -->
 
 ## Human steering
 
