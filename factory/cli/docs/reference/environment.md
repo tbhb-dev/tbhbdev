@@ -60,6 +60,7 @@ type: Reference
 | `TBHBDEV_SNAPSHOT_CREDENTIAL` | `issue.snapshot_credential` | `setting` | text | default | issue | `environment` | No | active |
 | `TBHBDEV_SNAPSHOT_READER` | `issue.snapshot_reader` | `setting` | text | default | issue | `environment` | No | active |
 | `TBHBDEV_TEST_TOKEN` | `Dropped (test override)` | `dropped` | sensitive token | platform credential store | Connect consumers | none | No (raw) | dropped |
+| `TBHBDEV_WORK_PROJECT` | `issue.work_project` | `setting` | text | saved snapshot project | issue | `environment` | No | active |
 | `TBHB_MIMIR_URL` | `agent.mimir_url` | `setting` | URL | required for usage query | agent launch | `environment` | No | active |
 | `TBHB_RUN_ID` | `runtime.run_id` | `runtime` | run ID | absent (refusal log uses `_none`) | agent, refusal hooks | `environment` | No | active |
 | `TBHB_TELEMETRY_ALLOW_HOSTS` | `telemetry.allow_hosts` | `setting` | host list | managed/user discovery, then loopback rule | agent, instrumented commands | `environment` | No | active |
