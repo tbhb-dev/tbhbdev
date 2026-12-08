@@ -285,7 +285,8 @@ def test_agent_create_refuses_before_contacting_github(
     assert run_main("create", env=agent) == 1
     assert world.calls("gh") == world.calls("gh.repo") == []
     assert capsys.readouterr().err == (
-        f"push-gate: refused {sha}: no preflight result for {sha}; "
+        f"push-gate: refused {sha}: no preflight result for {sha}: "
+        "stages without a pass: affected-tests gazelle prose lint-baselines; "
         "CI is the full check\n"
     )
 

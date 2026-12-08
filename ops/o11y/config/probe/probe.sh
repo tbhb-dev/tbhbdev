@@ -20,7 +20,7 @@ fail() {
 list_keys() {
   aws s3api list-objects-v2 --bucket "$1" --prefix "${2:-}" --query 'Contents[].Key' --output text \
     >"$work/listing" || fail "listing $1 failed"
-  tr '\t' '\n' <"$work/listing" | { grep -vx -e None -e '' || true; } >"$work/keys"
+  awk -F '\t' '{ for (i = 1; i <= NF; i++) if ($i != "" && $i != "None") print $i }' "$work/listing" >"$work/keys"
 }
 
 case ${1:-} in
@@ -40,7 +40,7 @@ default-credentials)
 # Prints the number of objects in a bucket.
 count)
   list_keys "$2"
-  wc -l <"$work/keys" | tr -d ' '
+  awk 'END { print NR }' "$work/keys"
   ;;
 
 delete-bucket)
