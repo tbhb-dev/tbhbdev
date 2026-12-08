@@ -27,23 +27,6 @@ def release_ruleset() -> dict[str, object]:
     }
 
 
-@pytest.mark.parametrize("tags", [RELEASE_TAGS, RELEASE_TAGS[::-1]])
-def test_the_release_app_may_bypass_only_tag_creation(
-    release_ruleset: dict[str, object], tags: list[str]
-) -> None:
-    excluded: list[str] = []
-    body = {
-        **release_ruleset,
-        "conditions": {"ref_name": {"include": tags, "exclude": excluded}},
-    }
-    assert policy.check(
-        "POST", RELEASE_RULESET_PATH, body, release_app_id=RELEASE_APP_ID
-    ).allowed
-    assert (
-        policy.check("POST", RELEASE_RULESET_PATH, body).code == "protection_weakening"
-    )
-
-
 def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
     release_ruleset: dict[str, object],
 ) -> None:

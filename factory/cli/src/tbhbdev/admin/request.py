@@ -257,7 +257,53 @@ def internal_call(
     return result
 
 
-def release_needs_main(runtime: Runtime, reason: str) -> bool:
+def verified_release_app_id(
+    runtime: Runtime, path: str, body: object, reason: str
+) -> int | None:
+    """Match a candidate bypass actor against GitHub's installation list."""
+    # The caller already checked that the body is an object or absent.
+    payload = cast("dict[str, object]", body or {})
+    app_id = policy_ruleset.release_creation_actor(path, payload)
+    if app_id is None:
+        return None
+    status, text, redacted = internal_call(runtime, "GET", APP_INSTALLATIONS, reason)
+    if status != HTTP_OK or redacted:
+        return None
+    try:
+        apps = json_list(json.loads(text)["installations"])
+        matches = any(
+            app["app_slug"] == "tbhb-dev-releases"
+            and whole_number(app["app_id"]) == app_id
+            for app in apps
+        )
+    except ValueError, KeyError, TypeError, RecursionError:
+        return None
+    return app_id if matches else None
+
+
+def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
+    """Preserve existing guards and report whether to add the release branch."""
+    # The cast string has no runtime effect, so mutating it changes nothing.
+    wanted = policy.requested_reviewers(
+        cast("dict[str, object]", body)  # pragma: no mutate
+    )
+    release = policy.normalize(path) == policy.RELEASE_ENVIRONMENT and not wanted
+    current = existing_environment(runtime, path, reason)
+    if current is None:
+        return release
+    if (
+        (current.reviewers and current.reviewers != wanted)
+        or (
+            (release or current.branches is not None)
+            and not policy.safe_branch_policy(current.branches, custom=release)
+        )
+        or current.wait_timer > 0
+    ):
+        msg = "protection_weakening"
+        raise RefusedError(msg)
+    if not release:
+        return False
+
     status, text, redacted = internal_call(
         runtime, "GET", RELEASE_BRANCH_POLICIES, reason
     )
@@ -281,45 +327,6 @@ def release_needs_main(runtime: Runtime, reason: str) -> bool:
         raise RefusedError(msg) from None
     msg = "protection_weakening"
     raise RefusedError(msg)
-
-
-def release_app_matches(runtime: Runtime, reason: str, app_id: int) -> bool:
-    """Read the App's ID from GitHub's organization installations, not the caller."""
-    status, text, redacted = internal_call(runtime, "GET", APP_INSTALLATIONS, reason)
-    if status != HTTP_OK or redacted:
-        return False
-    try:
-        apps = json_list(json.loads(text)["installations"])
-        return any(
-            app["app_slug"] == "tbhb-dev-releases"
-            and whole_number(app["app_id"]) == app_id
-            for app in apps
-        )
-    except ValueError, KeyError, TypeError, RecursionError:
-        return False
-
-
-def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
-    """Preserve existing guards and report whether to add the release branch."""
-    # The cast string has no runtime effect, so mutating it changes nothing.
-    wanted = policy.requested_reviewers(
-        cast("dict[str, object]", body)  # pragma: no mutate
-    )
-    release = policy.normalize(path) == policy.RELEASE_ENVIRONMENT and not wanted
-    current = existing_environment(runtime, path, reason)
-    if current is None:
-        return release
-    if (
-        (current.reviewers and current.reviewers != wanted)
-        or (
-            (release or current.branches is not None)
-            and not policy.safe_branch_policy(current.branches, custom=release)
-        )
-        or current.wait_timer > 0
-    ):
-        msg = "protection_weakening"
-        raise RefusedError(msg)
-    return release and release_needs_main(runtime, reason)
 
 
 def load_approvals() -> tuple[approvals.Approval, ...]:
@@ -386,15 +393,15 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     # fold=None survives: None is as falsy as False.
     wire = policy.normalize(path, fold=False)  # pragma: no mutate
     decisions: tuple[str, ...] = ()
-    if (
-        not dry_run
-        and method == "POST"
-        and decision.code == "protection_weakening"
-        and isinstance(body, dict)
-    ):
-        app_id = policy_ruleset.release_creation_actor(decision.path, body)
-        if app_id is not None and release_app_matches(runtime, reason, app_id):
-            decision = policy.check(method, path, body, release_app_id=app_id)
+    if not dry_run and method == "POST" and decision.code == "protection_weakening":
+        app_id = verified_release_app_id(runtime, decision.path, body, reason)
+        decision = policy.check(
+            method,
+            path,
+            body,
+            protected=runtime.settings.protected,
+            release_app_id=app_id,
+        )
     if not dry_run and method == "PUT" and decision.code == "protection_weakening":
         decisions = ruleset_decisions(runtime, wire, decision.path, body, reason)
         if decisions:
@@ -425,14 +432,15 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
         runtime.audit.append({**entry, "phase": "after", "code": str(exc)})
         raise
     runtime.audit.append({**entry, "phase": "after", "status": status})
-    if add_main and HTTP_OK <= status < HTTPStatus.MULTIPLE_CHOICES:
-        branch_status, branch_response, _ = internal_call(
-            runtime,
-            "POST",
-            RELEASE_BRANCH_POLICIES,
-            reason,
-            json.dumps(MAIN_BRANCH, sort_keys=True, separators=(",", ":")).encode(),
-        )
-        if not HTTP_OK <= branch_status < HTTPStatus.MULTIPLE_CHOICES:
-            return branch_status, branch_response
-    return status, response
+    if not add_main or not HTTP_OK <= status < HTTPStatus.MULTIPLE_CHOICES:
+        return status, response
+    branch_status, branch_response, _ = internal_call(
+        runtime,
+        "POST",
+        RELEASE_BRANCH_POLICIES,
+        reason,
+        json.dumps(MAIN_BRANCH, sort_keys=True, separators=(",", ":")).encode(),
+    )
+    if HTTP_OK <= branch_status < HTTPStatus.MULTIPLE_CHOICES:
+        return status, response
+    return branch_status, branch_response
