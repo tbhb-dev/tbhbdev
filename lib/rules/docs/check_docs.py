@@ -160,13 +160,13 @@ def _check_std(root: Path, page: Path, text: str, *, req_cue: bool) -> list[str]
         seen.add(rid)
         if std_id and not rid.startswith(f"{std_id}-"):
             errs.append(f"{rel}: rule id {rid} must start with {std_id}-")
-    payload: dict[str, object] = {
+    data: dict[str, object] = {
         "frontmatter": fm,
         "title": title,
         "headings": h2s,
         "rules": rules,
     }
-    if cue_err := _cue_vet("#StandardPage", payload, req_cue=req_cue):
+    if cue_err := _cue_vet("#StandardPage", data, req_cue=req_cue):
         errs.append(f"{rel}: {cue_err}")
     return errs + _links(root, page, body)
 

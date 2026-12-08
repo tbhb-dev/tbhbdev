@@ -13,15 +13,13 @@ if TYPE_CHECKING:
 
     import pytest
 
-GOOD_STD = (
-    "---\ntype: Standard\nid: sample\npractice: dev\ntitle: Sample\n"
-    'description: Desc.\nstatus: active\nowner: tools\nupdated: "2026-12-07"\n---\n'
-    "# Sample\n## Purpose\nWhy.\n```md\n# Fake\n[x](no.md)\n```\n## Scope\nS.\n"
-    "## Rules\n| ID | Level | Rule | Reason | `enforced_by` |\n"
-    "| --- | --- | --- | --- | --- |\n"
-    "| `sample-001` | `must` | Clear. | Why. | Review |\n"
-    "## How it's checked\nPR.\n## Exceptions\nNone.\n"
-    "## Related\n- [Index](README.md)\n- [Ext](https://example.com)\n"
+GOOD = (
+    "---\ntype: Standard\nid: sample\npractice: dev\ntitle: S\ndescription: D.\n"
+    'status: active\nowner: tools\nupdated: "2026-12-07"\n---\n# S\n## Purpose\nW.\n'
+    "```md\n# Fake\n[x](no.md)\n```\n## Scope\nS.\n## Rules\n"
+    "| ID | Level | Rule | Reason | `enforced_by` |\n| --- | --- | --- | --- | --- |\n"
+    "| `sample-001` | `must` | C. | W. | PR |\n## How it's checked\nPR.\n"
+    "## Exceptions\nNone.\n## Related\n- [Idx](README.md)\n- [E](https://x.com)\n"
 )
 
 
@@ -32,33 +30,28 @@ def _w(root: Path, rel: str, text: str) -> Path:
     return p
 
 
-def test_empty_and_good_standard(tmp_path: Path) -> None:
+def test_standard(tmp_path: Path) -> None:
     assert check_docs.check_tree(tmp_path, "standard") == ["no Markdown files found"]
-    _w(tmp_path, "sample.md", GOOD_STD)
-    _w(tmp_path, "README.md", "# Index\n- [Sample](sample.md)\n")
+    _w(tmp_path, "sample.md", GOOD)
+    _w(tmp_path, "README.md", "# Index\n- [S](sample.md)\n")
     assert check_docs.check_tree(tmp_path, "standard") == []
 
-
-def test_standard_errors(tmp_path: Path) -> None:
-    _w(tmp_path, "README.md", "# Index\n")
-    _w(tmp_path, "missing.md", "# Sample\n## Purpose\n")
-    _w(tmp_path, "bad_yaml.md", "---\n: [\n---\n# Bad\n")
-    _w(tmp_path, "non_map.md", "---\n- item\n---\n# List\n")
-    _w(tmp_path, "headings.md", GOOD_STD.replace("## Scope\n", "## Extra\n"))
-    _w(tmp_path, "mismatch.md", GOOD_STD.replace("`sample-001`", "`wrong-001`"))
-    dup = "| `sample-001` | `must` | Dup. | Why. | Review |\n"
+    bad = tmp_path / "bad"
+    _w(bad, "README.md", "# Index\n")
+    _w(bad, "missing.md", "# S\n## Purpose\n")
+    _w(bad, "bad_yaml.md", "---\n: [\n---\n# B\n")
+    _w(bad, "non_map.md", "---\n- x\n---\n# L\n")
+    _w(bad, "headings.md", GOOD.replace("## Scope\n", "## Extra\n"))
+    _w(bad, "mismatch.md", GOOD.replace("`sample-001`", "`wrong-001`"))
+    dup = "| `sample-001` | `must` | D. | W. | PR |\n"
+    _w(bad, "dup.md", GOOD.replace("## How it's checked", dup + "## How it's checked"))
     _w(
-        tmp_path,
-        "dup.md",
-        GOOD_STD.replace("## How it's checked", dup + "## How it's checked"),
-    )
-    _w(
-        tmp_path,
+        bad,
         "no_tbl.md",
-        GOOD_STD.replace("| ID | Level | Rule | Reason | `enforced_by` |", "| ID |"),
+        GOOD.replace("| ID | Level | Rule | Reason | `enforced_by` |", "| ID |"),
     )
-    errs = check_docs.check_tree(tmp_path, "standard")
-    for msg in (
+    errs = check_docs.check_tree(bad, "standard")
+    for m in (
         "missing YAML",
         "invalid YAML",
         "YAML mapping",
@@ -67,21 +60,21 @@ def test_standard_errors(tmp_path: Path) -> None:
         "duplicate rule",
         "missing rules",
     ):
-        assert any(msg in e for e in errs)
+        assert any(m in e for e in errs)
 
 
-def test_links_and_arc42(tmp_path: Path) -> None:
+def test_arc42_and_links(tmp_path: Path) -> None:
     sub = tmp_path / "docs"
-    _w(sub, "01-intro.md", "# 1. Intro\n[Missing](nope.md) [Escape](../out.md)\n")
+    _w(sub, "01-intro.md", "# 1. Intro\n[M](nope.md) [E](../out.md)\n")
     link_errs = check_docs.check_tree(sub, "arc42", require_all_sections=False)
     assert any("broken link: nope.md" in e for e in link_errs)
     assert any("link escapes root: ../out.md" in e for e in link_errs)
 
     good = tmp_path / "good"
     for i in range(1, 13):
-        _w(good, f"{i:02d}-section.md", f"# {i}. S{i}\nBody.\n")
-    _w(good, "appendix-a.md", "---\ntitle: App A\n---\n# App A\nExtra.\n")
-    _w(good, "README.md", "# Arch\n[S1](01-section.md)\n")
+        _w(good, f"{i:02d}-s.md", f"# {i}. S\nBody.\n")
+    _w(good, "appendix-a.md", "---\ntitle: A\n---\n# A\nBody.\n")
+    _w(good, "README.md", "# Arch\n[S1](01-s.md)\n")
     assert check_docs.check_tree(good, "arc42", require_all_sections=True) == []
 
     bad = tmp_path / "bad"
@@ -94,7 +87,7 @@ def test_links_and_arc42(tmp_path: Path) -> None:
 
 
 def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _w(tmp_path, "sample.md", GOOD_STD)
+    _w(tmp_path, "sample.md", GOOD)
     _w(tmp_path, "README.md", "# Index\n")
 
     def _no_cue(_n: str) -> None:
