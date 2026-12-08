@@ -123,7 +123,7 @@ def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
     api, after = GitHubClient(), store.event_cursor()
     while True:
         page, events, last = read_gateway_page(url, after)
-        if gap := page.get("gap"):
+        if gap := cast("Json | None", page.get("gap")):
             msg = (
                 f"event gateway retention gap: sequences {gap.get('from')} through "
                 f"{gap.get('to')} are no longer retained; full snapshot "
