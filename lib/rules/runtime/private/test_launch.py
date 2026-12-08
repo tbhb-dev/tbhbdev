@@ -169,7 +169,7 @@ def test_execute_replaces_the_process(execv: MockType, mocker: MockerFixture) ->
         calls.append((path, argv))
         raise Executed
 
-    execv.side_effect = fake_execv
+    execv.configure_mock(side_effect=fake_execv)
     mocker.patch.object(launch, "WINDOWS", new=False)
     with pytest.raises(Executed):
         launch.execute(["/bin/tool", "a"])
@@ -235,7 +235,7 @@ def test_run_calls_a_console_script(
         groups.append((group, name))
         return [entry_point(result, seen)]
 
-    entry_points.side_effect = fake_entry_points
+    entry_points.configure_mock(side_effect=fake_entry_points)
     mocker.patch.object(sys, "argv", ["launch.py"])
     assert launch.run("pytest", ["-q"]) == status
     assert seen == [["pytest", "-q"]]
@@ -248,7 +248,7 @@ def test_run_execs_a_binary_from_the_environment(
     entry_points: MockType,
     tmp_path: Path,
 ) -> None:
-    entry_points.side_effect = no_entry_points
+    entry_points.configure_mock(side_effect=no_entry_points)
     monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
     write(tmp_path / "ruff", "")
     with pytest.raises(Executed):
@@ -270,7 +270,7 @@ def test_run_finds_an_exe_only_on_windows(
     python_bin: Path,
     windows: bool,
 ) -> None:
-    entry_points.side_effect = no_entry_points
+    entry_points.configure_mock(side_effect=no_entry_points)
     mocker.patch.object(launch, "WINDOWS", windows)
     write(python_bin / "ruff.exe", "")
     if windows:
@@ -287,7 +287,7 @@ def test_run_rejects_an_unknown_tool(
     entry_points: MockType,
     tmp_path: Path,
 ) -> None:
-    entry_points.side_effect = no_entry_points
+    entry_points.configure_mock(side_effect=no_entry_points)
     monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
     (tmp_path / "dir").mkdir()
     for tool in ("missing", "dir"):
@@ -405,7 +405,7 @@ def test_main_reports_an_unknown_tool(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    entry_points.side_effect = no_entry_points
+    entry_points.configure_mock(side_effect=no_entry_points)
     monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
     assert launch.main(["--", "nope"]) == 2
     assert capsys.readouterr().err == (

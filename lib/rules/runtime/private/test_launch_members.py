@@ -178,7 +178,7 @@ def test_install_members_with_none_present_runs_nothing(uv_run: MockType) -> Non
 
 
 def test_install_members_reports_a_failed_install(uv_run: MockType) -> None:
-    uv_run.return_value = subprocess.CompletedProcess([], 3)
+    uv_run.configure_mock(return_value=subprocess.CompletedProcess([], 3))
     with pytest.raises(
         launch.UsageError,
         match=r"^installing the workspace members failed \(3\)$",
@@ -238,7 +238,7 @@ def test_main_installs_members_before_changing_directory(
         return len(args)
 
     mocker.patch.object(launch, "use_members", autospec=True, side_effect=fake_use)
-    run.side_effect = fake_run
+    run.configure_mock(side_effect=fake_run)
     argv = ["--member", "cli", "--member", ".", "--chdir", "cli", "--", "pytest", "x"]
     assert launch.main(argv) == 1
     assert seen == [(["cli", "."], tmp_path.name)]
@@ -266,7 +266,7 @@ def test_main_without_members_installs_nothing(
         return 5 if (tool, args) == ("pytest", []) else 1
 
     mocker.patch.object(launch, "use_members", None)
-    run.side_effect = fake_run
+    run.configure_mock(side_effect=fake_run)
     assert launch.main(["--", "pytest"]) == 5
 
 
