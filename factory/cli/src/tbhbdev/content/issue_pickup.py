@@ -14,7 +14,7 @@ from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_link_edges import satisfied
 from tbhbdev.content.issue_read import qualified_ref
-from tbhbdev.content.issue_read_snapshot import gateway_checkpoint
+from tbhbdev.content.issue_read_snapshot import behind_gateway, gateway_checkpoint
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Json, Refused, split_issue_record
 from tbhbdev.support.touches import parse_touches
@@ -253,6 +253,8 @@ def main(argv: list[str], prog: str) -> int:
         )
         pickup = _Pickup(snapshot.rows["issue"], context, api)
         problems = pickup.unavailable()
+        if gateway and args.snapshot and (behind := behind_gateway(store, gateway)):
+            problems.append(behind)
         if not 0 <= snapshot.age_seconds <= _MAX_SNAPSHOT_AGE:
             problems.append("stale issue snapshot")
         empty: tuple[dict[str, str | None], dict[str, list[str]]] = ({}, {})

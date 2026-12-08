@@ -32,7 +32,12 @@ def dashboard_answers() -> Document:
     return {
         "/api/search?type=dash-db": [
             {"uid": uid, "folderUid": access.FOLDER if uid in access.AGENTS else ""}
-            for uid in (*access.AGENTS, access.GITHUB_ACTIVITY, access.HEALTH)
+            for uid in (
+                *access.AGENTS,
+                access.GITHUB_ACTIVITY,
+                access.HEALTH,
+                access.TEMPORAL,
+            )
         ],
         f"/api/folders/{access.FOLDER}": {"uid": access.FOLDER, "title": "Agents"},
         **{
@@ -44,7 +49,12 @@ def dashboard_answers() -> Document:
                     "folderUid": access.FOLDER if uid in access.AGENTS else "",
                 },
             }
-            for uid in (*access.AGENTS, access.GITHUB_ACTIVITY, access.HEALTH)
+            for uid in (
+                *access.AGENTS,
+                access.GITHUB_ACTIVITY,
+                access.HEALTH,
+                access.TEMPORAL,
+            )
         },
     }
 

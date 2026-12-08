@@ -64,6 +64,7 @@ def test_build_succeeds_with_only_referenced_shim(
         timeout=600,
         cwd=tmp_path,
         env=None,
+        pass_fds=(),
         check=False,
     )
 

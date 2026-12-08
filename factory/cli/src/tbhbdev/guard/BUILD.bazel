@@ -81,6 +81,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":scan_config_path",
+        "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//tomlkit",
     ],
 )
