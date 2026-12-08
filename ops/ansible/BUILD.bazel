@@ -25,6 +25,7 @@ filegroup(
 
 exports_files([
     "roles/nats/files/stream-backup.py",
+    "roles/nats/meta/argument_specs.yml",
     "roles/nats/tasks/backup.yml",
     "roles/nats/tasks/main.yml",
     "roles/nats/tasks/restart_storage.yml",

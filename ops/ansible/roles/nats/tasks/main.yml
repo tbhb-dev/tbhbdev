@@ -110,3 +110,11 @@
 
 - name: Send the server's metrics and logs to the collector
   ansible.builtin.include_tasks: telemetry.yml
+  when: nats_otlp_endpoint | default('') | length > 0
+
+- name: Warn that the voter sends no telemetry
+  ansible.builtin.debug:
+    msg: >-
+      nats_otlp_endpoint is unset: the exporter and Alloy are not installed, so this voter's
+      metrics and logs do not reach the collector.
+  when: nats_otlp_endpoint | default('') | length == 0

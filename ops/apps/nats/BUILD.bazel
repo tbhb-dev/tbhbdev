@@ -19,6 +19,7 @@ py_test(
     data = [
         "nats.conf.j2",
         "//ops/ansible:roles/nats/files/stream-backup.py",
+        "//ops/ansible:roles/nats/meta/argument_specs.yml",
         "//ops/ansible:roles/nats/tasks/backup.yml",
         "//ops/ansible:roles/nats/tasks/main.yml",
         "//ops/ansible:roles/nats/tasks/restart_storage.yml",

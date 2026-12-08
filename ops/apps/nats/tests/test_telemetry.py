@@ -76,10 +76,45 @@ def test_the_log_expression_parses_a_server_line() -> None:
 
 def test_the_voter_tasks_install_the_telemetry_after_the_service() -> None:
     main = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
-    assert main[-1]["ansible.builtin.include_tasks"] == "telemetry.yml"
+    assert main[-2]["ansible.builtin.include_tasks"] == "telemetry.yml"
     telemetry = yaml.safe_load((ROLE / "tasks/telemetry.yml").read_text())
     assert [t["name"] for t in telemetry if "notify" in t] == [
         "telemetry | Install the exporter binary",
         "telemetry | Write Alloy's configuration",
         "telemetry | Install the telemetry units",
     ]
+
+
+def test_the_telemetry_include_needs_a_non_empty_endpoint() -> None:
+    main = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    (include,) = [
+        t for t in main if t.get("ansible.builtin.include_tasks") == "telemetry.yml"
+    ]
+    assert include["when"] == "nats_otlp_endpoint | default('') | length > 0"
+
+
+def test_an_unset_endpoint_warns_instead_of_failing() -> None:
+    main = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    (include,) = [
+        t for t in main if t.get("ansible.builtin.include_tasks") == "telemetry.yml"
+    ]
+    (warning,) = [t for t in main if "ansible.builtin.debug" in t]
+    assert main[-1] is warning
+    assert warning["when"] == "nats_otlp_endpoint | default('') | length == 0"
+    assert "nats_otlp_endpoint" in warning["ansible.builtin.debug"]["msg"]
+    assert not any("ansible.builtin.fail" in t for t in main)
+    env = jinja2.Environment()
+    for unset in ({}, {"nats_otlp_endpoint": ""}):
+        assert env.compile_expression(include["when"])(**unset) is False
+        assert env.compile_expression(warning["when"])(**unset) is True
+    for task, expected in ((include, True), (warning, False)):
+        assert env.compile_expression(task["when"])(**VARS) is expected
+
+
+def test_the_endpoint_spec_says_an_unset_value_skips_telemetry() -> None:
+    specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())
+    options = specs["argument_specs"]["main"]["options"]
+    endpoint = options["nats_otlp_endpoint"]
+    assert endpoint["required"] is False
+    assert "default" not in endpoint
+    assert "skips" in endpoint["description"]

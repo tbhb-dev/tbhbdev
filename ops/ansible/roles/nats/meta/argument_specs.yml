@@ -58,9 +58,11 @@ argument_specs:
         type: str
         required: false
         description: >-
-          OTLP HTTP endpoint of the collector, without a path. The voter host class needs it: its
-          Alloy sends the exporter's metrics and the server log there, and the host's own Alloy
-          package must already be installed. The storage host class ignores it.
+          OTLP HTTP endpoint of the collector, without a path. A voter must set it for its metrics
+          and logs to reach the collector: its Alloy sends the exporter's metrics and the server
+          log there, and the host's own Alloy package must already be installed. When it is unset
+          or empty, the role skips the exporter and Alloy and prints a warning that names this
+          variable. The storage host class ignores it.
       nats_backup_accounts:
         type: list
         elements: str
