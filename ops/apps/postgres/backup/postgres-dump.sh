@@ -3,7 +3,9 @@
 # Copyright Tony Burns
 #
 # Dump every client database and the roles of the shared Postgres server and
-# upload each dump to the dumps/ prefix of the RustFS bucket. The status file
+# encrypt each dump on the host with the public age recipient, then upload it
+# to the dumps/ prefix of the RustFS bucket. Only the recipient is on the host,
+# so reading an uploaded dump needs the private key. The status file
 # records the time, the total size and the exit code of every run; a failed
 # dump or upload fails the run.
 set -euo pipefail
@@ -12,6 +14,7 @@ container=postgres-postgres-1
 status=${POSTGRES_DUMP_STATUS:?Set the status file path}
 bucket=${POSTGRES_DUMP_BUCKET:?Set the bucket}
 endpoint=${POSTGRES_DUMP_S3_ENDPOINT:?Set the S3 endpoint}
+recipient=${POSTGRES_DUMP_AGE_RECIPIENT:?Set the age recipient}
 : "${AWS_ACCESS_KEY_ID:?Set the access key}" "${AWS_SECRET_ACCESS_KEY:?Set the secret key}"
 
 work=$(mktemp -d)
@@ -32,10 +35,12 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 upload() {
   local name=$1 file="${work}/$1"
   local size
-  size=$(stat -c %s "${file}")
+  age --recipient "${recipient}" --output "${file}.age" "${file}"
+  rm -f "${file}"
+  size=$(stat -c %s "${file}.age")
   total=$((total + size))
   aws s3 cp --endpoint-url "${endpoint}" --only-show-errors \
-    "${file}" "s3://${bucket}/dumps/${stamp}/${name}"
+    "${file}.age" "s3://${bucket}/dumps/${stamp}/${name}.age"
 }
 
 docker exec "${container}" pg_dumpall -U postgres --roles-only >"${work}/roles.sql"
