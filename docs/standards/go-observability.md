@@ -42,7 +42,7 @@ Field names, cardinality limits, and destinations belong to the language-neutral
 ## How it's checked
 
 Reviewers check each rule against the changed files.
-For a service or command, use an in-memory recorder and a local `OTLP` receiver fixture to assert one completion log and one span. Check that their trace and span IDs match, that the span has the inherited parent, and that it carries allowed attributes alone. Assert them on the wire record, not on the SDK object.
+For a service or command, use an in-memory recorder and a local `OTLP` receiver fixture to assert one completion log and one span. Check that their trace and span IDs match, that the span has the inherited parent, and that it has allowed attributes alone. Assert them on the wire record, not on the SDK object.
 Test a collector that's off, denied, absent, and stalled. Before release, follow one log line in Loki to its trace.
 
 ## Exceptions
