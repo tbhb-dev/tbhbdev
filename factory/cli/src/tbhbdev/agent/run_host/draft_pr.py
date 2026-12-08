@@ -2,6 +2,7 @@
 
 import os
 import re
+import textwrap
 from contextlib import suppress
 from functools import partial
 from pathlib import Path
@@ -38,12 +39,22 @@ class DraftTitleError(ValueError):
 
 
 def title(subjects: Sequence[str], directory: Path) -> str | None:
-    """Use the newest run subject that passes the pull request title check."""
+    """Use the newest run subject that passes the pull request title check.
+
+    When none passes, retry with each subject cut to the title limit, so a run
+    whose subjects are all too long still gets a draft.
+    """
+    work = [subject for subject in subjects if subject != SAVE]
+    cut = [
+        textwrap.shorten(subject, pr_title.MAX_TITLE, placeholder="...")
+        for subject in work
+        if len(subject) > pr_title.MAX_TITLE
+    ]
     return next(
         (
-            subject
-            for subject in subjects
-            if subject != SAVE and not pr_title.title_problems(subject, cwd=directory)
+            candidate
+            for candidate in (*work, *cut)
+            if not pr_title.title_problems(candidate, cwd=directory)
         ),
         None,
     )

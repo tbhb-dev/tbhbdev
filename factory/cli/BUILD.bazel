@@ -295,6 +295,7 @@ tree_check_test(
     ],
     path_tools = [
         ":import_linter_test.tool",
+        ":pyrefly",
         ":ruff",
     ],
     tool = ":lint_guards_test_tool",
@@ -441,6 +442,12 @@ pip_audit_test(
 python_tool(
     name = "ruff",
     tool = "ruff",
+)
+
+# pyrefly from the locked workspace environment, for the Any guard test.
+python_tool(
+    name = "pyrefly",
+    tool = "pyrefly",
 )
 
 # The nightly workflow selects this target explicitly.

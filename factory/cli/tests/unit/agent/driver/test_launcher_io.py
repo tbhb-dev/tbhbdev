@@ -9,8 +9,8 @@ from agent_cli_example import run_agent
 from agent_driver_example import Remote, execution_arguments, setup
 from agent_example import settings
 
+from tbhbdev.agent import metadata
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.driver import metadata
 from tbhbdev.agent.launch import launcher
 from tbhbdev.agent.model import Invalid
 
@@ -328,6 +328,7 @@ def test_the_session_asks_tmux_for_the_pane_title(
                 "timeout": launcher.TMUX_TIMEOUT_SECONDS,
                 "cwd": None,
                 "env": None,
+                "pass_fds": (),
                 "check": False,
             },
         )

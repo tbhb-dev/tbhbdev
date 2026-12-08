@@ -556,3 +556,52 @@ def test_reply_refusals(text: str, responses: tuple[object, ...], problem: str) 
     with pytest.raises(review.ReviewError, match=f"^{problem}$"):
         review.reply(api, REPO, DOC.pr, 942, text)
     assert len(api.calls) == len(responses)
+
+
+def test_dismiss_refuses_a_vale_error_before_the_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lint = Mock(return_value=["line 1: Vale refused"])
+    monkeypatch.setattr(review, "lint_post", lint)
+    api = FakeApi(ROW)
+    with pytest.raises(review.ReviewError, match=r"^line 1: Vale refused$"):
+        review.dismiss(api, REPO, DOC.pr, 942, "stale")
+    lint.assert_called_once_with("SUPERSEDED: stale")
+    assert api.calls == [("GET", f"{REVIEWS}/942", None)]
+
+
+def test_dismiss_lints_only_the_added_line_not_the_trailer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / pr_prose.VALE_INI).touch()
+    monkeypatch.setattr(review.tools, "root", lambda: tmp_path)
+
+    def semicolon_rule(
+        lines: list[str], *_args: object, **_kwargs: object
+    ) -> list[tuple[int, str]]:
+        return [
+            (number, "vale tbhbdev.Semicolons: no semicolons")
+            for number, line in enumerate(lines, 1)
+            if ";" in line
+        ]
+
+    monkeypatch.setattr(pr_prose, "lint", semicolon_rule)
+    body = f"{BODY}\n{TRAILER}\n{MARKER}\n"
+    api = FakeApi(ROW | {"body": body}, {})
+    review.dismiss(api, REPO, DOC.pr, 942, "stale")
+    assert api.calls == [
+        ("GET", f"{REVIEWS}/942", None),
+        ("PUT", f"{REVIEWS}/942", {"body": f"SUPERSEDED: stale\n{body}"}),
+    ]
+
+
+def test_reply_refuses_a_vale_error_before_the_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lint = Mock(return_value=["line 1: Vale refused"])
+    monkeypatch.setattr(review, "lint_post", lint)
+    api = FakeApi({"commit_id": HEAD})
+    with pytest.raises(review.ReviewError, match=r"^line 1: Vale refused$"):
+        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+    lint.assert_called_once_with("Re review 942 (head 01234567): Retested.\n")
+    assert api.calls == [("GET", f"{REVIEWS}/942", None)]

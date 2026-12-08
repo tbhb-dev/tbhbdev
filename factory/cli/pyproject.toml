@@ -417,6 +417,54 @@ ignore-docstrings = true
   "tbhbdev.support.json",
 ]
 
+# Support holds generic helpers only. A new module there is added to this list
+# on purpose; the baseline names the existing violations and may only shrink.
+[tool.support-guard]
+modules = [
+  "support/base_dirs.py",
+  "support/design_report.py",
+  "support/exit_codes.py",
+  "support/fence.py",
+  "support/files.py",
+  "support/gh_command.py",
+  "support/git.py",
+  "support/github.py",
+  "support/github_auth.py",
+  "support/github_graphql.py",
+  "support/github_refresh.py",
+  "support/github_rest.py",
+  "support/github_tls.py",
+  "support/hook_input.py",
+  "support/json.py",
+  "support/locks.py",
+  "support/model.py",
+  "support/polling.py",
+  "support/pr_title.py",
+  "support/preflight_gate.py",
+  "support/preflight_policy.py",
+  "support/process.py",
+  "support/resolve.py",
+  "support/ssh.py",
+  "support/terminal.py",
+  "support/tools.py",
+  "support/touches.py",
+]
+
+[tool.support-guard.baseline]
+"os.replace" = [
+  "agent/gh_refresh.py",
+  "repo/token.py",
+]
+"fcntl.flock" = [
+  "admin/audit_receiver.py",
+]
+re-export = [
+  "build_launch/overlap.py",
+  "config/loader.py",
+  "identity/records.py",
+  "pull_request/tools.py",
+]
+
 [tool.pyrefly]
 project-includes = ["src", "tests"]
 # Tests name the fakes in tests/conftest.py in their annotations. The telemetry
