@@ -1,13 +1,5 @@
 ---
 description: Git hooks, user-level harness hooks, the GitHub command-line tool shim, and the ccstatusline pin.
-generated:
-  - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:f7619b15d6b5ad54
-    at: "2026-12-07T20:15:51Z"
 status: stable
 tags: [agent-tools]
 title: Install
@@ -75,7 +67,7 @@ It installs Git hooks, updates harness settings and installs the tools those hoo
 
 It never prompts, runs `op` or needs the 1Password app, so configuration management can run it unattended, and a second run doesn't change anything.
 Each hook command it writes ends in `# tbhbdev install`.
-A rerun replaces entries that carry the current or former installer marker and keeps other entries in place.
+A rerun replaces entries that carry the installer marker and keeps other entries in place.
 Before it changes a config, `config.toml` included, it saves the old one beside it as `<name>.tbhbdev-backup.<time>`.
 `--dry-run` previews a manual installation without writing changes. It cannot be combined with `--hook`.
 
@@ -100,6 +92,4 @@ Both `state-guard` and `session-context` run regardless of origin.
 At SessionStart, Claude Code runs `tbhbdev install --hook`, which puts the `gh` shim first on PATH for the session's commands and reinstalls the git hooks of the worktree the session starts in.
 Its PostModelSwitch hook records a `/model` switch, so a commit in the next turn credits the new model.
 
-The agent commands create a worktree state directory at `$(git rev-parse --git-dir)/tbhbdev-state`, so sessions in two worktrees of one clone keep separate state. Stop active runs before upgrading from a build that used the `tbhb-alpha` directory. `tbhbdev install` refreshes the old Git hooks and shims and moves the user state and the clone's worktree state to `tbhbdev-state`.
-
-If both state directories exist, the installer merges their contents. It keeps the current file on a clash and saves the old copy with a `.legacy` suffix. Session records gain missing keys from the old copy, and logs gain the old lines before the current ones. The installer removes `tbhb-alpha` after verifying that it kept every entry. If verification fails, the installer keeps the old directory and exits with status 1.
+The agent commands create a worktree state directory at `$(git rev-parse --git-dir)/tbhbdev-state`, so sessions in two worktrees of one clone keep separate state.

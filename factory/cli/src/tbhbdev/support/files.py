@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 _RUN_LOG_MODE = 0o640
 
 AGENT_STATE = "tbhbdev-state"
-LEGACY_AGENT_STATE = "tbhb-alpha"
 
 
 def sync_directory(path: Path, *, follow_symlinks: bool = True) -> None:

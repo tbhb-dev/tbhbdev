@@ -45,7 +45,6 @@ def test_install_gh_shim_needs_no_tbhbdev_on_path(world: World) -> None:
     [
         (None, 0o644),
         ("old\n", 0o755),
-        ("# tbhbdev alpha gh-shim (tbhbdev alpha install)\n", 0o755),
     ],
 )
 def test_install_gh_shim_replaces_a_stale_shim(
@@ -92,7 +91,7 @@ def test_install_ssh_shim_writes_then_is_up_to_date(
     assert path.stat().st_mode & 0o7777 == 0o755
     assert shims.install_ssh_shim(dry_run=True) == 0
     assert capsys.readouterr().out == f"ssh-shim: {path} is up to date\n"
-    path.write_text("# tbhbdev alpha install: ssh shim\nold\n")
+    path.write_text(f"{scripts.SSH_SHIM_MARK}\nold\n")
     assert shims.install_ssh_shim(dry_run=True) == 0
     assert capsys.readouterr().out == f"ssh-shim: would write {path}\n"
     assert shims.install_ssh_shim(dry_run=False) == 0

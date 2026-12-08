@@ -6,14 +6,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app.shim import agent_operation
-from tbhbdev.install.files import migrate_state
 from tbhbdev.install.git.lock import LOCK_WAIT, hooks_lock
 from tbhbdev.install.git.prek import find_prek, prek_install
 from tbhbdev.install.git.shims import (
     has_pre_push_chain,
     install_identity_hook,
     install_pre_push_hook,
-    migrate_git_shim,
     require_pre_push_hook,
 )
 from tbhbdev.install.model import PROG, InstallError
@@ -27,9 +25,7 @@ if TYPE_CHECKING:
 HOOKS_PATH = ("config", "--get", "core.hooksPath")
 
 
-def install_git_hooks(
-    cwd: Path | None, *, dry_run: bool, migrate_only: bool = False
-) -> int:
+def install_git_hooks(cwd: Path | None, *, dry_run: bool) -> int:
     """Install the git hooks of the clone containing `cwd`."""
     code, out = git(
         "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir",
@@ -42,9 +38,6 @@ def install_git_hooks(
     if not in_tbhb_dev(top):
         print(f"{PROG}: origin is not a tbhb-dev repository; skipping the git hooks")
         return 0
-    status = migrate_state(common, dry_run=dry_run)
-    for worktree in (common / "worktrees").glob("*"):
-        status |= migrate_state(worktree, dry_run=dry_run)
     _, hooks_path = git(*HOOKS_PATH, cwd=top)
     if hooks_path:
         print(
@@ -52,19 +45,14 @@ def install_git_hooks(
             " not installing git hooks",
             file=sys.stderr,
         )
-        return status
+        return 0
     hooks = common / "hooks"
     try:
-        if migrate_only:
-            with hooks_lock(hooks, LOCK_WAIT):
-                for name, verb in (*IDENTITY_HOOKS, ("pre-push", "")):
-                    migrate_git_shim(hooks / name, verb)
-        else:
-            refresh_git_hooks(top, hooks, dry_run=dry_run)
+        refresh_git_hooks(top, hooks, dry_run=dry_run)
     except (InstallError, OSError) as exc:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
         return 1
-    return status
+    return 0
 
 
 def refresh_git_hooks(top: Path, hooks: Path, *, dry_run: bool) -> None:
@@ -83,7 +71,6 @@ def refresh_git_hooks(top: Path, hooks: Path, *, dry_run: bool) -> None:
         require_pre_push_hook(hooks)
         if has_pre_push_chain(hooks):
             prek_install(prek, top, "--hook-type", "pre-commit")
-            migrate_git_shim(hooks / "pre-push")
         else:
             prek_install(
                 prek, top, "--hook-type", "pre-commit", "--hook-type", "pre-push"
@@ -92,16 +79,6 @@ def refresh_git_hooks(top: Path, hooks: Path, *, dry_run: bool) -> None:
         for pair in IDENTITY_HOOKS:
             install_identity_hook(prek, top, hooks, pair)
     print(f"{PROG}: installed git hooks in {hooks}")
-
-
-def migrate_managed_clones(home: Path) -> int:
-    """Refresh old Git hooks in the managed checkout layout used by heal."""
-    status = 0
-    for hooks in (home / "Code/github.com/tbhb-dev").glob("*/.git/hooks/"):
-        status |= install_git_hooks(
-            hooks.parent.parent, dry_run=False, migrate_only=True
-        )
-    return status
 
 
 def git_hooks_problem() -> str:
