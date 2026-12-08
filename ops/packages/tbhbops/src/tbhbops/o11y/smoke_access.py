@@ -21,6 +21,7 @@ AGENTS = (
 )
 HEALTH = "o11y-health"
 GITHUB_ACTIVITY = "o11y-github-activity"
+TEMPORAL = "o11y-temporal"
 DASHBOARD_FILES: dict[str, str] = {
     "o11y-agents": "overview.json",
     "o11y-agents-capacity": "capacity.json",
@@ -34,6 +35,7 @@ DASHBOARD_FILES: dict[str, str] = {
     "o11y-agents-traces": "traces.json",
     GITHUB_ACTIVITY: "github-activity.json",
     HEALTH: "stack-health.json",
+    TEMPORAL: "temporal.json",
 }
 RULES = (
     "ac-proj-full-3h",
@@ -139,12 +141,13 @@ def dashboard_checkpoint(responses: dict[str, bytes]) -> bool:
             *((uid, FOLDER) for uid in AGENTS),
             (GITHUB_ACTIVITY, ""),
             (HEALTH, ""),
+            (TEMPORAL, ""),
         ]:
             return False
         folder = decode(responses[f"/api/folders/{FOLDER}"])
         if folder["uid"] != FOLDER or folder["title"] != "Agents":
             return False
-        for uid in (*AGENTS, GITHUB_ACTIVITY, HEALTH):
+        for uid in (*AGENTS, GITHUB_ACTIVITY, HEALTH, TEMPORAL):
             data = decode(responses[f"/api/dashboards/uid/{uid}"])
             expected_folder = FOLDER if uid in AGENTS else ""
             if (

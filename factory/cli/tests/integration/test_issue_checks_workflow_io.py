@@ -73,3 +73,10 @@ def test_the_secret_stays_in_the_staging_step_and_comes_first() -> None:
         assert ("ISSUE_CHECKS_SCAN_CONFIG" in str(step)) == (
             name == "Stage the scan config"
         )
+
+
+def test_the_workflow_does_not_run_on_closed_issues() -> None:
+    path = WORKSPACE / ".github/workflows/issue-checks.yml"
+    # PyYAML reads the bare `on` key as the boolean True.
+    types = yaml.safe_load(path.read_text())[True]["issues"]["types"]
+    assert "closed" not in types

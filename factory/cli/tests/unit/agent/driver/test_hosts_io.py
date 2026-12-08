@@ -11,12 +11,13 @@ from agent_driver_example import Remote, setup
 from agent_example import LINUX, MARKER, settings
 from driver_scenarios import set_clock
 
-from tbhbdev import telemetry, version
-from tbhbdev.agent import admission, transport
+from tbhbdev import secrets, telemetry, userconfig, version
+from tbhbdev.agent import admission, cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits, remote_host
-from tbhbdev.agent.driver import hosts, metadata
-from tbhbdev.agent.launch import launcher
+from tbhbdev.agent.driver import hosts, metadata, startup, version_heal
+from tbhbdev.agent.driver import launch as driver_launch
+from tbhbdev.agent.launch import command, launcher, ship
 from tbhbdev.agent.model import Host, Invalid, Profile, Settings
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh
@@ -27,6 +28,26 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
 
 CONFIG = settings(reference=f"{MARKER}/{MARKER}/{MARKER}")
+PROG = "tbhbdev agent launch"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+QUIET = "0.5 4 33554432 16777216 100 0 - -"
+SCAN_TEXT = '[[rules]]\nid = "tbhb-private-canary"\n'
+
+
+def forbid(*_args: object, **_kwargs: object) -> None:
+    raise AssertionError
+
+
+def noop(*_args: object, **_kwargs: object) -> str:
+    return ""
+
+
+def scan_text(*_args: object, **_kwargs: object) -> str:
+    return SCAN_TEXT
+
+
+def zero(*_args: object, **_kwargs: object) -> int:
+    return 0
 
 
 @pytest.fixture
@@ -527,6 +548,30 @@ def test_the_refusal_names_the_host_and_the_heal_cause(
         hosts.select_exec_host(config, args, 1e9)
 
 
+def test_selection_without_heal_skips_the_unreachable_and_names_each_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    off = dataclasses.replace(LINUX, name="host-off")
+    down = dataclasses.replace(off, name="host-down", auto_select=True)
+    up = dataclasses.replace(down, name="host-up")
+
+    def shell(_settings: Settings, t: Host, script: str, **_kw: object) -> str:
+        if t.name == "host-down":
+            message = "connection refused"
+            raise ssh.TransportError(message)
+        return "0.5 4 12582912 6291456 0 0 - -" if "# tbhbdev-limits" in script else ""
+
+    monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(hosts.version_heal, "heal_candidate", Mock(side_effect=OSError))
+    args = Mock(os=LINUX.os, ignore_limits=False, profile="build", account=None)
+    both = dataclasses.replace(CONFIG, hosts=(off, down, up))
+    assert hosts.select_exec_host(both, args, 1e9, heal=False)[0].name == "host-up"
+    few = dataclasses.replace(CONFIG, hosts=(off, down))
+    refused = r"host-off: auto_select is off.*host-down"
+    with pytest.raises(hosts.NoHostError, match=refused):
+        hosts.select_exec_host(few, args, 1e9, heal=False)
+
+
 def _ranked(
     monkeypatch: pytest.MonkeyPatch,
     slots: dict[str, str | None],
@@ -700,3 +745,129 @@ def test_admitted_launch_copies_reading_into_run_record(
     raw = json.loads(metadata.metadata_path("sample").read_text())
     assert raw["admission"] == expected.to_dict()
     assert metadata.load(agent_settings.load(), "sample").admission == expected
+
+
+class Pool:
+    """Two automatic hosts whose slots fill once the review lookup has run."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        self.brief = tmp_path / "brief.md"
+        self.brief.write_text("Carry out the example.\n")
+        bundle = (b"packed-cli-archive", COMMIT, "b" * 64)
+        monkeypatch.setattr(cli_bundle, "installed", lambda: bundle)
+        config = userconfig.path()
+        config.parent.mkdir(parents=True)
+        config.write_text('[scan]\nconfig = "vault/item/scan"\n')
+        monkeypatch.setattr(secrets, "read", scan_text)
+        first = dataclasses.replace(LINUX, name="first", auto_select=True)
+        second = dataclasses.replace(
+            LINUX,
+            name="second",
+            account="ops",
+            auto_select=True,
+            max_concurrent_runs=2,
+        )
+        cfg = dataclasses.replace(settings(), hosts=(first, second))
+        self.full: set[str] = set()
+        self.filled: set[str] = {"first"}
+        self.lookups: list[str] = []
+        self.shipped: list[tuple[str, str]] = []
+        monkeypatch.setattr(agent_settings, "load", lambda: cfg)
+        monkeypatch.setattr(driver_launch, "listing", self.listing)
+        monkeypatch.setattr(transport, "shell", self.shell)
+        monkeypatch.setattr(ship, "send", self.send)
+        monkeypatch.setattr(transport, "call", noop)
+        monkeypatch.setattr(startup, "poll_launch", zero)
+        monkeypatch.setattr(version_heal, "heal_candidate", forbid)
+
+    def listing(self, _repository: str, ref: str) -> str:
+        self.lookups.append(ref)
+        self.full |= self.filled
+        return f"{COMMIT} HEAD\n"
+
+    def shell(self, _settings: object, host: object, script: str, **_kw: object) -> str:
+        name = getattr(host, "name", "")
+        if script.startswith("# tbhbdev-check-slot"):
+            return "full" if name in self.full else "free"
+        return "1 4 33554432 16777216 100 0 - -" if name == "second" else QUIET
+
+    def send(self, _cfg: object, host: object, *args: object) -> None:
+        inputs = args[2]
+        assert isinstance(inputs, transport.Inputs)
+        self.shipped.append((getattr(host, "name", ""), inputs.request))
+
+    def argv(self, *extra: str) -> list[str]:
+        opts = ("--model", "example-model", "--effort", "high", "--profile", "review")
+        repo = ("--repo", "example-org/example-repo")
+        return [*extra, *repo, *opts, "sample", str(self.brief)]
+
+
+@pytest.fixture
+def pool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pool:
+    return Pool(monkeypatch, tmp_path)
+
+
+def test_host_filled_during_review_lookup_falls_back_to_the_next_host(
+    pool: Pool,
+) -> None:
+    assert command.main(pool.argv(), PROG) == 0
+    assert pool.lookups == ["HEAD"]
+    record = metadata.load(settings(), "sample")
+    assert (record.host.name, record.request.commit) == ("second", COMMIT)
+    assert (record.request.account, record.request.max_concurrent_runs) == ("ops", 2)
+    assert record.admission is not None
+    assert record.admission.load == 1.0
+    [(name, body)] = pool.shipped
+    shipped = json.loads(body)
+    assert (name, shipped["commit"]) == ("second", COMMIT)
+    assert (shipped["account"], shipped["max_concurrent_runs"]) == ("ops", 2)
+
+
+def test_fallback_exhausted_exits_3_naming_each_host_before_saving_or_shipping(
+    pool: Pool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pool.filled = {"first", "second"}
+    assert command.main(pool.argv(), PROG) == 3
+    assert pool.lookups == ["HEAD"]
+    err = capsys.readouterr().err
+    assert "first: no free slot" in err
+    assert "second: no free slot" in err
+    assert not pool.shipped
+    assert not metadata.metadata_path("sample").exists()
+
+
+def test_named_host_filled_during_review_lookup_refuses_without_fallback(
+    pool: Pool,
+) -> None:
+    with pytest.raises(Invalid, match="first: no free slot"):
+        command.main(pool.argv("--host", "first"), PROG)
+    assert not pool.shipped
+    assert not metadata.metadata_path("sample").exists()
+
+
+def test_a_refused_pick_with_no_other_host_reports_its_own_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refused = hosts.RefusalError("load 9 >= limit 4", reason="load", reading=None)
+    monkeypatch.setattr(hosts, "check_named_host", Mock(side_effect=refused))
+    args = Mock(host=None, os=LINUX.os, account=None, profile="build")
+    run = Mock(host=LINUX)
+    with pytest.raises(hosts.NoHostError, match="load 9 >= limit 4"):
+        hosts.admit_launch_host(CONFIG, args, run, 1e9)
+
+
+def test_a_replacement_host_warning_is_printed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(hosts, "check_named_host", Mock(side_effect=Invalid("full")))
+    spare = dataclasses.replace(LINUX, name="spare")
+    ranked = [(0.0, spare, "warning: spare is busy", None)]
+    monkeypatch.setattr(hosts, "rank_hosts", Mock(return_value=(ranked, [], None)))
+    args = Mock(host=None, os=LINUX.os, account=None, profile="build")
+    picked = hosts.admit_launch_host(CONFIG, args, Mock(host=LINUX), 1e9)
+    assert picked == (spare, None)
+    assert "warning: spare is busy" in capsys.readouterr().err
+
+
+def test_launch_with_unparsable_arguments_exits_with_the_parser_code() -> None:
+    assert command.main(["--no-such-option"], PROG) == 2

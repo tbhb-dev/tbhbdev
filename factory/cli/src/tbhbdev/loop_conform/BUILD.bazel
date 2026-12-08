@@ -63,7 +63,10 @@ cli_py_library(
     srcs = ["checks_kit.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":result"],
+    deps = [
+        ":result",
+        "//factory/cli/src/tbhbdev/support:process",
+    ],
 )
 
 cli_py_library(

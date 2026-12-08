@@ -99,7 +99,7 @@ ignore-imports = true
 ignore-docstrings = true
 
 [tool.pyrefly]
-project-includes = ["repo/baseline", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "runtime/private", "tools"]
+project-includes = ["repo/baseline", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "lint/private/review_policy", "runtime/private", "tools", "lint/tests", "docs", "lint/private/design_report", "lint/private/job_timeouts", "lint/private/required_status_checks", "lint/private/runner_default"]
 # The design report's modules import one another by file name, which holds
 # for a script run from its own directory.
 search-path = ["lint/private/design_report"]

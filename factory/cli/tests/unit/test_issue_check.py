@@ -45,10 +45,12 @@ def _run(
             return responses[path]
 
     monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint",
-        lambda *_a, **_kw: lint_result or content_vet.CheckResult(),
-    )
+
+    def lint(text: str, *_a: object, **_kw: object) -> content_vet.CheckResult:
+        assert "Assisted-by" not in text
+        return lint_result or content_vet.CheckResult()
+
+    monkeypatch.setattr("tbhbdev.issue_check.content_vet.lint", lint)
     assert issue_check.run("o/r#1", json_output=True) == expected_code
     out = capsys.readouterr().out
     if expected_code == 2:
@@ -59,7 +61,7 @@ def _run(
 def _payload(kind: str = "chore", parent_type: str | None = None) -> IssueMap:
     issue: dict[str, object] = {
         "title": "Valid title",
-        "body": "## Outcome\n\nValid body.",
+        "body": "## Outcome\n\nValid body.\n\nAssisted-by: LLM agent=codex\n",
         "type": {"name": kind.capitalize()},
         "labels": [{"name": "area:factory"}],
     }
