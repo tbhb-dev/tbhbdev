@@ -20,6 +20,7 @@ import (
 	logspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
+	logv1 "go.opentelemetry.io/proto/otlp/logs/v1"
 )
 
 const hookDenyStatus = 2
@@ -87,6 +88,7 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 
+	//nolint:gosec // The binary is the test fixture from the Bazel runfiles.
 	cmd := exec.CommandContext(t.Context(), filepath.Join(os.Getenv("TEST_SRCDIR"), rel), "hook", "--", "arg")
 	cmd.Env = []string{
 		"HOME=" + home,
@@ -110,21 +112,27 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
 
-	spans, logs := collect(t, recv)
+	spans, logs := spanSignals(t, recv), logSignals(t, recv)
 
 	if len(spans) != 1 || len(logs) != 1 {
 		t.Fatalf("received %d spans and %d logs, want 1 and 1", len(spans), len(logs))
 	}
 
-	span, record := spans[0], logs[0]
+	checkSignals(t, spans[0], logs[0])
+}
 
-	if len(span.spanID) != 8 || !bytes.Equal(span.spanID, record.spanID) {
-		t.Errorf("span ID %x and log ID %x differ or are not 8 bytes", span.spanID, record.spanID)
-	}
+// signal is the correlation data and attributes of one received span or log record.
+type signal struct {
+	traceID []byte
+	spanID  []byte
+	attrs   []*commonpb.KeyValue
+}
 
-	if len(span.traceID) != 16 || !bytes.Equal(span.traceID, record.traceID) {
-		t.Errorf("trace ID %x and log trace ID %x differ or are not 16 bytes", span.traceID, record.traceID)
-	}
+func checkSignals(t *testing.T, span, record signal) {
+	t.Helper()
+
+	checkID(t, "span", span.spanID, record.spanID, 8)
+	checkID(t, "trace", span.traceID, record.traceID, 16)
 
 	for name, got := range map[string]signal{"span": span, "log": record} {
 		if cmdName := stringAttr(got.attrs, "tbhbdev.command"); cmdName != "hook" {
@@ -137,51 +145,66 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 	}
 }
 
-// signal is the correlation data and attributes of one received span or log record.
-type signal struct {
-	traceID []byte
-	spanID  []byte
-	attrs   []*commonpb.KeyValue
-}
-
-func collect(t *testing.T, recv *collector) ([]signal, []signal) {
+func checkID(t *testing.T, kind string, spanSide, logSide []byte, size int) {
 	t.Helper()
 
-	spans, logs := make([]signal, 0, 1), make([]signal, 0, 1)
+	if len(spanSide) != size || !bytes.Equal(spanSide, logSide) {
+		t.Errorf("%s ID %x and log %s ID %x differ or are not %d bytes", kind, spanSide, kind, logSide, size)
+	}
+}
+
+func decode(t *testing.T, body []byte, msg proto.Message) {
+	t.Helper()
+
+	err := proto.Unmarshal(body, msg)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+}
+
+func spanSignals(t *testing.T, recv *collector) []signal {
+	t.Helper()
+
+	out := make([]signal, 0, 1)
 
 	for _, body := range recv.get("/v1/traces") {
 		var req tracepb.ExportTraceServiceRequest
 
-		err := proto.Unmarshal(body, &req)
-		if err != nil {
-			t.Fatalf("decode traces: %v", err)
-		}
+		decode(t, body, &req)
 
 		for _, resource := range req.GetResourceSpans() {
 			for _, scope := range resource.GetScopeSpans() {
 				for _, span := range scope.GetSpans() {
-					spans = append(spans, signal{span.GetTraceId(), span.GetSpanId(), span.GetAttributes()})
+					out = append(out, signal{span.GetTraceId(), span.GetSpanId(), span.GetAttributes()})
 				}
 			}
 		}
 	}
+
+	return out
+}
+
+func logSignals(t *testing.T, recv *collector) []signal {
+	t.Helper()
+
+	var records []*logv1.LogRecord
 
 	for _, body := range recv.get("/v1/logs") {
 		var req logspb.ExportLogsServiceRequest
 
-		err := proto.Unmarshal(body, &req)
-		if err != nil {
-			t.Fatalf("decode logs: %v", err)
-		}
+		decode(t, body, &req)
 
 		for _, resource := range req.GetResourceLogs() {
 			for _, scope := range resource.GetScopeLogs() {
-				for _, record := range scope.GetLogRecords() {
-					logs = append(logs, signal{record.GetTraceId(), record.GetSpanId(), record.GetAttributes()})
-				}
+				records = append(records, scope.GetLogRecords()...)
 			}
 		}
 	}
 
-	return spans, logs
+	out := make([]signal, 0, len(records))
+	for _, record := range records {
+		out = append(out, signal{record.GetTraceId(), record.GetSpanId(), record.GetAttributes()})
+	}
+
+	return out
 }
