@@ -405,6 +405,7 @@ newlen
 nftables
 nilfunc
 nistp
+nkeys
 nlink
 noall
 noautoconsole

@@ -28,7 +28,7 @@ nsc edit operator --system-account SYS
 nsc add account OPS
 ```
 
-Add the three users, one to `SYS` and two to `OPS`, with the limits and permissions that the appendix lists. Then check each one:
+Add one user to `SYS` and two to `OPS`. Give each the limits and permissions that the appendix lists. Then check each one:
 
 ```sh
 nsc describe operator
