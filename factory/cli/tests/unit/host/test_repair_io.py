@@ -78,6 +78,9 @@ def test_fast_forward_and_install(
         Mock(side_effect=[OFF_PIN, hc.Check("tools", ok=True, value="ok", limit="-")]),
     )
     monkeypatch.setattr(hc.repair, "run_command", run_or_install)
+    fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
+    fitness.parent.mkdir(parents=True, exist_ok=True)
+    fitness.write_text(json.dumps({"fit": False}))
     assert hc.main(["repair", "--json"], "p") == 0
     installer.assert_called_once_with(clone)
     assert git(clone, "rev-parse", "main") == git(origin, "rev-parse", "main")
@@ -86,6 +89,9 @@ def test_fast_forward_and_install(
     assert checks["clone"]["before"]["ok"] is not late
     assert checks["clone"]["after"]["ok"]
     assert checks["tools"]["after"]["ok"]
+    written = json.loads(fitness.read_text())
+    assert written["fit"] is True
+    assert not (fitness.parent / "host-repaired").exists()
 
 
 @pytest.mark.parametrize(
@@ -171,10 +177,15 @@ def test_passing_tools_and_unknown_hint(
     monkeypatch.setattr(hc.repair, "install_tools", install)
     disk = hc.Check("disk", ok=False, value="low", limit="-", repair="clean-disk")
     monkeypatch.setattr(hc, "disk_check", Mock(return_value=disk))
+    fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
+    fitness.parent.mkdir(parents=True, exist_ok=True)
+    fitness.write_text(json.dumps({"fit": False}))
     assert hc.main(["repair"], "p") == 1
     install.assert_not_called()
     assert git(clone, "rev-parse", "main") == git(origin, "rev-parse", "main")
     assert "not repaired: clean-disk" in capsys.readouterr().out
+    assert json.loads(fitness.read_text()) == {"fit": False}
+    assert (fitness.parent / "host-repaired").exists()
 
 
 def test_timeout(

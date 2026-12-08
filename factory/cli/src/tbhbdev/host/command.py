@@ -257,7 +257,26 @@ def _print_repair(
         print(row.rstrip())
 
 
-def _repair(clone: Path, home: Path, *, dry_run: bool, json_output: bool) -> int:
+_FITNESS_FILE = ".local/state/tbhbdev/host-fitness.json"
+_REPAIRED_FILE = ".local/state/tbhbdev/host-repaired"
+
+
+def _write_fitness(home: Path, checks: list[Check], start: float) -> dict[str, object]:
+    report: dict[str, object] = {
+        "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "revision": revision(),
+        "fit": all(check.ok for check in checks),
+        "seconds": round(time.monotonic() - start, 2),
+        "checks": [asdict(check) for check in checks],
+    }
+    write(home / _FITNESS_FILE, report)
+    (home / _REPAIRED_FILE).unlink(missing_ok=True)
+    return report
+
+
+def _repair(
+    clone: Path, home: Path, *, dry_run: bool, json_output: bool, start: float
+) -> int:
     host, _ = _host()
     admitted, _ = admission.active_count(admission.ROOT, host.accounts)
     fetch = False if admitted or dry_run else repair.refresh_clone
@@ -266,6 +285,13 @@ def _repair(clone: Path, home: Path, *, dry_run: bool, json_output: bool) -> int
     deferred = f"deferred: {admitted} admitted" if admitted else ""
     after = run_all(clone, home, fetch=False) if fetch else before
     fit = all(check.ok for check in after)
+    if not dry_run and not admitted:
+        if fit:
+            _write_fitness(home, after, start)
+        else:
+            repaired = home / _REPAIRED_FILE
+            repaired.parent.mkdir(parents=True, exist_ok=True)
+            repaired.touch()
     rows = [
         (old, new, result.get("fetch-clone" if old.name == "clone" else old.repair, ""))
         for old, new in zip(before, after, strict=True)
@@ -332,20 +358,15 @@ def main(argv: list[str], prog: str) -> int:
     try:
         clone = Path(repo.clone_path(home, REPOSITORY))
         if args.verb == "repair":
-            return _repair(clone, home, dry_run=args.dry_run, json_output=args.json)
+            return _repair(
+                clone, home, dry_run=args.dry_run, json_output=args.json, start=start
+            )
         found = [
             *run_all(clone, home, fetch=not args.no_fetch),
             *_harness_checks(clone, home),
             _push_credential_check(),
         ]
-        report: dict[str, object] = {
-            "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "revision": revision(),
-            "fit": all(check.ok for check in found),
-            "seconds": round(time.monotonic() - start, 2),
-            "checks": [asdict(check) for check in found],
-        }
-        write(home / ".local/state/tbhbdev/host-fitness.json", report)
+        report = _write_fitness(home, found, start)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 2
