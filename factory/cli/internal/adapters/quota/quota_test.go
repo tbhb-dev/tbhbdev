@@ -171,6 +171,7 @@ func TestResolveLauncherSkipsNonExecutable(t *testing.T) {
 	root := t.TempDir()
 	nonExecDir := filepath.Join(root, "nonexec")
 	execDir := filepath.Join(root, "exec")
+
 	writeExecutable(t, nonExecDir, "tbhbdev", 0o600)
 	want := writeExecutable(t, execDir, "tbhbdev", 0o700)
 
