@@ -55,12 +55,12 @@ cli_py_test(
     ],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_inspection",
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
         "//factory/cli/src/tbhbdev/agent/driver:inspection",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
-        "//factory/cli/src/tbhbdev/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_driver_example",
