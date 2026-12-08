@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,7 +24,8 @@ type rig struct {
 	client     *githubrepo.Client
 	reserveErr error
 	tokenErr   error
-	requests   []*http.Request
+	first      atomic.Pointer[http.Request]
+	requests   atomic.Int64
 	reserved   int
 }
 
@@ -32,7 +34,8 @@ func newRig(t *testing.T, code int, body string) *rig {
 
 	srv := new(rig)
 	srv.server = httptest.NewTLSServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
-		srv.requests = append(srv.requests, req)
+		srv.requests.Add(1)
+		srv.first.CompareAndSwap(nil, req.Clone(req.Context()))
 
 		if code == http.StatusFound {
 			http.Redirect(out, req, "/elsewhere", code)
@@ -85,7 +88,11 @@ func TestRepositoryProjectsResponse(t *testing.T) {
 		t.Fatalf("info = %+v", info)
 	}
 
-	req := srv.requests[0]
+	req := srv.first.Load()
+	if req == nil {
+		t.Fatal("no request reached the server")
+	}
+
 	if req.Method != http.MethodGet || req.URL.Path != "/repos/o/n" || req.Header.Get("Authorization") != "Bearer tok" {
 		t.Fatalf("request = %s %s auth=%q", req.Method, req.URL.Path, req.Header.Get("Authorization"))
 	}
@@ -117,8 +124,8 @@ func TestRepositoryFailsSafely(t *testing.T) {
 				t.Fatalf("error = %v, want %v", err, tcase.want)
 			}
 
-			if len(srv.requests) != 1 || srv.reserved != 1 {
-				t.Fatalf("requests = %d reserved = %d, want 1 and 1", len(srv.requests), srv.reserved)
+			if sent := srv.requests.Load(); sent != 1 || srv.reserved != 1 {
+				t.Fatalf("requests = %d reserved = %d, want 1 and 1", sent, srv.reserved)
 			}
 		})
 	}
@@ -145,8 +152,8 @@ func TestRepositoryRefusesBeforeSending(t *testing.T) {
 		t.Fatalf("errors = %v, %v, %v", reserveErr, tokenErr, deadlineErr)
 	}
 
-	if certErr == nil || len(srv.requests) != 0 || srv.reserved != 1 {
-		t.Fatalf("untrusted cert: err = %v, requests = %d, reserved = %d", certErr, len(srv.requests), srv.reserved)
+	if sent := srv.requests.Load(); certErr == nil || sent != 0 || srv.reserved != 1 {
+		t.Fatalf("untrusted cert: err = %v, requests = %d, reserved = %d", certErr, sent, srv.reserved)
 	}
 }
 
