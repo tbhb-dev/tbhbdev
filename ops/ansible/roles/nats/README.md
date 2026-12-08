@@ -14,24 +14,24 @@ The `nats` role installs the pinned `nats-server` release and runs it as a JetSt
 
 ### Plain traffic across the overlay network
 
-- **Covers:** the client, cluster, and monitor listeners on `nats_bind_addr`, and `nats.conf.j2`, which sets no `tls` block for any of them. The route secret, the route URLs that carry it, and JetStream replication cross the overlay network as plain `TCP`. WireGuard encrypts the link between hosts, but `security-007` needs verified encryption on every connection, and WireGuard doesn't verify the server on the connection itself.
-- **Reason:** the lab has no certificate authority for the voters yet, and this change doesn't issue certificates or change the servers.
+- **Covers:** the client, cluster, and monitor listeners on `nats_bind_addr`, and `nats.conf.j2`, which sets no `tls` block for any of them. The route secret, the route URLs that carry it, and JetStream replication cross the overlay network as plain `TCP`. WireGuard encrypts the link between hosts, but the security standard needs verified encryption on every connection, and the route secret crosses without it.
+- **Reason:** the servers carry no certificates yet, and issuing them is a separate change from recording this debt. WireGuard covers the link until then.
 - **Undo:** issue a server certificate to each voter, add a `tls` block to the client and cluster sections of `nats.conf.j2`, apply the role one host at a time, and then delete this entry.
 
 ### The voter outside the container sandbox
 
 - **Covers:** `nats.service.j2`. The voter runs straight on the host as the `nats` account. The unit sets only `NoNewPrivileges`, `ProtectSystem=strict`, and `ReadWritePaths`. Nothing isolates its network, its process list, or the rest of the filesystem, so a flaw in the server reaches the host.
-- **Reason:** the design runs the voter as a host service, so that lame duck restarts and `systemd` limits apply to the process itself.
+- **Reason:** the role installs the release binary and manages it as a host service, so the voter has no container image or runtime to sandbox it.
 - **Undo:** run the server in a container with dropped capabilities and a read-only root, or add the remaining `systemd` sandbox settings to the unit, and then delete this entry.
 
 ### The loopback monitoring port
 
-- **Covers:** the monitoring port `nats_monitor_port` (`8222`), started with `-m` in `nats.service.j2` and read by the health check in `tasks/restart.yml`. The port serves plain `HTTP` with no authentication, so any local process can read server, connection, and JetStream state.
+- **Covers:** the monitoring port `nats_monitor_port` (`8222`), started with `-m` in `nats.service.j2` and read by the health check in `tasks/restart.yml`. The port serves plain `HTTP` with no login, so any local process can read server, connection, and JetStream state.
 - **Reason:** the restart health check needs the endpoint, and the monitor has no login of its own.
 - **Undo:** put the monitor behind an authenticated listener or a Unix socket, point the health check at it, and then delete this entry.
 
 ### The object store grant for every lab node
 
 - **Covers:** the account JWTs in `nats_accounts`. Every lab node's credential can read and write the object store, so one compromised node reaches the objects of all the others.
-- **Reason:** the grant is one account for all lab nodes, because per-node accounts need a key ceremony that hasn't happened.
+- **Reason:** one grant is the simplest way to give every lab node the store, and the role preloads accounts from `nats_accounts` without a per-node split.
 - **Undo:** issue a user per node with the object store subjects limited to that node's own bucket, replace the account JWTs in `nats_accounts`, and then delete this entry.
