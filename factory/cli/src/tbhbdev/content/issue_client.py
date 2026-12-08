@@ -55,28 +55,35 @@ _ISSUE_MUTATIONS = ("closeIssue(", "reopenIssue(", "unmarkIssueAsDuplicate(")
 
 
 class GitHubClient:
-    """Use gh for reads and the issues App token for writes."""
+    """Use gh for reads and one App's token for writes.
+
+    The issues App writes most issues. The requests App writes Decision and
+    Request issues, and never takes an Actions job token or the issues App.
+    """
 
     def __init__(self) -> None:
+        self._app = "issues"
         self._repo: str | None = None
         self._projects = False
         self._tokens: dict[tuple[str, bool], str] = {}
 
-    def configure(self, repository: str, *, projects: bool = False) -> None:
-        """Record the target repository and whether writes need Projects access."""
+    def configure(
+        self, repository: str, *, projects: bool = False, app: str = "issues"
+    ) -> None:
+        """Record the target repository, Projects access and the writing App."""
         self._repo = repository
+        self._app = app
         self._projects = self._projects or projects
 
-    @staticmethod
-    def _job_token() -> str | None:
+    def _job_token(self) -> str | None:
         """Return the token an Actions job passes in place of the vault."""
-        if os.environ.get("GITHUB_ACTIONS") != "true":
+        if self._app != "issues" or os.environ.get("GITHUB_ACTIONS") != "true":
             return None
         return os.environ.get("GH_TOKEN") or None
 
     def _write_env(self, repository: str | None, *, projects: bool) -> dict[str, str]:
         if repository is None:
-            message = "cannot determine repository for issues App token"
+            message = "cannot determine repository for the App token"
             raise Refused(message)
         key = (repository, projects)
         token = (
@@ -86,9 +93,12 @@ class GitHubClient:
         )
         if token is None:
             try:
-                token = agent_credentials.issues_write_token(
-                    repository, projects=projects
+                mint = (
+                    agent_credentials.requests_write_token
+                    if self._app == "requests"
+                    else agent_credentials.issues_write_token
                 )
+                token = mint(repository, projects=projects)
             except Invalid as exc:
                 raise Refused(str(exc)) from None
             self._tokens[key] = token
