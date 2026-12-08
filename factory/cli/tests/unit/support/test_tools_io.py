@@ -274,3 +274,46 @@ def test_errors_refuses_without_the_config(repo: Path) -> None:
     (repo / ".vale.ini").unlink()
     with pytest.raises(vale.ValeError, match=r"missing lint config \.vale\.ini"):
         vale.errors("Text.")
+
+
+def styled_run(
+    repo: Path, seen: list[list[str]], *, sync: bool, vale_out: str = "{}"
+) -> Callable[..., subprocess.CompletedProcess[str]]:
+    def run(
+        argv: list[str], *, cwd: Path | None = None, **_kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        seen.append(argv)
+        if argv[1:] == ["query", "//:vale_sync"]:
+            assert cwd == repo
+            return subprocess.CompletedProcess(argv, 0, "//:vale_sync\n", "")
+        if argv[1:] == ["run", "//:vale_sync"]:
+            assert cwd == repo
+            if sync:
+                (repo / ".vale" / "Google").mkdir()
+            return subprocess.CompletedProcess(argv, 0 if sync else 3, "", "no net")
+        return subprocess.CompletedProcess(argv, 0, vale_out, "")
+
+    return run
+
+
+def test_errors_syncs_a_missing_style_once_then_lints(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / ".vale.ini").write_text(
+        "StylesPath = .vale\nBasedOnStyles = Vale, Google\n"
+    )
+    seen: list[list[str]] = []
+    monkeypatch.setattr(tools, "run", styled_run(repo, seen, sync=True))
+    assert vale.errors("Clean.\n") == []
+    assert [argv[1] for argv in seen] == ["query", "run", "--output=JSON"]
+
+
+def test_errors_leaves_text_unchecked_when_the_sync_fails(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / ".vale.ini").write_text("StylesPath = .vale\nBasedOnStyles = Google\n")
+    seen: list[list[str]] = []
+    monkeypatch.setattr(tools, "run", styled_run(repo, seen, sync=False))
+    with pytest.raises(vale.ValeError, match=r"missing from \.vale/: Google.*no net"):
+        vale.errors("Clean.\n")
+    assert [argv[1] for argv in seen] == ["query", "run"]

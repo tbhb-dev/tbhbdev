@@ -14,9 +14,63 @@ CONFIGS = (".vale.ini", ".vale")
 # A path that the ``[*.md]`` section of .vale.ini matches.
 PATH = Path("text.md")
 
+# Module constants, not literals in the functions: macOS file systems ignore
+# case, so a mutant that changes a path's case there would pass every test.
+VALE_INI = ".vale.ini"
+STYLES = ".vale"
+VALE_SYNC = "//:vale_sync"
+BAZEL = "bazelisk"
+# Vale's built-in style, which no package provides.
+BUILTIN_STYLE = "Vale"
+# The .vale.ini key that names styles, compared without regard to case.
+BASED_ON = "BasedOnStyles"
+
 
 class ValeError(RuntimeError):
     """Vale or its configuration is missing or failed, so the text is unchecked."""
+
+
+def parse_styles(text: str) -> list[str]:
+    """The styles .vale.ini's ``BasedOnStyles`` lines name, in any section."""
+    named: list[str] = []
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip().lower() == BASED_ON.lower():
+            named += (name.strip() for name in value.split(","))
+    return sorted({name for name in named if name and name != BUILTIN_STYLE})
+
+
+def vale_styles(top: Path) -> list[str]:
+    """Read the styles named in the repository's Vale configuration."""
+    return parse_styles((top / VALE_INI).read_text())
+
+
+def missing_styles(top: Path) -> list[str]:
+    """The named styles with no directory under .vale/."""
+    return [name for name in vale_styles(top) if not (top / STYLES / name).is_dir()]
+
+
+def style_problem(top: Path) -> str | None:
+    """Sync missing vale styles once; why vale can't run, or None."""
+    missing = missing_styles(top)
+    if not missing:
+        return None
+    bazel = tools.find_tool(BAZEL)
+    target = tools.run([bazel, "query", VALE_SYNC], cwd=top)
+    if target.returncode != 0 or VALE_SYNC not in target.stdout.splitlines():
+        return (
+            f"vale styles missing from .vale/: {', '.join(missing)}; "
+            f"missing Bazel target {VALE_SYNC}"
+        )
+    done = tools.run([bazel, "run", VALE_SYNC], cwd=top)
+    still = missing_styles(top)
+    if not still:
+        return None
+    why = " ".join((done.stderr or done.stdout).split())
+    return (
+        f"vale styles missing from .vale/: {', '.join(still)}; "
+        f"`{BAZEL} run {VALE_SYNC}` exited {done.returncode}: {why}"
+    )
 
 
 def errors(text: str) -> list[tuple[int, str]]:
@@ -31,6 +85,8 @@ def errors(text: str) -> list[tuple[int, str]]:
         if not (top / name).exists():
             message = f"missing lint config {name} in {top}"
             raise ValeError(message)
+    if problem := style_problem(top):
+        raise ValeError(problem)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for name in CONFIGS:

@@ -273,6 +273,7 @@ cli_py_library(
         ":prose_output",
         ":tools",
         "//factory/cli/src/tbhbdev/support:pr_title",
+        "//factory/cli/src/tbhbdev/support:vale",
     ],
 )
 
