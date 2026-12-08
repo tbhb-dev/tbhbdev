@@ -558,7 +558,7 @@ def test_selection_without_heal_skips_the_unreachable_and_names_each_refusal(
     def shell(_settings: Settings, t: Host, script: str, **_kw: object) -> str:
         if t.name == "host-down":
             message = "connection refused"
-            raise transport.TransportError(message)
+            raise ssh.TransportError(message)
         return "0.5 4 12582912 6291456 0 0 - -" if "# tbhbdev-limits" in script else ""
 
     monkeypatch.setattr(transport, "shell", shell)
