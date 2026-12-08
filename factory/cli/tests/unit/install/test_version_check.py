@@ -1,12 +1,14 @@
 """Tests for tbhbdev version-check, with a fake runner and no ssh."""
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from tbhbdev.install import version_check
+from tbhbdev.install import go_asset, version_check
+from tbhbdev.install.model import InstallError
 
 A = "a" * 40
 B = "b" * 40
@@ -372,3 +374,96 @@ def test_exit_status(states: list[str], status: int) -> None:
 def test_reference_without_stamps_is_none() -> None:
     assert version_check.reference([None, None]) is None
     assert version_check.reference([]) is None
+
+
+GO_BYTES = b"go-command"
+GO_ROW: dict[str, object] = {
+    "name": "tbhbdev-linux-amd64",
+    "sha256": hashlib.sha256(GO_BYTES).hexdigest(),
+    "size": len(GO_BYTES),
+    "os": ["Linux", "linux"],
+    "cpu": ["x86_64", "AMD64"],
+}
+
+
+def go_manifest(*rows: dict[str, object], version: str = go_asset.GO_RELEASE) -> str:
+    return json.dumps({"version": version, "assets": list(rows)})
+
+
+def test_go_os_and_cpu_lists_normalize() -> None:
+    [asset] = go_asset.parse_go_manifest(
+        go_manifest(
+            {**GO_ROW, "os": ["Linux", "linux", "macOS"], "cpu": ["x86_64", "AMD64"]}
+        )
+    )
+
+    assert asset.systems == {"linux", "darwin"}
+    assert asset.cpus == {"amd64"}
+
+
+@pytest.mark.parametrize("probe", ["Linux x86_64\n", "linux AMD64"])
+def test_go_probe_selects_the_asset(probe: str) -> None:
+    assets = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+
+    assert go_asset.select(assets, probe).name == "tbhbdev-linux-amd64"
+
+
+@pytest.mark.parametrize("probe", ["", "Linux", "Plan9 x86_64", "Linux riscv64"])
+def test_go_unsupported_platform_fails(probe: str) -> None:
+    with pytest.raises(InstallError, match="unsupported platform"):
+        go_asset.select(go_asset.parse_go_manifest(go_manifest(GO_ROW)), probe)
+
+
+def test_go_platform_the_release_lacks_fails() -> None:
+    assets = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+
+    with pytest.raises(InstallError, match="no Go asset for darwin/arm64"):
+        go_asset.select(assets, "Darwin arm64")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not json",
+        go_manifest(version="0.0.1"),
+        go_manifest({**GO_ROW, "sha256": "abc"}),
+        go_manifest({**GO_ROW, "size": 0}),
+        go_manifest({**GO_ROW, "os": []}),
+        go_manifest({**GO_ROW, "os": ["plan9"]}),
+        go_manifest({**GO_ROW, "cpu": ["riscv64"]}),
+        go_manifest({"name": "x"}),
+        json.dumps({"version": go_asset.GO_RELEASE, "assets": [1]}),
+    ],
+)
+def test_go_bad_manifest_fails(text: str) -> None:
+    with pytest.raises(InstallError):
+        go_asset.parse_go_manifest(text)
+
+
+def test_go_stage_caches_verified_bytes_and_describes_the_transfer(
+    tmp_path: Path,
+) -> None:
+    [asset] = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+
+    transfer = go_asset.stage(asset, GO_BYTES, tmp_path)
+    again = go_asset.stage(asset, GO_BYTES, tmp_path)
+
+    assert transfer == again
+    assert transfer.source.read_bytes() == GO_BYTES
+    assert transfer.source.is_relative_to(tmp_path)
+    assert str(transfer.destination) == (
+        f".local/share/tbhbdev/go/{go_asset.GO_RELEASE}/tbhbdev-linux-amd64"
+    )
+    assert (transfer.size, transfer.sha256) == (len(GO_BYTES), asset.sha256)
+
+
+@pytest.mark.parametrize("data", [b"go-command!", b"go-commanD"])
+def test_go_bytes_that_miss_the_manifest_are_not_cached(
+    tmp_path: Path, data: bytes
+) -> None:
+    [asset] = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+
+    with pytest.raises(InstallError, match="does not match"):
+        go_asset.stage(asset, data, tmp_path)
+
+    assert not (tmp_path / go_asset.GO_RELEASE).exists()

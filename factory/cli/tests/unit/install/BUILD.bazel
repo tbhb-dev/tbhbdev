@@ -231,24 +231,13 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_go_asset",
-    srcs = ["test_go_asset.py"],
-    imports = ["../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/install:go_asset",
-        "//factory/cli/src/tbhbdev/install:model",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_version_check",
     srcs = ["test_version_check.py"],
     imports = ["../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/install:go_asset",
+        "//factory/cli/src/tbhbdev/install:model",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
