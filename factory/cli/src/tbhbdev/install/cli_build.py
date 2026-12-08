@@ -47,7 +47,7 @@ def requirement(row):
     if "subdirectory" in row:
         fragments["subdirectory"] = row["subdirectory"]
     if url and fragments:
-        url += ("&" if "#" in url else "#") + urlencode(fragments)
+        url += ("&" if "#" in url else "#") + urlencode(fragments, safe="/")
     pin = f" @ {url}" if url else row.get("specifier", "")
     marker = f" ; {row['marker']}" if row.get("marker") else ""
     return ["--with", name + pin + marker]
@@ -101,7 +101,19 @@ def prune(builds, entry, previous):
         shutil.rmtree(old)
 
 
-def install(revision, source, live, builds, log, lock):
+# Workspace libraries the CLI imports. Outside the monorepo they come from git.
+LIBRARIES = {"tbhb-telemetry": "lib/telemetry", "tbhb-semconv": "lib/semconv"}
+
+
+def libraries(revision, repo_url):
+    rows = (
+        {"name": name, "git": f"{repo_url}@{revision}", "subdirectory": path}
+        for name, path in LIBRARIES.items()
+    )
+    return [arg for row in rows for arg in requirement(row)]
+
+
+def install(revision, source, repo_url, live, builds, log, lock):
     build = builds / revision
     entry = build / "bin/tbhbdev"
     verified = build / ".verified"
@@ -121,7 +133,12 @@ def install(revision, source, live, builds, log, lock):
         )
         # Keep the lock held if uv outlives a cancelled installer.
         subprocess.run(
-            [uv, "tool", "install", "--no-config", source, *extras(live)],
+            [
+                uv, "tool", "install", "--no-config",
+                # [tool.uv.sources] names the workspace, which a git build lacks.
+                "--no-sources", source,
+                *libraries(revision, repo_url), *extras(live),
+            ],
             env=env, stdout=log, stderr=log, check=True, pass_fds=(lock.fileno(),),
         )
     elif not already_live and extras(live) != extras(entry):
@@ -160,7 +177,7 @@ def refresh_hooks(entry, builds, previous, log):
         traceback.print_exc(file=log)
 
 
-def main(revision, source):
+def main(revision, source, repo_url):
     started = time.monotonic()
     home = Path.home()
     live = home / ".local/bin/tbhbdev"
@@ -184,7 +201,9 @@ def main(revision, source):
             except (OSError, subprocess.SubprocessError):
                 traceback.print_exc(file=log)
             try:
-                entry, previous = install(revision, source, live, builds, log, lock)
+                entry, previous = install(
+                    revision, source, repo_url, live, builds, log, lock
+                )
                 after = revision
                 refresh_hooks(entry, builds, previous, log)
                 result = "ok"
@@ -203,7 +222,7 @@ sys.exit(main(*sys.argv[1:]))
 def script(revision: str, repo_url: str) -> str:
     """Return the standalone installer for the account that executes it."""
     source = f"git+{repo_url}@{revision}#subdirectory=factory/cli"
-    args = shlex.join((revision, source))
+    args = shlex.join((revision, source, repo_url))
     resolver = inspect.getsource(resolve)
     return (
         "python=python3\n"

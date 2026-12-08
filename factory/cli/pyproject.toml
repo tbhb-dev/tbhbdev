@@ -419,10 +419,10 @@ ignore-docstrings = true
 
 [tool.pyrefly]
 project-includes = ["src", "tests"]
-# Tests name the fakes in tests/conftest.py in their annotations.
-search-path = ["tests"]
-# The telemetry package is a workspace source outside this check tree.
-replace-imports-with-any = ["tbhb_telemetry.*"]
+# Tests name the fakes in tests/conftest.py in their annotations. The telemetry
+# and semconv workspace libraries sit outside this check tree; their sources
+# are inputs so the imports are checked against the real types.
+search-path = ["tests", "../../lib/telemetry/src", "../../lib/semconv/python"]
 # The strict preset, with every error kind below pinned to error on top.
 preset = "strict"
 

@@ -124,12 +124,28 @@ def test_script_carries_over_receipt_requirements(home: Path) -> None:
         "tool",
         "install",
         "--no-config",
+        "--no-sources",
         f"git+{URL}@{REVISION}#subdirectory=factory/cli",
+        "--with",
+        f"tbhb-telemetry @ git+{URL}@{REVISION}#subdirectory=lib/telemetry",
+        "--with",
+        f"tbhb-semconv @ git+{URL}@{REVISION}#subdirectory=lib/semconv",
         "--with",
         "one[feature]>=2",
         "--with",
         "two @ git+https://example.com/two@xyz#subdirectory=cli",
     ]
+
+
+def test_script_resolves_workspace_libraries_from_the_revision(home: Path) -> None:
+    assert run_install().returncode == 0
+    args = (home / "uv.args").read_text().splitlines()[2:]
+    revision = f"git+{URL}@{REVISION}"
+    # The CLI's workspace-only sources cannot resolve outside the monorepo.
+    assert "--no-sources" in args
+    assert f"{revision}#subdirectory=factory/cli" in args
+    assert f"tbhb-telemetry @ {revision}#subdirectory=lib/telemetry" in args
+    assert f"tbhb-semconv @ {revision}#subdirectory=lib/semconv" in args
 
 
 def test_cli_switches_live_link(home: Path, capfd: pytest.CaptureFixture[str]) -> None:
