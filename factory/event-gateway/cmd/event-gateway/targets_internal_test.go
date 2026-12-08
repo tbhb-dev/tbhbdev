@@ -27,6 +27,11 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/event-gateway/internal/temporaltarget"
 )
 
+var (
+	_ error = (*net.AddrError)(nil)
+	_ error = (*os.PathError)(nil)
+)
+
 const ruleMatch = `"match":{"provider":"github","event":"pull_request",` +
 	`"repository":["example/repo"],"action":["opened"]}`
 

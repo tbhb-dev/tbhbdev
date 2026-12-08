@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics
+# cspell:words gometrics rdeps
 
 import json
 import sys
@@ -8,6 +8,7 @@ import tokenize
 from pathlib import Path
 
 from comparison import difference, label
+from coupling import commits, ranking
 from metrics import Report, budget_failures, measure, median_test_reach
 
 GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
@@ -25,11 +26,29 @@ def read_tree(root: Path) -> dict[str, str]:
     return modules
 
 
+def go_test_reach(report: Report, rdeps: str) -> None:
+    """Count the Go tests that reach each package of a Go report.
+
+    Each line of rdeps is a package name and a go_test label, as printed by
+    `bazel query 'kind(go_test, rdeps(//..., LIBRARY))'` for that package.
+    """
+    tests: dict[str, set[str]] = {}
+    for line in rdeps.splitlines():
+        package, label = line.split()
+        tests.setdefault(package, set()).add(label)
+    for name, metrics in report["modules"].items():
+        metrics["test_files"] = len(tests.get(name, ()))
+
+
 def snapshot(root: Path) -> Report:
     # A Go module arrives as the JSON report that factory/cli/cmd/gometrics
-    # prints, since go/packages loads it.
+    # prints, since go/packages loads it. A file of rdeps lines beside it
+    # holds the test reach, which only Bazel can query.
     if root.suffix == ".json":
         report: Report = json.loads(root.read_text(encoding="utf-8"))
+        rdeps = root.with_suffix(".rdeps")
+        if rdeps.is_file():
+            go_test_reach(report, rdeps.read_text(encoding="utf-8"))
         return report
     return measure(read_tree(root / "src"), read_tree(root / "tests"))
 
@@ -60,7 +79,21 @@ def go_report(go: list[str]) -> int:
     return 0
 
 
+def history(log: Path, root: Path) -> str:
+    # The log is `git log --name-only --format=%x00`. Advisory: it never gates.
+    changes = commits(log.read_text(encoding="utf-8"))
+    complexity = {
+        name: (root / name).read_bytes().count(b"\n")
+        for name in set().union(*changes)
+        if (root / name).is_file()
+    }
+    return ranking(changes, complexity)
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--history"]:
+        sys.stdout.write(history(Path(argv[1]), Path(argv[2])))
+        return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
     # The Go section follows `--go BASE.json HEAD.json`, the output of the

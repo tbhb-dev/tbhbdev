@@ -1,4 +1,5 @@
 {
+  "chain": ["fixture/cmd/app", "fixture/internal/bridge", "fixture/internal/domain/deep"],
   "totals": {
     "cumulative_component_dependency": 4
   },
