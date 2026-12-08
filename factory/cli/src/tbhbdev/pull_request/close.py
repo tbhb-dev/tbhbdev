@@ -35,6 +35,7 @@ from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
+from tbhbdev.content.issue_client import GitHubClient, visibility
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -43,12 +44,14 @@ from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.pull_request import opened
+from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.tools import gh
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+CLOSE_COMMENT_PATH = Path(".github") / "PULL_REQUEST_CLOSE_COMMENT.md"
 REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision"}
 RELATIONSHIP_WRITES = {
@@ -185,9 +188,37 @@ def opener_note(data: Mapping[str, object], env: Mapping[str, str]) -> str:
     return "" if own else "Closed by a session other than the opener.\n\n"
 
 
-def close_comment(reason: str, note: str, line: str) -> str:
-    """The final comment: a note, the reason, then the trailer."""
-    return f"{note}{reason}\n\n{line}\n"
+def close_comment(reason: str, note: str, line: str, repo: str) -> str:
+    """The final comment: a note, the reason, then the trailer.
+
+    The text passes the secret scan and Vale before anything is sent.
+
+    Raises:
+        SystemExit: The scan or Vale refuses the text, or can't run.
+    """
+    text = f"{note}{reason}\n\n{line}\n"
+    api = GitHubClient()
+    api.configure(repo)
+    try:
+        content.check_text(api, text, "close comment", visibility(api, repo), repo=repo)
+    except content.Refused as exc:
+        raise SystemExit(str(exc)) from exc
+    try:
+        problems = pr_prose.lint(
+            text.splitlines(),
+            1,
+            path=CLOSE_COMMENT_PATH,
+            vale_only=True,
+            drop=frozenset(),
+        )
+    except (OSError, SystemExit) as exc:
+        message = f"refusing close comment: Vale could not run: {exc}"
+        raise SystemExit(message) from exc
+    if problems:
+        found = "; ".join(f"line {number}: {why}" for number, why in problems)
+        message = f"refusing close comment: {found}"
+        raise SystemExit(message)
+    return text
 
 
 def run_close(argv: list[str], *, dry_run: bool) -> int:
@@ -473,14 +504,14 @@ def main(
     repo = pr_repository.origin_repository()
     if args.kind == "pr":
         data = view("pr", args.number, repo)
-        text = close_comment(args.reason, opener_note(data, env), line)
+        text = close_comment(args.reason, opener_note(data, env), line, repo)
         if args.delete_branch:
             check_dependents(data)
         words = ["pr", "close", str(args.number), "--repo", f"github.com/{repo}"]
         words += ["--comment", text]
     else:
         data = view("issue", args.number, repo)
-        text = close_comment(args.comment or "Closed.", "", line)
+        text = close_comment(args.comment or "Closed.", "", line, repo)
         reason = REASONS[args.reason]
         words = ["issue", "close", str(args.number), "--repo", f"github.com/{repo}"]
         words += ["--reason", reason]
