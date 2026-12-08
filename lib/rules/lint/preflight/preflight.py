@@ -487,6 +487,11 @@ async def design_report(checkout: Path, scratch: Path) -> None:
     go = scratch / "go-base.json", scratch / "go-head.json"
     await go_metrics(checkout, go[0])
     await go_metrics(root, go[1])
+    # The draft, when present, must justify each new Go dependency.
+    draft = await asyncio.to_thread(
+        lambda: DRAFT.resolve() if DRAFT.is_file() else None
+    )
+    body = ("--pr-body", draft) if draft else ()
     report = await run(
         *BAZEL_RUN,
         f"--run_under=cd {shlex.quote(str(scratch))} &&",
@@ -494,6 +499,7 @@ async def design_report(checkout: Path, scratch: Path) -> None:
         "--",
         (checkout / "factory/cli").resolve(),
         (root / "factory/cli").resolve(),
+        *body,
         "--go",
         *go,
         capture=True,
