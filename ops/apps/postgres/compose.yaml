@@ -8,9 +8,9 @@ x-hardening: &hardening
 services:
   postgres:
     <<: *hardening
-    # Built by ./build.sh from ./Dockerfile; pin the built digest on release.
-    # yamllint disable-line rule:line-length
-    image: shared-postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    # Built on the host by ./build.sh from ./Dockerfile (whose base image is
+    # digest-pinned). No registry serves this tag, so it cannot carry a digest.
+    image: shared-postgres:17
     # The deployment creates and owns the data and log directories for 999:999.
     user: "999:999"
     mem_limit: 4g
@@ -87,7 +87,7 @@ services:
   postgres-exporter:
     <<: *hardening
     # yamllint disable-line rule:line-length
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
     mem_limit: 128m
     restart: unless-stopped
     depends_on:

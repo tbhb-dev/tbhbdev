@@ -625,8 +625,9 @@ def test_writer_selects_one_store(
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
     mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
-    mocker.patch("tbhbdev.issue.visibility", autospec=True, return_value="PUBLIC")
-    mocker.patch("tbhbdev.issue.content.check_text", autospec=True)
+    mocker.patch("tbhbdev.issue_title.visibility", autospec=True, return_value="PUBLIC")
+    mocker.patch("tbhbdev.issue_title.content.check_text", autospec=True)
+    mocker.patch("tbhbdev.issue_title.pr_prose.lint", autospec=True, return_value=[])
     comment = mocker.patch(
         "tbhbdev.issue.content.add_comment", autospec=True, return_value={"id": 7}
     )
@@ -665,6 +666,45 @@ def test_writer_selects_one_store(
     else:
         payload = {"title": "Renamed"} if verb == "update" else {"state": "open"}
         client.rest.assert_any_call("PATCH", "/repos/example/demo/issues/2", payload)
+
+
+def test_github_title_update_refuses_a_vale_error_before_any_request(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    lint = mocker.patch(
+        "tbhbdev.issue_title.pr_prose.lint",
+        autospec=True,
+        return_value=[(1, "vale Vale.Avoid: do not use this")],
+    )
+
+    command = ["issue", "update", "example/demo#2", "--title", "Bad title"]
+    assert cli.main(command) == 1
+    assert "vale Vale.Avoid: do not use this" in capsys.readouterr().err
+    assert lint.call_args.args[0] == ["Bad title"]
+    client.rest.assert_not_called()
+
+
+def test_github_title_update_refuses_when_vale_cannot_run(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    mocker.patch(
+        "tbhbdev.issue_title.pr_prose.lint",
+        autospec=True,
+        side_effect=SystemExit("no vale"),
+    )
+
+    command = ["issue", "update", "example/demo#2", "--title", "Fine title"]
+    assert cli.main(command) == 1
+    assert "cannot lint the issue title: no vale" in capsys.readouterr().err
+    client.rest.assert_not_called()
 
 
 uses_env = pytest.mark.usefixtures("private_issue_scans")
