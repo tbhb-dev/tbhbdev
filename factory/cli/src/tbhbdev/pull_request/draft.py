@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 """Validate a draft and retain its title, text, and metadata."""
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -18,6 +19,7 @@ from tbhbdev.pull_request.body import (
     is_blank,
     ref_problems,
     scan,
+    split_blocks,
 )
 
 DRAFT = Path(".github") / "PULL_REQUEST_DRAFT.md"
@@ -34,8 +36,53 @@ class Checked:
 
 
 if TYPE_CHECKING:
-    import re
     from collections.abc import Sequence
+
+CI_REPORT_MESSAGE = (
+    "leave CI and preflight check results out of Verification; "
+    "name the committed tests or a runnable command instead"
+)
+UNCOMMITTED_TEST_MESSAGE = (
+    "Verification must cite committed tests in the branch, "
+    "not standalone, ad hoc, or uncommitted tests"
+)
+_CHECK_NAMES = (
+    r"(?<![_./-])\b(?:preflight|affected-tests|affected-targets|"
+    r"lint-baselines|cli-coverage|gazelle-current|pr-size|design-report)\b(?![_./-])"
+)
+_RUN_VERBS = r"\b(?:ran|running|executed?|executing)\b"
+_RESULT_WORDS = (
+    r"\b(?:ran|passed|passing|failed|failing|succeeded|completed?|"
+    r"green|pass|fail|ok|results?|reports?)\b"
+)
+VERIFICATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            rf"(?i)(?:"
+            rf"{_RUN_VERBS}.*{_CHECK_NAMES}"
+            rf"|{_CHECK_NAMES}.*{_RESULT_WORDS}"
+            rf"|(?<![_./-])\bpreflight\s+--"
+            rf"|//:preflight"
+            rf"|bazel(?:isk)?\s+(?:test|build)\s+//\.\.\."
+            rf"|(?<![_./-])\bci\b.*\b(?:runs?|running|checks?|checking|"
+            rf"reports?|reporting|suite|pass(?:es|ed|ing)?|green|full)\b"
+            rf"|\b(?:left|leave)\b.*\bto\s+ci\b(?![_/-])"
+            rf")"
+        ),
+        CI_REPORT_MESSAGE,
+    ),
+    (
+        re.compile(
+            r"(?i)(?:"
+            r"\bstandalone\s+(?:tests?|checks?|scripts?)\b"
+            r"|\bad[- ]hoc\b"
+            r"|\buncommitted\b"
+            r"|\bnot\s+(?:committed|in\s+(?:the|this)\s+branch)\b"
+            r")"
+        ),
+        UNCOMMITTED_TEST_MESSAGE,
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -72,13 +119,32 @@ def check_head(
     return DraftHead(found[1], lines[start:], meta, problems)
 
 
+def verification_problems(lines: Sequence[Line]) -> list[Problem]:
+    """Reject CI reports and uncommitted or ad hoc tests in Verification."""
+    _, blocks, _ = split_blocks(lines)
+    verification = next(
+        (block for block in blocks if block.heading == "Verification"), None
+    )
+    if verification is None:
+        return []
+    problems: list[Problem] = []
+    for line in verification.lines:
+        text = line.raw if line.code else line.text
+        for pattern, message in VERIFICATION_RULES:
+            if pattern.search(text):
+                problems.append((line.no, message))
+    return problems
+
+
 def check_body(
     head: DraftHead, sections: Sequence[Section], llm_line: re.Pattern[str]
 ) -> list[Problem]:
     """Validate the draft's body and references once its title is known."""
-    return body_problems(
-        head.lines[1:], head.lines[0], sections, llm_line
-    ) + ref_problems(head.lines)
+    return (
+        body_problems(head.lines[1:], head.lines[0], sections, llm_line)
+        + ref_problems(head.lines)
+        + verification_problems(head.lines[1:])
+    )
 
 
 def checked_draft(head: DraftHead, problems: Sequence[Problem]) -> Checked:
