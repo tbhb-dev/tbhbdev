@@ -96,7 +96,7 @@ def test_merge_events_is_idempotent_and_keeps_everything_else() -> None:
 
 
 def test_merge_events_replaces_its_own_where_they_stood() -> None:
-    marked = {"command": "tbhbdev alpha old # tbhbdev alpha install"}
+    marked = {"command": "tbhbdev old # tbhbdev install"}
     config: Json = {
         "hooks": {
             "Pre": [
@@ -137,25 +137,12 @@ def test_merge_events_refuses_a_config_it_cannot_read(
         settings.merge_events(config, DESIRED)
 
 
-def test_merge_antigravity_keeps_user_handlers_in_legacy_groups() -> None:
-    old = {"command": "tbhbdev alpha old # tbhbdev alpha install"}
-    name = "tbhbdev-alpha-identity"
-    config: Json = {
-        "tbhbdev-alpha-run-stop": {"Stop": [old]},
-        name: {
-            "SessionStart": [old, THEIRS],
-            "PreToolUse": [{"hooks": [old, THEIRS]}],
-            "metadata": "keep",
-        },
-    }
+def test_merged_config_antigravity_preserves_other_groups() -> None:
+    config: Json = {"other": {"SessionStart": [THEIRS]}}
     merged = settings.merged_config("antigravity", config)
     assert merged == {
         **hooks.agy_hooks(),
-        name: {
-            "SessionStart": [THEIRS],
-            "PreToolUse": [{"hooks": [THEIRS]}],
-            "metadata": "keep",
-        },
+        "other": {"SessionStart": [THEIRS]},
     }
     assert settings.merged_config("antigravity", merged) == merged
 

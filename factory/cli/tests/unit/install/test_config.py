@@ -58,7 +58,7 @@ def test_a_claude_install_strips_the_old_send_message_and_stop_guards(
 ) -> None:
     path = isolated_home / ".claude" / "settings.json"
     path.parent.mkdir()
-    guard = {"command": "tbhbdev alpha state-guard # tbhbdev alpha install"}
+    guard = {"command": marked("state-guard")}
     old = {
         "hooks": {
             "Stop": [{"hooks": [THEIRS]}, {"hooks": [guard]}],

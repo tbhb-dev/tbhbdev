@@ -11,7 +11,6 @@ from tbhbdev.install.git.prek import prek_install, prek_run
 from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.install.scripts import (
     IDENTITY_SHIM_MARK,
-    LEGACY_IDENTITY_SHIM_MARK,
     identity_shim,
     pre_push_shim,
 )
@@ -22,7 +21,6 @@ from tbhbdev.support.git import TBHB_DEV_ORIGIN, TBHB_DEV_ORIGIN_ERE
 def identity_hook_text(text: str) -> bool:
     return (
         bool(IDENTITY_SHIM_MARK.search(text))
-        or bool(LEGACY_IDENTITY_SHIM_MARK.search(text))
         or "# ascm interim agent identity hook (tools/interim/install.sh)" in text
     )
 
@@ -127,16 +125,3 @@ def has_pre_push_chain(hooks: Path) -> bool:
         and chain.is_file()
         and os.access(chain, os.X_OK)
     )
-
-
-def migrate_git_shim(hook: Path, verb: str = "") -> None:
-    """Refresh an alpha-marked wrapper without reinstalling its chain."""
-    if (
-        not hook.is_symlink()
-        and hook.is_file()
-        and LEGACY_IDENTITY_SHIM_MARK.search(hook.read_text(errors="replace"))
-    ):
-        if verb:
-            write_identity_hook(hook, verb)
-        else:
-            write_pre_push_hook(hook)

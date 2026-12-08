@@ -84,36 +84,6 @@ def merge_events(
     return {**config, "hooks": hooks} if should_merge else config
 
 
-def antigravity_user_events(events: Json) -> Json:
-    remaining = dict(events)
-    for event, entries in events.items():
-        if not isinstance(entries, list) or not entries:
-            continue
-        groups = [entry for entry in cast("list[object]", entries) if not ours(entry)]
-        kept, _ = strip_ours(groups)
-        if kept:
-            remaining[event] = kept
-        else:
-            del remaining[event]
-    return remaining
-
-
-def merge_antigravity(config: Json) -> Json:
-    """Remove managed handlers from former named groups, keeping user entries."""
-    desired = agy_hooks()
-    merged = {**config, **desired}
-    for name in desired:
-        legacy = name.replace("tbhbdev-", "tbhbdev-alpha-", 1)
-        events = config.get(legacy)
-        if isinstance(events, dict):
-            remaining = antigravity_user_events(cast("Json", events))
-            if remaining:
-                merged[legacy] = remaining
-            else:
-                del merged[legacy]
-    return merged
-
-
 def merged_config(harness: str, config: Json, *, install_missing: bool = True) -> Json:
     """A harness config with this command's hooks merged in."""
     if harness == CLAUDE:
@@ -128,7 +98,7 @@ def merged_config(harness: str, config: Json, *, install_missing: bool = True) -
         return {**merged, "env": {**fields, **AGENT_ENVIRONMENT}}
     if harness == CODEX:
         return merge_events(config, codex_hooks(), install_missing=install_missing)
-    return merge_antigravity(config)
+    return {**config, **agy_hooks()}
 
 
 def parse_config(text: str | None) -> Json:

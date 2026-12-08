@@ -100,4 +100,4 @@ Both `state-guard` and `session-context` run regardless of origin.
 At SessionStart, Claude Code runs `tbhbdev install --hook`, which puts the `gh` shim first on PATH for the session's commands and reinstalls the git hooks of the worktree the session starts in.
 Its PostModelSwitch hook records a `/model` switch, so a commit in the next turn credits the new model.
 
-The agent commands create a worktree state directory at `$(git rev-parse --git-dir)/tbhbdev-state`, so sessions in two worktrees of one clone keep separate state. Stop active runs before upgrading from a build that used the `tbhb-alpha` directory. `tbhbdev install` refreshes the old Git hooks and shims and moves the user state and the clone's worktree state to `tbhbdev-state`. If both directories exist, the installer reports the conflict and preserves both. This keeps stored identities, the pull request opener ledger, and pending review drafts available.
+The agent commands create a worktree state directory at `$(git rev-parse --git-dir)/tbhbdev-state`, so sessions in two worktrees of one clone keep separate state.

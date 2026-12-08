@@ -1,7 +1,6 @@
 """Tests for install command."""
 
 import hashlib
-import io
 import json
 import shutil
 import sys
@@ -9,7 +8,6 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.install.conftest import make_repo
 from unit.install.expectations import (
     FOREIGN_CONFIG,
     THEIRS,
@@ -24,8 +22,6 @@ from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import command, hooks
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from unit.install.conftest import World
 
 
@@ -33,24 +29,6 @@ def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
     assert command.main([], "p") == 0
     assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == ["gh", "ssh"]
     del world
-
-
-def test_main_migrates_alpha_user_state(world: World) -> None:
-    old = world.home.parent / "xdg-state/tbhbdev/tbhb-alpha"
-    new = old.with_name("tbhbdev-state")
-    old.mkdir(mode=0o700, parents=True)
-    (old / "identity.json").write_text("{}")
-
-    assert command.main(["--dry-run"], "p") == 0
-    assert not new.exists()
-    assert command.main([], "p") == 0
-    assert old not in old.parent.iterdir()
-    assert (new / "identity.json").read_text() == "{}"
-    assert new.stat().st_mode & 0o777 == 0o700
-    old.mkdir()
-    assert command.main([], "p") == 1
-    assert old.is_dir()
-    assert (new / "identity.json").read_text() == "{}"
 
 
 def test_main_fails_when_only_the_statusline_step_fails(
@@ -88,20 +66,12 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert (world.hooks / "commit-msg").is_file()
 
 
-def test_hooks_only_installs_harnesses_and_migrates_git_hooks(
+def test_hooks_only_installs_harnesses_without_git_hooks_or_shims(
     world: World,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    clone = make_repo(world.home / "Code/github.com/tbhb-dev/example")
-    managed = clone / ".git" / "hooks"
-    legacy = "# tbhbdev alpha agent identity hook (tbhbdev alpha install)\n"
-    shims = [managed / name for name in ("commit-msg", "pre-push")]
-    for path in shims:
-        path.write_text(legacy)
     monkeypatch.chdir(world.home)
     assert command.main(["--hooks-only"], "tbhbdev install") == 0
-    for path in shims:
-        assert "# tbhbdev agent identity hook (tbhbdev install)" in path.read_text()
     assert (world.home / ".claude" / "settings.json").is_file()
     assert (world.home / ".codex" / "hooks.json").is_file()
     assert world.prek_calls() == []

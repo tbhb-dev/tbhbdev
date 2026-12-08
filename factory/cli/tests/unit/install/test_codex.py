@@ -67,7 +67,7 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
 ) -> None:
     env, codex = codex_env(isolated_home)
     hooks = codex / "hooks.json"
-    old_ours = {"command": "tbhbdev alpha guard-op # tbhbdev alpha install"}
+    old_ours = {"command": "tbhbdev guard-op # tbhbdev install"}
     codex.mkdir()
     hooks.write_text(
         json.dumps(
