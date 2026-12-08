@@ -132,10 +132,11 @@ def build_reason(run: StopRun) -> str | None:
 def size_reason(run: StopRun, start: str) -> str | None:
     """Tell the run its branch is over the size limit before it stops."""
     reference = run["reference"]
+    size_base = run.get("size_base", start)
     try:
         with contextlib.chdir(run["workspace"]):
             counts = size_gate.size_counts(
-                run.get("size_base", start),
+                size_base,
                 reference,
                 head_branch=reference.removeprefix("refs/heads/"),
             )
