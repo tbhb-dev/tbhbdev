@@ -145,11 +145,17 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[:1] == ["--drift"]:
         # The files are go.work, the Structurizr workspace, the go-arch-lint
-        # file and the building block view. Advisory: it never gates.
+        # file and the building block view, then one or more MODULE
+        # directories of the tool, relative to the repository root. Advisory:
+        # it never gates.
+        paths, scope = argv[1:5], set(argv[5:])
+        if not scope:
+            msg = "--drift takes four files and at least one MODULE"
+            raise ValueError(msg)
         work, workspace, config, view = (
-            Path(path).read_text(encoding="utf-8") for path in argv[1:]
+            Path(path).read_text(encoding="utf-8") for path in paths
         )
-        sys.stdout.write(drift_section(work, workspace, config, view))
+        sys.stdout.write(drift_section(work, workspace, config, view, scope))
         return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))

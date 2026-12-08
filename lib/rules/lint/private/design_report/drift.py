@@ -43,14 +43,17 @@ def entries(documented: set[str], actual: set[str], place: str) -> list[str]:
     ]
 
 
-def drift_section(work: str, workspace: str, config: str, view: str) -> str:
+def drift_section(
+    work: str, workspace: str, config: str, view: str, scope: set[str]
+) -> str:
     """List where the Structurizr workspace and the building block view differ.
 
     The workspace containers are compared with the module directories of
-    go.work, and the components of go-arch-lint with the building block view.
+    go.work that are in the scope, the module roots of the tool, and the
+    components of go-arch-lint with the building block view.
     """
     lines = [
-        *entries(set(CONTAINER.findall(workspace)), modules(work), "workspace"),
+        *entries(set(CONTAINER.findall(workspace)), modules(work) & scope, "workspace"),
         *entries(blocks(view), components(config), "building block view"),
     ]
     return "\n".join(

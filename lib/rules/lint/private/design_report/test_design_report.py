@@ -345,12 +345,12 @@ class DesignReportTest(TestCase):
             for name, text in files.items():
                 (Path(tmp) / name).write_text(text, encoding="utf-8")
             argv = ["--drift", *(str(Path(tmp) / name) for name in files)]
-            assert run_report(argv) == 0
+            assert failure(argv) is ValueError
+            assert run_report([*argv, "factory/cli", "factory/x"]) == 0
         lines = out.getvalue().splitlines()
         assert lines[0] == "## Documentation drift"
         assert [line for line in lines if line.startswith("- ")] == [
             "- missing from the workspace: <code>factory/x</code>",
-            "- missing from the workspace: <code>tools/lint</code>",
             "- stale in the workspace: <code>factory/old</code>",
             "- missing from the building block view: <code>repo</code>",
             "- stale in the building block view: <code>gone</code>",
@@ -364,7 +364,8 @@ class DesignReportTest(TestCase):
             )
             (Path(tmp) / "arch.yml").write_text("components:\n", encoding="utf-8")
             (Path(tmp) / "blocks.md").write_text("## Components\n", encoding="utf-8")
-            assert run_report(["--drift", *(str(Path(tmp) / n) for n in files)]) == 0
+            argv = ["--drift", *(str(Path(tmp) / n) for n in files)]
+            assert run_report([*argv, "factory/cli"]) == 0
         assert "No documentation drift." in clean.getvalue()
 
     def test_history_ranks_coupling_and_hotspots(self) -> None:
