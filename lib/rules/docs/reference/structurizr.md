@@ -16,7 +16,7 @@ generated:
 
 # Structurizr macro reference
 
-Load `structurizr_workspace` from `@tbhb_rules_structurizr//:defs.bzl`. Paths are relative to the target package.
+Load `structurizr_workspace` from `@tbhb_rules_structurizr//:defs.bzl`. Committed export paths are relative to the target package.
 
 ```starlark
 structurizr_workspace(
@@ -29,7 +29,8 @@ structurizr_workspace(
 
 ## Targets and checks
 
-- Run `bazel run :architecture` to refresh committed JSON and images and remove orphan images. Declare local imports in `data`.
+- Run `bazel run :architecture` to refresh committed JSON and images and remove orphan images.
+- Declare imports, including the workspace named in `workspace extends`, as source file labels in `data`. The DSL and its imports can live in different packages of the same repository. Write import paths relative to the DSL file that reads them.
 - Build `:architecture.renders` for JSON, PlantUML text, SVG, and PNG exports. Each view has a main diagram and a legend.
 - Run `:architecture_test` for lint, freshness, and PNG checks.
 - Lint always runs `validate -w` and `inspect -w -s error,warning`. Inspections with severity `ERROR` or `WARNING` fail. Severities `INFO` and `IGNORE` pass. Command errors fail too. The runner also looks for violation lines in what `inspect` prints. Other output passes.

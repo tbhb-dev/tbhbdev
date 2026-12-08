@@ -25,11 +25,15 @@ def _cli(ctx):
             return file
     fail("the Structurizr hub must include lib/structurizr-cli.jar")
 
+def _source_path(file):
+    return file.owner.package + "/" + file.owner.name if file.owner.package else file.owner.name
+
 def _sources(ctx, short = False):
     args = []
     for file in [ctx.file.dsl] + ctx.files.data:
-        relative = _package_file(ctx, file)
-        args += [file.short_path if short else file.path, relative]
+        if not file.is_source or file.owner.repo_name != ctx.label.repo_name:
+            fail("workspace inputs must be source files in the target's repository")
+        args += [file.short_path if short else file.path, _source_path(file)]
     return args
 
 def _renders_impl(ctx):
@@ -37,7 +41,7 @@ def _renders_impl(ctx):
     tree = ctx.actions.declare_directory(ctx.label.name + "/exports")
     ctx.actions.run(
         executable = ctx.executable._runner,
-        arguments = ["render", java.path, _cli(ctx).dirname, _package_file(ctx, ctx.file.dsl), ctx.file._plantuml.path, tree.path, ctx.files._fonts[0].dirname] + _sources(ctx),
+        arguments = ["render", java.path, _cli(ctx).dirname, _source_path(ctx.file.dsl), ctx.file._plantuml.path, tree.path, ctx.files._fonts[0].dirname] + _sources(ctx),
         inputs = depset([ctx.file.dsl, ctx.file._plantuml] + ctx.files.data + ctx.files._cli + ctx.files._fonts + runtime),
         outputs = [tree],
         mnemonic = "StructurizrExport",
@@ -78,7 +82,7 @@ def _lint_impl(ctx):
     java, runtime = _java(ctx)
     return _script(
         ctx,
-        ["lint", java.short_path, _cli(ctx).short_path.rpartition("/")[0], _package_file(ctx, ctx.file.dsl)] + _sources(ctx, short = True),
+        ["lint", java.short_path, _cli(ctx).short_path.rpartition("/")[0], _source_path(ctx.file.dsl)] + _sources(ctx, short = True),
         [ctx.file.dsl] + ctx.files.data + ctx.files._cli + runtime,
     )
 
@@ -92,15 +96,12 @@ _lint_test = rule(
     },
 )
 
-def _package_file(ctx, file):
-    if not file.is_source or file.owner.repo_name != ctx.label.repo_name or file.owner.package != ctx.label.package:
-        fail("workspace inputs and committed exports must be source files in the target's package")
-    return file.owner.name
-
 def _manifest(ctx):
     lines = []
     for file in ctx.files.committed:
-        path = _package_file(ctx, file)
+        if not file.is_source or file.owner.repo_name != ctx.label.repo_name or file.owner.package != ctx.label.package:
+            fail("committed exports must be source files in the target's package")
+        path = file.owner.name
         if path == ctx.attr.workspace_json:
             relative = "workspace.json"
         else:
@@ -168,20 +169,21 @@ def structurizr_workspace(name, dsl, workspace_json, diagrams_dir, data = [], **
     uses its sandbox profile. DSL is trusted input: scripts, plugins and
     absolute includes can access the host.
 
-    Paths are relative to this package. Keep committed renders byte for
-    byte in Git and exclude them from whitespace and line-ending fixers.
-    Imported DSL, documentation and decisions must be local source files
-    in this package and listed in `data`. Inputs are copied before export
-    so documentation filenames remain relative even in symlinked sandboxes.
+    Committed export paths are relative to this package. Keep committed
+    renders byte for byte in Git and exclude them from whitespace and
+    line-ending fixers. Declare extended workspaces, imported DSL,
+    documentation and decisions in `data`. The DSL and its imports must
+    be source files in this repository. The rule copies inputs in
+    repository layout to preserve relative paths in symlinked sandboxes.
     The update target copies JSON and images and removes orphan images;
     PlantUML text remains in the output tree.
 
     Args:
         name: Update target name; tests are grouped as `<name>_test`.
-        dsl: Local workspace DSL source with basename workspace.dsl.
+        dsl: Workspace DSL source with basename workspace.dsl.
         workspace_json: Committed JSON path, including its filename.
         diagrams_dir: Directory of committed SVG and PNG files.
-        data: Local inputs read by the workspace, relative to the DSL.
+        data: Labels of source files read by the workspace.
         **kwargs: Common target attributes, including tags and visibility.
     """
     if str(dsl).split(":")[-1].split("/")[-1] != "workspace.dsl":

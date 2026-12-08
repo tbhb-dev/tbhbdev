@@ -1,0 +1,41 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@tbhb_rules_structurizr//:defs.bzl", "structurizr_workspace")
+
+repo_files()
+
+# These fixtures exercise rendering without maintaining committed exports.
+structurizr_workspace(
+    name = "subsystem",
+    testonly = True,
+    data = ["//docs/architecture:workspace.dsl"],
+    diagrams_dir = "testdata/subsystem/diagrams",
+    dsl = "testdata/subsystem/workspace.dsl",
+    tags = ["manual"],
+    workspace_json = "testdata/subsystem/workspace.json",
+)
+
+structurizr_workspace(
+    name = "broken",
+    testonly = True,
+    data = ["//docs/architecture:workspace.dsl"],
+    diagrams_dir = "testdata/broken/diagrams",
+    dsl = "testdata/broken/workspace.dsl",
+    tags = ["manual"],
+    workspace_json = "testdata/broken/workspace.json",
+)
+
+sh_test(
+    name = "renders_inherited_workspace_test",
+    srcs = ["renders_inherited_workspace_test.sh"],
+    args = ["$(rlocationpath :subsystem.renders)"],
+    data = [":subsystem.renders"],
+)
+
+expect_failure_test(
+    name = "rejects_broken_extends_test",
+    exit_status = 1,
+    pattern = "missing/workspace\\.dsl could not be found",
+    test = ":broken_lint_test",
+)
