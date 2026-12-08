@@ -351,6 +351,8 @@ def dismiss(
             if parse_marker(body) is not None:
                 if not _dismissed(state, body):
                     body = f"SUPERSEDED: {reason}\n{body}"
+                    if problems := lint_post(body):
+                        raise ReviewError("\n".join(problems))
                     api.request("PUT", path, {"body": body})
                 return
         case _:  # pragma: no mutate -- falls through to the same refusal
@@ -382,6 +384,8 @@ def reply(
         case _:
             message = "review lacks a 40-hex commit ID"
             raise ReviewError(message)
+    if problems := lint_post(body):
+        raise ReviewError("\n".join(problems))
     body += f"<!-- tbhb-reply v1 review={review_id} -->"
     response = api.request("POST", f"repos/{repo}/issues/{pr}/comments", {"body": body})
     match cast("dict[str, object] | None", response):  # pragma: no mutate -- cast
