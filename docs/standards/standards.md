@@ -49,12 +49,15 @@ This standard has no exceptions.
 
 ## Related
 
+- [Bazel standard](bazel.md)
+- [Data formats standard](data-formats.md)
 - [Errors and exit codes standard](errors-and-exit-codes.md)
 - [Go command-line tool standard](go-cli.md)
 - [Go layout standard](go-layout.md)
 - [Go observability standard](go-observability.md)
 - [Go service standard](go-service.md)
 - [Go testing standard](go-testing.md)
+- [Time standard](time.md)
 - [Go security standard](go-security.md)
 - [Observability standard](observability.md)
 - [Repository instructions](../../AGENTS.md)
