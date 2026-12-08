@@ -1,0 +1,20 @@
+[
+  {
+    "args": ["repo", "item", "apply", "--dry-run", "first"],
+    "stdout": "",
+    "stderr": "would apply first\n",
+    "writes": []
+  },
+  {
+    "args": ["repo", "item", "apply", "first"],
+    "stdout": "applied first\n",
+    "stderr": "",
+    "writes": ["first"]
+  },
+  {
+    "args": ["repo", "item", "apply", "--dry-run", "second"],
+    "stdout": "",
+    "stderr": "would apply second\n",
+    "writes": ["first"]
+  }
+]
