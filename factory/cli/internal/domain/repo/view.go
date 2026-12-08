@@ -23,7 +23,6 @@ type Info struct {
 	FullName      string
 	DefaultBranch string
 	Private       bool
-	Archived      bool
 }
 
 // Reader fetches one repository by owner and name.

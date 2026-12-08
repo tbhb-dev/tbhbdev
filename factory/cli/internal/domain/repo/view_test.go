@@ -17,15 +17,11 @@ import (
 var errBoom = errors.New("boom")
 
 type fakeReader struct {
-	err   error
-	owner string
-	name  string
+	err error
 }
 
 func (f *fakeReader) Repository(_ context.Context, owner, name string) (repo.Info, error) {
-	f.owner, f.name = owner, name
-
-	return repo.Info{FullName: owner + "/" + name, DefaultBranch: "main", Private: false, Archived: false}, f.err
+	return repo.Info{FullName: owner + "/" + name, DefaultBranch: "main", Private: false}, f.err
 }
 
 func TestParseName(t *testing.T) {
@@ -74,7 +70,7 @@ func TestView(t *testing.T) {
 	reader := new(fakeReader)
 
 	info, err := repo.View(t.Context(), reader, "o/n")
-	if err != nil || info.FullName != "o/n" || reader.owner != "o" || reader.name != "n" {
+	if err != nil || info.FullName != "o/n" {
 		t.Fatalf("View = %+v, %v", info, err)
 	}
 

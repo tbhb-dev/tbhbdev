@@ -85,7 +85,6 @@ func (c *Client) Repository(ctx context.Context, owner, name string) (repo.Info,
 		FullName:      got.GetFullName(),
 		DefaultBranch: got.GetDefaultBranch(),
 		Private:       got.GetPrivate(),
-		Archived:      got.GetArchived(),
 	}, nil
 }
 

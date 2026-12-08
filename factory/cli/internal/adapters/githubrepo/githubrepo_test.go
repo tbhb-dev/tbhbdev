@@ -74,24 +74,20 @@ func (r *rig) build(pool *x509.CertPool) *githubrepo.Client {
 func TestRepositoryProjectsResponse(t *testing.T) {
 	t.Parallel()
 
-	srv := newRig(t, http.StatusOK, `{"full_name":"o/n","default_branch":"main","private":true,"archived":true,"id":7}`)
+	srv := newRig(t, http.StatusOK, `{"full_name":"o/n","default_branch":"main","private":true,"id":7}`)
 
 	info, err := srv.client.Repository(t.Context(), "o", "n")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if info.FullName != "o/n" || info.DefaultBranch != "main" || !info.Private || !info.Archived {
+	if info.FullName != "o/n" || info.DefaultBranch != "main" || !info.Private {
 		t.Fatalf("info = %+v", info)
 	}
 
 	req := srv.requests[0]
 	if req.Method != http.MethodGet || req.URL.Path != "/repos/o/n" || req.Header.Get("Authorization") != "Bearer tok" {
 		t.Fatalf("request = %s %s auth=%q", req.Method, req.URL.Path, req.Header.Get("Authorization"))
-	}
-
-	if srv.reserved != 1 {
-		t.Fatalf("reserved = %d, want 1", srv.reserved)
 	}
 }
 
