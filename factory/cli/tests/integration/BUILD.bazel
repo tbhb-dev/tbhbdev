@@ -102,4 +102,5 @@ cli_py_test(
     name = "test_ast_grep_scan_inputs_io",
     srcs = ["test_ast_grep_scan_inputs_io.py"],
     imports = [".."],
+    deps = ["//factory/cli/tests:conftest"],
 )
