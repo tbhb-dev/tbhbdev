@@ -82,7 +82,7 @@
     group: root
     mode: '0600'
 
-# The repository carries the Compose project; the role delivers it unchanged.
+# Compose and provisioning read these from postgres_root, so they land before up.yml.
 - name: render | Deliver the Compose project files
   ansible.builtin.copy:
     src: "{{ role_path }}/../../../apps/postgres/{{ item }}"

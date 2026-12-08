@@ -148,8 +148,30 @@ def _file_tasks() -> list[dict]:
     return [
         t
         for t in _tasks("render.yml")
-        if "ansible.builtin.copy" in t and "loop" not in t
+        if "content" in t.get("ansible.builtin.copy", {})
     ]
+
+
+def test_render_copies_the_project_files_before_compose_runs() -> None:
+    (task,) = (
+        t for t in _tasks("render.yml") if "src" in t.get("ansible.builtin.copy", {})
+    )
+    copy = task["ansible.builtin.copy"]
+    assert task["loop"] == [
+        "compose.yaml",
+        "provision.sql",
+        "serve.json",
+        "config.alloy",
+    ]
+    assert copy["src"] == "{{ role_path }}/../../../apps/postgres/{{ item }}"
+    assert copy["dest"] == "{{ postgres_root }}/{{ item }}"
+    assert copy["mode"] == "0644"
+    for name in task["loop"]:
+        assert (ROLE / "../../../apps/postgres" / name).is_file()
+    # copy compares checksums, so a second run reports no change.
+    assert "force" not in copy
+    includes = [t.get("ansible.builtin.include_tasks") for t in _tasks("main.yml")]
+    assert includes.index("render.yml") < includes.index("up.yml")
 
 
 def test_secret_files_are_closed_and_the_userlist_is_readable_by_pgbouncer() -> None:
