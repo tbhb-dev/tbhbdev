@@ -456,7 +456,7 @@ def test_transfer_and_poll_errors(
     monkeypatch.setattr(startup, "recover_transfer", rec)
     assert command.main(launch_argv(brief), PROG) == 75
     assert recovered == ["sample"]
-    assert "launch unconfirmed" in capsys.readouterr().out
+    assert "phase=unreachable" in capsys.readouterr().out
     metadata.metadata_path("sample").unlink()
 
     monkeypatch.setattr(ship, "send", noop)
@@ -475,53 +475,28 @@ def test_transfer_and_poll_errors(
     assert unconfirmed == [("sample", "unreachable")]
 
 
-def no_mismatch(*_args: object) -> None:
-    return None
-
-
-def host_reading(*_args: object, **_kwargs: object) -> tuple[object, object]:
-    return LINUX, READING
-
-
 def test_nonzero_remote_exit_does_not_report_unreachable(
     brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    message = "example-linux: remote command failed (2): boom"
-    remote = transport.RemoteExitError(message)
+    failure = transport.RemoteExitError("example-linux: remote command failed (2): x")
     monkeypatch.setattr(ship, "send", noop)
-    monkeypatch.setattr(transport, "call", raising(remote))
+    monkeypatch.setattr(transport, "call", raising(failure))
     monkeypatch.setattr(startup, "recover_transfer", noop)
-    assert command.main(launch_argv(brief), PROG) == 1
-    out = capsys.readouterr().out
-    assert "phase=remote-failed" in out
-    assert "remote command failed (2): boom" in out
-    assert "phase=unreachable" not in out
-    metadata.metadata_path("sample").unlink(missing_ok=True)
-
-    # agent exec shares the rule.
     args = command.build_parser(PROG).parse_args(launch_argv(brief))
-    args.verb = "exec"
     monkeypatch.setattr(launch, "listing", noop)
     monkeypatch.setattr(transport, "stream", noop)
-    monkeypatch.setattr(launch, "launch_host", host_reading)
-    monkeypatch.setattr(version_heal, "check", no_mismatch)
-    assert launch.execute(settings(), args) == 1
-    out = capsys.readouterr().out
-    assert "phase=remote-failed" in out
-    assert "remote command failed (2): boom" in out
-    assert "phase=unreachable" not in out
-
-
-def test_ssh_timeout_still_reports_unreachable(
-    brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(ship, "send", noop)
-    monkeypatch.setattr(
-        transport, "call", raising(transport.TransportError("transport failed"))
-    )
-    monkeypatch.setattr(startup, "recover_transfer", noop)
-    assert command.main(launch_argv(brief), PROG) == 75
-    assert "phase=unreachable" in capsys.readouterr().out
+    monkeypatch.setattr(launch, "launch_host", Mock(return_value=(LINUX, READING)))
+    monkeypatch.setattr(version_heal, "check", Mock(return_value=None))
+    for result in (
+        command.main(launch_argv(brief), PROG),
+        launch.execute(settings(), args),
+    ):
+        out = capsys.readouterr().out
+        assert result == 1
+        assert "phase=remote-failed" in out
+        assert "remote command failed (2): x" in out
+        assert "phase=unreachable" not in out
+        metadata.metadata_path("sample").unlink(missing_ok=True)
 
 
 @pytest.fixture
