@@ -584,12 +584,10 @@ def test_decision_changes_write_with_the_requests_app(
 
 
 def _mid_change(verb: str, status: str, pending: list[str] | None) -> cw.Json:
-    extra: dict[str, object] = {
-        "ended": {"kind": verb, "reason": "clearer", "effective": "2026-12-01"}
-    }
-    if pending is not None:
-        extra["pending_steps"] = pending
-    return record(status, **extra)
+    ended = {"kind": verb, "reason": "clearer", "effective": "2026-12-01"}
+    if pending is None:
+        return record(status, ended=ended)
+    return record(status, ended=ended, pending_steps=pending)
 
 
 @pytest.mark.usefixtures("private_issue_scans")
