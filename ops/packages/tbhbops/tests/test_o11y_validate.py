@@ -365,6 +365,38 @@ def test_real_tree() -> None:
     assert v.alignment(b, text, health, alert, rules) == []
 
 
+def test_alert_policy_fans_out_to_gateway_discord_and_email() -> None:
+    compose, _, _, alert, _ = real_inputs()
+    provisioned = yaml.safe_load(alert)
+    points = {
+        point["name"]: point["receivers"] for point in provisioned["contactPoints"]
+    }
+    assert "event-gateway" in points
+    (gateway,) = points["event-gateway"]
+    assert gateway["type"] == "webhook"
+    assert gateway["settings"] == {
+        "url": "$GF_ALERT_GATEWAY_URL/webhooks/grafana",
+        "httpMethod": "POST",
+        "hmacConfig": {
+            "secret": "$GF_ALERT_GATEWAY_SECRET",
+            "header": "X-Grafana-Alerting-Signature",
+        },
+    }
+    (policy,) = provisioned["policies"]
+    assert policy["routes"] == [
+        {"receiver": "event-gateway", "continue": True},
+        {"receiver": "o11y"},
+    ]
+    assert {receiver["type"] for receiver in points["o11y"]} == {"discord", "email"}
+
+    grafana = compose["services"]["grafana"]
+    for variable in ("URL", "SECRET"):
+        name = f"alert_gateway_{variable.lower()}"
+        path = f"/run/o11y/{name}"
+        assert grafana["environment"][f"GF_ALERT_GATEWAY_{variable}__FILE"] == path
+        assert f"${{O11Y_DATA_DIR:?}}/secrets/{name}:{path}:ro" in grafana["volumes"]
+
+
 @pytest.fixture(name="metrics_queries_rule")
 def load_metrics_queries_rule() -> v.Document:
     path = repo_tree() / "config/grafana/provisioning/alerting/rules.yaml"
