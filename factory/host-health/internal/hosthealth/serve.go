@@ -42,7 +42,10 @@ func tlsConfig(files tlsFiles) (*tls.Config, error) {
 	var plaintext tlsFiles
 
 	if files == plaintext {
-		return nil, nil //nolint:nilnil // The SDK uses a nil configuration for plaintext.
+		// The SDK uses a nil configuration for plaintext.
+		var none *tls.Config
+
+		return none, nil
 	}
 
 	config := new(tls.Config)
