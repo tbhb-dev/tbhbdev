@@ -47,6 +47,11 @@ py_binary(
 py_test(
     name = "test_drift",
     srcs = ["tests/test_drift.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "lib/semconv/tests/test_drift.py",
+    ],
     data = glob(
         [
             "model/**/*.yaml",
@@ -55,7 +60,11 @@ py_test(
         exclude = ["python/tbhb_semconv/emit.py"],
     ),
     legacy_create_init = False,
-    deps = [":generate_lib"],
+    main_module = "pytest",
+    deps = [
+        ":generate_lib",
+        "@cli_pip//pytest",
+    ],
 )
 
 py_test(

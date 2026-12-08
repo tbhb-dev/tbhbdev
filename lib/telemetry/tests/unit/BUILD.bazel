@@ -35,8 +35,18 @@ py_library(
 py_test(
     name = "test_exporter",
     srcs = ["test_exporter.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "lib/telemetry/tests/unit/test_exporter.py",
+    ],
     legacy_create_init = False,
-    deps = ["//lib/telemetry/src/tbhb_telemetry"],
+    main_module = "pytest",
+    deps = [
+        "//lib/telemetry/src/tbhb_telemetry",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
 )
 
 py_test(
