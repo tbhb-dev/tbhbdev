@@ -244,25 +244,25 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_shellcheck_macos_arm64",
         build_file_content = _EXPORT.format("shellcheck"),
-        sha256 = "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79",
-        strip_prefix = "shellcheck-v0.11.0",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.xz",
+        sha256 = "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz",
     )
 
     http_archive(
         name = "tbhb_rules_shellcheck_linux_x86_64",
         build_file_content = _EXPORT.format("shellcheck"),
-        sha256 = "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
-        strip_prefix = "shellcheck-v0.11.0",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz",
+        sha256 = "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz",
     )
 
     http_archive(
         name = "tbhb_rules_shellcheck_linux_arm64",
         build_file_content = _EXPORT.format("shellcheck"),
-        sha256 = "12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588",
-        strip_prefix = "shellcheck-v0.11.0",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.aarch64.tar.xz",
+        sha256 = "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.xz",
     )
 
     http_file(
@@ -292,25 +292,25 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_tombi_macos_arm64",
         build_file_content = _EXPORT.format("tombi"),
-        sha256 = "4e7daae9197910fe3717d241e5ca85cafd0f7f0ead988056fdd0b2cf2a447600",
-        strip_prefix = "tombi-cli-1.11.3-aarch64-apple-darwin",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-aarch64-apple-darwin.tar.gz",
+        sha256 = "b80f3efcb6ea9bab05b26855d1c4c2173bddbcf77da89494c0c04c62facaa92c",
+        strip_prefix = "tombi-cli-1.11.4-aarch64-apple-darwin",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.4/tombi-cli-1.11.4-aarch64-apple-darwin.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_tombi_linux_x86_64",
         build_file_content = _EXPORT.format("tombi"),
-        sha256 = "36672279d05f093455f01fa5a2799a8cc2162a9195cbbb23f0f8d1107d0de497",
-        strip_prefix = "tombi-cli-1.11.3-x86_64-unknown-linux-musl",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-x86_64-unknown-linux-musl.tar.gz",
+        sha256 = "6f9146498d2c3f8a1db9a4ea5b3b3e32ab1000c53d9392b6141aafc0c22d0b6b",
+        strip_prefix = "tombi-cli-1.11.4-x86_64-unknown-linux-musl",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.4/tombi-cli-1.11.4-x86_64-unknown-linux-musl.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_tombi_linux_arm64",
         build_file_content = _EXPORT.format("tombi"),
-        sha256 = "083614471a69e15f147ba68c96fe1e3ea02e8efe38d6bcdb4606b5a37ab8758a",
-        strip_prefix = "tombi-cli-1.11.3-aarch64-unknown-linux-musl",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-aarch64-unknown-linux-musl.tar.gz",
+        sha256 = "b87d2a5b98e3c489e290da7565173b9578f0bfdd0993b8dbba50396a92efabe8",
+        strip_prefix = "tombi-cli-1.11.4-aarch64-unknown-linux-musl",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.4/tombi-cli-1.11.4-aarch64-unknown-linux-musl.tar.gz",
     )
 
     http_archive(
@@ -415,8 +415,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_shellcheck_windows_x86_64",
         build_file_content = _EXPORT.format("shellcheck.exe"),
-        sha256 = "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.zip",
+        sha256 = "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip",
     )
 
     # Temporal publishes these four digests in the release's checksums.txt.
@@ -451,8 +451,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_tombi_windows_x86_64",
         build_file_content = _EXPORT.format("tombi.exe"),
-        sha256 = "b6b2d9e6419216aaa0b8e74a5c81c48335cb193d6eb87f50a7d77468bce10073",
-        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.3/tombi-cli-1.11.3-x86_64-pc-windows-msvc.zip",
+        sha256 = "0a009e3c4ffbe34d02565c56f304a47d5b5a4caed83934c2c3d5d8f5279c1999",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.11.4/tombi-cli-1.11.4-x86_64-pc-windows-msvc.zip",
     )
 
     http_archive(

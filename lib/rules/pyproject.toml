@@ -71,7 +71,7 @@ max-complexity-allowed = 15
 # tools is a namespace package (no __init__.py), which deptry cannot tell
 # from a third-party module. The design report's modules import one another
 # by file name, as a script run from its own directory does.
-known_first_party = ["tools", "repo", "design_report", "api", "graph", "comparison", "coupling", "dependencies", "metrics"]
+known_first_party = ["tools", "repo", "design_report", "api", "graph", "comparison", "coupling", "dependencies", "drift", "metrics"]
 # Tests and conftest files import the development groups (pytest, hypothesis),
 # which is what those groups are for, so deptry would report each as misplaced.
 extend_exclude = ["(.*/)?(test_[^/]*|conftest)\\.py"]
@@ -342,6 +342,10 @@ ignore = [
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "__future__.annotations".msg = "Redundant on Python 3.14+: annotations are lazily evaluated (PEP 649/749)."
+"unittest.mock".msg = "Fake the boundary with pytest-mock's `mocker` or a small fake class, not `unittest.mock`."
+"mock".msg = "Fake the boundary with pytest-mock's `mocker` or a small fake class, not the `mock` package."
+"freezegun".msg = "Control the clock with time-machine, not `freezegun`."
+"unittest.TestCase".msg = "Write pytest functions and fixtures, not `unittest.TestCase` classes."
 
 [tool.ruff.lint.mccabe]
 # Sonar's default cyclomatic complexity ceiling.

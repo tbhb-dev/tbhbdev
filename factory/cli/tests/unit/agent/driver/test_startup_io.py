@@ -18,6 +18,7 @@ from tbhbdev.agent.driver import (
     metadata,
     startup,
 )
+from tbhbdev.support import ssh
 lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
@@ -206,7 +207,7 @@ def test_owner_lost_during_unconfirmed_shutdown(
     def fail(*_args: object, **_kwargs: object) -> transport.Reading:
         remote.file(".owner", "new-owner\n")
         message = "lost poll reply"
-        raise transport.TransportError(message)
+        raise ssh.TransportError(message)
 
     monkeypatch.setattr(transport, "read", fail)
     assert launch(remote) == 1
@@ -236,7 +237,7 @@ def test_unsandboxed_unconfirmed_reports_sandbox(
             reply = original(config, host, command, stdin, timeout=timeout)
             if "new-session" in command[2]:
                 message = "lost start reply"
-                raise transport.TransportError(message)
+                raise ssh.TransportError(message)
             return reply
 
         monkeypatch.setattr(transport, "call", lost_reply)

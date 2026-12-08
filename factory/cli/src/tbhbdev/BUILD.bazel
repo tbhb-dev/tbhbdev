@@ -54,6 +54,15 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "adr_decision_trail",
+    srcs = ["adr_decision_trail.py"],
+    imports = [".."],
+    pyi_deps = [":content_model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":adr_decision"],
+)
+
+cli_py_library(
     name = "adr_decision",
     srcs = ["adr_decision.py"],
     imports = [".."],
@@ -195,6 +204,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_relations",
         "//factory/cli/src/tbhbdev/content:issue_restore",
+        "//factory/cli/src/tbhbdev/content:issue_ruling",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",

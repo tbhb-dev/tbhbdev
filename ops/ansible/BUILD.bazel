@@ -24,6 +24,8 @@ filegroup(
 )
 
 exports_files([
+    "roles/nats/files/stream-backup.py",
+    "roles/nats/tasks/backup.yml",
     "pyproject.toml",
     "requirements.lock.json",
     "requirements.yml",
@@ -84,6 +86,7 @@ ansible_syntax_check_test(
         "playbooks/lab-postgres-volumes.yml",
         "playbooks/mac-snapshot-thin.yml",
         "playbooks/nas-accounts.yml",
+        "playbooks/nats.yml",
         "playbooks/o11y-rollback.yml",
         "playbooks/o11y.yml",
         "playbooks/ops-tbhbdev.yml",

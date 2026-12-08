@@ -1,3 +1,14 @@
+---
+type: Standard
+id: go
+practice: software-development
+title: Go standard
+description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
+status: active
+owner: tools
+updated: "2026-12-08"
+---
+
 # Go standard
 
 <!-- cspell:words cyclop deadcode errorlint forbidigo funlen gocognit gofumpt goheader goimports golines govet govulncheck nilaway testdata wrapcheck -->

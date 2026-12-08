@@ -90,15 +90,19 @@ grep -qxF 'seconds=0' "$GITHUB_OUTPUT"
 # A fallback restore can supply downloads, but still needs prefetching.
 export REPOSITORY_CACHE_HIT=false
 bash "$script"
+log_has() {
+  awk -v ws="$1" -v needle="$2" '$0 ~ ("^(" ws ") ") && index($0, needle) { found = 1; exit } END { exit !found }' "$LOG"
+}
+
 for entry in 'root //:gitleaks_history' 'root //tools:pip_audit' 'go //:gazelle' 'go //tests/self:govulncheck' 'typescript //:pnpm_audit'; do
   workspace=${entry%% *}
   label=${entry#* }
-  grep "^$workspace " "$LOG" | grep -qF -- "$label" || {
+  log_has "$workspace" "$label" || {
     echo "FAIL: missing $entry"
     exit 1
   }
 done
-if grep '^root ' "$LOG" | grep -qF '//:pnpm_audit'; then
+if log_has 'root' '//:pnpm_audit'; then
   echo 'FAIL: selected a target from another workspace'
   exit 1
 fi
@@ -110,12 +114,12 @@ fi
 # Shared external tools must fetch in every workspace.
 for workspace in root go typescript; do
   for tool in '@bazel_tools//tools:tools_for_bazel_subcommands' '@tbhb_rules//lint:zizmor'; do
-    grep "^$workspace " "$LOG" | grep -qF -- "$tool"
+    log_has "$workspace" "$tool"
   done
 done
 # The SDK checker is required only where the Go rules module is visible.
-grep '^go ' "$LOG" | grep -qF '@tbhb_rules_go//tools:go_sdk_checksums'
-if grep -E '^(root|typescript) ' "$LOG" | grep -qF '@tbhb_rules_go//'; then
+log_has 'go' '@tbhb_rules_go//tools:go_sdk_checksums'
+if log_has 'root|typescript' '@tbhb_rules_go//'; then
   echo 'FAIL: selected Go tools without the Go rules module'
   exit 1
 fi
