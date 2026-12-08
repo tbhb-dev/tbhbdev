@@ -125,9 +125,21 @@ func buildCommit() string {
 	return unknownValue
 }
 
+// processEnv reads the two variables the stamp uses from the process.
+func processEnv(key string) string {
+	switch key {
+	case runLogEnv:
+		return os.Getenv(runLogEnv)
+	case runStampDirEnv:
+		return os.Getenv(runStampDirEnv)
+	default:
+		return ""
+	}
+}
+
 func recordStamp(args []string, getenv func(string) string) {
 	if getenv == nil {
-		getenv = os.Getenv
+		getenv = processEnv
 	}
 
 	logPath := getenv(runLogEnv)
