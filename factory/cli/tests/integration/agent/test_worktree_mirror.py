@@ -126,6 +126,7 @@ def test_fetch_resolves_only_a_full_commit(
             "+refs/heads/main:refs/heads/main",
             f"+{'0' * 40}:refs/heads/tbhbdev-review",
         ),
+        ("symbolic-ref", "HEAD", "refs/heads/main"),
         ("rev-parse", "--verify", "--end-of-options", f"{'0' * 40}^{{commit}}"),
     ]
 
@@ -381,6 +382,7 @@ def test_fetch_commit_passes_the_token_to_the_fetch_only(
         ("ls-remote", value),
         ("check-ref-format", None),
         ("fetch", value),
+        ("symbolic-ref", None),
         ("rev-parse", None),
     ]
 

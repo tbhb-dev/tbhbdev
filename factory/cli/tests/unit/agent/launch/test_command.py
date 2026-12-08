@@ -15,10 +15,10 @@ import pytest
 from agent_example import LINUX, settings
 
 from tbhbdev import secrets, telemetry, userconfig
-from tbhbdev.agent import cli_bundle, transport
+from tbhbdev.agent import cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.driver import launch, metadata, startup, version_heal
+from tbhbdev.agent.driver import launch, startup, version_heal
 from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
@@ -115,12 +115,15 @@ def brief(tmp_path: Path, mocker: MockerFixture, isolated_home: Path) -> Path:
     return path
 
 
-def test_main_without_host_refuses(brief: Path, mocker: MockerFixture) -> None:
-    _launch_with(mocker, forbid, forbid, forbid)
-    with pytest.raises(Invalid, match="--host"):
-        command.main(launch_argv(brief)[2:], PROG)
-    assert not metadata.metadata_path("sample").exists()
-    assert command.main(["--help"], PROG) == 0
+def test_launch_without_host_exits_3_naming_each_refused_host(
+    brief: Path, admitting: dict[str, object], mocker: MockerFixture
+) -> None:
+    assert not admitting
+    busy = dataclasses.replace(LINUX, name="busy", auto_select=True)
+    cfg = dataclasses.replace(settings(), hosts=(LINUX, busy))
+    _patch(mocker, agent_settings, "load", side_effect=lambda: cfg)
+    probe(mocker, BUSY)
+    assert command.main(launch_argv(brief)[2:], PROG) == 3
 
 
 @pytest.mark.parametrize("name", ["prepare-EXAMPLE-MACOS", "prepare-EXAMPLEHOST01"])

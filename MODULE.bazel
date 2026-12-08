@@ -145,6 +145,12 @@ go_sdk.nogo(
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_work = "//:go.work")
 
+# Temporal's server module ships generated Go beside its proto sources; use the Go.
+go_deps.gazelle_override(
+    directives = ["gazelle:proto disable_global"],
+    path = "go.temporal.io/server",
+)
+
 # Root nogo's analyzers and their dependencies are build tools.
 go_deps.module(
     path = "fillmore-labs.com/errortype",
@@ -174,7 +180,7 @@ use_repo(
     "com_github_coder_websocket",
     "com_github_creack_pty",
     "com_github_go_logr_logr",
-    "com_github_google_go_github_v90",
+    "com_github_google_go_github_v93",
     "com_github_modelcontextprotocol_go_sdk",
     "com_github_nats_io_nats_go",
     "com_github_nats_io_nats_server_v2",
@@ -200,7 +206,9 @@ use_repo(
     "io_opentelemetry_go_proto_otlp",
     "io_temporal_go_api",
     "io_temporal_go_sdk",
+    "io_temporal_go_server",
     "net_pgregory_rapid",
+    "org_golang_google_grpc",
     "org_golang_google_protobuf",
     "org_golang_x_sys",
     "org_golang_x_tools",
@@ -229,6 +237,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/config:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "content_go_mod_proxy",
+    go_sum = "//factory/content:go.sum",
+)
+go_mod_proxy.from_file(
     name = "x_go_mod_proxy",
     go_sum = "//factory/x:go.sum",
 )
@@ -237,6 +249,7 @@ use_repo(
     "agent_capacity_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
+    "content_go_mod_proxy",
     "event_gateway_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "x_go_mod_proxy",
