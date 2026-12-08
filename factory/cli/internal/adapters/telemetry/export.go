@@ -29,9 +29,6 @@ import (
 
 const (
 	serviceName = "tbhbdev-next"
-	keyCommand  = "tbhbdev.command"
-	keyStatus   = "tbhbdev.exit_status"
-	keyDuration = "tbhbdev.duration_ms"
 
 	// flushTimeout caps how long a command waits for the endpoint after it ends.
 	flushTimeout = 2 * time.Second
@@ -70,13 +67,18 @@ func (e Exporter) Observe(ctx context.Context, name string, run func(context.Con
 		return run(ctx)
 	}
 
-	runCtx, span := traces.Tracer(serviceName).Start(ctx, "command "+name)
+	tracer := traces.Tracer(serviceName)
+	if tracer == nil {
+		return run(ctx)
+	}
+
+	runCtx, span := tracer.Start(ctx, "command "+name)
 	start := time.Now()
 	status := run(runCtx)
 	attrs := []attribute.KeyValue{
-		attribute.String(keyCommand, name),
-		attribute.Int(keyStatus, status),
-		attribute.Int64(keyDuration, time.Since(start).Milliseconds()),
+		attribute.String("tbhbdev.command", name),
+		attribute.Int("tbhbdev.exit_status", status),
+		attribute.Int64("tbhbdev.duration_ms", time.Since(start).Milliseconds()),
 	}
 
 	span.SetAttributes(attrs...)
