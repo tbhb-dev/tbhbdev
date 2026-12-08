@@ -228,6 +228,7 @@ class DesignReportTest(TestCase):
                 with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
                     outcomes.append((run_report(argv), errors.getvalue()))
             missing = "d is a new dependency without a justification line\n"
+
             assert outcomes == [(1, missing)] * 3 + [(0, "")]
             head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
             errors = StringIO()
@@ -249,6 +250,103 @@ class DesignReportTest(TestCase):
                     status = run_report(argv)
                 got = errors.getvalue().split(" (")[0]
                 assert (status, got) == (int(bool(message)), message)
+
+    def test_go_dependency_allowance_raises_the_ceiling_of_a_listed_module(
+        self,
+    ) -> None:
+        # The fixture head adds `d` to a base of 2 direct and 3 transitive
+        # dependencies; the allowance lists `d` at 25 direct and 160 transitive.
+        head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
+        base = str(FIXTURES / "go_base.json")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            listed = {"direct": 25, "transitive": 160, "reason": "workflow engine"}
+            allowances = {
+                "listed": {"d": listed},
+                "unlisted": {"other": listed},
+                "no reason": {"d": {**listed, "reason": " "}},
+                "none": None,
+            }
+            outcomes = []
+            for name, totals in (
+                ("at", {"direct_dependencies": 27, "transitive_dependencies": 163}),
+                ("over direct", {"direct_dependencies": 28}),
+                ("over transitive", {"transitive_dependencies": 164}),
+                ("unlisted", {"direct_dependencies": 21}),
+            ):
+                path = root / "candidate.json"
+                report = {**head, "totals": {**head["totals"], **totals}}
+                path.write_text(json.dumps(report), encoding="utf-8")
+                for kind, allowance in allowances.items():
+                    config = root / "dependency_allowance.json"
+                    config.unlink(missing_ok=True)
+                    if allowance is not None:
+                        config.write_text(json.dumps(allowance), encoding="utf-8")
+                    argv = [tmp, tmp, "--go", base]
+                    errors = StringIO()
+                    with chdir(root), redirect_stdout(StringIO()):
+                        try:
+                            with redirect_stderr(errors):
+                                status = run_report([*argv, str(path)])
+                        except ValueError:
+                            status = -1
+                    outcomes.append((name, kind, status, errors.getvalue()[:3]))
+
+            assert outcomes == [
+                ("at", "listed", 0, ""),
+                ("at", "unlisted", 1, "27 "),
+                ("at", "no reason", -1, ""),
+                ("at", "none", 1, "27 "),
+                ("over direct", "listed", 1, "28 "),
+                ("over direct", "unlisted", 1, "28 "),
+                ("over direct", "no reason", -1, ""),
+                ("over direct", "none", 1, "28 "),
+                ("over transitive", "listed", 1, "164"),
+                ("over transitive", "unlisted", 1, "164"),
+                ("over transitive", "no reason", -1, ""),
+                ("over transitive", "none", 1, "164"),
+                ("unlisted", "listed", 0, ""),
+                ("unlisted", "unlisted", 1, "21 "),
+                ("unlisted", "no reason", -1, ""),
+                ("unlisted", "none", 1, "21 "),
+            ]
+
+    def test_go_major_version_bump_needs_no_justification(self) -> None:
+        template = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            body = root / "body.md"
+            body.write_text("Why\n", encoding="utf-8")
+            outcomes = []
+            for base, head in (
+                (["x/go-github/v90"], ["x/go-github/v93"]),
+                (["x/go-github"], ["x/go-github/v2"]),
+                (["x/go-github/v90"], ["x/go-github/v93", "x/other"]),
+                (["x/go-github/v90"], ["x/other/v93"]),
+            ):
+                paths = []
+                for name, names in (("old", base), ("new", head)):
+                    path = root / f"{name}.json"
+                    path.write_text(
+                        json.dumps({**template, "dependencies": names}),
+                        encoding="utf-8",
+                    )
+                    paths.append(str(path))
+                errors = StringIO()
+                argv = [tmp, tmp, "--pr-body", str(body), "--go", *paths]
+                with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
+                    outcomes.append((run_report(argv), errors.getvalue()))
+            unjustified = "{} is a new dependency without a justification line\n"
+            assert outcomes == [
+                (0, ""),
+                (0, ""),
+                (1, unjustified.format("x/other")),
+                (1, unjustified.format("x/other/v93")),
+            ]
 
     def test_go_report_without_dependency_data_is_an_error(self) -> None:
         head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))

@@ -430,6 +430,13 @@
     ],
     [
       "GET",
+      "http://127.0.0.1:13000/api/dashboards/uid/o11y-temporal",
+      null,
+      {},
+      15
+    ],
+    [
+      "GET",
       "http://127.0.0.1:13000/api/v1/provisioning/contact-points",
       null,
       {},
