@@ -504,20 +504,20 @@ jobs:
 
   design-report:
     name: design-report
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: Checkout head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           persist-credentials: false
 
       - name: Checkout base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           path: design-base
           persist-credentials: false
 
@@ -537,16 +537,17 @@ jobs:
         run: |
           # The head's collector measures both sides with the pinned Go SDK.
           for side in base head; do
-            dir=factory/cli
-            [ "$side" = base ] && dir=design-base/factory/cli
-            bazel run --config=ci //factory/cli/cmd/gometrics:report -- "$PWD/$dir" > "go-$side.json"
+            dir=$PWD
+            [ "$side" = base ] && dir=$PWD/design-base
+            bazel run --config=ci //factory/cli/cmd/gometrics:report -- "$dir" > "go-$side.json"
           done
+          trap 'cat design-report.md >> "$GITHUB_STEP_SUMMARY"' EXIT
           bazel run --config=ci --run_under="cd $PWD &&" \
             @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli \
             --go go-base.json go-head.json > design-report.md
-          cat design-report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload design report
+        if: ${{ !cancelled() && hashFiles('design-report.md') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: design-report
@@ -560,6 +561,7 @@ jobs:
       - affected-targets
       - bazel
       - cli-coverage
+      - design-report
       - gazelle-current
       - pr-size
     runs-on: ubuntu-26.04
@@ -581,6 +583,7 @@ jobs:
             .value.result == "success" or
             (.value.result == "skipped" and (
               (.key == "pr-size" and $event != "pull_request") or
+              (.key == "design-report" and $event == "workflow_dispatch") or
               (.key == "cli-coverage" and
                 $needs."affected-targets".outputs.cli != "true")
             ))
