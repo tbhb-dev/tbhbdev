@@ -803,6 +803,9 @@ def test_start_ref_size_excludes_default_branch_lines(tmp_path: Path) -> None:
     files = runfiles.RunFiles(tmp_path / "state", "example")
     stop = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
     assert stop.get("size_base") == "refs/remotes/origin/main"
+    git(workspace, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    bare = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
+    assert "size_base" not in bare
     identity = ("-c", "user.name=Example", "-c", "user.email=example@example.test")
     git(workspace, *identity, "-c", "commit.gpgsign=false", "rebase", "origin/main")
     assert run_stop_hook.build_reason(stop) is None
