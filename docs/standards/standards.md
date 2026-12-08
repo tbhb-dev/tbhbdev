@@ -1,3 +1,14 @@
+---
+type: Standard
+id: standards
+practice: software-development
+title: Standard for writing standards
+description: Specify how to write rules that authors can follow and reviewers can check.
+status: active
+owner: tools
+updated: "2026-12-08"
+---
+
 # Standard for writing standards
 
 ## Purpose
