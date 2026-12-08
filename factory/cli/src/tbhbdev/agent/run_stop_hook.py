@@ -1,6 +1,7 @@
 """Keep a headless run working until it meets its profile's stop condition."""
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 from tbhbdev.agent import push, runfiles
 from tbhbdev.identity.records import as_str, parse_line
 from tbhbdev.identity.storage import read_tail
+from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.support.files import append_text
 from tbhbdev.support.git import git
@@ -35,6 +37,7 @@ class StopRun(TypedDict):
     log: str
     size_head: NotRequired[str]
     rewrite_bases: NotRequired[list[str]]
+    default_ref: NotRequired[str]
 
 
 def run_context(
@@ -58,6 +61,13 @@ def run_context(
     if start is not None and request.start_ref is not None:
         refs, _ = push.local_refs(Path(workspace))
         context["rewrite_bases"] = list(dict.fromkeys(refs.values()))
+        # The run may rebase onto an advanced default branch; the counter
+        # leaves that branch's lines out, as it does for a stacked pull request.
+        code, default = git(
+            "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD", cwd=Path(workspace)
+        )
+        if code == 0 and default.startswith("refs/remotes/origin/"):
+            context["default_ref"] = default
     return context
 
 
@@ -115,7 +125,35 @@ def build_reason(run: StopRun) -> str | None:
         )
         if not commit:
             return "Finish the build and commit the result on the run branch."
+        return size_reason(run, start)
     return None
+
+
+def size_reason(run: StopRun, start: str) -> str | None:
+    """Tell the run its branch is over the size limit before it stops."""
+    reference = run["reference"]
+    try:
+        with contextlib.chdir(run["workspace"]):
+            counts = size_gate.size_counts(
+                start,
+                reference,
+                default_ref=run.get("default_ref"),
+                head_branch=reference.removeprefix("refs/heads/"),
+            )
+    except size_gate.SizeCountError, OSError:
+        return None
+    if counts.failed is None:
+        return None
+    count, limit = (
+        (counts.code_lines, counts.code_limit)
+        if counts.failed == "code"
+        else (counts.raw_lines, counts.raw_limit)
+    )
+    return (
+        f"The branch has {count} {counts.failed} lines, limit {limit}: pull "
+        "request creation refuses it. Trim the change or split it to a first "
+        "slice that fits, commit it, and say in the pull request what remains."
+    )
 
 
 def review_reason(run: StopRun, answer: str) -> str | None:

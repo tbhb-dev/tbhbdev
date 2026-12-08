@@ -6,6 +6,7 @@ use (
 	./factory/agent-capacity
 	./factory/cli
 	./factory/config
+	./factory/content
 	./factory/event-gateway
 	./factory/github-metrics
 	./factory/x
