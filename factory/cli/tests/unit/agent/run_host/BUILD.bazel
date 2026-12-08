@@ -44,6 +44,7 @@ cli_py_test(
     name = "test_environment",
     srcs = ["test_environment.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/bundle:home",
@@ -167,6 +168,7 @@ cli_py_test(
     name = "test_trace",
     srcs = ["test_trace.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent/run_host:trace",
         "//factory/cli/tests:conftest",
