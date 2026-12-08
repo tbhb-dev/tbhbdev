@@ -17,14 +17,14 @@ Each term below matches the command dispatch tests in `internal/cli/root_test.go
 
 | Term | Meaning |
 | --- | --- |
-| Command class | The kind of an invocation, decided from its first argument before any flag parsing. An argument that doesn't start with `-` names a subcommand, and the command dispatches it. Any other invocation belongs to the root command. |
-| Hook | A subcommand registered under the name `hook`. It reads the decision from standard input, writes a JSON response with the `decision` and the `args` it received, and exits with status 0 for `allow` and 2 for `deny`. The end-to-end fixture registers it in the test binary only. |
+| Command class | The kind of an invocation, decided from its first argument before any flag parsing: an argument that doesn't start with `-` names a subcommand to dispatch, and any other invocation belongs to the root command. |
+| Hook | A subcommand registered under the name `hook`. It reads the decision from standard input and writes a JSON response with the `decision` and the `args` it received. It exits with status 0 for `allow` and 2 for `deny`. The end-to-end fixture registers it in the test binary and nowhere else. |
 | Wrapper | The `tbhbdev-next-e2e` test binary. Its `main` registers the hook and passes the process arguments and streams to `cli.Run`, the dispatch code that `tbhbdev-next` also uses. |
-| Result | The exit status that `cli.Run` returns, with the output a command writes. A dispatched command's status is returned unchanged. An unknown command writes `unknown command "NAME"` to standard error and returns 1, and a canceled context returns 2. |
+| Result | The exit status that `cli.Run` returns, with the output a command writes. The dispatcher passes a dispatched command's status through unchanged. An unknown command writes `unknown command "NAME"` to standard error and returns 1, and a canceled context returns 2. |
 
 ## Command class
 
-The dispatcher removes the command name and passes the remaining arguments, unparsed, to the command, along with the standard input, output, and error streams. The fixtures pass `--help` and `--unknown-flag` after `hook`, and the hook receives them as ordinary arguments. Root flags such as `--help` and `--version` are parsed only for an invocation whose first argument starts with `-`, or that has none.
+The dispatcher removes the command name and passes the remaining arguments to the command without parsing them, along with the standard input, output, and error streams. The fixtures pass `--help` and `--unknown-flag` after `hook`, and the hook receives them as ordinary arguments. Flags such as `--help` and `--version` get parsed when the first argument starts with `-` or is absent.
 
 ## Result
 
