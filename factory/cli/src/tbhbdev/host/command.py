@@ -361,10 +361,8 @@ def _probe_remote(host_name: str, remote: str) -> int:
     code, output, stderr = ssh.probe(
         host.name, remote, account=host.account, login_shell=host.shell
     )
-    if output:
-        sys.stdout.write(output.decode(errors="replace"))
-    if stderr:
-        sys.stderr.write(stderr.decode(errors="replace"))
+    sys.stdout.write(output.decode(errors="replace"))
+    sys.stderr.write(stderr.decode(errors="replace"))
     return code
 
 
