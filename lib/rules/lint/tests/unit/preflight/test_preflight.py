@@ -1366,3 +1366,45 @@ def test_agent_records_are_isolated_between_heads(
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (
         f"tree {tree2}\nbase {BASE}\nresult pass\n"
     )
+
+
+def _drive_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[bool]
+) -> tuple[preflight.Outcome, list[str]]:
+    """Run the affected-tests stage; each False outcome is a timeout."""
+    calls: list[str] = []
+
+    async def fake_check(name: str, *_args: object, **_kwargs: object) -> None:
+        calls.append(name)
+        if not outcomes.pop(0):
+            message = "bazelisk timed out after 580 seconds"
+            raise TimeoutError(message)
+
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    monkeypatch.setattr(preflight, "check", fake_check)
+    revisions = preflight.Revisions("base", "merge", "head", "origin/main")
+    outcome = asyncio.run(
+        preflight.stage("affected-tests", revisions, tmp_path, None, [])
+    )
+    return outcome, calls
+
+
+def test_stage_that_times_out_once_is_retried_and_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, True])
+
+    assert outcome is True
+    assert calls == ["affected-tests", "affected-tests"]
+
+
+def test_stage_that_times_out_twice_records_stage_and_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, False])
+
+    assert outcome is False
+    assert calls == ["affected-tests", "affected-tests"]
+    log = (tmp_path / "run.log").read_text()
+    assert "affected-tests timed out twice: bazelisk timed out after 580 seconds" in log
