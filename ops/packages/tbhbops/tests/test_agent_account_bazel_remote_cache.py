@@ -66,6 +66,8 @@ def test_remote_cache_defaults_to_on_for_mac_hosts_only(
         "agent_account_bazel_remote_cache"
     ]
     assert option["type"] == "bool"
+    assert "default" not in option
+    assert "macOS" in option["description"]
 
 
 def test_bazelrc_with_remote_cache_off_is_unchanged() -> None:
