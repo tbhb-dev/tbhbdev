@@ -40,13 +40,11 @@ def check_slot(host: Host, profile: Profile) -> str:
     return "# tbhbdev-check-slot\n" + PREFIX + f"exec {program(host)} {command}\n"
 
 
-# `tbhbdev host check` writes this file with `"fit": false` for an unfit host.
-# `tbhbdev host repair` touches `host-repaired`; ignore older readings.
+# `tbhbdev host check` and `tbhbdev host repair` write this file with
+# `"fit": false` for an unfit host.
 FITNESS_CHECK = (
     '_fitness="$HOME/.local/state/tbhbdev/host-fitness.json"\n'
-    '_repaired="$HOME/.local/state/tbhbdev/host-repaired"\n'
-    'if { test ! -e "$_repaired" || test "$_fitness" -nt "$_repaired"; } '
-    '&& grep -q \'"fit": false\' "$_fitness" 2>/dev/null; then echo unfit; fi\n'
+    'if grep -q \'"fit": false\' "$_fitness" 2>/dev/null; then echo unfit; fi\n'
 )
 PRESSURE_CHECK = "case \"$q\" in ''|*[!0-9.]*) q=-;; esac\n"
 

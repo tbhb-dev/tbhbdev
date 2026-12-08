@@ -244,12 +244,12 @@ def test_a_partial_macos_read_ends_the_script_nonzero(old: str, new: str) -> Non
     ("fit", "repaired_delta", "expected_unfit"),
     [
         (False, None, True),
-        (False, 10, False),
+        (False, 10, True),
         (False, -10, True),
         (True, None, False),
     ],
 )
-def test_fitness_check_ignores_readings_older_than_last_repair(
+def test_fitness_check_honors_fit_false_regardless_of_legacy_marker(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     fit: bool,
