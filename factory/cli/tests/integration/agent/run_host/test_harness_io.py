@@ -225,16 +225,13 @@ def test_harness_deadlines(
         cast("Callable[[Child], None]", kwargs["started"])(child)
         return child
 
-    def record(_files: runfiles.RunFiles, _pid: int) -> None:
-        return None
-
     stopped: list[int] = []
 
     def stop(pid: int, _grace: float, *_args: object) -> None:
         stopped.append(pid)
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
-    monkeypatch.setattr(process_group, "record", record)
+    monkeypatch.setattr(process_group, "record", constant(None))
     monkeypatch.setattr(process_group, "stop_started", stop)
     with ExitStack() as stack:
         if expired:
@@ -305,11 +302,8 @@ def test_harness_measures_setup_and_model_seconds(
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
 
-    def nothing(*_args: object) -> None:
-        return None
-
-    monkeypatch.setattr(process_group, "record", nothing)
-    monkeypatch.setattr(process_group, "stop_started", nothing)
+    monkeypatch.setattr(process_group, "record", constant(None))
+    monkeypatch.setattr(process_group, "stop_started", constant(None))
     with ExitStack() as stack:
         host_harness.run_harness(run, preparation(run), stack)
     assert (run.setup_seconds, run.model_seconds, run.waited) == (4.5, 20.0, 1024.5)
@@ -900,3 +894,15 @@ def test_launch_version_is_read_from_the_harness_binary(
 def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
     missing = str(tmp_path / "absent")
     assert host_harness.launch_version(Harness.CLAUDE, missing) == {}
+
+
+def test_wait_harness_logs_limit_notice(tmp_path: Path) -> None:
+    run, child = make_run(tmp_path), cast("subprocess.Popen[str]", Child(code=1))
+    run.files.write("out", "You've hit your weekly limit \xb7 resets 3am (UTC)\n")
+    assert host_harness.wait_harness(run, child) == 1
+    log = run.files.path("log")
+    assert log.read_text() == "harness exited 1\nlimit: weekly (resets 3am (UTC))\n"
+    log.write_text("")
+    run.files.write("out", "normal output\n")
+    assert host_harness.wait_harness(run, child) == 1
+    assert log.read_text() == "harness exited 1\n"

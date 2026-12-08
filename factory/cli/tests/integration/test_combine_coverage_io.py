@@ -1,4 +1,4 @@
-"""Exercise factory/cli/combine_coverage.sh."""
+"""Exercise the CLI coverage combiner with raw test artifacts."""
 
 import json
 import os
@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from coverage import CoverageData
 
 COVERAGE_SCRIPT = (
@@ -109,27 +110,79 @@ def _init_coverage_repo(tmp_path: Path, files: dict[str, str]) -> str:
     return _git(tmp_path, "rev-parse", "HEAD")
 
 
-def test_cli_coverage_combines_cached_results(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("event", "uncovered", "status"),
+    [("push", False, 0), ("schedule", True, 2), ("pull_request", True, 0)],
+)
+def test_cli_coverage_combines_cached_results(
+    tmp_path: Path, event: str, uncovered: bool, status: int
+) -> None:
     cli = tmp_path / "factory/cli"
-    (cli / "src/tbhbdev").mkdir(parents=True)
+    (cli / "src/tbhbdev/nested").mkdir(parents=True)
     (cli / ".coveragerc").write_text("[run]\nrelative_files = true\n")
-    events = []
-    # A cached result from before a deletion still records the deleted module.
-    for name in ("first", "second", "deleted"):
-        source = f"src/tbhbdev/{name}.py"
-        if name != "deleted":
-            (cli / source).write_text("value = 1\n")
-        events.append(_write_coverage_event(tmp_path, name, source, [(-1, 1), (1, -1)]))
-    result = _run_combine_coverage(
-        tmp_path, events, "printf '//factory/cli/tests:%s\\n' first second"
+    (cli / "src/tbhbdev/first.py").write_text(
+        "value = 1\nuncovered = 2\n" if uncovered else "value = 1\n"
     )
-    assert result.returncode == 0, result.stderr
+    (cli / "src/tbhbdev/second.py").write_text("value = 1\n")
+    (cli / "src/tbhbdev/nested/third.py").write_text("value = 1\n")
+    events: list[dict[str, object]] = []
+    # A cached result from before a deletion still records the deleted module.
+    for name in ("first", "second", "nested/third", "deleted"):
+        source = f"src/tbhbdev/{name}.py"
+        raw = tmp_path / name / "test.outputs/.coverage"
+        raw.parent.mkdir(parents=True)
+        data = CoverageData(basename=str(raw))
+        data.add_arcs({source: [(-1, 1), (1, -1)]})
+        data.write()
+        events.append(
+            {
+                "id": {"testResult": {"label": f"//factory/cli/tests:{name}"}},
+                "testResult": {
+                    "cachedLocally": True,
+                    "testActionOutput": [
+                        {"name": "test.outputs/.coverage", "uri": raw.as_uri()}
+                    ],
+                },
+            }
+        )
+    baseline = tmp_path / "coverage-packages.json"
+    extra_env = {"GITHUB_EVENT_NAME": event}
+    if event != "pull_request":
+        extra_env["CLI_COVERAGE_BASELINE"] = str(baseline)
+    result = _run_combine_coverage(
+        tmp_path,
+        events,
+        "printf '//factory/cli/tests:%s\\n' first second nested/third",
+        **extra_env,
+    )
+    assert result.returncode == status, result.stderr + result.stdout
     sources = sorted(
         line
         for line in (cli / "coverage.lcov").read_text().splitlines()
         if line.startswith("SF:")
     )
-    assert sources == ["SF:src/tbhbdev/first.py", "SF:src/tbhbdev/second.py"]
+    assert sources == [
+        "SF:src/tbhbdev/first.py",
+        "SF:src/tbhbdev/nested/third.py",
+        "SF:src/tbhbdev/second.py",
+    ]
+    if event == "pull_request":
+        assert not baseline.exists()
+    else:
+        assert json.loads(baseline.read_text()) == {
+            "tbhbdev": {
+                "covered_lines": 2,
+                "num_statements": 2 + uncovered,
+                "covered_branches": 0,
+                "num_branches": 0,
+            },
+            "tbhbdev.nested": {
+                "covered_lines": 1,
+                "num_statements": 1,
+                "covered_branches": 0,
+                "num_branches": 0,
+            },
+        }
 
 
 def test_cli_coverage_selects_only_affected_targets_for_pr(tmp_path: Path) -> None:

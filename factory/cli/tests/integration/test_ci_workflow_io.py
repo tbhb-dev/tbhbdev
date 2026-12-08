@@ -497,7 +497,10 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     coverage = _mapping(jobs["cli-coverage"])
     assert coverage["name"] == "factory/cli branch coverage"
     assert coverage["needs"] == "affected-targets"
-    assert coverage["if"] == "needs.affected-targets.outputs.cli == 'true'"
+    assert coverage["if"] == (
+        "${{ !cancelled() && (github.event_name == 'push' || "
+        "needs.affected-targets.outputs.cli == 'true') }}"
+    )
     assert _mapping(jobs["affected-targets"])["outputs"] == {
         "count": "${{ steps.affected.outputs.count }}",
         "digest": "${{ steps.selection.outputs.digest }}",
@@ -507,7 +510,7 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     assert coverage["environment"] == bazel["environment"]
     assert "cli-coverage" in _list(_mapping(jobs["conclusion"])["needs"])
 
-    checkout, setup, cache, download, check = _workflow_steps(coverage)
+    checkout, setup, cache, download, check, _ = _workflow_steps(coverage)
     bazel_steps = {step["name"]: step for step in _workflow_steps(bazel)}
     assert checkout == bazel_steps["Checkout"]
     bazel_setup = bazel_steps["Set up Bazel for CI"]
@@ -527,8 +530,33 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
             " || github.event.merge_group.base_sha || inputs.base }}"
         ),
         "HEAD_SHA": "${{ github.event.merge_group.head_sha || github.sha }}",
+        "CLI_COVERAGE_BASELINE": (
+            "${{ github.event_name == 'push'"
+            " && format('{0}/coverage-packages.json', github.workspace) || '' }}"
+        ),
     }
     assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "mutation-nightly.yml"])
+def test_cli_coverage_uploads_a_commit_baseline(workflow: str) -> None:
+    job = _mapping(_workflow_jobs(workflow)["cli-coverage"])
+    *_, check, upload = _workflow_steps(job)
+    assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
+    output = _mapping(check["env"])["CLI_COVERAGE_BASELINE"]
+    assert "/coverage-packages.json" in str(output)
+    assert str(upload["uses"]).startswith("actions/upload-artifact@")
+    assert upload["with"] == {
+        "name": "coverage-baseline-${{ github.sha }}",
+        "path": "coverage-packages.json",
+        "if-no-files-found": "error",
+        "overwrite": True,
+    }
+    assert "!cancelled()" in str(upload["if"])
+    if workflow == "ci.yml":
+        assert "github.event_name == 'push'" in str(upload["if"])
+    else:
+        assert job["if"] == "github.event_name != 'push'"
 
 
 @pytest.mark.parametrize(

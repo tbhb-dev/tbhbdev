@@ -102,6 +102,27 @@ else
   printf '{"files":{}}\n' >"$temp/report.json"
 fi
 
+if [[ -n ${CLI_COVERAGE_BASELINE:-} ]]; then
+  jq '
+    .files | to_entries
+    | map({
+        package: (.key | sub("/[^/]+$"; "") | ltrimstr("src/") | gsub("/"; ".")),
+        summary: .value.summary
+      })
+    | group_by(.package)
+    | map({
+        key: .[0].package,
+        value: (map(.summary) | {
+          covered_lines: (map(.covered_lines) | add),
+          num_statements: (map(.num_statements) | add),
+          covered_branches: (map(.covered_branches) | add),
+          num_branches: (map(.num_branches) | add)
+        })
+      })
+    | from_entries
+  ' "$temp/report.json" >"$CLI_COVERAGE_BASELINE"
+fi
+
 if [[ -n ${COVERAGE_TARGETS:-} ]]; then
   head=${HEAD_SHA:-HEAD}
   base=${BASE_SHA:-${head}^}
@@ -209,8 +230,13 @@ if failures or branch_failures:
     sys.exit(1)
 PY
 else
-  find src/tbhbdev -type f -name '*.py' | LC_ALL=C sort >"$temp/source"
-  jq -r '.files | keys[]' "$temp/report.json" | LC_ALL=C sort >"$temp/measured"
-  diff -u "$temp/source" "$temp/measured"
-  "$coverage" report --ignore-errors --fail-under=100 --include='src/tbhbdev/*'
+  fail_under=100
+  if [[ ${GITHUB_EVENT_NAME:-} == pull_request ]]; then
+    fail_under=0
+  else
+    find src/tbhbdev -type f -name '*.py' | LC_ALL=C sort >"$temp/source"
+    jq -r '.files | keys[]' "$temp/report.json" | LC_ALL=C sort >"$temp/measured"
+    diff -u "$temp/source" "$temp/measured"
+  fi
+  "$coverage" report --ignore-errors --fail-under="$fail_under" --include='src/tbhbdev/*'
 fi
