@@ -1,0 +1,4 @@
+---
+- name: Restart NATS
+  ansible.builtin.include_tasks: restart.yml
+  when: not ansible_check_mode
