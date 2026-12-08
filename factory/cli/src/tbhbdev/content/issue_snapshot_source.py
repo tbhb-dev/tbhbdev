@@ -70,12 +70,13 @@ def _refuse(message: str) -> NoReturn:
 
 
 def _graphql(api: Client, query: str, variables: Json, context: str) -> Json:
-    resp: Json = {}
-    for delay in (1, 2, None):
+    delays = iter((1, 2))
+    while True:
         try:
             resp = api.graphql(query, variables)
             break
         except CalledProcessError as exc:
+            delay = next(delays, None)
             reason = str(exc.stderr).casefold()
             throttle = next(
                 (msg for signal, msg in _THROTTLE_REFUSALS.items() if signal in reason),

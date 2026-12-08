@@ -37,6 +37,7 @@ _NAME_WITH_OWNER = re.compile(
 _MAX_BACKLOG = 60
 _RELATION_EVENTS = {"sub_issues", "issue_dependencies", "issue_relates_to"}
 _EDGE_ENDPOINTS = 2
+_GATEWAY_ERRORS = (httpx2.HTTPError, ValueError, LookupError, TypeError, AttributeError)
 
 
 class SnapshotReadOps(NamedTuple):
@@ -109,24 +110,16 @@ def _issue_address(issue: object, repository: object) -> str | None:
 def _issue_deliveries(event: Json, repos: tuple[str, ...]) -> list[Delivery] | None:
     kind, repo = str(event["event"]), event.get("repository")
     payload = cast("Json", event["payload"])
+    relations = ("blocked_issue", "blocking_issue", "related_issue")
     endpoints = {
         address
-        for name in (
-            "issue",
-            "parent_issue",
-            "sub_issue",
-            "blocked_issue",
-            "blocking_issue",
-            "related_issue",
-        )
+        for name in ("issue", "parent_issue", "sub_issue", *relations)
         if (address := _issue_address(payload.get(name), repo))
     }
     scoped = [a for a in sorted(endpoints) if a.rpartition("#")[0] in repos]
     missing_endpoint = kind in _RELATION_EVENTS and len(endpoints) < _EDGE_ENDPOINTS
-    removed_issue = kind == "issues" and payload.get("action") in {
-        "deleted",
-        "transferred",
-    }
+    action = payload.get("action")
+    removed_issue = kind == "issues" and action in ("deleted", "transferred")
     if (missing_endpoint or removed_issue) and (scoped or repo in repos):
         return None
     # Pickup reads PR prerequisites live using the same client.
@@ -179,21 +172,12 @@ class _GatewayPage(NamedTuple):
                 or last != after + len(events)
                 or sequences != set(range(after + 1, after + 1 + len(events)))
             )
-            now = datetime.now(UTC)
+            cutoff = datetime.now(UTC) - timedelta(seconds=_MAX_BACKLOG)
             late = any(
-                (
-                    now - datetime.fromisoformat(str(event["received_at"]))
-                ).total_seconds()
-                > _MAX_BACKLOG
+                datetime.fromisoformat(str(event["received_at"])) < cutoff
                 for event in events
             )
-        except (
-            httpx2.HTTPError,
-            ValueError,
-            LookupError,
-            TypeError,
-            AttributeError,
-        ) as exc:
+        except _GATEWAY_ERRORS as exc:
             msg = f"event gateway read failed: {exc}"
             raise Refused(msg) from exc
         if last < after:
@@ -214,10 +198,9 @@ class _GatewayPage(NamedTuple):
     ) -> list[Delivery] | None:
         hints: list[Delivery] = []
         for event in self.events:
-            found = _deliveries(event, repos, project)
-            if found is None:
+            if (batch := _deliveries(event, repos, project)) is None:
                 return None
-            hints.extend(found)
+            hints.extend(batch)
         return hints
 
 

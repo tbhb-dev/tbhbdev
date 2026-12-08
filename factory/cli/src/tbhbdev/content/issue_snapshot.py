@@ -163,10 +163,8 @@ class IssueSnapshotStore:
         with closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             self._refuse_if_revoked(conn)
-            if conn.execute(
-                "SELECT 1 FROM snapshot_comparison WHERE compared_at > ?",
-                (comparison[0],),
-            ).fetchone():
+            newer = "SELECT 1 FROM snapshot_comparison WHERE compared_at > ?"
+            if conn.execute(newer, (comparison[0],)).fetchone():
                 _refuse("newer comparison already published; retry pickup")
             events.advance(conn)
             conn.execute(
@@ -195,13 +193,10 @@ class IssueSnapshotStore:
 
     def pending_deliveries(self, delivery_ids: set[str]) -> set[str]:
         """Find delivery IDs that still need to be applied."""
+        seen = "SELECT 1 FROM snapshot_delivery WHERE delivery_id = ?"
         with closing(sqlite3.connect(self.db_path)) as conn:
             return {
-                key
-                for key in delivery_ids
-                if not conn.execute(
-                    "SELECT 1 FROM snapshot_delivery WHERE delivery_id = ?", (key,)
-                ).fetchone()
+                key for key in delivery_ids if not conn.execute(seen, (key,)).fetchone()
             }
 
     def apply_refresh(
