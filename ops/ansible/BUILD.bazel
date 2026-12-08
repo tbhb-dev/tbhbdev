@@ -24,6 +24,8 @@ filegroup(
 )
 
 exports_files([
+    "roles/nats/files/stream-backup.py",
+    "roles/nats/tasks/backup.yml",
     "pyproject.toml",
     "requirements.lock.json",
     "requirements.yml",

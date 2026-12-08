@@ -5,7 +5,10 @@ repo_files()
 
 py_test(
     name = "nats_tests",
-    srcs = ["tests/test_config.py"],
+    srcs = [
+        "tests/test_config.py",
+        "tests/test_stream_backup.py",
+    ],
     args = [
         "-p",
         "no:cacheprovider",
@@ -13,9 +16,21 @@ py_test(
     ],
     data = [
         "nats.conf.j2",
+        "//ops/ansible:roles/nats/files/stream-backup.py",
+        "//ops/ansible:roles/nats/tasks/backup.yml",
     ] + select({
-        "@bazel_tools//src/conditions:linux_aarch64": ["@nats_server_linux_arm64//:nats-server"],
-        "//conditions:default": ["@nats_server_linux_amd64//:nats-server"],
+        "@bazel_tools//src/conditions:linux_aarch64": [
+            "@age_linux_arm64//:age",
+            "@age_linux_arm64//:age-keygen",
+            "@nats_cli_linux_arm64//:nats",
+            "@nats_server_linux_arm64//:nats-server",
+        ],
+        "//conditions:default": [
+            "@age_linux_amd64//:age",
+            "@age_linux_amd64//:age-keygen",
+            "@nats_cli_linux_amd64//:nats",
+            "@nats_server_linux_amd64//:nats-server",
+        ],
     }),
     legacy_create_init = False,
     main_module = "pytest",

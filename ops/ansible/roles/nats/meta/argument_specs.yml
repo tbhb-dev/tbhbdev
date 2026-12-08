@@ -42,3 +42,19 @@ argument_specs:
         required: true
         no_log: true
         description: Account JWT by public key, preloaded into the memory resolver.
+      nats_backup_accounts:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: >-
+          Accounts whose streams are copied nightly, each with a NATS context of the same name
+          for the backup user. The job is not installed while the list is empty.
+      nats_backup_bucket:
+        type: str
+        required: false
+        description: Bucket and prefix of the snapshots, as s3://BUCKET/PREFIX.
+      nats_backup_recipients:
+        type: str
+        required: false
+        description: Public age recipient keys the snapshots are encrypted to. The host holds no identity.

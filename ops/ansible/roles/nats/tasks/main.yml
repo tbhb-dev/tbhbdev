@@ -95,3 +95,7 @@
     enabled: true
     state: started
   when: not ansible_check_mode
+
+- name: Install the nightly stream snapshots
+  ansible.builtin.include_tasks: backup.yml
+  when: nats_backup_accounts | default([]) | length > 0
