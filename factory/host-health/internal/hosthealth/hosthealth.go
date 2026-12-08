@@ -27,9 +27,19 @@ func HostQueue(host string) string { return SharedQueue + "-" + host }
 
 var errUsage = errors.New("usage")
 
+const usage = "usage: host-health -host NAME [-address HOST:PORT] [-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
+
+// tlsFiles holds the optional file paths of the Temporal TLS settings.
+type tlsFiles struct {
+	ca   string
+	cert string
+	key  string
+}
+
 type config struct {
 	address string
 	host    string
+	tls     tlsFiles
 }
 
 func parse(args []string, stderr io.Writer) (config, error) {
@@ -40,10 +50,13 @@ func parse(args []string, stderr io.Writer) (config, error) {
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
 	flags.StringVar(&cfg.host, "host", "", "name of this host, which picks the host queue")
+	flags.StringVar(&cfg.tls.ca, "tls-ca", "", "file of the CA certificates that sign the Temporal frontend")
+	flags.StringVar(&cfg.tls.cert, "tls-cert", "", "file of the client certificate; needs -tls-key")
+	flags.StringVar(&cfg.tls.key, "tls-key", "", "file of the client private key; needs -tls-cert")
 
 	err := flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || cfg.host == "" {
-		_, _ = fmt.Fprintln(stderr, "usage: host-health -host NAME [-address HOST:PORT]")
+	if err != nil || flags.NArg() != 0 || cfg.host == "" || (cfg.tls.cert == "") != (cfg.tls.key == "") {
+		_, _ = fmt.Fprintln(stderr, usage)
 
 		return cfg, errUsage
 	}
