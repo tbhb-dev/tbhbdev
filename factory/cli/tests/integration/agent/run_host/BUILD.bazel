@@ -141,7 +141,10 @@ cli_py_test(
     srcs = ["test_republish_io.py"],
     imports = ["../../.."],
     path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -160,7 +163,6 @@ cli_py_test(
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -198,7 +200,10 @@ cli_py_test(
     name = "test_auth_io",
     srcs = ["test_auth_io.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -214,7 +219,6 @@ cli_py_test(
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 
