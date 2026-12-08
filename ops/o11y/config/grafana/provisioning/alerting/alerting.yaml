@@ -1,6 +1,5 @@
 ---
-# Alerts route to one contact point, grouped by rule. Grafana reads the
-# Discord webhook URL and SMTP password from mounted secret files.
+# Alerts route to the event gateway and the o11y contact point, grouped by rule.
 # Email provisioning requires a recipient and SMTP settings. The markers
 # delimit the email receiver and its deletion entry for configuration
 # preparation, which arrives as a tbhbops subcommand.
@@ -28,6 +27,17 @@ contactPoints:
         settings:
           url: $__file{/run/o11y/alert_discord_webhook_url}
           use_discord_username: false
+  - orgId: 1
+    name: event-gateway
+    receivers:
+      - uid: o11y-event-gateway
+        type: webhook
+        settings:
+          url: $GF_ALERT_GATEWAY_URL/webhooks/grafana
+          httpMethod: POST
+          hmacConfig:
+            secret: $GF_ALERT_GATEWAY_SECRET
+            header: X-Grafana-Alerting-Signature
 
 policies:
   - orgId: 1
@@ -36,3 +46,7 @@ policies:
     group_wait: 1m
     group_interval: 10m
     repeat_interval: 12h
+    routes:
+      - receiver: event-gateway
+        continue: true
+      - receiver: o11y

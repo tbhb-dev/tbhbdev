@@ -146,7 +146,7 @@ def group2(run: Smoke) -> None:
     setup.initialize_and_sync(run)
     setup.reclaim(run)
     require(
-        setup.values(run) == dict(run.sentinels.values),
+        setup.values(run) == setup.expected_values(run),
         smoke.FAILURES["2_sentinel_key_could_not_be_restored"],
     )
     setup.sync_data(run)

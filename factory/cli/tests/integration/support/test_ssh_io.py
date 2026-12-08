@@ -1,18 +1,15 @@
 """The argv builders use literal values and an isolated session-key path."""
 
-import dataclasses
+import os
 from unittest.mock import patch
 lazy from pathlib import Path
 
 import pytest
-from agent_example import (
-    LINUX,
-    MACOS,
-    trusted_executables,
-)
+from agent_driver_example import write_standalone_fake
+from agent_example import trusted_executables
 
-from tbhbdev.agent import transport
-from tbhbdev.agent.model import Invalid
+from tbhbdev.support import ssh
+from tbhbdev.support.model import Invalid
 
 pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
 
@@ -34,7 +31,12 @@ def test_ssh(isolated_home: Path, hostname: str, key_kind: str) -> None:
     elif key_kind == "directory":
         key.mkdir()
     with patch("socket.gethostname", return_value=hostname):
-        result = transport.ssh_argv(LINUX, ("example-tool", "run", "a b"))
+        result = ssh.ssh_argv(
+            "example-linux",
+            ("example-tool", "run", "a b"),
+            account="agent",
+            login_shell="bash",
+        )
     identity = (
         ("-i", str(key), "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes")
         if key_kind == "file"
@@ -58,14 +60,17 @@ def test_ssh(isolated_home: Path, hostname: str, key_kind: str) -> None:
 
 
 def test_ssh_uses_the_hosts_shell() -> None:
-    result = transport.ssh_argv(MACOS, ("true",))
+    result = ssh.ssh_argv(
+        "example-macos", ("true",), account="agent", login_shell="zsh"
+    )
     assert result[-2:] == ("example-macos", "/bin/zsh -c true")
 
 
 @pytest.mark.parametrize("account", ["agent", "ops"])
 def test_ssh_account(account: str) -> None:
-    host = dataclasses.replace(LINUX, account=account)
-    result = transport.ssh_argv(host, ("true",))
+    result = ssh.ssh_argv(
+        "example-linux", ("true",), account=account, login_shell="bash"
+    )
     assert result[-4:] == ("-l", account, "example-linux", "/bin/bash -c true")
 
 
@@ -74,7 +79,7 @@ def test_executables_resolve_only_fixed_path(
     monkeypatch: pytest.MonkeyPatch, platform: str
 ) -> None:
     name = "ssh"
-    monkeypatch.setattr(transport.sys, "platform", platform)
+    monkeypatch.setattr(ssh.sys, "platform", platform)
     expected = "/usr/bin:/bin:/usr/sbin:/sbin"
     if platform == "darwin":
         expected += ":/opt/homebrew/bin:/usr/local/bin"
@@ -84,14 +89,35 @@ def test_executables_resolve_only_fixed_path(
         assert path == expected
         return "/usr/bin/" + name
 
-    monkeypatch.setattr(transport.shutil, "which", which)
-    assert transport.executable("ssh") == "/usr/bin/" + name
+    monkeypatch.setattr(ssh.shutil, "which", which)
+    assert ssh.executable("ssh") == "/usr/bin/" + name
 
     def missing(*_args: object, **_kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr(transport.shutil, "which", missing)
+    monkeypatch.setattr(ssh.shutil, "which", missing)
     with pytest.raises(
         Invalid, match=f"required executable '{name}' missing from fixed PATH"
     ):
-        transport.executable("ssh")
+        ssh.executable("ssh")
+
+
+def test_timeout_reaps_only_its_ssh_child(
+    tmp_path: Path,
+) -> None:
+    program = tmp_path / "ssh"
+    pid_file = tmp_path / "pid"
+    write_standalone_fake(
+        program,
+        (
+            "import os\nimport time\nfrom pathlib import Path\n"
+            f"Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
+            "time.sleep(2)\n"
+        ),
+    )
+
+    with pytest.raises(ssh.TransportError, match="transport failed"):
+        ssh.run_args("example-linux", (str(program),), timeout=0.5)
+    pid = int(pid_file.read_text())
+    with pytest.raises(ChildProcessError):
+        os.waitpid(pid, os.WNOHANG)

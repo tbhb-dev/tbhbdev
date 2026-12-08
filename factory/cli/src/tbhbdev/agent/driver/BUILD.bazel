@@ -71,6 +71,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 
@@ -132,6 +133,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launcher",
         "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/src/tbhbdev/support:ssh",
         "@cli_pip//opentelemetry_api",
     ],
 )
@@ -152,6 +154,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/support:polling",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 
@@ -180,6 +183,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:reviews",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 
@@ -202,6 +206,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 

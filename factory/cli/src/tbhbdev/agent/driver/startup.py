@@ -11,6 +11,7 @@ from tbhbdev.agent.driver.decisions.output import launched, sandbox
 from tbhbdev.agent.driver.lifecycle import close_session, kill
 from tbhbdev.agent.driver.metadata import not_owner
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from tbhbdev.agent.driver.decisions.metadata import Run
@@ -24,7 +25,7 @@ def recover_transfer(settings: Settings, run: Run) -> None:
         )
     except transport.CollisionError:
         not_owner(run)
-    except transport.TransportError:
+    except ssh.TransportError:
         # An unreachable host may have started the run. Keep its owner claim
         # so later verbs can reach it once the connection recovers.
         pass
@@ -95,7 +96,7 @@ def unconfirmed(settings: Settings, run: Run, phase: str) -> int:
     return 1
 
 
-def start_error(settings: Settings, run: Run, error: transport.TransportError) -> int:
+def start_error(settings: Settings, run: Run, error: ssh.TransportError) -> int:
     """Report a failed start call: phase=unreachable only when ssh itself failed."""
     recover_transfer(settings, run)
     tail = sandbox(run.request.authorized_by)
