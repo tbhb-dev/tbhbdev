@@ -212,8 +212,7 @@ def add_comment(
     dry_run: bool = False,
 ) -> Json | None:
     """Scan and audit an issue comment, with a durable ID for a work note."""
-    repo = f"{ref.owner}/{ref.repo}"
-    api = _client(client, repo)
+    api = _client(client, f"{ref.owner}/{ref.repo}")
     if isinstance(text, str):
         return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
     return issue_work_notes.add_work_note(
@@ -230,24 +229,22 @@ def update_comment(
     caller: str = "tbhbdev",
 ) -> Json | None:
     """Edit an existing issue comment after running the outgoing-text guard."""
-    api = _client(client, f"{ref.owner}/{ref.repo}")
-    body = _outgoing_body(text)
-    payload: Json = {"body": body}
-    path = f"/repos/{ref.owner}/{ref.repo}/issues/comments/{comment_id}"
-
     repo = f"{ref.owner}/{ref.repo}"
+    api = _client(client, repo)
+    body = _outgoing_body(text)
+    path = f"/repos/{repo}/issues/comments/{comment_id}"
 
     def validate(_pending: Sequence[str]) -> None:
         _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
 
-    inputs = {"comment_id": comment_id, **payload}
+    inputs = {"comment_id": comment_id, "body": body}
     with issue_journal.write_request(
         (ref,), "update_comment", inputs, ("update_comment",), validate
     ) as state:
         journal, receipt = state or (None, None)
         if receipt is not None and not receipt.pending_steps:
             return None
-        api.rest("PATCH", path, payload)
+        api.rest("PATCH", path, {"body": body})
         _audit(ref, "update_comment", "pass", caller=caller)
         if journal is not None and receipt is not None:
             journal.advance(receipt, "update_comment", ref.issue_id)
@@ -279,8 +276,7 @@ def _check_completed_close(api: Client, ref: IssueRef) -> None:
     body = api.rest("GET", ref.path).get("body") or ""
     draft = normalize(f"# Issue\n\n{body}", object="issue", variant="", metadata={})
     if refusals := check_close(draft):
-        message = "\n".join(map(format_refusal, refusals))
-        raise Refused(message)
+        raise Refused("\n".join(map(format_refusal, refusals)))
 
 
 def _write_text(
