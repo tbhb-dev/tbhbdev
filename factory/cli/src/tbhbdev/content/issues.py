@@ -327,19 +327,16 @@ def change_decision(
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
-    dry_run: bool = False,
 ) -> Json:
     """Check every endpoint, then write the change with the requests App."""
-    refs = (change.ruling, change.successor or change.ruling)
     apis = {
         f"{ref.owner}/{ref.repo}": _client(
             client, f"{ref.owner}/{ref.repo}", app="requests"
         )
-        for ref in refs
+        for ref in (change.ruling, change.successor)
+        if ref is not None
     }
-    return issue_decision_validity.change_decision(
-        change, apis, (_check_text, caller), dry_run=dry_run
-    )
+    return issue_decision_validity.change_decision(change, apis, (_check_text, caller))
 
 
 def link_sub_issue(

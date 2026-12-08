@@ -8,7 +8,6 @@ import subprocess  # nosec B404
 import sys
 from argparse import ArgumentTypeError
 from contextlib import nullcontext
-from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -40,12 +39,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show"})
-DECISION_VERBS = frozenset({"supersede", "amend", "withdraw", "expire"})
-NEW_VERBS = (
-    READ_VERBS
-    | DECISION_VERBS
-    | {"update", "comment", "reopen", "view", "move", "export"}
-)
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
 
 
 class _UsageError(Exception):
@@ -132,33 +126,7 @@ def _build_new_parser(prog: str) -> _Parser:
         writer.add_argument("id", type=_non_blank)
         _add_write_flags(writer)
 
-    for verb in sorted(DECISION_VERBS):
-        decision = sub.add_parser(verb, help=f"{verb.capitalize()} a Decision ruling.")
-        decision.add_argument("id", type=_non_blank)
-        decision.add_argument("--reason", required=True, type=_non_blank)
-        decision.add_argument("--on", type=date.fromisoformat, default=None)
-        decision.add_argument("--dry-run", action="store_true")
-        decision.add_argument("--request-id", type=_non_blank, default=None)
-        if verb in {"supersede", "amend"}:
-            decision.add_argument("--by", required=True, type=_non_blank)
-
     return parser
-
-
-def _run_decision(args: argparse.Namespace) -> str:
-    ruling = issue_read.qualified_ref(args.id)
-    named = getattr(args, "by", None)
-    successor = issue_read.qualified_ref(named) if named else None
-    if ruling is None or (named and successor is None):
-        msg = "decision changes require owner/repo#N references"
-        raise _UsageError(msg)
-    effective = args.on or datetime.now(UTC).date()
-    key = f"{args.verb} {args.id} {named} {effective} {args.reason}"
-    request_id = args.request_id or sha256(key.encode()).hexdigest()[:32]
-    change = content.DecisionChange(
-        args.verb, ruling, successor, effective, args.reason, request_id
-    )
-    return json.dumps(content.change_decision(change, dry_run=args.dry_run))
 
 
 def _load_store(path: Path) -> dict[str, object]:
@@ -351,12 +319,7 @@ def _run_new(argv: list[str], prog: str) -> int:
             parser.error("update needs --title or --state")
         if (status := issue_restore.run_if_requested(args)) is not None:
             return status
-        if args.verb in READ_VERBS:
-            output = _run_read(args)
-        elif args.verb in DECISION_VERBS:
-            output = _run_decision(args)
-        else:
-            output = _run_write(args)
+        output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):

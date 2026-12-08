@@ -29,18 +29,6 @@ _LINKS = {
 }
 _ENDED = {"supersede": "superseded", "withdraw": "revoked", "expire": "deprecated"}
 _TYPED = re.compile(r"issue:(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>\d+)")
-_SIDES = {
-    "link_ruling": ("ruling", False),
-    "link_successor": ("successor", False),
-    "finish_ruling": ("ruling", True),
-    "finish_successor": ("successor", True),
-}
-_VERBS = {
-    "supersede": "Superseded by {}",
-    "amend": "Amended by {}",
-    "withdraw": "Withdrawn",
-    "expire": "Expired",
-}
 
 
 @dataclass(frozen=True)
@@ -56,24 +44,23 @@ class Change:
 
 
 def _steps(change: Change) -> tuple[str, ...]:
-    if change.successor is None:
-        return ("link_ruling", "note", "finish_ruling")
-    return (
-        "link_successor",
-        "link_ruling",
-        "note",
-        "finish_successor",
-        "finish_ruling",
-    )
+    sides = ("successor", "ruling") if change.successor else ("ruling",)
+    return (*(f"link_{s}" for s in sides), "note", *(f"finish_{s}" for s in sides))
 
 
-def _active(api: Client, ref: IssueRef) -> tuple[Json, Json]:
+def _require(ok: object, message: str) -> None:
+    if not ok:
+        raise Refused(message)
+
+
+def _active(api: Client, ref: IssueRef) -> Json:
     issue = api.rest("GET", ref.path)
     _, values = split_issue_record(cast("str", issue.get("body") or ""))
-    if issue.get("state") != "open" or not values or values.get("status") not in ACTIVE:
-        message = f"{ref.issue_id} is not an active ruling"
-        raise Refused(message)
-    return issue, values
+    _require(
+        issue.get("state") == "open" and values and values.get("status") in ACTIVE,
+        f"{ref.issue_id} is not an active ruling",
+    )
+    return cast("Json", values)
 
 
 def _held(values: Json) -> list[str]:
@@ -85,7 +72,7 @@ def _held(values: Json) -> list[str]:
     ]
 
 
-def _reaches(apis: Mapping[str, Client], values: Json, ruling: IssueRef) -> bool:
+def _reaches(apis: Mapping[str, Client], values: Json, goal: IssueRef) -> bool:
     seen: set[str] = set()
     pending = _held(values)
     while pending:
@@ -95,17 +82,12 @@ def _reaches(apis: Mapping[str, Client], values: Json, ruling: IssueRef) -> bool
             continue
         seen.add(entry)
         ref = IssueRef(found["owner"], found["repo"], int(found["number"]))
-        if ref == ruling:
+        if ref == goal:
             return True
-        api = apis.get(f"{ref.owner}/{ref.repo}")
-        if api is not None:
-            pending.extend(_held(_active_or_empty(api, ref)))
+        if api := apis.get(f"{ref.owner}/{ref.repo}"):
+            body = cast("str", api.rest("GET", ref.path).get("body") or "")
+            pending.extend(_held(split_issue_record(body)[1] or {}))
     return False
-
-
-def _active_or_empty(api: Client, ref: IssueRef) -> Json:
-    body = cast("str", api.rest("GET", ref.path).get("body") or "")
-    return split_issue_record(body)[1] or {}
 
 
 def _updated(change: Change, side: str, values: Json, *, final: bool) -> Json:
@@ -124,8 +106,6 @@ def _updated(change: Change, side: str, values: Json, *, final: bool) -> Json:
         record["links"] = links
     if side == "ruling" and change.verb != "amend":
         effective = change.effective.isoformat()
-        dates = cast("Json", record.get("dates") or {})
-        record["dates"] = {**dates, "closed": effective}
         record["status"] = _ENDED[change.verb]
         record["ended"] = {
             "kind": change.verb,
@@ -139,69 +119,65 @@ def _updated(change: Change, side: str, values: Json, *, final: bool) -> Json:
     return record
 
 
-def _payload(
-    api: Client, change: Change, side: str, *, final: bool
-) -> tuple[IssueRef, Json]:
-    ref = change.ruling if side == "ruling" else cast("IssueRef", change.successor)
+def _ref(change: Change, side: str) -> IssueRef:
+    return change.ruling if side == "ruling" else cast("IssueRef", change.successor)
+
+
+def _payload(api: Client, change: Change, side: str, *, final: bool) -> Json:
+    ref = _ref(change, side)
     prose, values = split_issue_record(cast("str", api.rest("GET", ref.path)["body"]))
     body = render_issue_body(prose, _updated(change, side, values or {}, final=final))
     payload: Json = {"body": body}
     if final and side == "ruling" and change.verb != "amend":
         reason = "completed" if change.verb == "supersede" else "not_planned"
         payload |= {"state": "closed", "state_reason": reason}
-    return ref, payload
+    return payload
 
 
 def _note(change: Change) -> str:
-    by = change.successor.issue_id if change.successor else ""
-    text = _VERBS[change.verb].format(by)
+    by = f" by {change.successor.issue_id}" if change.successor else ""
     return (
-        f"{text} on {change.effective.isoformat()}. Reason: {change.reason}\n\n"
+        f"Decision change: {change.verb}{by}. Effective "
+        f"{change.effective.isoformat()}. Reason: {change.reason}\n\n"
         f"<!-- tbhbdev-decision:{change.request_id} -->"
     )
 
 
 def _validate(change: Change, apis: Mapping[str, Client], check: CheckText) -> None:
     ruling_api = apis[f"{change.ruling.owner}/{change.ruling.repo}"]
-    _, ruling = _active(ruling_api, change.ruling)
+    ruling = _active(ruling_api, change.ruling)
     decided = datetime.fromisoformat(
         cast("str", cast("Json", ruling.get("dates") or {}).get("decided"))
     ).date()
-    if change.effective < decided:
-        message = f"the effective date precedes the ruling date {decided.isoformat()}"
-        raise Refused(message)
-    texts = {"issue comment": _note(change)}
+    _require(
+        change.effective >= decided,
+        f"the effective date precedes the ruling date {decided.isoformat()}",
+    )
     sides = [("ruling", ruling_api)]
     if (successor := change.successor) is not None:
         successor_api = apis[f"{successor.owner}/{successor.repo}"]
-        if successor == change.ruling:
-            message = f"{successor.issue_id} cannot replace or amend itself"
-            raise Refused(message)
-        _, replacement = _active(successor_api, successor)
-        if _reaches(apis, replacement, change.ruling):
-            message = "the link would form a cycle"
-            raise Refused(message)
-        if (
-            change.verb == "supersede"
-            and ruling.get("decided_by") in OPERATORS
-            and replacement.get("decided_by") not in OPERATORS
-        ):
-            message = "only the operator can replace an operator ruling"
-            raise Refused(message)
-        if issue_link_checks.exposes_private_target(
-            ruling_api, successor, change.ruling
-        ):
-            message = (
-                f"a public ruling cannot name a private one: {change.ruling.issue_id}"
-            )
-            raise Refused(message)
-        sides.append(("successor", successor_api))
-    for name, api in sides:
-        texts[f"{name} body"] = cast(
-            "str", _payload(api, change, name, final=False)[1]["body"]
+        _require(successor != change.ruling, "a ruling cannot replace itself")
+        replacement = _active(successor_api, successor)
+        _require(not _reaches(apis, ruling, successor), "the link would form a cycle")
+        _require(
+            change.verb != "supersede"
+            or ruling.get("decided_by") not in OPERATORS
+            or replacement.get("decided_by") in OPERATORS,
+            "only the operator can replace an operator ruling",
         )
-    for what, text in texts.items():
-        repo = f"{change.ruling.owner}/{change.ruling.repo}"
+        _require(
+            not issue_link_checks.exposes_private_target(
+                ruling_api, successor, change.ruling
+            ),
+            f"a public ruling cannot name a private one: {change.ruling.issue_id}",
+        )
+        sides.append(("successor", successor_api))
+    repo = f"{change.ruling.owner}/{change.ruling.repo}"
+    texts = [("issue comment", _note(change))]
+    for name, api in sides:
+        body = _payload(api, change, name, final=False)["body"]
+        texts.append((f"{name} body", cast("str", body)))
+    for what, text in texts:
         check(ruling_api, text, what, _visibility(ruling_api, repo), repo=repo)
 
 
@@ -218,10 +194,10 @@ def _write(
             )
         _audit(change.ruling, "decision_note", "pass", caller=caller)
         return {"comment_id": cast("int", found["id"])}
-    side, final = _SIDES[step]
-    ref = change.ruling if side == "ruling" else cast("IssueRef", change.successor)
+    phase, _, side = step.partition("_")
+    ref = _ref(change, side)
     api = apis[f"{ref.owner}/{ref.repo}"]
-    ref, payload = _payload(api, change, side, final=final)
+    payload = _payload(api, change, side, final=phase == "finish")
     api.rest("PATCH", ref.path, payload)
     _audit(ref, step, caller=caller)
     return {}
@@ -231,8 +207,6 @@ def change_decision(
     change: Change,
     apis: Mapping[str, Client],
     ops: tuple[CheckText, str],
-    *,
-    dry_run: bool = False,
 ) -> Json:
     """Validate every endpoint, then run the journaled steps once each.
 
@@ -248,19 +222,11 @@ def change_decision(
         if len(pending) == len(steps):
             _validate(change, apis, check)
 
-    if dry_run:
-        validate(steps)
-        return {"dry_run": True, "steps": list(steps), "note": _note(change)}
     journal = issue_journal.IssueJournal()
-    inputs = {
-        "to": [r.issue_id for r in refs],
-        "on": change.effective.isoformat(),
-        "reason": change.reason,
-    }
     with (
         journal.request(change.request_id),
         issue_journal.write_request(
-            refs, change.verb, inputs, steps, validate
+            refs, change.verb, {"change": repr(change)}, steps, validate
         ) as state,
     ):
         _, receipt = cast(
@@ -269,4 +235,4 @@ def change_decision(
         for step in receipt.pending_steps:
             data = _write(step, change, apis, caller)
             receipt = journal.advance(receipt, step, change.ruling.issue_id, data=data)
-    return {"dry_run": False, "steps": list(steps), "request_id": change.request_id}
+    return {"steps": list(steps), "request_id": change.request_id}

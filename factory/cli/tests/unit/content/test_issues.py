@@ -1,6 +1,7 @@
 import json
 import subprocess
 from dataclasses import dataclass, field, replace
+from datetime import date
 from functools import partial
 from typing import Protocol, cast
 from unittest.mock import Mock
@@ -884,3 +885,23 @@ def test_update_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
         cw.update_comment(REF, 555, "Again", client=client, caller="check")
     assert client.calls[0][:2] == ("PATCH", "/repos/example/demo/issues/comments/555")
     assert [c[2] for c in client.calls] == [{"body": "Ok"}, {"body": "Again"}]
+
+
+def test_decision_changes_write_with_the_requests_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configured: list[tuple[str, str]] = []
+
+    class Stop:
+        def configure(self, repository: str, **kwargs: object) -> None:
+            configured.append((repository, str(kwargs["app"])))
+
+        def rest(self, *_args: object) -> cw.Json:
+            message = "stop"
+            raise cw.Refused(message)
+
+    monkeypatch.setattr(cw, "GitHubClient", Stop)
+    request = cw.DecisionChange("supersede", REF, CHILD, date(2026, 12, 1), "why", "r")
+    with pytest.raises(cw.Refused, match="stop"):
+        cw.change_decision(request)
+    assert configured == [("example/demo", "requests"), ("example/other", "requests")]
