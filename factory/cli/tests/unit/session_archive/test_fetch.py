@@ -241,11 +241,11 @@ def _mock_bucket(
     fail_key: str | None = None,
 ) -> FixtureBucket:
     bucket = FixtureBucket(refuse_repeat=refuse_repeat, fail_key=fail_key)
-    monkeypatch.setattr(
-        httpx2,
-        "Client",
-        lambda **_: _REAL_CLIENT(transport=httpx2.MockTransport(bucket.handle)),
-    )
+
+    def _client(**_kw: object) -> httpx2.Client:
+        return _REAL_CLIENT(transport=httpx2.MockTransport(bucket.handle))
+
+    monkeypatch.setattr(httpx2, "Client", _client)
     return bucket
 
 
@@ -275,10 +275,8 @@ def _h16(value: str | bytes) -> str:
 
 
 def _run_upload(*extra: str) -> int:
-    return fetch.main(
-        ["upload", "--endpoint", S3_ENDPOINT, "--bucket", "sessions", *extra],
-        "tbhbdev session-archive",
-    )
+    args = ["upload", "--endpoint", S3_ENDPOINT, "--bucket", "sessions", *extra]
+    return fetch.main(args, "sa")
 
 
 def test_upload_writes_session_then_session_index_then_launch_index(
@@ -306,9 +304,8 @@ def test_upload_writes_session_then_session_index_then_launch_index(
     loki_raw = json.dumps(bucket.loki_payloads[0])
     assert "secret transcript line" not in loki_raw
     assert SESSION not in loki_raw
-    entry = json.loads(
-        bucket.loki_payloads[0]["streams"][0]["values"][0][1]  # type: ignore[index]
-    )
+    raw = bucket.loki_payloads[0]["streams"][0]["values"][0][1]  # type: ignore[index]
+    entry = json.loads(raw)
     assert (entry["created"], entry["refused_repeat"], entry["stored"]) == (3, 0, 3)
     assert entry["keys"] == [s_key, si_key, li_key]
 
