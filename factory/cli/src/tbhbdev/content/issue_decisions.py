@@ -15,19 +15,14 @@ from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_decision_record import DECISION_TYPE, DecisionRecord
-from tbhbdev.content_model import (
-    Json,
-    Refused,
-    render_issue_body,
-    split_issue_record,
-)
+from tbhbdev.content_model import Json, Refused, render_issue_body, split_issue_record
 from tbhbdev.userconfig import ConfigError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
 type ResolveClient = Callable[..., Client]
-_ACTIVE_STATUSES = frozenset({"active", "decided"})
+_ACTIVE = frozenset({"active", "decided"})
 _STATUS_FOR = {"withdraw": "revoked", "expire": "deprecated"}
 _STEPS = ("write_target", "add_note")
 
@@ -92,6 +87,15 @@ def _note_text(action: str, effective: str, reason: str, marker: str) -> str:
     )
 
 
+def _advance(
+    journal: issue_journal.IssueJournal | None,
+    receipt: issue_journal.IssueReceipt | None,
+    step: str,
+    issue_id: str,
+) -> issue_journal.IssueReceipt | None:
+    return journal.advance(receipt, step, issue_id) if journal and receipt else receipt
+
+
 def _validate(
     action: str,
     target_ctx: tuple[IssueRef, Client, Json, DecisionRecord, str],
@@ -101,7 +105,7 @@ def _validate(
     target, api, t_vals, t_rec, body = target_ctx
     actor, note, pending = meta
     if "write_target" in pending and (
-        t_rec.status not in _ACTIVE_STATUSES or t_vals.get("pending_steps")
+        t_rec.status not in _ACTIVE or t_vals.get("pending_steps")
     ):
         msg = f"cannot {action} inactive or pending decision {target.issue_id}"
         raise Refused(msg)
@@ -114,23 +118,13 @@ def _validate(
     check_text(api, note, "issue comment", vis, repo=repo)
 
 
-def _advance(
-    journal: issue_journal.IssueJournal | None,
-    receipt: issue_journal.IssueReceipt | None,
-    step: str,
-    issue_id: str,
-) -> issue_journal.IssueReceipt | None:
-    return journal.advance(receipt, step, issue_id) if journal and receipt else receipt
-
-
 def _apply(
     action: str,
     target_ctx: tuple[IssueRef, Client, str, str, str],
-    meta: tuple[str, str, str],
+    caller: str,
     state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
 ) -> None:
     target, api, body, effective, reason = target_ctx
-    caller = meta[2]
     journal, receipt = state or (None, None)
     if receipt is not None and not receipt.pending_steps:
         return
@@ -185,11 +179,10 @@ def update_decision(
         "effective_date": effective,
     }
     if opts.dry_run:
-        note = _note_text(action, effective, reason, "dry-run")
         _validate(
             action,
             (target, api, t_vals, t_rec, body),
-            (opts.actor, note, _STEPS),
+            (opts.actor, _note_text(action, effective, reason, "dry-run"), _STEPS),
             check_text,
         )
         return out
@@ -219,12 +212,7 @@ def update_decision(
             ),
         ) as state,
     ):
-        _apply(
-            action,
-            (target, api, body, effective, reason),
-            (opts.actor, opts.caller, opts.caller),
-            state,
-        )
+        _apply(action, (target, api, body, effective, reason), opts.caller, state)
     return out
 
 
@@ -268,18 +256,24 @@ def run_cli(
         cmd = sub.add_parser(verb)
         cmd.add_argument("id", type=_non_blank)
         cmd.add_argument("--reason", required=True, type=_non_blank)
-        cmd.add_argument("--date", type=_non_blank, default=None)
-        cmd.add_argument("--actor", type=_non_blank, default="@tbhb")
+        for flag, default in (
+            ("--date", None),
+            ("--actor", "@tbhb"),
+            ("--request-id", None),
+        ):
+            cmd.add_argument(flag, type=_non_blank, default=default)
         cmd.add_argument("--dry-run", action="store_true")
-        cmd.add_argument("--request-id", type=_non_blank, default=None)
     try:
         args = parser.parse_args(sub_argv)
-        target = _require_ref(args.id, parse_ref)
         opts = DecisionOptions(
             actor=args.actor, dry_run=args.dry_run, request_id=args.request_id
         )
-        fn = withdraw_fn if args.verb == "withdraw" else expire_fn
-        out = fn(target, args.reason, effective_date=args.date, opts=opts)
+        out = (withdraw_fn if args.verb == "withdraw" else expire_fn)(
+            _require_ref(args.id, parse_ref),
+            args.reason,
+            effective_date=args.date,
+            opts=opts,
+        )
     except (_UsageError, argparse.ArgumentTypeError, Refused, ConfigError) as exc:
         print(f"{sub_prog}: {exc}", file=sys.stderr)
         return 1 if isinstance(exc, Refused) else 64
