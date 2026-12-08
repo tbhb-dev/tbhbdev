@@ -1,0 +1,6 @@
+Error: unknown command "rep" for "fixture"
+
+Did you mean this?
+	repo
+
+Run 'fixture --help' for usage.
