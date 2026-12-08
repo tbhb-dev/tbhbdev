@@ -48,9 +48,9 @@ The `nats` role installs the pinned `nats-server` release and runs it as a JetSt
 
 ### The text server log
 
-**Covers:** `/var/log/nats/nats.log` on a voter. The server writes text lines, such as `[1234] 2026/12/08 10:00:00.123456 [INF] Server is ready`, and has no `JSON` log option. The observability standard has services export OTLP log records, so a voter's second Alloy, `nats-alloy.service`, reads the file and parses each line with a regular expression. The parse sets the record's time and body, and puts the level in structured metadata. A line that doesn't match the expression goes out unparsed, with the file's own time. Alloy runs as the `nats` account to read the file, listens on `127.0.0.1:12346` beside the host's own Alloy, and keeps its state in `/var/lib/nats-alloy`.
+**Covers:** `/var/log/nats/nats.log` on a voter. The server writes text lines, such as `[1234] 2026/12/08 10:00:00.123456 [INF] Server is ready`, and has no `JSON` log option. The observability standard has services export OpenTelemetry Protocol log records. A voter's second Alloy, `nats-alloy.service`, reads the file instead and parses each line with a regular expression. The parse sets the record's time and body, and puts the level in structured metadata. A line that doesn't match the expression goes out with its text unchanged and the file's own time. The unit runs as the `nats` account, which owns the log, and listens on `127.0.0.1:12346` beside the host's own Alloy. Its state lives in `/var/lib/nats-alloy`.
 
-**Reason:** the server can't write structured logs, and a parser in Alloy is cheaper than a wrapper around the server.
+**Reason:** the server can't write structured logs, and a parse stage in Alloy costs less than a wrapper around the server.
 
 **Undo:** delete this entry when a server release writes `JSON` logs, and drop the parse stage from `nats-alloy.alloy.j2`.
 
