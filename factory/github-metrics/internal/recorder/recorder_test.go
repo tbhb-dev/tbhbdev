@@ -113,7 +113,7 @@ func newRecorder(t *testing.T) (*recorder.Recorder, *sdkmetric.ManualReader) {
 
 func newRecorderWith(
 	t *testing.T,
-	ledger recorder.Ledger,
+	ledger *fakeLedger,
 ) (*recorder.Recorder, *sdkmetric.ManualReader) {
 	t.Helper()
 
@@ -121,7 +121,7 @@ func newRecorderWith(
 }
 
 func newRecorderWithLogger(
-	t *testing.T, ledger recorder.Ledger, log *slog.Logger,
+	t *testing.T, ledger *fakeLedger, log *slog.Logger,
 ) (*recorder.Recorder, *sdkmetric.ManualReader) {
 	t.Helper()
 
@@ -135,7 +135,7 @@ func newRecorderWithLogger(
 		}
 	})
 
-	consumer, err := recorder.New(provider.Meter("test"), ledger, log)
+	consumer, err := recorder.New(provider.Meter("test"), ledger, ledger, log)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,7 @@ const (
 	failedStepsLimit = 8
 )
 
-// ErrNoLedger means New got no ledger to claim milestones in.
+// ErrNoLedger means New got no milestone ledger or push records.
 var ErrNoLedger = errors.New("recorder needs a ledger")
 
 // Ledger holds what the eligibility rule reads and the one claim per milestone.
@@ -50,7 +50,6 @@ type Ledger interface {
 	ClaimMilestone(key string) (bool, error)
 	// ClaimMilestoneFor also returns true when the same owner holds the key.
 	ClaimMilestoneFor(key string, owner uint64) (bool, error)
-	pushRecords
 }
 
 // Result says what RecordClosed did with one milestone.
@@ -89,6 +88,7 @@ type Recorder struct {
 	review                               reviewInstruments
 	headPush                             metric.Float64Histogram
 	ledger                               Ledger
+	pushRecords                          PushRecords
 	log                                  *slog.Logger
 	now                                  func() time.Time
 	tracer                               trace.Tracer
@@ -124,15 +124,15 @@ func JobEventClass(
 }
 
 // New creates the instruments used to record deliveries. The ledger claims
-// each milestone before it counts.
-func New(meter metric.Meter, ledger Ledger, log *slog.Logger) (*Recorder, error) {
-	if ledger == nil {
+// each milestone before it counts. Push records keep times for head stages.
+func New(meter metric.Meter, ledger Ledger, records PushRecords, log *slog.Logger) (*Recorder, error) {
+	if ledger == nil || records == nil {
 		return nil, ErrNoLedger
 	}
 
 	var recorder Recorder
 
-	recorder.ledger, recorder.log, recorder.now = ledger, log, time.Now
+	recorder.ledger, recorder.pushRecords, recorder.log, recorder.now = ledger, records, log, time.Now
 	recorder.tracer = noop.NewTracerProvider().Tracer("github-metrics")
 
 	for _, counter := range []struct {

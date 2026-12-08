@@ -145,7 +145,7 @@ go_sdk.nogo(
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_work = "//:go.work")
 
-# Root nogo's analyzer and its YAML dependency are build tools.
+# Root nogo's analyzers and their dependencies are build tools.
 go_deps.module(
     path = "fillmore-labs.com/errortype",
     sum = "h1:PrRXOSGgraslCmGoqjpGGsHSu6k9FO+xH1C8Ct47Yis=",
@@ -156,6 +156,17 @@ go_deps.module(
     path = "github.com/goccy/go-yaml",
     sum = "h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=",
     version = "v1.19.2",
+)
+go_deps.module(
+    path = "go.uber.org/nilaway",
+    sum = "h1:r8ulzp/+P+cnOlginwLLPBIS773aTjKfvKpd6XJw0KI=",
+    version = "v0.0.0-20261207123437-be94db5d41cc",
+)
+go_deps.module(
+    indirect = True,
+    path = "golang.org/x/exp/typeparams",
+    sum = "h1:ZoZmFkcuQ289xJilBm9Ck3W+/okrhXc4LUpbtKFQE4k=",
+    version = "v0.0.0-20260908205506-85c1c2202aba",
 )
 use_repo(
     go_deps,
@@ -192,6 +203,7 @@ use_repo(
     "org_golang_google_protobuf",
     "org_golang_x_sys",
     "org_golang_x_tools",
+    "org_uber_go_nilaway",
 )
 
 go_mod_proxy = use_extension("@tbhb_rules_go//:extensions.bzl", "go_mod_proxy")

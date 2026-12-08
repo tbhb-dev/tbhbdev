@@ -19,7 +19,7 @@ from agent_host_example import commit, git
 from tbhbdev import version
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent import transport
-from tbhbdev.agent.decisions import remote_shell
+from tbhbdev.agent.decisions import remote_host, remote_shell
 from tbhbdev.agent.driver import launch, metadata, startup, version_heal
 from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
@@ -153,7 +153,10 @@ def test_heal_ignores_path_overrides_and_root_git_config(
     monkeypatch.setattr(transport, "shell", shell)
     assert version_heal.heal_hosts(CONFIG, [HOST.name]) == 0
     restart.assert_called_once()
-    shell.assert_called_once()
+    assert [c.args[2] for c in shell.call_args_list] == [
+        "# tbhbdev-heal-probe\n" + remote_host.installed(HOST),
+        remote_host.repair(HOST),
+    ]
 
 
 def test_versions_match_without_sync(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,7 +189,7 @@ def test_sync_targets_driver_when_main_is_ahead(
 def test_heal_checks_main_when_driver_and_host_match(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], after: str
 ) -> None:
-    shell = Mock(side_effect=[OLD_LINE, SUMMARY, after])
+    shell = Mock(side_effect=[OLD_LINE, SUMMARY, after, ""])
     monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
     run = Mock(side_effect=[ORIGIN, INSTALLED])
     monkeypatch.setattr(subprocess, "run", run)
@@ -195,6 +198,10 @@ def test_heal_checks_main_when_driver_and_host_match(
     status = version_heal.heal_hosts(CONFIG, [HOST.name])
     assert status == (0 if after == NEW_LINE else 1)
     assert HEAD in shell.call_args_list[1].args[2]
+    if after == NEW_LINE:
+        assert shell.call_args_list[3].args[2] == remote_host.repair(HOST)
+    else:
+        assert len(shell.call_args_list) == 3
     assert capsys.readouterr().out.splitlines() == [
         f"{HOST.name}: before {OLD_LINE}",
         *([f"{HOST.name}: after {after}"] if after == NEW_LINE else []),
@@ -203,6 +210,24 @@ def test_heal_checks_main_when_driver_and_host_match(
             if after == NEW_LINE
             else [f"{HOST.name}: heal failed: expected {HEAD}, got {after}"]
         ),
+    ]
+
+
+def test_heal_runs_host_repair_and_reports_repair_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shell = Mock(side_effect=[NEW_LINE, transport.TransportError("repair failed")])
+    monkeypatch.setattr(version_heal.version, "line", lambda: NEW_LINE)
+    monkeypatch.setattr(subprocess, "run", Mock(return_value=ORIGIN))
+    monkeypatch.setattr(version_heal.transport, "shell", shell)
+    assert version_heal.heal_hosts(CONFIG, [HOST.name]) == 1
+    assert [c.args[2] for c in shell.call_args_list] == [
+        "# tbhbdev-heal-probe\n" + remote_host.installed(HOST),
+        remote_host.repair(HOST),
+    ]
+    assert capsys.readouterr().out.splitlines() == [
+        f"{HOST.name}: before {NEW_LINE}",
+        f"{HOST.name}: heal failed: repair failed",
     ]
 
 

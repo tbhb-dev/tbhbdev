@@ -28,6 +28,10 @@ type fakeTokens struct{}
 func (fakeTokens) Token(context.Context) (string, error) { return "test-token", nil }
 func (fakeTokens) Renew(context.Context) (string, error) { return "test-token", nil }
 
+type fakeTags map[string]string
+
+func (tags fakeTags) Set(target, etag string) { tags[target] = etag }
+
 const (
 	firstPage = "/repos/o/r/pulls?state=all&sort=updated&direction=desc&per_page=100"
 	repoPage  = "/installation/repositories?per_page=100"
