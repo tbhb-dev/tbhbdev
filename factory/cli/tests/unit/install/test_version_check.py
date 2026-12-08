@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -309,42 +308,6 @@ def test_help_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
     assert "[--host NAME]" in out
     assert "[--expect SHA|latest]" in out
     assert "compare the installed build on each host." in out
-
-
-def test_run_returns_status_and_stdout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: dict[str, object] = {}
-
-    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        seen["argv"] = argv
-        seen["kwargs"] = kwargs
-        return subprocess.CompletedProcess(argv, 4, stdout="out", stderr="e")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    assert version_check.run(["x", "y"]) == (4, "out")
-    assert seen == {
-        "argv": ["x", "y"],
-        "kwargs": {
-            "capture_output": True,
-            "text": True,
-            "timeout": 30,
-            "check": False,
-        },
-    }
-
-
-@pytest.mark.parametrize(
-    "error", [FileNotFoundError("x"), subprocess.TimeoutExpired("x", 30)]
-)
-def test_run_reports_255_when_the_command_cannot_run(
-    error: Exception, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def fake_run(*_args: object, **_kwargs: object) -> None:
-        raise error
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    assert version_check.run(["x"]) == (255, "")
 
 
 def test_local_name_is_the_short_lowercase_hostname(

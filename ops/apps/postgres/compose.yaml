@@ -87,7 +87,7 @@ services:
   postgres-exporter:
     <<: *hardening
     # yamllint disable-line rule:line-length
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
     mem_limit: 128m
     restart: unless-stopped
     depends_on:
