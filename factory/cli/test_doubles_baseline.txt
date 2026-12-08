@@ -209,6 +209,13 @@ factory/cli/tests/unit/test_content_vet.py
 factory/cli/tests/unit/test_cue_runtime.py
 factory/cli/tests/unit/test_gitleaks_check.py
 factory/cli/tests/unit/test_issue.py
+factory/cli/tests/unit/test_issue_check.py
+factory/cli/tests/unit/test_issue_decision.py
+factory/cli/tests/unit/test_issue_export.py
+factory/cli/tests/unit/test_issue_move_touches.py
+factory/cli/tests/unit/test_issue_plan.py
+factory/cli/tests/unit/test_issue_status.py
+factory/cli/tests/unit/test_issue_transfer.py
 factory/cli/tests/unit/test_plugins.py
 factory/cli/tests/unit/test_prose_check.py
 factory/cli/tests/unit/test_secrets.py
