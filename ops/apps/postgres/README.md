@@ -24,3 +24,17 @@ container. Recreate `pgbouncer` after re-running `provision.sh`:
 ```sh
 docker compose up -d --force-recreate pgbouncer
 ```
+
+## Apply and prove on the data host
+
+`ansible/playbooks/postgres.yml` renders the environment and secret files,
+starts the Compose project, and runs `provision.sql` through `psql` in the
+`postgres` container, so the first run on an empty volume creates the roles and
+databases. Provisioning passwords come from the vault references in
+`postgres_role_password_refs`; they reach `psql` on stdin only. Then run
+`ansible/playbooks/postgres-proof.yml`: it needs `pg_up 1` from the exporter,
+every client database in `pg_database`, and a login to each client database
+through PgBouncer on the tailnet name (the controller needs `psql`).
+
+Roll back by running `docker compose stop` in the project directory. Do not
+pass `-v`, so the volumes stay.

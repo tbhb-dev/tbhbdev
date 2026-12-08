@@ -1,0 +1,100 @@
+---
+# Proves the shared Postgres server after `postgres.yml`: the exporter reports
+# pg_up 1, each client database exists, and PgBouncer answers a login over the
+# private network. It changes nothing. Roll back by stopping the Compose
+# project (`docker compose stop`) and keeping the volumes.
+#   mise run playbook -- playbooks/postgres-proof.yml
+- name: Prove the shared Postgres server
+  hosts: postgres
+  gather_facts: false
+  become: true
+  vars:
+    postgres_proof_databases: [factory, gateway, graph, temporal, temporal_visibility]
+    # Each pair is a login role and a database it may open through PgBouncer.
+    postgres_proof_logins:
+      - [factory_app, factory]
+      - [gateway_app, gateway]
+      - [graph_app, graph]
+      - [temporal, temporal]
+      - [temporal, temporal_visibility]
+  tasks:
+    - name: Read pg_up from the Postgres exporter
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - exec
+          - -T
+          - postgres
+          - bash
+          - -c
+          - |
+            exec 3<>/dev/tcp/postgres-exporter/9187
+            printf 'GET /metrics HTTP/1.0\r\n\r\n' >&3
+            cat <&3
+        chdir: "{{ postgres_root }}"
+      register: postgres_proof_metrics
+      changed_when: false
+      check_mode: false
+      until: postgres_proof_metrics.stdout_lines | select('equalto', 'pg_up 1') | list | length == 1
+      retries: 6
+      delay: 10
+
+    - name: List the databases
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - exec
+          - -T
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -At
+          - -c
+          - SELECT datname FROM pg_database
+        chdir: "{{ postgres_root }}"
+      register: postgres_proof_listed
+      changed_when: false
+      check_mode: false
+
+    - name: Require every client database
+      ansible.builtin.assert:
+        that: postgres_proof_databases | difference(postgres_proof_listed.stdout_lines) | length == 0
+        fail_msg: >-
+          A client database is missing:
+          {{ postgres_proof_databases | difference(postgres_proof_listed.stdout_lines) }}
+        quiet: true
+
+    # The login runs on the controller against the tailnet name, so it crosses
+    # the private network and PgBouncer, not the Compose network.
+    - name: Log in through PgBouncer over the private network
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -h
+          - "{{ postgres_overlay_host }}"
+          - -p
+          - "5432"
+          - -U
+          - "{{ item[0] }}"
+          - -d
+          - "{{ item[1] }}"
+          - -Atc
+          - SELECT 1
+      environment:
+        PGPASSWORD: >-
+          {{ lookup('ansible.builtin.pipe',
+          postgres_lookup_command + ' ' + (postgres_role_password_refs[item[0]] | quote)) }}
+        PGCONNECT_TIMEOUT: "10"
+      loop: "{{ postgres_proof_logins }}"
+      loop_control:
+        label: "{{ item[0] }} -> {{ item[1] }}"
+      register: postgres_proof_login
+      changed_when: false
+      check_mode: false
+      no_log: true
+      failed_when: postgres_proof_login.stdout != '1'

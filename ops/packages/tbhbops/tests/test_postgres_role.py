@@ -22,8 +22,21 @@ ROLE = ANSIBLE / "roles" / "postgres"
 REFS = [
     "postgres_password_ref",
     "postgres_pgbouncer_userlist_ref",
-    "postgres_exporter_password_ref",
     "postgres_pgbouncer_exporter_password_ref",
+]
+PROVISIONED = [
+    "temporal",
+    "factory_owner",
+    "factory_app",
+    "factory_ro",
+    "gateway_owner",
+    "gateway_app",
+    "gateway_ro",
+    "graph_owner",
+    "graph_app",
+    "graph_ro",
+    "exporter_postgres",
+    "pgbouncer_auth",
 ]
 INPUTS = {
     "postgres_root": "/opt/postgres",
@@ -34,6 +47,9 @@ INPUTS = {
     "postgres_secrets_vault": "fake-vault",
     "postgres_lookup_command": "fake-lookup",
     **{name: f"op://fake-vault/{name}/password" for name in REFS},
+    "postgres_role_password_refs": {
+        role: f"op://fake-vault/{role}/password" for role in PROVISIONED
+    },
 }
 SERVICES = [
     "postgres",
@@ -104,6 +120,18 @@ def test_the_checks_refuse_invalid_paths(path_var: str, bad: str) -> None:
     assert not _passes(INPUTS | {path_var: bad})
 
 
+@pytest.mark.parametrize("role", PROVISIONED)
+def test_the_checks_refuse_a_missing_or_foreign_role_reference(role: str) -> None:
+    refs = INPUTS["postgres_role_password_refs"]
+    assert not _passes(
+        INPUTS | {"postgres_role_password_refs": refs | {role: "plain-secret"}}
+    )
+    assert not _passes(
+        INPUTS
+        | {"postgres_role_password_refs": {k: v for k, v in refs.items() if k != role}}
+    )
+
+
 def test_the_checks_refuse_an_unnamed_vault() -> None:
     assert not _passes(INPUTS | {"postgres_secrets_vault": "bad/vault"})
 
@@ -112,11 +140,16 @@ def _file_tasks() -> list[dict]:
     return [t for t in _tasks("render.yml") if "ansible.builtin.copy" in t]
 
 
-def test_every_environment_and_secret_file_has_mode_0600() -> None:
+def test_secret_files_are_closed_and_the_userlist_is_readable_by_pgbouncer() -> None:
     copies = _file_tasks()
     assert len(copies) == 5
     for task in copies:
-        assert task["ansible.builtin.copy"]["mode"] == "0600"
+        copy = task["ansible.builtin.copy"]
+        if copy["dest"].endswith("/pgbouncer_userlist"):
+            # PgBouncer runs as 70:70 and reads the userlist through a bind mount.
+            assert (copy["group"], copy["mode"]) == ("70", "0640")
+        else:
+            assert copy["mode"] == "0600"
 
 
 def test_the_secrets_directory_is_closed_to_others() -> None:
@@ -141,7 +174,7 @@ def test_the_environment_file_holds_no_secret_and_every_secret_is_looked_up() ->
     (env_task,) = (t for t in _file_tasks() if "lookup(" not in str(t))
     assert env_task["ansible.builtin.copy"]["dest"].endswith("/.env")
     looked_up = str([t for t in _tasks("render.yml") if "lookup(" in str(t)])
-    for name in REFS:
+    for name in [*REFS, "postgres_role_password_refs"]:
         assert name in looked_up
 
 
@@ -171,6 +204,19 @@ def test_rendered_secret_files_use_lookup_and_expected_destinations() -> None:
         if "lookup(" in copy["content"]:
             rendered = environment.from_string(copy["content"]).render(**INPUTS)
             assert "fake-secret" in rendered
+    exporter = (
+        environment.from_string(
+            next(
+                t["ansible.builtin.copy"]["content"]
+                for t in _file_tasks()
+                if t["ansible.builtin.copy"]["dest"].endswith("postgres-exporter.env")
+            )
+        )
+        .render(**INPUTS)
+        .splitlines()
+    )
+    # The role must connect as a role that provisioning creates.
+    assert "DATA_SOURCE_USER=exporter_postgres" in exporter
     assert dests == {
         ".env",
         ".secrets/postgres_password",
@@ -195,11 +241,56 @@ def test_playbook_applies_the_role_to_the_postgres_group() -> None:
     assert plays[0]["roles"] == ["postgres"]
 
 
+def test_proof_playbook_checks_pg_up_databases_and_each_login() -> None:
+    (play,) = yaml.safe_load((ANSIBLE / "playbooks" / "postgres-proof.yml").read_text())
+    assert play["hosts"] == "postgres"
+    text = (ANSIBLE / "playbooks" / "postgres-proof.yml").read_text()
+    assert "pg_up 1" in text
+    assert play["vars"]["postgres_proof_databases"] == [
+        "factory",
+        "gateway",
+        "graph",
+        "temporal",
+        "temporal_visibility",
+    ]
+    logins = play["tasks"][-1]
+    assert logins["delegate_to"] == "localhost"
+    assert logins["no_log"] is True
+    # Every login role is one that provisioning creates.
+    assert {pair[0] for pair in play["vars"]["postgres_proof_logins"]} <= set(
+        PROVISIONED
+    )
+
+
 def test_check_mode_skips_up_tasks() -> None:
     main = _tasks("main.yml")
-    include = main[-1]
-    assert include["ansible.builtin.include_tasks"] == "up.yml"
-    assert include["when"] == "not ansible_check_mode"
+    for name in ["up.yml", "provision.yml"]:
+        (include,) = (t for t in main if t.get("ansible.builtin.include_tasks") == name)
+        assert include["when"] == "not ansible_check_mode"
+    assert [t.get("ansible.builtin.include_tasks") for t in main[-2:]] == [
+        "up.yml",
+        "provision.yml",
+    ]
+
+
+def test_provisioning_sends_every_role_password_and_the_sql_to_psql() -> None:
+    slurp, run = _tasks("provision.yml")
+    assert slurp["ansible.builtin.slurp"]["src"] == "{{ postgres_root }}/provision.sql"
+    command = run["ansible.builtin.command"]
+    assert command["argv"][:5] == ["docker", "compose", "exec", "-T", "postgres"]
+    assert "ON_ERROR_STOP=1" in command["argv"]
+    assert run["no_log"] is True
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.globals["lookup"] = lambda _, command: f"pw-{command}'x"
+    environment.filters["quote"] = shlex.quote
+    environment.filters["b64decode"] = lambda _: "SELECT 1;"
+    stdin = environment.from_string(command["stdin"]).render(
+        **INPUTS, postgres_provision_sql={"content": ""}
+    )
+    for role in PROVISIONED:
+        secret = f"pw-fake-lookup op://fake-vault/{role}/password''x"
+        assert f"\\set {role}_password '{secret}'" in stdin
+    assert stdin.rstrip().endswith("SELECT 1;")
 
 
 @dataclass
