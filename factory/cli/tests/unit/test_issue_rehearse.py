@@ -92,3 +92,16 @@ def test_cancelled_freeze_restores_by_minute_30(
         "no first source write after the freeze",
         "no lease restore after the freeze",
     ]
+
+
+def test_mismatch_blocks_advance_and_unknown_event_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    events = [
+        {"at": 1, "do": "mismatch"},
+        {"at": 2, "do": "advance"},
+        {"at": 3, "do": "nope"},
+    ]
+    blocks = _run(tmp_path, capsys, events, 2)["blocks"]
+    assert "freeze was cancelled or mismatched" in blocks
+    assert "bad scenario event: ValueError(\"unknown event 'nope'\")" in blocks
