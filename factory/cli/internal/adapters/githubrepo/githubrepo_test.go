@@ -19,51 +19,51 @@ import (
 var errBoom = errors.New("boom")
 
 type rig struct {
-	server   *httptest.Server
-	client   *githubrepo.Client
-	requests []*http.Request
-	reserved int
+	server      *httptest.Server
+	client      *githubrepo.Client
+	reserveErr  error
+	tokenErr    error
+	requests    []*http.Request
+	reserved    int
 }
 
-func newRig(t *testing.T, handler http.HandlerFunc) *rig {
+func newRig(t *testing.T, code int, body string) *rig {
 	t.Helper()
 
 	srv := new(rig)
 	srv.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		srv.requests = append(srv.requests, r)
-		handler(w, r)
+
+		if code == http.StatusFound {
+			http.Redirect(w, r, "/elsewhere", code)
+
+			return
+		}
+
+		w.WriteHeader(code)
+
+		_, err := io.WriteString(w, body)
+		if err != nil {
+			panic(err)
+		}
 	}))
 	t.Cleanup(srv.server.Close)
 
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.server.Certificate())
-	srv.client = srv.build(t, pool)
+	srv.client = srv.build(pool)
 
 	return srv
 }
 
-func (r *rig) build(t *testing.T, pool *x509.CertPool) *githubrepo.Client {
-	t.Helper()
-
-	return mustNew(t, r.server.URL, pool,
+func (r *rig) build(pool *x509.CertPool) *githubrepo.Client {
+	client, err := githubrepo.New(r.server.URL, pool,
 		func(context.Context) error {
 			r.reserved++
 
-			return nil
+			return r.reserveErr
 		},
-		func(context.Context) (string, error) { return "tok", nil })
-}
-
-func mustNew(
-	t *testing.T,
-	origin string,
-	pool *x509.CertPool,
-	reserve func(context.Context) error,
-	token func(context.Context) (string, error),
-) *githubrepo.Client {
-	t.Helper()
-
-	client, err := githubrepo.New(origin, pool, reserve, token)
+		func(context.Context) (string, error) { return "tok", r.tokenErr })
 	if err != nil {
 		panic(err)
 	}
@@ -71,23 +71,10 @@ func mustNew(
 	return client
 }
 
-func status(code int, body string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(code)
-
-		_, err := io.WriteString(w, body)
-		if err != nil {
-			panic(err)
-		}
-	}
-}
-
 func TestRepositoryProjectsResponse(t *testing.T) {
 	t.Parallel()
 
-	body := `{"full_name":"o/n","default_branch":"main","private":true,"archived":true,"id":7}`
-	srv := newRig(t, status(http.StatusOK, body))
+	srv := newRig(t, http.StatusOK, `{"full_name":"o/n","default_branch":"main","private":true,"archived":true,"id":7}`)
 
 	info, err := srv.client.Repository(t.Context(), "o", "n")
 	if err != nil {
@@ -111,27 +98,24 @@ func TestRepositoryProjectsResponse(t *testing.T) {
 func TestRepositoryFailsSafely(t *testing.T) {
 	t.Parallel()
 
-	redirect := func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/elsewhere", http.StatusFound)
-	}
-	tests := []struct {
-		handler http.HandlerFunc
-		want    error
-		name    string
+	tests := map[string]struct {
+		want error
+		body string
+		code int
 	}{
-		{status(http.StatusUnauthorized, `{}`), githubrepo.ErrUnauthorized, "401"},
-		{status(http.StatusForbidden, `{}`), githubrepo.ErrForbidden, "403"},
-		{status(http.StatusNotFound, `{}`), githubrepo.ErrNotFound, "404"},
-		{redirect, githubrepo.ErrUnexpected, "redirect"},
-		{status(http.StatusOK, `{"full_name":`), githubrepo.ErrMalformed, "truncated json"},
-		{status(http.StatusOK, `{}`), githubrepo.ErrMalformed, "no full_name"},
+		"401":            {githubrepo.ErrUnauthorized, `{}`, http.StatusUnauthorized},
+		"403":            {githubrepo.ErrForbidden, `{}`, http.StatusForbidden},
+		"404":            {githubrepo.ErrNotFound, `{}`, http.StatusNotFound},
+		"redirect":       {githubrepo.ErrUnexpected, ``, http.StatusFound},
+		"truncated json": {githubrepo.ErrMalformed, `{"full_name":`, http.StatusOK},
+		"no full_name":   {githubrepo.ErrMalformed, `{}`, http.StatusOK},
 	}
 
-	for _, tcase := range tests {
-		t.Run(tcase.name, func(t *testing.T) {
+	for name, tcase := range tests {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			srv := newRig(t, tcase.handler)
+			srv := newRig(t, tcase.code, tcase.body)
 
 			_, err := srv.client.Repository(t.Context(), "o", "n")
 			if !errors.Is(err, tcase.want) {
@@ -145,29 +129,32 @@ func TestRepositoryFailsSafely(t *testing.T) {
 	}
 }
 
-func TestRepositoryRefusesBadCertificateAndExpiredDeadline(t *testing.T) {
+func TestRepositoryRefusesBeforeSending(t *testing.T) {
 	t.Parallel()
 
-	srv := newRig(t, status(http.StatusOK, `{"full_name":"o/n"}`))
-	other := srv.build(t, x509.NewCertPool())
+	srv := newRig(t, http.StatusOK, `{"full_name":"o/n"}`)
+	expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 
-	_, err := other.Repository(t.Context(), "o", "n")
-	if err == nil || len(srv.requests) != 0 {
-		t.Fatalf("untrusted certificate: err = %v, requests = %d", err, len(srv.requests))
-	}
-
-	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
 
-	srv.reserved = 0
+	srv.reserveErr = errBoom
+	_, reserveErr := srv.client.Repository(t.Context(), "o", "n")
+	srv.reserveErr, srv.tokenErr = nil, errBoom
+	_, tokenErr := srv.client.Repository(t.Context(), "o", "n")
+	srv.tokenErr, srv.reserved = nil, 0
+	_, deadlineErr := srv.client.Repository(expired, "o", "n")
+	_, certErr := srv.build(x509.NewCertPool()).Repository(t.Context(), "o", "n")
 
-	_, err = srv.client.Repository(ctx, "o", "n")
-	if !errors.Is(err, context.DeadlineExceeded) || srv.reserved != 0 {
-		t.Fatalf("expired deadline: err = %v, reserved = %d", err, srv.reserved)
+	if !errors.Is(reserveErr, errBoom) || !errors.Is(tokenErr, errBoom) || !errors.Is(deadlineErr, context.DeadlineExceeded) {
+		t.Fatalf("errors = %v, %v, %v", reserveErr, tokenErr, deadlineErr)
+	}
+
+	if certErr == nil || len(srv.requests) != 0 || srv.reserved != 1 {
+		t.Fatalf("untrusted cert: err = %v, requests = %d, reserved = %d", certErr, len(srv.requests), srv.reserved)
 	}
 }
 
-func TestNewAndPolicyErrors(t *testing.T) {
+func TestNewRejectsUnpinnedClients(t *testing.T) {
 	t.Parallel()
 
 	_, err := githubrepo.New("https://x/", nil, nil, nil)
@@ -178,19 +165,5 @@ func TestNewAndPolicyErrors(t *testing.T) {
 	_, err = githubrepo.New("http://x/", x509.NewCertPool(), nil, nil)
 	if !errors.Is(err, githubrepo.ErrBadOrigin) {
 		t.Fatalf("http origin error = %v", err)
-	}
-
-	srv := newRig(t, status(http.StatusOK, `{"full_name":"o/n"}`))
-	reserveFail := mustNew(t, srv.server.URL+"/", x509.NewCertPool(),
-		func(context.Context) error { return errBoom }, nil)
-	tokenFail := mustNew(t, srv.server.URL, x509.NewCertPool(),
-		func(context.Context) error { return nil },
-		func(context.Context) (string, error) { return "", errBoom })
-
-	for _, client := range []*githubrepo.Client{reserveFail, tokenFail} {
-		_, err = client.Repository(t.Context(), "o", "n")
-		if !errors.Is(err, errBoom) {
-			t.Fatalf("error = %v, want boom", err)
-		}
 	}
 }
