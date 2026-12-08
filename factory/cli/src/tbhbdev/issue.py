@@ -26,7 +26,7 @@ from tbhbdev import (
 )
 from tbhbdev.content import (
     issue_client,
-    issue_decisions,
+    issue_decision_cli,
     issue_read,
     issue_relations,
     issue_restore,
@@ -360,34 +360,14 @@ def _run_staged(argv: list[str], prog: str) -> int:
     stage.add_argument("file", type=Path)
     stage.add_argument("--check", action="store_true", required=True)
     ids = commands.add_parser("ids", help="Audit the shared ID namespace.")
-    ids_subcommands = ids.add_subparsers(required=True)
-    audit = ids_subcommands.add_parser(
-        "check",
-        help="Report IDs and resolve aliases without writing anything.",
-        description="Audit a JSON inventory of all issues, decisions, and memories.",
+    ids.add_subparsers(required=True).add_parser("check").add_argument(
+        "file", type=Path
     )
-    audit.add_argument(
-        "file",
-        type=Path,
-        help="Inventory with entries (name, id, aliases) and an optional id_map.",
-    )
-    relations = commands.add_parser(
-        "relations-audit", help="Audit issue relations on a snapshot."
-    )
-    relations.add_argument("file", type=Path)
-    move_touches = commands.add_parser(
-        "move-touches",
-        help="Move Touches: lines before ## Context to the end of ## Context.",
-    )
-    move_touches.add_argument(
-        "targets", nargs="+", help="owner/repo or owner/repo#N targets."
-    )
+    for name in ("relations-audit", "record-audit"):
+        commands.add_parser(name).add_argument("file", type=Path)
+    move_touches = commands.add_parser("move-touches")
+    move_touches.add_argument("targets", nargs="+")
     move_touches.add_argument("--dry-run", action="store_true")
-    record_audit = commands.add_parser(
-        "record-audit",
-        help="Compare open imported issues against their record blocks.",
-    )
-    record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
     readers = {
         "relations-audit": issue_relations.audit,
@@ -497,29 +477,16 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
     return 1 if result.refusals else 0
 
 
-_DECISION_WRITE_VERBS = frozenset({"supersede", "amend", "withdraw", "expire"})
-
-
-def _decision_write_args(argv: list[str], prog: str) -> tuple[list[str], str] | None:
-    if argv[:1] == ["decision"] and argv[1:2] and argv[1] in _DECISION_WRITE_VERBS:
-        return argv[1:], f"{prog} decision"
-    if argv and argv[0] in _DECISION_WRITE_VERBS:
-        return argv, prog
-    return None
-
-
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    if decision_args := _decision_write_args(argv, prog):
+    if issue_decision_cli.handles(argv):
         handlers = (
             content.supersede_decision,
             content.amend_decision,
             content.withdraw_decision,
             content.expire_decision,
         )
-        return issue_decisions.run_cli(
-            *decision_args, issue_read.qualified_ref, handlers
-        )
+        return issue_decision_cli.main(argv, prog, handlers)
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)

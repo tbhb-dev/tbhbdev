@@ -1,30 +1,22 @@
-"""Amend, supersede, withdraw, and expire Decision issue rulings."""
+"""Validate, journal, and coordinate Decision issue ruling mutations."""
 
-import argparse
-import json
 import subprocess  # nosec B404
-import sys
 from contextlib import nullcontext, suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, NoReturn, cast, override
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
-from tbhbdev.content import issue_journal, issue_work_notes
+from tbhbdev.content import issue_decision_steps as steps_mod
+from tbhbdev.content import issue_journal
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
-from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_decision_record import DECISION_TYPE, DecisionRecord
-from tbhbdev.content_model import (
-    Json,
-    Refused,
-    render_issue_body,
-    split_issue_record,
-)
-from tbhbdev.userconfig import ConfigError
+from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+
+    from tbhbdev.content_decision_record import DecisionRecord
 
 type ResolveClient = Callable[..., Client]
 
@@ -40,7 +32,6 @@ _OPERATIONS: dict[str, tuple[bool, str | None, str | None, str | None]] = {
     "withdraw": (False, None, None, "revoked"),
     "expire": (False, None, None, "deprecated"),
 }
-_VERBS = frozenset(_OPERATIONS)
 
 
 @dataclass(frozen=True)
@@ -52,24 +43,6 @@ class DecisionOptions:
     caller: str = "tbhbdev"
     dry_run: bool = False
     request_id: str | None = None
-
-
-def _parse_decision(
-    api: Client, ref: IssueRef
-) -> tuple[Json, str, Json, DecisionRecord]:
-    issue = api.rest("GET", ref.path)
-    if "pull_request" in issue:
-        msg = f"{ref.issue_id} is a pull request, not a Decision issue"
-        raise Refused(msg)
-    kind = issue.get("type")
-    if isinstance(kind, dict) and kind.get("name") != DECISION_TYPE:
-        msg = f"{ref.issue_id} is not a {DECISION_TYPE} issue"
-        raise Refused(msg)
-    prose, values = split_issue_record(str(issue.get("body") or ""))
-    if values is None:
-        msg = f"{ref.issue_id} has no decision record"
-        raise Refused(msg)
-    return issue, prose, dict(values), DecisionRecord.from_dict(values)
 
 
 def _is_operator_ruling(record: DecisionRecord, values: Mapping[str, object]) -> bool:
@@ -114,18 +87,10 @@ def _check_cycle(
             with suppress(
                 Refused, OSError, KeyError, ValueError, subprocess.SubprocessError
             ):
-                _, _, _, rec = _parse_decision(
+                _, _, _, rec = steps_mod.parse_decision(
                     api, IssueRef(target_ref.owner, target_ref.repo, int(raw_num))
                 )
                 pending.extend((*rec.links.supersedes, *rec.links.amends))
-
-
-def _with_link(values: Json, direction: str, link_id: str) -> Json:
-    links = dict(cast("Mapping[str, object]", values.get("links") or {}))
-    existing = list(cast("Sequence[str]", links.get(direction) or ()))
-    if link_id not in existing:
-        existing.append(link_id)
-    return {**values, "links": {**links, direction: existing}}
 
 
 def _effective_date(raw: str | None, decided: str) -> str:
@@ -139,50 +104,6 @@ def _effective_date(raw: str | None, decided: str) -> str:
         msg = f"effective date {effective} precedes ruling date {decided}"
         raise Refused(msg)
     return effective
-
-
-def _note_text(
-    action: str,
-    effective: str,
-    reason: str,
-    successor: tuple[IssueRef, DecisionRecord] | None,
-    marker: str,
-) -> str:
-    verb = {
-        "supersede": "Superseded",
-        "amend": "Amended",
-        "withdraw": "Withdrawn",
-        "expire": "Expired",
-    }[action]
-    by = f" by {successor[0].issue_id} ({successor[1].id})" if successor else ""
-    detail = f" Reason: {reason.strip()}" if reason.strip() else ""
-    return (
-        f"{verb}{by} effective {effective}.{detail}\n\n<!-- tbhbdev-note:{marker} -->"
-    )
-
-
-def _record_body(
-    prose: str,
-    base: Json,
-    link: tuple[str, str] | None,
-    pending_list: Sequence[str] | None,
-    extra: Mapping[str, object] | None = None,
-) -> str:
-    vals = _with_link(base, *link) if link else dict(base)
-    if extra:
-        vals.update(extra)
-    if pending_list:
-        vals["pending_steps"] = list(pending_list)
-    else:
-        vals.pop("pending_steps", None)
-    return render_issue_body(prose, vals)
-
-
-def _clear_pending(api: Client, ref: IssueRef, caller: str, action: str) -> None:
-    _, prose, vals, _ = _parse_decision(api, ref)
-    if "pending_steps" in vals:
-        api.rest("PATCH", ref.path, {"body": _record_body(prose, vals, None, None)})
-        _audit(ref, f"{action}_clear_pending", "pass", caller=caller)
 
 
 def _validate_pair(
@@ -224,7 +145,7 @@ def _validate_pair(
         raise Refused(msg)
     check_text(
         s_api,
-        _record_body(s_prose, s_vals, s_link, None),
+        steps_mod.record_body(s_prose, s_vals, s_link, None),
         "issue body",
         s_vis,
         repo=s_repo,
@@ -262,122 +183,14 @@ def _validate_update(
         raise Refused(msg)
     check_text(
         target_api,
-        _record_body(t_prose, t_vals, t_link, None, t_extra),
+        steps_mod.record_body(t_prose, t_vals, t_link, None, t_extra),
         "issue body",
         t_vis,
         repo=t_repo,
     )
     s_note = (successor[0], successor[2][3]) if successor else None
-    note = _note_text(action, effective, reason, s_note, "dry-run")
+    note = steps_mod.note_text(action, effective, reason, s_note, "dry-run")
     check_text(target_api, note, "issue comment", t_vis, repo=t_repo)
-
-
-def _advance(
-    journal: issue_journal.IssueJournal | None,
-    receipt: issue_journal.IssueReceipt | None,
-    step: str,
-    issue_id: str,
-) -> issue_journal.IssueReceipt | None:
-    return journal.advance(receipt, step, issue_id) if journal and receipt else receipt
-
-
-def _step_write_endpoint(
-    ref: IssueRef,
-    api: Client,
-    body: str,
-    step: tuple[str, str, str],
-    journal_ctx: tuple[
-        issue_journal.IssueJournal | None, issue_journal.IssueReceipt | None, str
-    ],
-) -> issue_journal.IssueReceipt | None:
-    step_name, audit_verb, caller = step
-    journal, receipt, target_id = journal_ctx
-    api.rest("PATCH", ref.path, {"body": body})
-    _audit(ref, audit_verb, "pass", caller=caller)
-    return _advance(journal, receipt, step_name, target_id)
-
-
-def _apply_endpoint_writes(
-    target_ctx: tuple[IssueRef, Client, str, Json, tuple[str, str] | None, Json],
-    successor_ctx: tuple[
-        IssueRef, Client, str, Json, tuple[str, str] | None, DecisionRecord
-    ]
-    | None,
-    pending: Sequence[str],
-    meta: tuple[str, str],
-    state: tuple[issue_journal.IssueJournal | None, issue_journal.IssueReceipt | None],
-) -> issue_journal.IssueReceipt | None:
-    target, target_api, t_prose, t_vals, t_link, t_extra = target_ctx
-    action, caller = meta
-    journal, receipt = state
-    if "write_target" in pending:
-        rem = [s for s in pending if s != "write_target"] if successor_ctx else None
-        receipt = _step_write_endpoint(
-            target,
-            target_api,
-            _record_body(t_prose, t_vals, t_link, rem, t_extra),
-            ("write_target", f"{action}_target", caller),
-            (journal, receipt, target.issue_id),
-        )
-    if successor_ctx is not None and "write_successor" in pending:
-        s_ref, s_api, s_prose, s_vals, s_link, _ = successor_ctx
-        rem = [s for s in pending if s not in ("write_target", "write_successor")]
-        receipt = _step_write_endpoint(
-            s_ref,
-            s_api,
-            _record_body(s_prose, s_vals, s_link, rem),
-            ("write_successor", f"{action}_successor", caller),
-            (journal, receipt, target.issue_id),
-        )
-    return receipt
-
-
-def _apply_steps(
-    target_ctx: tuple[IssueRef, Client, str, Json, tuple[str, str] | None, Json],
-    successor_ctx: tuple[
-        IssueRef, Client, str, Json, tuple[str, str] | None, DecisionRecord
-    ]
-    | None,
-    ids: tuple[str, str, str | None, str | None],
-    meta: tuple[str, str, str, tuple[str, ...]],
-    state: tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt] | None,
-) -> None:
-    target, target_api, _, _, _, _ = target_ctx
-    t_id, effective, forward, inverse = ids
-    action, reason, caller, steps = meta
-    journal, receipt = state or (None, None)
-    if receipt is not None and not receipt.pending_steps:
-        return
-    pending = receipt.pending_steps if receipt is not None else steps
-    marker = receipt.opaque_marker if receipt is not None else uuid4().hex
-    s_note = (successor_ctx[0], successor_ctx[5]) if successor_ctx else None
-    note_body = _note_text(action, effective, reason, s_note, marker)
-    receipt = _apply_endpoint_writes(
-        target_ctx, successor_ctx, pending, (action, caller), (journal, receipt)
-    )
-    if "add_note" in pending:
-        seen = (
-            receipt
-            and receipt.completed_steps
-            and issue_work_notes.find_comment_by_marker(target_api, target, note_body)
-        )
-        if not seen:
-            target_api.rest("POST", f"{target.path}/comments", {"body": note_body})
-            _audit(target, f"{action}_note", "pass", caller=caller)
-        receipt = _advance(journal, receipt, "add_note", target.issue_id)
-    if successor_ctx and forward and inverse and "verify_pair" in pending:
-        s_ref, s_api, _, _, _, s_rec = successor_ctx
-        _, _, _, latest_t = _parse_decision(target_api, target)
-        _, _, _, latest_s = _parse_decision(s_api, s_ref)
-        if s_rec.id not in cast(
-            "Sequence[str]", getattr(latest_t.links, inverse)
-        ) or t_id not in cast("Sequence[str]", getattr(latest_s.links, forward)):
-            msg = "decision link pair verification failed"
-            raise Refused(msg)
-        _clear_pending(target_api, target, caller, action)
-        _clear_pending(s_api, s_ref, caller, action)
-        _audit(target, f"{action}_verify", "pass", caller=caller)
-        _advance(journal, receipt, "verify_pair", target.issue_id)
 
 
 def _target_extra(
@@ -430,8 +243,12 @@ def update_decision(
         if successor
         else None
     )
-    t_issue, t_prose, t_vals, t_rec = _parse_decision(target_api, target)
-    s_data = _parse_decision(cast("Client", s_api), successor) if successor else None
+    t_issue, t_prose, t_vals, t_rec = steps_mod.parse_decision(target_api, target)
+    s_data = (
+        steps_mod.parse_decision(cast("Client", s_api), successor)
+        if successor
+        else None
+    )
     effective = _effective_date(effective_date, t_rec.dates.decided)
     t_extra = _target_extra(action, target_status, t_vals, (effective, reason, paired))
     t_link = (inverse, s_data[3].id) if inverse and s_data else None
@@ -486,7 +303,7 @@ def update_decision(
             ),
         ) as state,
     ):
-        _apply_steps(
+        steps_mod.apply_steps(
             (target, target_api, t_prose, t_vals, t_link, t_extra),
             s_ctx,
             (t_rec.id, effective, forward, inverse),
@@ -494,93 +311,3 @@ def update_decision(
             state,
         )
     return out
-
-
-class _UsageError(Exception):
-    """Invalid command-line usage."""
-
-
-class _Parser(argparse.ArgumentParser):
-    @override
-    def error(self, message: str) -> NoReturn:
-        raise _UsageError(message)
-
-
-def _non_blank(raw: str) -> str:
-    if not raw.strip():
-        msg = "blank"
-        raise argparse.ArgumentTypeError(msg)
-    return raw
-
-
-def _require_ref(raw: str, parse_ref: Callable[[str], IssueRef | None]) -> IssueRef:
-    ref = parse_ref(raw)
-    if ref is None:
-        msg = f"expected owner/repo#N, got {raw!r}"
-        raise _UsageError(msg)
-    return ref
-
-
-def run_cli(
-    argv: list[str],
-    prog: str,
-    parse_ref: Callable[[str], IssueRef | None],
-    handlers: tuple[
-        Callable[..., Json],
-        Callable[..., Json],
-        Callable[..., Json],
-        Callable[..., Json],
-    ],
-) -> int:
-    """Parse and run supersede, amend, withdraw, or expire."""
-    supersede_fn, amend_fn, withdraw_fn, expire_fn = handlers
-    parser = _Parser(
-        prog=prog, description="Amend, supersede, withdraw, or expire a ruling."
-    )
-    sub = parser.add_subparsers(dest="verb", required=True)
-    for verb in sorted(_VERBS):
-        cmd = sub.add_parser(verb)
-        cmd.add_argument("id", type=_non_blank)
-        cmd.add_argument("--date", type=_non_blank, default=None)
-        cmd.add_argument("--dry-run", action="store_true")
-        cmd.add_argument("--request-id", type=_non_blank, default=None)
-        if verb in {"supersede", "amend"}:
-            cmd.add_argument("--by", required=True, type=_non_blank)
-            cmd.add_argument("--reason", default="")
-        else:
-            cmd.add_argument("--reason", required=True, type=_non_blank)
-            cmd.add_argument("--actor", type=_non_blank, default="@tbhb")
-    try:
-        args = parser.parse_args(argv)
-        target = _require_ref(args.id, parse_ref)
-        opts = DecisionOptions(
-            actor=getattr(args, "actor", "@tbhb"),
-            dry_run=args.dry_run,
-            request_id=args.request_id,
-        )
-        if args.verb in {"supersede", "amend"}:
-            fn = supersede_fn if args.verb == "supersede" else amend_fn
-            out = fn(
-                target,
-                _require_ref(args.by, parse_ref),
-                reason=args.reason,
-                effective_date=args.date,
-                opts=opts,
-            )
-        else:
-            fn = withdraw_fn if args.verb == "withdraw" else expire_fn
-            out = fn(target, args.reason, effective_date=args.date, opts=opts)
-    except (_UsageError, argparse.ArgumentTypeError, Refused, ConfigError) as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return 1 if isinstance(exc, Refused) else 64
-    except (
-        ValueError,
-        TypeError,
-        RuntimeError,
-        OSError,
-        subprocess.SubprocessError,
-    ) as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return 2
-    print(json.dumps(out))
-    return 0

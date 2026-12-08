@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev import cli
-from tbhbdev.content import issue_decisions, issue_journal, issue_read
+from tbhbdev.content import issue_decision_cli, issue_journal
 from tbhbdev.content import issues as cw
 
 if TYPE_CHECKING:
@@ -637,12 +637,7 @@ def test_cli_dispatch(
         cw.withdraw_decision,
         cw.expire_decision,
     )
-    assert (
-        issue_decisions.run_cli(
-            argv, "tbhbdev issue", issue_read.qualified_ref, handlers
-        )
-        == 0
-    )
+    assert issue_decision_cli.main(argv, "tbhbdev issue", handlers) == 0
     assert len(called) == 1
     assert json.loads(capsys.readouterr().out) == {"ok": True}
 
@@ -655,10 +650,9 @@ def test_cli_errors(capsys: pytest.CaptureFixture[str]) -> None:
         cw.expire_decision,
     )
     assert (
-        issue_decisions.run_cli(
-            ["withdraw", "bad-ref", "--reason", "r"],
+        issue_decision_cli.main(
+            ["decision", "withdraw", "bad-ref", "--reason", "r"],
             "tbhbdev issue",
-            issue_read.qualified_ref,
             handlers,
         )
         == 64

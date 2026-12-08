@@ -22,6 +22,7 @@ from tbhbdev.content import (
 from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
+from tbhbdev.content.issue_decisions import DecisionOptions
 from tbhbdev.content.issue_projects import ProjectFields
 from tbhbdev.content.issue_transitions import OPEN_WORK_STATUSES, TransitionContext
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
@@ -39,39 +40,15 @@ __all__ = [
     "OPEN_WORK_STATUSES",
     "SET_FIELD",
     "WORK_NOTE_KINDS",
-    "Client",
     "DecisionOptions",
-    "Edge",
-    "EdgeKind",
-    "GitHubClient",
     "IssueRef",
-    "Json",
     "ProjectFields",
-    "Refused",
     "TransitionContext",
     "WorkNote",
-    "add_comment",
-    "add_to_project",
-    "amend_decision",
-    "close_issue",
-    "create_issue",
-    "expire_decision",
-    "link_dependency",
-    "link_sub_issue",
-    "move_issue",
-    "reopen_issue",
-    "repair_roll_up",
-    "roll_up_ancestors",
     "split_issue_record",
-    "supersede_decision",
-    "unlink_dependency",
-    "unlink_sub_issue",
-    "update_comment",
-    "withdraw_decision",
 ]
 
 ADD_ITEM = issue_journal.ADD_ITEM
-DecisionOptions = issue_decisions.DecisionOptions
 SET_FIELD = issue_journal.SET_FIELD
 Edge = issue_link_edges.Edge
 EdgeKind = issue_link_edges.Kind
@@ -170,33 +147,22 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     dry_run: bool = False,
 ) -> IssueRef | Json:
     if repo == _VAULT_ONLY_REPO:
-        message = (
-            f"{_VAULT_ONLY_REPO} uses the local vault as its issue tracker; "
-            "create a local issue file instead of a GitHub issue"
-        )
-        raise Refused(message)
+        msg = f"{_VAULT_ONLY_REPO} uses the local vault; create a local issue file"
+        raise Refused(msg)
     app = "requests" if issue_type in _REQUESTS_APP_TYPES else "issues"
     api = _client(client, repo, projects=project is not None, app=app)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
     labels = list(labels)
-    for text, what in (
-        (title, "issue title"),
-        (body, "issue body"),
-        (issue_type, "issue type"),
-        *((label, "issue label") for label in labels),
-    ):
+    checks = [(title, "issue title"), (body, "issue body"), (issue_type, "issue type")]
+    checks.extend((label, "issue label") for label in labels)
+    for text, what in checks:
         _check_text(api, text, what, visibility, repo=repo)
     if project is not None and fields:
         issue_projects.check_project_fields(
             api, project, fields, check_text=_check_text
         )
-    payload: Json = {
-        "title": title,
-        "body": body,
-        "type": issue_type,
-        "labels": labels,
-    }
+    payload: Json = {"title": title, "body": body, "type": issue_type, "labels": labels}
     if dry_run:
         if project is None:
             return payload
@@ -325,19 +291,25 @@ def _write_text(
     return None
 
 
+def _relate(
+    fn: object, first: IssueRef, second: IssueRef, opts: tuple[Client | None, str, bool]
+) -> Json | None:
+    client, caller, dry_run = opts
+    api = _client(client, f"{first.owner}/{first.repo}")
+    return fn(first, second, client=api, caller=caller, dry_run=dry_run)  # type: ignore[operator]
+
+
 def link_sub_issue(
     parent: IssueRef,
     child: IssueRef,
     *,
     client: Client | None = None,
-    # Mutmut's wrapper binds this default before calling a mutant.
-    caller: str = "tbhbdev",  # pragma: no mutate
-    dry_run: bool = False,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,  # pragma: no mutate
 ) -> Json | None:
     """Delegate sub-issue linking to issue_relationships using issues.GitHubClient."""
-    api = _client(client, f"{parent.owner}/{parent.repo}")
-    return issue_relationships.link_sub_issue(
-        parent, child, client=api, caller=caller, dry_run=dry_run
+    return _relate(
+        issue_relationships.link_sub_issue, parent, child, (client, caller, dry_run)
     )
 
 
@@ -350,9 +322,8 @@ def unlink_sub_issue(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate sub-issue unlinking to issue_relationships using issues.GitHubClient."""
-    api = _client(client, f"{parent.owner}/{parent.repo}")
-    return issue_relationships.unlink_sub_issue(
-        parent, child, client=api, caller=caller, dry_run=dry_run
+    return _relate(
+        issue_relationships.unlink_sub_issue, parent, child, (client, caller, dry_run)
     )
 
 
@@ -365,9 +336,8 @@ def link_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate dependency linking to issue_relationships using issues.GitHubClient."""
-    api = _client(client, f"{blocked.owner}/{blocked.repo}")
-    return issue_relationships.link_dependency(
-        blocked, blocker, client=api, caller=caller, dry_run=dry_run
+    return _relate(
+        issue_relationships.link_dependency, blocked, blocker, (client, caller, dry_run)
     )
 
 
@@ -380,9 +350,11 @@ def unlink_dependency(
     dry_run: bool = False,
 ) -> Json | None:
     """Delegate dependency unlinking to issue_relationships via issues.GitHubClient."""
-    api = _client(client, f"{blocked.owner}/{blocked.repo}")
-    return issue_relationships.unlink_dependency(
-        blocked, blocker, client=api, caller=caller, dry_run=dry_run
+    return _relate(
+        issue_relationships.unlink_dependency,
+        blocked,
+        blocker,
+        (client, caller, dry_run),
     )
 
 

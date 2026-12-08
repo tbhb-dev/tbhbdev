@@ -409,9 +409,8 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:issue_decisions",
+        "//factory/cli/src/tbhbdev/content:issue_decision_cli",
         "//factory/cli/src/tbhbdev/content:issue_journal",
-        "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
