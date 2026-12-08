@@ -37,7 +37,7 @@ Rule IDs use the prefix `security`.
 | `security-009` | `should` | Bound each retry loop by a count or a deadline, and back off between attempts. | An unbounded retry turns a brief outage into a long one. | Pull request review |
 | `security-010` | `must` | Create a file that stores a credential, a key, or private state with a mode that denies group and other access (`0600`, or `0700` for a directory). | Other users on the host can't read the file. | Pull request review |
 | `security-011` | `must` | Scan dependencies and workflows for known vulnerabilities with the repository's scan targets, and fix or record each finding before merge. | A known flaw can't enter a release unnoticed. | `govulncheck_test`, `go_mod_scan_test`, and `//:zizmor_test` |
-| `security-012` | `must` | Record each known breach of this standard under Exceptions with its rule ID, scope, and reason, or in a follow-up issue that the Exceptions entry names. | Security debt is listed and has an owner. | Pull request review |
+| `security-012` | `must` | Record each known breach of this standard under Exceptions with its rule ID, scope, and reason, or in a follow-up issue that the Exceptions entry names. | Each recorded breach has an owner and a way to track it. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
