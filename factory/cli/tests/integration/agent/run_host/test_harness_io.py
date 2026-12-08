@@ -900,3 +900,48 @@ def test_launch_version_is_read_from_the_harness_binary(
 def test_launch_version_ignores_a_missing_binary(tmp_path: Path) -> None:
     missing = str(tmp_path / "absent")
     assert host_harness.launch_version(Harness.CLAUDE, missing) == {}
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected_lines"),
+    [
+        (
+            "You've hit your weekly limit \xb7 resets 3am (UTC)\n",
+            ["harness exited 1", "limit: weekly (resets 3am (UTC))"],
+        ),
+        (
+            "You've hit your weekly limit\n",
+            ["harness exited 1", "limit: weekly"],
+        ),
+        (
+            "normal output\n",
+            ["harness exited 1"],
+        ),
+    ],
+)
+def test_wait_harness_logs_limit_notice_only_when_present(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stdout: str,
+    expected_lines: list[str],
+) -> None:
+    run = make_run(
+        tmp_path, harness="claude", claude_profile="primary", reason="example"
+    )
+    prepared = preparation(run)
+    run.files.write("prompt", "example")
+    child = Child(code=1)
+
+    def launch(spec: process_group.Launch, **kwargs: object) -> Child:
+        out = cast("tuple[TextIO, TextIO, TextIO]", spec.streams)[1]
+        out.write(stdout)
+        out.flush()
+        cast("Callable[[Child], None]", kwargs["started"])(child)
+        return child
+
+    monkeypatch.setattr(process_group, "launch_owned", launch)
+    monkeypatch.setattr(process_group, "record", constant(None))
+    monkeypatch.setattr(process_group, "stop_started", constant(None))
+    with ExitStack() as stack:
+        assert host_harness.run_harness(run, prepared, stack) == 1
+    assert run.files.path("log").read_text().splitlines() == expected_lines
