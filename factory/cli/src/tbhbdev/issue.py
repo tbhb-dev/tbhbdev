@@ -244,15 +244,11 @@ def _fields(args: argparse.Namespace, state: object) -> dict[str, str]:
 
 
 def _run_vault(args: argparse.Namespace, vault: Path) -> str:
-    filename = args.id if args.id.endswith(".md") else f"{args.id}.md"
-    note = (vault / filename).resolve()
+    note = (vault / f"{args.id.removesuffix('.md')}.md").resolve()
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
-    issue_vet.vet(
-        title=getattr(args, "title", None),
-        body=args.body if args.verb == "comment" else None,
-    )
+    issue_vet.vet(args)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
     with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
         raw = note.read_bytes()
@@ -286,8 +282,9 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
         fields["last_request_id"] = json.dumps(args.request_id, ensure_ascii=False)
     for key, value in fields.items():
         line = f"{key}: {value}"
-        key_pattern = rf"""(?:{key}|"{key}"|'{key}')"""
-        pattern = rf"(?m)^{key_pattern}:[^\r\n]*(?:(?:\r?\n)+[ \t]+[^\r\n]*)*"
+        pattern = (
+            rf"""(?m)^(?:{key}|"{key}"|'{key}'):[^\r\n]*(?:(?:\r?\n)+[ \t]+[^\r\n]*)*"""
+        )
         header, replaced = re.subn(pattern, lambda _, line=line: line, header)
         if not replaced:
             header += line + newline

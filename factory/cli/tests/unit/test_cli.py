@@ -19,6 +19,7 @@ from tbhbdev.self_improve import command as self_improve
 from tbhbdev.self_improve import records
 
 if TYPE_CHECKING:
+    import argparse
     from pathlib import Path
 
 USAGE = cli.usage(cli.TOOLS)
@@ -570,8 +571,8 @@ def vault_vet(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
 
-    def vet(*, title: str | None, body: str | None) -> None:
-        if "canary-secret" in f"{title} {body}":
+    def vet(args: argparse.Namespace) -> None:
+        if "canary-secret" in str(vars(args)):
             msg = "issue comment: finding"
             raise Refused(msg)
 

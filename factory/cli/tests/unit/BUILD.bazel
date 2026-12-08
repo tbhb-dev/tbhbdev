@@ -252,6 +252,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:gitleaks_check",
         "//factory/cli/src/tbhbdev:issue_vet",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )

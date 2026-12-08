@@ -2,6 +2,7 @@
 
 from contextlib import chdir
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tbhbdev import gitleaks_check
 from tbhbdev.content_model import Refused
@@ -9,17 +10,25 @@ from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.support.git import git
 from tbhbdev.support.resolve import resolve
 
+if TYPE_CHECKING:
+    import argparse
 
-def vet(*, title: str | None, body: str | None) -> None:
+
+def vet(args: argparse.Namespace) -> None:
     """Refuse a title or comment body that gitleaks flags, or a body Vale flags.
 
     The scan is fail-closed and runs under the full public config, because the
     store gives no repository to read a visibility from. Vale runs at error level.
 
+    Args:
+        args: The parsed write command; its title and comment body are vetted.
+
     Raises:
         Refused: A scan found a problem or could not run. The message names rule
             IDs and line numbers, never the text.
     """
+    title = getattr(args, "title", None)
+    body = args.body if args.verb == "comment" else None
     texts = {"issue title": title, "issue comment": body}
     code, top = git("rev-parse", "--show-toplevel")
     root = Path(top) if code == 0 else Path.cwd()

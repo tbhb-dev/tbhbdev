@@ -1,5 +1,6 @@
 """The vault text vetting refuses a secret or a Vale error before a note changes."""
 
+import argparse
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,6 +13,13 @@ if TYPE_CHECKING:
 
 CANARY = "canary-secret-value"
 type Lint = list[tuple[int, str]]
+
+
+def _write(title: str | None, body: str | None) -> argparse.Namespace:
+    """A comment when there is a body, otherwise an update."""
+    return argparse.Namespace(
+        verb="update" if body is None else "comment", title=title, body=body
+    )
 
 
 @pytest.fixture
@@ -62,11 +70,11 @@ def test_vet_refuses_flagged_text(
     title: str | None, body: str | None, message: str
 ) -> None:
     with pytest.raises(Refused, match=message):
-        issue_vet.vet(title=title, body=body)
+        issue_vet.vet(_write(title, body))
 
 
 def test_vet_passes_clean_text_and_lints_only_the_body(linted: list[str]) -> None:
-    issue_vet.vet(title="Clean title", body="Fine.")
-    issue_vet.vet(title="Clean title", body=None)
+    issue_vet.vet(_write("Clean title", "Fine."))
+    issue_vet.vet(_write("Clean title", None))
 
     assert linted == ["Fine."]
