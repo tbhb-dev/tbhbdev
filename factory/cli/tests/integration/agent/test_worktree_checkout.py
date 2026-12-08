@@ -802,12 +802,38 @@ def test_start_ref_size_excludes_default_branch_lines(tmp_path: Path) -> None:
     workspace = worktree_checkout.create(clone, "example", request)
     files = runfiles.RunFiles(tmp_path / "state", "example")
     stop = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
-    assert stop.get("size_base") == "refs/remotes/origin/main"
+    assert stop.get("default_ref") == "refs/remotes/origin/main"
     git(workspace, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
     bare = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
-    assert "size_base" not in bare
+    assert "default_ref" not in bare
     identity = ("-c", "user.name=Example", "-c", "user.email=example@example.test")
     git(workspace, *identity, "-c", "commit.gpgsign=false", "rebase", "origin/main")
+    assert run_stop_hook.build_reason(stop) is None
+
+
+@pytest.mark.usefixtures("run_tools")
+def test_start_ref_size_excludes_a_stacked_parent_while_the_default_branch_advances(
+    tmp_path: Path,
+) -> None:
+    seed, clone = repository(tmp_path)
+    branch = "refs/heads/fix/child"
+    git(seed, "switch", "-c", "fix/parent")
+    (seed / "parent.py").write_text("".join(f"p{i} = {i}\n" for i in range(700)))
+    commit(seed, "parent")
+    git(seed, "switch", "-c", "fix/child")
+    (seed / "child").write_text("child change\n")
+    start = commit(seed, "child")
+    git(seed, "push", "origin", branch)
+    git(seed, "switch", "main")
+    (seed / "upstream.py").write_text("".join(f"x{i} = {i}\n" for i in range(700)))
+    commit(seed, "upstream")
+    git(seed, "push", "origin", "main")
+
+    request = run_request(start_ref=branch, fetch_refs=[branch])
+    workspace = worktree_checkout.create(clone, "example", request)
+    files = runfiles.RunFiles(tmp_path / "state", "example")
+    stop = run_stop_hook.run_context(request, str(workspace), files, tmp_path, start)
+    commit(workspace, "fix")
     assert run_stop_hook.build_reason(stop) is None
 
 

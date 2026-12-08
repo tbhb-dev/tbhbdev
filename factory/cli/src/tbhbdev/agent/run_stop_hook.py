@@ -37,7 +37,7 @@ class StopRun(TypedDict):
     log: str
     size_head: NotRequired[str]
     rewrite_bases: NotRequired[list[str]]
-    size_base: NotRequired[str]
+    default_ref: NotRequired[str]
 
 
 def run_context(
@@ -61,13 +61,13 @@ def run_context(
     if start is not None and request.start_ref is not None:
         refs, _ = push.local_refs(Path(workspace))
         context["rewrite_bases"] = list(dict.fromkeys(refs.values()))
-        # The run may rebase onto an advanced default branch, which would
-        # count that branch's lines against the old start.
+        # The run may rebase onto an advanced default branch; the counter
+        # leaves that branch's lines out, as it does for a stacked pull request.
         code, default = git(
             "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD", cwd=Path(workspace)
         )
         if code == 0 and default.startswith("refs/remotes/origin/"):
-            context["size_base"] = default
+            context["default_ref"] = default
     return context
 
 
@@ -132,12 +132,12 @@ def build_reason(run: StopRun) -> str | None:
 def size_reason(run: StopRun, start: str) -> str | None:
     """Tell the run its branch is over the size limit before it stops."""
     reference = run["reference"]
-    size_base = run.get("size_base", start)
     try:
         with contextlib.chdir(run["workspace"]):
             counts = size_gate.size_counts(
-                size_base,
+                start,
                 reference,
+                default_ref=run.get("default_ref"),
                 head_branch=reference.removeprefix("refs/heads/"),
             )
     except size_gate.SizeCountError, OSError:

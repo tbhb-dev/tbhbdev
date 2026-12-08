@@ -161,7 +161,7 @@ def test_build_blocks_an_over_limit_branch_until_the_cap(
     assert stop("claude", CLAUDE) == ""
 
 
-def test_build_sizes_a_start_ref_run_against_the_pull_request_base(
+def test_build_sizes_a_start_ref_run_from_its_start_excluding_the_default_branch(
     run: run_stop_hook.StopRun,
     stop: Callable[[str, Mapping[str, object]], str],
     tmp_path: Path,
@@ -171,19 +171,21 @@ def test_build_sizes_a_start_ref_run_against_the_pull_request_base(
     git(clone, "switch", "-c", "agent/example")
     run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
     commit(clone, "finished")
-    calls: list[tuple[str, str]] = []
+    calls: list[tuple[str, str, str | None]] = []
 
-    def count(base: str, head: str, **_: object) -> run_stop_hook.size_gate.SizeCounts:
-        calls.append((base, head))
+    def count(
+        base: str, head: str, *, default_ref: str | None = None, **_: object
+    ) -> run_stop_hook.size_gate.SizeCounts:
+        calls.append((base, head, default_ref))
         return run_stop_hook.size_gate.SizeCounts(12, 400, 12, 1500, None)
 
     monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
     assert stop("claude", CLAUDE) == ""
-    run["size_base"] = "refs/remotes/origin/main"
+    run["default_ref"] = "refs/remotes/origin/main"
     assert stop("claude", CLAUDE) == ""
     assert calls == [
-        (run["start"], run["reference"]),
-        ("refs/remotes/origin/main", run["reference"]),
+        (run["start"], run["reference"], None),
+        (run["start"], run["reference"], "refs/remotes/origin/main"),
     ]
 
 
@@ -230,6 +232,6 @@ def test_start_ref_run_sizes_against_the_default_branch_when_it_is_known(
     def context() -> run_stop_hook.StopRun:
         return run_stop_hook.run_context(request, str(clone), files, tmp_path, start)
 
-    assert context().get("size_base") == "refs/remotes/origin/main"
+    assert context().get("default_ref") == "refs/remotes/origin/main"
     git(clone, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
-    assert "size_base" not in context()
+    assert "default_ref" not in context()
