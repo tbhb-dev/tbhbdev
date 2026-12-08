@@ -244,25 +244,25 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_shellcheck_macos_arm64",
         build_file_content = _EXPORT.format("shellcheck"),
-        sha256 = "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79",
-        strip_prefix = "shellcheck-v0.11.0",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.xz",
+        sha256 = "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz",
     )
 
     http_archive(
         name = "tbhb_rules_shellcheck_linux_x86_64",
         build_file_content = _EXPORT.format("shellcheck"),
-        sha256 = "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
-        strip_prefix = "shellcheck-v0.11.0",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz",
+        sha256 = "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz",
     )
 
     http_archive(
         name = "tbhb_rules_shellcheck_linux_arm64",
         build_file_content = _EXPORT.format("shellcheck"),
-        sha256 = "12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588",
-        strip_prefix = "shellcheck-v0.11.0",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.aarch64.tar.xz",
+        sha256 = "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.xz",
     )
 
     http_file(
@@ -415,8 +415,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "tbhb_rules_shellcheck_windows_x86_64",
         build_file_content = _EXPORT.format("shellcheck.exe"),
-        sha256 = "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e",
-        url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.zip",
+        sha256 = "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip",
     )
 
     # Temporal publishes these four digests in the release's checksums.txt.
