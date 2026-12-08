@@ -36,6 +36,8 @@ provisioner:
         o11y_alert_smtp_user: user@example.invalid
         o11y_alert_discord_webhook_ref: "{{ 'op://' ~ 'molecule/alerts/discord' }}"
         o11y_alert_smtp_password_ref: "{{ 'op://' ~ 'molecule/alerts/smtp' }}"
+        o11y_alert_gateway_url_ref: "{{ 'op://' ~ 'molecule/alerts/gateway-url' }}"
+        o11y_alert_gateway_secret_ref: "{{ 'op://' ~ 'molecule/alerts/gateway-secret' }}"
         o11y_secrets_vault: molecule
         o11y_op_account: account.example.invalid
         o11y_grafana_agents_password_ref: "{{ 'op://' ~ 'molecule/collector/password' }}"
