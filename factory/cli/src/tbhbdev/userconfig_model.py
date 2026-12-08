@@ -9,10 +9,9 @@ import re
 from dataclasses import dataclass
 from json.encoder import encode_basestring
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from typing import Literal
 
 
@@ -50,8 +49,13 @@ def parse_issue(env: Mapping[str, str]) -> IssueConfig:
     return IssueConfig(writer, store)
 
 
-def parse_telemetry(env: Mapping[str, str]) -> TelemetryConfig:
-    """Read the launch export settings from ENV, including the endpoint's source."""
+def parse_telemetry(
+    env: Mapping[str, str], is_http_url: Callable[[str], bool]
+) -> TelemetryConfig:
+    """Read the launch export settings from ENV, including the endpoint's source.
+
+    IS_HTTP_URL says whether the selected endpoint is an HTTP or HTTPS URL.
+    """
     endpoint_key, hosts_key = TELEMETRY_EXPORT_KEYS
     fallback_key = "TBHB_TELEMETRY_ENDPOINT"
     endpoint = env.get(endpoint_key, "")
@@ -60,17 +64,7 @@ def parse_telemetry(env: Mapping[str, str]) -> TelemetryConfig:
     selected = (override or endpoint).strip()
     if selected:
         key = fallback_key if override else endpoint_key
-        try:
-            url = urlsplit(selected)
-            valid = (
-                url.scheme in {"http", "https"}
-                and url.hostname is not None
-                and url.port != 0
-                and not any(character.isspace() for character in selected)
-            )
-        except ValueError:
-            valid = False
-        if not valid:
+        if not is_http_url(selected):
             message = f"{key} must be an HTTP or HTTPS URL"
             raise ConfigError(message)
     sources = {

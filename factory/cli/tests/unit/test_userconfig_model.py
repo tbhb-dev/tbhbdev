@@ -53,7 +53,7 @@ def test_issue_settings_refuse_bad_values(env: dict[str, str], message: str) -> 
 def test_telemetry_prefers_the_endpoint_and_names_its_source() -> None:
     env = {"OTEL_EXPORTER_OTLP_ENDPOINT": URL, "CLAUDE_CONFIG_DIR": "/claude"}
 
-    config = model.parse_telemetry(env)
+    config = model.parse_telemetry(env, lambda _: True)
 
     assert config.endpoint_override is None
     assert config.sources == {"OTEL_EXPORTER_OTLP_ENDPOINT": "environment"}
@@ -63,7 +63,9 @@ def test_telemetry_prefers_the_endpoint_and_names_its_source() -> None:
 
 def test_telemetry_refuses_an_endpoint_that_is_not_http() -> None:
     with pytest.raises(model.ConfigError, match="TBHB_TELEMETRY_ENDPOINT must be"):
-        model.parse_telemetry({"TBHB_TELEMETRY_ENDPOINT": "ftp://example"})
+        model.parse_telemetry(
+            {"TBHB_TELEMETRY_ENDPOINT": "ftp://example"}, lambda _: False
+        )
 
 
 def test_a_string_must_be_non_empty() -> None:

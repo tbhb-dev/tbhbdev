@@ -23,6 +23,7 @@ check runs without configuration.
 import os
 import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from tbhbdev.support.base_dirs import load_base_dirs
 from tbhbdev.userconfig_model import (
@@ -52,9 +53,23 @@ def issue_journal_path() -> Path:
     return load_base_dirs().cache_home / "tbhb" / "issue-journal"
 
 
+def _is_http_url(text: str) -> bool:
+    """Whether TEXT is an HTTP or HTTPS URL with a host and a usable port."""
+    try:
+        url = urlsplit(text)
+        return (
+            url.scheme in {"http", "https"}
+            and url.hostname is not None
+            and url.port != 0
+            and not any(character.isspace() for character in text)
+        )
+    except ValueError:
+        return False
+
+
 def load_telemetry() -> TelemetryConfig:
     """Read the launch export settings, including the selected endpoint's source."""
-    return parse_telemetry(os.environ)
+    return parse_telemetry(os.environ, _is_http_url)
 
 
 def set_telemetry_export_value(key: str, value: str) -> None:

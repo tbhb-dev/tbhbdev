@@ -357,3 +357,27 @@ def test_the_optional_readers_reject_a_bad_value_and_a_bad_table(
     config_file.write_text("harness = 'x'\n")
     with pytest.raises(userconfig.ConfigError, match="harness must be a table"):
         userconfig.optional_string("harness", "rule")
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "valid"),
+    [
+        ("https://collector.example:4318", True),
+        ("ftp://collector.example", False),
+        ("http://", False),
+        ("http://collector.example:0", False),
+        ("http://collector.example:99999", False),
+        ("http://collector .example", False),
+    ],
+)
+def test_telemetry_endpoint_must_be_an_http_url(
+    monkeypatch: pytest.MonkeyPatch, endpoint: str, valid: bool
+) -> None:
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", endpoint)
+
+    if valid:
+        assert userconfig.load_telemetry().endpoint_override == endpoint
+    else:
+        with pytest.raises(userconfig.ConfigError, match="must be an HTTP"):
+            userconfig.load_telemetry()
