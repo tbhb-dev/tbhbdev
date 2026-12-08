@@ -16,6 +16,19 @@ on:
         description: Base commit to compare against. Defaults to the dispatched commit's first parent.
         required: false
         type: string
+      version:
+        description: Command-line release version to publish, such as 0.1.0. Leave empty to skip the release.
+        required: false
+        type: string
+      commit:
+        description: Full commit of reviewed main to release. It must be the dispatched commit.
+        required: false
+        type: string
+      draft-only:
+        description: Stop at the verified draft release.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -550,6 +563,103 @@ jobs:
           release/"$ASSET" --version --json | tee version.json
           grep -q '"schema_version":1' version.json
           grep -Eq '"version":"0\.0\.0-[0-9a-f]{12}"' version.json
+
+  # The sole writer of factory/cli/v* tags: it releases a reviewed main commit
+  # whose checks passed, as a draft and then as an immutable release.
+  publish-go-cli:
+    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+    needs: conclusion
+    concurrency:
+      group: ${{ github.workflow }}-publish-go-cli
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: go-cli-release
+    steps:
+      - name: Require the dispatched commit
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: '[[ $COMMIT == "$GITHUB_SHA" ]] || { echo "Dispatch from the commit to release." >&2; exit 1; }'
+
+      - name: Checkout with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get the command-line release App token
+        id: release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.GO_CLI_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GO_CLI_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Verify the tag ruleset
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          CREATION_RULESET: ${{ vars.GO_CLI_CREATION_RULESET }}
+          IMMUTABILITY_RULESET: ${{ vars.GO_CLI_IMMUTABILITY_RULESET }}
+        run: |
+          check_ruleset() {
+            local id=$1 bypass=$2 rules=$3
+            [[ $id =~ ^[1-9][0-9]*$ ]] || { echo 'Missing command-line tag ruleset ID.' >&2; return 1; }
+            gh api "repos/$GITHUB_REPOSITORY/rulesets/$id" | jq -e \
+              --arg bypass "$bypass" --argjson rules "$rules" '
+              .target == "tag" and .enforcement == "active" and
+              .current_user_can_bypass == $bypass and
+              .conditions.ref_name.exclude == [] and
+              .conditions.ref_name.include == ["refs/tags/factory/cli/v*"] and
+              ($rules - [.rules[].type] | length) == 0' >/dev/null || {
+              echo "Command-line tag ruleset $id does not enforce the required protection." >&2
+              return 1
+            }
+          }
+          check_ruleset "$CREATION_RULESET" always '["creation"]'
+          check_ruleset "$IMMUTABILITY_RULESET" never '["update", "deletion"]'
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          targets: ""
+
+      - name: Build and verify the stamped assets
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          printf '#!/bin/sh\necho STABLE_TBHBDEV_VERSION %s\n' "$VERSION" >"$RUNNER_TEMP/status.sh"
+          chmod +x "$RUNNER_TEMP/status.sh"
+          flags=(--stamp --workspace_status_command="$RUNNER_TEMP/status.sh")
+          bazelisk build "${flags[@]}" //factory:release_assets
+          root=$(bazelisk info execution_root 2>/dev/null)
+          mkdir release
+          bazelisk cquery "${flags[@]}" --output=files //factory:release_assets 2>/dev/null |
+            while read -r file; do cp "$root/$file" release/; done
+          chmod -R u+w release
+          bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "$VERSION"
+
+      - name: Run the release binary and the hook fixture
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          chmod +x release/tbhbdev-next_linux_amd64
+          release/tbhbdev-next_linux_amd64 --help | grep -q '^Usage: tbhbdev-next'
+          release/tbhbdev-next_linux_amd64 --version --json | tee version.json
+          grep -q "\"version\":\"$VERSION\"" version.json
+          bazelisk test //factory/cli/internal/e2e:e2e_test
+
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          VERSION: ${{ inputs.version }}
+          DRAFT_ONLY: ${{ inputs.draft-only }}
+        run: |
+          gh auth setup-git
+          mode=publish
+          if [[ $DRAFT_ONLY == true ]]; then
+            mode=draft
+          fi
+          bash factory/go-vanity/publish_cli_release.sh "$VERSION" "$GITHUB_SHA" "$PWD/release" "$mode"
 
   pr-size:
     name: pr-size

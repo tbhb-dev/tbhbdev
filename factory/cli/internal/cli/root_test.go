@@ -14,7 +14,11 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 )
 
-const badFlagArg = "--does-not-exist"
+const (
+	badFlagArg  = "--does-not-exist"
+	versionFlag = "--version"
+	hookCmd     = "hook"
+)
 
 func TestRootFailures(t *testing.T) {
 	t.Parallel()
@@ -26,7 +30,7 @@ func TestRootFailures(t *testing.T) {
 		code int
 		stop bool
 	}{
-		{name: "canceled", args: []string{"--version", "--json"}, code: 2, want: "context canceled\n", stop: true},
+		{name: "canceled", args: []string{versionFlag, "--json"}, code: 2, want: "context canceled\n", stop: true},
 		{
 			name: "invalid flag",
 			args: []string{badFlagArg},
@@ -62,6 +66,7 @@ func TestRootFailures(t *testing.T) {
 				Stdin:  strings.NewReader(""),
 				Stdout: &stdout,
 				Stderr: &stderr,
+				Getenv: nil,
 			}
 
 			code := cli.Run(ctx, inv, nil)
@@ -82,7 +87,7 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var gotStdin string
 
 	commands := map[string]cli.Command{
-		"hook": func(_ context.Context, command cli.CommandInvocation) int {
+		hookCmd: func(_ context.Context, command cli.CommandInvocation) int {
 			inv := command.Invocation
 			gotArgs = inv.Args
 
@@ -105,10 +110,11 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	inv := cli.Invocation{
-		Args:   []string{"hook", "--help", badFlagArg, "--", "arg1"},
+		Args:   []string{hookCmd, "--help", badFlagArg, "--", "arg1"},
 		Stdin:  strings.NewReader("fixed-input"),
 		Stdout: &stdout,
 		Stderr: &stderr,
+		Getenv: nil,
 	}
 
 	code := cli.Run(t.Context(), inv, commands)

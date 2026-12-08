@@ -11,7 +11,10 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_library(
     name = "cli",
-    srcs = ["root.go"],
+    srcs = [
+        "root.go",
+        "stamp.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cli",
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/internal/adapters/worktree"],
@@ -19,7 +22,10 @@ go_library(
 
 go_test(
     name = "cli_test",
-    srcs = ["root_test.go"],
+    srcs = [
+        "root_test.go",
+        "stamp_test.go",
+    ],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":cli"],
 )

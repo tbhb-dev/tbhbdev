@@ -37,6 +37,7 @@ type Invocation struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	Getenv func(string) string
 	Args   []string
 }
 
@@ -56,6 +57,8 @@ func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
 	if ctxErr != nil {
 		return writeResult(inv.Stderr, ctxErr)
 	}
+
+	recordStamp(inv.Args, inv.Getenv)
 
 	if len(inv.Args) > 0 && !strings.HasPrefix(inv.Args[0], "-") {
 		return dispatch(ctx, inv, commands)

@@ -419,7 +419,11 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "release-assets",
         "release-run",
     }
-    assert set(jobs) == required | {"conclusion", "publish-go-modules"}
+    assert set(jobs) == required | {
+        "conclusion",
+        "publish-go-cli",
+        "publish-go-modules",
+    }
     assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
 
 
@@ -469,6 +473,16 @@ def test_ci_go_module_publisher_requires_an_authorized_app(
         IMMUTABILITY_RULES=json.dumps(rulesets[1]),
     )
     assert result.returncode == status, result.stderr
+
+
+def test_ci_go_cli_release_follows_the_gate_and_the_dispatched_commit() -> None:
+    job = _mapping(_workflow_jobs()["publish-go-cli"])
+    assert job["needs"] == "conclusion"
+    assert job["environment"] == "go-cli-release"
+    assert "github.event_name == 'workflow_dispatch'" in str(job["if"])
+    script = "\n".join(str(s.get("run", "")) for s in _workflow_steps(job))
+    assert '$COMMIT == "$GITHUB_SHA"' in script
+    assert "publish_cli_release.sh" in script
 
 
 def test_ci_design_report_enforces_go_package_budgets() -> None:
