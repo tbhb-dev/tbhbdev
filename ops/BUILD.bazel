@@ -96,13 +96,8 @@ sh_test(
     data = [
         "apps/postgres/Dockerfile",
         "apps/postgres/build.sh",
-        "apps/postgres/provision.sh",
-        "apps/postgres/provision.sql",
     ],
-    env = {
-        "BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)",
-        "PROVISION_RLOCATIONPATH": "$(rlocationpath apps/postgres/provision.sh)",
-    },
+    env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"},
     env_inherit = ["DOCKER_HOST"],
     tags = [
         "no-sandbox",

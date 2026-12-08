@@ -13,7 +13,7 @@ APP = Path(__file__).parents[1]
 PROVISION_SQL = APP / "provision.sql"
 PROVISION_SH = APP / "provision.sh"
 PROVISION_ENV = APP / "provision.env"
-VERIFY_SH = APP / "verify.sh"
+VERIFY_SH = APP / "verify-provisioning.sh"
 
 DATABASES = {
     "temporal": ("temporal", ["temporal"]),
