@@ -1,7 +1,9 @@
 """Unit tests for fresh GitHub token acquisition and delivery."""
 
 import dataclasses
-from typing import TYPE_CHECKING
+import subprocess
+from typing import TYPE_CHECKING, override
+from unittest.mock import Mock
 
 import agent_host_example as ex
 import pytest
@@ -9,6 +11,7 @@ import pytest
 from tbhbdev import secrets
 from tbhbdev.agent import credentials, host_tools
 from tbhbdev.agent.model import Invalid
+from tbhbdev.content import issue_client, issues
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 
@@ -191,6 +194,61 @@ def test_requests_write_token_never_falls_back_to_the_issues_app(
     )
     assert credentials.requests_write_token("example/demo") == "requests-tok"
     assert apps == ["rid:rpem:example/demo"]
+
+
+def test_requests_app_ignores_the_actions_job_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GH_TOKEN", "job-token")
+    issues_vault = Mock(return_value="issues-token")
+    requests_vault = Mock(return_value="requests-token")
+    monkeypatch.setattr(credentials, "issues_write_token", issues_vault)
+    monkeypatch.setattr(credentials, "requests_write_token", requests_vault)
+    envs: list[object] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        envs.append(kwargs["env"])
+        return subprocess.CompletedProcess(argv, 0, "{}")
+
+    monkeypatch.setattr(issue_client.subprocess, "run", run)
+    api = issue_client.GitHubClient()
+    api.configure("example/demo", app="requests")
+    api.rest("POST", "/repos/example/demo/issues", {})
+
+    assert isinstance(envs[0], dict)
+    assert envs[0]["GH_TOKEN"] == requests_vault.return_value
+    assert (issues_vault.call_count, requests_vault.call_count) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    ("issue_type", "app"),
+    [("Decision", "requests"), ("Request", "requests"), ("Task", "issues")],
+)
+def test_create_issue_picks_the_app_by_issue_type(
+    issue_type: str, app: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    apps: list[str] = []
+
+    class Spy(issues.GitHubClient):
+        @override
+        def configure(
+            self, repository: str, *, projects: bool = False, app: str = "issues"
+        ) -> None:
+            apps.append(app)
+
+        @override
+        def rest(
+            self, method: str, path: str, payload: issues.Json | None = None
+        ) -> issues.Json:
+            return {"visibility": "public", "full_name": "example/demo"}
+
+    monkeypatch.setattr(issues, "GitHubClient", Spy)
+    monkeypatch.setattr(issues, "_check_text", Mock())
+    issues.create_issue(
+        "example/demo", "Title", "Body", issue_type=issue_type, dry_run=True
+    )
+    assert apps == [app]
 
 
 REVIEW_VALUES = {
