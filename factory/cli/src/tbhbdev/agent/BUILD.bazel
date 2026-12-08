@@ -359,6 +359,7 @@ cli_py_library(
         ":host_tools",
         ":model",
         ":runfiles",
+        ":worktree_errors",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
         "//factory/cli/src/tbhbdev/support:polling",
     ],

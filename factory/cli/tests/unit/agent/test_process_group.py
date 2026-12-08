@@ -18,7 +18,7 @@ import pytest
 from agent_host_example import constant
 
 from tbhbdev.agent import process_group as groups
-from tbhbdev.agent import runfiles
+from tbhbdev.agent import runfiles, worktree_errors
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.model import Invalid
 
@@ -217,12 +217,11 @@ def test_prepare_success_and_errors(
         message = "marker-credential-value"
         raise OSError(message)
 
-    with pytest.raises(Invalid) as caught:
+    with pytest.raises(
+        OSError,
+        match=r"^run preparation failed; check the clone and credential references$",
+    ):
         groups.prepare(failed, files, time.monotonic() + 5, 0)
-    assert (
-        str(caught.value)
-        == "run preparation failed; check the clone and credential references"
-    )
 
 
 def test_prepare_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -247,8 +246,23 @@ def test_prepare_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     assert not groups.alive(group)
 
 
-@pytest.mark.parametrize("outcome", ["success", "invalid", "error"])
-def test_setup_worker_protocol(monkeypatch: pytest.MonkeyPatch, outcome: str) -> None:
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        ("success", (True, "prepared")),
+        ("invalid", (False, ("invalid", "safe error"))),
+        (
+            "preparation-subprocess",
+            (False, ("subprocess", "safe git error")),
+        ),
+        ("os", (False, ("os", None))),
+        ("value", (False, ("value", None))),
+        ("subprocess", (False, ("subprocess", None))),
+    ],
+)
+def test_setup_worker_protocol(
+    monkeypatch: pytest.MonkeyPatch, outcome: str, expected: object
+) -> None:
     events: list[object] = []
 
     class FakeConnection:
@@ -273,20 +287,98 @@ def test_setup_worker_protocol(monkeypatch: pytest.MonkeyPatch, outcome: str) ->
         if outcome == "invalid":
             message = "safe error"
             raise Invalid(message)
-        if outcome == "error":
+        if outcome == "preparation-subprocess":
+            message = "safe git error"
+            raise worktree_errors.PreparationError(message, category="subprocess")
+        if outcome == "os":
             message = "unprinted-marker"
             raise OSError(message)
+        if outcome == "value":
+            message = "unprinted-marker"
+            raise ValueError(message)
+        if outcome == "subprocess":
+            raise subprocess.CalledProcessError(1, "cmd", stderr="unprinted-marker")
         return "prepared"
 
     monkeypatch.setattr(os, "setpgid", set_group)
     monkeypatch.setattr(signal, "signal", handler)
     groups.prepare_child(cast("Connection", FakeConnection()), operation)
-    result = (
-        (True, "prepared")
-        if outcome == "success"
-        else (False, "safe error" if outcome == "invalid" else None)
-    )
-    assert events == ["group", None, "acknowledged", result, "closed"]
+    assert events == ["group", None, "acknowledged", expected, "closed"]
+    assert "unprinted-marker" not in repr(events)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("invalid", "safe error", Invalid, "safe error"),
+        ("os", "safe os error", OSError, "safe os error"),
+        ("value", "safe value error", ValueError, "safe value error"),
+        (
+            "subprocess",
+            "safe git error",
+            subprocess.SubprocessError,
+            "safe git error",
+        ),
+        (
+            "os",
+            None,
+            OSError,
+            "run preparation failed; check the clone and credential references",
+        ),
+        (
+            "value",
+            None,
+            ValueError,
+            "run preparation failed; check the clone and credential references",
+        ),
+        (
+            "subprocess",
+            None,
+            subprocess.SubprocessError,
+            "run preparation failed; check the clone and credential references",
+        ),
+    ],
+)
+def test_prepare_reconstructs_tagged_exception_categories(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[str, str | None, type[Exception], str],
+) -> None:
+    category, detail, expected_type, expected_message = case
+    values = iter([None, (False, (category, detail))])
+
+    class Connection:
+        def poll(self, _timeout: float) -> bool:
+            return True
+
+        def recv(self) -> object:
+            return next(values)
+
+        def send(self, _value: object) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    worker = SetupWorker(reaped=True, events=[])
+
+    class Context:
+        def pipe(self) -> tuple[Connection, Connection]:
+            return Connection(), Connection()
+
+        def process(self, **_kwargs: object) -> SetupWorker:
+            return worker
+
+        Pipe = pipe
+        Process = process
+
+    monkeypatch.setattr(multiprocessing, "get_context", constant(Context()))
+    monkeypatch.setattr(groups, "identity", constant(Group(23, "boot", "42")))
+    files = runfiles.RunFiles(tmp_path, "example")
+    with pytest.raises(expected_type) as caught:
+        groups.prepare(lambda: None, files, 10, 0.25, clock=constant(2))
+    assert type(caught.value) is expected_type
+    assert str(caught.value) == expected_message
 
 
 @pytest.mark.parametrize(
@@ -310,7 +402,9 @@ def test_setup_parent_deadline_and_cleanup(
                 outcome == "success",
                 "prepared"
                 if outcome == "success"
-                else ("safe error" if outcome == "invalid" else None),
+                else (
+                    ("invalid", "safe error") if outcome == "invalid" else ("os", None)
+                ),
             ),
         ]
     )
@@ -382,9 +476,9 @@ def test_setup_parent_deadline_and_cleanup(
         with pytest.raises(TimeoutError):
             groups.prepare(operation, files, 2 + remaining, 0.25, clock=clock)
     else:
-        with pytest.raises(Invalid) as caught:
+        expected_error = Invalid if outcome == "invalid" else OSError
+        with pytest.raises(expected_error, match=f"^{setup_failure_message(outcome)}$"):
             groups.prepare(operation, files, 2 + remaining, 0.25, clock=clock)
-        assert str(caught.value) == setup_failure_message(outcome)
     assert events == setup_events(reaped, outcome)
     assert files.uncertain is (reaped == "kill-denied")
     assert files.path("pgid").exists() is (outcome != "ready-timeout")
