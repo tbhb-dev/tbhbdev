@@ -1,5 +1,5 @@
 ---
-description: Create the NATS operator, accounts, users, and backup keys offline with nsc and store each in its vault item.
+description: Create the NATS operator, accounts, users, and backup keys offline and store each in its vault item.
 status: draft
 tags: [nats, nsc, 1password, ops]
 title: NATS offline key creation
@@ -12,10 +12,10 @@ This guide creates the `NATS` operator, the `SYS` and `OPS` accounts, their thre
 
 ## Rules
 
-- Work on an offline machine with `nsc` and the 1Password CLI. Never write a seed to a file that outlives the session.
-- Keep `nsc` state in a temporary directory on a memory-backed filesystem. Set `NKEYS_PATH` and `NSC_HOME` to it, and remove it at the end.
+- Work on an offline machine with `nsc` and the 1Password command-line tool. Never write a seed to a file that stays after the session ends.
+- Keep `nsc` state in a temporary directory on a memory-backed filesystem. Point the `nsc` key and home variables at it, and remove it at the end.
 - Operator seeds and operator-use credentials go in the operator vault. The apply path's own token must not read that vault.
-- The vault and item names come from the authentication appendix of the cluster design. This guide doesn't repeat them.
+- The vault and item names come from the authentication appendix of the cluster design, so this guide doesn't repeat them.
 
 ## Create the keys
 
@@ -28,7 +28,7 @@ nsc edit operator --system-account SYS
 nsc add account OPS
 ```
 
-Add the three users, one to `SYS` and two to `OPS`, with the limits and permissions the appendix lists. Then check each one:
+Add the three users, one to `SYS` and two to `OPS`, with the limits and permissions that the appendix lists. Then check each one:
 
 ```sh
 nsc describe operator
@@ -49,7 +49,7 @@ Create each item with `op item create`, and pass the value on standard input or 
 
 ## Grant and verify
 
-1. Grant Connect read access to the apply path's vaults only. A reviewer approves this grant.
+1. Grant Connect read access to the vaults that the apply path reads, and no others. A reviewer approves this grant.
 2. Run a dry run of the apply path and confirm it reads every reference through Connect.
 3. With the apply path's own token, read an item in the operator vault. The read must fail.
 
