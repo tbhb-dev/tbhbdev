@@ -17,6 +17,8 @@ from tbhbdev.agent.decisions.cli_bundle import pack
 if TYPE_CHECKING:
     import argparse
 
+    from pytest_mock import MockerFixture
+
 COMMIT = "a" * 40
 DIGEST = "b" * 64
 OTHER_DIGEST = "c" * 64
@@ -53,9 +55,22 @@ def shipped_scan(name: str = "example", mode: int = 0o600) -> Path:
     return path
 
 
+def _patch(
+    mocker: MockerFixture, target: object, name: str, **behavior: object
+) -> None:
+    """Double `target.name` with its signature, or reuse the fixture's double."""
+    double = getattr(target, name)
+    if not hasattr(double, "reset_mock"):
+        double = mocker.patch.object(target, name, autospec=True)
+    double.reset_mock()
+    double.side_effect = None
+    for key, value in behavior.items():
+        setattr(double, key, value)
+
+
 @pytest.fixture
 def dispatched(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> list[tuple[argparse.Namespace, bool]]:
     """Run the real dispatcher checks, stopping before harness execution."""
     calls: list[tuple[argparse.Namespace, bool]] = []
@@ -70,26 +85,23 @@ def dispatched(
         calls.append((loaded[-1], active.files.path("build").exists()))
         return 7
 
-    monkeypatch.setattr(run.dispatcher.intake, "load", load)
-    monkeypatch.setattr(run.dispatcher.build_info, "line", lambda: "tbhbdev")
-    monkeypatch.setattr(run.dispatcher.execution, "execute", execute)
-    monkeypatch.setattr(metadata, "distribution", installed)
+    _patch(mocker, run.dispatcher.intake, "load", side_effect=load)
+    _patch(mocker, run.dispatcher.build_info, "line", return_value="tbhbdev")
+    _patch(mocker, run.dispatcher.execution, "execute", side_effect=execute)
+    _patch(mocker, metadata, "distribution", side_effect=installed)
     return calls
 
 
 @pytest.fixture
 def started(
     dispatched: list[tuple[argparse.Namespace, bool]],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> list[tuple[argparse.Namespace, bool]]:
     """As `dispatched`, for a bundle that matches whatever digest it is given."""
     for name in ("example", "other"):
         shipped_scan(name)
 
-    def matches(_lib: Path, _sha256: str) -> bool:
-        return True
-
-    monkeypatch.setattr(run.cli_bundle, "matches", matches)
+    _patch(mocker, run.cli_bundle, "matches", return_value=True)
     return dispatched
 
 
@@ -114,6 +126,7 @@ def test_records_the_build_before_execution(
 @pytest.mark.parametrize("finished", [True, False])
 def test_removes_the_shipped_cli_only_after_a_result(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     *,
     finished: bool,
 ) -> None:
@@ -128,7 +141,7 @@ def test_removes_the_shipped_cli_only_after_a_result(
             active.files.write("exit_code", "7\n")
         return 7
 
-    monkeypatch.setattr(run.dispatcher.execution, "execute", finish)
+    _patch(mocker, run.dispatcher.execution, "execute", side_effect=finish)
 
     assert (
         run.main(
@@ -221,13 +234,10 @@ def test_a_value_after_host_is_not_the_run_name(
 
 def test_uses_the_stamp_when_nothing_is_installed(
     started: list[tuple[argparse.Namespace, bool]],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    def missing(_name: str) -> Dist:
-        raise metadata.PackageNotFoundError
-
-    monkeypatch.setattr(metadata, "distribution", missing)
-    monkeypatch.setattr(version, "build_module", lambda: None)
+    _patch(mocker, metadata, "distribution", side_effect=metadata.PackageNotFoundError)
+    _patch(mocker, version, "build_module", return_value=None)
 
     assert run.main(["example", "--cli-sha256", DIGEST, *SCAN_ARGS], PROG) == 7
 
@@ -275,7 +285,7 @@ def test_a_bad_name_is_refused(
 
 def test_a_bundle_that_differs_from_its_digest_starts_nothing(
     dispatched: list[tuple[argparse.Namespace, bool]],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -285,7 +295,8 @@ def test_a_bundle_that_differs_from_its_digest_starts_nothing(
     _, digest = pack(
         {"tbhbdev/cli.py": b"# CLI\n"}, {}, identity=COMMIT, distributions={}
     )
-    monkeypatch.setattr(run.cli_bundle, "PACKAGE", source.parent)
+    package = mocker.patch.object(run.cli_bundle, "PACKAGE", autospec=True)
+    package.parent = tmp_path
     (tmp_path / "requirements.txt").write_bytes(b"")
     source.write_bytes(b"# edited\n")
 
@@ -299,7 +310,7 @@ def test_a_bundle_that_differs_from_its_digest_starts_nothing(
 @pytest.mark.usefixtures("started")
 @pytest.mark.parametrize("finished", [True, False])
 def test_removes_the_scan_config_only_after_a_result(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     *,
     finished: bool,
 ) -> None:
@@ -311,7 +322,7 @@ def test_removes_the_scan_config_only_after_a_result(
             active.files.write("exit_code", "7\n")
         return 7
 
-    monkeypatch.setattr(run.dispatcher.execution, "execute", finish)
+    _patch(mocker, run.dispatcher.execution, "execute", side_effect=finish)
 
     assert run.main(["example", "--cli-sha256", DIGEST, *SCAN_ARGS], PROG) == 7
     assert scan.exists() is (not finished)

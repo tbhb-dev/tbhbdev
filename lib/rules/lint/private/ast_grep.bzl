@@ -41,6 +41,7 @@ def _ast_grep_impl(ctx):
         template = ctx.file._runner,
         output = script,
         substitutions = {
+            "@@BASELINE@@": shell.quote(ctx.file.baseline.short_path if ctx.file.baseline else ""),
             "@@CONFIGS@@": " ".join([shell.quote(path) for path in configs]),
             "@@GIT_DIR@@": shell.quote(path_dir(ctx.attr._git)),
             "@@MANIFEST@@": shell.quote(manifest.short_path),
@@ -51,7 +52,7 @@ def _ast_grep_impl(ctx):
         is_executable = True,
     )
     runfiles = ctx.runfiles(
-        files = [manifest, ctx.executable._tool, ctx.executable._merge_base] + ctx.files.rule_dirs,
+        files = [manifest, ctx.executable._tool, ctx.executable._merge_base] + ctx.files.rule_dirs + ctx.files.baseline,
         symlinks = sources,
     )
     for target in [ctx.attr._tool, ctx.attr._git, ctx.attr._merge_base]:
@@ -65,6 +66,7 @@ ast_grep_lint = rule(
     executable = True,
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
+        "baseline": attr.label(allow_single_file = [".txt"], doc = "Repository-relative paths, one per line, that the scan skips. Entries may only be removed."),
         "rule_dirs": attr.label_list(allow_empty = False, mandatory = True, doc = "One filegroup per directory, containing sgconfig.yml and its rules."),
         "srcs": attr.label_list(allow_files = True, doc = "Source files in the target's repository."),
         "_git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target"),

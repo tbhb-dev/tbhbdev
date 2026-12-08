@@ -16,6 +16,7 @@ cli_py_test(
     name = "test_home",
     srcs = ["test_home.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/tests:conftest",
@@ -27,6 +28,7 @@ cli_py_test(
     name = "test_run",
     srcs = ["test_run.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:__init__",
         "//factory/cli/src/tbhbdev:version",
@@ -42,6 +44,7 @@ cli_py_test(
     name = "test_stamp",
     srcs = ["test_stamp.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:__init__",
         "//factory/cli/src/tbhbdev:version",
