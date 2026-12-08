@@ -12,6 +12,7 @@ allow:
 components:
   attrs: {in: internal/attrs}
   cmd: {in: cmd/*}
+  exit: {in: internal/exit}
   hosthealth: {in: internal/hosthealth}
 
 vendors:
@@ -23,6 +24,8 @@ deps:
     mayDependOn: [attrs]
   cmd:
     mayDependOn: [cmd, hosthealth]
+  exit:
+    mayDependOn: [exit]
   hosthealth:
-    mayDependOn: [hosthealth]
+    mayDependOn: [hosthealth, exit]
     canUse: [temporal]

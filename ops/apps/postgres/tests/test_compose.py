@@ -44,6 +44,12 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         assert IMAGE_DIGEST_RE.fullmatch(service["image"])
 
 
+def test_no_image_pins_an_all_zero_digest(compose: dict[str, Any]) -> None:
+    for name, service in compose["services"].items():
+        digest = service["image"].rsplit("@sha256:", 1)[1]
+        assert set(digest) != {"0"}, name
+
+
 def test_postgres_uses_pinned_shared_image_digest(compose: dict[str, Any]) -> None:
     postgres = compose["services"]["postgres"]
     assert SHARED_POSTGRES_IMAGE_RE.fullmatch(postgres["image"])
