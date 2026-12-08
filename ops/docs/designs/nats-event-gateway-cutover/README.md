@@ -19,4 +19,4 @@ The event gateway client moves to the shared NATS cluster in a later change. The
 
 ## Not decided here
 
-This placeholder decides nothing. The cluster itself is designed in `ops/docs/designs/nats-cluster/`, which lands in its own change. Fill in this folder once the cluster design is in the repository and the move is planned.
+This placeholder makes no decision. The cluster design belongs in `ops/docs/designs/nats-cluster/`, in a separate change. Fill in this folder once that design is in the repository and the team plans the move.
