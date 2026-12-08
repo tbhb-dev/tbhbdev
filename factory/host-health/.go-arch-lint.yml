@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words stretchr
 
 ---
 # Import contracts for the host-health Go module.
@@ -11,18 +12,16 @@ allow:
 
 components:
   cmd: {in: cmd/*}
-  exit: {in: internal/exit}
   hosthealth: {in: internal/hosthealth}
 
 vendors:
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
+  testify: {in: github.com/stretchr/testify/**}
 
 deps:
   cmd:
     mayDependOn: [cmd, hosthealth]
-  exit:
-    mayDependOn: [exit]
   hosthealth:
-    mayDependOn: [hosthealth, exit]
-    canUse: [temporal]
+    mayDependOn: [hosthealth]
+    canUse: [temporal, testify]

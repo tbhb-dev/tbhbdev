@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command host-health polls the host-health task queues.
+// Command host-health polls the host-health task queue.
 package main
 
 import (
