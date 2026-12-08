@@ -65,6 +65,9 @@ RULES = (
     "o11y-service-down",
     "run-time-limit-end",
     "temporal-dev-down",
+    "temporal-persistence-latency-high",
+    "temporal-server-down",
+    "temporal-task-backlog-growing",
 )
 CONTACT_POINT_COUNT = 2
 SOURCES = ("loki", "mimir", "tempo")

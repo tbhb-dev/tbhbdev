@@ -17,10 +17,13 @@ dependencies = [
 # lint tools.
 test = [
   "hypothesis>=6.170.14",
+  "pyfakefs>=6.3.2",
   "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
+  "pytest-mock>=3.17.0",
   "pytest-randomly>=5.0.0",
   "pytest-xdist>=3.8.0",
+  "time-machine>=3.6.0",
 ]
 dev = [
   { include-group = "test" },

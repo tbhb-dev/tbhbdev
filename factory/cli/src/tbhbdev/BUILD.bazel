@@ -117,6 +117,9 @@ cli_py_library(
     name = "content_vet",
     srcs = ["content_vet.py"],
     data = [
+        ":schemas/core.cue",
+        ":schemas/issue.cue",
+        ":schemas/taxonomy.cue",
         "//factory/cli:schemas",
         "//factory/cli/src/tbhbdev/pm:schema_files",
     ],

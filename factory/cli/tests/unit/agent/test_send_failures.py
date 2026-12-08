@@ -27,11 +27,13 @@ def test_send_refuses_agy_run(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = settings()
+    monkeypatch.delenv("TBHB_MIMIR_URL", raising=False)
     monkeypatch.setattr(agent_settings, "load", lambda: config)
     args = arguments.parser("agent").parse_args(
         execution_arguments("brief.md", "--harness", "agy", "--model", "gemini-example")
     )
     save(prepare(config, args))
+    capsys.readouterr()
     shell = Mock()
     monkeypatch.setattr(transport, "shell", shell)
 

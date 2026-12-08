@@ -11,12 +11,8 @@ Environment=OTEL_EXPORTER_OTLP_PROTOCOL={{ agent_capacity_otlp_protocol }}
 {% if agent_capacity_otlp_endpoint | length > 0 %}
 Environment=OTEL_EXPORTER_OTLP_ENDPOINT={{ agent_capacity_otlp_endpoint }}
 {% endif %}
-{% if agent_capacity_codex_home | length > 0 %}
-Environment=CODEX_HOME={{ agent_capacity_codex_home }}
-{% endif %}
-{% if agent_capacity_claude_transcripts | length > 0 %}
-Environment=AGENT_CAPACITY_CLAUDE_TRANSCRIPTS={{ agent_capacity_claude_transcripts }}
-{% endif %}
+Environment=CODEX_HOME={{ agent_capacity_effective_codex_home }}
+Environment=AGENT_CAPACITY_CLAUDE_TRANSCRIPTS={{ agent_capacity_effective_claude_transcripts }}
 ExecStart={{ agent_capacity_binary }} serve --interval={{ agent_capacity_interval }} --codex-account={{ agent_capacity_codex_account }} --claude-account={{ agent_capacity_claude_account }}
 Restart=on-failure
 RestartSec=5s

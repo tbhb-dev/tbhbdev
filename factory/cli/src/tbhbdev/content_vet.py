@@ -13,8 +13,9 @@ from tbhbdev.support.process import Outcome, Result, run
 type Json = dict[str, object]
 
 SCHEMA_VERSION = 1
-SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
-_ISSUE_SCHEMAS = Path(__file__).parent / "pm" / "schemas"
+_PACKAGE = Path(__file__).resolve().parent
+SCHEMAS = _PACKAGE / "schemas"
+_ISSUE_SCHEMAS = _PACKAGE / "pm" / "schemas"
 _BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
 WORK_VARIANTS = {
     "chore",
