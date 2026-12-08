@@ -62,7 +62,7 @@ while IFS=$'\t' read -r path runfile; do
   first=$(head -n 1 "$runfile")
   if [[ $first != "$shebang" ]]; then
     problems+=("$path: must start with '$shebang'")
-  elif ! tail -n +2 "$runfile" | grep -qxF '# /// script'; then
+  elif ! awk 'NR > 1 && $0 == "# /// script" { found = 1; exit } END { exit !found }' "$runfile"; then
     problems+=("$path: must declare inline script metadata (# /// script)")
   fi
 done <"$manifest"
