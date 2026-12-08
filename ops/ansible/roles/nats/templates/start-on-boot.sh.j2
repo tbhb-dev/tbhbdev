@@ -10,7 +10,11 @@ address='{{ nats_bind_addr }}'
 attempts='{{ nats_boot_wait_seconds // 5 }}'
 
 attempt=0
-while ! ip address show | grep -q "inet $address/"; do
+while :; do
+	addresses=$(ip address show) || addresses=
+	case $addresses in
+	*"inet $address/"*) break ;;
+	esac
 	attempt=$((attempt + 1))
 	if [ "$attempt" -ge "$attempts" ]; then
 		echo "NATS boot failed: $address did not appear on a host interface." >&2
