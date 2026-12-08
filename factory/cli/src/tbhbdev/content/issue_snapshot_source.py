@@ -57,6 +57,12 @@ _WORK_QUERY = f"""query($project: ID!, $cursor: String) {{ node(id: $project) {{
 nodes {{ {_ITEM_NODE} }} pageInfo {{ hasNextPage endCursor }} }} }} }} }}"""
 _ITEM_QUERY = f"""query($item: ID!) {{ node(id: $item) {{
 ... on ProjectV2Item {{ project {{ id }} {_ITEM_NODE} }} }} }}"""
+_THROTTLED = "incomplete data, GitHub throttled the refresh"
+_THROTTLE_REFUSALS = {
+    "refused by the agent gh budget": "incomplete data, GitHub budget exhausted",
+    "rate limit exceeded": "incomplete data, GitHub rate limit exhausted",
+    "http 429": _THROTTLED,
+}
 
 
 def _refuse(message: str) -> NoReturn:
@@ -65,25 +71,23 @@ def _refuse(message: str) -> NoReturn:
 
 def _graphql(api: Client, query: str, variables: Json, context: str) -> Json:
     resp: Json = {}
-    for delay in (1, 2, 0):
+    for delay in (1, 2, None):
         try:
             resp = api.graphql(query, variables)
             break
         except CalledProcessError as exc:
             reason = str(exc.stderr).casefold()
-            if "refused by the agent gh budget" in reason:
-                _refuse(f"{context}: incomplete data, GitHub request budget exhausted")
-            if "rate limit exceeded" in reason:
-                _refuse(f"{context}: incomplete data, GitHub rate limit exhausted")
-            if "http 429" not in reason:
-                _refuse(f"{context}: {exc}")
-            if not delay:
-                _refuse(f"{context}: incomplete data, GitHub throttled the refresh")
+            throttle = next(
+                (msg for signal, msg in _THROTTLE_REFUSALS.items() if signal in reason),
+                None,
+            )
+            if not delay or throttle != _THROTTLED:
+                _refuse(f"{context}: {throttle or exc}")
             # Each attempt goes through gh and its budget reservation.
             time.sleep(delay)
         except (OSError, RuntimeError, ValueError, SubprocessError) as exc:
             _refuse(f"{context}: {exc}")
-    if not isinstance(resp, dict) or resp.get("errors"):
+    if resp.get("errors"):
         _refuse(f"{context}: GraphQL error")
     data = resp.get("data")
     if not isinstance(data, dict):
