@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 APP = Path(__file__).parents[1]
 SECRET = "s3&cret<'>"
 ROUTE_TIMEOUT = 10
+ROUTES = ["10.0.0.9:6222", "10.0.0.10:6222"]
 
 
 def _find_server() -> Path:
@@ -67,8 +68,8 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def trust() -> dict[str, Any]:
-    operator, system = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
-    system_id = _nkey(0, system)
+    operator, system, gateway = (Ed25519PrivateKey.generate() for _ in range(3))
+    system_id, gateway_id = _nkey(0, system), _nkey(0, gateway)
     return {
         "operator_jwt": _jwt(
             operator,
@@ -87,7 +88,15 @@ def trust() -> dict[str, Any]:
                     "sub": system_id,
                     "nats": {"type": "account", "version": 2},
                 },
-            )
+            ),
+            gateway_id: _jwt(
+                operator,
+                {
+                    "name": "GATEWAY",
+                    "sub": gateway_id,
+                    "nats": {"type": "account", "version": 2},
+                },
+            ),
         },
     }
 
@@ -150,7 +159,7 @@ def wait_for(log: Path, text: str) -> bool:
 def test_rendered_config_passes_the_server_check(
     tmp_path: Path, trust: dict[str, Any], node_class: str
 ) -> None:
-    config = render(tmp_path, trust, node_class, routes=["10.0.0.9:6222"])
+    config = render(tmp_path, trust, node_class, routes=ROUTES)
     result = subprocess.run(
         [_find_server(), "-t", "-c", config],
         capture_output=True,
@@ -169,6 +178,36 @@ def test_routes_are_authorized_and_log_files_are_counted(
     assert '"nats-route://route:s3%26cret%3C%27%3E@10.0.0.9:6222"' in text
     assert "log_max_num: 7" in text
     assert "resolver: MEMORY" in text
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_every_entry_has_its_own_line(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    text = render(tmp_path, trust, node_class, routes=ROUTES).read_text()
+    lines = text.splitlines()
+    route_lines = [line for line in lines if "nats-route://" in line]
+    assert len(route_lines) == len(ROUTES)
+    assert all(line.count("nats-route://") == 1 for line in route_lines)
+    account_lines = [line for line in lines if line.strip().startswith('"A')]
+    assert len(account_lines) == len(trust["accounts"])
+    assert all(line.count(": ") == 1 for line in account_lines)
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_empty_routes_and_accounts_still_pass_the_server_check(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    config = render(tmp_path, trust, node_class, accounts={})
+    result = subprocess.run(
+        [_find_server(), "-t", "-c", config],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "routes: [\n  ]" in config.read_text()
+    assert "resolver_preload: {\n}" in config.read_text()
+    assert result.returncode == 0, result.stderr
 
 
 def test_jetstream_is_on_for_voters_only(tmp_path: Path, trust: dict[str, Any]) -> None:

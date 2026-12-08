@@ -24,9 +24,9 @@ cluster {
     timeout: {{ route_auth_timeout }}
   }
   routes: [
-{%- for route in routes %}
-    {{ q("nats-route://" ~ (route_user | urlencode) ~ ":" ~ (route_password | urlencode) ~ "@" ~ route) }}
-{%- endfor %}
+{% for route in routes %}
+    {{ q("nats-route://" ~ (route_user | urlencode) ~ ":" ~ (route_password | urlencode) ~ "@" ~ route) }}{{ "," if not loop.last else "" }}
+{% endfor %}
   ]
 }
 {% if node_class == "voter" %}
@@ -38,7 +38,7 @@ operator: {{ q(operator_jwt) }}
 system_account: {{ q(system_account) }}
 resolver: MEMORY
 resolver_preload: {
-{%- for account, jwt in accounts.items() %}
-  {{ q(account) }}: {{ q(jwt) }}
-{%- endfor %}
+{% for account, jwt in accounts.items() %}
+  {{ q(account) }}: {{ q(jwt) }}{{ "," if not loop.last else "" }}
+{% endfor %}
 }
