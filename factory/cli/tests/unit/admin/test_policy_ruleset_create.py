@@ -5,6 +5,96 @@ import pytest
 from tbhbdev.admin import policy, policy_ruleset
 
 RULESET_PATH = "/repos/tbhb-dev/widget/rulesets"
+RELEASE_RULESET_PATH = "/repos/tbhb-dev/tbhbdev/rulesets"
+RELEASE_APP_ID = 12345
+RELEASE_APP = {
+    "actor_id": RELEASE_APP_ID,
+    "actor_type": "Integration",
+    "bypass_mode": "always",
+}
+RELEASE_TAGS = ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"]
+
+
+@pytest.fixture
+def release_ruleset() -> dict[str, object]:
+    return {
+        "name": "go-module-tag-creation",
+        "target": "tag",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": RELEASE_TAGS, "exclude": []}},
+        "bypass_actors": [RELEASE_APP],
+        "rules": [{"type": "creation"}],
+    }
+
+
+@pytest.mark.parametrize("tags", [RELEASE_TAGS, RELEASE_TAGS[::-1]])
+def test_the_release_app_may_bypass_only_tag_creation(
+    release_ruleset: dict[str, object], tags: list[str]
+) -> None:
+    excluded: list[str] = []
+    body = {
+        **release_ruleset,
+        "conditions": {"ref_name": {"include": tags, "exclude": excluded}},
+    }
+    assert policy.check(
+        "POST", RELEASE_RULESET_PATH, body, release_app_id=RELEASE_APP_ID
+    ).allowed
+    assert (
+        policy.check("POST", RELEASE_RULESET_PATH, body).code == "protection_weakening"
+    )
+
+
+def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
+    release_ruleset: dict[str, object],
+) -> None:
+    actors: list[object] = []
+    body = {
+        **release_ruleset,
+        "rules": [{"type": "update"}, {"type": "deletion"}],
+        "bypass_actors": actors,
+    }
+    assert policy.check("POST", RELEASE_RULESET_PATH, body).allowed
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"bypass_actors": []},
+        {"bypass_actors": [12345]},
+        {"bypass_actors": [{**RELEASE_APP, "actor_id": 12346}]},
+        {"bypass_actors": [{**RELEASE_APP, "actor_id": 12345.0}]},
+        {"bypass_actors": [{**RELEASE_APP, "actor_type": "Team"}]},
+        {"bypass_actors": [{**RELEASE_APP, "bypass_mode": "pull_request"}]},
+        {"bypass_actors": [RELEASE_APP, RELEASE_APP]},
+        {"conditions": {"ref_name": {"include": ["refs/tags/*"], "exclude": []}}},
+        {"conditions": {"ref_name": {"include": RELEASE_TAGS[:1], "exclude": []}}},
+        {"conditions": {"ref_name": {"include": RELEASE_TAGS, "exclude": ["~ALL"]}}},
+        {"rules": [{"type": "creation", "parameters": {}}]},
+        {"rules": [{"type": "creation"}, {"type": "update"}]},
+        {"rules": [{"type": "update"}, {"type": "deletion"}]},
+        {"rules": [{"type": "update"}], "bypass_actors": []},
+        {"enforcement": "evaluate"},
+    ],
+)
+def test_other_module_tag_rulesets_are_refused(
+    release_ruleset: dict[str, object], changes: dict[str, object]
+) -> None:
+    verdict = policy.check(
+        "POST",
+        RELEASE_RULESET_PATH,
+        {**release_ruleset, **changes},
+        release_app_id=RELEASE_APP_ID,
+    )
+    assert verdict.code == "protection_weakening"
+
+
+def test_the_release_app_gets_no_bypass_on_other_repositories_or_branches(
+    release_ruleset: dict[str, object],
+) -> None:
+    branch = {**live_ruleset(), "bypass_actors": [RELEASE_APP]}
+    for path, body in [(RULESET_PATH, release_ruleset), (RELEASE_RULESET_PATH, branch)]:
+        verdict = policy.check("POST", path, body, release_app_id=RELEASE_APP_ID)
+        assert verdict.code == "protection_weakening"
 
 
 def live_ruleset() -> dict[str, object]:

@@ -6,6 +6,7 @@ import re
 import stat
 import tomllib
 from dataclasses import dataclass, field, replace
+from http import HTTPStatus
 from importlib.resources import files
 from typing import NamedTuple, cast
 lazy from pathlib import Path
@@ -13,7 +14,7 @@ lazy from pathlib import Path
 import httpx2
 
 from tbhbdev import secrets
-from tbhbdev.admin import approvals, policy, policy_paths
+from tbhbdev.admin import approvals, policy, policy_paths, policy_ruleset
 from tbhbdev.admin.audit import Audit, RefusedError, record
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
@@ -23,6 +24,19 @@ from tbhbdev.support.base_dirs import load_base_dirs
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
+RELEASE_BRANCH_POLICIES = policy.Decision(
+    allowed=True,
+    code="allowed",
+    path=f"{policy.RELEASE_ENVIRONMENT}/deployment-branch-policies",
+    permission="environments",
+)
+APP_INSTALLATIONS = policy.Decision(
+    allowed=True,
+    code="allowed",
+    path=f"/orgs/{policy.OWNER}/installations?per_page=100",
+    permission="organization_administration",
+)
+MAIN_BRANCH = {"name": "main", "type": "branch"}
 AUTHORIZATION = "Authorization"
 TOKEN_PERMISSION_NAMES = {
     "organization_issue_fields": "issue_fields",
@@ -224,34 +238,88 @@ def existing_environment(
         raise RefusedError(msg) from None
 
 
-def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> None:
-    """A write to an existing environment may not change who approves or where.
+def internal_call(
+    runtime: Runtime,
+    method: str,
+    decision: policy.Decision,
+    reason: str,
+    body: bytes = b"",
+) -> tuple[int, str, bool]:
+    """Audit a fixed follow-up request before using its scoped credentials."""
+    entry = record(method, decision, reason, body, decision.path)
+    runtime.audit.append(entry)
+    try:
+        result = send(runtime, method, decision.path, body, scope(decision, method))
+    except RefusedError as exc:
+        runtime.audit.append({**entry, "phase": "after", "code": str(exc)})
+        raise
+    runtime.audit.append({**entry, "phase": "after", "status": result[0]})
+    return result
 
-    One listed reviewer is enough to authorize a deployment, so adding, dropping
-    or swapping one is refused when the environment already has reviewers. A
-    current branch policy must be unset (every branch) or the safe one the policy
-    requires, because custom branch policies can't be compared with the body.
-    A positive wait timer is refused, because the write would reset it to 0.
-    The lookup and the write are separate calls, so a change between them is not
-    caught.
-    """
-    current = existing_environment(runtime, path, reason)
-    if current is None:
-        return
+
+def release_needs_main(runtime: Runtime, reason: str) -> bool:
+    status, text, redacted = internal_call(
+        runtime, "GET", RELEASE_BRANCH_POLICIES, reason
+    )
+    try:
+        if status != HTTP_OK or redacted:
+            msg = "environment_unreadable"
+            raise RefusedError(msg)
+        payload = json.loads(text)
+        branches = json_list(payload["branch_policies"])
+        count = whole_number(payload["total_count"])
+        if count == 0 and not branches:
+            return True
+        if (
+            count == 1
+            and len(branches) == 1
+            and all(branches[0][field] == value for field, value in MAIN_BRANCH.items())
+        ):
+            return False
+    except ValueError, KeyError, TypeError, RecursionError:
+        msg = "environment_unreadable"
+        raise RefusedError(msg) from None
+    msg = "protection_weakening"
+    raise RefusedError(msg)
+
+
+def release_app_matches(runtime: Runtime, reason: str, app_id: int) -> bool:
+    """Read the App's ID from GitHub's organization installations, not the caller."""
+    status, text, redacted = internal_call(runtime, "GET", APP_INSTALLATIONS, reason)
+    if status != HTTP_OK or redacted:
+        return False
+    try:
+        apps = json_list(json.loads(text)["installations"])
+        return any(
+            app["app_slug"] == "tbhb-dev-releases"
+            and whole_number(app["app_id"]) == app_id
+            for app in apps
+        )
+    except ValueError, KeyError, TypeError, RecursionError:
+        return False
+
+
+def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
+    """Preserve existing guards and report whether to add the release branch."""
     # The cast string has no runtime effect, so mutating it changes nothing.
     wanted = policy.requested_reviewers(
         cast("dict[str, object]", body)  # pragma: no mutate
     )
+    release = policy.normalize(path) == policy.RELEASE_ENVIRONMENT and not wanted
+    current = existing_environment(runtime, path, reason)
+    if current is None:
+        return release
     if (
         (current.reviewers and current.reviewers != wanted)
         or (
-            current.branches is not None
-            and not policy.safe_branch_policy(current.branches)
+            (release or current.branches is not None)
+            and not policy.safe_branch_policy(current.branches, custom=release)
         )
         or current.wait_timer > 0
     ):
         msg = "protection_weakening"
         raise RefusedError(msg)
+    return release and release_needs_main(runtime, reason)
 
 
 def load_approvals() -> tuple[approvals.Approval, ...]:
@@ -318,6 +386,15 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     # fold=None survives: None is as falsy as False.
     wire = policy.normalize(path, fold=False)  # pragma: no mutate
     decisions: tuple[str, ...] = ()
+    if (
+        not dry_run
+        and method == "POST"
+        and decision.code == "protection_weakening"
+        and isinstance(body, dict)
+    ):
+        app_id = policy_ruleset.release_creation_actor(decision.path, body)
+        if app_id is not None and release_app_matches(runtime, reason, app_id):
+            decision = policy.check(method, path, body, release_app_id=app_id)
     if not dry_run and method == "PUT" and decision.code == "protection_weakening":
         decisions = ruleset_decisions(runtime, wire, decision.path, body, reason)
         if decisions:
@@ -336,8 +413,11 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     if dry_run:
         return 0, ""
     try:
-        if method == "PUT" and policy.ENVIRONMENT.fullmatch(decision.path):
-            keep_environment(runtime, wire, body, reason)
+        add_main = (
+            method == "PUT"
+            and bool(policy.ENVIRONMENT.fullmatch(decision.path))
+            and keep_environment(runtime, wire, body, reason)
+        )
         status, response, _ = send(
             runtime, method, wire, encoded, scope(decision, method)
         )
@@ -345,4 +425,14 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
         runtime.audit.append({**entry, "phase": "after", "code": str(exc)})
         raise
     runtime.audit.append({**entry, "phase": "after", "status": status})
+    if add_main and HTTP_OK <= status < HTTPStatus.MULTIPLE_CHOICES:
+        branch_status, branch_response, _ = internal_call(
+            runtime,
+            "POST",
+            RELEASE_BRANCH_POLICIES,
+            reason,
+            json.dumps(MAIN_BRANCH, sort_keys=True, separators=(",", ":")).encode(),
+        )
+        if not HTTP_OK <= branch_status < HTTPStatus.MULTIPLE_CHOICES:
+            return branch_status, branch_response
     return status, response

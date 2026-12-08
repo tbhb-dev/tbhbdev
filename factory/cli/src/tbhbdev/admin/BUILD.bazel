@@ -63,6 +63,7 @@ cli_py_library(
         ":audit",
         ":policy",
         ":policy_paths",
+        ":policy_ruleset",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
