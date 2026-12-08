@@ -194,6 +194,7 @@ def test_prune_keeps_the_build_a_shim_uses(home: Path) -> None:
     builds = home / BUILDS
     for number in range(4):
         build = builds / f"{number:040x}"
+        (build / "bin").mkdir(parents=True)
         executable(build / "bin/tbhbdev", f'#!/bin/sh\necho "tbhbdev 0 ({OLD})"\n')
         os.utime(build, (number, number))
     used = builds / f"{0:040x}"
