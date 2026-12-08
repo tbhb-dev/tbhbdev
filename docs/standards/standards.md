@@ -59,4 +59,5 @@ This standard has no exceptions.
 - [Constitution](../constitution/README.md)
 - [Dependencies standard](dependencies.md)
 - [Human command-line experience](ux-cli-human.md)
+- [Naming standard](naming.md)
 - [Security standard](security.md)
