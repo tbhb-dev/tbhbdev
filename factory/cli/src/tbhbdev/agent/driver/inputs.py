@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
-from tbhbdev.agent import version_heal
+from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.decisions.prompt import (
     check_brief,
     check_schema,

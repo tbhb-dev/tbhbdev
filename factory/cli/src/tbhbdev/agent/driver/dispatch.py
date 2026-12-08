@@ -6,8 +6,9 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
 from tbhbdev.agent import lifecycle as life
-from tbhbdev.agent import metadata, runfiles, transport, version_heal
+from tbhbdev.agent import metadata, runfiles, transport
 from tbhbdev.agent.cleanup import clean, clean_archived, keep
+from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.inspection import export_patch, inspect
 from tbhbdev.agent.driver.launch import execute
 from tbhbdev.agent.driver.steering import send

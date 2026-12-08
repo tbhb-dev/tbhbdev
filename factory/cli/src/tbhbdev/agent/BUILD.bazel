@@ -532,22 +532,3 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
-
-cli_py_library(
-    name = "version_heal",
-    srcs = ["version_heal.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":model",
-        ":transport",
-        "//factory/cli/src/tbhbdev:version",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
-        "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
-        "//factory/cli/src/tbhbdev/install:cli_build",
-        "//factory/cli/src/tbhbdev/install:version_check",
-        "//factory/cli/src/tbhbdev/support:process",
-    ],
-)

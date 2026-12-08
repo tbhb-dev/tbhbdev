@@ -16,10 +16,10 @@ import pytest
 from agent_example import LINUX, settings
 
 from tbhbdev import secrets, telemetry, userconfig
-from tbhbdev.agent import cli_bundle, metadata, transport, version_heal
+from tbhbdev.agent import cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.driver import launch, startup
+from tbhbdev.agent.driver import launch, startup, version_heal
 from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid

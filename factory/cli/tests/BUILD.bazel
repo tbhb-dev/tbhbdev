@@ -459,11 +459,11 @@ cli_py_library(
         ":agent_example",
         "//factory/cli/src/tbhbdev/agent:lifecycle",
         "//factory/cli/src/tbhbdev/agent:metadata",
-        "//factory/cli/src/tbhbdev/agent:version_heal",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/driver:hosts",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/agent/driver:startup",
+        "//factory/cli/src/tbhbdev/agent/driver:version_heal",
         "//factory/cli/src/tbhbdev/support:polling",
     ],
 )

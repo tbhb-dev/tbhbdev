@@ -22,6 +22,7 @@ cli_py_library(
         ":inspection",
         ":launch",
         ":steering",
+        ":version_heal",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev/agent:cleanup",
         "//factory/cli/src/tbhbdev/agent:lifecycle",
@@ -29,7 +30,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent:version_heal",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
     ],
 )
@@ -41,11 +41,11 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":version_heal",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev/agent:admission",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent:version_heal",
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
@@ -59,9 +59,9 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":version_heal",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:version_heal",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:prompt",
     ],
 )
@@ -91,13 +91,13 @@ cli_py_library(
         ":inputs",
         ":reviews",
         ":startup",
+        ":version_heal",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:version",
         "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent:version_heal",
         "//factory/cli/src/tbhbdev/agent:worktree_errors",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
@@ -167,6 +167,25 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
         "//factory/cli/src/tbhbdev/support:terminal",
+    ],
+)
+
+cli_py_library(
+    name = "version_heal",
+    srcs = ["version_heal.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
+        "//factory/cli/src/tbhbdev/install:cli_build",
+        "//factory/cli/src/tbhbdev/install:version_check",
+        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 
