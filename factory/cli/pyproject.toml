@@ -445,6 +445,7 @@ modules = [
   "support/terminal.py",
   "support/tools.py",
   "support/touches.py",
+  "support/vale.py",
 ]
 
 [tool.support-guard.baseline]
