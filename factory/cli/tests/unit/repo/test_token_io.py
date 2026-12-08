@@ -528,9 +528,8 @@ def test_probe_real_git_pipe(tmp_path: Path) -> None:
         input_text="protocol=https\nhost=github.com\n\n",
     )
     assert done.returncode == 0, done.stderr
-    assert f"password={TOKEN}\n" in done.stdout
-    assert "username=x-access-token\n" in done.stdout
-    assert TOKEN not in repr(done.args)
+    assert f"password={TOKEN}\n".encode() in done.stdout
+    assert b"username=x-access-token\n" in done.stdout
 
 
 @pytest.mark.parametrize("prompt", [None, "1", "arbitrary"])
@@ -550,12 +549,12 @@ def test_git_invocation_and_environment(
         cwd: Path,
         env: dict[str, str],
         timeout: float,
-        capture_output: bool,
-        text: bool,
+        stdout: int,
+        stderr: int,
         pass_fds: tuple[int, ...],
-        input: str | None,  # noqa: A002  # subprocess keyword.
+        input: bytes | None,  # noqa: A002  # subprocess keyword.
         check: bool,
-    ) -> subprocess.CompletedProcess[str]:
+    ) -> subprocess.CompletedProcess[bytes]:
         assert argv[0] == executable
         assert argv[1:4] == ["-c", "credential.helper=", "-c"]
         assert argv[5:] == ["-c", "core.hooksPath=/dev/null", "fetch"]
@@ -563,8 +562,7 @@ def test_git_invocation_and_environment(
         assert TOKEN not in repr(argv)
         assert cwd == tmp_path
         assert timeout == 9
-        assert capture_output is True
-        assert text is True
+        assert (stdout, stderr) == (subprocess.PIPE, subprocess.PIPE)
         assert check is False
         assert input is None
         assert env == environment | {"GIT_TERMINAL_PROMPT": "0"}
@@ -580,7 +578,7 @@ def test_git_invocation_and_environment(
                 str(pass_fds[0]),
             ]
         )
-        return subprocess.CompletedProcess(argv, 17, "out", "err")
+        return subprocess.CompletedProcess(argv, 17, b"out", b"err")
 
     monkeypatch.setattr(subprocess, "run", run)
     ambient = no_environment()
@@ -589,13 +587,13 @@ def test_git_invocation_and_environment(
         done = rt.git(
             rt.Minted(TOKEN, 100), ["fetch"], cwd=tmp_path, env=environment, timeout=9
         )
-    assert (done.returncode, done.stdout, done.stderr) == (17, "out", "err")
+    assert (done.returncode, done.stdout, done.stderr) == (17, b"out", b"err")
     assert environment == original
 
 
 @pytest.mark.parametrize(
     "problem",
-    ["no_path", "missing_git", "timeout", "oserror"],
+    ["no_path", "missing_git", "missing_at_start", "timeout", "oserror"],
 )
 def test_git_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str
@@ -611,6 +609,8 @@ def test_git_errors(
             if problem == "timeout":
                 command = "git"
                 raise subprocess.TimeoutExpired(command, 1, TOKEN)
+            if problem == "missing_at_start":
+                raise FileNotFoundError(TOKEN)
             raise OSError(TOKEN)
 
         monkeypatch.setattr(subprocess, "run", fail)
@@ -801,7 +801,7 @@ def test_default_git_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         cwd: Path,
         env: dict[str, str],
         timeout: float,
-    ) -> subprocess.CompletedProcess[str]:
+    ) -> rt.process.Result:
         assert timeout == 120
         return original(token, args, cwd=cwd, env=env, timeout=timeout)
 

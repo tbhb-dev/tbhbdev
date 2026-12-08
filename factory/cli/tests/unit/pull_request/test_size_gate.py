@@ -4,13 +4,18 @@
 """Tests for the size counter's command line and result parsing."""
 
 import json
-import subprocess
 import sys
 from unittest.mock import Mock
 
 import pytest
 
 from tbhbdev.pull_request import size_gate as sg
+
+
+def done(returncode: int, stdout: str = "", stderr: str = "") -> object:
+    outcome = sg.process.Outcome.OK if returncode == 0 else sg.process.Outcome.FAILED
+    return sg.process.Result(outcome, returncode, stdout.encode(), stderr.encode())
+
 
 GOOD = {
     "code_lines": 400,
@@ -32,12 +37,8 @@ def test_counts(
     tools: dict[str, str],
     default_ref: str | None,
 ) -> None:
-    runner = Mock(
-        return_value=subprocess.CompletedProcess(
-            [], 0, json.dumps({**GOOD, "failed": failed}), ""
-        )
-    )
-    monkeypatch.setattr(sg.subprocess, "run", runner)
+    runner = Mock(return_value=done(0, json.dumps({**GOOD, "failed": failed})))
+    monkeypatch.setattr(sg.process, "run", runner)
     scc, git = tools.get("scc", "scc"), tools.get("git", "git")
     assert sg.size_counts(
         "origin/main", "HEAD", default_ref=default_ref, scc=scc, git=git
@@ -58,10 +59,18 @@ def test_counts(
         ],
     )
     assert runner.call_args.kwargs == {
-        "capture_output": True,
-        "text": True,
-        "check": False,
+        "timeout": sg.COUNTER_TIMEOUT,
+        "options": None,
     }
+
+
+def test_counter_runs_in_the_given_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner = Mock(return_value=done(0, json.dumps(GOOD)))
+    monkeypatch.setattr(sg.process, "run", runner)
+    sg.size_counts("base", "head", env={"A": "1"})
+    assert runner.call_args.kwargs["options"] == sg.process.Options(env={"A": "1"})
 
 
 @pytest.mark.parametrize("error", [OSError("no bash"), None])
@@ -69,22 +78,32 @@ def test_counts(
 def test_counter_errors(
     monkeypatch: pytest.MonkeyPatch, error: OSError | None, stderr: str
 ) -> None:
-    runner = Mock(
-        side_effect=error, return_value=subprocess.CompletedProcess([], 2, "", stderr)
-    )
-    monkeypatch.setattr(sg.subprocess, "run", runner)
+    runner = Mock(side_effect=error, return_value=done(2, "", stderr))
+    monkeypatch.setattr(sg.process, "run", runner)
     reason = "no bash" if error else (stderr.strip() or "counter exited 2")
+    with pytest.raises(sg.SizeCountError, match=reason):
+        sg.size_counts("base", "head")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        (sg.process.Outcome.TIMED_OUT, "did not finish within 60 seconds"),
+        (sg.process.Outcome.MISSING, "needs bash"),
+    ],
+)
+def test_counter_that_never_finishes_or_starts(
+    monkeypatch: pytest.MonkeyPatch, outcome: sg.process.Outcome, reason: str
+) -> None:
+    result = sg.process.Result(outcome, None, b"", b"")
+    monkeypatch.setattr(sg.process, "run", Mock(return_value=result))
     with pytest.raises(sg.SizeCountError, match=reason):
         sg.size_counts("base", "head")
 
 
 @pytest.mark.parametrize("stdout", ["", "{}\n{}", "not JSON"])
 def test_bad_json(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
-    monkeypatch.setattr(
-        sg.subprocess,
-        "run",
-        Mock(return_value=subprocess.CompletedProcess([], 0, stdout, "")),
-    )
+    monkeypatch.setattr(sg.process, "run", Mock(return_value=done(0, stdout)))
     with pytest.raises(sg.SizeCountError, match=r"^counter returned invalid JSON$"):
         sg.size_counts("base", "head")
 
@@ -108,11 +127,7 @@ def test_bad_json(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
     ],
 )
 def test_bad_counts(monkeypatch: pytest.MonkeyPatch, data: object) -> None:
-    monkeypatch.setattr(
-        sg.subprocess,
-        "run",
-        Mock(return_value=subprocess.CompletedProcess([], 0, json.dumps(data), "")),
-    )
+    monkeypatch.setattr(sg.process, "run", Mock(return_value=done(0, json.dumps(data))))
     with pytest.raises(
         sg.SizeCountError, match=r"^counter returned invalid size counts$"
     ):

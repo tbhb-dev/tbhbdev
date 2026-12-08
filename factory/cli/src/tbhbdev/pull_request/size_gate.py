@@ -1,16 +1,17 @@
 """PR size counts and sizing verdicts."""
 
 import json
-import subprocess  # nosec B404
 import sys
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import cast
+
+from tbhbdev.support import process
 
 DATA = Path(__file__).with_name("size_gate_data")
 COUNT_KEYS = ("code_lines", "code_limit", "raw_lines", "raw_limit")
 SIZE_REVIEW = "size-review"
+COUNTER_TIMEOUT = 60
 
 
 @dataclass(frozen=True)
@@ -61,11 +62,8 @@ def size_counts(  # noqa: PLR0913 -- refs, branch name and counter tools are ind
     Raises:
         SizeCountError: The command is unavailable, fails or returns bad JSON.
     """
-    invoke = (
-        subprocess.run if env is None else partial(subprocess.run, env=env, timeout=10)
-    )
     try:
-        done = invoke(  # nosec B603 B607
+        done = process.run(
             [
                 "bash",
                 str(DATA / "pr-size.sh"),
@@ -78,14 +76,21 @@ def size_counts(  # noqa: PLR0913 -- refs, branch name and counter tools are ind
                 sys.executable,
                 head_branch,
             ],
-            capture_output=True,
-            text=True,
-            check=False,
+            timeout=COUNTER_TIMEOUT,
+            options=None if env is None else process.Options(env=env),
         )
     except OSError as exc:
         raise SizeCountError(str(exc)) from exc
+    if done.outcome is process.Outcome.TIMED_OUT:
+        message = f"counter did not finish within {COUNTER_TIMEOUT} seconds"
+        raise SizeCountError(message)
+    if done.outcome is process.Outcome.MISSING:
+        message = "counter needs bash, which was not found"
+        raise SizeCountError(message)
     if done.returncode:
-        message = done.stderr.strip() or f"counter exited {done.returncode}"
+        message = done.stderr.decode(errors="replace").strip() or (
+            f"counter exited {done.returncode}"
+        )
         raise SizeCountError(message)
     try:
         data: object = json.loads(done.stdout)
