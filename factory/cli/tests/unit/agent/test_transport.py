@@ -94,6 +94,7 @@ def test_failed_fetch_shows_git_error_without_token(
     monkeypatch.setattr(transport, "execute", fail)
     with pytest.raises(transport.TransportError) as caught:
         transport.call(settings(), LINUX, ("true",))
+    assert isinstance(caught.value, transport.RemoteExitError)
     message = str(caught.value)
     assert message.startswith("example-linux: remote command failed (128): fatal:")
     assert "couldn't find remote ref refs/heads/example-missing" in message
@@ -126,6 +127,7 @@ def test_remote_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transport, "execute", fail)
     with pytest.raises(transport.TransportError) as caught:
         transport.call(settings(), LINUX, ("true",))
+    assert not isinstance(caught.value, transport.RemoteExitError)
     assert str(caught.value) == "example-linux: remote command failed (255)"
 
 

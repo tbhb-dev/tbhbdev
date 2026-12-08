@@ -24,6 +24,7 @@ from tbhbdev.agent.run_host import (
     command_line,
     environment,
     preflight,
+    run_usage,
     telemetry,
     trace,
 )
@@ -231,7 +232,22 @@ def wait_harness(run: Run, child: subprocess.Popen[str]) -> int:
     if rc:
         with suppress(OSError):
             run.files.write("log", f"harness exited {rc}\n")
+        if line := _limit_log_line(run):
+            with suppress(OSError):
+                run.files.write("log", line)
     return rc
+
+
+def _limit_log_line(run: Run) -> str | None:
+    """Format the provider limit notice from the run output, if one was written."""
+    with suppress(OSError):
+        with run.files.path("out").open("rb") as stream:
+            out = stream.read(run_usage.LOG_TAIL_BYTES).decode(errors="replace")
+        if notice := run_usage.limit_notice(out):
+            resets = notice["resets"]
+            suffix = f" (resets {resets})" if resets else ""
+            return f"limit: {notice['limit']}{suffix}\n"
+    return None
 
 
 def _stop_harness(run: Run, prepared: Prepared, child: subprocess.Popen[str]) -> bool:
