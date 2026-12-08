@@ -6,6 +6,7 @@ package telemetry_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -104,19 +105,9 @@ func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, st
 	return code, stdout.String(), stderr.String()
 }
 
-func first[T any](t *testing.T, items []*T) *T {
-	t.Helper()
-
-	for _, item := range items {
-		if item != nil {
-			return item
-		}
-	}
-
-	t.Fatal("empty export")
-
-	return new(T)
-}
+// first returns the first item, or a zero item when the export is empty so the
+// assertions fail instead of panicking.
+func first[T any](items []*T) *T { return append(items, new(T))[0] }
 
 func TestObserveExportsSpanAndLog(t *testing.T) {
 	t.Parallel()
@@ -130,20 +121,18 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 
 	var traces tracepb.ExportTraceServiceRequest
 
-	err := proto.Unmarshal(recv.body("/v1/traces"), &traces)
-	if err != nil {
-		t.Fatalf("decode traces: %v", err)
-	}
-
 	var logs logspb.ExportLogsServiceRequest
 
-	err = proto.Unmarshal(recv.body("/v1/logs"), &logs)
+	err := errors.Join(
+		proto.Unmarshal(recv.body("/v1/traces"), &traces),
+		proto.Unmarshal(recv.body("/v1/logs"), &logs),
+	)
 	if err != nil {
-		t.Fatalf("decode logs: %v", err)
+		t.Fatalf("decode exports: %v", err)
 	}
 
-	span := first(t, first(t, first(t, traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
-	record := first(t, first(t, first(t, logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords())
+	span := first(first(first(traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
+	record := first(first(first(logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords())
 
 	traceID, spanID := span.GetTraceId(), span.GetSpanId()
 	if len(traceID) != 16 || len(spanID) != 8 ||
