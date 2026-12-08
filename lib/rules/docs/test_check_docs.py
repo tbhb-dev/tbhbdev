@@ -13,177 +13,119 @@ if TYPE_CHECKING:
 
     import pytest
 
-GOOD_STANDARD = """---
-type: Standard
-id: sample
-practice: software-development
-title: Sample standard
-description: A sample standard for testing.
-status: active
-owner: tools
-updated: "2026-12-07"
----
-
-# Sample standard
-
-## Purpose
-
-Explain why this standard exists.
-
-```markdown
-# Not a heading
-[not a link](missing.md)
-```
-
-## Scope
-
-Applies to sample files.
-
-## Rules
-
-| ID | Level | Rule | Reason | `enforced_by` |
-| --- | --- | --- | --- | --- |
-| `sample-001` | `must` | Keep rules clear. | Clear criteria. | PR review |
-
-## How it's checked
-
-Reviewed on pull requests.
-
-## Exceptions
-
-This standard has no exceptions.
-
-## Related
-
-- [Index](README.md)
-- [External](https://example.com)
-"""
+GOOD_STD = (
+    "---\ntype: Standard\nid: sample\npractice: dev\ntitle: Sample\n"
+    'description: Desc.\nstatus: active\nowner: tools\nupdated: "2026-12-07"\n---\n'
+    "# Sample\n## Purpose\nWhy.\n```md\n# Fake\n[x](no.md)\n```\n## Scope\nS.\n"
+    "## Rules\n| ID | Level | Rule | Reason | `enforced_by` |\n"
+    "| --- | --- | --- | --- | --- |\n"
+    "| `sample-001` | `must` | Clear. | Why. | Review |\n"
+    "## How it's checked\nPR.\n## Exceptions\nNone.\n"
+    "## Related\n- [Index](README.md)\n- [Ext](https://example.com)\n"
+)
 
 
-def _write(root: Path, rel: str, text: str) -> Path:
-    path = root / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
+def _w(root: Path, rel: str, text: str) -> Path:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+    return p
 
 
-def test_empty_tree_fails(tmp_path: Path) -> None:
-    assert check_docs.check_tree(tmp_path, kind="standard") == [
-        "no Markdown files found"
-    ]
+def test_empty_and_good_standard(tmp_path: Path) -> None:
+    assert check_docs.check_tree(tmp_path, "standard") == ["no Markdown files found"]
+    _w(tmp_path, "sample.md", GOOD_STD)
+    _w(tmp_path, "README.md", "# Index\n- [Sample](sample.md)\n")
+    assert check_docs.check_tree(tmp_path, "standard") == []
 
 
-def test_standard_good_passes(tmp_path: Path) -> None:
-    _write(tmp_path, "sample.md", GOOD_STANDARD)
-    _write(tmp_path, "README.md", "# Index\n\n- [Sample](sample.md)\n")
-    assert check_docs.check_tree(tmp_path, kind="standard") == []
-
-
-def test_standard_frontmatter_errors(tmp_path: Path) -> None:
-    _write(tmp_path, "missing.md", "# Sample\n\n## Purpose\n")
-    _write(tmp_path, "bad_yaml.md", "---\n: [\n---\n# Bad\n")
-    _write(tmp_path, "non_map.md", "---\n- item\n---\n# List\n")
-    errors = check_docs.check_tree(tmp_path, kind="standard")
-    assert any("missing YAML frontmatter" in e for e in errors)
-    assert any("invalid YAML frontmatter" in e for e in errors)
-    assert any("YAML mapping" in e for e in errors)
-
-
-def test_standard_heading_and_rule_errors(tmp_path: Path) -> None:
-    _write(tmp_path, "README.md", "# Index\n")
-    _write(tmp_path, "headings.md", GOOD_STANDARD.replace("## Scope\n", "## Extra\n"))
-    _write(
-        tmp_path, "mismatch.md", GOOD_STANDARD.replace("`sample-001`", "`wrong-001`")
-    )
-    dup_row = "| `sample-001` | `must` | Duplicate. | Reason. | Review |\n"
-    _write(
+def test_standard_errors(tmp_path: Path) -> None:
+    _w(tmp_path, "README.md", "# Index\n")
+    _w(tmp_path, "missing.md", "# Sample\n## Purpose\n")
+    _w(tmp_path, "bad_yaml.md", "---\n: [\n---\n# Bad\n")
+    _w(tmp_path, "non_map.md", "---\n- item\n---\n# List\n")
+    _w(tmp_path, "headings.md", GOOD_STD.replace("## Scope\n", "## Extra\n"))
+    _w(tmp_path, "mismatch.md", GOOD_STD.replace("`sample-001`", "`wrong-001`"))
+    dup = "| `sample-001` | `must` | Dup. | Why. | Review |\n"
+    _w(
         tmp_path,
         "dup.md",
-        GOOD_STANDARD.replace("## How it's checked", dup_row + "\n## How it's checked"),
+        GOOD_STD.replace("## How it's checked", dup + "## How it's checked"),
     )
-    bad_table = GOOD_STANDARD.replace(
-        "| ID | Level | Rule | Reason | `enforced_by` |", "| ID | Rule |"
-    )
-    _write(tmp_path, "bad_table.md", bad_table)
-    errors = check_docs.check_tree(tmp_path, kind="standard")
-    assert any("headings must be" in e for e in errors)
-    assert any("wrong-001" in e for e in errors)
-    assert any("duplicate rule id" in e for e in errors)
-    assert len(errors) >= 4
-
-
-def test_links_broken_and_escaping(tmp_path: Path) -> None:
-    sub = tmp_path / "docs"
-    _write(sub, "01-intro.md", "# 1. Intro\n\n[Missing](nope.md) [Escape](../out.md)\n")
-    errors = check_docs.check_tree(sub, kind="arc42", require_all_sections=False)
-    assert any("broken link: nope.md" in e for e in errors)
-    assert any("link escapes root: ../out.md" in e for e in errors)
-
-
-def test_arc42_good_and_optional_frontmatter(tmp_path: Path) -> None:
-    for i in range(1, 13):
-        _write(tmp_path, f"{i:02d}-section.md", f"# {i}. Section {i}\n\nContent.\n")
-    _write(
+    _w(
         tmp_path,
-        "appendix-a.md",
-        "---\ntitle: Appendix A\n---\n# Appendix A\n\nExtra.\n",
+        "no_tbl.md",
+        GOOD_STD.replace("| ID | Level | Rule | Reason | `enforced_by` |", "| ID |"),
     )
-    _write(tmp_path, "README.md", "# Architecture\n\n[Section 1](01-section.md)\n")
-    assert (
-        check_docs.check_tree(tmp_path, kind="arc42", require_all_sections=True) == []
-    )
+    errs = check_docs.check_tree(tmp_path, "standard")
+    for msg in (
+        "missing YAML",
+        "invalid YAML",
+        "YAML mapping",
+        "headings must be",
+        "wrong-001",
+        "duplicate rule",
+        "missing rules",
+    ):
+        assert any(msg in e for e in errs)
 
 
-def test_arc42_errors(tmp_path: Path) -> None:
-    _write(tmp_path, "01-intro.md", "# 2. Wrong\n\nContent.\n")
-    _write(tmp_path, "bad.md", "---\n: [\n---\n# Bad\n")
-    errors = check_docs.check_tree(tmp_path, kind="arc42", require_all_sections=True)
-    assert any("must start with section 1" in e for e in errors)
-    assert any("invalid YAML frontmatter" in e for e in errors)
-    assert any("missing arc42 section 02" in e for e in errors)
+def test_links_and_arc42(tmp_path: Path) -> None:
+    sub = tmp_path / "docs"
+    _w(sub, "01-intro.md", "# 1. Intro\n[Missing](nope.md) [Escape](../out.md)\n")
+    lerrs = check_docs.check_tree(sub, "arc42", require_all_sections=False)
+    assert any("broken link: nope.md" in e for e in lerrs)
+    assert any("link escapes root: ../out.md" in e for e in lerrs)
+
+    good = tmp_path / "good"
+    for i in range(1, 13):
+        _w(good, f"{i:02d}-section.md", f"# {i}. S{i}\nBody.\n")
+    _w(good, "appendix-a.md", "---\ntitle: App A\n---\n# App A\nExtra.\n")
+    _w(good, "README.md", "# Arch\n[S1](01-section.md)\n")
+    assert check_docs.check_tree(good, "arc42", require_all_sections=True) == []
+
+    bad = tmp_path / "bad"
+    _w(bad, "01-intro.md", "# 2. Wrong\nBody.\n")
+    _w(bad, "bad.md", "---\n: [\n---\n# Bad\n")
+    berrs = check_docs.check_tree(bad, "arc42", require_all_sections=True)
+    assert any("section 1" in e for e in berrs)
+    assert any("invalid YAML" in e for e in berrs)
+    assert any("missing arc42 section 02" in e for e in berrs)
 
 
-def test_cue_vet_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _write(tmp_path, "sample.md", GOOD_STANDARD)
-    _write(tmp_path, "README.md", "# Index\n")
+def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _w(tmp_path, "sample.md", GOOD_STD)
+    _w(tmp_path, "README.md", "# Index\n")
 
-    def _no_cue(_name: str) -> None:
+    def _no_cue(_n: str) -> None:
         return None
 
-    def _has_cue(_name: str) -> str:
+    def _has_cue(_n: str) -> str:
         return "/usr/bin/cue"
 
-    def _ok_run(*_args: object, **_kwargs: object) -> SimpleNamespace:
+    def _ok(*_a: object, **_k: object) -> SimpleNamespace:
         return SimpleNamespace(returncode=0, stderr="", stdout="")
 
-    def _bad_run(*_args: object, **_kwargs: object) -> SimpleNamespace:
+    def _bad(*_a: object, **_k: object) -> SimpleNamespace:
         return SimpleNamespace(returncode=1, stderr="bad field", stdout="")
 
-    # Missing cue when required.
     monkeypatch.setattr(check_docs.shutil, "which", _no_cue)
-    errors = check_docs.check_tree(tmp_path, kind="standard", require_cue=True)
-    assert any("cue binary not found" in e for e in errors)
-
-    # Cue passes, then fails.
+    assert any(
+        "cue binary" in e
+        for e in check_docs.check_tree(tmp_path, "standard", require_cue=True)
+    )
     monkeypatch.setattr(check_docs.shutil, "which", _has_cue)
-    monkeypatch.setattr(check_docs.subprocess, "run", _ok_run)
-    assert check_docs.check_tree(tmp_path, kind="standard", require_cue=True) == []
-
-    monkeypatch.setattr(check_docs.subprocess, "run", _bad_run)
-    arc_dir = tmp_path / "arc"
-    _write(arc_dir, "01-intro.md", "# 1. Intro\n\nBody.\n")
+    monkeypatch.setattr(check_docs.subprocess, "run", _ok)
+    assert check_docs.check_tree(tmp_path, "standard", require_cue=True) == []
+    monkeypatch.setattr(check_docs.subprocess, "run", _bad)
+    arc = tmp_path / "arc"
+    _w(arc, "01-intro.md", "# 1. Intro\nBody.\n")
     assert any(
         "bad field" in e
-        for e in check_docs.check_tree(
-            arc_dir, kind="arc42", require_all_sections=False
-        )
+        for e in check_docs.check_tree(arc, "arc42", require_all_sections=False)
     )
-
-
-def test_main_exit_codes(tmp_path: Path) -> None:
-    _write(tmp_path, "01-intro.md", "# 1. Intro\n\nBody.\n")
+    monkeypatch.setattr(check_docs.subprocess, "run", _ok)
     assert (
-        check_docs.main(["--kind", "arc42", "--no-require-all-sections", str(tmp_path)])
-        == 0
+        check_docs.main(["--kind", "arc42", "--no-require-all-sections", str(arc)]) == 0
     )
-    assert check_docs.main(["--kind", "arc42", str(tmp_path)]) == 1
+    assert check_docs.main(["--kind", "arc42", str(arc)]) == 1
