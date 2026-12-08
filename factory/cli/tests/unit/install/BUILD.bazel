@@ -235,8 +235,10 @@ cli_py_test(
     srcs = ["test_go_asset.py"],
     imports = ["../.."],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/install:go_asset",
         "//factory/cli/src/tbhbdev/install:model",
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
