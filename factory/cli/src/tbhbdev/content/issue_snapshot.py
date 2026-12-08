@@ -21,6 +21,8 @@ id INTEGER PRIMARY KEY CHECK (id = 1), scope_key TEXT NOT NULL,
 credential TEXT NOT NULL, access_set_json TEXT NOT NULL, published_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS snapshot_rows (kind TEXT NOT NULL, row_key TEXT NOT NULL,
 row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key));
+CREATE TABLE IF NOT EXISTS snapshot_cursor (id INTEGER PRIMARY KEY CHECK (id = 1),
+seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS snapshot_revoked (credential TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pins (snapshot_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pin_rows (snapshot_id TEXT NOT NULL,
@@ -108,6 +110,7 @@ class IssueSnapshotStore:
             )
             conn.execute("DELETE FROM snapshot_meta")
             conn.execute("DELETE FROM snapshot_rows")
+            conn.execute("DELETE FROM snapshot_cursor")
             conn.execute("DELETE FROM snapshot_pins")
             conn.execute("DELETE FROM snapshot_pin_rows")
 
@@ -132,6 +135,43 @@ class IssueSnapshotStore:
             )
             conn.execute("DELETE FROM snapshot_rows")
             conn.executemany("INSERT INTO snapshot_rows VALUES (?, ?, ?)", rows)
+
+    def event_cursor(self) -> int:
+        """Return the last gateway sequence applied to the published rows."""
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            row = conn.execute("SELECT seq FROM snapshot_cursor").fetchone()
+        return row[0] if row else 0
+
+    def apply_refresh(
+        self,
+        upserts: dict[str, dict[str, Json]],
+        deletes: dict[str, set[str]],
+        cursor: int,
+    ) -> None:
+        """Commit changed rows, removed rows, and the gateway cursor together."""
+        now = datetime.now(UTC).isoformat()
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._refuse_if_revoked(conn)
+            if conn.execute("SELECT 1 FROM snapshot_meta").fetchone() is None:
+                _refuse("no snapshot published")
+            for kind, keys in deletes.items():
+                conn.executemany(
+                    "DELETE FROM snapshot_rows WHERE kind = ? AND row_key = ?",
+                    [(kind, key) for key in keys],
+                )
+            conn.executemany(
+                "INSERT OR REPLACE INTO snapshot_rows VALUES (?, ?, ?)",
+                [
+                    (k, key, json.dumps(r))
+                    for k, rs in upserts.items()
+                    for key, r in rs.items()
+                ],
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO snapshot_cursor VALUES (1, ?)", (cursor,)
+            )
+            conn.execute("UPDATE snapshot_meta SET published_at = ?", (now,))
 
     def bootstrap(self, api: Client, *, work_project: str | None = None) -> None:
         """Page repository states and Work items under capture, replay, and publish."""

@@ -3,15 +3,26 @@ import json
 import re
 from hashlib import sha256
 from typing import TYPE_CHECKING, TypedDict, cast
+from unittest.mock import Mock
 
+import httpx2
 import pytest
+from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
 from tbhbdev.content import issue_journal
+from tbhbdev.content import issue_read_snapshot as reads
 from tbhbdev.content import issue_restore as restore
+from tbhbdev.content import issue_snapshot as snap
+from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tbhbdev.content_model import Json
+
+FAKE = "fake-read-value"  # Stub credential.
+_SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
 
 _ID = "12345678-1234-4234-8234-123456789abc"
 _ADDRESS = "o/source#7"
@@ -316,3 +327,115 @@ def test_restore_rejects_a_bundle_that_is_not_an_export(
     bundle.write_text('{"issues": [{"title": "x"}]}', encoding="utf-8")
     with pytest.raises(restore.Refused):
         restore.run_if_requested(_namespace(bundle, staging))
+
+
+def _world(titles: dict[int, str], items: list[str]) -> sc.SnapClient:
+    status = sc.sp([{"name": "Todo", "field": {"name": "Status"}}])
+    nodes = {i: {"id": i, "fieldValues": status} for i in items}
+
+    def handle(query: str, variables: dict[str, object]) -> dict[str, object]:
+        if "issue(number" in query:
+            number = int(str(variables["number"]))
+            found = sc.snap_issue(number, titles[number]) if number in titles else None
+            return {"data": {"repository": {"issue": found}}}
+        if "$item" in query:
+            return {"data": {"node": nodes.get(str(variables["item"]))}}
+        if "repository(" in query:
+            return sc.snap_repo([sc.snap_issue(n, t) for n, t in titles.items()])
+        project = {"id": "PVT_WORK", "items": sc.sp(list(nodes.values()))}
+        return {"data": {"node": project}}
+
+    return sc.SnapClient(handle)
+
+
+def _work_store(path: Path, world: sc.SnapClient) -> snap.IssueSnapshotStore:
+    store = snap.IssueSnapshotStore(path, _SCOPE)
+    store.bootstrap(world, work_project="PVT_WORK")
+    return store
+
+
+def test_v1_refresh_matches_a_full_read_after_dropped_repeated_reordered_hints(
+    tmp_path: Path,
+) -> None:
+    store = _work_store(tmp_path / "s.sqlite3", _world({1: "a", 2: "b"}, ["I1", "I2"]))
+    after = _world({1: "edited", 2: "b"}, ["I1"])
+    deliveries = [
+        reads.Delivery("d3", "work_item", "I2"),
+        reads.Delivery("d2", "issue", "tbhb-dev/alpha#1"),
+        reads.Delivery("d3", "work_item", "I2"),
+        reads.Delivery("d2", "issue", "tbhb-dev/Alpha#1"),
+    ]
+    reads.refresh_events(store, after, deliveries, 7)
+    full = _work_store(tmp_path / "full.sqlite3", after)
+    for kind in ("issue", "work_item"):
+        assert store.list_rows(kind) == full.list_rows(kind)
+    assert [r["item_id"] for r in store.list_rows("work_item")] == ["I1"]
+    assert store.event_cursor() == 7
+    with pytest.raises(Refused, match="access set"):
+        reads.refresh_events(store, after, [reads.Delivery("d4", "issue", "x/y#1")], 9)
+
+
+def test_v2_failed_fetch_keeps_rows_and_cursor(tmp_path: Path) -> None:
+    store = _work_store(tmp_path / "s.sqlite3", _world({1: "a"}, ["I1"]))
+    reads.refresh_events(store, _world({1: "a"}, ["I1"]), [], 3)
+    rows = [store.list_rows(k) for k in ("issue", "work_item")]
+    world = _world({1: "edited"}, [])
+
+    def fail(query: str, variables: dict[str, object]) -> dict[str, object]:
+        if "$item" in query:
+            raise RuntimeError
+        return world.graphql(query, variables)
+
+    deliveries = [
+        reads.Delivery("d1", "issue", "tbhb-dev/alpha#1"),
+        reads.Delivery("d2", "work_item", "I1"),
+    ]
+    with pytest.raises(Refused, match="I1"):
+        reads.refresh_events(store, sc.SnapClient(fail), deliveries, 9)
+    assert [store.list_rows(k) for k in ("issue", "work_item")] == rows
+    assert store.event_cursor() == 3
+
+
+def test_v3_list_with_the_gateway_configured_refreshes_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _work_store(tmp_path / "s.sqlite3", _world({1: "a"}, []))
+    calls: list[tuple[dict[str, int], dict[str, str]]] = []
+
+    def get(
+        url: str, params: dict[str, int], headers: dict[str, str], timeout: float
+    ) -> httpx2.Response:
+        assert timeout > 0
+        calls.append((params, headers))
+        seen = params["after"] == 0
+        event = {
+            "seq": 4,
+            "payload": {
+                "issue": {"number": 1},
+                "repository": {"full_name": "tbhb-dev/alpha"},
+            },
+        }
+        page = {"events": [event] if seen else [], "last_seq": 4}
+        return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
+
+    monkeypatch.setattr(httpx2, "get", get)
+    monkeypatch.setattr(reads, "GitHubClient", lambda: _world({1: "edited"}, []))
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "s.sqlite3"))
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "app-cred-1")
+    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "http://gateway.example/")
+    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY_TOKEN", FAKE)
+    listed: list[list[Json]] = []
+    unused = Mock()
+
+    def emit(_a: argparse.Namespace, _r: Json, rows: list[Json], *_rest: object) -> int:
+        listed.append(rows)
+        return 0
+
+    ops = reads.SnapshotReadOps(str, unused, unused, unused, emit)
+    args = argparse.Namespace(
+        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0
+    )
+    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert [row["title"] for row in listed[0]] == ["edited"]
+    assert [params for params, _ in calls] == [{"after": 0}, {"after": 4}]
+    assert calls[0][1] == {"Authorization": f"Bearer {FAKE}"}
