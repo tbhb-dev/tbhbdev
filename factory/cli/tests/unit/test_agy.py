@@ -6,6 +6,7 @@ from typing import cast
 
 import httpx2
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import agy, cli
 
@@ -139,6 +140,7 @@ def test_export(
     fake: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / "stream").write_text((FIXTURES / "plain.jsonl").read_text())
@@ -153,7 +155,7 @@ def test_export(
         return httpx2.Response(200 if len(sent) < 3 else 503)
 
     client = httpx2.Client(transport=httpx2.MockTransport(handler))
-    monkeypatch.setattr(agy.httpx2, "post", client.post)
+    mocker.patch.object(agy.httpx2, "post", autospec=True, side_effect=client.post)
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector:4318/")
     assert agy.export(tmp_path) == 0
     assert agy.export(tmp_path) == 1
