@@ -76,10 +76,23 @@ def _replace(path: Path, text: str) -> None:
         temporary.replace(path)
 
 
-def _check(text: str) -> None:
-    """Refuse a record that fails the public secret scan or Vale."""
+def _lint_path(root: Path, destination: Path) -> Path:
+    """Return the record's path under ``root``, or its name when outside it."""
+    try:
+        return destination.resolve().relative_to(root.resolve())
+    except ValueError:
+        return Path(destination.name)
+
+
+def _check(text: str, destination: Path) -> None:
+    """Refuse a record that fails the public secret scan or Vale.
+
+    Vale lints the text at the record's checkout-relative path, so the rules for
+    that path apply, including the heading rules the PR draft path exempts.
+    """
     code, top = git("rev-parse", "--show-toplevel")
     root = Path(top) if code == 0 else Path.cwd()
+    lint_path = _lint_path(root, destination)
     what = "the decision record"
     try:
         secret_scan.scan(
@@ -90,7 +103,13 @@ def _check(text: str) -> None:
             visibility="PUBLIC",
         )
         with contextlib.chdir(root):
-            problems = prose.lint(text.splitlines(), 1, vale_only=True)
+            problems = prose.lint(
+                text.splitlines(),
+                1,
+                path=lint_path,
+                drop=frozenset(),
+                vale_only=True,
+            )
     except SystemExit as exc:
         raise Refused(str(exc)) from None
     except OSError as exc:
@@ -149,8 +168,8 @@ def _write_next(
         f'tags: [adrs, decisions]\nstatus: stable\ndecided: "{today.isoformat()}"\n'
         "---\n\n"
     )
-    _check(frontmatter + body)
     path = directory / f"{number:04d}-{slug}.md"
+    _check(frontmatter + body, path)
     with path.open("xb") as stream:
         try:
             stream.write((frontmatter + body).encode())
