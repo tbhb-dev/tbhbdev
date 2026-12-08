@@ -129,6 +129,27 @@ def test_ruff_bans_mock_freezegun_and_testcase(source: str, banned: str) -> None
     assert f"`{banned}` is banned" in result.stdout
 
 
+def test_pyrefly_fails_a_mock_attribute_read(tmp_path: Path) -> None:
+    pyrefly = shutil.which("pyrefly")
+    assert pyrefly is not None
+    planted = tmp_path / "test_planted.py"
+    planted.write_text(
+        "from unittest.mock import Mock\n\n\n"
+        "def test_planted() -> None:\n"
+        "    value = Mock().anything\n"
+        "    assert value == 1\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [pyrefly, "check", "--config", str(CONFIG), str(planted)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "implicit `Any`" in result.stdout + result.stderr
+
+
 def test_every_top_level_package_is_in_one_layer() -> None:
     pyproject = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
     contracts = pyproject["tool"]["importlinter"]["contracts"]
