@@ -23,6 +23,9 @@ if TYPE_CHECKING:
     from tbhbdev.install.model import Json
 
 
+type StateCopies = dict[Path, tuple[Path, bool]]
+
+
 def migrate_state(parent: Path, *, dry_run: bool) -> int:
     """Move or merge the previous state directory into the current name."""
     old = parent / LEGACY_AGENT_STATE
@@ -47,18 +50,9 @@ def migrate_state(parent: Path, *, dry_run: bool) -> int:
                 print(f"would {'merge' if merge else 'move'} {old} to {new}")
             elif merge:
                 with TemporaryDirectory(dir=new, prefix=".migrate-") as directory:
-                    copied = dict(_copy_state(old, new, Path(directory) / "copy"))
-                    for source, kept in copied.items():
-                        _verify_state_entry(source, kept)
-                        if not source.is_dir(follow_symlinks=False):
-                            continue
-                        if any(child not in copied for child in source.iterdir()):
-                            print(
-                                f"{PROG}: cannot verify state added to {source}",
-                                file=sys.stderr,
-                            )
-                            return 1
-                        sync_directory(kept, follow_symlinks=False)
+                    staged = Path(directory) / "copy"
+                    copied = dict(_copy_state(old, new, staged))
+                    _finish_state_merge(old, new, copied, staged)
                 shutil.rmtree(old)
                 print(f"merged {old} into {new}")
             else:
@@ -96,8 +90,8 @@ def _verify_state_entry(source: Path, kept: Path) -> None:
 
 def _copy_state(
     source: Path, target: Path, staged: Path
-) -> Iterator[tuple[Path, Path]]:
-    """Copy a tree, yielding each source and the path that keeps its contents."""
+) -> Iterator[tuple[Path, tuple[Path, bool]]]:
+    """Stage a copy of each entry and record where it was kept."""
     mode = source.lstat().st_mode
     directory = stat.S_ISDIR(mode)
     kept = target
@@ -111,15 +105,12 @@ def _copy_state(
         ):
             index += 1
             kept = legacy.with_name(f"{legacy.name}.{index}")
+    already_kept = kept.exists(follow_symlinks=False)
     if directory:
         kept.mkdir(mode=stat.S_IMODE(mode), exist_ok=True)
         for child in sorted(source.iterdir()):
             yield from _copy_state(child, kept / child.name, staged)
-        yield source, kept
-        return
-
-    already_kept = kept.exists(follow_symlinks=False)
-    if not already_kept:
+    elif not already_kept:
         shutil.copy2(source, staged, follow_symlinks=False)
         _verify_state_entry(source, staged)
         if stat.S_ISREG(mode):
@@ -127,31 +118,48 @@ def _copy_state(
                 os.fsync(stream.fileno())
         os.link(staged, kept, follow_symlinks=False)
         staged.unlink()
-    if kept != target and stat.S_ISREG(mode) and target.is_file(follow_symlinks=False):
-        if target.suffix in {".log", ".jsonl"}:
-            legacy_log, current = kept.read_bytes(), target.read_bytes()
-            if legacy_log and not legacy_log.endswith(b"\n"):
-                legacy_log += b"\n"
-            # On retry, the archive and the prepended lines may already exist.
-            if not (already_kept and current.startswith(legacy_log)):
-                _replace_state_contents(target, staged, current, legacy_log + current)
-        elif target.suffix == ".json" and (
-            source.parent.name == "sessions"
-            or (
-                source.parent.name == LEGACY_AGENT_STATE
-                and re.fullmatch(r"[0-9a-f]{16}", source.stem)
-            )
-        ):
-            # Preserve malformed records in their original form.
-            with suppress(InstallError, UnicodeDecodeError):
-                current = target.read_bytes()
-                record = parse_config(current.decode())
-                merged = {**parse_config(kept.read_text()), **record}
-                if merged != record:
-                    _replace_state_contents(
-                        target, staged, current, format_config(merged).encode()
-                    )
-    yield source, kept
+    yield source, (kept, already_kept)
+
+
+def _finish_state_merge(
+    source: Path, target: Path, copied: StateCopies, staged: Path
+) -> None:
+    """Verify the copied tree and combine clashing logs and session records."""
+    try:
+        kept, already_kept = copied[source]
+    except KeyError as exc:
+        message = f"cannot verify state added at {source}"
+        raise InstallError(message) from exc
+    _verify_state_entry(source, kept)
+    if source.is_dir(follow_symlinks=False):
+        for child in source.iterdir():
+            _finish_state_merge(child, kept / child.name, copied, staged)
+        sync_directory(kept, follow_symlinks=False)
+        return
+    if kept == target or not target.is_file(follow_symlinks=False) or kept.is_symlink():
+        return
+
+    if target.suffix in {".log", ".jsonl"}:
+        old, current = kept.read_bytes(), target.read_bytes()
+        # Insert a line boundary between files, including when old lacks a newline.
+        prefix = re.sub(rb"([^\n])\Z", rb"\1\n", old)
+        # A retry may find the old lines already copied or prepended.
+        if current == old or (already_kept and current.startswith(prefix)):
+            return
+        _replace_state_contents(target, staged, current, prefix + current)
+    elif re.fullmatch(
+        rf"(?:sessions/[^/]+|{LEGACY_AGENT_STATE}/[0-9a-f]{{16}})\.json",
+        f"{source.parent.name}/{source.name}",
+    ):
+        # Preserve malformed records in their original form.
+        with suppress(InstallError, UnicodeDecodeError):
+            current = target.read_bytes()
+            record = parse_config(current.decode())
+            merged = {**parse_config(kept.read_text()), **record}
+            if merged != record:
+                _replace_state_contents(
+                    target, staged, current, format_config(merged).encode()
+                )
 
 
 def _replace_state_contents(
