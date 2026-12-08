@@ -54,9 +54,11 @@ type Report struct {
 	Totals  map[string]int     `json:"totals"`
 	Modules map[string]Metrics `json:"modules"`
 	// Layers names the go-arch-lint component that holds each package.
-	Layers              map[string]string `json:"layers"`
-	Chain               []string          `json:"chain,omitempty"`
-	InterfaceViolations []string          `json:"violations,omitempty"`
+	Layers map[string]string `json:"layers"`
+	// Dependencies lists the external modules that the workspace requires directly.
+	Dependencies        []string `json:"dependencies"`
+	Chain               []string `json:"chain,omitempty"`
+	InterfaceViolations []string `json:"violations,omitempty"`
 }
 
 func main() {
@@ -90,44 +92,61 @@ func run(args []string, out *os.File) error {
 	return nil
 }
 
-// load reads the workspace's modules, or the single module in dir.
-func load(dir string) ([]*packages.Package, error) {
+// checkout resolves dir and finds its Go workspace file.
+func checkout(dir string) (string, string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
-		return nil, fmt.Errorf("resolve the checkout: %w", err)
+		return "", "", fmt.Errorf("resolve the checkout: %w", err)
 	}
 
-	workspace := "off"
-	patterns := []string{"./..."}
+	workspace, err := workspaceFile(dir)
 
+	return dir, workspace, err
+}
+
+// workspaceFile names the go.work file of dir, or "off" for a single module.
+func workspaceFile(dir string) (string, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, fmt.Errorf("open the checkout: %w", err)
+		return "", fmt.Errorf("open the checkout: %w", err)
 	}
 
-	_, statErr := root.Stat("go.work")
+	// Bazel links its runfiles, and Stat refuses a link out of the root.
+	_, statErr := root.Lstat("go.work")
 
 	err = root.Close()
 	if err != nil {
-		return nil, fmt.Errorf("close the checkout: %w", err)
+		return "", fmt.Errorf("close the checkout: %w", err)
 	}
 
-	if statErr == nil {
-		workspace = filepath.Join(dir, "go.work")
-		command := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Path}}/...")
-		command.Dir = dir
-		command.Stderr = os.Stderr
+	switch {
+	case statErr == nil:
+		return filepath.Join(dir, "go.work"), nil
+	case errors.Is(statErr, os.ErrNotExist):
+		return "off", nil
+	default:
+		return "", fmt.Errorf("find the Go workspace: %w", statErr)
+	}
+}
 
-		command.Env = append(os.Environ(), "GOWORK="+workspace)
+// load reads the workspace's modules, or the single module in dir.
+func load(dir string) ([]*packages.Package, error) {
+	dir, workspace, err := checkout(dir)
+	if err != nil {
+		return nil, err
+	}
 
-		output, listErr := command.Output()
+	patterns := []string{"./..."}
+
+	if workspace != "off" {
+		output, listErr := goOutput(
+			exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Path}}/..."), dir, workspace,
+		)
 		if listErr != nil {
 			return nil, fmt.Errorf("list Go workspace modules: %w", listErr)
 		}
 
-		patterns = strings.Fields(string(output))
-	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return nil, fmt.Errorf("find the Go workspace: %w", statErr)
+		patterns = strings.Fields(output)
 	}
 
 	loaded, err := packages.Load(&packages.Config{
@@ -155,17 +174,29 @@ func load(dir string) ([]*packages.Package, error) {
 	return loaded, nil
 }
 
-// measure counts the checkout's packages by import path.
-func measure(dir string) (Report, error) {
+// begin loads the checkout and starts its report with the dependency counts.
+func begin(dir string) (Report, []*packages.Package, error) {
 	loaded, err := load(dir)
 	if err != nil {
-		return Report{}, err
+		return Report{}, nil, err
 	}
 
 	report := Report{
 		Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil, Chain: nil,
+		Dependencies:        nil,
 		InterfaceViolations: checkInterfaces(loaded),
 	}
+
+	return report, loaded, addDependencies(&report, dir)
+}
+
+// measure counts the checkout's packages by import path.
+func measure(dir string) (Report, error) {
+	report, loaded, err := begin(dir)
+	if err != nil {
+		return Report{}, err
+	}
+
 	production := slices.DeleteFunc(loaded, func(pkg *packages.Package) bool {
 		return pkg.ForTest != "" || isTestBinary(pkg)
 	})
