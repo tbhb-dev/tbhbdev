@@ -66,6 +66,10 @@ def drafts(
     unexpected = Mock(side_effect=AssertionError("unexpected real GitHub access"))
     monkeypatch.setattr(adr, "GitHubClient", unexpected)
     monkeypatch.setattr(adr, "origin_repository", unexpected)
+    monkeypatch.setattr(adr, "git", Mock(return_value=(0, str(tmp_path))))
+    monkeypatch.setattr(adr, "resolve", Mock(return_value="gitleaks"))
+    monkeypatch.setattr(adr.secret_scan, "scan", Mock(return_value=None))
+    monkeypatch.setattr(adr.prose, "lint", Mock(return_value=[]))
     root = tmp_path / "records"
     root.mkdir()
     return Drafts(root, capsys)
@@ -160,6 +164,28 @@ def test_missing_prior_and_rollback(
     old.write_bytes((PRIOR + END).encode())
     monkeypatch.setattr(Path, "replace", Mock(side_effect=OSError("replace failed")))
     drafts.refuse("replace failed", "--supersedes", "7")
+    assert list(drafts.root.iterdir()) == [old]
+    assert old.read_bytes() == (PRIOR + END).encode()
+
+
+def test_refuses_secret_and_prose_before_writing(
+    drafts: Drafts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = drafts.root / "0007-prior.md"
+    old.write_bytes((PRIOR + END).encode())
+    finding = adr.secret_scan.FindingRefusal("the decision record", [(3, "rule-1")])
+    scan = Mock(side_effect=finding)
+    monkeypatch.setattr(adr.secret_scan, "scan", scan)
+    drafts.issue["body"] = BODY.replace("Move", "ghp_" + "a1b2c3" * 6 + " Move")
+    drafts.refuse(str(finding), "--supersedes", "7")
+    assert scan.call_args.kwargs["visibility"] == "PUBLIC"
+    assert "ghp_" in scan.call_args.args[0]
+    monkeypatch.setattr(adr.secret_scan, "scan", Mock(return_value=None))
+    lint = Mock(return_value=[(9, "Vale.Terms")])
+    monkeypatch.setattr(adr.prose, "lint", lint)
+    drafts.refuse("the decision record\nline 9: Vale.Terms", "--supersedes", "7")
+    assert lint.call_args.kwargs == {"vale_only": True}
+    assert lint.call_args.args[0] == scan.call_args.args[0].splitlines()
     assert list(drafts.root.iterdir()) == [old]
     assert old.read_bytes() == (PRIOR + END).encode()
 
