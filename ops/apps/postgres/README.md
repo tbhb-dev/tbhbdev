@@ -35,8 +35,9 @@ and reach `psql` on stdin alone.
 
 `ansible/playbooks/postgres-proof.yml` checks the result. Success means
 `pg_up 1` from the exporter and every client database in `pg_database`. A login
-to each client database goes through PgBouncer on the tailnet name from the
-controller, which needs `psql`.
+to each client database goes through PgBouncer. It dials the `svc:postgres`
+service name, set with `postgres_service_host`, from the controller, which
+needs `psql`.
 
 To roll back, run `docker compose stop` in the project directory. Leave out
 `-v` to keep the volumes.

@@ -256,6 +256,14 @@ def test_proof_playbook_checks_pg_up_databases_and_each_login() -> None:
     logins = play["tasks"][-1]
     assert logins["delegate_to"] == "localhost"
     assert logins["no_log"] is True
+    argv = logins["ansible.builtin.command"]["argv"]
+    assert argv[argv.index("-h") + 1] == "{{ postgres_service_host }}"
+    assert "postgres_overlay_host" not in text
+    # The service name is required, and a bad value fails before container work.
+    first = play["tasks"][0]["ansible.builtin.assert"]
+    assert "postgres_service_host is defined" in first["that"]
+    assert any(r"^[A-Za-z0-9.-]+\Z" in condition for condition in first["that"])
+    assert "svc:postgres" in first["fail_msg"]
     # Every login role is one that provisioning creates.
     assert {pair[0] for pair in play["vars"]["postgres_proof_logins"]} <= set(
         PROVISIONED

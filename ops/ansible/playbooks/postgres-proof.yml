@@ -3,7 +3,8 @@
 # pg_up 1, each client database exists, and PgBouncer answers a login over the
 # private network. It changes nothing. Roll back by stopping the Compose
 # project (`docker compose stop`) and keeping the volumes.
-#   mise run playbook -- playbooks/postgres-proof.yml
+#   mise run playbook -- playbooks/postgres-proof.yml \
+#     -e postgres_service_host=postgres.<tailnet>.ts.net
 - name: Prove the shared Postgres server
   hosts: postgres
   gather_facts: false
@@ -18,6 +19,20 @@
       - [temporal, temporal]
       - [temporal, temporal_visibility]
   tasks:
+    # postgres_service_host is the MagicDNS name of the Tailscale Service
+    # svc:postgres. The operator sets it in inventory or with -e.
+    - name: Require the svc:postgres service name
+      delegate_to: localhost
+      become: false
+      ansible.builtin.assert:
+        that:
+          - postgres_service_host is defined
+          - postgres_service_host is match('^[A-Za-z0-9.-]+\Z')
+        fail_msg: >-
+          Set postgres_service_host to the MagicDNS name of svc:postgres,
+          for example postgres.<tailnet>.ts.net.
+        quiet: true
+
     - name: Read pg_up from the Postgres exporter
       ansible.builtin.command:
         argv:
@@ -67,8 +82,9 @@
           {{ postgres_proof_databases | difference(postgres_proof_listed.stdout_lines) }}
         quiet: true
 
-    # The login runs on the controller against the tailnet name, so it crosses
-    # the private network and PgBouncer, not the Compose network.
+    # The login runs on the controller against the svc:postgres service name,
+    # so it crosses the private network and the Tailscale Service forward to
+    # PgBouncer, not the Compose network.
     - name: Log in through PgBouncer over the private network
       delegate_to: localhost
       become: false
@@ -76,7 +92,7 @@
         argv:
           - psql
           - -h
-          - "{{ postgres_overlay_host }}"
+          - "{{ postgres_service_host }}"
           - -p
           - "5432"
           - -U
