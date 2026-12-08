@@ -11,6 +11,7 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -24,6 +25,23 @@ SEC_RE = re.compile(r"^(0[1-9]|1[0-2])-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 STD_H2 = ["Purpose", "Scope", "Rules", "How it's checked", "Exceptions", "Related"]
 COLS = ["id", "level", "rule", "reason", "enforced_by"]
 INDEXES = {"README.md", "index.md"}
+ID_RE = r"[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{3}"
+RETIRED_MARK = "Retired IDs (never reused)"
+EXCEPTION_RE = re.compile(r"ast-grep-ignore:?(.*)")
+EXCEPTION_OK = re.compile(rf"\s*{ID_RE}\s+--\s+\S")
+CHECK_PREFIX = ("//", "@")
+TICK_RE = re.compile(r"`([^`]+)`")
+PLACEHOLDERS = {"", "-", "none", "n/a", "tbd"}
+
+
+@dataclass
+class _Run:
+    """State shared by the pages of one check run."""
+
+    req_cue: bool
+    known: set[str] | None = None
+    seen: set[int] = field(default_factory=set)
+    cited: set[str] = field(default_factory=set)
 
 
 def _strip_code(text: str) -> str:
@@ -68,12 +86,67 @@ def _headings(body: str) -> tuple[str, list[str]]:
 
 
 def _rule_row(line: str, cols: list[str]) -> dict[str, str] | None:
-    cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+    cells = [c.strip() for c in line.strip().strip("|").split("|")]
     if all(set(c) <= {"-", ":"} and c for c in cells):
         return None
     if len(cells) >= len(COLS) and cols[: len(COLS)] == COLS:
-        return dict(zip(COLS, cells[: len(COLS)], strict=True))
+        row = dict(zip(COLS, cells[: len(COLS)], strict=True))
+        return {k: v if k == "enforced_by" else v.strip("`") for k, v in row.items()}
     return None
+
+
+def _retired(body: str) -> set[str]:
+    ids: set[str] = set()
+    capture = False
+    for line in body.splitlines():
+        if RETIRED_MARK in line:
+            capture = True
+        elif line.startswith("#"):
+            capture = False
+        if capture:
+            ids.update(re.findall(ID_RE, line))
+    return ids
+
+
+def _enforcement(rel: str, r: dict[str, str], retired: set[str]) -> list[str]:
+    text, rid = r["enforced_by"], r["id"]
+    errs = []
+    if rid in retired:
+        errs.append(f"{rel}: rule id {rid} is retired and never reused")
+    if text.lower() in PLACEHOLDERS:
+        return [*errs, f"{rel}: {rid} enforced_by is empty"]
+    if not _ticks(text) and "](" not in text and "review" not in text.lower():
+        errs.append(f"{rel}: {rid} cites no check or review (prose-only)")
+    return errs
+
+
+def _ticks(text: str) -> set[str]:
+    return set(TICK_RE.findall(text)) - {"prose-only"}
+
+
+def _coverage(
+    rel: str, rules: list[dict[str, str]], retired: set[str], checks: set[str] | None
+) -> tuple[list[str], set[str]]:
+    errs: list[str] = []
+    cited: set[str] = set()
+    for r in rules:
+        errs.extend(_enforcement(rel, r, retired))
+        if checks is None:
+            continue
+        names = {t for t in _ticks(r["enforced_by"]) if t.startswith(CHECK_PREFIX)}
+        cited |= names
+        errs.extend(
+            f"{rel}: {r['id']} cites unknown check {n}" for n in sorted(names - checks)
+        )
+    return errs, cited
+
+
+def _exceptions(rel: str, text: str) -> list[str]:
+    return [
+        f"{rel}: inline exception needs a rule ID and a reason"
+        for m in EXCEPTION_RE.finditer(text)
+        if not EXCEPTION_OK.match(m.group(1))
+    ]
 
 
 def _rules(body: str) -> list[dict[str, str]]:
@@ -112,7 +185,7 @@ def _cue_vet(defn: str, data: dict[str, object], *, req_cue: bool) -> str | None
     return None
 
 
-def _check_std(root: Path, page: Path, text: str, *, req_cue: bool) -> list[str]:
+def _check_std(root: Path, page: Path, text: str, run: _Run) -> list[str]:
     rel = str(page.relative_to(root))
     fm, body, err = _split_fm(text)
     if err or fm is None:
@@ -131,13 +204,16 @@ def _check_std(root: Path, page: Path, text: str, *, req_cue: bool) -> list[str]
         seen.add(rid)
         if std_id and not rid.startswith(f"{std_id}-"):
             errs.append(f"{rel}: rule id {rid} must start with {std_id}-")
+    cov, names = _coverage(rel, rules, _retired(body), run.known)
+    run.cited |= names
+    errs += cov + _exceptions(rel, body)
     data: dict[str, object] = {
         "frontmatter": fm,
         "title": title,
         "headings": h2s,
         "rules": rules,
     }
-    if cue_err := _cue_vet("#StandardPage", data, req_cue=req_cue):
+    if cue_err := _cue_vet("#StandardPage", data, req_cue=run.req_cue):
         errs.append(f"{rel}: {cue_err}")
     return errs
 
@@ -163,33 +239,46 @@ def _check_arc42(root: Path, page: Path, text: str, *, req_cue: bool) -> list[st
     return errs
 
 
-def _check_page(
-    root: Path, page: Path, kind: str, seen: set[int], *, req_cue: bool
-) -> list[str]:
+def _check_page(root: Path, page: Path, kind: str, run: _Run) -> list[str]:
     text = page.read_text(encoding="utf-8")
     if page.name in INDEXES:
         return []
     if kind == "standard":
-        return _check_std(root, page, text, req_cue=req_cue)
+        return _check_std(root, page, text, run)
     if sm := SEC_RE.match(page.name):
-        seen.add(int(sm.group(1)))
-    return _check_arc42(root, page, text, req_cue=req_cue)
+        run.seen.add(int(sm.group(1)))
+    return _check_arc42(root, page, text, req_cue=run.req_cue)
 
 
 def check_tree(
-    root: Path, kind: str, *, all_sec: bool = True, req_cue: bool = False
+    root: Path,
+    kind: str,
+    *,
+    all_sec: bool = True,
+    req_cue: bool = False,
+    checks: set[str] | None = None,
 ) -> list[str]:
-    """Validate all Markdown pages under root for the given documentation kind."""
+    """Validate all Markdown pages under root for the given documentation kind.
+
+    With checks, each standard rule must cite only checks in the set and every
+    check in the set must be cited by a rule.
+    """
     pages = sorted(p for p in root.rglob("*.md") if p.is_file())
     if not pages:
         return ["no Markdown files found"]
     errs: list[str] = []
-    seen: set[int] = set()
+    run = _Run(req_cue=req_cue, known=checks)
     for page in pages:
-        errs.extend(_check_page(root, page, kind, seen, req_cue=req_cue))
+        errs.extend(_check_page(root, page, kind, run))
+    if checks is not None:
+        errs.extend(
+            f"orphan check {c} is cited by no rule" for c in sorted(checks - run.cited)
+        )
     if kind == "arc42" and all_sec:
         errs.extend(
-            f"missing arc42 section {n:02d}-*.md" for n in range(1, 13) if n not in seen
+            f"missing arc42 section {n:02d}-*.md"
+            for n in range(1, 13)
+            if n not in run.seen
         )
     return errs
 
@@ -204,9 +293,16 @@ def main(argv: list[str] | None = None) -> int:
         default=True,
     )
     ap.add_argument("--require-cue", action="store_true")
+    ap.add_argument("--checks", type=Path, help="file listing one check per line")
     ap.add_argument("root", nargs="?", default=".")
     a = ap.parse_args(argv)
-    errs = check_tree(Path(a.root), a.kind, all_sec=a.all_sec, req_cue=a.require_cue)
+    checks = None
+    if a.checks is not None:
+        lines = a.checks.read_text(encoding="utf-8").splitlines()
+        checks = {c.strip() for c in lines if c.strip()}
+    errs = check_tree(
+        Path(a.root), a.kind, all_sec=a.all_sec, req_cue=a.require_cue, checks=checks
+    )
     for e in errs:
         sys.stderr.write(f"{e}\n")
     return 1 if errs else 0

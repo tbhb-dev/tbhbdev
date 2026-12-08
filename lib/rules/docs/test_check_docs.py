@@ -13,12 +13,13 @@ if TYPE_CHECKING:
 
     import pytest
 
+HOW = "## How it's"
 GOOD = (
     "---\ntype: Standard\nid: sample\npractice: dev\ntitle: S\ndescription: D.\n"
     'status: active\nowner: tools\nupdated: "2026-12-07"\n---\n# S\n## Purpose\nW.\n'
     "```md\n# Fake\n[x](no.md)\n```\n## Scope\nS.\n## Rules\n"
     "| ID | Level | Rule | Reason | `enforced_by` |\n| --- | --- | --- | --- | --- |\n"
-    "| `sample-001` | `must` | C. | W. | PR |\n## How it's checked\nPR.\n"
+    "| `sample-001` | `must` | C. | W. | PR review |\n## How it's checked\nPR.\n"
     "## Exceptions\nNone.\n## Related\n- [Idx](README.md)\n- [E](https://x.com)\n"
 )
 
@@ -45,8 +46,8 @@ def test_standard(tmp_path: Path) -> None:
         "headings.md": GOOD.replace("## Scope\n", "## Extra\n"),
         "mismatch.md": GOOD.replace("`sample-001`", "`wrong-001`"),
         "dup.md": GOOD.replace(
-            "## How it's checked",
-            "| `sample-001` | `must` | D. | W. | PR |\n## How it's checked",
+            HOW,
+            f"| `sample-001` | `must` | D. | W. | PR review |\n{HOW}",
         ),
         "no_tbl.md": GOOD.replace(
             "| ID | Level | Rule | Reason | `enforced_by` |", "| ID |"
@@ -65,6 +66,58 @@ def test_standard(tmp_path: Path) -> None:
     )
     for m in msgs:
         assert any(m in e for e in errs)
+
+
+def _std_errs(root: Path, body: str, checks: set[str] | None = None) -> list[str]:
+    _w(root, "sample.md", body)
+    return check_docs.check_tree(root, "standard", checks=checks)
+
+
+def test_enforcement(tmp_path: Path) -> None:
+    cited = GOOD.replace("PR review |", "`//a:b_test` |")
+    for name, body, want in (
+        ("missing", GOOD.replace("PR review", " "), "enforced_by is empty"),
+        ("none", GOOD.replace("PR review", "TBD"), "enforced_by is empty"),
+        ("prose", GOOD.replace("PR review", "Authors decide"), "cites no check"),
+        (
+            "retired",
+            GOOD.replace(HOW, f"### Retired IDs (never reused)\n`sample-001`\n{HOW}"),
+            "sample-001 is retired",
+        ),
+        (
+            "retired_inline",
+            GOOD.replace(HOW, f"**Retired IDs (never reused):** sample-001.\n{HOW}"),
+            "sample-001 is retired",
+        ),
+    ):
+        errs = _std_errs(tmp_path / name, body)
+        assert any(want in e for e in errs), (name, errs)
+    assert _std_errs(tmp_path / "ok", GOOD) == []
+    other = "**Retired IDs (never reused):** none.\n`sample-002`"
+    retired = GOOD.replace(HOW, f"{other}\n{HOW}")
+    assert _std_errs(tmp_path / "other", retired) == []
+
+    assert _std_errs(tmp_path / "reg_ok", cited, {"//a:b_test"}) == []
+    errs = _std_errs(tmp_path / "orphan", GOOD, {"//a:b_test"})
+    assert any("orphan check //a:b_test" in e for e in errs)
+    errs = _std_errs(tmp_path / "unknown", cited, {"//a:c_test"})
+    assert any("unknown check //a:b_test" in e for e in errs)
+
+
+def test_inline_exceptions(tmp_path: Path) -> None:
+    def page(line: str) -> str:
+        return GOOD.replace("None.\n", f"None.\n{line}\n")
+
+    ok = "`// ast-grep-ignore: sample-001 -- legacy fixture` beside the call."
+    assert _std_errs(tmp_path / "ok", page(ok)) == []
+    for name, line in (
+        ("no_reason", "// ast-grep-ignore: sample-001"),
+        ("blank_reason", "// ast-grep-ignore: sample-001 --  "),
+        ("no_id", "// ast-grep-ignore: -- legacy fixture"),
+        ("blanket", "// ast-grep-ignore"),
+    ):
+        errs = _std_errs(tmp_path / name, page(line))
+        assert any("inline exception needs a rule ID and a reason" in e for e in errs)
 
 
 def test_arc42(tmp_path: Path) -> None:
@@ -115,3 +168,6 @@ def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         check_docs.main(["--kind", "arc42", "--no-require-all-sections", str(arc)]) == 0
     )
     assert check_docs.main(["--kind", "arc42", str(arc)]) == 1
+    listed = _w(tmp_path, "checks.txt", "//a:b_test\n\n")
+    args = ["--kind", "standard", "--checks", str(listed), str(tmp_path)]
+    assert check_docs.main(args) == 1
