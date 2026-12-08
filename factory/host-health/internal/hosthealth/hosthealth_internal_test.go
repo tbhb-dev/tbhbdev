@@ -97,7 +97,7 @@ func TestRunRetriesWithFreshWorkersWhileUnreachable(t *testing.T) {
 }
 
 // must panics when err is set, which fails the test run from any goroutine.
-func must[T any](value T, err error) T { //nolint:ireturn // A generic result is the point.
+func must[T any](value T, err error) T {
 	if err != nil {
 		panic(err)
 	}
