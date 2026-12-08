@@ -11,7 +11,7 @@ generated:
     at: "2026-12-08T00:00:00Z"
 ---
 
-# Solution strategy
+# 4. Solution strategy
 
 ## Summary
 
