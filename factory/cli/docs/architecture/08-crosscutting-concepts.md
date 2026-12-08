@@ -10,9 +10,9 @@ status: stable
 
 ## Configuration precedence and origin
 
-The Go configuration loader reads files, environment bindings, and changed flags. The settings model starts with schema defaults and applies inputs in order of increasing precedence. Each valid override replaces the value and its origin, which records the layer and source that supplied it.
+Go configuration starts with schema defaults and applies overrides in order of increasing precedence. Each valid override replaces the value and its origin, which records the layer and source that supplied it.
 
-The [loader golden](../../../config/load/testdata/load.golden) follows `cli.github_timeout` as each layer adds a value. In the fixture, `$root` stands for the temporary directory used as both home and checkout root, while `$root/common` and `$root/git` are the shared Git directory and the directory for the current worktree. The system file is under the first absolute entry in `XDG_CONFIG_DIRS`, and the user file is under the default `.config` directory because the fixture supplies a relative `XDG_CONFIG_HOME`.
+The table follows `cli.github_timeout` through the first eight rows of the [loader golden](../../../config/load/testdata/load.golden). In the fixture, `$root` serves as both home and checkout root, with `$root/common` as the shared Git directory and `$root/git` as the directory for the current worktree. For the system file, the loader uses the first absolute entry in `XDG_CONFIG_DIRS`. A relative `XDG_CONFIG_HOME` sends the user file to the default `.config` directory.
 
 | Layer | Origin source | Effective seconds |
 | --- | --- | --- |
@@ -25,6 +25,12 @@ The [loader golden](../../../config/load/testdata/load.golden) follows `cli.gith
 | `environment` | `TBHBDEV_GITHUB_TIMEOUT` | `6` |
 | `flags` | `--github-timeout` | `7` |
 
-The [generated environment reference](../reference/environment.md#settings-and-loader-controls) lists `TBHBDEV_GITHUB_TIMEOUT` as a duration with a `30s` default and all eight layers available. The TOML files supply integer seconds as `github_timeout` under `[cli]`. The loader converts `TBHBDEV_GITHUB_TIMEOUT=6s` to integer seconds and takes the changed `--github-timeout` flag as the final override. The schema accepts whole seconds from 1 to 600. After all eight inputs, `Config.Get("cli.github_timeout")` returns a value whose `Value` is the Go `int` `7` and whose `Origin` has layer `flags` and source `--github-timeout`.
+## Typed value and validation
 
-The model validates every supplied value. The golden also sets `github_timeout = true` in the repository file while the flag is present. The load fails and names the key, the repository layer, and the file path in the diagnostic.
+File values use `github_timeout` under `[cli]` and must be integers from 1 to 600 seconds. The [generated environment reference](../reference/environment.md#settings-and-loader-controls) lists `TBHBDEV_GITHUB_TIMEOUT` as a duration with a `30s` default and all eight layers available. Here, `TBHBDEV_GITHUB_TIMEOUT=6s` becomes `6`. With the flag set, `Config.Get("cli.github_timeout")` returns the Go `int` `7` in `Value`, with layer `flags` and source `--github-timeout` in `Origin`.
+
+A repository value of `true` still fails.
+
+```text
+cli.github_timeout (repository $root/.tbhbdev/config.toml): want an integer, got bool
+```
