@@ -156,4 +156,4 @@ manifest:
     yaml: pyyaml
   pip_repository:
     name: cli_pip
-integrity: 4b4701ff7ac09b278e0592cd34f34fc11e146fd20f20cceb7d4c9ba54e3e568a
+integrity: 55e276fddac41dbc9199a812bdc264fcb11350deafcc736986f73614efbbb6e1
