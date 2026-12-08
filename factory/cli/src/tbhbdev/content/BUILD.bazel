@@ -189,9 +189,9 @@ cli_py_library(
     name = "issue_decision_validity",
     srcs = ["issue_decision_validity.py"],
     imports = ["../.."],
-    pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":issue_client",
         ":issue_journal",
         ":issue_link_checks",
         ":issue_work_notes",

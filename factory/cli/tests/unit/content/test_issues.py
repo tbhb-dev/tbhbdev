@@ -905,3 +905,163 @@ def test_decision_changes_write_with_the_requests_app(
     with pytest.raises(cw.Refused, match="stop"):
         cw.change_decision(request)
     assert configured == [("example/demo", "requests"), ("example/other", "requests")]
+
+
+FENCE = "```json tbhbdev-record\n{}\n```\n"
+DECIDED = cw.IssueRef("example", "demo", 7)
+LATER = cw.IssueRef("example", "demo", 9)
+ELSEWHERE = cw.IssueRef("example", "other", 3)
+DAY = date(2026, 12, 1)
+
+
+def record(status: str = "active", by: str = "tbhb", **extra: object) -> cw.Json:
+    values: cw.Json = {
+        "status": status,
+        "decided_by": by,
+        "dates": {"decided": "2026-11-01"},
+    }
+    return {
+        "state": "open",
+        "body": "# Ruling\n\n"
+        + FENCE.format(json.dumps({"version": 1, "values": values | extra})),
+    }
+
+
+@dataclass
+class DecisionClient:
+    issues: dict[str, cw.Json]
+    visibility: dict[str, str] = field(
+        default_factory=lambda: {"demo": "private", "other": "private"}
+    )
+    comments: list[cw.Json] = field(default_factory=list)
+    writes: list[tuple[str, str]] = field(default_factory=list)
+    fail_on: int | None = None
+
+    def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
+        repo = path.split("/")[3]
+        if path.count("/") == 3:
+            return {"visibility": self.visibility[repo], "full_name": f"example/{repo}"}
+        if method == "GET" and "/comments" in path:
+            return cast("cw.Json", cast("object", list(self.comments)))
+        if method == "GET":
+            return self.issues[path]
+        self.writes.append((method, path))
+        if method == "POST":
+            self.comments.append({"id": len(self.comments) + 1, **(payload or {})})
+        else:
+            self.issues[path] |= payload or {}
+        if self.fail_on == len(self.writes) - 1:
+            msg = "interrupted"
+            raise OSError(msg)
+        return self.comments[-1] if method == "POST" else {}
+
+    def graphql(self, query: str, variables: cw.Json) -> cw.Json:
+        raise AssertionError(query, variables)
+
+
+def values(api: DecisionClient, ref: cw.IssueRef) -> cw.Json:
+    return cast("cw.Json", cw.split_issue_record(str(api.issues[ref.path]["body"]))[1])
+
+
+def change(verb: str = "supersede", **over: object) -> cw.DecisionChange:
+    fields = {
+        "verb": verb,
+        "ruling": DECIDED,
+        "successor": None if verb in {"withdraw", "expire"} else LATER,
+        "effective": DAY,
+        "reason": "clearer",
+        "request_id": "req-1",
+    }
+    return cw.DecisionChange(**(fields | over))  # type: ignore[arg-type]
+
+
+def run(api: DecisionClient, request: cw.DecisionChange) -> cw.Json | None:
+    return cw.change_decision(request, client=api)
+
+
+def pair() -> DecisionClient:
+    return DecisionClient({DECIDED.path: record(), LATER.path: record()})
+
+
+@pytest.mark.parametrize(
+    ("message", "build", "asked"),
+    [
+        ("replace itself", pair, change(successor=DECIDED)),
+        (
+            "not an active",
+            lambda: DecisionClient(
+                {DECIDED.path: record("revoked"), LATER.path: record()}
+            ),
+            change(),
+        ),
+        (
+            "cycle",
+            lambda: DecisionClient(
+                {
+                    DECIDED.path: record(links={"amends": ["issue:example/demo#9"]}),
+                    LATER.path: record(),
+                }
+            ),
+            change(),
+        ),
+        (
+            "operator",
+            lambda: DecisionClient(
+                {DECIDED.path: record(), LATER.path: record(by="agent")}
+            ),
+            change(),
+        ),
+        ("precedes", pair, change(effective=date(2026, 10, 1))),
+        (
+            "private",
+            lambda: DecisionClient(
+                {DECIDED.path: record(), ELSEWHERE.path: record()},
+                {"demo": "private", "other": "public"},
+            ),
+            change(successor=ELSEWHERE),
+        ),
+    ],
+)
+def test_refusals_write_nothing(
+    message: str, build: Callable[[], DecisionClient], asked: cw.DecisionChange
+) -> None:
+    api = build()
+    with pytest.raises(cw.Refused, match=message):
+        run(api, asked)
+    assert api.writes == []
+
+
+@pytest.mark.parametrize("lost", [0, 2])
+def test_interrupted_request_resumes_with_one_note(lost: int) -> None:
+    api = pair()
+    api.fail_on = lost
+    with pytest.raises(OSError, match="interrupted"):
+        run(api, change())
+    assert values(api, LATER)["pending_steps"]
+    api.fail_on = None
+    run(api, change())
+    run(api, change())
+    assert len(api.comments) == 1
+    assert values(api, DECIDED)["links"] == {"superseded_by": ["issue:example/demo#9"]}
+    assert values(api, LATER)["links"] == {"supersedes": ["issue:example/demo#7"]}
+    assert "pending_steps" not in values(api, DECIDED) | values(api, LATER)
+
+
+@pytest.mark.parametrize(
+    ("verb", "status", "state"),
+    [
+        ("amend", "active", "open"),
+        ("supersede", "superseded", "closed"),
+        ("withdraw", "revoked", "closed"),
+        ("expire", "deprecated", "closed"),
+    ],
+)
+def test_amend_keeps_the_ruling_active_and_ends_keep_the_reason(
+    verb: str, status: str, state: str
+) -> None:
+    api = pair()
+    run(api, change(verb))
+    old = values(api, DECIDED)
+    assert (old["status"], api.issues[DECIDED.path]["state"]) == (status, state)
+    assert ("ended" in old) is (verb != "amend")
+    assert "Effective 2026-12-01. Reason: clearer" in str(api.comments[0]["body"])
