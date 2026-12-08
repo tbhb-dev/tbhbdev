@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-monkeypatch-setattr
+language: Python
+severity: error
+files:
+  - "**/tests/**"
+message: monkeypatch.setattr bypasses the target's signature; inject a fake or use mocker.patch with autospec=True.
+rule:
+  pattern: monkeypatch.setattr($$$ARGS)

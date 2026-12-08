@@ -63,6 +63,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/merge:write",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
