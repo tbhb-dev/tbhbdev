@@ -17,6 +17,7 @@ from uuid import uuid4
 from tbhbdev import (
     content_vet,
     issue_check,
+    issue_edit,
     issue_help,
     issue_ids,
     issue_import,
@@ -499,6 +500,8 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
+    if argv[:1] == ["edit"]:
+        return issue_edit.main(argv[1:], prog)
     if argv[:1] == ["pickup"]:
         return issue_pickup.main(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
