@@ -38,6 +38,7 @@ from tbhbdev.agent.driver import (
     version_heal,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -685,7 +686,7 @@ def test_transfer_error_checks_owner_before_retaining_metadata(
         else:
             remote.configure(ssh=[{"rc": 255}])
         message = "lost transfer reply"
-        raise transport.TransportError(message)
+        raise ssh.TransportError(message)
 
     monkeypatch.setattr(transport, "stream", fail)
     assert launch(remote) == 75
@@ -716,7 +717,7 @@ def test_lost_start_reply_keeps_unreachable_run_reachable(
         if "new-session" in command[2]:
             remote.configure(ssh=[{"rc": 255}])
             message = "lost start reply"
-            raise transport.TransportError(message)
+            raise ssh.TransportError(message)
         return reply
 
     with monkeypatch.context() as patch:
@@ -782,7 +783,7 @@ def lookup_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     def executable(_name: str) -> str:
         return str(tool)
 
-    monkeypatch.setattr(transport, "executable", executable)
+    monkeypatch.setattr(ssh, "executable", executable)
     return tool
 
 

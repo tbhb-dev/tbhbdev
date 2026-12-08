@@ -45,7 +45,7 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:version",
-        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 
@@ -56,7 +56,7 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 

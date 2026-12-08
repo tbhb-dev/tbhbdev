@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+cli_py_test(
+    name = "test_ssh_io",
+    srcs = ["test_ssh_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/tests:agent_driver_example",
+        "//factory/cli/tests:agent_example",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

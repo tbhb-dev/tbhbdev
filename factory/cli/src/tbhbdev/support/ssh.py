@@ -9,14 +9,8 @@ import shutil
 import socket
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from tbhbdev.support.model import Invalid
-
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
-    from tbhbdev.support.model import Host
 
 
 class TransportError(OSError):
@@ -36,35 +30,28 @@ def executable(name: str) -> str:
 
 
 def ssh_argv(
-    host: Host,
-    remote: tuple[str, ...] | str,
+    destination: str,
+    remote: tuple[str, ...],
     *,
-    find: Callable[[str], str] | None = None,
+    account: str,
+    login_shell: str,
 ) -> tuple[str, ...]:
-    """The driver's call to HOST, which runs REMOTE in the host's shell.
+    """Build SSH arguments to execute REMOTE in the specified login shell.
 
     It never prompts, gives up connecting after 15 seconds and probes the
     connection every 30 seconds. When present, the local
     machine's session key is the only identity offered, without an SSH agent.
     """
-    key = (
-        Path.home()
-        / ".ssh"
-        / "sessions"
-        / f"{socket.gethostname().split('.')[0]}_ed25519"
-    )
+    machine = socket.gethostname().split(".")[0]
+    key = Path.home() / ".ssh" / "sessions" / f"{machine}_ed25519"
     identity = (
         ("-i", str(key), "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes")
         if key.is_file()
         else ()
     )
-    command = (
-        remote
-        if isinstance(remote, str)
-        else shlex.join((f"/bin/{host.shell}", "-c", shlex.join(remote)))
-    )
+    command = shlex.join((f"/bin/{login_shell}", "-c", shlex.join(remote)))
     return (
-        (executable if find is None else find)("ssh"),
+        executable("ssh"),
         "-o",
         "BatchMode=yes",
         "-o",
@@ -75,8 +62,8 @@ def ssh_argv(
         "ServerAliveCountMax=3",
         *identity,
         "-l",
-        host.account,
-        host.name,
+        account,
+        destination,
         command,
     )
 
@@ -99,35 +86,29 @@ async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes
 
 
 def run_args(
-    host_name: str,
+    destination: str,
     args: tuple[str, ...],
     data: bytes = b"",
     *,
     timeout: float = 30,
-    runner: Callable[[tuple[str, ...], bytes], Awaitable[tuple[int, bytes, bytes]]]
-    | None = None,
 ) -> tuple[int, bytes, bytes]:
-    """Run ARGS on HOST_NAME via SSH and return ``(exit_code, stdout, stderr)``."""
-    fn = execute if runner is None else runner
+    """Run an SSH argv and return ``(exit_code, stdout, stderr)``."""
     try:
-        return asyncio.run(asyncio.wait_for(fn(args, data), max(0.001, timeout)))
+        return asyncio.run(asyncio.wait_for(execute(args, data), max(0.001, timeout)))
     except (OSError, TimeoutError) as exc:
-        message = f"{host_name}: transport failed"
+        message = f"{destination}: transport failed"
         raise TransportError(message) from exc
 
 
 def probe(
-    host: Host,
+    destination: str,
     script: str,
     *,
+    account: str,
+    login_shell: str,
     timeout: float = 30,
-    runner: Callable[[tuple[str, ...], bytes], Awaitable[tuple[int, bytes, bytes]]]
-    | None = None,
 ) -> tuple[int, bytes, bytes]:
-    """Run SCRIPT on HOST through the launch ssh command and return its result."""
-    return run_args(
-        host.name,
-        ssh_argv(host, ("/bin/sh", "-c", script)),
-        timeout=timeout,
-        runner=runner,
-    )
+    """Execute SCRIPT via SSH and return its exit code, stdout, and stderr."""
+    remote = ("/bin/sh", "-c", script)
+    args = ssh_argv(destination, remote, account=account, login_shell=login_shell)
+    return run_args(destination, args, timeout=timeout)

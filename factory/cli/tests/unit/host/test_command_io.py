@@ -21,6 +21,7 @@ from tbhbdev import command as cli_command
 from tbhbdev import userconfig
 from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import command as hc
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -318,80 +319,49 @@ def test_run_all_runs_every_check(monkeypatch: pytest.MonkeyPatch) -> None:
     assert hc.run_all(Mock(), Mock(), fetch=False) == [*names, "load"]
 
 
-@pytest.mark.parametrize(
-    ("host", "exit_code"),
-    [
-        (Host("linux-box", OS.LINUX, "bash", "agent", ("agent",)), 0),
-        (Host("mac-box", OS.MACOS, "zsh", "ops", ("ops",)), 7),
-    ],
+PROBE_HOSTS = (
+    Host("linux-box", OS.LINUX, "bash", "agent", ("agent",)),
+    Host("mac-box", OS.MACOS, "zsh", "ops", ("ops",)),
 )
-@pytest.mark.usefixtures("isolated_home")
-def test_probe_runs_transport_ssh_and_exits_with_remote_code(
+
+
+@pytest.mark.parametrize(("host", "exit_code"), zip(PROBE_HOSTS, (0, 7), strict=True))
+def test_probe_selects_host_and_forwards_result(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     host: Host,
     exit_code: int,
 ) -> None:
-    loaded = SimpleNamespace(
-        hosts=(
-            Host("linux-box", OS.LINUX, "bash", "agent", ("agent",)),
-            Host("mac-box", OS.MACOS, "zsh", "ops", ("ops",)),
-        )
+    monkeypatch.setattr(hc.settings, "load", lambda: SimpleNamespace(hosts=PROBE_HOSTS))
+    probe = Mock(return_value=(exit_code, b"remote-out\n", b"remote-err\n"))
+    monkeypatch.setattr(ssh, "probe", probe)
+
+    assert hc.main(["probe", host.name, "uname -a"], "tbhbdev host") == exit_code
+    probe.assert_called_once_with(
+        host.name, "uname -a", account=host.account, login_shell=host.shell
     )
-    monkeypatch.setattr(hc.settings, "load", lambda: loaded)
-    monkeypatch.setattr(hc.ssh, "executable", Mock(return_value="/usr/bin/ssh"))
-    seen: list[tuple[tuple[str, ...], bytes]] = []
-
-    async def fake_execute(
-        args: tuple[str, ...], data: bytes
-    ) -> tuple[int, bytes, bytes]:
-        seen.append((args, data))
-        return exit_code, b"remote-out\n", b"remote-err\n"
-
-    monkeypatch.setattr(hc.ssh, "execute", fake_execute)
-    code = hc.main(["probe", host.name, "uname -a"], "tbhbdev host")
-    captured = capsys.readouterr()
-    assert code == exit_code
-    assert seen == [(hc.ssh.ssh_argv(host, ("/bin/sh", "-c", "uname -a")), b"")]
-    assert captured.out == "remote-out\n"
-    assert captured.err == "remote-err\n"
+    assert capsys.readouterr() == ("remote-out\n", "remote-err\n")
 
 
+@pytest.mark.parametrize("failure", ["config", "unknown-host", "ssh"])
 @pytest.mark.usefixtures("isolated_home")
-def test_probe_unknown_host_and_malformed_config(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+def test_probe_reports_one_error_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], failure: str
 ) -> None:
-    config = userconfig.path()
-    config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text("not = [valid toml\n")
-    code = hc.main(["probe", "linux-box", "true"], "tbhbdev host")
-    captured = capsys.readouterr()
-    assert code != 0
-    assert captured.out == ""
-    assert len(captured.err.splitlines()) == 1
+    host = "unknown-host" if failure == "unknown-host" else "linux-box"
+    if failure == "config":
+        config = userconfig.path()
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text("not = [valid toml\n")
+    else:
+        monkeypatch.setattr(
+            hc.settings, "load", lambda: SimpleNamespace(hosts=PROBE_HOSTS)
+        )
+    monkeypatch.setattr(ssh, "probe", Mock(side_effect=ssh.TransportError("offline")))
 
-    loaded = SimpleNamespace(
-        hosts=(Host("linux-box", OS.LINUX, "bash", "agent", ("agent",)),)
-    )
-    monkeypatch.setattr(hc.settings, "load", lambda: loaded)
-    code = hc.main(["probe", "unknown-host", "true"], "tbhbdev host")
-    captured = capsys.readouterr()
-    assert code != 0
-    assert captured.out == ""
-    assert len(captured.err.splitlines()) == 1
-    assert "unknown-host" in captured.err
-
-    monkeypatch.setattr(hc.ssh, "executable", Mock(return_value="/usr/bin/ssh"))
-
-    async def timeout_execute(
-        _args: tuple[str, ...], _data: bytes
-    ) -> tuple[int, bytes, bytes]:
-        raise TimeoutError
-
-    monkeypatch.setattr(hc.ssh, "execute", timeout_execute)
-    code = hc.main(["probe", "linux-box", "true"], "tbhbdev host")
-    captured = capsys.readouterr()
-    assert code != 0
-    assert captured.out == ""
-    assert len(captured.err.splitlines()) == 1
+    assert hc.main(["probe", host, "true"], "tbhbdev host") == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert len(err.splitlines()) == 1
+    if failure != "config":
+        assert ("offline" if failure == "ssh" else host) in err

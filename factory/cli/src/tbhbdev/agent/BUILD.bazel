@@ -445,7 +445,6 @@ cli_py_library(
     deps = [
         ":model",
         ":worktree_errors",
-        "//factory/cli/src/tbhbdev/agent/decisions:argv",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:ssh",

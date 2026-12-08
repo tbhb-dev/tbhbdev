@@ -28,6 +28,7 @@ from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
+from tbhbdev.support import ssh
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
@@ -141,13 +142,13 @@ def _execute(args: argparse.Namespace) -> int:
     except transport.CollisionError:
         metadata.archive_metadata(metadata.metadata_path(run.name), run.started)
         raise
-    except transport.TransportError as exc:
+    except ssh.TransportError as exc:
         return startup.start_error(loaded, run, exc)
     try:
         return startup.poll_launch(loaded, run, deadline)
     except transport.CollisionError:
         metadata.not_owner(run)
-    except transport.TransportError:
+    except ssh.TransportError:
         return startup.unconfirmed(loaded, run, "unreachable")
 
 

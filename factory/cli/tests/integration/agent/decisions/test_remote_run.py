@@ -13,6 +13,7 @@ from remote_script_example import execute, execute_ssh, no_session, with_test_pa
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_host, remote_run
+from tbhbdev.support import ssh
 
 
 @pytest.mark.parametrize("error", ["unrelated failure", "missing"])
@@ -86,9 +87,9 @@ def test_untrusted_run_files(
     else:
         path.write_bytes(content)
 
-    monkeypatch.setattr(transport, "execute", execute_ssh)
+    monkeypatch.setattr(ssh, "execute", execute_ssh)
     if expected is None:
-        with pytest.raises((ValueError, transport.TransportError)):
+        with pytest.raises((ValueError, ssh.TransportError)):
             transport.read(
                 settings(),
                 LINUX,

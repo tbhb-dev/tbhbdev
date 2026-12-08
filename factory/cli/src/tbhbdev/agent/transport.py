@@ -7,24 +7,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import worktree_errors
-from tbhbdev.agent.decisions import argv, remote_run
+from tbhbdev.agent.decisions import remote_run
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
-
-# Keep the transport's existing terminal_text export.
-from tbhbdev.support.terminal import terminal_text as terminal_text  # noqa: PLC0414
+from tbhbdev.support.terminal import terminal_text
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Host, Settings
-
-asyncio = ssh.asyncio
-shutil = ssh.shutil
-sys = ssh.sys
-TransportError = ssh.TransportError
-executable = ssh.executable
-execute = ssh.execute
-
 
 COLLISION = 73
 MAX_RC = 255
@@ -44,7 +34,7 @@ class CollisionError(OSError):
     """The remote name belongs to another invocation."""
 
 
-class RemoteExitError(TransportError):
+class RemoteExitError(ssh.TransportError):
     """The host answered and its command exited nonzero."""
 
 
@@ -60,14 +50,6 @@ class Stdin:
 
     def encode(self) -> bytes:
         return f"{self.owner}\n".encode() + self.data
-
-
-def ssh_argv(
-    host: Host,
-    remote: tuple[str, ...],
-) -> tuple[str, ...]:
-    """The driver's call to HOST, which runs REMOTE in the host's shell."""
-    return ssh.ssh_argv(host, argv.ssh_command(host.shell, remote), find=executable)
 
 
 def call(
@@ -89,9 +71,10 @@ def call_bytes(
     timeout: float = 30,
 ) -> bytes:
     data = b"" if stdin is None else stdin.encode()
-    code, output, stderr = ssh.run_args(
-        host.name, ssh_argv(host, command), data, timeout=timeout, runner=execute
+    args = ssh.ssh_argv(
+        host.name, command, account=host.account, login_shell=host.shell
     )
+    code, output, stderr = ssh.run_args(host.name, args, data, timeout=timeout)
     if code == COLLISION:
         message = f"{host.name}: run name collision"
         raise CollisionError(message)
@@ -100,18 +83,8 @@ def call_bytes(
         if stderr.strip():
             detail = worktree_errors.safe_stderr_detail(stderr.decode(errors="replace"))
             message = f"{message}: {detail}"
-        raise (TransportError if code == SSH_FAILED else RemoteExitError)(message)
+        raise (ssh.TransportError if code == SSH_FAILED else RemoteExitError)(message)
     return output
-
-
-def probe(
-    host: Host,
-    script: str,
-    *,
-    timeout: float = 30,
-) -> tuple[int, bytes, bytes]:
-    """Run SCRIPT on HOST through the launch ssh command and return its result."""
-    return ssh.probe(host, script, timeout=timeout, runner=execute)
 
 
 def shell(

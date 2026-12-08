@@ -2,21 +2,19 @@
 
 import asyncio
 import io
-import os
 import shlex
 import tarfile
 from typing import TYPE_CHECKING, TypedDict
 
 import pytest
-from agent_driver_example import write_standalone_fake
 from agent_example import LINUX, settings, trusted_executables
 
 from tbhbdev.agent import model, transport
 from tbhbdev.agent.decisions import remote_run
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
-    from pathlib import Path
 
 pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
 
@@ -35,20 +33,6 @@ def fixed_reading(monkeypatch: pytest.MonkeyPatch, payload: str) -> None:
         return payload
 
     monkeypatch.setattr(transport, "shell", shell)
-
-
-@pytest.mark.parametrize("error", [OSError("example"), TimeoutError("example")])
-def test_transport_exceptions(
-    monkeypatch: pytest.MonkeyPatch, error: Exception
-) -> None:
-    async def fail(*_args: object, **_kwargs: object) -> tuple[int, bytes, bytes]:
-        raise error
-
-    monkeypatch.setattr(transport, "execute", fail)
-    with pytest.raises(transport.TransportError) as caught:
-        transport.call(settings(), LINUX, ("true",))
-    assert str(caught.value) == "example-linux: transport failed"
-    assert caught.value.__cause__ is error
 
 
 @pytest.mark.parametrize(("timeout", "expected"), [(1.5, 1.5), (0, 0.001), (-1, 0.001)])
@@ -71,8 +55,8 @@ def test_transport_bounds(
         assert seconds == expected
         return await future
 
-    monkeypatch.setattr(transport.asyncio, "wait_for", wait_for)
-    monkeypatch.setattr(transport, "execute", run)
+    monkeypatch.setattr(asyncio, "wait_for", wait_for)
+    monkeypatch.setattr(ssh, "execute", run)
     stdin = transport.Stdin("owner-1", b"example")
     assert (
         transport.call(settings(), LINUX, ("true",), stdin, timeout=timeout)
@@ -91,8 +75,8 @@ def test_failed_fetch_shows_git_error_without_token(
         )
         return 128, b"", error.encode()
 
-    monkeypatch.setattr(transport, "execute", fail)
-    with pytest.raises(transport.TransportError) as caught:
+    monkeypatch.setattr(ssh, "execute", fail)
+    with pytest.raises(ssh.TransportError) as caught:
         transport.call(settings(), LINUX, ("true",))
     assert isinstance(caught.value, transport.RemoteExitError)
     message = str(caught.value)
@@ -112,8 +96,8 @@ def test_failed_remote_step_shows_every_stderr_line(
         )
         return 128, b"", error.encode()
 
-    monkeypatch.setattr(transport, "execute", fail)
-    with pytest.raises(transport.TransportError) as caught:
+    monkeypatch.setattr(ssh, "execute", fail)
+    with pytest.raises(ssh.TransportError) as caught:
         transport.call(settings(), LINUX, ("true",))
     message = str(caught.value)
     assert "Permission denied (publickey)." in message
@@ -124,8 +108,8 @@ def test_remote_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fail(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
         return 255, b"private remote output", b""
 
-    monkeypatch.setattr(transport, "execute", fail)
-    with pytest.raises(transport.TransportError) as caught:
+    monkeypatch.setattr(ssh, "execute", fail)
+    with pytest.raises(ssh.TransportError) as caught:
         transport.call(settings(), LINUX, ("true",))
     assert not isinstance(caught.value, transport.RemoteExitError)
     assert str(caught.value) == "example-linux: remote command failed (255)"
@@ -279,51 +263,9 @@ def test_call_uses_fixed_connection_settings(monkeypatch: pytest.MonkeyPatch) ->
         assert seconds == 30
         return await future
 
-    monkeypatch.setattr(transport.asyncio, "wait_for", wait_for)
-    monkeypatch.setattr(transport, "execute", run)
+    monkeypatch.setattr(asyncio, "wait_for", wait_for)
+    monkeypatch.setattr(ssh, "execute", run)
     assert transport.call(config, LINUX, ("true",)) == ""
-
-
-def test_exec_streams_stdin_and_captures_both_outputs(
-    tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
-    program = tmp_path / "example-tool"
-    write_standalone_fake(
-        program,
-        (
-            "import sys\nsys.stdout.buffer.write(sys.stdin.buffer.read())\n"
-            'sys.stderr.write("example-error")\n'
-        ),
-    )
-    assert asyncio.run(
-        transport.execute((str(program), "argument"), b"example-input")
-    ) == (0, b"example-input", b"example-error")
-    assert capfd.readouterr() == ("", "")
-
-
-def test_timeout_reaps_only_its_ssh_child(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    program = tmp_path / "ssh"
-    pid_file = tmp_path / "pid"
-    write_standalone_fake(
-        program,
-        (
-            "import os\nimport time\nfrom pathlib import Path\n"
-            f"Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
-            "time.sleep(2)\n"
-        ),
-    )
-
-    def executable(_name: str) -> str:
-        return str(program)
-
-    monkeypatch.setattr(transport, "executable", executable)
-    with pytest.raises(transport.TransportError, match="transport failed"):
-        transport.call(settings(), LINUX, ("true",), timeout=0.5)
-    pid = int(pid_file.read_text())
-    with pytest.raises(ChildProcessError):
-        os.waitpid(pid, os.WNOHANG)
 
 
 @pytest.mark.parametrize("rc", ["0", "1", "255", "255\n"])
@@ -372,11 +314,11 @@ def test_collision_is_not_a_transport_failure(monkeypatch: pytest.MonkeyPatch) -
     async def refuse(_args: tuple[str, ...], _data: bytes) -> tuple[int, bytes, bytes]:
         return 73, b"untrusted output", b""
 
-    monkeypatch.setattr(transport, "execute", refuse)
+    monkeypatch.setattr(ssh, "execute", refuse)
     with pytest.raises(transport.CollisionError) as caught:
         transport.call(settings(), LINUX, ("true",))
     assert str(caught.value) == "example-linux: run name collision"
-    assert not isinstance(caught.value, transport.TransportError)
+    assert not isinstance(caught.value, ssh.TransportError)
 
 
 @pytest.mark.parametrize("session", ["0", "1"])
@@ -417,41 +359,3 @@ def test_read_invalid_utf8_status(monkeypatch: pytest.MonkeyPatch, field: str) -
             LINUX,
             ("sample", "example-owner"),
         )
-
-
-def test_execute_preserves_nonzero_status(tmp_path: Path) -> None:
-    program = tmp_path / "example-tool"
-    write_standalone_fake(program, "import sys\nprint('failed')\nsys.exit(9)\n")
-    assert asyncio.run(transport.execute((str(program),), b"")) == (9, b"failed\n", b"")
-
-
-def test_probe_preserves_nonzero_status_and_uses_default_timeout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    async def run(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
-        assert args == transport.ssh_argv(LINUX, ("/bin/sh", "-c", "echo hi"))
-        assert data == b""
-        return 7, b"out\n", b"err\n"
-
-    async def wait_for(
-        future: Awaitable[tuple[int, bytes, bytes]], seconds: float
-    ) -> tuple[int, bytes, bytes]:
-        assert seconds == 30
-        return await future
-
-    monkeypatch.setattr(transport.asyncio, "wait_for", wait_for)
-    monkeypatch.setattr(transport, "execute", run)
-    assert transport.probe(LINUX, "echo hi") == (7, b"out\n", b"err\n")
-
-
-def test_probe_raises_transport_error_on_failure(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    async def fail(*_args: object, **_kwargs: object) -> tuple[int, bytes, bytes]:
-        raise TimeoutError
-
-    monkeypatch.setattr(transport, "execute", fail)
-    with pytest.raises(
-        transport.TransportError, match="example-linux: transport failed"
-    ):
-        transport.probe(LINUX, "true")

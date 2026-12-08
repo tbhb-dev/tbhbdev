@@ -351,28 +351,16 @@ def _push_credential_check() -> Check:
     )
 
 
-def _parse_args(argv: list[str], prog: str) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog=prog)
-    subparsers = parser.add_subparsers(dest="verb", required=True)
-    check = subparsers.add_parser("check")
-    check.add_argument("--json", action="store_true")
-    check.add_argument("--no-fetch", action="store_true")
-    repair_parser = subparsers.add_parser("repair")
-    repair_parser.add_argument("--json", action="store_true")
-    repair_parser.add_argument("--dry-run", action="store_true")
-    probe_parser = subparsers.add_parser("probe")
-    probe_parser.add_argument("host")
-    probe_parser.add_argument("remote")
-    return parser.parse_args(argv)
-
-
 def _probe_remote(host_name: str, remote: str) -> int:
-    loaded = settings.load()
-    host = next((item for item in loaded.hosts if item.name == host_name), None)
+    host = next(
+        (host for host in settings.load().hosts if host.name == host_name), None
+    )
     if host is None:
         message = f"host {host_name!r} isn't configured"
         raise Invalid(message)
-    code, output, stderr = ssh.probe(host, remote)
+    code, output, stderr = ssh.probe(
+        host.name, remote, account=host.account, login_shell=host.shell
+    )
     if output:
         sys.stdout.write(output.decode(errors="replace"))
     if stderr:
@@ -381,7 +369,16 @@ def _probe_remote(host_name: str, remote: str) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
-    args = _parse_args(argv, prog)
+    parser = argparse.ArgumentParser(prog=prog)
+    subparsers = parser.add_subparsers(dest="verb", required=True)
+    for verb, option in (("check", "--no-fetch"), ("repair", "--dry-run")):
+        subparser = subparsers.add_parser(verb)
+        subparser.add_argument("--json", action="store_true")
+        subparser.add_argument(option, action="store_true")
+    probe_parser = subparsers.add_parser("probe")
+    probe_parser.add_argument("host")
+    probe_parser.add_argument("remote")
+    args = parser.parse_args(argv)
     home, start = Path.home(), time.monotonic()
     try:
         if args.verb == "probe":
@@ -395,7 +392,6 @@ def main(argv: list[str], prog: str) -> int:
         report = _write_fitness(home, found, start)
     except (
         userconfig.ConfigError,
-        Invalid,
         OSError,
         ValueError,
         subprocess.SubprocessError,
