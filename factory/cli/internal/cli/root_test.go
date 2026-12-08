@@ -66,7 +66,6 @@ func TestRootFailures(t *testing.T) {
 				Stdin:  strings.NewReader(""),
 				Stdout: &stdout,
 				Stderr: &stderr,
-				Getenv: nil,
 			}
 
 			code := cli.Run(ctx, inv, nil)
@@ -114,7 +113,6 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 		Stdin:  strings.NewReader("fixed-input"),
 		Stdout: &stdout,
 		Stderr: &stderr,
-		Getenv: nil,
 	}
 
 	code := cli.Run(t.Context(), inv, commands)

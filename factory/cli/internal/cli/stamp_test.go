@@ -16,17 +16,7 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 )
 
-const (
-	runLogEnv      = "TBHBDEV_RUN_LOG"
-	runStampDirEnv = "TBHBDEV_RUN_STAMP_DIR"
-	runLogName     = "run.log"
-)
-
-func envLookup(values map[string]string) func(string) string {
-	return func(key string) string {
-		return values[key]
-	}
-}
+const runLogName = "run.log"
 
 func readRunLog(t *testing.T, dir string) []string {
 	t.Helper()
@@ -66,22 +56,18 @@ func TestStampRecordsFirstCallAndDistinctKinds(t *testing.T) {
 		},
 	}
 
-	env := envLookup(map[string]string{
-		runLogEnv:      logPath,
-		runStampDirEnv: stampDir,
-	})
-
 	run := func(args ...string) {
 		t.Helper()
 
 		var stdout, stderr bytes.Buffer
 
 		code := cli.Run(t.Context(), cli.Invocation{
-			Args:   args,
-			Stdin:  strings.NewReader(""),
-			Stdout: &stdout,
-			Stderr: &stderr,
-			Getenv: env,
+			Args:        args,
+			Stdin:       strings.NewReader(""),
+			Stdout:      &stdout,
+			Stderr:      &stderr,
+			RunLog:      logPath,
+			RunStampDir: stampDir,
 		}, commands)
 		if code != 0 {
 			t.Fatalf("cli.Run(%v) = %d, stderr=%q", args, code, stderr.String())
@@ -141,11 +127,6 @@ func TestStampConcurrentSameKindWritesOneMarker(t *testing.T) {
 		},
 	}
 
-	env := envLookup(map[string]string{
-		runLogEnv:      logPath,
-		runStampDirEnv: stampDir,
-	})
-
 	const workers = 16
 
 	var group sync.WaitGroup
@@ -159,11 +140,12 @@ func TestStampConcurrentSameKindWritesOneMarker(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 
 			code := cli.Run(t.Context(), cli.Invocation{
-				Args:   []string{hookCmd, "arg"},
-				Stdin:  strings.NewReader(""),
-				Stdout: &stdout,
-				Stderr: &stderr,
-				Getenv: env,
+				Args:        []string{hookCmd, "arg"},
+				Stdin:       strings.NewReader(""),
+				Stdout:      &stdout,
+				Stderr:      &stderr,
+				RunLog:      logPath,
+				RunStampDir: stampDir,
 			}, commands)
 			if code != 0 {
 				t.Errorf("cli.Run returned %d", code)
@@ -198,35 +180,31 @@ func TestStampIgnoresFlagsAndUnsetEnv(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name string
-		env  map[string]string
-		args []string
+		name     string
+		runLog   string
+		stampDir string
+		args     []string
 	}{
 		{
 			name: "unset env",
-			env:  map[string]string{},
 			args: []string{versionFlag},
 		},
 		{
-			name: "missing dir",
-			env:  map[string]string{runLogEnv: runLogName},
-			args: []string{versionFlag},
+			name:   "missing dir",
+			runLog: runLogName,
+			args:   []string{versionFlag},
 		},
 		{
-			name: "flag invocation",
-			env: map[string]string{
-				runLogEnv:      runLogName,
-				runStampDirEnv: "stamps",
-			},
-			args: []string{versionFlag},
+			name:     "flag invocation",
+			runLog:   runLogName,
+			stampDir: "stamps",
+			args:     []string{versionFlag},
 		},
 		{
-			name: "empty args",
-			env: map[string]string{
-				runLogEnv:      runLogName,
-				runStampDirEnv: "stamps",
-			},
-			args: nil,
+			name:     "empty args",
+			runLog:   runLogName,
+			stampDir: "stamps",
+			args:     nil,
 		},
 	}
 
@@ -235,22 +213,25 @@ func TestStampIgnoresFlagsAndUnsetEnv(t *testing.T) {
 			t.Parallel()
 
 			tmp := t.TempDir()
-			envMap := make(map[string]string, len(test.env))
 
-			for k, v := range test.env {
-				if v != "" {
-					envMap[k] = filepath.Join(tmp, v)
-				}
+			var runLog, stampDir string
+			if test.runLog != "" {
+				runLog = filepath.Join(tmp, test.runLog)
+			}
+
+			if test.stampDir != "" {
+				stampDir = filepath.Join(tmp, test.stampDir)
 			}
 
 			var stdout, stderr bytes.Buffer
 
 			code := cli.Run(t.Context(), cli.Invocation{
-				Args:   test.args,
-				Stdin:  strings.NewReader(""),
-				Stdout: &stdout,
-				Stderr: &stderr,
-				Getenv: envLookup(envMap),
+				Args:        test.args,
+				Stdin:       strings.NewReader(""),
+				Stdout:      &stdout,
+				Stderr:      &stderr,
+				RunLog:      runLog,
+				RunStampDir: stampDir,
 			}, nil)
 			if code != 0 {
 				t.Fatalf("cli.Run = %d, stderr=%q", code, stderr.String())

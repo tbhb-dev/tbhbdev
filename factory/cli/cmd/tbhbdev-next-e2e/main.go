@@ -77,11 +77,12 @@ func runHook(_ context.Context, command cli.CommandInvocation) int {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := cli.Run(ctx, cli.Invocation{
-		Args:   os.Args[1:],
-		Stdin:  os.Stdin,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
-		Getenv: os.Getenv,
+		Args:        os.Args[1:],
+		Stdin:       os.Stdin,
+		Stdout:      os.Stdout,
+		Stderr:      os.Stderr,
+		RunLog:      os.Getenv("TBHBDEV_RUN_LOG"),
+		RunStampDir: os.Getenv("TBHBDEV_RUN_STAMP_DIR"),
 	}, map[string]cli.Command{
 		"hook": runHook,
 		"work": func(_ context.Context, command cli.CommandInvocation) int {

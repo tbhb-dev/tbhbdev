@@ -34,11 +34,12 @@ var (
 
 // Invocation holds the arguments and I/O streams for a command run.
 type Invocation struct {
-	Stdin  io.Reader
-	Stdout io.Writer
-	Stderr io.Writer
-	Getenv func(string) string
-	Args   []string
+	Stdin       io.Reader
+	Stdout      io.Writer
+	Stderr      io.Writer
+	RunLog      string
+	RunStampDir string
+	Args        []string
 }
 
 // CommandInvocation contains the arguments and streams for a dispatched command.
@@ -58,7 +59,7 @@ func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
 		return writeResult(inv.Stderr, ctxErr)
 	}
 
-	recordStamp(inv.Args, inv.Getenv)
+	recordStamp(inv.Args, inv.RunLog, inv.RunStampDir)
 
 	if len(inv.Args) > 0 && !strings.HasPrefix(inv.Args[0], "-") {
 		return dispatch(ctx, inv, commands)

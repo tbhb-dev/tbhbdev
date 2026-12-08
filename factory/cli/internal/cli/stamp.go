@@ -17,12 +17,10 @@ import (
 )
 
 const (
-	runLogEnv      = "TBHBDEV_RUN_LOG"
-	runStampDirEnv = "TBHBDEV_RUN_STAMP_DIR"
-	stampDirMode   = 0o700
-	stampFileMode  = 0o600
-	buildKeyLen    = 16
-	unknownValue   = "unknown"
+	stampDirMode  = 0o700
+	stampFileMode = 0o600
+	buildKeyLen   = 16
+	unknownValue  = "unknown"
 )
 
 var stampWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
@@ -130,14 +128,7 @@ func buildCommit() string {
 	return unknownValue
 }
 
-func recordStamp(args []string, getenv func(string) string) {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-
-	logPath := getenv(runLogEnv)
-	stampDir := getenv(runStampDirEnv)
-
+func recordStamp(args []string, logPath, stampDir string) {
 	if logPath == "" || stampDir == "" {
 		return
 	}
