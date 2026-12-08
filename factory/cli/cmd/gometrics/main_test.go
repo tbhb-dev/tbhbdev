@@ -257,8 +257,10 @@ func TestCountDeclarationsOnPhysicalLines(t *testing.T) {
 	files := token.NewFileSet()
 
 	file, err := parser.ParseFile(files, "test.go", source, parser.SkipObjectResolution)
-	if err != nil {
+	if err != nil || file == nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	metrics := Metrics{}
