@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from agent_driver_example import Remote
+    from pytest_mock import MockerFixture
 
     from tbhbdev.agent import model
     from tbhbdev.agent.driver.decisions.metadata import Run
@@ -28,11 +29,14 @@ def reset_version_heal() -> None:
 
 @pytest.fixture
 def remote(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    isolated_home: Path,
 ) -> Remote:
     assert isolated_home.is_dir()
     result = setup(tmp_path, monkeypatch)
-    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
+    mocker.patch.object(agent_settings, "load", autospec=True, return_value=CONFIG)
 
     # Keep coverage of management for recorded runs from before the new default.
     def legacy_prepare(
@@ -48,7 +52,9 @@ def remote(
         )
         return run
 
-    monkeypatch.setattr(coordinator, "prepare", legacy_prepare)
+    mocker.patch.object(
+        coordinator, "prepare", autospec=True, side_effect=legacy_prepare
+    )
 
     ticking(monkeypatch, 10)
     return result

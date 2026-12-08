@@ -11,6 +11,7 @@ cli_py_test(
     name = "test_cleanup_io",
     srcs = ["test_cleanup_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -61,6 +62,7 @@ cli_py_test(
     name = "test_inputs_io",
     srcs = ["test_inputs_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:telemetry",
@@ -164,7 +166,10 @@ cli_py_test(
     name = "test_metadata_io",
     srcs = ["test_metadata_io.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/tests:agent_driver_example"],
+    pyi_deps = [
+        "//factory/cli/tests:agent_driver_example",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -182,6 +187,7 @@ cli_py_test(
     srcs = ["test_reviews_io.py"],
     imports = ["../../.."],
     pyi_deps = [
+        "@cli_pip//pytest_mock",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
         "//factory/cli/tests:agent_driver_example",
     ],
@@ -203,7 +209,10 @@ cli_py_test(
     name = "test_startup_io",
     srcs = ["test_startup_io.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/tests:agent_driver_example"],
+    pyi_deps = [
+        "//factory/cli/tests:agent_driver_example",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -285,6 +294,7 @@ cli_py_library(
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:driver_scenarios",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

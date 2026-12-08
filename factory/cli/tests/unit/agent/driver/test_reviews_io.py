@@ -3,7 +3,6 @@
 import dataclasses
 import json
 from typing import TYPE_CHECKING, NoReturn
-from unittest.mock import Mock
 
 import pytest
 from agent_cli_example import run_agent
@@ -24,6 +23,7 @@ from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
+    from pytest_mock import MockerFixture
 
     from tbhbdev.agent.driver.decisions.metadata import Run
 
@@ -60,7 +60,7 @@ def test_a_review_may_start_when_the_first_has_ended(remote: Remote) -> None:
 
 
 def test_an_unreachable_host_still_counts_the_first_run_as_live(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
+    remote: Remote, mocker: MockerFixture
 ) -> None:
     second = recorded_review(remote)
 
@@ -68,7 +68,7 @@ def test_an_unreachable_host_still_counts_the_first_run_as_live(
         message = "example-linux: transport failed"
         raise ssh.TransportError(message)
 
-    monkeypatch.setattr(transport, "read", unreachable)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=unreachable)
     with pytest.raises(Invalid, match="hasn't ended"):
         reviews.refuse_live_duplicate(CONFIG, second)
 
@@ -83,7 +83,7 @@ def age_first_run(**request: object) -> None:
 
 
 def test_a_first_run_past_its_time_limit_no_longer_blocks(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
+    remote: Remote, mocker: MockerFixture
 ) -> None:
     second = recorded_review(remote)
     age_first_run(timeout=60)
@@ -91,15 +91,15 @@ def test_a_first_run_past_its_time_limit_no_longer_blocks(
     def no_read(*_args: object, **_kwargs: object) -> NoReturn:
         pytest.fail("past the limit, no read")
 
-    monkeypatch.setattr(transport, "read", no_read)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=no_read)
     reviews.refuse_live_duplicate(CONFIG, second)
 
 
 def test_a_record_that_disappears_during_the_scan_is_skipped(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
+    remote: Remote, mocker: MockerFixture
 ) -> None:
     second = recorded_review(remote)
-    monkeypatch.setattr(reviews, "load", Mock(side_effect=FileNotFoundError))
+    mocker.patch.object(reviews, "load", autospec=True, side_effect=FileNotFoundError)
     reviews.refuse_live_duplicate(CONFIG, second)
 
 
@@ -124,19 +124,23 @@ def test_two_declared_variants_may_review_one_commit(remote: Remote) -> None:
 
 
 def test_a_fifth_live_review_of_the_same_commit_is_refused(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    remote: Remote, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     review = recorded_review(remote, "--variant", "one")
     live = transport.Reading("running", None, launched=True, session=True, text="")
-    monkeypatch.setattr(transport, "read", Mock(return_value=live))
+    mocker.patch.object(transport, "read", autospec=True, return_value=live)
     for variant in ("two", "three", "four"):
         review.name = f"review-{variant}"
         review.request = dataclasses.replace(review.request, variant=variant)
         reviews.refuse_live_duplicate(CONFIG, review)
         metadata.save(review)
 
-    stream = Mock(side_effect=AssertionError("started a fifth review"))
-    monkeypatch.setattr(transport, "stream", stream)
+    stream = mocker.patch.object(
+        transport,
+        "stream",
+        autospec=True,
+        side_effect=AssertionError("started a fifth review"),
+    )
     argv = arguments(
         remote, "--profile", "review", "--ref", COMMIT, "--variant", "five"
     )

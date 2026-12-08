@@ -3,7 +3,7 @@
 import datetime as dt
 import json
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from agent_driver_example import (
@@ -30,6 +30,8 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture, MockType
+
 
 def test_unsandboxed_clean_refuses_a_run_without_a_result(
     remote: Remote, capsys: pytest.CaptureFixture[str]
@@ -44,11 +46,10 @@ def test_unsandboxed_clean_refuses_a_run_without_a_result(
 @pytest.mark.parametrize("branch", [False, True])
 def test_clean_refuses_unpushed_build_worktree(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     branch: bool,
 ) -> None:
-    monkeypatch.setattr(coordinator, "prepare", PREPARE)
+    cast("MockType", coordinator.prepare).side_effect = PREPARE
     assert launch(remote) == 0
     remote.configure(session=False, branch=branch)
     tree = remote.root / (
@@ -166,25 +167,21 @@ def finish_run_files(remote: Remote) -> None:
 
 
 def test_clean_moves_every_run_file_with_one_utc_stamp(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
+    remote: Remote, mocker: MockerFixture
 ) -> None:
     assert launch(remote) == 0
     remote.configure(session=False)
     finish_run_files(remote)
     (remote.state / "index.jsonl").write_text("preserve\n")
 
-    class FixedTime:
-        @staticmethod
-        def now(tz: dt.tzinfo) -> dt.datetime:
-            assert tz is dt.UTC
-            return dt.datetime(2026, 11, 9, 1, 2, 3, 456789, tzinfo=dt.UTC)
-
-    monkeypatch.setattr(cleanup, "datetime", FixedTime)
+    fixed = mocker.patch.object(cleanup, "datetime", autospec=True)
+    fixed.now.return_value = dt.datetime(2026, 11, 9, 1, 2, 3, 456789, tzinfo=dt.UTC)
     previous = os.umask(0)
     try:
         assert command("clean", "--force") == 0
     finally:
         os.umask(previous)
+    fixed.now.assert_called_with(dt.UTC)
     stamp = "20261109T010203456789Z"
     local = remote.local / "tbhbdev/agent-runs/trash" / stamp
     assert "trash" in {entry.name for entry in metadata.directory().iterdir()}
@@ -313,7 +310,7 @@ def test_clean_fallback_requires_force(
 
 def test_lost_clean_reply_cannot_clean_new_owner(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert launch(remote) == 0
@@ -337,9 +334,9 @@ def test_lost_clean_reply_cannot_clean_new_owner(
             raise ssh.TransportError(message)
         return result
 
-    monkeypatch.setattr(transport, "shell", lose)
+    shell = mocker.patch.object(transport, "shell", autospec=True, side_effect=lose)
     assert command("clean", "--force") == 1
-    monkeypatch.setattr(transport, "shell", original)
+    shell.side_effect = original
     before = {p.name: p.read_bytes() for p in remote.state.iterdir() if p.is_file()}
     assert command("clean", "--force") == 1
     assert "not owner" in capsys.readouterr().err
@@ -352,7 +349,7 @@ def test_lost_clean_reply_cannot_clean_new_owner(
 
 def test_clean_retry_after_rc_was_trashed(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     assert launch(remote) == 0
     remote.configure(session=False)
@@ -375,10 +372,10 @@ def test_clean_retry_after_rc_was_trashed(
             raise ssh.TransportError(message)
         return original(config, host, script, stdin, timeout=timeout)
 
-    monkeypatch.setattr(transport, "shell", fail)
+    shell = mocker.patch.object(transport, "shell", autospec=True, side_effect=fail)
     assert command("clean", "--force") == 1
     assert path.read_bytes() == before
-    monkeypatch.setattr(transport, "shell", original)
+    shell.side_effect = original
     assert command("clean") == 1
     assert command("clean", "--force") == 0
 
