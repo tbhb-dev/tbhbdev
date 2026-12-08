@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -415,7 +416,7 @@ def test_temporal_dev_down_alert_rule() -> None:
     by_uid = [rule["uid"] for group in rules["groups"] for rule in group["rules"]]
     assert len(by_uid) == len(set(by_uid))
     group = next(g for g in rules["groups"] if g["name"] == "temporal")
-    (rule,) = group["rules"]
+    rule = group["rules"][0]
     assert rule["uid"] == "temporal-dev-down"
     assert (rule["for"], rule["noDataState"], rule["labels"]) == ("5m", "Alerting", {})
     query, threshold = rule["data"]
@@ -424,6 +425,51 @@ def test_temporal_dev_down_alert_rule() -> None:
     assert "< 90" in query["model"]["expr"]
     assert threshold["model"]["conditions"] == [
         {"evaluator": {"type": "lt", "params": [1]}}
+    ]
+
+
+def temporal_rule(uid: str) -> dict[str, Any]:
+    rules = yaml.safe_load(
+        (repo_tree() / "config/grafana/provisioning/alerting/rules.yaml").read_text()
+    )
+    group = next(g for g in rules["groups"] if g["name"] == "temporal")
+    return next(rule for rule in group["rules"] if rule["uid"] == uid)
+
+
+def test_temporal_server_down_rule_watches_the_alloy_scrape() -> None:
+    rule = temporal_rule("temporal-server-down")
+    query, threshold = rule["data"]
+    assert (rule["for"], rule["noDataState"]) == ("5m", "Alerting")
+    assert 'up{job="prometheus.scrape.temporal"}' in query["model"]["expr"]
+    assert threshold["model"]["conditions"] == [
+        {"evaluator": {"type": "lt", "params": [1]}}
+    ]
+
+
+def test_temporal_persistence_latency_rule_uses_p95_over_one_second() -> None:
+    rule = temporal_rule("temporal-persistence-latency-high")
+    query, threshold = rule["data"]
+    expr = " ".join(query["model"]["expr"].split())
+    assert rule["for"] == "10m"
+    assert "histogram_quantile(0.95" in expr
+    assert "persistence_latency_bucket" in expr
+    assert threshold["model"]["conditions"] == [
+        {"evaluator": {"type": "gt", "params": [1]}}
+    ]
+
+
+def test_temporal_task_backlog_rule_needs_growth_and_no_pollers() -> None:
+    rule = temporal_rule("temporal-task-backlog-growing")
+    query, threshold = rule["data"]
+    expr = " ".join(query["model"]["expr"].split())
+    assert rule["for"] == "15m"
+    assert "delta(approximate_backlog_count" in expr
+    assert "unless" in expr
+    for counter in ("poll_success_total", "poll_timeouts_total"):
+        selector = f'increase({counter}{{job="prometheus.scrape.temporal"}}[15m]) > 0'
+        assert f"unless sum by (taskqueue) ({selector})" in expr
+    assert threshold["model"]["conditions"] == [
+        {"evaluator": {"type": "gt", "params": [0]}}
     ]
 
 
