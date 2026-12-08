@@ -54,7 +54,9 @@ def strip_ours(groups: list[object]) -> tuple[list[object], int | None]:
     return kept, first
 
 
-def merge_events(config: Json, desired: Mapping[str, list[Json]]) -> Json:
+def merge_events(
+    config: Json, desired: Mapping[str, list[Json]], *, install_missing: bool = True
+) -> Json:
     """Claude Code and Codex: `config` with its `hooks` events merged.
 
     This command's groups go where its first old one stood, or at the end.
@@ -64,6 +66,7 @@ def merge_events(config: Json, desired: Mapping[str, list[Json]]) -> Json:
         message = "its hooks key is not an object"
         raise InstallError(message)
     hooks = dict(cast("Json", current))  # pragma: no mutate
+    should_merge = install_missing
     for event in [*hooks, *(e for e in desired if e not in hooks)]:
         groups = hooks.get(event, [])
         if not isinstance(groups, list):
@@ -71,16 +74,47 @@ def merge_events(config: Json, desired: Mapping[str, list[Json]]) -> Json:
             raise InstallError(message)
         listed = cast("list[object]", groups)  # pragma: no mutate
         kept, first = strip_ours(listed)
+        should_merge |= first is not None
         at = len(kept) if first is None else first
         merged = [*kept[:at], *desired.get(event, []), *kept[at:]]
         if merged or first is None:
             hooks[event] = merged
         else:
             del hooks[event]
-    return {**config, "hooks": hooks}
+    return {**config, "hooks": hooks} if should_merge else config
 
 
-def merged_config(harness: str, config: Json) -> Json:
+def antigravity_user_events(events: Json) -> Json:
+    remaining = dict(events)
+    for event, entries in events.items():
+        if not isinstance(entries, list) or not entries:
+            continue
+        groups = [entry for entry in cast("list[object]", entries) if not ours(entry)]
+        kept, _ = strip_ours(groups)
+        if kept:
+            remaining[event] = kept
+        else:
+            del remaining[event]
+    return remaining
+
+
+def merge_antigravity(config: Json) -> Json:
+    """Remove managed handlers from former named groups, keeping user entries."""
+    desired = agy_hooks()
+    merged = {**config, **desired}
+    for name in desired:
+        legacy = name.replace("tbhbdev-", "tbhbdev-alpha-", 1)
+        events = config.get(legacy)
+        if isinstance(events, dict):
+            remaining = antigravity_user_events(cast("Json", events))
+            if remaining:
+                merged[legacy] = remaining
+            else:
+                del merged[legacy]
+    return merged
+
+
+def merged_config(harness: str, config: Json, *, install_missing: bool = True) -> Json:
     """A harness config with this command's hooks merged in."""
     if harness == CLAUDE:
         env = config.get("env", {})
@@ -88,16 +122,18 @@ def merged_config(harness: str, config: Json) -> Json:
             message = "its env key is not an object"
             raise InstallError(message)
         fields = cast("Json", env)  # pragma: no mutate
-        merged = merge_events(config, claude_hooks())
+        merged = merge_events(config, claude_hooks(), install_missing=install_missing)
+        if merged is config:
+            return config
         return {**merged, "env": {**fields, **AGENT_ENVIRONMENT}}
     if harness == CODEX:
-        return merge_events(config, codex_hooks())
-    return {**config, **agy_hooks()}
+        return merge_events(config, codex_hooks(), install_missing=install_missing)
+    return merge_antigravity(config)
 
 
 def parse_config(text: str | None) -> Json:
-    """Parse JSON settings, treating missing or whitespace-only text as empty."""
-    if text is None or not text.strip():
+    """Parse JSON settings, treating a missing file as an empty object."""
+    if text is None:
         return {}
     try:
         loaded = json.loads(text)

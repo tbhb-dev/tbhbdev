@@ -10,7 +10,6 @@ import pytest
 from unit.install.expectations import (
     FOREIGN_CONFIG,
     THEIRS,
-    marked,
     our_trust,
     trust_hash,
     trusted_in,
@@ -68,7 +67,7 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
 ) -> None:
     env, codex = codex_env(isolated_home)
     hooks = codex / "hooks.json"
-    old_ours = {"type": "command", "command": marked("guard-op")}
+    old_ours = {"command": "tbhbdev alpha guard-op # tbhbdev alpha install"}
     codex.mkdir()
     hooks.write_text(
         json.dumps(
@@ -84,6 +83,10 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
             }
         )
     )
+    config = codex / "config.toml"
+    old = f"{hooks}:pre_tool_use:1:2"
+    new = f"{hooks}:pre_tool_use:8:1"
+    config.write_text(f'[hooks.state."{old}"]\ntrusted_hash = "sha256:user"\n')
     assert harness_config.install_config("codex", env, dry_run=False) == 0
     written = json.loads(hooks.read_text())["hooks"]["PreToolUse"]
     assert [g.get("matcher") for g in written] == [
@@ -133,7 +136,10 @@ def test_install_config_codex_trusts_only_its_own_among_foreign_groups(
             "pre_tool_use", "^Bash$", "guard-gh-config-dir"
         ),
     }
-    assert trusted_in(codex / "config.toml") == expected
+    expected[new] = "sha256:user"
+    assert trusted_in(config) == expected
+    assert harness_config.install_config("codex", env, dry_run=False) == 0
+    assert trusted_in(config) == expected
 
 
 def test_install_config_codex_keeps_everything_else_in_config_toml(
