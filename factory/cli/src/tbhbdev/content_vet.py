@@ -14,9 +14,7 @@ type Json = dict[str, object]
 
 SCHEMA_VERSION = 1
 _PACKAGE = Path(__file__).resolve().parent
-SCHEMAS = _PACKAGE.parents[1] / "schemas"
-if not (SCHEMAS / "core.cue").is_file():
-    SCHEMAS = _PACKAGE / "schemas"
+SCHEMAS = _PACKAGE / "schemas"
 _ISSUE_SCHEMAS = _PACKAGE / "pm" / "schemas"
 _BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
 WORK_VARIANTS = {
