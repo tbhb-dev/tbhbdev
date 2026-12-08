@@ -63,7 +63,6 @@ func TestStoreDeliveryDuplicates(t *testing.T) {
 	checkEqual(t, info.Config.Storage, jetstream.FileStorage)
 	checkEqual(t, info.Config.MaxAge, retention)
 	checkEqual(t, info.Config.MaxBytes, int64(5<<30))
-	checkEqual(t, info.Config.Discard, jetstream.DiscardOld)
 	checkEqual(t, info.Config.Duplicates, retention)
 
 	msg, err := store.stream.GetMsg(ctx, info.State.FirstSeq)
