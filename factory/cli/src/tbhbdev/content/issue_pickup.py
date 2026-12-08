@@ -225,6 +225,8 @@ def _destination(row: Json) -> object:
 
 def main(argv: list[str], prog: str) -> int:
     """Print the selected IDs and per-issue membership and refusal reasons."""
+    if argv[0] == "replay":
+        return replay(argv[1:], prog)
     parser = argparse.ArgumentParser(
         prog=f"{prog} pickup",
         description="Select eligible GitHub issues in plan order and print JSON.",
@@ -238,7 +240,7 @@ def main(argv: list[str], prog: str) -> int:
     parser.add_argument("--snapshot", action="store_true", help="Use cache (max 5 min)")
     for selector in ("plan", "parent", "blocker"):
         parser.add_argument(f"--{selector}")
-    result = decide(parser.parse_args(argv))
+    result = decide(parser.parse_args(argv[1:]))
     print(json.dumps(result))
     return 2 if result["problems"] else 0
 
