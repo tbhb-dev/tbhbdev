@@ -229,19 +229,18 @@ def test_prepare_brief_attaches_design_report_for_review(
     report_body = "# CLI design report\n\n| Metric | Base | Head | Difference |"
     r_head = "0" * 40 if case == "wrong-head" else head
     r_base = "0" * 40 if case == "wrong-base" else pr_base
-    open_pr: dict[str, object] = {
+    open_pr = {
         "number": 1516,
         "state": "open",
         "base": {"sha": pr_base},
         "head": {"sha": head},
     }
-    wr: dict[str, object] = {
+    pr_ref = {"number": 1516, "base": {"sha": r_base}, "head": {"sha": r_head}}
+    wr = {
         "id": 77,
         "event": "pull_request",
         "head_sha": r_head,
-        "pull_requests": [
-            {"number": 1516, "base": {"sha": r_base}, "head": {"sha": r_head}}
-        ],
+        "pull_requests": [pr_ref],
     }
     extra = [open_pr | {"number": 1518}] if case == "ambiguous-open" else []
     _mock_design_report(
@@ -278,6 +277,10 @@ def test_design_report_edge_cases(
 
     _mock_design_report(monkeypatch, auth=None)
     assert host_design_report.fetch(run, "no pr") is None
+    assert (
+        host_design_report.fetch(make_run(tmp_path / "nc", commit=None), "no pr")
+        is None
+    )
     assert fetch({"/pulls": []}) is None
     assert fetch({"/pulls": [open_pr | {"base": {}}]}) is None
     two = [open_pr, open_pr | {"number": 1518, "head": {"sha": "0" * 40}}]
@@ -295,6 +298,7 @@ def test_design_report_edge_cases(
     )
     assert host_design_report.fetch(attr_run, "no pr") == "ok"
     run.files.write("pr", "1516")
-    assert fetch({"/artifacts": {"artifacts": []}}) is None
+    expired = [{"id": 1, "name": "design-report", "expired": True}]
+    assert fetch({"/artifacts": {"artifacts": expired}}) is None
     monkeypatch.setattr(host_design_report, "_MAX_REPORT_BYTES", 1)
     assert fetch() is None

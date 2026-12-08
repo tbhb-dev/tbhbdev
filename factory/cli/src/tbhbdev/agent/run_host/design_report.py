@@ -79,11 +79,7 @@ def _context_pr_number(run: Run, text: str) -> int | None:
 
 
 def _resolve_pr(
-    http: httpx2.Client,
-    slug: str,
-    run: Run,
-    text: str,
-    head: str,
+    http: httpx2.Client, slug: str, run: Run, text: str, head: str
 ) -> tuple[int, str] | None:
     if (pr_number := _context_pr_number(run, text)) is not None:
         response = http.get(f"/repos/{slug}/pulls/{pr_number}")
@@ -105,18 +101,10 @@ def _resolve_pr(
 
 
 def _pr_identity(record: dict[str, object]) -> tuple[int, str] | None:
-    number = record.get("number")
-    base = record.get("base")
+    number, base = record.get("number"), record.get("base")
     sha = base.get("sha") if isinstance(base, dict) else None
-    if (
-        isinstance(number, int)
-        and not isinstance(number, bool)
-        and number > 0
-        and isinstance(sha, str)
-        and sha
-    ):
-        return number, sha
-    return None
+    ok = isinstance(number, int) and not isinstance(number, bool) and number > 0
+    return (number, sha) if ok and isinstance(sha, str) and sha else None
 
 
 def _find_artifact_id(
