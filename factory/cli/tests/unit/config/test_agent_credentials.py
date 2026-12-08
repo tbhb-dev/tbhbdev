@@ -189,3 +189,14 @@ def test_partial_issues_app_configuration_is_refused(
 ) -> None:
     table = edited("credentials", "agent", present, value="v/i/ref")
     assert refused(table) == f"[agent.credentials.agent] {missing} is required"
+
+
+def test_requests_app_references_are_a_pair() -> None:
+    cred = config.parse(GOOD).credentials[0]
+    assert (cred.requests_app_client_id, cred.requests_app_pem) == (None, None)
+    table = edited("credentials", "agent", "requests_app_client_id", value="v/r/c")
+    assert refused(table) == "[agent.credentials.agent] requests_app_pem is required"
+    account = cast("Table", cast("Table", table["credentials"])["agent"])
+    account["requests_app_pem"] = "v/r/p"
+    cred = config.parse(table).credentials[0]
+    assert (cred.requests_app_client_id, cred.requests_app_pem) == ("v/r/c", "v/r/p")

@@ -10,6 +10,7 @@ repo_files()
 # The modules import one another by file name, which holds for a script run
 # from this directory.
 _SOURCES = [
+    "api.py",
     "design_report.py",
     "graph.py",
     "comparison.py",

@@ -14,6 +14,7 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
+	"go/types"
 	"maps"
 	"math"
 	"os"
@@ -25,11 +26,18 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedModule
+const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
+	packages.NeedSyntax | packages.NeedTypes | packages.NeedModule
 
 const (
-	fanIn  = "fan_in"
-	fanOut = "fan_out"
+	abstractness = "abstractness"
+	distance     = "distance"
+	fanIn        = "fan_in"
+	fanOut       = "fan_out"
+	functions    = "functions"
+	instability  = "instability"
+	lines        = "lines"
+	publicNames  = "public_names"
 )
 
 var errUsage = errors.New("usage: gometrics WORKSPACE_OR_MODULE_DIR")
@@ -187,8 +195,8 @@ func measure(dir string) (Report, error) {
 
 		in, out := fanInCount[module], len(edges[module])
 		metrics[fanIn], metrics[fanOut] = float64(in), float64(out)
-		metrics["instability"] = float64(out) / float64(max(1, in+out))
-		metrics["distance"] = math.Abs(metrics["abstractness"] + metrics["instability"] - 1)
+		metrics[instability] = float64(out) / float64(max(1, in+out))
+		metrics[distance] = math.Abs(metrics[abstractness] + metrics[instability] - 1)
 		report.Modules[module] = metrics
 		report.Totals["cumulative_component_dependency"] += len(reachable(edges, module))
 
@@ -296,8 +304,7 @@ func reachable(edges map[string][]string, start string) []string {
 
 // count measures the files of one package.
 func count(pkg *packages.Package) (Metrics, error) {
-	metrics := Metrics{"lines": 0, "functions": 0, "public_names": 0, "abstractness": 0}
-	types, interfaces := 0, 0
+	metrics := Metrics{lines: 0, functions: 0, publicNames: 0}
 
 	for _, path := range pkg.GoFiles {
 		// Bazel's runfiles can link to sources outside the package directory.
@@ -325,34 +332,33 @@ func count(pkg *packages.Package) (Metrics, error) {
 			return nil, fmt.Errorf("parse Go source: %w", err)
 		}
 
-		start := countDeclarations(file.Decls, metrics, &types, &interfaces)
+		start := countDeclarations(file.Decls, metrics)
 		if start.IsValid() {
-			metrics["lines"] += float64(codeLines(files.File(start), start, text))
+			metrics[lines] += float64(codeLines(files.File(start), start, text))
 		}
 	}
 
-	metrics["abstractness"] = float64(interfaces) / float64(max(1, types))
+	metrics[abstractness] = interfaceFraction(pkg.Types.Scope())
 
 	return metrics, nil
 }
 
 // countDeclarations counts symbols and returns the first non-import position.
-func countDeclarations(decls []ast.Decl, metrics Metrics, types, interfaces *int) token.Pos {
+func countDeclarations(decls []ast.Decl, metrics Metrics) token.Pos {
 	var start token.Pos
 
 	for _, decl := range decls {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
-			metrics["functions"]++
-			metrics["public_names"] += float64(exported(decl.Recv == nil, decl.Name))
+			metrics[functions]++
+			metrics[publicNames] += float64(exported(decl.Recv == nil, decl.Name))
 		case *ast.GenDecl:
 			if decl.Tok == token.IMPORT {
 				continue
 			}
 
 			for _, spec := range decl.Specs {
-				metrics["public_names"] += float64(specNames(spec))
-				*types, *interfaces = countType(spec, *types, *interfaces)
+				metrics[publicNames] += float64(specNames(spec))
 			}
 		}
 
@@ -385,18 +391,22 @@ func codeLines(file *token.File, start token.Pos, source []byte) int {
 	return lines
 }
 
-// countType adds a type declaration to the totals of types and interfaces.
-func countType(spec ast.Spec, types, interfaces int) (int, int) {
-	typeSpec, ok := spec.(*ast.TypeSpec)
-	if !ok {
-		return types, interfaces
+// interfaceFraction counts defined types. Aliases add to neither count.
+func interfaceFraction(scope *types.Scope) float64 {
+	counts := map[bool]int{}
+
+	for _, name := range scope.Names() {
+		decl, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || decl.IsAlias() {
+			continue
+		}
+
+		counts[types.IsInterface(decl.Type())]++
 	}
 
-	if _, abstract := typeSpec.Type.(*ast.InterfaceType); abstract {
-		interfaces++
-	}
+	interfaces, concrete := counts[true], counts[false]
 
-	return types + 1, interfaces
+	return float64(interfaces) / float64(max(1, interfaces+concrete))
 }
 
 func specNames(spec ast.Spec) int {

@@ -84,7 +84,8 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var gotStdin string
 
 	commands := map[string]cli.Command{
-		hookName: func(_ context.Context, inv cli.Invocation) int {
+		hookName: func(_ context.Context, command cli.CommandInvocation) int {
+			inv := command.Invocation
 			gotArgs = inv.Args
 
 			data, err := io.ReadAll(inv.Stdin)
@@ -148,7 +149,9 @@ func TestInstrumentObservesNamedCommands(t *testing.T) {
 		return run(ctx)
 	}
 	commands := cli.Instrument(map[string]cli.Command{
-		hookName: func(_ context.Context, inv cli.Invocation) int {
+		hookName: func(_ context.Context, command cli.CommandInvocation) int {
+			inv := command.Invocation
+
 			_, err := io.WriteString(inv.Stdout, strings.Join(inv.Args, " "))
 			if err != nil {
 				t.Error(err)

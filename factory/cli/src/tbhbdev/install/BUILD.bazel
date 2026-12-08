@@ -114,6 +114,7 @@ cli_py_library(
         ":model",
         ":settings",
         "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 

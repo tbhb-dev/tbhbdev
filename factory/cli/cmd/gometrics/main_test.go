@@ -41,13 +41,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func shared(in, out, instability, lines float64) Metrics {
-	return Metrics{
-		fanIn: in, fanOut: out, "instability": instability, "lines": lines,
-		"functions": 1, "public_names": 1, "abstractness": 0, "distance": 1 - instability,
-	}
-}
-
 // The Python design report test measures the same graph of three modules
 // and expects these shared numbers.
 func TestMeasureSharedMetrics(t *testing.T) {
@@ -59,9 +52,18 @@ func TestMeasureSharedMetrics(t *testing.T) {
 	}
 
 	want := map[string]Metrics{
-		"fixture/a": shared(0, 2, 1, 4),
-		"fixture/b": shared(1, 1, 0.5, 1),
-		"fixture/c": shared(2, 0, 0, 1),
+		"fixture/a": {
+			fanIn: 0, fanOut: 2, instability: 1, abstractness: 0, distance: 0,
+			lines: 4, functions: 1, publicNames: 1,
+		},
+		"fixture/b": {
+			fanIn: 1, fanOut: 1, instability: 0.5, abstractness: 0.5, distance: 0,
+			lines: 4, functions: 1, publicNames: 1,
+		},
+		"fixture/c": {
+			fanIn: 2, fanOut: 0, instability: 0, abstractness: 1, distance: 0,
+			lines: 3, functions: 1, publicNames: 1,
+		},
 	}
 	if !reflect.DeepEqual(got.Modules, want) {
 		t.Errorf("modules = %+v, want %+v", got.Modules, want)
@@ -87,8 +89,12 @@ func TestMeasureKnownChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := head.Modules["fixture/d"]; got[fanOut] != 1 || got["instability"] != 1 || got["distance"] != 0 {
-		t.Errorf("d = %+v, want one import and instability 1", got)
+	if got := head.Modules["fixture/d"]; got[fanOut] != 1 || got[instability] != 1 || got[distance] != 0 {
+		t.Errorf("d = %+v, want one import, instability 1, and distance 0", got)
+	}
+
+	if got := head.Modules["fixture/c"]; got[abstractness] != 0 || got[distance] != 1 {
+		t.Errorf("c = %+v, want abstractness 0 and distance 1", got)
 	}
 
 	if base.Modules["fixture/c"][fanIn] != 2 || head.Modules["fixture/c"][fanIn] != 3 {
@@ -137,7 +143,7 @@ func TestMeasureDistanceAndLayers(t *testing.T) {
 	} {
 		metrics := got.Modules[name]
 		if have := [3]float64{
-			metrics["instability"], metrics["abstractness"], metrics["distance"],
+			metrics[instability], metrics[abstractness], metrics[distance],
 		}; have != want {
 			t.Errorf("%s instability, abstractness, distance = %v, want %v", name, have, want)
 		}
@@ -175,7 +181,7 @@ func TestMeasureSplitPackage(t *testing.T) {
 	}
 
 	want := base.Modules["fixture"]
-	if want["lines"] != 4 || want["public_names"] != 3 {
+	if want[lines] != 4 || want[publicNames] != 3 {
 		t.Fatalf("base = %v, want four code lines and three exports", want)
 	}
 
@@ -256,11 +262,10 @@ func TestCountDeclarationsOnPhysicalLines(t *testing.T) {
 	}
 
 	metrics := Metrics{}
-	types, interfaces := 0, 0
-	start := countDeclarations(file.Decls, metrics, &types, &interfaces)
-	lines := codeLines(files.File(start), start, source)
+	start := countDeclarations(file.Decls, metrics)
+	physicalLines := codeLines(files.File(start), start, source)
 
-	if lines != 3 || metrics["public_names"] != 2 || metrics["functions"] != 1 {
-		t.Errorf("counted %d lines with %v, want three lines, two exports and one method", lines, metrics)
+	if physicalLines != 3 || metrics[publicNames] != 2 || metrics[functions] != 1 {
+		t.Errorf("counted %d lines with %v, want three lines, two exports and one method", physicalLines, metrics)
 	}
 }

@@ -172,8 +172,15 @@ filegroup(
     ],
     visibility = [
         "//factory/cli/tests:__pkg__",
+        "//factory/cli/tests/integration/config:__pkg__",
         "//factory/cli/tests/unit/agent:__pkg__",
     ],
+)
+
+filegroup(
+    name = "config_docs",
+    srcs = ["docs/reference/environment.md"],
+    visibility = ["//factory/cli/tests/integration/config:__pkg__"],
 )
 
 filegroup(
@@ -183,6 +190,15 @@ filegroup(
         exclude = ["schemas/testdata/**"],
     ),
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "analytics_settings_examples",
+    srcs = glob(["schemas/testdata/analytics-settings/**"]),
+    visibility = [
+        "//factory/cli/tests:__subpackages__",
+        "//factory/config:__subpackages__",
+    ],
 )
 
 filegroup(
