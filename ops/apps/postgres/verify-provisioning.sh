@@ -58,15 +58,13 @@ ORDER BY r.rolname;
 SQL
 }
 
+for role in temporal factory_owner factory_app factory_ro gateway_owner gateway_app \
+  gateway_ro graph_owner graph_app graph_ro exporter_postgres pgbouncer_auth; do
+  export "${role^^}_PASSWORD=verify-${role}"
+done
+
 run_provisioning() {
-  POSTGRES_CONTAINER="${container_name}" \
-    TEMPORAL_PASSWORD="verify-temporal" FACTORY_OWNER_PASSWORD="verify-factory-owner" \
-    FACTORY_APP_PASSWORD="verify-factory-app" FACTORY_RO_PASSWORD="verify-factory-ro" \
-    GATEWAY_OWNER_PASSWORD="verify-gateway-owner" GATEWAY_APP_PASSWORD="verify-gateway-app" \
-    GATEWAY_RO_PASSWORD="verify-gateway-ro" GRAPH_OWNER_PASSWORD="verify-graph-owner" \
-    GRAPH_APP_PASSWORD="verify-graph-app" GRAPH_RO_PASSWORD="verify-graph-ro" \
-    EXPORTER_POSTGRES_PASSWORD="verify-exporter" PGBOUNCER_AUTH_PASSWORD="verify-pgbouncer" \
-    "${script_dir}/provision.sh"
+  POSTGRES_CONTAINER="${container_name}" "${script_dir}/provision.sh"
 }
 
 run_provisioning

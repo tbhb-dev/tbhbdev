@@ -7,48 +7,31 @@
 SET password_encryption = 'scram-sha-256';
 
 -- Login roles: temporal, client roles (factory, gateway, graph), and infra roles.
-SELECT format(
-  'CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT %s PASSWORD %L',
-  r.name, r.conn, r.pw
-)
-FROM (VALUES
-  ('temporal', :'temporal_password', 50),
-  ('factory_owner', :'factory_owner_password', 5),
-  ('factory_app', :'factory_app_password', 25),
-  ('factory_ro', :'factory_ro_password', 10),
-  ('gateway_owner', :'gateway_owner_password', 5),
-  ('gateway_app', :'gateway_app_password', 25),
-  ('gateway_ro', :'gateway_ro_password', 10),
-  ('graph_owner', :'graph_owner_password', 5),
-  ('graph_app', :'graph_app_password', 25),
-  ('graph_ro', :'graph_ro_password', 10),
-  ('exporter_postgres', :'exporter_postgres_password', 5),
-  ('pgbouncer_auth', :'pgbouncer_auth_password', 10)
-) AS r(name, pw, conn)
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.name)\gexec
-
-SELECT format(
-  'ALTER ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT %s;'
-  || ' ALTER ROLE %I SET statement_timeout = %L;'
-  || ' ALTER ROLE %I SET idle_in_transaction_session_timeout = %L;'
+SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.name) THEN
+    format('CREATE ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT %s PASSWORD %L; ', r.name, r.conn, r.pw)
+  ELSE '' END
+  || format(
+    'ALTER ROLE %I WITH LOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION CONNECTION LIMIT %s;'
+    || ' ALTER ROLE %I SET statement_timeout = %L;'
+    || ' ALTER ROLE %I SET idle_in_transaction_session_timeout = %L;',
+    r.name, r.conn, r.name, r.stmt, r.name, r.idle
+  )
   || CASE WHEN r.lock IS NOT NULL THEN format(' ALTER ROLE %I SET lock_timeout = %L;', r.name, r.lock) ELSE '' END
-  || CASE WHEN r.ro THEN format(' ALTER ROLE %I SET default_transaction_read_only = on;', r.name) ELSE '' END,
-  r.name, r.conn, r.name, r.stmt, r.name, r.idle
-)
+  || CASE WHEN r.ro THEN format(' ALTER ROLE %I SET default_transaction_read_only = on;', r.name) ELSE '' END
 FROM (VALUES
-  ('temporal', 50, '60s', '60s', '10s', false),
-  ('factory_owner', 5, '300s', '60s', '10s', false),
-  ('factory_app', 25, '30s', '30s', '5s', false),
-  ('factory_ro', 10, '30s', '30s', NULL, true),
-  ('gateway_owner', 5, '300s', '60s', '10s', false),
-  ('gateway_app', 25, '30s', '30s', '5s', false),
-  ('gateway_ro', 10, '30s', '30s', NULL, true),
-  ('graph_owner', 5, '300s', '60s', '10s', false),
-  ('graph_app', 25, '30s', '30s', '5s', false),
-  ('graph_ro', 10, '30s', '30s', NULL, true),
-  ('exporter_postgres', 5, '10s', '10s', NULL, false),
-  ('pgbouncer_auth', 10, '5s', '5s', NULL, false)
-) AS r(name, conn, stmt, idle, lock, ro)\gexec
+  ('temporal', :'temporal_password', 50, '60s', '60s', '10s', false),
+  ('factory_owner', :'factory_owner_password', 5, '300s', '60s', '10s', false),
+  ('factory_app', :'factory_app_password', 25, '30s', '30s', '5s', false),
+  ('factory_ro', :'factory_ro_password', 10, '30s', '30s', NULL, true),
+  ('gateway_owner', :'gateway_owner_password', 5, '300s', '60s', '10s', false),
+  ('gateway_app', :'gateway_app_password', 25, '30s', '30s', '5s', false),
+  ('gateway_ro', :'gateway_ro_password', 10, '30s', '30s', NULL, true),
+  ('graph_owner', :'graph_owner_password', 5, '300s', '60s', '10s', false),
+  ('graph_app', :'graph_app_password', 25, '30s', '30s', '5s', false),
+  ('graph_ro', :'graph_ro_password', 10, '30s', '30s', NULL, true),
+  ('exporter_postgres', :'exporter_postgres_password', 5, '10s', '10s', NULL, false),
+  ('pgbouncer_auth', :'pgbouncer_auth_password', 10, '5s', '5s', NULL, false)
+) AS r(name, pw, conn, stmt, idle, lock, ro)\gexec
 
 SELECT format(
   'CREATE ROLE %I WITH NOLOGIN NOCREATEDB NOCREATEROLE NOSUPERUSER NOREPLICATION',

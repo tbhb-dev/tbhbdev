@@ -23,20 +23,17 @@ DATABASES = {
     "graph": ("graph_owner", ["graph_owner", "graph_app", "graph_ro"]),
 }
 
-LOGINS = [
-    "temporal",
-    "factory_owner",
-    "factory_app",
-    "factory_ro",
-    "gateway_owner",
-    "gateway_app",
-    "gateway_ro",
-    "graph_owner",
-    "graph_app",
-    "graph_ro",
-    "exporter_postgres",
-    "pgbouncer_auth",
-]
+LOGINS = list(
+    dict.fromkeys(
+        [
+            r
+            for _, roles in DATABASES.values()
+            for r in roles
+            if r != "temporal_visibility"
+        ]
+        + ["exporter_postgres", "pgbouncer_auth"]
+    )
+)
 
 
 def test_provision_sql_databases_grants_and_revokes() -> None:
@@ -78,9 +75,8 @@ def test_provision_sql_logins_limits_timeouts_and_infra() -> None:
     assert "ALTER ROLE %I SET default_transaction_read_only = on" in sql
 
     for role in LOGINS:
-        assert f"'{role}', :'{role}_password'" in sql
         assert re.search(
-            rf"\('{role}',\s*\d+,\s*'\d+s',\s*'\d+s',\s*(?:'\d+s'|NULL),\s*(?:true|false)\)",
+            rf"\('{role}',\s*:'{role}_password',\s*\d+,\s*'\d+s',\s*'\d+s',\s*(?:'\d+s'|NULL),\s*(?:true|false)\)",
             sql,
         )
 
@@ -118,6 +114,14 @@ def _provision_env(
     return env
 
 
+def _run_provision(
+    env: dict[str, str], check: bool = True
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(PROVISION_SH)], check=check, env=env, capture_output=True, text=True
+    )
+
+
 def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) -> None:
     env_text = PROVISION_ENV.read_text(encoding="utf-8")
     for role in LOGINS:
@@ -133,18 +137,12 @@ def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) ->
     for role in LOGINS:
         env[f"{role.upper()}_PASSWORD"] = f"op://vault/{role}/password"
 
-    unresolved = subprocess.run(
-        [str(PROVISION_SH)], check=False, env=env, capture_output=True, text=True
-    )
+    unresolved = _run_provision(env, check=False)
     assert unresolved.returncode != 0
     assert "Unresolved vault reference" in unresolved.stderr
 
-    ok = subprocess.run(
-        [str(PROVISION_SH)],
-        env=_provision_env(bin_dir, userlist_file, "fake-secret-value", prefix="fake"),
-        capture_output=True,
-        text=True,
-        check=True,
+    ok = _run_provision(
+        _provision_env(bin_dir, userlist_file, "fake-secret-value", prefix="fake")
     )
     assert "fake-secret-value" not in ok.stdout + ok.stderr
     rendered = psql_input.read_text(encoding="utf-8")
@@ -159,13 +157,7 @@ def test_provision_sh_updates_pgbouncer_userlist_idempotently(tmp_path: Path) ->
     bin_dir = _make_fake_psql(tmp_path)
     userlist_file = tmp_path / ".secrets" / "pgbouncer_userlist"
 
-    first = subprocess.run(
-        [str(PROVISION_SH)],
-        env=_provision_env(bin_dir, userlist_file, "dummy-pgbouncer-1"),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    first = _run_provision(_provision_env(bin_dir, userlist_file, "dummy-pgbouncer-1"))
     assert "dummy-pgbouncer-1" not in first.stdout + first.stderr
     assert stat.S_IMODE(userlist_file.parent.stat().st_mode) == 0o750
     assert stat.S_IMODE(userlist_file.stat().st_mode) == 0o640
@@ -180,12 +172,8 @@ def test_provision_sh_updates_pgbouncer_userlist_idempotently(tmp_path: Path) ->
         encoding="utf-8",
     )
 
-    second = subprocess.run(
-        [str(PROVISION_SH)],
-        env=_provision_env(bin_dir, userlist_file, 'dummy-"pgbouncer"-2'),
-        capture_output=True,
-        text=True,
-        check=True,
+    second = _run_provision(
+        _provision_env(bin_dir, userlist_file, 'dummy-"pgbouncer"-2')
     )
     assert 'dummy-"pgbouncer"-2' not in second.stdout + second.stderr
     lines = userlist_file.read_text(encoding="utf-8").splitlines()
@@ -201,12 +189,8 @@ def test_provision_sh_does_not_write_userlist_when_psql_fails(tmp_path: Path) ->
     bin_dir = _make_fake_psql(tmp_path, exit_code=1)
     userlist_file = tmp_path / ".secrets" / "pgbouncer_userlist"
 
-    result = subprocess.run(
-        [str(PROVISION_SH)],
-        env=_provision_env(bin_dir, userlist_file, "dummy-pgbouncer-fail"),
-        check=False,
-        capture_output=True,
-        text=True,
+    result = _run_provision(
+        _provision_env(bin_dir, userlist_file, "dummy-pgbouncer-fail"), check=False
     )
     assert result.returncode != 0
     assert not userlist_file.exists()
