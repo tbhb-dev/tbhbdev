@@ -11,11 +11,37 @@ from pathlib import Path
 
 from tbhbdev.support.files import append_text
 from tbhbdev.support.git import git
-from tbhbdev.support.preflight_policy import REFUSE
+from tbhbdev.support.preflight_policy import REFUSE, REQUIRED_STAGES
 
 RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
 PREFLIGHT = "lib/rules/lint/preflight/preflight.py"
+BASE = "origin/main"
 RERUN = "; CI is the full check"
+
+
+def _header(sha: str) -> str | None:
+    """The stage record header preflight writes for this commit, if resolvable."""
+    code, tip = git("rev-parse", "--verify", "--end-of-options", f"{BASE}^{{commit}}")
+    if code or not tip:
+        return None
+    code, merge_base = git("merge-base", tip, sha)
+    if code or not merge_base:
+        return None
+    return f"base {tip} merge-base {merge_base}"
+
+
+def _missing(sha: str, stages: Path) -> str:
+    passed: set[str] = set()
+    try:
+        lines = stages.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines: list[str] = []
+    if lines and lines[0] == _header(sha):
+        passed = {
+            line.removesuffix(" PASS") for line in lines[1:] if line.endswith(" PASS")
+        }
+    names = " ".join(stage for stage in REQUIRED_STAGES if stage not in passed)
+    return f"no preflight result for {sha}: stages without a pass: {names}{RERUN}"
 
 
 def _record_problem(sha: str, tree: str, path: Path, missing: str) -> str:
@@ -42,6 +68,8 @@ def _problem(sha: str) -> str | None:
         if code:
             return missing
         common, tree = location.rsplit("\n", 1)
+        records = Path(common) / "tbhbdev-preflight"
+        missing = _missing(sha, records / f"{sha}.stages")
         probe = subprocess.run(  # nosec B603 B607
             ["git", "cat-file", "-e", f"{sha}:{PREFLIGHT}"],
             capture_output=True,
@@ -52,7 +80,6 @@ def _problem(sha: str) -> str | None:
             # Git also diagnoses when the missing path exists in the worktree.
             absent = f"fatal: path '{PREFLIGHT}' ".encode()
             return None if probe.stderr.startswith(absent) else missing
-        records = Path(common) / "tbhbdev-preflight"
         record = records / sha
         if record.exists():
             return _record_problem(sha, tree, record, missing)

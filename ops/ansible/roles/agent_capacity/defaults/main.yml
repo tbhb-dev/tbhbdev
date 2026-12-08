@@ -4,10 +4,15 @@ agent_capacity_repo: "{{ role_path }}/../../../.."
 agent_capacity_binary: /usr/local/bin/agent-capacity
 agent_capacity_spool_dir: ""
 agent_capacity_interval: 60s
+# Empty means the role builds http://<service>.<MagicDNS suffix>:4318 from
+# `tailscale status --json` on the host, so the tailnet domain stays private.
 agent_capacity_otlp_endpoint: ""
+agent_capacity_otlp_service: otlp
 agent_capacity_otlp_protocol: http/protobuf
+# Empty means the role derives ~/.codex under the collector account.
 agent_capacity_codex_home: ""
 agent_capacity_codex_account: primary
+# Empty means the role derives ~/.claude/projects under the collector account.
 agent_capacity_claude_transcripts: ""
 agent_capacity_claude_account: primary
 agent_capacity_run: true
