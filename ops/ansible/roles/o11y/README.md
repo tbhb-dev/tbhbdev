@@ -35,10 +35,11 @@ Set these variables explicitly. Deployment supplies no defaults for them.
 | `alert_email_to`, `alert_smtp_from` | Alert recipient and sender email addresses |
 | `alert_smtp_host`, `alert_smtp_port`, `alert_smtp_user` | Simple Mail Transfer Protocol (SMTP) connection settings with Transport Layer Security (TLS) verification enabled |
 | `alert_discord_webhook_ref`, `alert_smtp_password_ref` | Two `vault / item / field` references |
+| `alert_gateway_url_ref`, `alert_gateway_secret_ref` | Two more references: the event gateway base URL without a trailing slash, and the gateway's Grafana webhook secret |
 | `secrets_vault` | Vault name that both references must use |
 | `lookup_command` | Controller command invoked with one shell-quoted reference |
 
-Set `o11y_lookup_command` to `env -u SSH_AUTH_SOCK tbhbdev secret read`, following `o11y_vm_tailscale_lookup_command`. The controller resolves each reference directly into `copy` content. The role never stores resolved values in facts or registered variables. Secret tasks use `no_log: true` and `diff: false`. Both alert files belong to user and group IDs 472 with mode `0400`.
+Set `o11y_lookup_command` to `env -u SSH_AUTH_SOCK tbhbdev secret read`, following `o11y_vm_tailscale_lookup_command`. The controller resolves each reference directly into `copy` content. The role never stores resolved values in facts or registered variables. Secret tasks use `no_log: true` and `diff: false`. All four alert files belong to user and group IDs 472 with mode `0400`.
 
 The role includes `tbhbops_tool` for the existing `ops` account, pinned to `release_id`. The controller needs git, `uv`, and `tbhbops` on `PATH`. It archives the stack from that commit and runs `tbhbops o11y render` in a temporary directory, with the virtual machine's final configuration paths. Cleanup removes controller scratch files after the render or a failure. On the VM, `tbhbops o11y init` creates the data layout, RustFS keys, and `Grafana` administrator password. Those generated values stay on the VM. Alert values arrive afterward from the controller reads.
 
