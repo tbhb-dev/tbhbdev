@@ -10,6 +10,7 @@ cli_py_test(
     name = "test_command",
     srcs = ["test_command.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:git_hooks",
         "//factory/cli/src/tbhbdev/guard/gh_poll:command",
@@ -17,7 +18,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard/gh_poll:token",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 
