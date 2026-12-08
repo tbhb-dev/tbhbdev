@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import shlex
 import uuid
 from types import SimpleNamespace
@@ -11,6 +12,23 @@ from tbhbdev import cli, issue_import
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+@pytest.mark.parametrize("flag", ["--help", "-h"])
+def test_issue_help_lists_every_dispatched_command(
+    flag: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expected = (
+        "block check close comment create decision export ids import link link-sub "
+        "list lint move move-touches pickup record-audit relations-audit reopen "
+        "restore show unblock unlink-sub update view"
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["issue", flag])
+    out, err = capsys.readouterr()
+    assert exc.value.code == 0
+    assert (err, out.startswith("usage: tbhbdev issue ")) == ("", True)
+    assert all(re.search(rf"(?m)^\s+{c}\b", out) for c in expected.split(" "))
 
 
 @pytest.mark.parametrize("verb", ["link", "link-sub", "unlink-sub", "block", "unblock"])
@@ -798,12 +816,8 @@ def test_read_pagination_and_json_output(
     _write_issue_store(store)
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
 
-    assert (
-        cli.main(
-            ["issue", "list", "--json", "--snapshot", "--limit", "1", "--cursor", "1"]
-        )
-        == 0
-    )
+    argv = ["issue", "list", "--json", "--snapshot", "--limit", "1", "--cursor", "1"]
+    assert cli.main(argv) == 0
     captured = capsys.readouterr()
     assert captured.err == ""
     data = json.loads(captured.out)
@@ -819,10 +833,8 @@ def test_write_updates_version_and_persists(
     _write_issue_store(store)
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
 
-    assert (
-        cli.main(["issue", "update", "1", "--title", "Renamed", "--if-version", "1"])
-        == 0
-    )
+    rc = cli.main(["issue", "update", "1", "--title", "Renamed", "--if-version", "1"])
+    assert rc == 0
     assert capsys.readouterr().err == ""
     updated = json.loads(store.read_text(encoding="utf-8"))["issues"][0]
     assert updated["title"] == "Renamed"
@@ -831,8 +843,7 @@ def test_write_updates_version_and_persists(
 
 @pytest.mark.parametrize("argv", [["issue", "import"], ["issue"]])
 def test_existing_issue_usage_keeps_prior_exit_code(
-    capsys: pytest.CaptureFixture[str],
-    argv: list[str],
+    capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
     with pytest.raises(SystemExit) as exc:
         cli.main(argv)
