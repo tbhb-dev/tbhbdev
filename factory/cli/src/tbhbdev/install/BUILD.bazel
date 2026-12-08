@@ -1,3 +1,4 @@
+load("@rules_python//python:defs.bzl", "py_binary")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
 
@@ -35,6 +36,29 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":model"],
+)
+
+cli_py_library(
+    name = "release_gate",
+    srcs = ["release_gate.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":go_asset",
+        ":model",
+    ],
+)
+
+py_binary(
+    name = "release_gate_bin",
+    srcs = ["release_gate.py"],
+    imports = ["../.."],
+    legacy_create_init = False,
+    main = "release_gate.py",
+    deps = [
+        ":go_asset",
+        ":model",
+    ],
 )
 
 cli_py_library(

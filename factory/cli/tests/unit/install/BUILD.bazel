@@ -229,6 +229,19 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_release_gate",
+    srcs = ["test_release_gate.py"],
+    imports = ["../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/install:model",
+        "//factory/cli/src/tbhbdev/install:release_gate",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_version_check",
     srcs = ["test_version_check.py"],
     imports = ["../.."],
