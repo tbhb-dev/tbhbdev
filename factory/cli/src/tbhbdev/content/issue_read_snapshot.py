@@ -137,13 +137,10 @@ def _deliveries(
     if record.get(project_key, project) != project:
         return []
     node = record.get("node_id")
-    if kind != "projects_v2_item" or payload.get("action") == "deleted":
-        return None
-    return (
-        [Delivery(str(event["delivery"]), "work_item", node)]
-        if isinstance(node, str)
-        else None
-    )
+    fetch_item = kind == "projects_v2_item" and payload.get("action") != "deleted"
+    if fetch_item and isinstance(node, str):
+        return [Delivery(str(event["delivery"]), "work_item", node)]
+    return None
 
 
 def _page_hints(
