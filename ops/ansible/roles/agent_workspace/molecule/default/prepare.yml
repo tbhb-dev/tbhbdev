@@ -96,9 +96,10 @@
               git config user.name Molecule
               git config user.email molecule@example.invalid
               echo first > tracked
-              printf '[project]\nname = "tbhbdev"\nversion = "0"\n' > pyproject.toml
+              mkdir -p factory/cli
+              printf '[project]\nname = "tbhbdev"\nversion = "0"\n' > factory/cli/pyproject.toml
               git add tracked
-              git add pyproject.toml
+              git add factory/cli/pyproject.toml
               git commit --quiet -m first
               git push --quiet origin main
             )

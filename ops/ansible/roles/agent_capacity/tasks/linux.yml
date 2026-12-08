@@ -1,4 +1,39 @@
 ---
+- name: linux | Find old agent-capacity systemd units
+  ansible.builtin.find:
+    paths: /etc/systemd/system
+    recurse: true
+    file_type: any
+    patterns:
+      - dev.tbhb.agent-capacity.serve@.service
+      - dev.tbhb.agent-capacity.serve@*.service
+  register: agent_capacity_old_linux_units
+  check_mode: false
+
+- name: linux | Stop and disable old agent-capacity systemd instances
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: >-
+    {{ agent_capacity_old_linux_units.files
+    | map(attribute='path')
+    | map('basename')
+    | reject('equalto', 'dev.tbhb.agent-capacity.serve@.service')
+    | unique
+    | list }}
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: linux | Remove old agent-capacity systemd unit files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ agent_capacity_old_linux_units.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
 - name: linux | Install the agent-capacity binary
   ansible.builtin.copy:
     src: "{{ agent_capacity_workdir.path }}/agent-capacity-{{ agent_capacity_target }}"

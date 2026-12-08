@@ -125,7 +125,7 @@
           - uv
           - run
           - --project
-          - "{{ agent_workspace_tools }}"
+          - "{{ agent_workspace_tools }}/factory/cli"
           - python
           - -c
           - |
@@ -162,7 +162,7 @@
           - uv
           - run
           - --project
-          - "{{ agent_workspace_tools }}"
+          - "{{ agent_workspace_tools }}/factory/cli"
           - python
           - -c
           - "{{ agent_workspace_validate_code }}"

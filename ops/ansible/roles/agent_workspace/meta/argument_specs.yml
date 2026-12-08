@@ -44,7 +44,7 @@ argument_specs:
         description: >-
           Tools checkout providing the tbhbdev tool and validation project. Installation fetches origin/main
           anonymously over HTTPS and requires a clean main branch at that commit. Defaults to
-          Code/github.com/tbhb-dev/tools in the account's home.
+          Code/github.com/tbhb-dev/tbhbdev in the account's home.
       agent_workspace_connect_storage:
         type: str
         choices: [native, file]

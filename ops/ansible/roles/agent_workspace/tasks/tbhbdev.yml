@@ -80,7 +80,7 @@
 
 - name: tbhbdev | Read committed project metadata
   ansible.builtin.command:
-    argv: [git, show, "{{ agent_workspace_tools_commit.stdout }}:pyproject.toml"]
+    argv: [git, show, "{{ agent_workspace_tools_commit.stdout }}:factory/cli/pyproject.toml"]
     chdir: "{{ agent_workspace_tools }}"
   register: agent_workspace_tools_project
   changed_when: false
@@ -111,7 +111,7 @@
       - tool
       - install
       - --reinstall
-      - "git+file://{{ agent_workspace_tools }}@{{ agent_workspace_tools_commit.stdout }}"
+      - "git+file://{{ agent_workspace_tools }}@{{ agent_workspace_tools_commit.stdout }}#subdirectory=factory/cli"
     chdir: "{{ agent_workspace_home }}"
   vars:
     agent_workspace_tbhbdev_expected: >-

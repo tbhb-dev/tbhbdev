@@ -1,4 +1,71 @@
 ---
+- name: macos | Find old agent-capacity launch daemons
+  ansible.builtin.find:
+    paths: /Library/LaunchDaemons
+    file_type: any
+    patterns:
+      - dev.tbhb.agent-capacity.serve*.plist
+  register: agent_capacity_old_daemons
+  check_mode: false
+
+- name: macos | Unload old agent-capacity launch daemons
+  ansible.builtin.command:
+    argv:
+      - /bin/launchctl
+      - bootout
+      - "system/{{ (item.path | basename) | regex_replace('\\.plist$', '') }}"
+  loop: "{{ agent_capacity_old_daemons.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: agent_capacity_bootout_daemons
+  changed_when: agent_capacity_bootout_daemons.rc == 0
+  failed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: macos | Remove old agent-capacity launch daemons
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ agent_capacity_old_daemons.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: macos | Find old agent-capacity launch agents
+  ansible.builtin.find:
+    paths: "{{ agent_capacity_identity.home }}/Library/LaunchAgents"
+    file_type: any
+    patterns:
+      - dev.tbhb.agent-capacity-serve*.plist
+  register: agent_capacity_old_agents
+  check_mode: false
+  failed_when: false
+
+- name: macos | Unload old agent-capacity launch agents
+  ansible.builtin.command:
+    argv:
+      - /bin/launchctl
+      - bootout
+      - "gui/{{ agent_capacity_identity.uid }}/{{ (item.path | basename) | regex_replace('\\.plist$', '') }}"
+  loop: "{{ agent_capacity_old_agents.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: agent_capacity_bootout_agents
+  changed_when: agent_capacity_bootout_agents.rc == 0
+  failed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: macos | Remove old agent-capacity launch agents
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ agent_capacity_old_agents.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+
 - name: macos | Ensure the binary directory exists
   ansible.builtin.file:
     path: "{{ agent_capacity_binary | dirname }}"

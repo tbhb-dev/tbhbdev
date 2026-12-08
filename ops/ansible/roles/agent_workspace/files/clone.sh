@@ -19,11 +19,25 @@ if [[ ! -e $path ]]; then
   echo changed
   exit
 fi
+changed=false
+origin=$(workspace_git config --get remote.origin.url || true)
+if [[ $origin != "$url" ]]; then
+  if workspace_git remote get-url origin >/dev/null 2>&1; then
+    workspace_git remote set-url origin "$url"
+  else
+    workspace_git remote add origin "$url"
+  fi
+  changed=true
+fi
 default=$(workspace_git symbolic-ref --short refs/remotes/origin/HEAD)
 branch=$(workspace_git symbolic-ref --quiet --short HEAD || true)
 status=$(workspace_git status --porcelain --untracked-files=no)
 if [[ $branch != "${default#origin/}" || -n $status ]]; then
-  echo ok
+  if [[ $changed == true ]]; then
+    echo changed
+  else
+    echo ok
+  fi
   exit
 fi
 if [[ $anonymous == true ]]; then
@@ -35,7 +49,11 @@ fi
 head=$(workspace_git rev-parse HEAD)
 tip=$(workspace_git rev-parse "$default")
 if [[ $head == "$tip" ]]; then
-  echo ok
+  if [[ $changed == true ]]; then
+    echo changed
+  else
+    echo ok
+  fi
   exit
 fi
 if workspace_git merge-base --is-ancestor HEAD "$default"; then
@@ -44,5 +62,9 @@ if workspace_git merge-base --is-ancestor HEAD "$default"; then
 else
   code=$?
   [[ $code == 1 ]] || exit "$code"
-  echo ok
+  if [[ $changed == true ]]; then
+    echo changed
+  else
+    echo ok
+  fi
 fi
