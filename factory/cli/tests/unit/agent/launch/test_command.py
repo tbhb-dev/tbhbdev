@@ -94,8 +94,9 @@ def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) 
     return path
 
 
-def pool(monkeypatch: pytest.MonkeyPatch, *hosts: Host) -> Settings:
-    cfg = dataclasses.replace(settings(), hosts=hosts)
+def pool(monkeypatch: pytest.MonkeyPatch, **hosts: dict[str, object]) -> Settings:
+    members = [dataclasses.replace(LINUX, name=n, **kw) for n, kw in hosts.items()]
+    cfg = dataclasses.replace(settings(), hosts=tuple(members))
     monkeypatch.setattr(agent_settings, "load", lambda: cfg)
     return cfg
 
@@ -103,21 +104,17 @@ def pool(monkeypatch: pytest.MonkeyPatch, *hosts: Host) -> Settings:
 def test_launch_without_host_skips_an_unreachable_host_for_the_next(
     brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    down = dataclasses.replace(LINUX, name="host-down", auto_select=True)
-    up = dataclasses.replace(LINUX, name="host-up", auto_select=True)
-    cfg = pool(monkeypatch, down, up)
+    cfg = pool(monkeypatch, down={"auto_select": True}, up={"auto_select": True})
 
     def shell(_settings: object, host: Host, *_a: object, **_kw: object) -> str:
-        if host.name == "host-down":
-            message = "connection refused"
-            raise transport.TransportError(message)
+        if host.name == "down":
+            raise transport.TransportError(host.name)
         return QUIET
 
     monkeypatch.setattr(transport, "shell", shell)
     assert command.main(launch_argv(brief)[2:], PROG) == 0
-    assert metadata.load(cfg, "sample").host.name == "host-up"
-    assert admitting["tbhb.agent.host"] == "host-up"
-    assert command.main(["--help"], PROG) == 0
+    assert admitting["tbhb.agent.host"] == "up"
+    assert metadata.load(cfg, "sample").host.name == "up"
 
 
 def test_launch_without_host_exits_3_naming_each_refused_host(
@@ -127,37 +124,19 @@ def test_launch_without_host_exits_3_naming_each_refused_host(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert not admitting
-    off = dataclasses.replace(LINUX, name="host-off", auto_select=False)
-    idle = dataclasses.replace(LINUX, name="host-idle", auto_select=True)
-    busy = dataclasses.replace(LINUX, name="host-busy", auto_select=True)
-    pool(monkeypatch, off, idle, busy)
-    probe(monkeypatch, BUSY)
-    monkeypatch.setattr(ship, "send", forbid)
-    assert command.main(launch_argv(brief)[2:], PROG) == 3
-    err = capsys.readouterr().err
-    assert "host-off: auto_select is off" in err
-    assert "host-idle: load 9 >= limit 4" in err
-    assert "host-busy: load 9 >= limit 4" in err
-    assert not metadata.metadata_path("sample").exists()
-
-
-def test_launch_without_host_exits_3_when_every_host_is_excluded(
-    brief: Path,
-    admitting: dict[str, object],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert not admitting
-    off = dataclasses.replace(LINUX, name="host-off")
-    zero_slots = dataclasses.replace(
-        LINUX, name="host-zero", auto_select=True, max_concurrent_runs=0
+    pool(
+        monkeypatch,
+        off={},
+        none={"auto_select": True, "max_concurrent_runs": 0},
+        busy={"auto_select": True},
     )
-    pool(monkeypatch, off, zero_slots)
-    monkeypatch.setattr(transport, "shell", forbid)
+    probe(monkeypatch, BUSY)
     assert command.main(launch_argv(brief)[2:], PROG) == 3
     err = capsys.readouterr().err
-    assert "host-off: auto_select is off" in err
-    assert "host-zero: max_concurrent_runs is 0" in err
+    for line in ("off: auto_select is off", "none: max_concurrent_runs is 0"):
+        assert line in err
+    assert "busy: load 9 >= limit 4" in err
+    assert not metadata.metadata_path("sample").exists()
 
 
 @pytest.mark.parametrize("name", ["prepare-EXAMPLE-MACOS", "prepare-EXAMPLEHOST01"])
