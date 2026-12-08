@@ -53,12 +53,22 @@ def requirement(row):
     return ["--with", name + pin + marker]
 
 
+# Workspace libraries the CLI imports. Outside the monorepo they come from git.
+LIBRARIES = {"tbhb-telemetry": "lib/telemetry", "tbhb-semconv": "lib/semconv"}
+
+
 def extras(entry):
+    # The installer re-supplies the CLI and its libraries from the target revision.
+    skipped = {"tbhbdev", *LIBRARIES}
     receipt = entry.resolve().parent.parent / "uv-receipt.toml"
     if not receipt.is_file():
         return []
     rows = tomllib.loads(receipt.read_text())["tool"]["requirements"]
-    return [arg for row in rows if row["name"] != "tbhbdev" for arg in requirement(row)]
+    return [
+        arg for row in rows
+        if re.sub(r"[-_.]+", "-", row["name"]).lower() not in skipped
+        for arg in requirement(row)
+    ]
 
 
 def replace_link(link, target):
@@ -99,10 +109,6 @@ def prune(builds, entry, previous):
                     reverse=True)
     for old in candidates[3:]:
         shutil.rmtree(old)
-
-
-# Workspace libraries the CLI imports. Outside the monorepo they come from git.
-LIBRARIES = {"tbhb-telemetry": "lib/telemetry", "tbhb-semconv": "lib/semconv"}
 
 
 def libraries(revision, repo_url):
