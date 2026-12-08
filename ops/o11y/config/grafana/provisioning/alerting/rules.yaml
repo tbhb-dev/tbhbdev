@@ -1155,6 +1155,105 @@ groups:
               conditions:
                 - evaluator: {type: lt, params: [1]}
 
+      # The three server alerts of the Alloy-collected Temporal metrics. The
+      # Alloy scrape names its job after its component, and the server's
+      # latency timers are histograms of seconds. A backlog counts only when
+      # no poll, answered or timed out, reached the task queue in 15 minutes.
+      - uid: temporal-server-down
+        title: Temporal server down
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: Temporal server has been down for 5 minutes.
+          description: >-
+            Its scrape fails, or it has sent nothing for 90 seconds. Check the
+            temporal and alloy containers of the Temporal project.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                min by (job) (up{job="prometheus.scrape.temporal"}
+                  and time() - timestamp(up{job="prometheus.scrape.temporal"}) < 90)
+                or label_replace(vector(0), "job", "prometheus.scrape.temporal", "", "")
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+
+      - uid: temporal-persistence-latency-high
+        title: Temporal persistence latency high
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: Temporal persistence p95 latency has been over 1 second for 10 minutes.
+          description: >-
+            Database calls of the server are slow. Check the shared Postgres
+            instance for load, connection saturation and a full volume.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                histogram_quantile(0.95, sum by (le) (
+                  rate(persistence_latency_bucket{job="prometheus.scrape.temporal"}[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [1]}
+
+      - uid: temporal-task-backlog-growing
+        title: Temporal task backlog growing
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: "Task queue {{ $labels.taskqueue }} has a growing backlog and no polling workers."
+          description: >-
+            Tasks queue up and no worker has polled this task queue for 15
+            minutes. Check that the workers run and reach the server.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 900, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum by (taskqueue) (delta(approximate_backlog_count{job="prometheus.scrape.temporal"}[15m]))
+                unless sum by (taskqueue) (increase(poll_success_total{job="prometheus.scrape.temporal"}[15m]) > 0)
+                unless sum by (taskqueue) (increase(poll_timeouts_total{job="prometheus.scrape.temporal"}[15m]) > 0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
   # These queries assume OpenTelemetry host metrics with host_name and,
   # for filesystems, mountpoint. Memory availability includes reclaimable pages.
   - orgId: 1

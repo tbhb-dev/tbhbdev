@@ -128,7 +128,6 @@ def _execute(args: argparse.Namespace) -> int:
         wait = time.monotonic() + loaded.launch_wait_seconds
         chosen, _ = hosts.launch_host(loaded, args, None, wait, heal=False)
     run = driver_launch.prepare(loaded, args, host=chosen)
-    usage.check_launch_usage(run.request)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
