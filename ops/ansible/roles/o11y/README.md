@@ -35,7 +35,7 @@ Set these variables explicitly. Deployment supplies no defaults for them.
 | `alert_email_to`, `alert_smtp_from` | Alert recipient and sender email addresses |
 | `alert_smtp_host`, `alert_smtp_port`, `alert_smtp_user` | Simple Mail Transfer Protocol (SMTP) connection settings with Transport Layer Security (TLS) verification enabled |
 | `alert_discord_webhook_ref`, `alert_smtp_password_ref` | Two `vault / item / field` references |
-| `alert_gateway_url_ref`, `alert_gateway_secret_ref` | Two more references: the event gateway base URL without a trailing slash, and the gateway's Grafana webhook secret |
+| `alert_gateway_url_ref`, `alert_gateway_secret_ref` | References for the base URL of the gateway, without a trailing slash, and for the secret that signs its Grafana webhook |
 | `secrets_vault` | Vault name that both references must use |
 | `lookup_command` | Controller command invoked with one shell-quoted reference |
 
