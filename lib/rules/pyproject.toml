@@ -342,6 +342,10 @@ ignore = [
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "__future__.annotations".msg = "Redundant on Python 3.14+: annotations are lazily evaluated (PEP 649/749)."
+"unittest.mock".msg = "Fake the boundary with pytest-mock's `mocker` or a small fake class, not `unittest.mock`."
+"mock".msg = "Fake the boundary with pytest-mock's `mocker` or a small fake class, not the `mock` package."
+"freezegun".msg = "Control the clock with time-machine, not `freezegun`."
+"unittest.TestCase".msg = "Write pytest functions and fixtures, not `unittest.TestCase` classes."
 
 [tool.ruff.lint.mccabe]
 # Sonar's default cyclomatic complexity ceiling.

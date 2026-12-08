@@ -7,7 +7,7 @@ import hashlib
 import os
 import subprocess
 from typing import TYPE_CHECKING
-from unittest.mock import call
+from unittest.mock import call  # noqa: TID251
 
 import pytest
 
