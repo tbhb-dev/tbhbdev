@@ -44,10 +44,6 @@ class Config:
     loki_url: str = ""
 
 
-def _client() -> httpx2.Client:
-    return httpx2.Client(timeout=TIMEOUT)
-
-
 def _hash_id(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
@@ -106,8 +102,7 @@ def _put_create_only(
         return "created"
     if resp.status_code == httpx2.codes.PRECONDITION_FAILED:
         return "refused_repeat"
-    message = f"unexpected status {resp.status_code} for {key}"
-    raise _UploadError(message)
+    raise _UploadError
 
 
 def _guard_met(
@@ -123,13 +118,10 @@ def _guard_met(
     return second == "refused_repeat"
 
 
-def _session_id_for(filename: str, fallback: list[str]) -> str:
+def _session_id_for(filename: str) -> str:
     if (matched := _SESSION_FILE.fullmatch(filename)) is not None:
         return matched["id"]
-    if len(fallback) == 1:
-        return fallback[0]
-    message = f"cannot determine session id for {filename}"
-    raise _UploadError(message)
+    raise _UploadError
 
 
 def _send_loki(client: httpx2.Client, loki_url: str, entry: dict[str, object]) -> None:
@@ -165,14 +157,13 @@ def _upload_run(
     run_name, harness = str(manifest["run"]), str(manifest["harness"])
     digests = "\n".join(sorted(str(f["sha256"]) for f in files))
     launch_hash = _hash_id(f"{run_name}\n{digests}")
-    session_ids = [str(s) for s in manifest.get("session_ids", [])]
     counts = {"created": 0, "refused_repeat": 0}
     keys: list[str] = []
     by_session: dict[str, list[dict[str, object]]] = {}
 
     for item in files:
         name = str(item["name"])
-        s_hash = _hash_id(_session_id_for(name, session_ids))
+        s_hash = _hash_id(_session_id_for(name))
         suffix = "".join(Path(name).suffixes)
         key = f"{harness}/{s_hash}/{str(item['sha256'])[:16]}{suffix}"
         body = (run_dir / name).read_bytes()
@@ -235,7 +226,7 @@ def run(home: Path, config: Config) -> int:
             return 1
 
     raw = load_base_dirs(home=home).state_home / "tbhbdev" / "sessions" / "raw"
-    with _client() as client:
+    with httpx2.Client(timeout=TIMEOUT) as client:
         if not _guard_met(client, config, creds):
             sys.stderr.write("session-archive: S3 repeat-put guard unmet\n")
             return 1

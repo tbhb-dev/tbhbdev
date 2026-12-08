@@ -199,6 +199,7 @@ def test_a_host_without_runs_is_a_no_op(
 
 LOKI = "http://loki.invalid"
 S3_ENDPOINT = "http://s3.invalid"
+_REAL_CLIENT = httpx2.Client
 
 
 class FixtureBucket:
@@ -241,9 +242,9 @@ def _mock_bucket(
 ) -> FixtureBucket:
     bucket = FixtureBucket(refuse_repeat=refuse_repeat, fail_key=fail_key)
     monkeypatch.setattr(
-        upload,
-        "_client",
-        lambda: httpx2.Client(transport=httpx2.MockTransport(bucket.handle)),
+        httpx2,
+        "Client",
+        lambda **_: _REAL_CLIENT(transport=httpx2.MockTransport(bucket.handle)),
     )
     return bucket
 
@@ -254,18 +255,15 @@ def _write_run(
     run_dir = state / "tbhbdev/sessions/raw" / run
     run_dir.mkdir(parents=True, exist_ok=True)
     files: list[dict[str, object]] = []
-    session_ids: list[str] = []
     if status == "copied":
         name = f"{SESSION}.jsonl"
         (run_dir / name).write_bytes(content)
         digest = hashlib.sha256(content).hexdigest()
         files.append({"name": name, "size": len(content), "sha256": digest})
-        session_ids.append(SESSION)
     manifest = {
         "run": run,
         "harness": "agy" if status == "unsupported" else "claude",
         "status": status,
-        "session_ids": session_ids,
         "files": files,
     }
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -336,19 +334,32 @@ def test_guard_unmet_does_not_upload(
     assert _run_upload() == 1
     assert [k for _, k, _ in bucket.puts] == [upload.GUARD_KEY, upload.GUARD_KEY]
     assert list(bucket.objects) == [("sessions", upload.GUARD_KEY)]
+    _mock_bucket(monkeypatch, fail_key=upload.GUARD_KEY)
+    assert _run_upload() == 1
 
 
 def test_unconfigured_or_skipped_or_failed_upload(
     host: Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _mock_bucket(monkeypatch)
+    assert _run_upload() == 0
     _write_run(host.state, "run-a")
     assert fetch.main(["upload"], "tbhbdev session-archive") == 1
+    assert _run_upload("--credentials-file", str(tmp_path / "no.json")) == 1
 
     s_key = f"claude/{_h16(SESSION)}/{_h16(b'data\n')}.jsonl"
     bucket = _mock_bucket(monkeypatch, fail_key=s_key)
     assert _run_upload() == 1
     assert [k for _, k, _ in bucket.puts] == [upload.GUARD_KEY, upload.GUARD_KEY, s_key]
 
+    _mock_bucket(monkeypatch)
+    (host.raw / "run-a/manifest.json").write_text(
+        '{"run":"r","harness":"c","status":"copied",'
+        '"files":[{"name":"x","size":1,"sha256":"0"}]}'
+    )
+    assert _run_upload() == 1
+
+    (host.raw / "stray").mkdir()
     _write_run(host.state, "run-a", status="unsupported")
     creds = tmp_path / "creds.json"
     creds.write_text('{"access_key": "AKIA", "secret_key": "sec"}', encoding="utf-8")
