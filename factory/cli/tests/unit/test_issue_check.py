@@ -103,6 +103,30 @@ def test_check_issue_pass_and_lint_findings(
     assert failed["findings"][0]["rule"] == "cue"
 
 
+def test_check_strips_llm_trailers_before_the_lint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    responses = _payload()
+    responses["/repos/o/r/issues/1"]["body"] = (
+        "## Outcome\n\n- One.\n\nAssisted-by: LLM agent=codex\n"
+        "Generated-by: tbhbdev command=issue\n"
+    )
+    linted: list[str] = []
+
+    def lint(text: str, *_a: object, **_kw: object) -> content_vet.CheckResult:
+        linted.append(text)
+        return content_vet.CheckResult()
+
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.GitHubClient",
+        lambda: Mock(rest=lambda _m, path: responses[path]),
+    )
+    monkeypatch.setattr("tbhbdev.issue_check.content_vet.lint", lint)
+    assert issue_check.run("o/r#1", json_output=True) == 0
+    capsys.readouterr()
+    assert linted == ["# Valid title\n\n## Outcome\n\n- One."]
+
+
 @pytest.mark.parametrize(
     "labels",
     [
