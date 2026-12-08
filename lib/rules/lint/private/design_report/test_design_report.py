@@ -320,6 +320,54 @@ class DesignReportTest(TestCase):
         assert "- breaking: <code>Load</code>" in out.getvalue()
         assert failure(["--api", "no-equals-sign"]) is ValueError
 
+    def test_drift_lists_missing_and_stale_entries_on_both_sides(self) -> None:
+        files = {
+            "go.work": "use (\n\t./factory/cli\n\t./factory/x\n\t./tools/lint\n)\n",
+            "workspace.dsl": (
+                'cli = container "factory/cli" "The tool." "Go" {\n'
+                '    main = component "main" "Entry." "cmd/app"\n}\n'
+                'old = container "factory/old" "Gone." "Go"\n'
+            ),
+            "arch.yml": (
+                "components:\n  cli: {in: internal/cli}\n  repo: {in: internal/repo}\n"
+                "\ndeps:\n  cli: {mayDependOn: [cli]}\n"
+            ),
+            "blocks.md": (
+                "## Components\n\n| Component | Kind | Package | Role |\n"
+                "| --- | --- | --- | --- |\n"
+                "| `cli` | Wiring | `internal/cli` | Parses |\n"
+                "| `gone` | Adapter | `internal/gone` | Removed. |\n\n"
+                "## Other\n\n| `config` | `load` |\n"
+            ),
+        }
+        out = StringIO()
+        with TemporaryDirectory() as tmp, redirect_stdout(out):
+            for name, text in files.items():
+                (Path(tmp) / name).write_text(text, encoding="utf-8")
+            argv = ["--drift", *(str(Path(tmp) / name) for name in files)]
+            assert failure(argv) is ValueError
+            assert run_report([*argv, "factory/cli", "factory/x"]) == 0
+        lines = out.getvalue().splitlines()
+        assert lines[0] == "## Documentation drift"
+        assert [line for line in lines if line.startswith("- ")] == [
+            "- missing from the workspace: <code>factory/x</code>",
+            "- stale in the workspace: <code>factory/old</code>",
+            "- missing from the building block view: <code>repo</code>",
+            "- stale in the building block view: <code>gone</code>",
+        ]
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()) as clean:
+            for name, text in files.items():
+                (Path(tmp) / name).write_text(text, encoding="utf-8")
+            (Path(tmp) / "go.work").write_text("use ./factory/cli\n", encoding="utf-8")
+            (Path(tmp) / "workspace.dsl").write_text(
+                'c = container "factory/cli" "x" "Go"\n', encoding="utf-8"
+            )
+            (Path(tmp) / "arch.yml").write_text("components:\n", encoding="utf-8")
+            (Path(tmp) / "blocks.md").write_text("## Components\n", encoding="utf-8")
+            argv = ["--drift", *(str(Path(tmp) / n) for n in files)]
+            assert run_report([*argv, "factory/cli"]) == 0
+        assert "No documentation drift." in clean.getvalue()
+
     def test_history_ranks_coupling_and_hotspots(self) -> None:
         # Three commits: a and b change together twice, c once with both.
         log = "\0\na.py\nb.py\n\0\na.py\nb.py\nc.py\n\0\na.py\n"
