@@ -125,26 +125,13 @@ def test_cli_coverage_combines_cached_results(
     )
     (cli / "src/tbhbdev/second.py").write_text("value = 1\n")
     (cli / "src/tbhbdev/nested/third.py").write_text("value = 1\n")
-    events: list[dict[str, object]] = []
-    # A cached result from before a deletion still records the deleted module.
-    for name in ("first", "second", "nested/third", "deleted"):
-        source = f"src/tbhbdev/{name}.py"
-        raw = tmp_path / name / "test.outputs/.coverage"
-        raw.parent.mkdir(parents=True)
-        data = CoverageData(basename=str(raw))
-        data.add_arcs({source: [(-1, 1), (1, -1)]})
-        data.write()
-        events.append(
-            {
-                "id": {"testResult": {"label": f"//factory/cli/tests:{name}"}},
-                "testResult": {
-                    "cachedLocally": True,
-                    "testActionOutput": [
-                        {"name": "test.outputs/.coverage", "uri": raw.as_uri()}
-                    ],
-                },
-            }
+    events: list[dict[str, object]] = [
+        # A cached result from before a deletion still records the deleted module.
+        _write_coverage_event(
+            tmp_path, name, f"src/tbhbdev/{name}.py", [(-1, 1), (1, -1)]
         )
+        for name in ("first", "second", "nested/third", "deleted")
+    ]
     baseline = tmp_path / "coverage-packages.json"
     extra_env = {"GITHUB_EVENT_NAME": event}
     if event != "pull_request":

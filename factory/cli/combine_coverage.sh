@@ -14,27 +14,19 @@ deadline=$(command -v timeout || command -v gtimeout)
 run_bazel() { "$deadline" --foreground --kill-after=20s 25m bazelisk "$@"; }
 
 if [[ -n ${COVERAGE_TARGETS:-} ]]; then
-  positive=$(
-    awk '
-      NF && !/^-/ {
-        if ($0 ~ /^(@@)?\/\/(\.\.\.|factory\/(\.\.\.|cli\/\.\.\.))$/) {
+  select_targets() {
+    awk -v neg="$1" '
+      NF && (neg ? /^-/ : !/^-/) {
+        t = neg ? substr($0, 2) : $0
+        if (!neg && t ~ /^(@@)?\/\/(\.\.\.|factory\/(\.\.\.|cli\/\.\.\.))$/)
           print "//factory/cli/tests/..."
-        } else if ($0 ~ /^(@@)?\/\/factory\/cli\/tests([/:].*)?$/) {
-          print
-        }
+        else if (t ~ /^(@@)?\/\/factory\/cli\/tests([/:].*)?$/)
+          print t
       }
     ' "$COVERAGE_TARGETS" | LC_ALL=C sort -u | jq -Rr '@json' | paste -sd ' ' -
-  )
-  excluded=$(
-    awk '
-      NF && /^-/ {
-        target = substr($0, 2)
-        if (target ~ /^(@@)?\/\/factory\/cli\/tests([/:].*)?$/) {
-          print target
-        }
-      }
-    ' "$COVERAGE_TARGETS" | LC_ALL=C sort -u | jq -Rr '@json' | paste -sd ' ' -
-  )
+  }
+  positive=$(select_targets 0)
+  excluded=$(select_targets 1)
   if [[ -n $positive ]]; then
     if [[ -n $excluded ]]; then
       query="kind(\"^py_test rule$\", //factory/cli/tests/... intersect (set($positive) except set($excluded)))"
@@ -141,16 +133,8 @@ files = report.get("files", {})
 
 diff = subprocess.check_output(
     [
-        "git",
-        "diff",
-        "--relative",
-        "-U0",
-        "--diff-filter=AMR",
-        merge_base,
-        head,
-        "--",
-        "src/tbhbdev/*.py",
-        "src/tbhbdev/**/*.py",
+        "git", "diff", "--relative", "-U0", "--diff-filter=AMR",
+        merge_base, head, "--", "src/tbhbdev/*.py", "src/tbhbdev/**/*.py",
     ],
     text=True,
 )
@@ -172,13 +156,8 @@ for line in diff.splitlines():
                 changed.setdefault(current, set()).update(range(start, start + count))
 
 non_code = {
-    tokenize.NL,
-    tokenize.NEWLINE,
-    tokenize.COMMENT,
-    tokenize.ENCODING,
-    tokenize.ENDMARKER,
-    tokenize.INDENT,
-    tokenize.DEDENT,
+    tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT, tokenize.ENCODING,
+    tokenize.ENDMARKER, tokenize.INDENT, tokenize.DEDENT,
 }
 
 failures: list[tuple[str, list[int]]] = []
@@ -194,18 +173,15 @@ for path, lines in sorted(changed.items()):
         relevant = lines & (missing | executed)
         uncovered = sorted(relevant & missing)
         missing_branches = sorted(
-            (src, dst)
-            for src, dst in info.get("missing_branches", [])
-            if src in lines
+            (s, d) for s, d in info.get("missing_branches", []) if s in lines
         )
         if missing_branches:
             branch_failures.append((path, missing_branches))
     else:
         with tokenize.open(path) as handle:
             code_lines = {
-                tok.start[0]
-                for tok in tokenize.generate_tokens(handle.readline)
-                if tok.type not in non_code
+                t.start[0] for t in tokenize.generate_tokens(handle.readline)
+                if t.type not in non_code
             }
         relevant = lines & code_lines
         uncovered = sorted(relevant)
@@ -214,19 +190,16 @@ for path, lines in sorted(changed.items()):
     if uncovered:
         failures.append((path, uncovered))
 
-if total_lines == 0:
-    print("Patch coverage: 100.0% (0/0 changed lines)")
-else:
-    pct = 100.0 * covered_lines / total_lines
-    print(f"Patch coverage: {pct:.1f}% ({covered_lines}/{total_lines} changed lines)")
+pct = 100.0 if total_lines == 0 else 100.0 * covered_lines / total_lines
+print(f"Patch coverage: {pct:.1f}% ({covered_lines}/{total_lines} changed lines)")
 
+for path, uncovered in failures:
+    joined = ", ".join(map(str, uncovered))
+    print(f"Uncovered changed lines in {path}: {joined}", file=sys.stderr)
+for path, arcs in branch_failures:
+    joined = ", ".join(f"{s}->{d}" for s, d in arcs)
+    print(f"Uncovered changed branches in {path}: {joined}", file=sys.stderr)
 if failures or branch_failures:
-    for path, uncovered in failures:
-        joined = ", ".join(map(str, uncovered))
-        print(f"Uncovered changed lines in {path}: {joined}", file=sys.stderr)
-    for path, arcs in branch_failures:
-        joined = ", ".join(f"{src}->{dst}" for src, dst in arcs)
-        print(f"Uncovered changed branches in {path}: {joined}", file=sys.stderr)
     sys.exit(1)
 PY
 else
