@@ -20,7 +20,7 @@ Stable rule IDs (`go-cli-NNN`) let reviews and build briefs cite the same obliga
 
 ## Scope
 
-This standard covers each command in the tree of every Go binary in this repository. Service binaries are included.
+This standard covers each command in the tree of every Go binary in this repository. That includes service binaries.
 The [human command-line experience](ux-cli-human.md), [agent command-line experience](ux-cli-agent.md), and [configuration](configuration.md) standards set the output, input, and settings these commands use.
 The [output and exit status design](../../factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md) sets the exit classes.
 
