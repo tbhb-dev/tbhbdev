@@ -69,8 +69,16 @@ def _staged(staging: Path) -> dict[Path, Json]:
 
 def _records(raw: bytes) -> list[Json]:
     with suppress(AttributeError, KeyError, TypeError, ValueError):
-        records = cast("list[Json]", json.loads(raw)["issues"])
+        export = json.loads(raw)
+        records = cast("list[Json]", export["issues"])
         if all({"address", "title", "state"} <= record.keys() for record in records):
+            if export.get("complete") is False:
+                msg = "the issue export is incomplete"
+                raise Refused(msg)
+            if {"manifest", "manifest_sha256", "payloads"} & export.keys() and (
+                problem := issue_export.seal_problem(export)
+            ):
+                raise Refused(problem)
             return records
     msg = "the bundle is not an issue export"
     raise Refused(msg)

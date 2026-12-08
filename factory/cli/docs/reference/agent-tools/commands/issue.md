@@ -51,3 +51,26 @@ Use `tbhbdev issue pickup CONTEXT --repo OWNER/REPO` to select eligible issues i
 The JSON context supplies an ID map, ordered plans with slot limits, and watcher history.
 The command reports the selected IDs, each issue's plan memberships, and any reasons it could not be selected.
 Pass `--snapshot` to read a cached snapshot up to five minutes old, and use `--plan`, `--parent`, or `--blocker` to filter the report.
+
+## Seal a recovery bundle
+
+`tbhbdev issue export --repo OWNER/REPO --recovery DIR` writes a private JSON bundle to standard output.
+Supply a checkpoint captured for the same repository scope and issue journal watermark.
+Close any gaps in the checkpoint and retry the export if it exits with problems.
+
+In `DIR/manifest.json`, supply these fields.
+
+- `repositories` is the sorted list of lowercase repository names.
+- `watermarks` contains the issue journal positions `start` and `end`. Both positions must equal the checkpoint watermark.
+- `revisions` maps issue addresses to objects with `node_id`, `github` (the export's `revisions` object), and `journal` (the export's `journal_revision`).
+- `payloads` maps each payload name to its total record `count` and ordered `pages` array of SHA-256 digests.
+
+Include `plan_order`, `leases`, `retries`, `timers`, `seen_revisions`, `completed_keys`, and `watcher_history` through the end watermark.
+Also include the `picker` and `precedent` snapshot rows used for replay.
+Write each page as a UTF-8 JSON array named `NAME-1.json`, `NAME-2.json`, and so on.
+Use a zero count and an empty page list for a payload with no records.
+Page digests cover the original file bytes.
+
+A successful export embeds the pages and adds the issue count and digest to its manifest.
+The manifest and issue digests use JSON with sorted keys, ASCII escaping, and no whitespace between tokens.
+`tbhbdev issue restore BUNDLE --staging DIR` checks the seal before planning the issue restore.

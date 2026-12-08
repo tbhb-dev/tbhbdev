@@ -479,17 +479,18 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
 
 def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     jobs = _workflow_jobs()
-    assert set(jobs) == {
-        *["affected-targets", "bazel", "cli-coverage", "gazelle-current"],
-        *["design-report", "publish-go-modules", "pr-size", "conclusion"],
-        *["release-assets", "release-run"],
-    }
-    conclusion = _mapping(jobs["conclusion"])
-    assert set(_list(conclusion["needs"])) == set(jobs) - {
-        "conclusion",
+    required = {
+        "affected-targets",
+        "bazel",
+        "cli-coverage",
+        "gazelle-current",
         "design-report",
-        "publish-go-modules",
+        "pr-size",
+        "release-assets",
+        "release-run",
     }
+    assert set(jobs) == required | {"conclusion", "publish-go-modules"}
+    assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
 
 
 @pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
@@ -540,18 +541,16 @@ def test_ci_go_module_publisher_requires_an_authorized_app(
     assert result.returncode == status, result.stderr
 
 
-def test_ci_design_report_is_a_pull_request_only_artifact() -> None:
-    jobs = _workflow_jobs()
-    report = _mapping(jobs["design-report"])
-    assert report["if"] == "github.event_name == 'pull_request'"
-    assert "design-report" not in _list(_mapping(jobs["conclusion"])["needs"])
+def test_ci_design_report_enforces_go_package_budgets() -> None:
+    report = _mapping(_workflow_jobs()["design-report"])
+    events = ("pull_request", "merge_group")
+    assert report["if"] == " || ".join(f"github.event_name == '{e}'" for e in events)
 
     steps = _workflow_steps(report)
-    runs = [str(step["run"]) for step in steps if "run" in step]
-    assert any(
-        "bazel run" in run and "@tbhb_rules//lint/private/design_report" in run
-        for run in runs
-    )
+    run = next(str(step["run"]) for step in steps if "run" in step)
+    assert "bazel run" in run
+    assert "@tbhb_rules//lint/private/design_report" in run
+    assert "--go go-base.json go-head.json" in run
     upload = _mapping(steps[-1]["with"])
     assert str(steps[-1]["uses"]).startswith("actions/upload-artifact@")
     assert upload["name"] == "design-report"
@@ -637,11 +636,12 @@ def test_ci_conclusion_requires_the_selection_digest(
     event: str, targets: bytes | None, pr_size: str, accepted: bool
 ) -> None:
     conclusion = _mapping(_workflow_jobs()["conclusion"])
-    required = _list(conclusion["needs"])
     needs: dict[object, dict[str, object]] = {
-        job: {"result": "success"} for job in required
+        job: {"result": "success"} for job in _list(conclusion["needs"])
     }
     needs["pr-size"]["result"] = pr_size
+    if event == "workflow_dispatch":
+        needs["design-report"]["result"] = "skipped"
     digest = hashlib.sha256(targets).hexdigest() if targets is not None else ""
     needs["affected-targets"]["outputs"] = {"digest": digest}
 
@@ -650,7 +650,9 @@ def test_ci_conclusion_requires_the_selection_digest(
     assert (run.returncode == 0) == accepted, run.stderr
 
 
-@pytest.mark.parametrize("job", ["affected-targets", "bazel", "cli-coverage"])
+@pytest.mark.parametrize(
+    "job", ["affected-targets", "bazel", "cli-coverage", "design-report"]
+)
 def test_ci_conclusion_rejects_failed_selection_or_shard(job: str) -> None:
     conclusion = _workflow_jobs()["conclusion"]
     needs: dict[object, dict[str, object]] = {

@@ -187,6 +187,15 @@ filegroup(
 )
 
 filegroup(
+    name = "analytics_settings_examples",
+    srcs = glob(["schemas/testdata/analytics-settings/**"]),
+    visibility = [
+        "//factory/cli/tests:__subpackages__",
+        "//factory/config:__subpackages__",
+    ],
+)
+
+filegroup(
     name = "review_body_examples",
     srcs = glob(["schemas/testdata/review-bodies/**"]),
     visibility = [

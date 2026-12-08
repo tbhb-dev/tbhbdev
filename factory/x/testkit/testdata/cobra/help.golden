@@ -7,8 +7,8 @@ Aliases:
   view, show
 
 Flags:
-  -h, --help   help for view
-  -j, --json   Write JSON
+  -h, --help[=true|false]   help for view
+  -j, --json[=true|false]   Write JSON
 
 Global Flags:
-  -p, --plain   Write plain text
+  -p, --plain[=true|false]   Write plain text
