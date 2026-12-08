@@ -14,9 +14,11 @@ import os
 import shutil
 import sys
 import threading
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, cast, override
 
 import pytest
@@ -42,6 +44,37 @@ def pr_checkout(
         monkeypatch.setenv(f"GIT_{role}_NAME", "Example")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "example@example.test")
     return root
+
+
+CANARY_SECRET = "tbhb-canary-secret"  # noqa: S105
+
+
+@pytest.fixture
+def review_scans(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Replace gitleaks for review writes: text with the canary secret is refused.
+
+    The list holds each (text, what) the scan was asked to clear.
+    """
+    seen: list[tuple[str, str]] = []
+
+    def scan(
+        text: str, what: str, *, root: Path, gitleaks: str, visibility: str
+    ) -> None:
+        assert (root.is_dir(), gitleaks, visibility) == (True, "gitleaks", "")
+        seen.append((text, what))
+        if CANARY_SECRET in text:
+            message = f"{what} has a secret"
+            raise SystemExit(message)
+
+    monkeypatch.setattr("tbhbdev.guard.secret_scan.scan", scan)
+    monkeypatch.setattr(
+        "tbhbdev.support.tools._TOOL_PATHS",
+        ContextVar(
+            "_TOOL_PATHS",
+            default=MappingProxyType({("gitleaks", True): "gitleaks"}),
+        ),
+    )
+    return seen
 
 
 @pytest.fixture

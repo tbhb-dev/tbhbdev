@@ -226,6 +226,7 @@ def post_event_draft(text: str, number: int) -> int | None:
         message = "set event to APPROVE or REQUEST_CHANGES to post a decision"
         raise review_doc.ReviewError(message)
     commit = str(fields["commit_id"]).lower()
+    review_doc.scan_text(body, "the review")
     if problems := review_doc.lint_post(body):
         raise review_doc.ReviewError("\n".join(problems))
     repo = pr_repository.origin_repository()

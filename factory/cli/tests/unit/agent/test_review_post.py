@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings
     from tbhbdev.agent.run_host import state
 
-pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107
+pytestmark = pytest.mark.usefixtures("review_cue", "review_scans")  # noqa: V107
 
 HEAD = "a" * 40
 MINTED = "minted"
@@ -438,6 +438,17 @@ def test_a_bad_draft_posts_nothing(
     monkeypatch.setattr(httpx2, "request", forbidden)
     assert not review_post.posted(run, prepared)
     assert message in run.files.path("log").read_text()
+
+
+def test_a_review_with_a_secret_sends_no_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    leaking = draft("APPROVE").replace("- Read the diff.", "- Read tbhb-canary-secret.")
+    run, prepared = make(tmp_path, leaking)
+    monkeypatch.setattr(credentials, "review_post_token", mint_token)
+    monkeypatch.setattr(httpx2, "request", forbidden)
+    assert not review_post.posted(run, prepared)
+    assert "the review has a secret" in run.files.path("log").read_text()
 
 
 def test_host_refuses_a_standalone_verdict_line(tmp_path: Path) -> None:

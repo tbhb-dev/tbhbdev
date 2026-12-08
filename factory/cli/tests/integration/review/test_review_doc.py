@@ -63,6 +63,9 @@ ROW = {"id": 942, "user": USER, "state": "COMMENTED", "body": MARKER, "commit_id
 DECISION_ROW = ROW | {"state": "CHANGES_REQUESTED"}
 
 
+pytestmark = pytest.mark.usefixtures("review_scans")
+
+
 @pytest.fixture(autouse=True)
 def stub_vale(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pr_prose, "lint", Mock(return_value=[]))
@@ -556,3 +559,50 @@ def test_reply_refusals(text: str, responses: tuple[object, ...], problem: str) 
     with pytest.raises(review.ReviewError, match=f"^{problem}$"):
         review.reply(api, REPO, DOC.pr, 942, text)
     assert len(api.calls) == len(responses)
+
+
+SECRET = "tbhb-canary-secret"  # noqa: S105
+
+
+@pytest.mark.usefixtures("review_cue")
+def test_a_review_with_a_secret_sends_no_request(
+    draft: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = FakeApi()
+    leaked = BODY.replace("- Read the cache.", f"- Read the cache {SECRET}.")
+    leaking = replace(DOC, body=leaked)
+    with pytest.raises(review.ReviewError, match="the review has a secret"):
+        review.post(api, leaking, author=EXISTING.author, identity_value=IDENTITY)
+    draft.with_name("review-384.md").write_text(
+        f"---\npr: 384\ncommit_id: {HEAD}\nevent: REQUEST_CHANGES\n---\n{leaked}"
+    )
+    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    assert cli.main(["post", "384"], "review") == 1
+    assert "the review has a secret" in capsys.readouterr().err
+    assert api.calls == []
+
+
+def test_a_reply_or_dismissal_with_a_secret_sends_no_request(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = FakeApi()
+    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    monkeypatch.setattr(pr_repository, "origin_repository", lambda: REPO)
+    assert cli.main(["reply", "384", "1", "--text", SECRET], "review") == 1
+    assert cli.main(["dismiss", "384", "1", "--reason", SECRET], "review") == 1
+    assert capsys.readouterr().err.count("has a secret") == 2
+    assert api.calls == []
+
+
+def test_a_missing_scanner_refuses_the_write(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(*_args: object, **_kwargs: object) -> None:
+        message = "gitleaks not found"
+        raise SystemExit(message)
+
+    monkeypatch.setattr(review.secret_scan, "scan", missing)
+    api = FakeApi()
+    with pytest.raises(review.ReviewError, match="gitleaks not found"):
+        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+    assert api.calls == []

@@ -53,6 +53,7 @@ pytestmark = HOST_FIXTURES
         (Harness.AGY, "gemini-3.8-flash-low", "antigravity:1.4.12"),
     ],
 )
+@pytest.mark.usefixtures("review_scans")
 def test_review_posts_the_identity_recorded_at_session_start(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
