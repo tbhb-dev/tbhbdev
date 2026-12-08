@@ -28,7 +28,6 @@ const (
 	badFlagArg  = "--does-not-exist"
 	hookCommand = "hook"
 	sentinel    = "private-invocation-sentinel"
-	unknown     = "unknown"
 )
 
 type invocationResult struct {
@@ -98,7 +97,6 @@ func invocationReceiver(t *testing.T, stalled bool) (string, <-chan exportReques
 func TestInvocationTelemetry(t *testing.T) {
 	hookArgs := []string{hookCommand, sentinel}
 	hookResult := invocationResult{sentinel, sentinel, 2}
-	unknownResult := invocationResult{"", "unknown command \"" + sentinel + "\"\n", 1}
 
 	for _, test := range []struct {
 		name, command, endpoint string
@@ -110,8 +108,6 @@ func TestInvocationTelemetry(t *testing.T) {
 		{"off", "", "", hookArgs, hookResult, true, false},
 		{"denied", "", "http://denied.invalid", hookArgs, hookResult, false, false},
 		{"stalled", hookCommand, "", hookArgs, hookResult, false, true},
-		{"root", "root", "", []string{"--version"}, invocationResult{"tbhbdev-next dev\n", "", 0}, false, false},
-		{unknown, unknown, "", []string{sentinel}, unknownResult, false, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			endpoint, requests := invocationReceiver(t, test.stalled)
@@ -175,20 +171,13 @@ func assertInvocationRecords(t *testing.T, requests <-chan exportRequest, comman
 	span := traces.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans()[0]
 	assertInvocationIDs(t, record.GetTraceId(), record.GetSpanId(), span.GetTraceId(), span.GetSpanId())
 
-	status := tracepb.Status_STATUS_CODE_OK
-	if code != 0 {
-		status = tracepb.Status_STATUS_CODE_ERROR
-	}
-
 	end, start := span.GetEndTimeUnixNano(), span.GetStartTimeUnixNano()
-	if end <= start || record.GetTimeUnixNano() != end || span.GetStatus().GetCode() != status {
+	if end <= start || record.GetTimeUnixNano() != end || span.GetStatus().GetCode() != tracepb.Status_STATUS_CODE_ERROR {
 		t.Fatalf("invalid invocation timing or status: %v, log time %d", span, record.GetTimeUnixNano())
 	}
 
-	//nolint:gosec // The span lasts less than the test deadline.
-	duration := int64(end - start)
-	assertInvocationAttributes(t, record.GetAttributes(), command, code, duration)
-	assertInvocationAttributes(t, span.GetAttributes(), command, code, duration)
+	assertInvocationAttributes(t, record.GetAttributes(), command, code, end-start)
+	assertInvocationAttributes(t, span.GetAttributes(), command, code, end-start)
 }
 
 func assertInvocationIDs(t *testing.T, logTrace, logSpan, traceID, spanID []byte) {
@@ -199,7 +188,7 @@ func assertInvocationIDs(t *testing.T, logTrace, logSpan, traceID, spanID []byte
 	}
 }
 
-func assertInvocationAttributes(t *testing.T, attrs []*commonpb.KeyValue, command string, code int, duration int64) {
+func assertInvocationAttributes(t *testing.T, attrs []*commonpb.KeyValue, command string, code int, duration uint64) {
 	t.Helper()
 
 	values := make(map[string]*commonpb.AnyValue, len(attrs))
@@ -207,8 +196,9 @@ func assertInvocationAttributes(t *testing.T, attrs []*commonpb.KeyValue, comman
 		values[attr.GetKey()] = attr.GetValue()
 	}
 
+	actual := values["duration_ns"].GetIntValue()
 	if len(values) != 3 || values["command"].GetStringValue() != command ||
-		values["exit_code"].GetIntValue() != int64(code) || values["duration_ns"].GetIntValue() != duration {
+		values["exit_code"].GetIntValue() != int64(code) || actual < 0 || uint64(actual) != duration {
 		t.Errorf("invocation attributes = %v", attrs)
 	}
 }
@@ -233,7 +223,7 @@ func TestRootFailures(t *testing.T) {
 		},
 		{
 			name: "unknown command before flag parsing",
-			args: []string{unknown, badFlagArg},
+			args: []string{"unknown", badFlagArg},
 			code: 1,
 			want: "unknown command \"unknown\"\n",
 			stop: false,

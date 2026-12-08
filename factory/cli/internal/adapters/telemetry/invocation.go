@@ -44,35 +44,39 @@ func ObserveInvocation(ctx context.Context, command string, invoke func(context.
 	var options Options
 
 	settings, err := Resolve(options)
-	if err != nil || !settings.Allowed {
+	endpoint, parseErr := parseHTTPURL(settings.Endpoint)
+
+	if err != nil || !settings.Allowed || parseErr != nil {
 		return invoke(ctx)
 	}
 
-	//nolint:errcheck // Resolve already validated the URL.
-	endpoint, _ := parseHTTPURL(settings.Endpoint)
-	writer := otlpWriter{
-		endpoint: endpoint,
-		//nolint:exhaustruct_v5 // Use standard HTTP defaults with direct transport and no redirects.
-		client: &http.Client{
-			Transport:     &http.Transport{DisableKeepAlives: true},
-			Timeout:       exportTimeout,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-	}
+	var client http.Client
+	var transport http.Transport
+
+	transport.DisableKeepAlives = true
+	client.Transport = &transport
+	client.Timeout = exportTimeout
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	writer := otlpWriter{endpoint: endpoint, client: &client}
 
 	// SDK and collector diagnostics must stay out of command output.
 	otel.SetLogger(logr.Discard())
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
 
-	//nolint:errcheck // The client starts without network I/O and returns nil.
-	traceExporter, _ := otlptrace.New(ctx, writer)
+	traceExporter, startErr := otlptrace.New(ctx, writer)
+	if startErr != nil {
+		return invoke(ctx)
+	}
+
+	var limits sdktrace.SpanLimits
+
+	limits.AttributeValueLengthLimit = -1
+	limits.AttributeCountLimit = attributeCap
+
 	tracer := sdktrace.NewTracerProvider(
 		sdktrace.WithResource(resource.Empty()),
 		sdktrace.WithSampler(sdktrace.AlwaysSample()),
-		sdktrace.WithRawSpanLimits(
-			//nolint:exhaustruct_v5 // The invocation span has no events or links.
-			sdktrace.SpanLimits{AttributeValueLengthLimit: -1, AttributeCountLimit: attributeCap},
-		),
+		sdktrace.WithRawSpanLimits(limits),
 		sdktrace.WithBatcher(traceExporter,
 			sdktrace.WithMaxQueueSize(batchCapacity),
 			sdktrace.WithMaxExportBatchSize(batchCapacity),
@@ -128,8 +132,7 @@ func ObserveInvocation(ctx context.Context, command string, invoke func(context.
 
 	for _, shutdown := range []func(context.Context) error{tracer.Shutdown, logger.Shutdown} {
 		pending.Go(func() {
-			//nolint:errcheck // Export is best-effort and independent of command status.
-			_ = shutdown(flush)
+			otel.Handle(shutdown(flush))
 		})
 	}
 
@@ -174,8 +177,7 @@ func (w otlpWriter) send(ctx context.Context, signal string, records proto.Messa
 
 	resp, err := w.client.Do(req)
 	if err == nil {
-		//nolint:errcheck // The invocation does not use the collector response.
-		_ = resp.Body.Close()
+		otel.Handle(resp.Body.Close())
 	}
 }
 
@@ -184,29 +186,40 @@ type logExporter struct{ otlpWriter }
 func (logExporter) ForceFlush(context.Context) error { return nil }
 func (logExporter) Shutdown(context.Context) error   { return nil }
 
-//nolint:exhaustruct_v5,gosec // OTLP fields are optional and the SDK supplies valid severity and time values.
 func (w logExporter) Export(ctx context.Context, records []sdklog.Record) error {
-	scope := &logpb.ScopeLogs{Scope: &commonpb.InstrumentationScope{Name: serviceName}}
+	scope := new(logpb.ScopeLogs)
+	scope.Scope = &commonpb.InstrumentationScope{Name: serviceName}
 
 	for i := range records {
 		record := &records[i]
 		traceID, spanID := record.TraceID(), record.SpanID()
-		wire := &logpb.LogRecord{
-			TimeUnixNano:   uint64(record.Timestamp().UnixNano()),
-			SeverityNumber: logpb.SeverityNumber(record.Severity()),
-			Body:           stringValue(record.Body().AsString()),
-			TraceId:        traceID[:],
-			SpanId:         spanID[:],
+		wire := new(logpb.LogRecord)
+		wire.Body = stringValue(record.Body().AsString())
+		wire.TraceId, wire.SpanId = traceID[:], spanID[:]
+		wire.SeverityNumber = logpb.SeverityNumber_SEVERITY_NUMBER_INFO
+
+		if record.Severity() == log.SeverityError {
+			wire.SeverityNumber = logpb.SeverityNumber_SEVERITY_NUMBER_ERROR
 		}
+
+		if timestamp := record.Timestamp().UnixNano(); timestamp >= 0 {
+			wire.TimeUnixNano = uint64(timestamp)
+		}
+
 		record.WalkAttributes(func(attr attribute.KeyValue) bool {
+			keyValue := new(commonpb.KeyValue)
+			keyValue.Key = string(attr.Key)
+
 			switch attr.Key {
 			case "command":
-				value := stringValue(attr.Value.AsString())
-				wire.Attributes = append(wire.Attributes, &commonpb.KeyValue{Key: string(attr.Key), Value: value})
+				keyValue.Value = stringValue(attr.Value.AsString())
 			case "exit_code", "duration_ns":
-				value := &commonpb.AnyValue{Value: &commonpb.AnyValue_IntValue{IntValue: attr.Value.AsInt64()}}
-				wire.Attributes = append(wire.Attributes, &commonpb.KeyValue{Key: string(attr.Key), Value: value})
+				keyValue.Value = &commonpb.AnyValue{Value: &commonpb.AnyValue_IntValue{IntValue: attr.Value.AsInt64()}}
+			default:
+				return true
 			}
+
+			wire.Attributes = append(wire.Attributes, keyValue)
 
 			return true
 		})
@@ -214,18 +227,21 @@ func (w logExporter) Export(ctx context.Context, records []sdklog.Record) error 
 		scope.LogRecords = append(scope.LogRecords, wire)
 	}
 
-	w.send(ctx, "logs", &logexport.ExportLogsServiceRequest{ResourceLogs: []*logpb.ResourceLogs{{
-		Resource: invocationResource(), ScopeLogs: []*logpb.ScopeLogs{scope},
-	}}})
+	group := new(logpb.ResourceLogs)
+	group.Resource, group.ScopeLogs = invocationResource(), []*logpb.ScopeLogs{scope}
+
+	w.send(ctx, "logs", &logexport.ExportLogsServiceRequest{ResourceLogs: []*logpb.ResourceLogs{group}})
 
 	return nil
 }
 
-//nolint:exhaustruct_v5 // Only the fixed service name is exported.
 func invocationResource() *resourcepb.Resource {
-	return &resourcepb.Resource{
-		Attributes: []*commonpb.KeyValue{{Key: "service.name", Value: stringValue(serviceName)}},
-	}
+	attr := new(commonpb.KeyValue)
+	attr.Key, attr.Value = "service.name", stringValue(serviceName)
+	res := new(resourcepb.Resource)
+	res.Attributes = []*commonpb.KeyValue{attr}
+
+	return res
 }
 
 func stringValue(value string) *commonpb.AnyValue {
