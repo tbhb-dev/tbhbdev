@@ -715,6 +715,11 @@ def test_decision_graph_hides_inaccessible_links_and_shows_history(
     assert payload["edges"] == []
     assert row["hidden_links"] == 1
     assert row["history"] == [{"body": "Recorded a correction."}]
+    payload = _read_decisions(capsys, "graph", "decision:22")
+    nodes = cast("list[dict[str, object]]", payload["nodes"])
+    assert {"id": "issue:example/demo#7", "depth": 1, "validity": "unknown"} in nodes
+    assert cli.main(["issue", "decision", "graph", "decision:2", "--depth", "x"]) == 2
+    assert "expected a whole number of links" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("decision_snapshot")
@@ -733,6 +738,9 @@ def test_decision_lint_reports_broken_links_dates_and_authority_by_severity(
     assert ("error", "closed-before-decided", "decision:30") in seen
     assert ("warning", "review-before-decided", "decision:30") in seen
     assert ("warning", "unresolved-link", "decision:8") in seen
+    assert ("warning", "review-overdue", "decision:27") in seen
+    assert ("warning", "unresolved-link", "decision:22") not in seen
+    assert ("warning", "review-overdue", "decision:28") not in seen
     assert "decision:hidden" not in json.dumps(found)
     assert ("warning", "authority-missing", "decision:23") in seen
     assert [row["severity"] for row in found] == sorted(
