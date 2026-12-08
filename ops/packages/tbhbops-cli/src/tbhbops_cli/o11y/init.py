@@ -33,7 +33,7 @@ def _inspect[T](call: Callable[[Path], T], path: Path, data: Path, euid: int) ->
 
 def _symlinks(fs: Filesystem, data: Path, euid: int) -> tuple[str, ...]:
     paths = {data, *data.parents}
-    names = [s.name for s in init.SECRETS] + [init.WEBHOOK, init.SMTP, "s3.env"]
+    names = (*(s.name for s in init.SECRETS), *init.PLACEHOLDERS, "s3.env")
     paths.update(data / d.name for d in init.DIRECTORIES)
     paths.update(data / s.guard for s in init.SECRETS if s.guard is not None)
     for name in names:
@@ -96,6 +96,16 @@ def gather(fs: Filesystem, data: Path, euid: int) -> init.Facts:
     webhook = _inspect(fs.lstat, data / "secrets" / init.WEBHOOK, data, euid)
     empty = webhook is None or webhook.st_size == 0
     leftovers, links = _leftovers(fs, data / "secrets", euid)
+    gateway_missing = []
+    gateway_non_regular = None
+    for name in init.GATEWAY_PLACEHOLDERS:
+        path = data / "secrets" / name
+        info = _inspect(fs.lstat, path, data, euid)
+        if info is None:
+            gateway_missing.append(name)
+        elif not stat.S_ISREG(info.st_mode):
+            gateway_non_regular = str(path.relative_to(data))
+            break
     return init.Facts(
         tuple(statuses),
         tuple(guards),
@@ -103,6 +113,8 @@ def gather(fs: Filesystem, data: Path, euid: int) -> init.Facts:
         _inspect(fs.lstat, data / "secrets" / init.SMTP, data, euid) is not None,
         tuple(leftovers),
         tuple(links),
+        gateway_missing=tuple(gateway_missing),
+        gateway_non_regular=gateway_non_regular,
     )
 
 
@@ -160,9 +172,9 @@ def execute(
         case init.GenerateSecret():
             generate(step, fs, data, choice, out)
         case init.WritePlaceholder(name):
-            text = init.PLACEHOLDER if name == init.WEBHOOK else ""
+            text = init.PLACEHOLDERS[name]
             fs.write_atomic(data / "secrets" / name, text, 0o600)
-            description = "a placeholder" if name == init.WEBHOOK else "an empty"
+            description = "a placeholder" if text else "an empty"
             out.write(f"init: wrote {description} {name}\n")
         case init.WriteS3Env(uid, gid):
             path = data / "secrets" / "s3.env"
