@@ -422,6 +422,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_journal",
+        "//factory/cli/src/tbhbdev/content:issue_pickup",
         "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_restore",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",

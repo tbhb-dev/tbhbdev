@@ -246,7 +246,7 @@ def main(argv: list[str], prog: str) -> int:
         api = GitHubClient()
         gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
         if gateway:
-            refresh_from_gateway(store, api, gateway)
+            refresh_from_gateway(store, api, gateway, rebuild_on_gap=True)
         snapshot = store.run_snapshot(api, offline=args.snapshot or bool(gateway))
         pickup = _Pickup(snapshot.rows["issue"], context, api)
         problems = pickup.unavailable()

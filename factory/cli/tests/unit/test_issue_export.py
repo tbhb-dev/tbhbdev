@@ -12,7 +12,7 @@ import pytest
 from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
-from tbhbdev.content import issue_journal
+from tbhbdev.content import issue_journal, issue_pickup
 from tbhbdev.content import issue_read_snapshot as reads
 from tbhbdev.content import issue_restore as restore
 from tbhbdev.content import issue_snapshot as snap
@@ -20,8 +20,6 @@ from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from tbhbdev.content_model import Json
 
 FAKE = "fake-read-value"  # Stub credential.
 _SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
@@ -695,69 +693,47 @@ def test_pickup_reconciles_the_snapshot_before_selection(
 def test_v3_list_with_the_gateway_configured_refreshes_first(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _work_store(tmp_path / "s.sqlite3", _world({1: "a", 2: "b"}, ["I9"]))
-    calls: list[tuple[dict[str, int], dict[str, str]]] = []
-
-    def get(
-        url: str, params: dict[str, int], headers: dict[str, str], timeout: float
-    ) -> httpx2.Response:
-        assert timeout > 0
-        calls.append((params, headers))
-        seen = params["after"] == 0
-        metadata = {"received_at": datetime.now(UTC).isoformat(), "provider": "github"}
-        event = {
-            "seq": 2,
-            "event": "sub_issues",
-            "delivery": "link",
-            "repository": "tbhb-dev/alpha",
-            "payload": {
-                "issue": {"number": 1},
-                "sub_issue": {"number": 2},
-            },
-        }
-        item = {
+    path = tmp_path / "s.sqlite3"
+    _work_store(path, _world({1: "a", 2: "b"}, ["I9"]))
+    ops = _gateway_env(monkeypatch, path)
+    link = _issue_event(4, "tbhb-dev/alpha", 1) | {
+        "event": "sub_issues",
+        "payload": {"issue": {"number": 1}, "sub_issue": {"number": 2}},
+    }
+    item = {
+        "provider": "github",
+        "event": "projects_v2_item",
+        "received_at": datetime.now(UTC).isoformat(),
+    }
+    events = [
+        link,
+        item
+        | {
             "seq": 1,
-            "event": "projects_v2_item",
             "delivery": "w",
             "payload": {"projects_v2_item": {"node_id": "I9"}},
-        }
-        page = {
-            "events": [metadata | event, metadata | item] if seen else [],
-            "last_seq": 2,
-        }
-        return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
-
-    monkeypatch.setattr(httpx2, "get", get)
+        },
+        item
+        | {
+            "seq": 3,
+            "delivery": "ignored",
+            "payload": {
+                "projects_v2_item": {"node_id": 5, "project_node_id": "PVT_OTHER"}
+            },
+        },
+        {"seq": 2, "received_at": item["received_at"]},
+    ]
+    seen = _pages(monkeypatch, {0: {"events": events, "last_seq": 4}})
     monkeypatch.setattr(
         reads, "GitHubClient", lambda: _world({1: "edited", 2: "also edited"}, [])
     )
-    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "s.sqlite3"))
-    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "app-cred-1")
-    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "http://gateway.example/")
-    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY_TOKEN", FAKE)
-    listed: list[list[Json]] = []
-    unused = Mock()
-
-    def emit(_a: argparse.Namespace, _r: Json, rows: list[Json], *_rest: object) -> int:
-        listed.append(rows)
-        return 0
-
-    ops = reads.SnapshotReadOps(str, unused, unused, unused, emit)
-    args = argparse.Namespace(
-        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0
-    )
-    assert reads.run_snapshot_read(args, {}, None, ops) == 0
-    assert [row["title"] for row in listed[0]] == ["edited", "also edited"]
-    assert [params for params, _ in calls] == [{"after": 0}, {"after": 2}]
-    assert calls[0][1] == {"Authorization": f"Bearer {FAKE}"}
-
-    def down(*_a: object, **_k: object) -> httpx2.Response:
-        msg = "down"
-        raise httpx2.ConnectError(msg)
-
-    monkeypatch.setattr(httpx2, "get", down)
+    assert _list(ops) == 0
+    listed = cast("Mock", ops.emit).call_args[0][2]
+    assert [row["title"] for row in listed] == ["edited", "also edited"]
+    assert seen == [0, 4]
+    monkeypatch.setattr(httpx2, "get", Mock(side_effect=httpx2.ConnectError("down")))
     with pytest.raises(Refused, match="gateway read failed"):
-        reads.run_snapshot_read(args, {}, None, ops)
+        _list(ops)
 
 
 def test_v4_refresh_refuses_a_bad_address_and_an_unpublished_store(
@@ -780,12 +756,27 @@ def _gateway_env(monkeypatch: pytest.MonkeyPatch, path: Path) -> reads.SnapshotR
     return reads.SnapshotReadOps(str, unused, unused, unused, Mock(return_value=0))
 
 
+def _list(ops: reads.SnapshotReadOps, *, offline: bool = False) -> int:
+    args = argparse.Namespace(
+        repo=["tbhb-dev/alpha"],
+        include=None,
+        limit=None,
+        cursor=0,
+        offline=offline,
+        snapshot=not offline,
+    )
+    return reads.run_snapshot_read(args, {}, None, ops)
+
+
 def _pages(
     monkeypatch: pytest.MonkeyPatch, pages: dict[int, dict[str, object]]
 ) -> list[int]:
     seen: list[int] = []
 
-    def get(url: str, params: dict[str, int], **_k: object) -> httpx2.Response:
+    def get(
+        url: str, params: dict[str, int], headers: dict[str, str], timeout: float
+    ) -> httpx2.Response:
+        assert (headers, timeout > 0) == ({"Authorization": f"Bearer {FAKE}"}, True)
         seen.append(params["after"])
         page = pages.get(params["after"], {"events": [], "last_seq": params["after"]})
         return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
@@ -821,20 +812,11 @@ def test_v5_explicit_offline_list_never_contacts_the_gateway(
 
     monkeypatch.setattr(httpx2, "get", down)
     monkeypatch.setattr(reads, "GitHubClient", lambda: contacted.append("gh"))
-    args = argparse.Namespace(
-        repo=["tbhb-dev/alpha"],
-        include=None,
-        limit=None,
-        cursor=0,
-        offline=True,
-        snapshot=False,
-    )
-    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert _list(ops, offline=True) == 0
     assert [r["title"] for r in cast("Mock", ops.emit).call_args[0][2]] == ["a"]
     assert contacted == []
-    args.offline, args.snapshot = False, True
     with pytest.raises(Refused, match="gateway read failed"):
-        reads.run_snapshot_read(args, {}, None, ops)
+        _list(ops)
     assert ("http://gateway.example/v1/events",) in contacted
 
 
@@ -865,11 +847,56 @@ def test_v6_unrelated_page_advances_the_cursor_and_mixed_pages_fetch_in_scope(
             },
         },
     )
-    args = argparse.Namespace(
-        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0, offline=False
-    )
-    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert _list(ops) == 0
     assert seen == [0, 1, 3]
     assert [v["number"] for v in cast("list[dict[str, int]]", fetched)] == [1]
     assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
     assert store.event_state()[0] == 3
+
+
+def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    store = _work_store(path, _world({1: "a"}, []))
+    reads.refresh_events(store, _world({1: "a"}, []), [], (0, 2), "PVT_WORK")
+    rows = store.list_rows("issue")
+    ops = _gateway_env(monkeypatch, path)
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    clients = [_world({1: "a"}, [])]
+    monkeypatch.setattr(reads, "GitHubClient", lambda: clients[0])
+    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: clients[0])
+    gap, late = {"from": 3, "to": 9}, _issue_event(10, "tbhb-dev/alpha", 1)
+    page = {"gap": gap, "events": [late], "last_seq": 10}
+    plan = tmp_path / "plans.json"
+    plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
+    pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha"]
+
+    def keeps(pages: dict[int, dict[str, object]]) -> None:
+        _pages(monkeypatch, pages)
+        with pytest.raises(Refused, match=r"3 through 9.*resynchronization"):
+            _list(ops)
+        assert (store.list_rows("issue"), store.event_state()[0]) == (rows, 2)
+
+    empty = {2: {**page, "events": [], "last_seq": 9}}
+    keeps({2: page})
+    cast("Mock", ops.emit).assert_not_called()
+    keeps(empty)
+    _pages(monkeypatch, empty)
+    clients[0] = sc.SnapClient(Mock(side_effect=RuntimeError))
+    assert cli.main(pickup) != 0
+    assert (store.list_rows("issue"), store.event_state()[0]) == (rows, 2)
+    monkeypatch.setattr(httpx2, "get", Mock(side_effect=httpx2.ConnectError("down")))
+    clients[0] = _world({1: "edited"}, [])
+    assert cli.main(pickup) != 0
+    assert (store.list_rows("issue"), store.event_state()[0]) == (rows, 2)
+    _pages(monkeypatch, empty)
+    assert cli.main(pickup) == 0
+    assert store.event_state()[0] == 9
+    assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
+    seen = _pages(monkeypatch, {9: {"events": [late], "last_seq": 10}})
+    clients[0] = _world({1: "newest"}, [])
+    assert _list(ops) == 0
+    assert seen == [9, 10]
+    assert [r["title"] for r in store.list_rows("issue")] == ["newest"]
+    assert store.event_state()[0] == 10

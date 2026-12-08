@@ -163,7 +163,9 @@ class _GatewayPage(NamedTuple):
     needs_full_read: bool
 
     @classmethod
-    def read(cls, url: str, token: str, after: int) -> _GatewayPage:
+    def read(
+        cls, url: str, token: str, after: int, *, rebuild_on_gap: bool
+    ) -> _GatewayPage:
         try:
             response = httpx2.get(
                 f"{url.rstrip('/')}/v1/events",
@@ -173,9 +175,17 @@ class _GatewayPage(NamedTuple):
             )
             page = response.raise_for_status().json()
             events, last = cast("list[Json]", page["events"]), int(page["last_seq"])
+            gap = cast("Json | None", page.get("gap"))
+            if gap and not rebuild_on_gap:
+                msg = (
+                    f"event gateway retention gap: sequences {gap.get('from')} through "
+                    f"{gap.get('to')} are no longer retained; full snapshot "
+                    "resynchronization is required"
+                )
+                raise Refused(msg)
             sequences = {event["seq"] for event in events}
             gapped = (
-                bool(page.get("gap"))
+                bool(gap)
                 or last != after + len(events)
                 or sequences != set(range(after + 1, after + 1 + len(events)))
             )
@@ -221,7 +231,9 @@ class _GatewayPage(NamedTuple):
         return hints
 
 
-def refresh_from_gateway(store: IssueSnapshotStore, api: Client, url: str) -> None:
+def refresh_from_gateway(
+    store: IssueSnapshotStore, api: Client, url: str, *, rebuild_on_gap: bool
+) -> None:
     """Bring the snapshot up to date before a loop can use it."""
     token = os.environ.get("TBHBDEV_EVENT_GATEWAY_TOKEN")
     if not token:
@@ -237,7 +249,7 @@ def refresh_from_gateway(store: IssueSnapshotStore, api: Client, url: str) -> No
     start, deadline = after, monotonic() + _MAX_BACKLOG
     covered: set[str] = set()
     while monotonic() < deadline:
-        page = _GatewayPage.read(url, token, after)
+        page = _GatewayPage.read(url, token, after, rebuild_on_gap=rebuild_on_gap)
         hints = page.hints(store.scope.access_set, project)
         repair |= page.needs_full_read or hints is None
         if not repair and after == page.cursor:
@@ -345,7 +357,7 @@ def run_snapshot_read(
     store = snapshot_store(repos)
     gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
     if ref is None and gateway and not getattr(args, "offline", False):
-        refresh_from_gateway(store, GitHubClient(), gateway)
+        refresh_from_gateway(store, GitHubClient(), gateway, rebuild_on_gap=False)
     rows = store.run_snapshot(offline=True).rows["issue"]
     repo_set = {repo.casefold() for repo in repos}
     rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]

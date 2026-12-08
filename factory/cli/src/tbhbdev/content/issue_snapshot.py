@@ -240,7 +240,11 @@ class IssueSnapshotStore:
         work_project: str | None = None,
         events: EventBatch | None = None,
     ) -> None:
-        """Page repository states and Work items under capture, replay, and publish."""
+        """Page repository states and Work items under capture, replay, and publish.
+
+        The gateway batch checkpoints the sequence read before the first fetch.
+        Publish it with the rows so later events can replay from that sequence.
+        """
         cursor, _, saved_project = self.event_state()
         work_project = work_project or saved_project
         started = datetime.now(UTC).isoformat()
