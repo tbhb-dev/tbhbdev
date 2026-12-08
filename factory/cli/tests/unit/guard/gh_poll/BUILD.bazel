@@ -17,6 +17,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard/gh_poll:token",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

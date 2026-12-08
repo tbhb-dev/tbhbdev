@@ -34,5 +34,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/host:command",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )

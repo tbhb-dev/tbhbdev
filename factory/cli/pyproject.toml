@@ -706,7 +706,6 @@ max-complexity = 15
 "tests/unit/guard/test_pre_push_guard_hooks_io.py" = ["TID251"]
 "tests/unit/guard/test_pre_push_guard_host_names.py" = ["TID251"]
 "tests/unit/host/test_command_io.py" = ["TID251"]
-"tests/unit/host/test_repair_io.py" = ["TID251"]
 "tests/unit/install/git/test_hooks_io.py" = ["TID251"]
 "tests/unit/install/git/test_lock_io.py" = ["TID251"]
 "tests/unit/merge/test_github_io.py" = ["TID251"]

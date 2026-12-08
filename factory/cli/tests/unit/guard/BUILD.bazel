@@ -54,6 +54,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/run_telemetry:records",  # keep: the test patches its send
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -93,6 +94,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:agent_model",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -105,6 +107,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:stub_fixtures",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -127,6 +130,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -138,6 +142,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -160,6 +165,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/guard:state",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
