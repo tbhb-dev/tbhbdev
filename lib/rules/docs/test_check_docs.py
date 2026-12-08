@@ -11,6 +11,8 @@ from docs import check_docs
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 GOOD_STANDARD = """---
 type: Standard
 id: sample
@@ -141,29 +143,33 @@ def test_arc42_errors(tmp_path: Path) -> None:
     assert any("missing arc42 section 02" in e for e in errors)
 
 
-def test_cue_vet_paths(tmp_path: Path, monkeypatch: object) -> None:
+def test_cue_vet_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _write(tmp_path, "sample.md", GOOD_STANDARD)
     _write(tmp_path, "README.md", "# Index\n")
 
+    def _no_cue(_name: str) -> None:
+        return None
+
+    def _has_cue(_name: str) -> str:
+        return "/usr/bin/cue"
+
+    def _ok_run(*_args: object, **_kwargs: object) -> SimpleNamespace:
+        return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    def _bad_run(*_args: object, **_kwargs: object) -> SimpleNamespace:
+        return SimpleNamespace(returncode=1, stderr="bad field", stdout="")
+
     # Missing cue when required.
-    monkeypatch.setattr(check_docs.shutil, "which", lambda _name: None)  # type: ignore[attr-defined]
+    monkeypatch.setattr(check_docs.shutil, "which", _no_cue)
     errors = check_docs.check_tree(tmp_path, kind="standard", require_cue=True)
     assert any("cue binary not found" in e for e in errors)
 
     # Cue passes, then fails.
-    monkeypatch.setattr(check_docs.shutil, "which", lambda _name: "/usr/bin/cue")  # type: ignore[attr-defined]
-    monkeypatch.setattr(  # type: ignore[attr-defined]
-        check_docs.subprocess,
-        "run",
-        lambda *_a, **_kw: SimpleNamespace(returncode=0, stderr="", stdout=""),
-    )
+    monkeypatch.setattr(check_docs.shutil, "which", _has_cue)
+    monkeypatch.setattr(check_docs.subprocess, "run", _ok_run)
     assert check_docs.check_tree(tmp_path, kind="standard", require_cue=True) == []
 
-    monkeypatch.setattr(  # type: ignore[attr-defined]
-        check_docs.subprocess,
-        "run",
-        lambda *_a, **_kw: SimpleNamespace(returncode=1, stderr="bad field", stdout=""),
-    )
+    monkeypatch.setattr(check_docs.subprocess, "run", _bad_run)
     arc_dir = tmp_path / "arc"
     _write(arc_dir, "01-intro.md", "# 1. Intro\n\nBody.\n")
     assert any(

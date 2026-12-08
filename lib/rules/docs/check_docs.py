@@ -8,10 +8,11 @@ import json
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 import tempfile
 from pathlib import Path
+from typing import cast
 from urllib.parse import unquote, urlsplit
 
 import yaml
@@ -62,7 +63,8 @@ def _split_frontmatter(text: str) -> tuple[dict[str, object] | None, str, str | 
         return None, text[match.end() :], f"invalid YAML frontmatter: {exc}"
     if not isinstance(loaded, dict):
         return None, text[match.end() :], "frontmatter must be a YAML mapping"
-    return {str(k): v for k, v in loaded.items()}, text[match.end() :], None
+    raw = cast("dict[object, object]", loaded)
+    return {str(k): v for k, v in raw.items()}, text[match.end() :], None
 
 
 def _extract_headings(body: str) -> tuple[str, list[str]]:
@@ -77,6 +79,15 @@ def _extract_headings(body: str) -> tuple[str, list[str]]:
     return h1, h2s
 
 
+def _parse_rule_row(line: str, headers: list[str]) -> dict[str, str] | None:
+    cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+    if all(set(c) <= {"-", ":"} and c for c in cells):
+        return None
+    if len(cells) >= len(RULE_COLUMNS) and headers[: len(RULE_COLUMNS)] == RULE_COLUMNS:
+        return dict(zip(RULE_COLUMNS, cells[: len(RULE_COLUMNS)], strict=True))
+    return None
+
+
 def _extract_rules(body: str) -> list[dict[str, str]]:
     """Extract rule rows from the Markdown table under ## Rules."""
     in_rules = False
@@ -88,19 +99,14 @@ def _extract_rules(body: str) -> list[dict[str, str]]:
             continue
         if not in_rules or not line.strip().startswith("|"):
             continue
-        cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
         if not headers:
-            headers = [c.lower() for c in cells]
+            headers = [
+                c.strip().strip("`").lower() for c in line.strip().strip("|").split("|")
+            ]
             continue
-        if all(set(c) <= {"-", ":"} and c for c in cells):
-            continue
-        if (
-            len(cells) >= len(RULE_COLUMNS)
-            and headers[: len(RULE_COLUMNS)] == RULE_COLUMNS
-        ):
-            rules.append(
-                dict(zip(RULE_COLUMNS, cells[: len(RULE_COLUMNS)], strict=True))
-            )
+        row = _parse_rule_row(line, headers)
+        if row is not None:
+            rules.append(row)
     return rules
 
 
@@ -138,7 +144,7 @@ def _cue_vet(
         json.dump(payload, tmp, default=str)
         tmp_path = Path(tmp.name)
     try:
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(  # nosec B603  # noqa: S603
             [cue_bin, "vet", "-c", "-d", definition, str(SCHEMA_PATH), str(tmp_path)],
             capture_output=True,
             text=True,
@@ -215,6 +221,25 @@ def _check_arc42_page(
     return errors + _check_links(root, page, body)
 
 
+def _check_page(
+    root: Path,
+    page: Path,
+    kind: str,
+    seen_sections: set[int],
+    *,
+    require_cue: bool,
+) -> list[str]:
+    text = page.read_text(encoding="utf-8")
+    if page.name in INDEX_NAMES:
+        return _check_links(root, page, text)
+    if kind == "standard":
+        return _check_standard_page(root, page, text, require_cue=require_cue)
+    sec_match = SECTION_FILE_RE.match(page.name)
+    if sec_match:
+        seen_sections.add(int(sec_match.group(1)))
+    return _check_arc42_page(root, page, text, require_cue=require_cue)
+
+
 def check_tree(
     root: Path,
     kind: str,
@@ -229,19 +254,9 @@ def check_tree(
     errors: list[str] = []
     seen_sections: set[int] = set()
     for page in pages:
-        text = page.read_text(encoding="utf-8")
-        if page.name in INDEX_NAMES:
-            errors.extend(_check_links(root, page, text))
-            continue
-        if kind == "standard":
-            errors.extend(
-                _check_standard_page(root, page, text, require_cue=require_cue)
-            )
-        else:
-            sec_match = SECTION_FILE_RE.match(page.name)
-            if sec_match:
-                seen_sections.add(int(sec_match.group(1)))
-            errors.extend(_check_arc42_page(root, page, text, require_cue=require_cue))
+        errors.extend(
+            _check_page(root, page, kind, seen_sections, require_cue=require_cue)
+        )
     if kind == "arc42" and require_all_sections:
         errors.extend(
             f"missing arc42 section {num:02d}-*.md"
