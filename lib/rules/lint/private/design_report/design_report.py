@@ -11,6 +11,7 @@ from api import api_section
 from comparison import difference, label
 from coupling import commits, ranking
 from dependencies import unjustified
+from drift import drift_section
 from metrics import Report, budget_failures, measure, median_test_reach
 
 GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
@@ -131,6 +132,23 @@ def history(log: Path, root: Path) -> str:
     return ranking(changes, complexity)
 
 
+def drift(argv: list[str]) -> str:
+    """Report the documentation drift of the Go tool. Advisory: it never gates.
+
+    The files are go.work, the Structurizr workspace, the go-arch-lint file and
+    the building block view, then one or more MODULE directories of the tool,
+    relative to the repository root.
+    """
+    paths, scope = argv[:4], set(argv[4:])
+    if not scope:
+        msg = "--drift takes four files and at least one MODULE"
+        raise ValueError(msg)
+    work, workspace, config, view = (
+        Path(path).read_text(encoding="utf-8") for path in paths
+    )
+    return drift_section(work, workspace, config, view, scope)
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--history"]:
         sys.stdout.write(history(Path(argv[1]), Path(argv[2])))
@@ -141,6 +159,9 @@ def main(argv: list[str]) -> int:
         paths = dict(argument.split("=", 1) for argument in argv[1:])
         texts = {m: Path(f).read_text(encoding="utf-8") for m, f in paths.items()}
         sys.stdout.write(api_section(texts))
+        return 0
+    if argv[:1] == ["--drift"]:
+        sys.stdout.write(drift(argv[1:]))
         return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))

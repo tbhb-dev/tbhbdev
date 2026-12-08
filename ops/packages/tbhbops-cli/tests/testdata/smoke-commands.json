@@ -756,6 +756,98 @@
       "--entrypoint",
       "chown",
       "rustfs:pinned",
+      "472:472",
+      "/d/secrets/alert_gateway_url"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "linux",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/temporary:/d",
+      "--entrypoint",
+      "chmod",
+      "rustfs:pinned",
+      "400",
+      "/d/secrets/alert_gateway_url"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "linux",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/temporary:/d",
+      "--entrypoint",
+      "chown",
+      "rustfs:pinned",
+      "472:472",
+      "/d/secrets/alert_gateway_secret"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "linux",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/temporary:/d",
+      "--entrypoint",
+      "chmod",
+      "rustfs:pinned",
+      "400",
+      "/d/secrets/alert_gateway_secret"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "linux",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/temporary:/d",
+      "--entrypoint",
+      "chown",
+      "rustfs:pinned",
       "123:456",
       "/d/secrets/s3.env"
     ],
@@ -1116,6 +1208,54 @@
       "rustfs:pinned",
       "-c",
       "%u %g %a %s",
+      "/d/secrets/alert_gateway_url"
+    ],
+    "timeout": 120,
+    "count": 2
+  },
+  {
+    "platform": "linux",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/temporary:/d",
+      "--entrypoint",
+      "stat",
+      "rustfs:pinned",
+      "-c",
+      "%u %g %a %s",
+      "/d/secrets/alert_gateway_secret"
+    ],
+    "timeout": 120,
+    "count": 2
+  },
+  {
+    "platform": "linux",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/temporary:/d",
+      "--entrypoint",
+      "stat",
+      "rustfs:pinned",
+      "-c",
+      "%u %g %a %s",
       "/d/secrets/s3.env"
     ],
     "timeout": 120,
@@ -1152,6 +1292,8 @@
       "/d/secrets/grafana_agents_password",
       "/d/secrets/alert_discord_webhook_url",
       "/d/secrets/alert_smtp_password",
+      "/d/secrets/alert_gateway_url",
+      "/d/secrets/alert_gateway_secret",
       "/d/secrets/s3.env"
     ],
     "timeout": 120,
@@ -1187,7 +1329,9 @@
       "/d/secrets/grafana_admin_password",
       "/d/secrets/grafana_agents_password",
       "/d/secrets/alert_discord_webhook_url",
-      "/d/secrets/alert_smtp_password"
+      "/d/secrets/alert_smtp_password",
+      "/d/secrets/alert_gateway_url",
+      "/d/secrets/alert_gateway_secret"
     ],
     "timeout": 120,
     "count": 1
@@ -1263,7 +1407,7 @@
       "/parent/o11y-test"
     ],
     "timeout": 120,
-    "count": 296
+    "count": 336
   },
   {
     "platform": "darwin",
@@ -1286,7 +1430,7 @@
       "/parent/o11y-test/smoke-01010101"
     ],
     "timeout": 120,
-    "count": 296
+    "count": 336
   },
   {
     "platform": "darwin",
@@ -1309,7 +1453,7 @@
       "/d/smoke-01010101"
     ],
     "timeout": 120,
-    "count": 284
+    "count": 324
   },
   {
     "platform": "darwin",
@@ -2000,6 +2144,98 @@
       "--entrypoint",
       "chown",
       "rustfs:pinned",
+      "472:472",
+      "/d/smoke-01010101/secrets/alert_gateway_url"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "darwin",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/var/lib/o11y-test:/d",
+      "--entrypoint",
+      "chmod",
+      "rustfs:pinned",
+      "400",
+      "/d/smoke-01010101/secrets/alert_gateway_url"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "darwin",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/var/lib/o11y-test:/d",
+      "--entrypoint",
+      "chown",
+      "rustfs:pinned",
+      "472:472",
+      "/d/smoke-01010101/secrets/alert_gateway_secret"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "darwin",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/var/lib/o11y-test:/d",
+      "--entrypoint",
+      "chmod",
+      "rustfs:pinned",
+      "400",
+      "/d/smoke-01010101/secrets/alert_gateway_secret"
+    ],
+    "timeout": 120,
+    "count": 9
+  },
+  {
+    "platform": "darwin",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/var/lib/o11y-test:/d",
+      "--entrypoint",
+      "chown",
+      "rustfs:pinned",
       "123:456",
       "/d/smoke-01010101/secrets/s3.env"
     ],
@@ -2337,6 +2573,54 @@
       "-c",
       "%u %g %a %s",
       "/d/smoke-01010101/secrets/alert_smtp_password"
+    ],
+    "timeout": 120,
+    "count": 2
+  },
+  {
+    "platform": "darwin",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/var/lib/o11y-test:/d",
+      "--entrypoint",
+      "stat",
+      "rustfs:pinned",
+      "-c",
+      "%u %g %a %s",
+      "/d/smoke-01010101/secrets/alert_gateway_url"
+    ],
+    "timeout": 120,
+    "count": 2
+  },
+  {
+    "platform": "darwin",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--log-driver",
+      "none",
+      "--user",
+      "0:0",
+      "--network",
+      "none",
+      "-v",
+      "/var/lib/o11y-test:/d",
+      "--entrypoint",
+      "stat",
+      "rustfs:pinned",
+      "-c",
+      "%u %g %a %s",
+      "/d/smoke-01010101/secrets/alert_gateway_secret"
     ],
     "timeout": 120,
     "count": 2
@@ -2704,6 +2988,8 @@
       "/d/secrets/grafana_agents_password",
       "/d/secrets/alert_discord_webhook_url",
       "/d/secrets/alert_smtp_password",
+      "/d/secrets/alert_gateway_url",
+      "/d/secrets/alert_gateway_secret",
       "/d/secrets/s3.env"
     ],
     "timeout": 120,

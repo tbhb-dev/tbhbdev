@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+env TBHBDEV_RUN_LOG=$WORK/run.log
+env TBHBDEV_RUN_STAMP_DIR=$WORK/stamps
+
+mkdir $WORK/stamps
+cp python-marker $WORK/stamps/hook
+
+# Concurrent same-kind calls for the same build write one Go marker next to the Python marker.
+exec sh -c '"$E2E_BINARY" hook --help < allow.txt & "$E2E_BINARY" hook --other < allow.txt & wait'
+grep '^go-build: kind=hook version=dev commit=unknown executable=' $WORK/run.log
+grep -count=1 '^go-build: kind=hook ' $WORK/run.log
+exists $WORK/stamps/hook
+
+# A second executable path for the same kind writes a second Go marker.
+cp $E2E_BINARY $WORK/other-e2e
+chmod 0755 $WORK/other-e2e
+stdin allow.txt
+exec $WORK/other-e2e hook
+grep -count=2 '^go-build: kind=hook ' $WORK/run.log
+
+-- python-marker --
+-- allow.txt --
+allow
