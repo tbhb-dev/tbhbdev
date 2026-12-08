@@ -49,6 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
+- [Data formats standard](data-formats.md)
 - [Errors and exit codes standard](errors-and-exit-codes.md)
 - [Go command-line tool standard](go-cli.md)
 - [Go layout standard](go-layout.md)
