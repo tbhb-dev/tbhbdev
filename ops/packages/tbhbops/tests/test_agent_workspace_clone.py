@@ -1,5 +1,6 @@
 """Check that the clone mode comes from its own key, not from `public`."""
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -58,3 +59,44 @@ def test_public_entry_is_skipped_without_private_clones(
     repo: dict[str, object], private_clones: bool, expected: bool
 ) -> None:
     assert _maintained(repo, private_clones) is expected
+
+
+def _git(*argv: str, cwd: Path, env: dict[str, str] | None = None) -> str:
+    return subprocess.run(
+        ["git", *argv], cwd=cwd, env=env, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def test_clone_script_repoints_an_old_origin_to_the_monorepo(tmp_path: Path) -> None:
+    upstream = tmp_path / "upstream.git"
+    old = tmp_path / "old.git"
+    for bare in (upstream, old):
+        _git("init", "--bare", "--initial-branch=main", str(bare), cwd=tmp_path)
+    seed = tmp_path / "seed"
+    _git("clone", str(upstream), str(seed), cwd=tmp_path)
+    _git(
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "seed",
+        cwd=seed,
+    )
+    _git("push", "origin", "HEAD:main", cwd=seed)
+    _git("push", str(old), "HEAD:main", cwd=seed)
+    clone = tmp_path / "clone"
+    _git("clone", str(old), str(clone), cwd=tmp_path)
+    url = "https://github.com/tbhb-dev/tbhbdev.git"
+    config = tmp_path / "gitconfig"
+    config.write_text(f'[url "{upstream}"]\n\tinsteadOf = {url}\n', encoding="utf-8")
+    env = {"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": str(config)}
+    subprocess.run(
+        ["bash", str(ROLE / "files/clone.sh"), "tbhb-dev/tbhbdev", str(clone), "true"],
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+    assert _git("config", "remote.origin.url", cwd=clone) == url

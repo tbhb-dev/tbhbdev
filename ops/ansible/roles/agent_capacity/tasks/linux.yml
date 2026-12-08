@@ -26,3 +26,21 @@
   when:
     - agent_capacity_run
     - not ansible_check_mode
+
+- name: linux | Stop and disable the retired probe units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: "{{ agent_capacity_retired_units }}"
+  failed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: linux | Remove the retired probe unit files
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}"
+    state: absent
+  loop: "{{ agent_capacity_retired_units }}"
+  notify: Reload systemd

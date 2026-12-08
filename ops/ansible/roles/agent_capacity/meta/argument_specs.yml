@@ -32,7 +32,13 @@ argument_specs:
       agent_capacity_otlp_endpoint:
         type: str
         default: ""
-        description: Optional OTLP endpoint URL for OTEL_EXPORTER_OTLP_ENDPOINT.
+        description: >-
+          OTLP endpoint URL for OTEL_EXPORTER_OTLP_ENDPOINT. Empty derives
+          http://<service>.<MagicDNS suffix>:4318 from tailscale status --json.
+      agent_capacity_otlp_service:
+        type: str
+        default: otlp
+        description: Tailnet service label used when agent_capacity_otlp_endpoint is empty.
       agent_capacity_otlp_protocol:
         type: str
         default: http/protobuf
@@ -60,3 +66,10 @@ argument_specs:
         type: bool
         default: true
         description: Enable and start the service. False only where systemd or launchd is not running.
+      agent_capacity_retired_units:
+        type: list
+        elements: str
+        default: []
+        description: >-
+          Old probe launch files to retire once the collector runs, as systemd unit names on Linux
+          or launchd labels on macOS.

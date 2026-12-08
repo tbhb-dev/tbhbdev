@@ -19,6 +19,12 @@ if [[ ! -e $path ]]; then
   echo changed
   exit
 fi
+# A clone made from a repository that moved into the monorepo keeps the old
+# origin until it is pointed at the expected URL.
+origin=$(workspace_git config remote.origin.url)
+if [[ $origin != "$url" ]]; then
+  workspace_git remote set-url origin "$url"
+fi
 default=$(workspace_git symbolic-ref --short refs/remotes/origin/HEAD)
 branch=$(workspace_git symbolic-ref --quiet --short HEAD || true)
 status=$(workspace_git status --porcelain --untracked-files=no)

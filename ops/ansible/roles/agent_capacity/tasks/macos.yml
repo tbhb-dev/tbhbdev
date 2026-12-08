@@ -32,3 +32,19 @@
     - not ansible_check_mode
     - agent_capacity_macos_binary is changed
     - not (launch_daemon_plist is changed)
+
+- name: macos | Unload the retired probe daemons
+  ansible.builtin.command:
+    argv: [/bin/launchctl, bootout, "system/{{ item }}"]
+  loop: "{{ agent_capacity_retired_units }}"
+  failed_when: false
+  changed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: macos | Remove the retired probe plists
+  ansible.builtin.file:
+    path: "/Library/LaunchDaemons/{{ item }}.plist"
+    state: absent
+  loop: "{{ agent_capacity_retired_units }}"

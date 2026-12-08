@@ -4,10 +4,17 @@ agent_capacity_repo: "{{ role_path }}/../../../.."
 agent_capacity_binary: /usr/local/bin/agent-capacity
 agent_capacity_spool_dir: ""
 agent_capacity_interval: 60s
+# Empty means the role builds http://<service>.<MagicDNS suffix>:4318 from
+# `tailscale status --json` on the host, so the tailnet domain stays private.
 agent_capacity_otlp_endpoint: ""
+agent_capacity_otlp_service: otlp
 agent_capacity_otlp_protocol: http/protobuf
 agent_capacity_codex_home: ""
 agent_capacity_codex_account: primary
 agent_capacity_claude_transcripts: ""
 agent_capacity_claude_account: primary
 agent_capacity_run: true
+# Launch files of the old standalone capacity probes. Linux names are systemd
+# unit names such as example.timer, and macOS names are launchd labels. The
+# role stops and removes each one once the monorepo collector is running.
+agent_capacity_retired_units: []
