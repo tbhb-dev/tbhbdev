@@ -223,6 +223,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/install:cli_build",
         "//factory/cli/src/tbhbdev/install:command",
+        "//factory/cli/src/tbhbdev/install:stage",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
