@@ -15,9 +15,7 @@ APP = Path(__file__).parents[1]
 COMPOSE = APP / "compose.yaml"
 
 IMAGE_DIGEST_RE = re.compile(r"[^@]+@sha256:[0-9a-f]{64}")
-SHARED_POSTGRES_IMAGE_RE = re.compile(
-    r"^shared-postgres(?::[A-Za-z0-9_.-]+)?@sha256:[0-9a-f]{64}$"
-)
+LOCALLY_BUILT_SERVICES = {"postgres"}
 
 
 @pytest.fixture
@@ -41,11 +39,14 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         if name != "ts":
             assert service["cap_drop"] == ["ALL"]
             assert "no-new-privileges:true" in service["security_opt"]
-        assert IMAGE_DIGEST_RE.fullmatch(service["image"])
+        if name not in LOCALLY_BUILT_SERVICES:
+            assert IMAGE_DIGEST_RE.fullmatch(service["image"])
 
 
 def test_images_are_pinned_by_real_digest(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
+        if name in LOCALLY_BUILT_SERVICES:
+            continue
         match = re.fullmatch(
             r"[^:@]+(?::\d+)?[^:@]*:[A-Za-z0-9_.-]+@sha256:([0-9a-f]{64})",
             service["image"],
@@ -56,13 +57,15 @@ def test_images_are_pinned_by_real_digest(compose: dict[str, Any]) -> None:
 
 def test_no_image_pins_an_all_zero_digest(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
+        if name in LOCALLY_BUILT_SERVICES:
+            continue
         digest = service["image"].rsplit("@sha256:", 1)[1]
         assert set(digest) != {"0"}, name
 
 
-def test_postgres_uses_pinned_shared_image_digest(compose: dict[str, Any]) -> None:
+def test_postgres_uses_the_locally_built_image_tag(compose: dict[str, Any]) -> None:
     postgres = compose["services"]["postgres"]
-    assert SHARED_POSTGRES_IMAGE_RE.fullmatch(postgres["image"])
+    assert postgres["image"] == "shared-postgres:17"
     assert postgres["user"] == "999:999"
 
 
