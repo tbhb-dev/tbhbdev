@@ -49,6 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
+- [Go layout standard](go-layout.md)
 - [Go testing standard](go-testing.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
