@@ -114,3 +114,11 @@ filegroup(
     srcs = [":release_manifest"] + [":tbhbdev-next_" + platform for platform in RELEASE_PLATFORMS],
     tags = ["manual"],
 )
+
+sh_test(
+    name = "release_cli_test",
+    size = "small",
+    srcs = ["release_cli_test.sh"],
+    data = ["release_cli.sh"],
+    env = {"RELEASE_RLOCATIONPATH": "$(rlocationpath :release_cli.sh)"},
+)

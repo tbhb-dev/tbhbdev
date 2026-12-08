@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: release-cli
+
+# The only writer of factory/cli/v* tags. An operator dispatches an explicit
+# version and a full commit of reviewed main whose checks passed. The workflow
+# builds the four stamped assets, verifies them, tags the commit, and stages a
+# draft release. Publishing is a second choice, so a rehearsal stops at the
+# draft. A retry for the same commit reuses its tag and draft. A repository
+# ruleset restricts creation, update, and deletion of these tags, and the
+# repository setting for immutable releases makes a published release final.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without the v, for example 0.1.0.
+        required: true
+        type: string
+      commit:
+        description: Full commit on main to release.
+        required: true
+        type: string
+      publish:
+        description: Publish the release. Leave off to rehearse with a draft.
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release the command-line tool
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: cli-release
+    permissions:
+      contents: write
+      checks: read
+    steps:
+      - name: Checkout the release commit with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          targets: ""
+
+      - name: Build and verify the assets
+        shell: bash
+        env:
+          TBHBDEV_RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          flags=(--stamp --workspace_status_command=factory/release_status.sh)
+          bazelisk build "${flags[@]}" //factory:release_assets
+          mkdir release
+          root=$(bazelisk info execution_root 2>/dev/null)
+          bazelisk cquery "${flags[@]}" --output=files //factory:release_assets 2>/dev/null |
+            while read -r file; do cp "$root/$file" release/; done
+          chmod -R u+w release
+          bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "$TBHBDEV_RELEASE_VERSION"
+          release/tbhbdev-next_linux_amd64 --help
+          release/tbhbdev-next_linux_amd64 --version --json | tee version.json
+          grep -q "\"version\":\"$TBHBDEV_RELEASE_VERSION\"" version.json
+
+      - name: Tag the commit and stage the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          MODE: ${{ inputs.publish && 'publish' || 'draft' }}
+        run: |
+          bash factory/release_cli.sh "$VERSION" "$COMMIT" "$PWD/release" "$MODE"
