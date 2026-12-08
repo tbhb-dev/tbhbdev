@@ -20,6 +20,7 @@ from unit.identity.identity_examples import (
 )
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
+    fake_ancestry,
     init_repo,
     msg_file,
     returning,
@@ -28,7 +29,6 @@ from unit.identity.identity_fixtures import (
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import records, sessions, trailers
-from tbhbdev.identity.claude import ancestry as claude_ancestry
 from tbhbdev.identity.claude import commands as claude_commands
 from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
@@ -306,12 +306,7 @@ def test_cmd_trailer_interactive_squash_of_two_sessions_moves_every_line(
     repo: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     (repo / ".git" / "rebase-merge").mkdir()
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git rebase -i main"]),
-    )
+    fake_ancestry(mocker, "git rebase -i main")
     one, two = line_of(LATE), line_of(EARLY, who=OTHER)
     joined = (
         "# This is a combination of 2 commits.\n# This is the 1st commit message:\n\n"
@@ -349,12 +344,7 @@ def test_cmd_trailer_interactive_squash_respects_comment_char(
         run_git(repo, "config", "core.commentChar", comment_char)
     # Git validates the configuration, including support for the auto value.
     run_git(repo, "var", "GIT_COMMITTER_IDENT")
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git rebase -i main"]),
-    )
+    fake_ancestry(mocker, "git rebase -i main")
     marker = ";" if comment_char == "auto" else (comment_char or "#")
     one, two = line_of(EARLY), line_of(EARLY, who=OTHER)
     joined = (
@@ -391,12 +381,7 @@ def test_cmd_trailer_interactive_squash_keeps_the_earliest_start(
 ) -> None:
     """Git joins the squashed commits' messages, and the hook merges their lines."""
     (repo / ".git" / "rebase-merge").mkdir()
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git rebase -i main"]),
-    )
+    fake_ancestry(mocker, "git rebase -i main")
     joined = (
         "# This is a combination of 2 commits.\n# This is the 1st commit message:\n\n"
         f"one\n\nGenerated-by: {line_of(LATE)}\n\n"

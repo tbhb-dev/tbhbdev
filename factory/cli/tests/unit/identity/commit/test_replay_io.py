@@ -31,6 +31,7 @@ from unit.identity.identity_fixtures import (
     claude_turn,
     claude_write,
     commit,
+    fake_ancestry,
     generated_subagents,
     git_commit,
     hook_env,
@@ -40,7 +41,6 @@ from unit.identity.identity_fixtures import (
     no_start,
     observe_git,
     put_receipt,
-    returning,
     run_git,
     stage,
     trailers,
@@ -49,7 +49,6 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import attribution, records, sessions
 from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.identity.claude import ancestry as claude_ancestry
 from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import replay as commit_replay
@@ -61,14 +60,9 @@ def test_amended_trailers_reads_head_only_when_amending(
 ) -> None:
     stage(repo, "a.txt")
     commit(repo, f"s\n\n{GEN_SUB[0]}: {GEN_SUB[1]}\n")
-    ancestry = mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git commit -m x"]),
-    )
+    ancestry = fake_ancestry(mocker, "git commit -m x")
     assert commit_replay.amended_trailers(repo) == []
-    ancestry.side_effect = returning(["git commit --amend -m x"])
+    ancestry.return_value = ["git commit --amend -m x"]
     assert commit_replay.amended_trailers(repo) == [GEN_SUB]
 
 
@@ -80,12 +74,7 @@ def test_cmd_trailer_amend_keeps_the_amended_commits_trailers(
     sub = f"LLM harness=claude-code;session={session};subagent={CHILD}"
     stage(repo, "a.txt")
     commit(repo, f"s\n\nGenerated-by: {sub}\nAssisted-by: {ASSIST_OTHER[1]}\n")
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git commit --amend -m x"]),
-    )
+    fake_ancestry(mocker, "git commit --amend -m x")
     path = msg_file(tmp_path, "reworded\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     # Message only: no new edit, so no committer fallback either.
@@ -114,15 +103,10 @@ def test_cmd_trailer_human_amend_keeps_trailers_and_adds_none(
     stage(repo, "a.txt")
     commit(repo, f"s\n\n{GEN_SUB[0]}: {GEN_SUB[1]}\n")
     path = msg_file(tmp_path, "human\n")
-    ancestry = mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git commit -m x"]),
-    )
+    ancestry = fake_ancestry(mocker, "git commit -m x")
     assert commit_hooks.cmd_trailer(str(path), "message", {}) == 0
     assert path.read_text(encoding="utf-8") == "human\n"
-    ancestry.side_effect = returning(["git commit --amend -m x"])
+    ancestry.return_value = ["git commit --amend -m x"]
     assert commit_hooks.cmd_trailer(str(path), "message", {}) == 0
     assert path.read_text(encoding="utf-8") == f"human\n\n{GEN_SUB[0]}: {GEN_SUB[1]}\n"
 
@@ -512,12 +496,7 @@ def test_cmd_trailer_pick_asks_git_in_the_repository_top(
     picking(repo, f"s\n\nGenerated-by: {SRC_GEN}\n")
     (repo / "sub").mkdir()
     monkeypatch.chdir(repo / "sub")
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git commit --amend -m x"]),
-    )
+    fake_ancestry(mocker, "git commit --amend -m x")
     calls = observe_git(monkeypatch)
     path = msg_file(tmp_path, "hand\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
@@ -671,12 +650,7 @@ def test_cmd_trailer_amend_takes_the_start_from_the_record(
     stage(repo, "a.txt")
     commit(repo, f"s\n\nGenerated-by: LLM {base};started_at={EARLY};surface=cli\n")
     sessions.write_record(session, {}, once={"started_at": LATE, "launch": LAUNCH})
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git commit --amend -m x"]),
-    )
+    fake_ancestry(mocker, "git commit --amend -m x")
     hook = (
         f"Generated-by: LLM harness=claude-code:2.1.316;launch={LAUNCH};"
         f"model=anthropic:m;session={session};started_at={LATE};surface=cli\n"

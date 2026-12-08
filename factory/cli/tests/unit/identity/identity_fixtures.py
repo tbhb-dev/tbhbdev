@@ -30,6 +30,7 @@ from unit.identity.identity_examples import (
     document,
     make_receipt,
 )
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.identity import (
     dispatcher,
@@ -39,6 +40,7 @@ from tbhbdev.identity import (
     sessions,
     storage,
 )
+from tbhbdev.identity.claude import ancestry as claude_ancestry
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.identity.commit import policy as commit_policy
 from tbhbdev.support import git as git_repo
@@ -182,6 +184,13 @@ def write_transcript(path: Path, *records: Json) -> Path:
 def pending(repo: Path) -> list[Json]:
     cmds = repo / ".git" / "tbhbdev-state" / "cmds"
     return [loaded(p) for p in sorted(cmds.rglob("*.json"))]
+
+
+def fake_ancestry(mocker: MockerFixture, *commands: str) -> MockType:
+    """Patch the process ancestry to report ``commands``; return the patch."""
+    return mocker.patch.object(
+        claude_ancestry, "ancestry", autospec=True, return_value=list(commands)
+    )
 
 
 def returning[T](value: T) -> Callable[..., T]:

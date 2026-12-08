@@ -39,6 +39,7 @@ from unit.identity.identity_fixtures import (
     claude_turn,
     claude_write,
     commit,
+    fake_ancestry,
     feed,
     generated_subagents,
     git_commit,
@@ -66,7 +67,6 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import dispatcher, records, sessions, storage
 from tbhbdev.identity import trailers as identity_trailers
-from tbhbdev.identity.claude import ancestry as claude_ancestry
 from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import policy as commit_policy
@@ -190,12 +190,7 @@ def test_cmd_trailer_keeps_the_fallback_without_any_generated_by(
 ) -> None:
     stage(repo, "a.txt")
     commit(repo, f"s\n\n{ASSIST_OTHER[0]}: {ASSIST_OTHER[1]}\n")
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git commit --amend -m x"]),
-    )
+    fake_ancestry(mocker, "git commit --amend -m x")
     path = msg_file(tmp_path, "x\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     keys = [
@@ -731,12 +726,7 @@ def test_cmd_trailer_no_receipt_commit_cannot_suppress_committer(
         run_git(repo, "mv", "a.txt", "b.txt")
     elif operation == "mode":
         run_git(repo, "update-index", "--chmod=+x", "a.txt")
-    mocker.patch.object(
-        claude_ancestry,
-        "ancestry",
-        autospec=True,
-        side_effect=returning(["git commit -m x"]),
-    )
+    fake_ancestry(mocker, "git commit -m x")
     forged = line_of(EARLY, f"launch={LAUNCH};", who=OTHER)
     path = msg_file(tmp_path, f"subject\n\nGenerated-by: {forged}\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
