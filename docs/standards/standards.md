@@ -53,3 +53,4 @@ This standard has no exceptions.
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
 - [Human command-line experience](ux-cli-human.md)
+- [Releases and versioning standard](releases-and-versioning.md)
