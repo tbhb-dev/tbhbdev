@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
+[build-binary] exec go -C $CLI_MODULE build -o $E2E_BINARY ./cmd/tbhbdev-next-e2e
+
+mkdir main/.git/objects main/.git/refs linked/nested outside
+cd outside
+exec $E2E_BINARY work
+cmp stdout $WORK/outside.txt
+
+cd ../main
+exec $E2E_BINARY work
+cmpenv stdout $WORK/main.txt
+
+cd ../linked/nested
+exec $E2E_BINARY work
+cmpenv stdout $WORK/linked.txt
+cmp stderr $WORK/empty.txt
+
+cp $WORK/broken.txt ../.git
+! exec $E2E_BINARY work
+cmpenv stderr $WORK/error.txt
+cmp stdout $WORK/empty.txt
+
+exec sh -c '"$E2E_BINARY" hook < "$WORK/allow.txt"'
+cmp stdout $WORK/hook.txt
+cmp stderr $WORK/empty.txt
+
+-- main/.git/HEAD --
+ref: refs/heads/main
+-- linked/.git --
+gitdir: ../main/.git/worktrees/linked
+-- main/.git/worktrees/linked/HEAD --
+ref: refs/heads/linked
+-- main/.git/worktrees/linked/commondir --
+../..
+-- outside.txt --
+root=
+git=
+common=
+-- main.txt --
+root=${WORK}/main
+git=${WORK}/main/.git
+common=${WORK}/main/.git
+-- linked.txt --
+root=${WORK}/linked
+git=${WORK}/main/.git/worktrees/linked
+common=${WORK}/main/.git
+-- allow.txt --
+allow
+-- hook.txt --
+{"decision":"allow","args":[]}
+-- broken.txt --
+broken
+-- error.txt --
+${WORK}/linked/.git: invalid Git metadata
+-- empty.txt --

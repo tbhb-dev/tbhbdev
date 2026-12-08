@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 _RETRY = "_TBHB_AGENT_VERSION_HEAL"
 _INSTALL_TIMEOUT = 300
+_REPAIR_TIMEOUT = 600
 _FAILED = "install failed"
 _PROBE_MARKER = "# tbhbdev-heal-probe\n"
 # TemporaryDirectory creates the private cwd under this fixed parent.
@@ -213,18 +214,19 @@ def heal_hosts(settings: Settings, names: Sequence[str]) -> int:
                     _install_host(settings, host, head)
                 if version_check.parse_stamp(local) != head:
                     _install_driver(local, before, head)
-                after = before
-                if stale:
-                    after = _installed(settings, host)
+                after = _installed(settings, host) if stale else before
+                if version_check.parse_stamp(after) != head:
+                    print(f"{name}: heal failed: expected {head}, got {after}")
+                    failed = True
+                    continue
+                transport.shell(
+                    settings, host, remote_host.repair(host), timeout=_REPAIR_TIMEOUT
+                )
+                print(f"{name}: after {after}")
             except (Invalid, LookupError, OSError) as exc:
                 print(f"{name}: heal failed: {exc}")
                 failed = True
                 continue
-            if version_check.parse_stamp(after) != head:
-                print(f"{name}: heal failed: expected {head}, got {after}")
-                failed = True
-            else:
-                print(f"{name}: after {after}")
     finally:
         os.environ.pop(_RETRY, None)
     return 1 if failed else 0

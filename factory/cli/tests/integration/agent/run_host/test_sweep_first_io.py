@@ -1,19 +1,24 @@
 """The run host sweeps the machine once before it admits a run."""
 
+import io
+import zipfile
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
+import httpx2
 import pytest
-from agent_host_example import make_run
+from agent_host_example import constant, make_run
 from run_host_fixtures import HOST_FIXTURES
 
-from tbhbdev.agent import admission, process_group, sweep
+from tbhbdev.agent import admission, credentials, process_group, sweep
+from tbhbdev.agent.run_host import design_report as host_design_report
 from tbhbdev.agent.run_host import execution, sweep_first
 from tbhbdev.agent.run_host.state import RunInterruptedError
+from tbhbdev.support import github_rest
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping
 
     from tbhbdev.agent.run_host.state import Run
 
@@ -126,3 +131,165 @@ def test_a_slot_full_launch_sweeps_once_and_is_refused(
         assert execution.execute(run, "brief") == 200
     assert harness.events == ["sweep", "reserve"]
     assert "no agent slot available" in log(run)
+
+
+def _pr(b: str, h: str, n: int = 1516) -> dict[str, object]:
+    return {"number": n, "state": "open", "base": {"sha": b}, "head": {"sha": h}}
+
+
+def _mock_design_report(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    auth: str | None = "example-token",
+    redirect: bool = False,
+    zip_entry: tuple[str, str] = ("design-report.md", "ok"),
+    overrides: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    base, head = "a" * 40, "c" * 40
+    open_pr = _pr(base, head)
+    wr: dict[str, object] = {
+        "id": 77,
+        "event": "pull_request",
+        "head_sha": head,
+        "pull_requests": [
+            {"number": 1516, "base": {"sha": base}, "head": {"sha": head}}
+        ],
+    }
+    by_suffix: dict[str, object] = {
+        "/pulls/1516": open_pr,
+        "/pulls": [open_pr],
+        "/runs": {"workflow_runs": ["bad", wr]},
+        "/artifacts": {
+            "artifacts": [{"id": 99, "name": "design-report", "expired": False}]
+        },
+        **(overrides or {}),
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(*zip_entry)
+    zip_bytes = buf.getvalue()
+
+    def respond(req: httpx2.Request) -> httpx2.Response:
+        if req.url.path.endswith("/zip"):
+            if redirect:
+                return httpx2.Response(
+                    302, headers={"location": "https://example.test/zip"}
+                )
+            return httpx2.Response(200, content=zip_bytes)
+        return httpx2.Response(
+            200, json=next(v for k, v in by_suffix.items() if req.url.path.endswith(k))
+        )
+
+    def fake_get(url: object, **_kw: object) -> httpx2.Response:
+        return httpx2.Response(
+            200, content=zip_bytes, request=httpx2.Request("GET", str(url))
+        )
+
+    monkeypatch.setattr(credentials, "fetch_token", constant(auth))
+    client = httpx2.Client(
+        base_url=github_rest.ROOT, transport=httpx2.MockTransport(respond)
+    )
+    monkeypatch.setattr(github_rest, "client", constant(client))
+    monkeypatch.setattr(httpx2, "get", fake_get)
+    return open_pr
+
+
+@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
+@pytest.mark.parametrize("go_enabled", [False, True], ids=["generic", "go"])
+@pytest.mark.parametrize(
+    "case",
+    ["match", "missing", "wrong-base", "wrong-head", "unique-open", "ambiguous-open"],
+)
+def test_prepare_brief_attaches_design_report_for_review(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    delta: bool,
+    go_enabled: bool,
+    case: str,
+) -> None:
+    pr_base, base_reviewed, head = "a" * 40, "b" * 40, "c" * 40
+    wt = tmp_path / "wt"
+    (wt / ".git").mkdir(parents=True)
+    (wt / ".git/tbhbdev-go-brief-paths").write_text("example.go\0\0example.go")
+    (wt / "BUILD.bazel").write_text('py_test(name = "p")\n')
+    (wt / "example.go").write_text("package example\n")
+    go_attrs = {
+        "tbhb.brief.go-sections": "true",
+        "tbhb.brief.go-base": base_reviewed if delta else pr_base,
+    }
+    run = make_run(
+        tmp_path,
+        profile="review",
+        commit=head,
+        role="review",
+        attributes=go_attrs if go_enabled else {},
+    )
+    report_body = "# CLI design report\n\n| Metric | Base | Head | Difference |"
+    r_head = "0" * 40 if case == "wrong-head" else head
+    r_base = "0" * 40 if case == "wrong-base" else pr_base
+    open_pr = _pr(pr_base, head)
+    pr_ref = {"number": 1516, "base": {"sha": r_base}, "head": {"sha": r_head}}
+    wr = {
+        "id": 77,
+        "event": "pull_request",
+        "head_sha": r_head,
+        "pull_requests": [pr_ref],
+    }
+    extra = [_pr(pr_base, head, 1518)] if case == "ambiguous-open" else []
+    _mock_design_report(
+        monkeypatch,
+        zip_entry=("design-report.md", report_body),
+        overrides={
+            "/pulls": [open_pr, *extra],
+            "/runs": {"workflow_runs": [] if case == "missing" else [wr]},
+        },
+    )
+    subj = "commit" if case.endswith("-open") else "pull request 1516"
+    d_txt = f"Base-reviewed: {base_reviewed}\ngit diff {base_reviewed} {head}\n"
+    text = f"Review {subj} {head}.\n{d_txt if delta else ''}"
+    execution.prepare_brief(run, wt, text, preflight_only=True)
+    actual = run.files.path("prompt").read_text()
+    assert text in actual
+    assert ("\n\n## Go " in actual) is go_enabled
+    assert actual.count("### Design report\n") == 1
+    head_msg = f"Missing: no matching design-report artifact for {head}."
+    body = report_body if case in {"match", "unique-open"} else head_msg
+    assert f"### Design report\n{body}" in actual
+
+
+def test_design_report_edge_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_pr = _mock_design_report(monkeypatch)
+    head = "c" * 40
+    run = make_run(tmp_path, profile="review", commit=head, role="review")
+
+    def fetch(overrides: Mapping[str, object] | None = None) -> str | None:
+        _mock_design_report(monkeypatch, overrides=overrides)
+        return host_design_report.fetch(run, "no pr")
+
+    _mock_design_report(monkeypatch, auth=None)
+    assert host_design_report.fetch(run, "no pr") is None
+    assert host_design_report.fetch(make_run(tmp_path / "nc", commit=None), "") is None
+    assert fetch({"/pulls": []}) is None
+    assert fetch({"/pulls": [open_pr | {"base": {}}]}) is None
+    two = [open_pr, open_pr | {"number": 1518, "head": {"sha": "0" * 40}}]
+    _mock_design_report(
+        monkeypatch, zip_entry=("other.md", "ok"), overrides={"/pulls": two}
+    )
+    assert host_design_report.fetch(run, "no pr") is None
+    _mock_design_report(monkeypatch, redirect=True)
+    attr_run = make_run(
+        tmp_path / "a",
+        profile="review",
+        commit=head,
+        role="review",
+        attributes={"tbhb.brief.pr": "0", "tbhb.run.pr": "1516"},
+    )
+    assert host_design_report.fetch(attr_run, "no pr") == "ok"
+    run.files.write("pr", "1516")
+    expired = [{"id": 1, "name": "design-report", "expired": True}]
+    assert fetch({"/artifacts": {"artifacts": expired}}) is None
+    monkeypatch.setattr(host_design_report, "_MAX_REPORT_BYTES", 1)
+    assert fetch() is None

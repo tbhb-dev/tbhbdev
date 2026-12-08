@@ -1,0 +1,4 @@
+Incompatible changes:
+- Load: changed from func(string) (*Config, error) to func(string, int) (*Config, error)
+Compatible changes:
+- Config.Name: added

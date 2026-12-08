@@ -155,3 +155,25 @@ def test_git_stderr_reaches_preparation(
         "run preparation failed at mirror init: "
         "fatal: https://[redacted]@github.com/org/repo"
     )
+
+
+@pytest.mark.parametrize(
+    ("error", "category"),
+    [
+        (Invalid("bad"), "invalid"),
+        (OSError(13, "Permission denied"), "os"),
+        (ValueError("bad"), "value"),
+        (subprocess.CalledProcessError(1, "git"), "subprocess"),
+    ],
+)
+def test_preparation_step_preserves_category_across_nesting(
+    error: Exception, category: str
+) -> None:
+    with (
+        pytest.raises(worktree_errors.PreparationError) as caught,
+        worktree_errors.preparation_step("outer"),
+        worktree_errors.preparation_step("inner"),
+    ):
+        raise error
+    assert isinstance(caught.value, Invalid)
+    assert caught.value.category == category

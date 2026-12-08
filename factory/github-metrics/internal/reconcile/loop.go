@@ -31,31 +31,20 @@ const (
 // Pass runs one reconciliation and returns any store error.
 type Pass func(ctx context.Context) (RunResult, error)
 
-// LoopClock supplies pass times and a ticker with a stop function.
-type LoopClock interface {
-	Clock
-	NewTicker(interval time.Duration) (<-chan time.Time, func())
-}
-
 // Loop schedules and reports incremental passes and daily sweeps.
 type Loop struct {
 	pass          Pass
-	clock         LoopClock
 	log           *slog.Logger
 	runs, repairs metric.Int64Counter
 	duration      metric.Float64Histogram
 	lastSuccess   metric.Int64Gauge
 }
 
-// NewLoop creates a scheduler. A nil clock uses the system clock and ticker.
-func NewLoop(pass Pass, meter metric.Meter, log *slog.Logger, clock LoopClock) (*Loop, error) {
-	if clock == nil {
-		clock = systemLoopClock{}
-	}
-
+// NewLoop creates a scheduler.
+func NewLoop(pass Pass, meter metric.Meter, log *slog.Logger) (*Loop, error) {
 	var loop Loop
 
-	loop.pass, loop.clock, loop.log = pass, clock, log
+	loop.pass, loop.log = pass, log
 
 	var err error
 
@@ -89,15 +78,15 @@ func (l *Loop) Start(ctx context.Context) error {
 		return nil
 	}
 
-	started := l.clock.Now()
+	started := time.Now()
 
 	nextSweep := sweepTime(started)
 	if started.After(nextSweep) {
 		nextSweep = nextSweep.AddDate(0, 0, 1)
 	}
 
-	ticks, stop := l.clock.NewTicker(passInterval)
-	defer stop()
+	ticker := time.NewTicker(passInterval)
+	defer ticker.Stop()
 
 	consecutiveErrors := 0
 
@@ -119,11 +108,11 @@ func (l *Loop) Start(ctx context.Context) error {
 			return err
 		}
 
-		if !waitForNextPass(ctx, ticks, finished) {
+		if !waitForNextPass(ctx, ticker.C, finished) {
 			return nil
 		}
 
-		started = l.clock.Now()
+		started = time.Now()
 	}
 }
 
@@ -162,7 +151,7 @@ func (l *Loop) runPass(ctx context.Context, kind string, started time.Time) (tim
 
 	cancel()
 
-	finished := l.clock.Now()
+	finished := time.Now()
 	elapsed := finished.Sub(started)
 	level := slog.LevelInfo
 
@@ -202,14 +191,4 @@ func (l *Loop) runPass(ctx context.Context, kind string, started time.Time) (tim
 	)
 
 	return finished, err
-}
-
-type systemLoopClock struct{}
-
-func (systemLoopClock) Now() time.Time { return time.Now() }
-
-func (systemLoopClock) NewTicker(interval time.Duration) (<-chan time.Time, func()) {
-	ticker := time.NewTicker(interval)
-
-	return ticker.C, ticker.Stop
 }
