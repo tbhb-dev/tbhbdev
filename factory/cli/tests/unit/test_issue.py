@@ -6,9 +6,12 @@ import uuid
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
+from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli, issue_import
+from tbhbdev.content import issue_snapshot as snap
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -894,3 +897,115 @@ def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert capsys.readouterr() == ("", "")
     assert cli.main(["issue", "record-audit", str(tmp_path / "m.json")]) == 2
     assert "cannot read issue records:" in capsys.readouterr().err
+
+
+_RENDER_SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
+_RENDER_ARGS = ["--repo", "tbhb-dev/alpha"]
+
+
+def _render_client(query: str, _variables: dict[str, object]) -> dict[str, object]:
+    assert "repository(" in query
+    issues: list[object] = [
+        sc.snap_issue(2, 'Second "quoted"'),
+        sc.snap_issue(1, "First"),
+    ]
+    return sc.snap_repo(issues)
+
+
+@pytest.fixture(name="env")
+def _render_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "snapshot.sqlite3"
+    snap.IssueSnapshotStore(path, _RENDER_SCOPE).bootstrap(
+        sc.SnapClient(_render_client)
+    )
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(path))
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "app-cred-1")
+    monkeypatch.delenv("TBHBDEV_EVENT_GATEWAY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _render(argv: list[str]) -> int:
+    return cli.main(["issue", "render", *argv])
+
+
+def _render_tree(root: Path) -> dict[str, bytes]:
+    return {
+        str(path.relative_to(root)): path.read_bytes()
+        for path in sorted(root.rglob("*.md"))
+    }
+
+
+def _render_gateway(monkeypatch: pytest.MonkeyPatch, page: dict[str, object]) -> None:
+    def get(url: str, **_: object) -> httpx2.Response:
+        return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
+
+    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "http://gateway.example/")
+    monkeypatch.setattr(httpx2, "get", get)
+
+
+def test_v1_render_writes_the_expected_notes(
+    env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = env / "notes"
+    assert _render([*_RENDER_ARGS, "--out", str(out)]) == 0
+    assert capsys.readouterr().out == "Rendered 2 issue notes.\n"
+    tree = _render_tree(out)
+    assert sorted(tree) == ["tbhb-dev/alpha/1.md", "tbhb-dev/alpha/2.md"]
+    assert tree["tbhb-dev/alpha/2.md"].decode() == (
+        "---\n"
+        'address: "tbhb-dev/alpha#2"\n'
+        'title: "Second \\"quoted\\""\n'
+        'state: "open"\n'
+        "type: null\n"
+        "labels: []\n"
+        "fields: {}\n"
+        'graph: {"blocked_by": [], "parent": null, "sub_issues": []}\n'
+        "updated_at: null\n"
+        "---\n\n\n"
+    )
+
+
+def test_v2_a_gap_or_a_backlog_refuses_and_writes_nothing(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = env / "notes"
+    stale = {"seq": 1, "received_at": "2020-01-01T00:00:00Z"}
+    gap: dict[str, object] = {"gap": {"from": 1, "to": 9}, "events": [], "last_seq": 9}
+    backlog: dict[str, object] = {"events": [stale], "last_seq": 1}
+    for page, message in ((gap, "retention gap"), (backlog, "older than 60 seconds")):
+        _render_gateway(monkeypatch, page)
+        assert _render([*_RENDER_ARGS, "--out", str(out)]) == 1
+        assert message in capsys.readouterr().err
+        assert not out.exists()
+
+
+def test_v3_render_twice_is_identical_with_the_old_directories_unreadable(
+    env: Path,
+) -> None:
+    old = env / ".tbhbdev" / "issues"
+    old.mkdir(parents=True)
+    (old / "note.md").write_text("keep", encoding="utf-8")
+    old.chmod(0o000)
+    try:
+        for name in ("one", "two"):
+            argv = [*_RENDER_ARGS, "--out", str(env / name)]
+            assert _render(argv) == 0
+    finally:
+        old.chmod(0o755)
+    assert _render_tree(env / "one") == _render_tree(env / "two") != {}
+    assert (old / "note.md").read_text(encoding="utf-8") == "keep"
+
+
+def test_render_refuses_a_directory_with_notes_and_a_missing_snapshot(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    notes = env / "vault"
+    notes.mkdir()
+    (notes / "1.md").write_text("mine", encoding="utf-8")
+    assert _render([*_RENDER_ARGS, "--out", str(notes)]) == 1
+    assert (notes / "1.md").read_text(encoding="utf-8") == "mine"
+    assert "new or empty directory" in capsys.readouterr().err
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(env / "missing.sqlite3"))
+    assert _render([*_RENDER_ARGS, "--out", str(env / "x")]) == 1
+    assert not (env / "missing.sqlite3").exists()
