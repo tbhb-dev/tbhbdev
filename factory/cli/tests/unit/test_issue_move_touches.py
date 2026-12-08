@@ -272,15 +272,15 @@ def _ruling_body(number: int, **overrides: object) -> str:
         "type": "Decision",
         "status": "active",
         "reversible": True,
-        "decider": "Maintainer",
+        "decider": "M",
         "decided_by": "@tbhb",
         "dates": {"decided": "2026-02-01"},
         "basis": ["issue:o/r#1"],
         "authority_basis": {"kind": "operator-direct", "evidence": "issue:o/r#1"},
-        "undo": "Revert.",
+        "undo": "R.",
         "links": {},
+        **overrides,
     }
-    rec.update(overrides)
     body = json.dumps({"version": 1, "values": rec})
     return f"Ruling {number}.\n\n```json tbhbdev-record\n{body}\n```\n"
 
@@ -289,13 +289,15 @@ class _RulingClient:
     def __init__(
         self, issues: dict[str, cw.Json], fail_call: int | None = None
     ) -> None:
-        self.issues = issues
-        self.calls: list[tuple[str, str, cw.Json | None]] = []
-        self.comments: dict[str, list[cw.Json]] = {}
-        self.fail_call = fail_call
+        self.issues, self.calls, self.comments, self.fail_call = (
+            issues,
+            [],
+            {},
+            fail_call,
+        )
 
     def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
-        if method == "GET" and path.startswith("/repos/") and path.count("/") == 3:
+        if method == "GET" and path.count("/") == 3:
             return {"visibility": "private", "full_name": path.removeprefix("/repos/")}
         if method == "GET" and path.endswith("/comments?per_page=100&page=1"):
             return cast(
@@ -310,12 +312,12 @@ class _RulingClient:
         if method == "GET":
             return dict(self.issues[path])
         self.calls.append((method, path, payload))
-        if self.fail_call is not None and len(self.calls) == self.fail_call:
+        if self.fail_call == len(self.calls):
             msg = "interrupted"
             raise RuntimeError(msg)
         if method == "PATCH":
             self.issues[path] = {**self.issues[path], **(payload or {})}
-        elif method == "POST" and path.endswith("/comments"):
+        elif method == "POST":
             self.comments.setdefault(path.removesuffix("/comments"), []).append(
                 {"id": 9, **(payload or {})}
             )
@@ -347,8 +349,10 @@ def test_withdraw_expire_and_resume(
         },
         fail_call=2,
     )
-    opts = cw.DecisionOptions(client=client)
-    journal = issue_journal.IssueJournal(root=tmp_path / "j")
+    opts, journal = (
+        cw.DecisionOptions(client=client),
+        issue_journal.IssueJournal(root=tmp_path / "j"),
+    )
     with journal.request("req-1"), pytest.raises(RuntimeError, match="interrupted"):
         cw.withdraw_decision(r1, "retired", effective_date="2026-04-01", opts=opts)
     client.fail_call = None
@@ -357,8 +361,7 @@ def test_withdraw_expire_and_resume(
     n_calls = len(client.calls)
     with journal.request("req-1"):
         cw.withdraw_decision(r1, "retired", effective_date="2026-04-01", opts=opts)
-    assert len(client.calls) == n_calls
-    assert len(client.comments[r1.path]) == 1
+    assert (len(client.calls), len(client.comments[r1.path])) == (n_calls, 1)
     _, v1 = cw.split_issue_record(str(client.issues[r1.path]["body"]))
     assert v1 is not None
     assert (v1["status"], v1["reason"], v1["effective_date"]) == (
@@ -366,7 +369,6 @@ def test_withdraw_expire_and_resume(
         "retired",
         "2026-04-01",
     )
-
     with pytest.raises(cw.Refused, match="unauthorized"):
         cw.withdraw_decision(
             r2, "x", opts=cw.DecisionOptions(actor="agent", client=client)
@@ -379,7 +381,6 @@ def test_withdraw_expire_and_resume(
         "sunset",
         "2026-04-02",
     )
-
     with pytest.raises(cw.Refused, match="inactive"):
         cw.withdraw_decision(r3, "x", opts=opts)
     with pytest.raises(cw.Refused, match="precedes"):
