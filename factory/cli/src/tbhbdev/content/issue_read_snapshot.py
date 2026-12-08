@@ -36,7 +36,17 @@ _NAME_WITH_OWNER = re.compile(
 )
 _MAX_BACKLOG = 60
 _RELATION_EVENTS = {"sub_issues", "issue_dependencies", "issue_relates_to"}
+_ISSUE_REMOVALS = {"deleted", "transferred"}
+_GATEWAY_ERRORS = (httpx2.HTTPError, ValueError, LookupError, TypeError, AttributeError)
 _EDGE_ENDPOINTS = 2
+_ISSUE_ENDPOINTS = (
+    "issue",
+    "parent_issue",
+    "sub_issue",
+    "blocked_issue",
+    "blocking_issue",
+    "related_issue",
+)
 
 
 class SnapshotReadOps(NamedTuple):
@@ -73,22 +83,17 @@ def refresh_events(
         for d in deliveries
         if d.delivery_id in pending
     )
-    upserts: dict[str, dict[str, Json]] = {"issue": {}, "work_item": {}}
-    deletes: dict[str, set[str]] = {"issue": set(), "work_item": set()}
+    rows: dict[tuple[str, str], Json | None] = {}
     for kind, key in hinted:
         if kind == "issue" and key.rpartition("#")[0] not in store.scope.access_set:
             msg = f"delivery for {key} is outside the snapshot access set"
             raise Refused(msg)
-        row = (
+        rows[kind, key] = (
             fetch_issue(api, key)
             if kind == "issue"
             else fetch_work_item(api, key, work_project)
         )
-        if row is None:
-            deletes[kind].add(key)
-        else:
-            upserts[kind][key] = row
-    store.apply_refresh(upserts, deletes, EventBatch(*window, pending))
+    store.apply_refresh(rows, EventBatch(*window, pending))
 
 
 def _issue_address(issue: object, repository: object) -> str | None:
@@ -97,13 +102,9 @@ def _issue_address(issue: object, repository: object) -> str | None:
     number = issue.get("number")
     url = issue.get("repository_url")
     repo = url.partition("/repos/")[2] if isinstance(url, str) else repository
-    if (
-        isinstance(repo, str)
-        and _NAME_WITH_OWNER.fullmatch(repo)
-        and type(number) is int
-    ):
-        return f"{repo.casefold()}#{number}"
-    return None
+    if not isinstance(repo, str) or type(number) is not int:
+        return None
+    return f"{repo.casefold()}#{number}" if _NAME_WITH_OWNER.fullmatch(repo) else None
 
 
 def _issue_deliveries(event: Json, repos: tuple[str, ...]) -> list[Delivery] | None:
@@ -111,22 +112,12 @@ def _issue_deliveries(event: Json, repos: tuple[str, ...]) -> list[Delivery] | N
     payload = cast("Json", event["payload"])
     endpoints = {
         address
-        for name in (
-            "issue",
-            "parent_issue",
-            "sub_issue",
-            "blocked_issue",
-            "blocking_issue",
-            "related_issue",
-        )
+        for name in _ISSUE_ENDPOINTS
         if (address := _issue_address(payload.get(name), repo))
     }
     scoped = [a for a in sorted(endpoints) if a.rpartition("#")[0] in repos]
     missing_endpoint = kind in _RELATION_EVENTS and len(endpoints) < _EDGE_ENDPOINTS
-    removed_issue = kind == "issues" and payload.get("action") in {
-        "deleted",
-        "transferred",
-    }
+    removed_issue = kind == "issues" and payload.get("action") in _ISSUE_REMOVALS
     if (missing_endpoint or removed_issue) and (scoped or repo in repos):
         return None
     # Pickup reads PR prerequisites live using the same client.
@@ -136,8 +127,6 @@ def _issue_deliveries(event: Json, repos: tuple[str, ...]) -> list[Delivery] | N
 def _deliveries(
     event: Json, repos: tuple[str, ...], project: str | None
 ) -> list[Delivery] | None:
-    if event.get("provider") != "github":
-        return []
     kind = str(event["event"])
     if not project or kind not in {"projects_v2", "projects_v2_item"}:
         return _issue_deliveries(event, repos)
@@ -147,88 +136,64 @@ def _deliveries(
     project_key = "node_id" if kind == "projects_v2" else "project_node_id"
     if record.get(project_key, project) != project:
         return []
-    item_id = record.get("node_id")
-    if (
-        kind == "projects_v2_item"
-        and payload.get("action") != "deleted"
-        and isinstance(item_id, str)
-    ):
-        return [Delivery(str(event["delivery"]), "work_item", item_id)]
-    return None
+    node = record.get("node_id")
+    if kind != "projects_v2_item" or payload.get("action") == "deleted":
+        return None
+    return (
+        [Delivery(str(event["delivery"]), "work_item", node)]
+        if isinstance(node, str)
+        else None
+    )
 
 
-class _GatewayPage(NamedTuple):
-    events: list[Json]
-    cursor: int
-    needs_full_read: bool
+def _page_hints(
+    events: list[Json], repos: tuple[str, ...], project: str | None
+) -> list[Delivery] | None:
+    hints: list[Delivery] = []
+    for event in events:
+        found = _deliveries(event, repos, project)
+        if found is None:
+            return None
+        hints.extend(found)
+    return hints
 
-    @classmethod
-    def read(
-        cls, url: str, token: str, after: int, *, rebuild_on_gap: bool
-    ) -> _GatewayPage:
-        try:
-            response = httpx2.get(
-                f"{url.rstrip('/')}/v1/events",
-                params={"after": after},
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=10.0,
+
+def _read_gateway_page(
+    url: str, token: str, after: int, *, rebuild_on_gap: bool
+) -> tuple[list[Json], int, bool]:
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        reply = httpx2.get(
+            f"{url.rstrip('/')}/v1/events",
+            params={"after": after},
+            headers=headers,
+            timeout=10.0,
+        )
+        page = reply.raise_for_status().json()
+        events, last = cast("list[Json]", page["events"]), int(page["last_seq"])
+        gap = cast("Json | None", page.get("gap"))
+        if gap and not rebuild_on_gap:
+            msg = (
+                f"event gateway retention gap: sequences {gap.get('from')} through "
+                f"{gap.get('to')} are no longer retained; full snapshot "
+                "resynchronization is required"
             )
-            page = response.raise_for_status().json()
-            events, last = cast("list[Json]", page["events"]), int(page["last_seq"])
-            gap = cast("Json | None", page.get("gap"))
-            if gap and not rebuild_on_gap:
-                msg = (
-                    f"event gateway retention gap: sequences {gap.get('from')} through "
-                    f"{gap.get('to')} are no longer retained; full snapshot "
-                    "resynchronization is required"
-                )
-                raise Refused(msg)
-            sequences = {event["seq"] for event in events}
-            gapped = (
-                bool(gap)
-                or last != after + len(events)
-                or sequences != set(range(after + 1, after + 1 + len(events)))
-            )
-            now = datetime.now(UTC)
-            late = any(
-                (
-                    now - datetime.fromisoformat(str(event["received_at"]))
-                ).total_seconds()
-                > _MAX_BACKLOG
-                for event in events
-            )
-        except (
-            httpx2.HTTPError,
-            ValueError,
-            LookupError,
-            TypeError,
-            AttributeError,
-        ) as exc:
-            msg = f"event gateway read failed: {exc}"
-            raise Refused(msg) from exc
-        if last < after:
-            msg = "event gateway cursor moved backward"
             raise Refused(msg)
-        return cls(events, last, gapped or late)
-
-    @property
-    def delivery_ids(self) -> set[str]:
-        return {
-            str(event["delivery"])
-            for event in self.events
-            if event.get("provider") == "github"
-        }
-
-    def hints(
-        self, repos: tuple[str, ...], project: str | None
-    ) -> list[Delivery] | None:
-        hints: list[Delivery] = []
-        for event in self.events:
-            found = _deliveries(event, repos, project)
-            if found is None:
-                return None
-            hints.extend(found)
-        return hints
+        sequences = {event["seq"] for event in events}
+        expected = set(range(after + 1, after + len(events) + 1))
+        gapped = bool(gap) or last != after + len(events) or sequences != expected
+        cutoff = datetime.now(UTC) - timedelta(seconds=_MAX_BACKLOG)
+        late = any(
+            datetime.fromisoformat(str(e["received_at"])) < cutoff for e in events
+        )
+    except _GATEWAY_ERRORS as exc:
+        msg = f"event gateway read failed: {exc}"
+        raise Refused(msg) from exc
+    if last < after:
+        msg = "event gateway cursor moved backward"
+        raise Refused(msg)
+    github_events = [event for event in events if event.get("provider") == "github"]
+    return github_events, last, gapped or late
 
 
 def refresh_from_gateway(
@@ -241,31 +206,31 @@ def refresh_from_gateway(
         raise Refused(msg)
     after, compared, saved_project = store.event_state()
     project = os.environ.get("TBHBDEV_WORK_PROJECT") or saved_project
-    repair = (
-        compared is None
-        or datetime.now(UTC) - compared >= timedelta(days=1)
-        or project != saved_project
-    )
+    repair = compared is None or compared <= datetime.now(UTC) - timedelta(days=1)
+    repair |= project != saved_project
     start, deadline = after, monotonic() + _MAX_BACKLOG
     covered: set[str] = set()
     while monotonic() < deadline:
-        page = _GatewayPage.read(url, token, after, rebuild_on_gap=rebuild_on_gap)
-        hints = page.hints(store.scope.access_set, project)
-        repair |= page.needs_full_read or hints is None
-        if not repair and after == page.cursor:
-            return
-        if not repair:
-            refresh_events(store, api, hints or [], (after, page.cursor), project)
-            start = page.cursor
-        elif after == page.cursor:
+        events, last, stale = _read_gateway_page(
+            url, token, after, rebuild_on_gap=rebuild_on_gap
+        )
+        hints = _page_hints(events, store.scope.access_set, project)
+        repair |= stale
+        if not repair and hints is not None:
+            if last == after:
+                return
+            refresh_events(store, api, hints, (after, last), project)
+            start = last
+        elif last == after:
             store.bootstrap(
                 api, work_project=project, events=EventBatch(start, after, covered)
             )
             covered.clear()
             repair, start = False, after
         else:
-            covered.update(store.pending_deliveries(page.delivery_ids))
-        after = page.cursor
+            repair = True
+            covered.update(str(event["delivery"]) for event in events)
+        after = last
     msg = "incomplete snapshot: event gateway backlog did not clear in 60 seconds"
     raise Refused(msg)
 

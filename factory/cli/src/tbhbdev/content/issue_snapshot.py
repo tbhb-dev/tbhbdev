@@ -185,30 +185,24 @@ class IssueSnapshotStore:
             conn.execute("BEGIN")
             self._refuse_if_revoked(conn)
             cursor = conn.execute("SELECT seq FROM snapshot_cursor").fetchone()
-            full = conn.execute(
+            compared, project = conn.execute(
                 "SELECT compared_at, work_project FROM snapshot_comparison"
-            ).fetchone()
-        compared_at, project = (
-            (datetime.fromisoformat(full[0]), full[1]) if full else (None, None)
-        )
-        return cursor[0] if cursor else 0, compared_at, project
+            ).fetchone() or (None, None)
+        last_read = datetime.fromisoformat(compared) if compared is not None else None
+        return cursor[0] if cursor else 0, last_read, project
+
+    def event_cursor(self) -> int:
+        """Return the last gateway sequence applied to the published rows."""
+        return self.event_state()[0]
 
     def pending_deliveries(self, delivery_ids: set[str]) -> set[str]:
         """Find delivery IDs that still need to be applied."""
+        query = "SELECT 1 FROM snapshot_delivery WHERE delivery_id = ?"
         with closing(sqlite3.connect(self.db_path)) as conn:
-            return {
-                key
-                for key in delivery_ids
-                if not conn.execute(
-                    "SELECT 1 FROM snapshot_delivery WHERE delivery_id = ?", (key,)
-                ).fetchone()
-            }
+            return {d for d in delivery_ids if not conn.execute(query, (d,)).fetchone()}
 
     def apply_refresh(
-        self,
-        upserts: dict[str, dict[str, Json]],
-        deletes: dict[str, set[str]],
-        events: EventBatch,
+        self, rows: dict[tuple[str, str], Json | None], events: EventBatch
     ) -> None:
         """Commit changed rows, removed rows, and the gateway cursor together."""
         now = datetime.now(UTC).isoformat()
@@ -218,19 +212,16 @@ class IssueSnapshotStore:
             if conn.execute("SELECT 1 FROM snapshot_meta").fetchone() is None:
                 _refuse("no snapshot published")
             events.advance(conn)
-            for kind, keys in deletes.items():
-                conn.executemany(
-                    "DELETE FROM snapshot_rows WHERE kind = ? AND row_key = ?",
-                    [(kind, key) for key in keys],
-                )
-            conn.executemany(
-                "INSERT OR REPLACE INTO snapshot_rows VALUES (?, ?, ?)",
-                [
-                    (k, key, json.dumps(r))
-                    for k, rs in upserts.items()
-                    for key, r in rs.items()
-                ],
-            )
+            for key, row in rows.items():
+                if row is None:
+                    conn.execute(
+                        "DELETE FROM snapshot_rows WHERE kind = ? AND row_key = ?", key
+                    )
+                else:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO snapshot_rows VALUES (?, ?, ?)",
+                        (*key, json.dumps(row)),
+                    )
             conn.execute("UPDATE snapshot_meta SET published_at = ?", (now,))
 
     def bootstrap(

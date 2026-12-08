@@ -69,25 +69,29 @@ def _refuse(message: str) -> NoReturn:
     raise Refused(message)
 
 
+def _throttle_refusal(exc: CalledProcessError) -> str | None:
+    reason = str(exc.stderr).casefold()
+    return next(
+        (msg for signal, msg in _THROTTLE_REFUSALS.items() if signal in reason), None
+    )
+
+
 def _graphql(api: Client, query: str, variables: Json, context: str) -> Json:
-    resp: Json = {}
-    for delay in (1, 2, None):
+    delays = iter((1, 2))
+    while True:
         try:
             resp = api.graphql(query, variables)
             break
         except CalledProcessError as exc:
-            reason = str(exc.stderr).casefold()
-            throttle = next(
-                (msg for signal, msg in _THROTTLE_REFUSALS.items() if signal in reason),
-                None,
-            )
-            if not delay or throttle != _THROTTLED:
+            throttle = _throttle_refusal(exc)
+            delay = next(delays, None)
+            if delay is None or throttle != _THROTTLED:
                 _refuse(f"{context}: {throttle or exc}")
             # Each attempt goes through gh and its budget reservation.
             time.sleep(delay)
         except (OSError, RuntimeError, ValueError, SubprocessError) as exc:
             _refuse(f"{context}: {exc}")
-    if resp.get("errors"):
+    if not isinstance(resp, dict) or resp.get("errors"):
         _refuse(f"{context}: GraphQL error")
     data = resp.get("data")
     if not isinstance(data, dict):
