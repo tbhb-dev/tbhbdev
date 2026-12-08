@@ -15,18 +15,19 @@ This standard applies to new and revised standards in `docs/standards/`, includi
 | --- | --- | --- | --- | --- |
 | `standards-001` | `must` | Use the six section headings on this page in the same order. | Readers can find the same information in the same place on each page. | Pull request review |
 | `standards-002` | `must` | Assign each rule a unique ID in the form `<standard-id>-NNN`, where `NNN` is a three-digit number. | A reference identifies one rule within the standards collection. | Pull request review |
-| `standards-003` | `must` | Reserve a rule ID for the same rule throughout the standard's history. | An existing reference keeps its meaning when a rule changes or retires. | Pull request review against the previous version and the list of retired IDs |
+| `standards-003` | `must` | Reserve a rule ID for the same rule throughout the standard's history. | An existing reference keeps its meaning when a rule changes or retires. | `@tbhb_rules//docs:pytest_test` (`check_docs.py` rejects a retired ID) and pull request review against the previous version |
 | `standards-004` | `must` | Write each rule as one checkable statement. | A reviewer can give each obligation its own verdict. | Pull request review |
 | `standards-005` | `must` | Give each rule a level of `must` or `should`. | The level tells readers whether the rule is mandatory or recommended. | Pull request review |
 | `standards-006` | `must` | Give each rule a reason for the obligation it states. | Readers can judge whether a proposed change preserves the rule's purpose. | Pull request review |
-| `standards-007` | `must` | Identify the check or review that verifies each rule in its `enforced_by` field. | Authors can find the check and see what evidence to provide. | Pull request review |
+| `standards-007` | `must` | Identify the check or review that verifies each rule in its `enforced_by` field. | Authors can find the check and see what evidence to provide. | `@tbhb_rules//docs:pytest_test` (`check_docs.py` rejects an empty `enforced_by`, a prose-only rule, an unknown check, and an orphan check) |
+| `standards-008` | `must` | Record an inline exception as `ast-grep-ignore: <rule-id> -- <reason>`. | A reader can trace each departure to one rule and the reason for it. | `@tbhb_rules//docs:pytest_test` (`check_docs.py` rejects an inline exception that omits the rule ID or the reason) |
 
 ## How it's checked
 
 Reviewers check each standard against this page. Keep a rule's ID when revising its wording. If a revision replaces the original obligation with a different one, assign a new ID and retire the old one.
-List retired IDs under **Retired IDs (never reused)** at the end of the Rules section.
+List retired IDs under **Retired IDs (never reused)** at the end of the Rules section. The checker rejects a rule that uses one.
 
-For an automated check, put the test target or lint rule in `enforced_by`. For a manual check, cite the review that performs it.
+For an automated check, put the test target or lint rule in `enforced_by`. For a manual check, cite the review that performs it. A rule that names neither is prose-only and fails the check. When the checker receives the list of automated checks, it also rejects a rule that cites a check outside the list and a listed check that no rule cites.
 
 ## Exceptions
 
