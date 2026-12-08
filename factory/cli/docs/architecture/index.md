@@ -8,4 +8,5 @@ The architecture of `tbhbdev-next`, the Go command-line tool, in numbered sectio
 * [Runtime view](06-runtime-view.md) - How tbhbdev-next traces request, dispatch, response, and exit through root version output and the hook fixture.
 * [Cross-cutting concepts](08-crosscutting-concepts.md) - How the Go configuration loader resolves the GitHub timeout and records its origin.
 * [Architecture decisions](09-architecture-decisions.md) - Why configuration validation uses Go methods at runtime and keeps the CUE schema in parity tests.
+* [Risks and technical debt](11-risks-and-technical-debt.md) - The temporary Python quota bridge, how it fails, how the Go repository reader refuses, and when the bridge retires.
 * [Glossary](12-glossary.md) - The terms command class, hook, wrapper, and result as the command dispatch fixtures use them.
