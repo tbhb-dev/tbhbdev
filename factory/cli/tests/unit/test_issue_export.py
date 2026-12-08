@@ -247,20 +247,103 @@ def test_export_seals_only_after_the_last_journal_page_arrives(
 
 
 @pytest.mark.usefixtures("github")
-@pytest.mark.parametrize("field", ["count", "revisions", "watermarks"])
+def test_export_refuses_to_seal_pending_journal_writes(
+    recovery: Path,
+    journal: issue_journal.IssueJournal,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with journal.request("pending"):
+        journal.reserve("pending-digest", ["file"], _ADDRESS)
+
+    status, refused = _export(capsys, "--recovery", str(recovery))
+    assert (status, refused["complete"]) == (1, False)
+    assert refused["problems"] == ["issue journal has pending writes"]
+
+
+@pytest.mark.usefixtures("github")
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [
+        ("repositories", "repository scope does not match"),
+        ("revisions", "issue revisions do not match"),
+        ("watermarks", "manifest watermarks do not match"),
+        ("payloads", "must list every recovery payload"),
+    ],
+)
 def test_export_refuses_a_manifest_that_does_not_match(
-    recovery: Path, capsys: pytest.CaptureFixture[str], field: str
+    recovery: Path, capsys: pytest.CaptureFixture[str], field: str, message: str
 ) -> None:
     path = recovery / "manifest.json"
     manifest = json.loads(path.read_bytes())
-    if field == "count":
-        manifest["payloads"]["plan_order"]["count"] = 2
-    else:
-        manifest[field] = {}
+    manifest[field] = {}
     path.write_text(json.dumps(manifest), encoding="utf-8")
     status, refused = _export(capsys, "--recovery", str(recovery))
     assert (status, refused["complete"]) == (1, False)
+    assert message in cast("list[str]", refused["problems"])[0]
     assert "manifest_sha256" not in refused
+
+
+@pytest.mark.usefixtures("github")
+@pytest.mark.parametrize(
+    ("count", "raw", "message"),
+    [
+        (2, b"[1]", "expected 2 records, found 1"),
+        (True, b"[1]", "expected a record count and ordered page hashes"),
+        (1, b"{}", "expected a JSON array"),
+    ],
+)
+def test_export_refuses_invalid_payload_pages(
+    recovery: Path,
+    capsys: pytest.CaptureFixture[str],
+    count: object,
+    raw: bytes,
+    message: str,
+) -> None:
+    (recovery / "plan_order-1.json").write_bytes(raw)
+    path = recovery / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["payloads"]["plan_order"] = {
+        "count": count,
+        "pages": [sha256(raw).hexdigest()],
+    }
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    status, refused = _export(capsys, "--recovery", str(recovery))
+    assert (status, refused["complete"]) == (1, False)
+    assert message in cast("list[str]", refused["problems"])[0]
+
+
+@pytest.mark.usefixtures("github")
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"complete": False}, "the issue export is incomplete"),
+        ({"manifest": None}, "incomplete recovery seal"),
+        ({"manifest_sha256": ""}, "recovery manifest sha256 mismatch"),
+        ({"issues": []}, "recovery issue payload count or sha256 mismatch"),
+        ({"watermarks": {"start": 2, "end": 3}}, "needs a stable issue journal"),
+    ],
+)
+def test_restore_refuses_an_invalid_seal(
+    recovery: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    changes: dict[str, object],
+    message: str,
+) -> None:
+    status, sealed = _export(capsys, "--recovery", str(recovery))
+    assert status == 0
+    sealed.update(changes)
+    bundle = tmp_path / "bundle.json"
+    bundle.write_text(json.dumps(sealed), encoding="utf-8")
+
+    assert (
+        cli.main(
+            ["issue", "restore", str(bundle), "--staging", str(tmp_path / "stage")]
+        )
+        == 1
+    )
+    assert message in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("github")
