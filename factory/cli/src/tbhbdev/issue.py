@@ -32,12 +32,7 @@ from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content import (
-    issue_pickup,
-    issue_read_snapshot,
-    issue_render,
-    issue_ruling,
-)
+lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -133,7 +128,6 @@ def _build_new_parser(prog: str) -> _Parser:
         writer.add_argument("id", type=_non_blank)
         _add_write_flags(writer)
 
-    issue_render.add_arguments(sub.add_parser)
     issue_ruling.add_arguments(sub.add_parser, _non_blank)
     return parser
 

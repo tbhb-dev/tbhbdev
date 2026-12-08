@@ -203,7 +203,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_relations",
-        "//factory/cli/src/tbhbdev/content:issue_render",
         "//factory/cli/src/tbhbdev/content:issue_restore",
         "//factory/cli/src/tbhbdev/content:issue_ruling",
         "//factory/cli/src/tbhbdev/content:issues",

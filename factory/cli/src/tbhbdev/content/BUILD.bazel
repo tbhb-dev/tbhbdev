@@ -296,6 +296,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_export",
+        ":issue_render",
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )

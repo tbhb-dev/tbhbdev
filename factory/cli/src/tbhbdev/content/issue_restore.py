@@ -11,6 +11,7 @@ lazy from collections.abc import Callable
 
 from tbhbdev.content import issue_export
 from tbhbdev.content_model import Refused
+lazy from tbhbdev.content import issue_render
 
 if TYPE_CHECKING:
     from tbhbdev.content_model import Json
@@ -32,8 +33,9 @@ def add_flags(
     view: argparse.ArgumentParser,
     text: Callable[[str], str],
 ) -> None:
-    """Add the restore verb and the verbs the export module adds."""
+    """Add the restore verb and the verbs the export and render modules add."""
     issue_export.add_flags(add, listing, view, text)
+    issue_render.add_arguments(add)
     restore = add("restore", help="Check or apply a restore of exported issues.")
     restore.add_argument("bundle", type=Path, help="Private export bundle (JSON).")
     restore.add_argument("--staging", type=Path, required=True, metavar="DIR")
