@@ -16,6 +16,7 @@ from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.transport import Inputs
+from tbhbdev.support import ssh
 
 DIGEST = "a" * 64
 SCAN = '[[rules]]\nid = "tbhb-private-canary"\n'
@@ -72,7 +73,7 @@ def test_send_streams_owner_inputs_and_bundle(
 
 
 @pytest.mark.parametrize(
-    "error", [transport.TransportError("offline"), transport.CollisionError("taken")]
+    "error", [ssh.TransportError("offline"), transport.CollisionError("taken")]
 )
 def test_send_surfaces_transport_failure(
     monkeypatch: pytest.MonkeyPatch, error: OSError

@@ -36,7 +36,7 @@ LEGACY_JSON_ALIASES = {
         ("cli-layers", "runner", "tbhbdev.cli", "from tbhbdev import cli"),
         (
             "cli-decisions",
-            "agent.decisions.argv",
+            "agent.decisions.run_state",
             "subprocess",
             "import subprocess",
         ),
