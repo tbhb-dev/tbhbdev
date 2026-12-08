@@ -184,6 +184,34 @@ def test_go_instructions_format() -> None:
         assert re.fullmatch(rf"- G{index} .+\?", item) is not None
 
 
+@pytest.mark.parametrize("go", [False, True], ids=["generic", "go"])
+@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
+def test_design_report_diff_attached_for_generic_and_go(
+    *, go: bool, delta: bool
+) -> None:
+    fields = FIELDS | {"base_reviewed": BASE_REVIEWED} if delta else FIELDS
+    diff = (
+        "# CLI design report\n\n"
+        "| Metric | Base | Head | Difference |\n"
+        "| --- | ---: | ---: | ---: |\n"
+        "| lines | 10 | 12 | +2 |\n"
+    )
+    prompt = review_prompt.render(1, delta, "a", fields, go=go, design_report=diff)
+    assert f"### Design report\n{diff.strip()}\n" in prompt
+    assert "Missing: no matching design-report artifact" not in prompt
+
+
+@pytest.mark.parametrize("go", [False, True], ids=["generic", "go"])
+@pytest.mark.parametrize("delta", [False, True], ids=["initial", "delta"])
+def test_design_report_missing_shown_explicitly(*, go: bool, delta: bool) -> None:
+    fields = FIELDS | {"base_reviewed": BASE_REVIEWED} if delta else FIELDS
+    prompt = review_prompt.render(2, delta, "b", fields, go=go, design_report=None)
+    assert (
+        f"### Design report\nMissing: no matching design-report artifact for {HEAD}.\n"
+        in prompt
+    )
+
+
 def test_archive_preserves_resource_names_and_encoding(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
