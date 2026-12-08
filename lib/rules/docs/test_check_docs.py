@@ -37,21 +37,24 @@ def test_standard(tmp_path: Path) -> None:
     assert check_docs.check_tree(tmp_path, "standard") == []
 
     bad = tmp_path / "bad"
-    _w(bad, "README.md", "# Index\n")
-    _w(bad, "missing.md", "# S\n## Purpose\n")
-    _w(bad, "bad_yaml.md", "---\n: [\n---\n# B\n")
-    _w(bad, "non_map.md", "---\n- x\n---\n# L\n")
-    _w(bad, "headings.md", GOOD.replace("## Scope\n", "## Extra\n"))
-    _w(bad, "mismatch.md", GOOD.replace("`sample-001`", "`wrong-001`"))
-    dup = "| `sample-001` | `must` | D. | W. | PR |\n"
-    _w(bad, "dup.md", GOOD.replace("## How it's checked", dup + "## How it's checked"))
-    _w(
-        bad,
-        "no_tbl.md",
-        GOOD.replace("| ID | Level | Rule | Reason | `enforced_by` |", "| ID |"),
-    )
+    for name, body in {
+        "README.md": "# Index\n",
+        "missing.md": "# S\n## Purpose\n",
+        "bad_yaml.md": "---\n: [\n---\n# B\n",
+        "non_map.md": "---\n- x\n---\n# L\n",
+        "headings.md": GOOD.replace("## Scope\n", "## Extra\n"),
+        "mismatch.md": GOOD.replace("`sample-001`", "`wrong-001`"),
+        "dup.md": GOOD.replace(
+            "## How it's checked",
+            "| `sample-001` | `must` | D. | W. | PR |\n## How it's checked",
+        ),
+        "no_tbl.md": GOOD.replace(
+            "| ID | Level | Rule | Reason | `enforced_by` |", "| ID |"
+        ),
+    }.items():
+        _w(bad, name, body)
     errs = check_docs.check_tree(bad, "standard")
-    for m in (
+    msgs = (
         "missing YAML",
         "invalid YAML",
         "YAML mapping",
@@ -59,14 +62,15 @@ def test_standard(tmp_path: Path) -> None:
         "wrong-001",
         "duplicate rule",
         "missing rules",
-    ):
+    )
+    for m in msgs:
         assert any(m in e for e in errs)
 
 
 def test_arc42_and_links(tmp_path: Path) -> None:
     sub = tmp_path / "docs"
     _w(sub, "01-intro.md", "# 1. Intro\n[M](nope.md) [E](../out.md)\n")
-    link_errs = check_docs.check_tree(sub, "arc42", require_all_sections=False)
+    link_errs = check_docs.check_tree(sub, "arc42", all_sec=False)
     assert any("broken link: nope.md" in e for e in link_errs)
     assert any("link escapes root: ../out.md" in e for e in link_errs)
 
@@ -75,12 +79,12 @@ def test_arc42_and_links(tmp_path: Path) -> None:
         _w(good, f"{i:02d}-s.md", f"# {i}. S\nBody.\n")
     _w(good, "appendix-a.md", "---\ntitle: A\n---\n# A\nBody.\n")
     _w(good, "README.md", "# Arch\n[S1](01-s.md)\n")
-    assert check_docs.check_tree(good, "arc42", require_all_sections=True) == []
+    assert check_docs.check_tree(good, "arc42", all_sec=True) == []
 
     bad = tmp_path / "bad"
     _w(bad, "01-intro.md", "# 2. Wrong\nBody.\n")
     _w(bad, "bad.md", "---\n: [\n---\n# Bad\n")
-    bad_errs = check_docs.check_tree(bad, "arc42", require_all_sections=True)
+    bad_errs = check_docs.check_tree(bad, "arc42", all_sec=True)
     assert any("section 1" in e for e in bad_errs)
     assert any("invalid YAML" in e for e in bad_errs)
     assert any("missing arc42 section 02" in e for e in bad_errs)
@@ -103,20 +107,16 @@ def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         return SimpleNamespace(returncode=1, stderr="bad field", stdout="")
 
     monkeypatch.setattr(check_docs.shutil, "which", _no_cue)
-    assert any(
-        "cue binary" in e
-        for e in check_docs.check_tree(tmp_path, "standard", require_cue=True)
-    )
+    errs = check_docs.check_tree(tmp_path, "standard", req_cue=True)
+    assert any("cue binary" in e for e in errs)
     monkeypatch.setattr(check_docs.shutil, "which", _has_cue)
     monkeypatch.setattr(check_docs.subprocess, "run", _ok)
-    assert check_docs.check_tree(tmp_path, "standard", require_cue=True) == []
+    assert check_docs.check_tree(tmp_path, "standard", req_cue=True) == []
     monkeypatch.setattr(check_docs.subprocess, "run", _bad)
     arc = tmp_path / "arc"
     _w(arc, "01-intro.md", "# 1. Intro\nBody.\n")
-    assert any(
-        "bad field" in e
-        for e in check_docs.check_tree(arc, "arc42", require_all_sections=False)
-    )
+    errs = check_docs.check_tree(arc, "arc42", all_sec=False)
+    assert any("bad field" in e for e in errs)
     monkeypatch.setattr(check_docs.subprocess, "run", _ok)
     assert (
         check_docs.main(["--kind", "arc42", "--no-require-all-sections", str(arc)]) == 0

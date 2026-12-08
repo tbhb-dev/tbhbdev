@@ -119,26 +119,14 @@ def _cue_vet(defn: str, data: dict[str, object], *, req_cue: bool) -> str | None
         **os.environ,
         "CUE_CACHE_DIR": os.environ.get("CUE_CACHE_DIR", tempfile.gettempdir()),
     }
-    with tempfile.NamedTemporaryFile(
-        "w", suffix=".json", encoding="utf-8", delete=False
-    ) as f:
-        json.dump(data, f, default=str)
-        tmp = Path(f.name)
-    try:
-        p = subprocess.run(  # nosec B603  # noqa: S603
-            [cue, "vet", "-c", "-d", defn, str(SCHEMA), str(tmp)],
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
-    finally:
-        tmp.unlink(missing_ok=True)
-    return (
-        f"CUE {defn} failed: {p.stderr.strip() or p.stdout.strip()}"
-        if p.returncode
-        else None
-    )
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d) / "p.json"
+        tmp.write_text(json.dumps(data, default=str), encoding="utf-8")
+        cmd = [cue, "vet", "-c", "-d", defn, str(SCHEMA), str(tmp)]
+        p = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)  # nosec B603  # noqa: S603
+    if p.returncode:
+        return f"CUE {defn} failed: {p.stderr.strip() or p.stdout.strip()}"
+    return None
 
 
 def _check_std(root: Path, page: Path, text: str, *, req_cue: bool) -> list[str]:
@@ -206,11 +194,7 @@ def _check_page(
 
 
 def check_tree(
-    root: Path,
-    kind: str,
-    *,
-    require_all_sections: bool = True,
-    require_cue: bool = False,
+    root: Path, kind: str, *, all_sec: bool = True, req_cue: bool = False
 ) -> list[str]:
     """Validate all Markdown pages under root for the given documentation kind."""
     pages = sorted(p for p in root.rglob("*.md") if p.is_file())
@@ -219,8 +203,8 @@ def check_tree(
     errs: list[str] = []
     seen: set[int] = set()
     for page in pages:
-        errs.extend(_check_page(root, page, kind, seen, req_cue=require_cue))
-    if kind == "arc42" and require_all_sections:
+        errs.extend(_check_page(root, page, kind, seen, req_cue=req_cue))
+    if kind == "arc42" and all_sec:
         errs.extend(
             f"missing arc42 section {n:02d}-*.md" for n in range(1, 13) if n not in seen
         )
@@ -231,17 +215,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--kind", choices=("standard", "arc42"), required=True)
     ap.add_argument(
-        "--require-all-sections", action=argparse.BooleanOptionalAction, default=True
+        "--require-all-sections",
+        dest="all_sec",
+        action=argparse.BooleanOptionalAction,
+        default=True,
     )
     ap.add_argument("--require-cue", action="store_true")
     ap.add_argument("root", nargs="?", default=".")
     a = ap.parse_args(argv)
-    errs = check_tree(
-        Path(a.root),
-        a.kind,
-        require_all_sections=a.require_all_sections,
-        require_cue=a.require_cue,
-    )
+    errs = check_tree(Path(a.root), a.kind, all_sec=a.all_sec, req_cue=a.require_cue)
     for e in errs:
         sys.stderr.write(f"{e}\n")
     return 1 if errs else 0
