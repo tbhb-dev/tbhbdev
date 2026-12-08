@@ -136,6 +136,53 @@ def test_build_checks_tracked_changes_and_the_run_branch(
     assert stop("codex", CODEX) == ""
 
 
+def test_build_blocks_an_over_limit_branch_until_the_cap(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
+    commit(clone, "finished")
+    calls: list[tuple[str, str]] = []
+
+    def count(base: str, head: str, **_: object) -> run_stop_hook.size_gate.SizeCounts:
+        calls.append((base, head))
+        return run_stop_hook.size_gate.SizeCounts(558, 400, 600, 1500, "code")
+
+    monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
+    for _ in range(run_stop_hook.MAX_BLOCKS):
+        reason = json.loads(stop("claude", CLAUDE))["reason"]
+        assert "558" in reason
+        assert "limit 400" in reason
+    assert calls[0] == (run["start"], run["reference"])
+    assert stop("claude", CLAUDE) == ""
+
+
+def test_build_allows_an_under_limit_or_unreadable_count(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
+    commit(clone, "finished")
+    result = [run_stop_hook.size_gate.SizeCounts(12, 400, 12, 1500, None)]
+
+    def count(base: str, head: str, **_: object) -> run_stop_hook.size_gate.SizeCounts:
+        if not result:
+            raise run_stop_hook.size_gate.SizeCountError(base + head)
+        return result.pop()
+
+    monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
+    assert stop("claude", CLAUDE) == ""
+    assert stop("claude", CLAUDE) == ""
+
+
 def test_git_failure_is_actionable_and_counter_failure_allows_stop(
     run: run_stop_hook.StopRun,
     stop: Callable[[str, Mapping[str, object]], str],
