@@ -6,6 +6,7 @@ package telemetry
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,9 @@ const (
 	keyCommand  = "tbhbdev.command"
 	keyStatus   = "tbhbdev.exit_status"
 	keyDuration = "tbhbdev.duration_ms"
+
+	// flushTimeout caps how long a command waits for the endpoint after it ends.
+	flushTimeout = 2 * time.Second
 )
 
 // allowed reports whether a record may carry the attribute. Arguments, streams
@@ -45,6 +49,19 @@ type Exporter struct {
 	Settings Settings
 	// FlushTimeout bounds how long Observe waits for the endpoint after the command ends.
 	FlushTimeout time.Duration
+}
+
+// NewExporter resolves the settings from the environment and the settings
+// files. A malformed endpoint leaves the zero settings, which export nothing.
+func NewExporter() Exporter {
+	var settings Settings
+
+	resolved, err := Resolve(Options{Getenv: os.Getenv, HomeDir: os.UserHomeDir, ManagedPath: ""})
+	if err == nil {
+		settings = resolved
+	}
+
+	return Exporter{Settings: settings, FlushTimeout: flushTimeout}
 }
 
 // Observe runs the command and returns its exit status unchanged. When the

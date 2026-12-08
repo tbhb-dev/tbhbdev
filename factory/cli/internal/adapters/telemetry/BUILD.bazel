@@ -18,6 +18,7 @@ go_library(
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry",
     visibility = [
         "//factory/cli/cmd/tbhbdev-next:__pkg__",
+        "//factory/cli/cmd/tbhbdev-next-e2e:__pkg__",
         "//factory/cli/go_checks:__pkg__",
     ],
     deps = [

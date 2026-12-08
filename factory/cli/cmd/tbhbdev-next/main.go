@@ -9,25 +9,14 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 )
 
-const flushTimeout = 2 * time.Second
-
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	// A malformed endpoint leaves the zero settings, which export nothing.
-	var settings telemetry.Settings
-
-	resolved, err := telemetry.Resolve(telemetry.Options{Getenv: os.Getenv, HomeDir: os.UserHomeDir, ManagedPath: ""})
-	if err == nil {
-		settings = resolved
-	}
-
-	exporter := telemetry.Exporter{Settings: settings, FlushTimeout: flushTimeout}
+	exporter := telemetry.NewExporter()
 	code := cli.Run(ctx, cli.Invocation{
 		Args:   os.Args[1:],
 		Stdin:  os.Stdin,

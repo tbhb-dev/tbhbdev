@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 )
 
@@ -76,12 +77,13 @@ func runHook(_ context.Context, command cli.CommandInvocation) int {
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	exporter := telemetry.NewExporter()
 	code := cli.Run(ctx, cli.Invocation{
 		Args:   os.Args[1:],
 		Stdin:  os.Stdin,
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
-	}, map[string]cli.Command{
+	}, cli.Instrument(map[string]cli.Command{
 		"hook": runHook,
 		"work": func(_ context.Context, command cli.CommandInvocation) int {
 			paths := command.Worktree
@@ -94,7 +96,7 @@ func main() {
 
 			return exitOK
 		},
-	})
+	}, exporter.Observe))
 
 	stop()
 	os.Exit(code)

@@ -30,8 +30,8 @@ components:
 
 deps:
   cli: {mayDependOn: [cli, worktree]}
-  e2e: {mayDependOn: [e2e], canUse: [testscript]}
-  e2e_main: {mayDependOn: [e2e_main, cli]}
+  e2e: {mayDependOn: [e2e], canUse: [testscript, otlp_proto]}
+  e2e_main: {mayDependOn: [e2e_main, cli, telemetry]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli, telemetry]}
   releaseverify: {mayDependOn: [releaseverify]}
