@@ -2,7 +2,7 @@
 type: Readme
 title: The NATS role
 description: Record the security debt of the NATS role, with each entry's scope, reason, and undo.
-tags: [ansible, nats, security]
+tags: [ansible, nats]
 status: draft
 ---
 
@@ -14,9 +14,9 @@ The `nats` role installs the pinned `nats-server` release and runs it as a JetSt
 
 ### Plain traffic across the overlay network
 
-- **Covers:** the client and cluster listeners and the health endpoint on `nats_bind_addr`. The template `nats.conf.j2` has no `tls` block for them. The route secret, the route URLs that hold it, JetStream replication, and client traffic cross the overlay network as plain `TCP`. WireGuard encrypts the link between hosts, but the security standard needs verified encryption on every connection, and the route secret crosses without it.
+- **Covers:** the client and cluster listeners and the health endpoint on `nats_bind_addr`. The template `nats.conf.j2` has no `tls` block for them. The route secret, the route URLs that hold it, JetStream replication, client traffic, and health checks cross the overlay network as plain `TCP`. WireGuard encrypts the link between hosts, but the security standard needs verified encryption on every connection, and the route secret crosses without it.
 - **Reason:** the servers have no certificates yet, and issuing them is a separate change from recording this debt. WireGuard covers the link until then.
-- **Undo:** issue a server certificate to each voter. Add a `tls` block to the client and cluster sections of `nats.conf.j2`, and apply the role one host at a time. Then delete this entry.
+- **Undo:** issue a server certificate to each voter, and add a `tls` block to the client and cluster sections of `nats.conf.j2`. Apply the role one host at a time, and then delete this entry.
 
 ### The voter outside the container sandbox
 
