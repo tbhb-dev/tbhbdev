@@ -785,9 +785,14 @@ jobs:
             printf '%s' "$PR_BODY" > pr-body.md
             body=(--pr-body pr-body.md)
           fi
+          # The allowance comes from the base, so a change never weakens its own control.
+          allowance=()
+          if [ -f design-base/factory/cli/dependency_allowance.json ]; then
+            allowance=(--allowance design-base/factory/cli/dependency_allowance.json)
+          fi
           bazel run --config=ci --run_under="cd $PWD &&" \
             @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli \
-            "${body[@]}" --go go-base.json go-head.json > design-report.md
+            "${body[@]}" "${allowance[@]}" --go go-base.json go-head.json > design-report.md
           # Advisory: the documents of the Go tool against its modules and components.
           bazel run --config=ci --run_under="cd $PWD &&" \
             @tbhb_rules//lint/private/design_report -- --drift go.work \
