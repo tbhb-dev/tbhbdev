@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Check commands in the selected presets against the workflow's allowlist."""
+"""Check the workflow settings for Renovate subprocesses."""
 
 import json
 import re
@@ -45,6 +45,18 @@ def check_allowlist(commands, patterns):
 
 
 class RenovateAllowlistTest(unittest.TestCase):
+    def test_mise_uses_npm(self):
+        workflow = (ROOT / ".github/workflows/renovate.yaml").read_text()
+        settings = re.findall(
+            r"^          RENOVATE_CUSTOM_ENV_VARIABLES: '([^']+)'$",
+            workflow,
+            re.MULTILINE,
+        )
+        self.assertEqual(
+            [json.loads(value) for value in settings],
+            [{"MISE_NPM_PACKAGE_MANAGER": "npm"}],
+        )
+
     def test_repository(self):
         root_config = parse_preset((ROOT / "renovate.json5").read_text())
         commands = []
