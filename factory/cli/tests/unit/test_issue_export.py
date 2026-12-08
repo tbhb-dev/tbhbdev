@@ -20,8 +20,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from tbhbdev.content_model import Json
-
 FAKE = "fake-read-value"  # Stub credential.
 _SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
 
@@ -613,57 +611,24 @@ def test_v2_failed_fetch_keeps_rows_and_cursor(tmp_path: Path) -> None:
 def test_v3_list_with_the_gateway_configured_refreshes_first(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _work_store(tmp_path / "s.sqlite3", _world({1: "a"}, []))
-    calls: list[tuple[dict[str, int], dict[str, str]]] = []
-
-    def get(
-        url: str, params: dict[str, int], headers: dict[str, str], timeout: float
-    ) -> httpx2.Response:
-        assert timeout > 0
-        calls.append((params, headers))
-        seen = params["after"] == 0
-        event = {
-            "seq": 4,
-            "payload": {
-                "issue": {"number": 1},
-                "repository": {"full_name": "tbhb-dev/alpha"},
-            },
-        }
-        hints = [
-            {"delivery_id": "w", "payload": {"projects_v2_item": {"node_id": "I9"}}},
-            {"seq": 3, "payload": {"projects_v2_item": {"node_id": 5}}},
-            {"seq": 2},
-        ]
-        page = {"events": [event, *hints] if seen else [], "last_seq": 4}
-        return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
-
-    monkeypatch.setattr(httpx2, "get", get)
+    path = tmp_path / "s.sqlite3"
+    _work_store(path, _world({1: "a"}, []))
+    ops = _gateway_env(monkeypatch, path)
+    hints = [
+        {"delivery_id": "w", "payload": {"projects_v2_item": {"node_id": "I9"}}},
+        {"seq": 3, "payload": {"projects_v2_item": {"node_id": 5}}},
+        {"seq": 2},
+    ]
+    events = [_issue_event(4, "tbhb-dev/alpha", 1), *hints]
+    seen = _pages(monkeypatch, {0: {"events": events, "last_seq": 4}})
     monkeypatch.setattr(reads, "GitHubClient", lambda: _world({1: "edited"}, []))
-    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path / "s.sqlite3"))
-    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "app-cred-1")
-    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "http://gateway.example/")
-    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY_TOKEN", FAKE)
-    listed: list[list[Json]] = []
-    unused = Mock()
-
-    def emit(_a: argparse.Namespace, _r: Json, rows: list[Json], *_rest: object) -> int:
-        listed.append(rows)
-        return 0
-
-    ops = reads.SnapshotReadOps(str, unused, unused, unused, emit)
     args = argparse.Namespace(
         repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0
     )
     assert reads.run_snapshot_read(args, {}, None, ops) == 0
-    assert [row["title"] for row in listed[0]] == ["edited"]
-    assert [params for params, _ in calls] == [{"after": 0}, {"after": 4}]
-    assert calls[0][1] == {"Authorization": f"Bearer {FAKE}"}
-
-    def down(*_a: object, **_k: object) -> httpx2.Response:
-        msg = "down"
-        raise httpx2.ConnectError(msg)
-
-    monkeypatch.setattr(httpx2, "get", down)
+    assert [r["title"] for r in cast("Mock", ops.emit).call_args[0][2]] == ["edited"]
+    assert seen == [0, 4]
+    monkeypatch.setattr(httpx2, "get", Mock(side_effect=httpx2.ConnectError("down")))
     with pytest.raises(Refused, match="gateway read failed"):
         reads.run_snapshot_read(args, {}, None, ops)
 
@@ -693,7 +658,10 @@ def _pages(
 ) -> list[int]:
     seen: list[int] = []
 
-    def get(url: str, params: dict[str, int], **_k: object) -> httpx2.Response:
+    def get(
+        url: str, params: dict[str, int], headers: dict[str, str], timeout: float
+    ) -> httpx2.Response:
+        assert (headers, timeout > 0) == ({"Authorization": f"Bearer {FAKE}"}, True)
         seen.append(params["after"])
         page = pages.get(params["after"], {"events": [], "last_seq": params["after"]})
         return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
