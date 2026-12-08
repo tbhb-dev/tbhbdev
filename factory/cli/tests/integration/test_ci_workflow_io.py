@@ -442,7 +442,11 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "release-assets",
         "release-run",
     }
-    assert set(jobs) == required | {"conclusion", "publish-go-modules"}
+    assert set(jobs) == required | {
+        "conclusion",
+        "publish-go-modules",
+        "release-publish",
+    }
     assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
 
 
@@ -533,7 +537,7 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     assert coverage["environment"] == bazel["environment"]
     assert "cli-coverage" in _list(_mapping(jobs["conclusion"])["needs"])
 
-    checkout, setup, cache, check, _ = _workflow_steps(coverage)
+    checkout, setup, cache, download, check, _ = _workflow_steps(coverage)
     bazel_steps = {step["name"]: step for step in _workflow_steps(bazel)}
     assert checkout == bazel_steps["Checkout"]
     bazel_setup = bazel_steps["Set up Bazel for CI"]
@@ -545,6 +549,25 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
         },
     }
     assert cache == bazel_steps["Use the remote cache"]
+    assert download == {
+        **bazel_steps["Download the affected targets"],
+        "if": "${{ github.event_name != 'push' }}",
+    }
+    assert _mapping(check["env"]) == {
+        "COVERAGE_TARGETS": (
+            "${{ github.event_name != 'push'"
+            " && format('{0}/affected-targets.txt', runner.temp) || '' }}"
+        ),
+        "BASE_SHA": (
+            "${{ github.event.pull_request.base.sha"
+            " || github.event.merge_group.base_sha || inputs.base }}"
+        ),
+        "HEAD_SHA": "${{ github.event.merge_group.head_sha || github.sha }}",
+        "CLI_COVERAGE_BASELINE": (
+            "${{ github.event_name == 'push'"
+            " && format('{0}/coverage-packages.json', github.workspace) || '' }}"
+        ),
+    }
     assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
 
 

@@ -11,6 +11,7 @@ from tbhbdev.agent.decisions import limits, remote_host
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.decisions.hosts import candidates, passed_over, select_host
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     import argparse
@@ -84,7 +85,7 @@ def probe_limits(
             transport.shell(settings, host, remote_host.limits(host), timeout=timeout)
         )
         found, held_slots, recent = limits.parse_probe(text)
-    except transport.TransportError as exc:
+    except ssh.TransportError as exc:
         found, held_slots, recent = str(exc), 0, 0
     memory_mib = (
         settings.review_memory_mib
@@ -137,7 +138,7 @@ def slot_is_full(
     """Ask the host whether a slot is taken; None when it could not answer."""
     if timeout <= 0:
         return None
-    with suppress(transport.TransportError, transport.CollisionError):
+    with suppress(ssh.TransportError, transport.CollisionError):
         slot = transport.shell(
             settings, host, remote_host.check_slot(host, profile), timeout=timeout
         )

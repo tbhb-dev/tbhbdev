@@ -8,8 +8,11 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
     "test_ci_workflow_io.py",
+    "test_combine_coverage_io.py",
     "test_content_review.py",
+    "test_issue.py",
     "test_issue_checks_workflow_io.py",
+    "test_release_publish_workflow_io.py",
 ])
 
 cli_py_test(
@@ -51,6 +54,17 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_release_publish_workflow_io",
+    srcs = ["test_release_publish_workflow_io.py"],
+    data = ["//:.github/workflows/ci.yml"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_test(
     name = "test_combine_coverage_io",
     srcs = ["test_combine_coverage_io.py"],
     data = ["//factory/cli:combine_coverage.sh"],
@@ -60,6 +74,15 @@ cli_py_test(
         "@cli_pip//coverage",
         "@cli_pip//pytest",
     ],
+)
+
+cli_py_test(
+    name = "test_issue",
+    srcs = ["test_issue.py"],
+    data = ["//factory/cli/src/tbhbdev/pm/templates:repo_files"],
+    extra_deps = ["//factory/cli/src/tbhbdev:cli"],
+    imports = [".."],
+    deps = ["//factory/cli/tests:conftest"],
 )
 
 cli_py_test(

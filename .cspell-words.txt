@@ -246,6 +246,7 @@ ghclient
 ghrunner
 gitdir
 gitdirs
+githubrepo
 gitlink
 goacme
 gobco
@@ -404,6 +405,7 @@ newlen
 nftables
 nilfunc
 nistp
+nkeys
 nlink
 noall
 noautoconsole
@@ -484,6 +486,7 @@ percentunit
 perfsprint
 permitrootlogin
 pflag
+pgbouncer
 pgdata
 PGDATABASE
 PGHOST

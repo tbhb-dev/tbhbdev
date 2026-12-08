@@ -1,3 +1,14 @@
+---
+type: Standard
+id: configuration
+practice: software-development
+title: Configuration standard
+description: Configuration layers, their permissions, and how the tool reports where a setting came from.
+status: active
+owner: tools
+updated: "2026-12-08"
+---
+
 # Configuration standard
 
 ## Purpose

@@ -11,7 +11,7 @@ from pathlib import Path
 from tools.simulator_runtime import RuntimeList, select_runtime
 
 
-class SimulatorRuntimeTest(unittest.TestCase):
+class SimulatorRuntimeTest(unittest.TestCase):  # noqa: TID251
     def setUp(self) -> None:
         self.runtimes: RuntimeList = json.loads(
             Path(__file__).with_name("testdata").joinpath("runtimes.json").read_text()

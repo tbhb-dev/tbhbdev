@@ -203,20 +203,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_transport_ssh_io",
-    srcs = ["test_transport_ssh_io.py"],
-    imports = ["../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/tests:agent_example",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_command_host_names",
     srcs = ["test_command_host_names.py"],
     imports = ["../.."],

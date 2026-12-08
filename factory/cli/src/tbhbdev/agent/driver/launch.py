@@ -38,7 +38,7 @@ from tbhbdev.agent.launch import launcher, usage
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.support import process
+from tbhbdev.support import process, ssh
 
 if TYPE_CHECKING:
     import argparse
@@ -64,7 +64,7 @@ def listing(repository: str, ref: str) -> str:
     git_host, owner, project = repo.parts(repository)
     url = f"https://{git_host}/{owner}/{project}.git"
     command = [
-        transport.executable("git"),
+        ssh.executable("git"),
         *shlex.split(remote_shell.GIT_FLAGS)[1:],
         "-c",
         _CREDENTIAL_HELPER,
@@ -233,11 +233,11 @@ def execute(settings: Settings, args: argparse.Namespace) -> int:
     except transport.CollisionError:
         archive_metadata(metadata_path(run.name), run.started)
         raise
-    except transport.TransportError as exc:
+    except ssh.TransportError as exc:
         return startup.start_error(settings, run, exc)
     try:
         return startup.poll_launch(settings, run, deadline)
     except transport.CollisionError:
         not_owner(run)
-    except transport.TransportError:
+    except ssh.TransportError:
         return startup.unconfirmed(settings, run, "unreachable")

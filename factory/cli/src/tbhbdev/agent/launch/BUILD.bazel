@@ -52,6 +52,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/config:host_names",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
         "//factory/cli/src/tbhbdev/scan_config:source",
+        "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
 

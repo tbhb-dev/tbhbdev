@@ -9,7 +9,7 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, call, patch  # noqa: TID251
 
 import pytest
 

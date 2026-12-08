@@ -1,27 +1,20 @@
 """Bounded ssh calls and one private input stream; no lifecycle decisions."""
 
-import asyncio
 import io
 import re
-import shutil
-import socket
-import sys
 import tarfile
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import worktree_errors
-from tbhbdev.agent.decisions import argv, remote_run
+from tbhbdev.agent.decisions import remote_run
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.model import Invalid
-
-# Keep the transport's existing terminal_text export.
-from tbhbdev.support.terminal import terminal_text as terminal_text  # noqa: PLC0414
+from tbhbdev.support import ssh
+from tbhbdev.support.terminal import terminal_text
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Host, Settings
-
 
 COLLISION = 73
 MAX_RC = 255
@@ -41,11 +34,7 @@ class CollisionError(OSError):
     """The remote name belongs to another invocation."""
 
 
-class TransportError(OSError):
-    """A failed or timed-out ssh call, whose output contains no input bytes."""
-
-
-class RemoteExitError(TransportError):
+class RemoteExitError(ssh.TransportError):
     """The host answered and its command exited nonzero."""
 
 
@@ -61,56 +50,6 @@ class Stdin:
 
     def encode(self) -> bytes:
         return f"{self.owner}\n".encode() + self.data
-
-
-def executable(name: str) -> str:
-    path = "/usr/bin:/bin:/usr/sbin:/sbin"
-    if sys.platform == "darwin":
-        path += ":/opt/homebrew/bin:/usr/local/bin"
-    found = shutil.which(name, path=path)
-    if found is None:
-        message = f"required executable {name!r} missing from fixed PATH"
-        raise Invalid(message)
-    return found
-
-
-def ssh_argv(
-    host: Host,
-    remote: tuple[str, ...],
-) -> tuple[str, ...]:
-    """The driver's call to HOST, which runs REMOTE in the host's shell.
-
-    It never prompts, gives up connecting after 15 seconds and probes the
-    connection every 30 seconds. When present, the local
-    machine's session key is the only identity offered, without an SSH agent.
-    """
-    key = (
-        Path.home()
-        / ".ssh"
-        / "sessions"
-        / f"{socket.gethostname().split('.')[0]}_ed25519"
-    )
-    identity = (
-        ("-i", str(key), "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes")
-        if key.is_file()
-        else ()
-    )
-    return (
-        executable("ssh"),
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=15",
-        "-o",
-        "ServerAliveInterval=30",
-        "-o",
-        "ServerAliveCountMax=3",
-        *identity,
-        "-l",
-        host.account,
-        host.name,
-        argv.ssh_command(host.shell, remote),
-    )
 
 
 def call(
@@ -132,14 +71,10 @@ def call_bytes(
     timeout: float = 30,
 ) -> bytes:
     data = b"" if stdin is None else stdin.encode()
-    args = ssh_argv(host, command)
-    try:
-        code, output, stderr = asyncio.run(
-            asyncio.wait_for(execute(args, data), max(0.001, timeout))
-        )
-    except (OSError, TimeoutError) as exc:
-        message = f"{host.name}: transport failed"
-        raise TransportError(message) from exc
+    args = ssh.ssh_argv(
+        host.name, command, account=host.account, login_shell=host.shell
+    )
+    code, output, stderr = ssh.run_args(host.name, args, data, timeout=timeout)
     if code == COLLISION:
         message = f"{host.name}: run name collision"
         raise CollisionError(message)
@@ -148,25 +83,8 @@ def call_bytes(
         if stderr.strip():
             detail = worktree_errors.safe_stderr_detail(stderr.decode(errors="replace"))
             message = f"{message}: {detail}"
-        raise (TransportError if code == SSH_FAILED else RemoteExitError)(message)
+        raise (ssh.TransportError if code == SSH_FAILED else RemoteExitError)(message)
     return output
-
-
-async def execute(args: tuple[str, ...], data: bytes) -> tuple[int, bytes, bytes]:
-    """Execute argv directly and reap the owned ssh process on a deadline."""
-    process = await asyncio.create_subprocess_exec(
-        *args,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        output, stderr = await process.communicate(data)
-    except asyncio.CancelledError:
-        process.kill()
-        await process.wait()
-        raise
-    return process.returncode or 0, output, stderr
 
 
 def shell(

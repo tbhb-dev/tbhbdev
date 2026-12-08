@@ -23,6 +23,7 @@ from tbhbdev.agent.driver import launch, metadata, startup, version_heal
 from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -452,7 +453,7 @@ def test_transfer_and_poll_errors(
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
 
-    monkeypatch.setattr(ship, "send", raising(transport.TransportError("offline")))
+    monkeypatch.setattr(ship, "send", raising(ssh.TransportError("offline")))
     monkeypatch.setattr(startup, "recover_transfer", rec)
     assert command.main(launch_argv(brief), PROG) == 75
     assert recovered == ["sample"]
@@ -467,9 +468,7 @@ def test_transfer_and_poll_errors(
     with pytest.raises(Invalid, match="not owner"):
         command.main(launch_argv(brief), PROG)
 
-    monkeypatch.setattr(
-        startup, "poll_launch", raising(transport.TransportError("offline"))
-    )
+    monkeypatch.setattr(startup, "poll_launch", raising(ssh.TransportError("offline")))
     monkeypatch.setattr(startup, "unconfirmed", unc)
     assert command.main(launch_argv(brief), PROG) == 1
     assert unconfirmed == [("sample", "unreachable")]

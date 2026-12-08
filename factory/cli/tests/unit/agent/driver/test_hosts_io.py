@@ -20,6 +20,7 @@ from tbhbdev.agent.driver import launch as driver_launch
 from tbhbdev.agent.launch import command, launcher, ship
 from tbhbdev.agent.model import Host, Invalid, Profile, Settings
 from tbhbdev.install import version_check
+from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -174,7 +175,7 @@ def test_exec_preserves_preflight_time_after_a_slow_probe(
             if times_out or script == remote_host.check_slot(slow, Profile.BUILD):
                 elapsed += timeout
                 message = "probe timed out"
-                raise transport.TransportError(message)
+                raise ssh.TransportError(message)
             elapsed += launch_wait / 2 if delayed_probe == "limits at deadline" else 1
         if script == remote_host.installed(preferred):
             assert target == preferred
@@ -475,7 +476,7 @@ def _stale_shell(
             events.append((t.name, "install"))
             if fail_host == t.name:
                 msg = "network down"
-                raise transport.TransportError(msg)
+                raise ssh.TransportError(msg)
             return f"{'b' * 40} {head} ok 0.1s"
         if fail_host is not None:
             return REAL_SHELL(s, t, script, stdin, timeout=timeout)
@@ -598,7 +599,7 @@ def _ranked(
             return f"{load} {cpus} 12582912 6291456 0 0 - -"
         if (slot := slots[t.name]) is None:
             message = "slot check timed out"
-            raise transport.TransportError(message)
+            raise ssh.TransportError(message)
         return slot
 
     monkeypatch.setattr(transport, "shell", shell)

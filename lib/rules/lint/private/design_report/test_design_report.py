@@ -9,7 +9,7 @@ from contextlib import chdir, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase, main
+from unittest import TestCase, main  # noqa: TID251
 
 from api import api_section
 from comparison import difference
@@ -170,6 +170,7 @@ class DesignReportTest(TestCase):
             (root / "src").mkdir()
             (root / "tests").mkdir()
             base, head = root / "go-base.json", root / "go-head.json"
+            none: list[str] = []
             for old_lines, old_names, lines, names, message in cases:
                 with self.subTest(case=(old_lines, old_names, lines, names)):
                     for path, loc, exports in (
@@ -179,8 +180,15 @@ class DesignReportTest(TestCase):
                         modules = {
                             "example/pkg": {"lines": loc, "public_names": exports}
                         }
-                        totals: dict[str, int] = {}
-                        data = {"totals": totals, "modules": modules if loc else {}}
+                        totals = {
+                            "direct_dependencies": 0,
+                            "transitive_dependencies": 0,
+                        }
+                        data = {
+                            "totals": totals,
+                            "dependencies": none,
+                            "modules": modules if loc else {},
+                        }
                         path.write_text(json.dumps(data), encoding="utf-8")
                     errors = StringIO()
                     with (
@@ -193,6 +201,74 @@ class DesignReportTest(TestCase):
                     assert errors.getvalue() == (
                         f"example/pkg: {message}\n" if message else ""
                     )
+
+    def test_go_dependencies_are_counted_and_need_a_justification(self) -> None:
+        head = snapshot(FIXTURES / "go_head.json")
+        assert (head["totals"]["direct_dependencies"], head.get("dependencies")) == (
+            3,
+            ["a", "b", "d"],
+        )
+        assert head["totals"]["transitive_dependencies"] == 5
+        go = ["--go", str(FIXTURES / "go_base.json"), str(FIXTURES / "go_head.json")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            body = root / "body.md"
+            outcomes = []
+            for text in (
+                "Why\n",
+                "Dependency: `d` -\n",
+                "Dependency: `other` — parses the report format\n",
+                "Dependency: `d` — parses the report format\n",
+            ):
+                body.write_text(text, encoding="utf-8")
+                errors = StringIO()
+                argv = [tmp, tmp, "--pr-body", str(body), *go]
+                with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
+                    outcomes.append((run_report(argv), errors.getvalue()))
+            missing = "d is a new dependency without a justification line\n"
+            assert outcomes == [(1, missing)] * 3 + [(0, "")]
+            head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
+            errors = StringIO()
+            for name, totals, message in (
+                ("wide", {"direct_dependencies": 21}, "21 direct dependencies"),
+                (
+                    "deep",
+                    {"transitive_dependencies": 151},
+                    "151 transitive dependencies",
+                ),
+                ("zero", {"direct_dependencies": 0}, ""),
+            ):
+                report = {**head, "totals": {**head["totals"], **totals}}
+                path = root / f"{name}.json"
+                path.write_text(json.dumps(report), encoding="utf-8")
+                errors = StringIO()
+                argv = [tmp, tmp, "--go", go[1], str(path)]
+                with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
+                    status = run_report(argv)
+                got = errors.getvalue().split(" (")[0]
+                assert (status, got) == (int(bool(message)), message)
+
+    def test_go_report_without_dependency_data_is_an_error(self) -> None:
+        head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            old = root / "old.json"
+            totals = {"cumulative_component_dependency": 4}
+            old.write_text(json.dumps({**head, "totals": totals}), encoding="utf-8")
+            full = str(FIXTURES / "go_head.json")
+            messages = []
+            for go in ([full, str(old)], [str(old), full]):
+                with chdir(root), redirect_stdout(StringIO()):
+                    try:
+                        run_report([tmp, tmp, "--go", *go])
+                    except ValueError as error:
+                        messages.append(str(error))
+            assert [m.split(" has")[0] for m in messages] == [str(old)] * 2
+            assert all("no dependency data" in m for m in messages)
 
     def test_go_interface_check_fails_for_head_violations(self) -> None:
         output, errors = StringIO(), StringIO()
@@ -243,6 +319,54 @@ class DesignReportTest(TestCase):
             assert run_report(["--api", f"{config}={FIXTURES / 'api_config.txt'}"]) == 0
         assert "- breaking: <code>Load</code>" in out.getvalue()
         assert failure(["--api", "no-equals-sign"]) is ValueError
+
+    def test_drift_lists_missing_and_stale_entries_on_both_sides(self) -> None:
+        files = {
+            "go.work": "use (\n\t./factory/cli\n\t./factory/x\n\t./tools/lint\n)\n",
+            "workspace.dsl": (
+                'cli = container "factory/cli" "The tool." "Go" {\n'
+                '    main = component "main" "Entry." "cmd/app"\n}\n'
+                'old = container "factory/old" "Gone." "Go"\n'
+            ),
+            "arch.yml": (
+                "components:\n  cli: {in: internal/cli}\n  repo: {in: internal/repo}\n"
+                "\ndeps:\n  cli: {mayDependOn: [cli]}\n"
+            ),
+            "blocks.md": (
+                "## Components\n\n| Component | Kind | Package | Role |\n"
+                "| --- | --- | --- | --- |\n"
+                "| `cli` | Wiring | `internal/cli` | Parses |\n"
+                "| `gone` | Adapter | `internal/gone` | Removed. |\n\n"
+                "## Other\n\n| `config` | `load` |\n"
+            ),
+        }
+        out = StringIO()
+        with TemporaryDirectory() as tmp, redirect_stdout(out):
+            for name, text in files.items():
+                (Path(tmp) / name).write_text(text, encoding="utf-8")
+            argv = ["--drift", *(str(Path(tmp) / name) for name in files)]
+            assert failure(argv) is ValueError
+            assert run_report([*argv, "factory/cli", "factory/x"]) == 0
+        lines = out.getvalue().splitlines()
+        assert lines[0] == "## Documentation drift"
+        assert [line for line in lines if line.startswith("- ")] == [
+            "- missing from the workspace: <code>factory/x</code>",
+            "- stale in the workspace: <code>factory/old</code>",
+            "- missing from the building block view: <code>repo</code>",
+            "- stale in the building block view: <code>gone</code>",
+        ]
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()) as clean:
+            for name, text in files.items():
+                (Path(tmp) / name).write_text(text, encoding="utf-8")
+            (Path(tmp) / "go.work").write_text("use ./factory/cli\n", encoding="utf-8")
+            (Path(tmp) / "workspace.dsl").write_text(
+                'c = container "factory/cli" "x" "Go"\n', encoding="utf-8"
+            )
+            (Path(tmp) / "arch.yml").write_text("components:\n", encoding="utf-8")
+            (Path(tmp) / "blocks.md").write_text("## Components\n", encoding="utf-8")
+            argv = ["--drift", *(str(Path(tmp) / n) for n in files)]
+            assert run_report([*argv, "factory/cli"]) == 0
+        assert "No documentation drift." in clean.getvalue()
 
     def test_history_ranks_coupling_and_hotspots(self) -> None:
         # Three commits: a and b change together twice, c once with both.
