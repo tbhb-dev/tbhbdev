@@ -6,8 +6,7 @@ import pytest
 from tbhbdev import cli
 
 if TYPE_CHECKING:
-    from tbhbdev.content.issue_edit import IssueEdit
-    from tbhbdev.content.issues import IssueRef
+    from types import SimpleNamespace
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
@@ -16,9 +15,11 @@ def test_issue_edit_calls_edit_issue(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    calls: list[tuple[IssueRef, IssueEdit, bool]] = []
+    calls: list[tuple[SimpleNamespace, SimpleNamespace, bool]] = []
 
-    def fake(ref: IssueRef, patch: IssueEdit, **kwargs: object) -> dict[str, object]:
+    def fake(
+        ref: SimpleNamespace, patch: SimpleNamespace, **kwargs: object
+    ) -> dict[str, object]:
         calls.append((ref, patch, bool(kwargs["dry_run"])))
         return {"dry_run": kwargs["dry_run"], "issue": ref.issue_id}
 
