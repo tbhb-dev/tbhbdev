@@ -11,7 +11,7 @@ generated:
     at: "2026-12-07T00:00:00Z"
 ---
 
-# Introduction and goals
+# 1. Introduction and goals
 
 ## Summary
 

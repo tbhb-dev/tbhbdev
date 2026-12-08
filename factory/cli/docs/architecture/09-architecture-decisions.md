@@ -11,7 +11,7 @@ generated:
     at: "2026-12-08T00:52:00Z"
 ---
 
-# Architecture decisions
+# 9. Architecture decisions
 
 <!-- cspell:words invopop ozzo santhosh stdlib tekuri -->
 
