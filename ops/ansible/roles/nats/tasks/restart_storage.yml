@@ -1,5 +1,5 @@
 ---
-- name: restart | Restart the server's container
+- name: restart_storage | Restart the server's container
   ansible.builtin.command:
     argv:
       - docker
@@ -9,7 +9,7 @@
       - "{{ nats_container_name }}"
   changed_when: true
 
-- name: restart | Check the server health
+- name: restart_storage | Check the server health
   ansible.builtin.uri:
     url: http://127.0.0.1:{{ nats_monitor_port }}/healthz
     status_code: 200

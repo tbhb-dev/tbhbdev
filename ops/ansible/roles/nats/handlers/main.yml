@@ -1,4 +1,10 @@
 ---
-- name: Restart NATS
-  ansible.builtin.include_tasks: "{{ 'restart_storage.yml' if nats_host_class == 'storage' else 'restart.yml' }}"
-  when: not ansible_check_mode
+- name: Restart the voter
+  listen: Restart NATS
+  ansible.builtin.include_tasks: restart.yml
+  when: nats_host_class == 'voter' and not ansible_check_mode
+
+- name: Restart the storage server
+  listen: Restart NATS
+  ansible.builtin.include_tasks: restart_storage.yml
+  when: nats_host_class == 'storage' and not ansible_check_mode
