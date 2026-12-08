@@ -103,38 +103,7 @@
           "legendFormat": "{{taskqueue}}"
         }
       ]
-    },
-    {
-      "id": 5,
-      "title": "Container memory",
-      "description": "Working set memory of each container of the Temporal Compose project, from cAdvisor.",
-      "type": "timeseries",
-      "datasource": {"type": "prometheus", "uid": "mimir"},
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 16},
-      "fieldConfig": {
-        "defaults": {"noValue": "No data", "unit": "bytes", "min": 0},
-        "overrides": []
-      },
-      "options": {
-        "legend": {"displayMode": "table", "placement": "bottom", "calcs": ["lastNotNull"]},
-        "tooltip": {"mode": "multi", "sort": "desc"}
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (name) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"temporal\", name!=\"\"})",
-          "legendFormat": "{{name}}"
-        }
-      ]
     }
   ],
-  "links": [
-    {
-      "title": "Postgres",
-      "type": "dashboards",
-      "tags": ["postgres"],
-      "keepTime": true,
-      "includeVars": true
-    }
-  ]
+  "links": []
 }

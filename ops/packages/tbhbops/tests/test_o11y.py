@@ -547,7 +547,7 @@ def test_tls_preflight(cert_dir: str, filename: str, stat: dict[str, bool]) -> N
     assert f"{cert_dir}/{filename}" in message
 
 
-def test_temporal_dashboard_has_server_and_container_panels() -> None:
+def test_temporal_dashboard_has_server_panels() -> None:
     path = ANSIBLE.parent / "o11y/config/grafana/dashboards/general/temporal.json"
     dashboard = json.loads(path.read_text())
     assert dashboard["title"] == "Temporal"
@@ -557,21 +557,19 @@ def test_temporal_dashboard_has_server_and_container_panels() -> None:
         "Latency p95": "service_latency_bucket",
         "Persistence errors": "persistence_errors_total",
         "Task backlog": "approximate_backlog_count",
-        "Container memory": "container_memory_working_set_bytes",
     }
     for title, series in expected.items():
         exprs = [target["expr"] for target in panels[title]["targets"]]
         assert all(series in expr for expr in exprs)
         assert exprs
-    for title in expected.keys() - {"Container memory"}:
+    for title in expected:
         assert 'job="prometheus.scrape.temporal"' in panels[title]["targets"][0]["expr"]
     assert all(
         panel["datasource"] == {"type": "prometheus", "uid": "mimir"}
         for panel in panels.values()
     )
     assert len({panel["id"] for panel in panels.values()}) == len(panels)
-    assert any(
-        link["type"] == "dashboards" and link["tags"] == ["postgres"]
-        for link in dashboard["links"]
-    )
-    assert not any("pg_" in t["expr"] for p in panels.values() for t in p["targets"])
+    assert not dashboard.get("links")
+    exprs = [t["expr"] for p in panels.values() for t in p["targets"]]
+    assert not any("pg_" in expr for expr in exprs)
+    assert not any("container_memory" in expr or "cadvisor" in expr for expr in exprs)
