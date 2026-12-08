@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 
 from tbhbdev import cli
-from tbhbdev.content import issues
+from tbhbdev.content import issue_text_checks, issues
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -304,3 +304,14 @@ def test_vale_error_refuses_each_issue_writer_before_any_request(
         with pytest.raises(issues.Refused, match=r"\nline 2: vale project\.Rule"):
             write()
     assert api.sent == []
+
+
+def test_unavailable_vale_refuses_prose_without_echoing_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(_text: str) -> list[tuple[int, str]]:
+        raise FileNotFoundError
+
+    monkeypatch.setattr("tbhbdev.content.issue_text_checks.vale_errors", missing)
+    with pytest.raises(issues.Refused, match=r"^cannot check issue body for prose$"):
+        issue_text_checks.check("Secret text", "issue body", "PUBLIC")
