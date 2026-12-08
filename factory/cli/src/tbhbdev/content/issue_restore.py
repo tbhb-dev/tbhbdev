@@ -18,14 +18,7 @@ if TYPE_CHECKING:
 JOURNAL = ".restore-journal.json"
 BASE = ".restore-base.json"
 _PLACES = ("public", "private")
-_STATE = (
-    "leases",
-    "retries",
-    "timers",
-    "seen_revisions",
-    "completed_keys",
-    "watcher_history",
-)
+_NOT_WATCHER = {"plan_order", "picker", "precedent"}
 
 
 class _Step(NamedTuple):
@@ -196,26 +189,32 @@ def _merge(
     return merged, conflicts
 
 
+def _issue_rows(rows: list[object]) -> list[Json]:
+    return [cast("Json", row) for row in rows if isinstance(row, dict)]
+
+
+def _rename(row: object, slugs: dict[str, str]) -> object:
+    if not isinstance(row, dict) or "issue" not in row:
+        return row
+    record = cast("Json", row)
+    return record | {"issue": slugs.get(str(record["issue"]), record["issue"])}
+
+
 def _watcher(
     staging: Path, payloads: dict[str, list[object]], slugs: dict[str, str]
 ) -> tuple[list[_Step], list[str]]:
     """Rewrite issue references in the watcher payloads to restored names."""
     steps: list[_Step] = []
     conflicts: list[str] = []
-    for name in _STATE:
-        rows: list[object] = []
-        for row in payloads.get(name, []):
-            record = cast("Json", row) if isinstance(row, dict) else {}
-            issue = str(record["issue"]) if "issue" in record else None
-            if issue is None:
-                rows.append(row)
-            elif issue in slugs:
-                rows.append(record | {"issue": slugs[issue]})
-            else:
-                conflicts.append(f"{issue}: no restored name for {name}")
-        if name in payloads:
-            text = json.dumps(rows, indent=2) + "\n"
-            steps += _put(staging, f"state/{name}.json", text)
+    for name in sorted(payloads.keys() - _NOT_WATCHER):
+        held = payloads[name]
+        issues = {str(row["issue"]) for row in _issue_rows(held) if "issue" in row}
+        conflicts += [
+            f"{issue}: no restored name for {name}"
+            for issue in sorted(issues - slugs.keys())
+        ]
+        rows = [_rename(row, slugs) for row in held]
+        steps += _put(staging, f"state/{name}.json", json.dumps(rows, indent=2) + "\n")
     return steps, conflicts
 
 
