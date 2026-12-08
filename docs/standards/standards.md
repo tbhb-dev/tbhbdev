@@ -49,6 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
+- [Data formats standard](data-formats.md)
 - [Go testing standard](go-testing.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
