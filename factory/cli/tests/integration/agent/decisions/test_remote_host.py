@@ -1,5 +1,6 @@
 """Run the version, repository, and resource probes in a shell."""
 
+import os
 import subprocess
 import sys
 from dataclasses import replace
@@ -237,3 +238,34 @@ def test_linux_uses_some_avg10_or_samples_swap_in(
 )
 def test_a_partial_macos_read_ends_the_script_nonzero(old: str, new: str) -> None:
     assert run_script(remote_host.limits().replace(old, new)) == (1, "")
+
+
+@pytest.mark.parametrize(
+    ("fit", "repaired_delta", "expected_unfit"),
+    [
+        (False, None, True),
+        (False, 10, True),
+        (False, -10, True),
+        (True, None, False),
+    ],
+)
+def test_fitness_check_honors_fit_false_regardless_of_legacy_marker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fit: bool,
+    repaired_delta: int | None,
+    expected_unfit: bool,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    state = tmp_path / ".local/state/tbhbdev"
+    state.mkdir(parents=True)
+    fitness = state / "host-fitness.json"
+    fitness.write_text('{"fit": false}\n' if not fit else '{"fit": true}\n')
+    os.utime(fitness, (1000, 1000))
+    if repaired_delta is not None:
+        repaired = state / "host-repaired"
+        repaired.touch()
+        os.utime(repaired, (1000 + repaired_delta, 1000 + repaired_delta))
+    code, out = run_script(remote_host.FITNESS_CHECK)
+    assert code == 0
+    assert (out.strip() == "unfit") is expected_unfit

@@ -194,6 +194,16 @@ def run_all(
     ]
 
 
+def _all_checks(
+    clone: Path, home: Path, *, fetch: bool | Callable[[Path], None]
+) -> list[Check]:
+    return [
+        *run_all(clone, home, fetch=fetch),
+        *_harness_checks(clone, home),
+        _push_credential_check(),
+    ]
+
+
 def write(path: Path, data: dict[str, object]) -> None:
     """Replace PATH with DATA as JSON, so a reader never sees half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -257,21 +267,40 @@ def _print_repair(
         print(row.rstrip())
 
 
-def _repair(clone: Path, home: Path, *, dry_run: bool, json_output: bool) -> int:
+_FITNESS_FILE = ".local/state/tbhbdev/host-fitness.json"
+
+
+def _write_fitness(home: Path, checks: list[Check], start: float) -> dict[str, object]:
+    report: dict[str, object] = {
+        "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "revision": revision(),
+        "fit": all(check.ok for check in checks),
+        "seconds": round(time.monotonic() - start, 2),
+        "checks": [asdict(check) for check in checks],
+    }
+    write(home / _FITNESS_FILE, report)
+    return report
+
+
+def _repair(
+    clone: Path, home: Path, *, dry_run: bool, json_output: bool, start: float
+) -> int:
     host, _ = _host()
     admitted, _ = admission.active_count(admission.ROOT, host.accounts)
     fetch = False if admitted or dry_run else repair.refresh_clone
-    before = run_all(clone, home, fetch=fetch)
+    before = _all_checks(clone, home, fetch=fetch)
     result = _repair_results(clone, before, dry_run=dry_run, admitted=admitted)
     deferred = f"deferred: {admitted} admitted" if admitted else ""
-    after = run_all(clone, home, fetch=False) if fetch else before
+    after = _all_checks(clone, home, fetch=False) if fetch else before
     fit = all(check.ok for check in after)
+    failed = any(value.startswith(REPAIR_FAILURES) for value in result.values())
+    if not dry_run and not admitted and (not fit or not failed):
+        _write_fitness(home, after, start)
     rows = [
         (old, new, result.get("fetch-clone" if old.name == "clone" else old.repair, ""))
         for old, new in zip(before, after, strict=True)
     ]
     _print_repair(rows, fit=fit, deferred=deferred, json_output=json_output)
-    failed = any(value.startswith(REPAIR_FAILURES) for value in result.values())
     return int(bool(admitted) or not fit or failed)
 
 
@@ -332,20 +361,11 @@ def main(argv: list[str], prog: str) -> int:
     try:
         clone = Path(repo.clone_path(home, REPOSITORY))
         if args.verb == "repair":
-            return _repair(clone, home, dry_run=args.dry_run, json_output=args.json)
-        found = [
-            *run_all(clone, home, fetch=not args.no_fetch),
-            *_harness_checks(clone, home),
-            _push_credential_check(),
-        ]
-        report: dict[str, object] = {
-            "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "revision": revision(),
-            "fit": all(check.ok for check in found),
-            "seconds": round(time.monotonic() - start, 2),
-            "checks": [asdict(check) for check in found],
-        }
-        write(home / ".local/state/tbhbdev/host-fitness.json", report)
+            return _repair(
+                clone, home, dry_run=args.dry_run, json_output=args.json, start=start
+            )
+        found = _all_checks(clone, home, fetch=not args.no_fetch)
+        report = _write_fitness(home, found, start)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 2

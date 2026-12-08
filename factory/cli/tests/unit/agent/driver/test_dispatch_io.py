@@ -307,6 +307,8 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
         scripts.append((target.name, script))
         if script.endswith("--version"):
             return versions[target.name]
+        if script.endswith("host repair"):
+            return ""
         if fail_install:
             msg = "SSH down"
             raise transport.TransportError(msg)
@@ -326,7 +328,13 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
         f"example-macos: before {new}",
         f"example-macos: after {new}",
     ]
-    assert [n for n, s in scripts if not s.endswith("--version")] == ["example-linux"]
+    assert [n for n, s in scripts if not s.endswith(("--version", "host repair"))] == [
+        "example-linux"
+    ]
+    assert [n for n, s in scripts if s.endswith("host repair")] == [
+        "example-linux",
+        "example-macos",
+    ]
     no_call.assert_not_called()
     versions["example-linux"], fail_install = old, True
     assert run_agent(["heal", "example-linux", "example-macos"]) == 1
