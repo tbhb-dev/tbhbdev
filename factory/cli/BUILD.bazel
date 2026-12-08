@@ -451,6 +451,7 @@ tombi_test(
     ],
     config = "//:tombi.toml",
     schemas = {
+        "https://www.schemastore.org/complexipy.json": "@schemastore_complexipy//file",
         "https://www.schemastore.org/partial-pytest.json": "@schemastore_partial_pytest//file",
         "https://www.schemastore.org/ruff.json": "@schemastore_ruff//file",
         "https://www.schemastore.org/uv.json": "@schemastore_uv//file",

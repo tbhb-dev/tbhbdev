@@ -321,15 +321,20 @@ services:
       GF_SMTP_STARTTLS_POLICY: MandatoryStartTLS
       GF_SMTP_SKIP_VERIFY: ${O11Y_ALERT_SMTP_SKIP_VERIFY:-false}
       O11Y_ALERT_EMAIL_TO: ${O11Y_ALERT_EMAIL_TO:-}
+      # The URL file contains the gateway base URL without a trailing slash.
+      GF_ALERT_GATEWAY_URL__FILE: /run/o11y/alert_gateway_url
+      GF_ALERT_GATEWAY_SECRET__FILE: /run/o11y/alert_gateway_secret
     volumes:
       - ${O11Y_CONFIG_GRAFANA:?}:/etc/o11y-grafana:ro
       - ${O11Y_CONFIG_GRAFANA:?}/resolv.conf:/etc/resolv.conf:ro
       - ${O11Y_DATA_DIR:?}/grafana:/var/lib/grafana
       - ${O11Y_DATA_DIR:?}/secrets/grafana_admin_password:/run/o11y/grafana_admin_password:ro
       - ${O11Y_DATA_DIR:?}/secrets/grafana_agents_password:/run/o11y/grafana_agents_password:ro
-      # Read by the contact point in provisioning/alerting/alerting.yaml.
+      # Read by the contact points in provisioning/alerting/alerting.yaml.
       - ${O11Y_DATA_DIR:?}/secrets/alert_discord_webhook_url:/run/o11y/alert_discord_webhook_url:ro
       - ${O11Y_DATA_DIR:?}/secrets/alert_smtp_password:/run/o11y/alert_smtp_password:ro
+      - ${O11Y_DATA_DIR:?}/secrets/alert_gateway_url:/run/o11y/alert_gateway_url:ro
+      - ${O11Y_DATA_DIR:?}/secrets/alert_gateway_secret:/run/o11y/alert_gateway_secret:ro
     ports:
       - "127.0.0.1:${O11Y_GRAFANA_PORT:-3000}:3000"
     mem_limit: 768m

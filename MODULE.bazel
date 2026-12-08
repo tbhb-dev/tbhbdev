@@ -499,6 +499,13 @@ http_file(
 )
 
 http_file(
+    name = "schemastore_complexipy",
+    dev_dependency = True,
+    sha256 = "0c4a935c5e2e0ce4107c68b513f409c13bac47de0ca656c670f435f367ca24d4",
+    url = _SCHEMASTORE + "complexipy.json",
+)
+
+http_file(
     name = "schemastore_ruff",
     dev_dependency = True,
     sha256 = "d543216c52a7bd33325de767ebba8b410162302bce2cdc8980662e0bc06984be",

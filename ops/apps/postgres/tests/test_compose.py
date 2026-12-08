@@ -67,6 +67,29 @@ def test_pgbouncer_depends_on_healthy_postgres(compose: dict[str, Any]) -> None:
     assert pgbouncer["depends_on"] == {"postgres": {"condition": "service_healthy"}}
 
 
+def test_pgbouncer_uses_auth_query(compose: dict[str, Any]) -> None:
+    pgbouncer = compose["services"]["pgbouncer"]
+    env = pgbouncer["environment"]
+    assert pgbouncer["user"] == "70:70"
+    assert env["AUTH_TYPE"] == "scram-sha-256"
+    assert env["AUTH_USER"] == "pgbouncer_auth"
+    assert env["AUTH_DBNAME"] == "postgres"
+    assert env["AUTH_FILE"] == "/etc/pgbouncer/userlist.txt"
+    assert (
+        env["AUTH_QUERY"] == "SELECT usename, passwd FROM pgbouncer_auth.get_auth($1)"
+    )
+    assert (
+        "./.secrets/pgbouncer_userlist:/etc/pgbouncer/userlist.txt:ro"
+        in pgbouncer["volumes"]
+    )
+
+
+def test_readme_documents_provision_order_and_pgbouncer_recreate() -> None:
+    readme = (APP / "README.md").read_text(encoding="utf-8")
+    assert "provision.sh" in readme
+    assert "force-recreate pgbouncer" in readme
+
+
 def test_exporters_depend_on_their_targets(compose: dict[str, Any]) -> None:
     pg_exporter = compose["services"]["postgres-exporter"]
     pgb_exporter = compose["services"]["pgbouncer-exporter"]
