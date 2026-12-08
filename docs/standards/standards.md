@@ -49,6 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
+- [Go command-line tool standard](go-cli.md)
 - [Go observability standard](go-observability.md)
 - [Go testing standard](go-testing.md)
 - [Go security standard](go-security.md)
