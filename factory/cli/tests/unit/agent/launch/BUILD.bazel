@@ -45,6 +45,7 @@ cli_py_test(
     name = "test_ship",
     srcs = ["test_ship.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",

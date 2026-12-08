@@ -97,6 +97,7 @@ cli_py_test(
     name = "test_build_fetch",
     srcs = ["test_build_fetch.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -203,6 +204,7 @@ cli_py_test(
     name = "test_ownership",
     srcs = ["test_ownership.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:ownership",
@@ -353,6 +355,7 @@ cli_py_test(
     name = "test_state_home",
     srcs = ["test_state_home.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:settings",
@@ -450,6 +453,7 @@ cli_py_test(
     name = "test_gh_refresh_io",
     srcs = ["test_gh_refresh_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:gh_refresh",
