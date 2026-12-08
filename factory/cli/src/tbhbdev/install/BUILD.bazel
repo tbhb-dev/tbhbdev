@@ -70,14 +70,12 @@ cli_py_library(
         ":check_tools",
         ":cli_build",
         ":config",
-        ":files",
         ":model",
         ":session",
         ":shims",
         ":version_check",
         "//factory/cli/src/tbhbdev/install/git:hooks",
         "//factory/cli/src/tbhbdev/install/statusline:pin",
-        "//factory/cli/src/tbhbdev/support:base_dirs",
     ],
 )
 
@@ -113,8 +111,6 @@ cli_py_library(
     deps = [
         ":model",
         ":settings",
-        "//factory/cli/src/tbhbdev/support:files",
-        "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
 

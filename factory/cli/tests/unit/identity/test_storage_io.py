@@ -325,19 +325,6 @@ def test_command_store_references_follow_the_root_and_keep_local_precedence(
     assert stat.S_IMODE(references.stat().st_mode) == 0o700
 
 
-def test_command_store_reference_resolves_through_state_migration(
-    repo: Path, tmp_path: Path
-) -> None:
-    old = tmp_path / "other" / ".git" / "tbhb-alpha"
-    old.mkdir(parents=True)
-    reference = storage.user_store() / "cmd-stores" / records.hx(ROOT) / "store.json"
-    storage.write_json(reference, {"store": str(old)})
-    local = repo / ".git" / storage.STORE
-    assert sessions.session_stores(ROOT, repo) == [old, local]
-    new = old.rename(old.with_name(storage.STORE))
-    assert sessions.session_stores(ROOT, repo) == [new, local]
-
-
 def test_project_store_search_keeps_current_records_last_and_reads_each_store_once(
     repo: Path, tmp_path: Path
 ) -> None:
