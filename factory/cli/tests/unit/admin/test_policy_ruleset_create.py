@@ -1,10 +1,86 @@
 """Administrative policy for creating repository rulesets."""
 
+import sys
+from importlib import import_module
+from unittest.mock import patch
+
 import pytest
 
+import tbhbdev
 from tbhbdev.admin import policy, policy_ruleset
 
 RULESET_PATH = "/repos/tbhb-dev/widget/rulesets"
+RELEASE_RULESET_PATH = "/repos/tbhb-dev/tbhbdev/rulesets"
+RELEASE_APP_ID = 12345
+RELEASE_APP = {
+    "actor_id": RELEASE_APP_ID,
+    "actor_type": "Integration",
+    "bypass_mode": "always",
+}
+RELEASE_TAGS = ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"]
+
+
+@pytest.fixture
+def release_ruleset() -> dict[str, object]:
+    return {
+        "name": "go-module-tag-creation",
+        "target": "tag",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": RELEASE_TAGS, "exclude": []}},
+        "bypass_actors": [RELEASE_APP],
+        "rules": [{"type": "creation"}],
+    }
+
+
+def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
+    release_ruleset: dict[str, object],
+) -> None:
+    actors: list[object] = []
+    body = {
+        **release_ruleset,
+        "rules": [{"type": "update"}, {"type": "deletion"}],
+        "bypass_actors": actors,
+    }
+    assert policy.check("POST", RELEASE_RULESET_PATH, body).allowed
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"bypass_actors": []},
+        {"bypass_actors": [12345]},
+        {"bypass_actors": [{**RELEASE_APP, "actor_id": 12346}]},
+        {"bypass_actors": [{**RELEASE_APP, "actor_id": 12345.0}]},
+        {"bypass_actors": [{**RELEASE_APP, "actor_type": "Team"}]},
+        {"bypass_actors": [{**RELEASE_APP, "bypass_mode": "pull_request"}]},
+        {"bypass_actors": [RELEASE_APP, RELEASE_APP]},
+        {"conditions": {"ref_name": {"include": ["refs/tags/*"], "exclude": []}}},
+        {"conditions": {"ref_name": {"include": RELEASE_TAGS[:1], "exclude": []}}},
+        {"conditions": {"ref_name": {"include": RELEASE_TAGS, "exclude": ["~ALL"]}}},
+        {"rules": [{"type": "creation"}, {"type": "update"}]},
+        {"rules": [{"type": "update"}, {"type": "deletion"}]},
+        {"rules": [{"type": "update"}], "bypass_actors": []},
+    ],
+)
+def test_other_module_tag_rulesets_are_refused(
+    release_ruleset: dict[str, object], changes: dict[str, object]
+) -> None:
+    verdict = policy.check(
+        "POST",
+        RELEASE_RULESET_PATH,
+        {**release_ruleset, **changes},
+        release_app_id=RELEASE_APP_ID,
+    )
+    assert verdict.code == "protection_weakening"
+
+
+def test_the_release_app_gets_no_bypass_on_other_repositories_or_branches(
+    release_ruleset: dict[str, object],
+) -> None:
+    branch = {**live_ruleset(), "bypass_actors": [RELEASE_APP]}
+    for path, body in [(RULESET_PATH, release_ruleset), (RELEASE_RULESET_PATH, branch)]:
+        verdict = policy.check("POST", path, body, release_app_id=RELEASE_APP_ID)
+        assert verdict.code == "protection_weakening"
 
 
 def live_ruleset() -> dict[str, object]:
@@ -258,3 +334,18 @@ def test_a_ruleset_may_allow_merge_or_squash_or_both(methods: list[str]) -> None
     assert policy.check(
         "POST", RULESET_PATH, with_rules(pull_request_methods(methods))
     ).allowed
+
+
+def admin_modules() -> set[str]:
+    return {name for name in sys.modules if name.startswith("tbhbdev.admin.")}
+
+
+def test_policy_module_imports() -> None:
+    with patch.dict(sys.modules), patch.object(tbhbdev, "admin", None, create=True):
+        for name in admin_modules() | {"tbhbdev.admin"}:
+            sys.modules.pop(name, None)
+        paths = import_module("tbhbdev.admin.policy_paths")
+        assert admin_modules() == {paths.__name__}
+
+        ruleset = import_module("tbhbdev.admin.policy_ruleset")
+        assert admin_modules() == {paths.__name__, ruleset.__name__}
