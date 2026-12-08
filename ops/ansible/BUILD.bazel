@@ -100,6 +100,7 @@ ansible_syntax_check_test(
         "playbooks/o11y-rollback.yml",
         "playbooks/o11y.yml",
         "playbooks/ops-tbhbdev.yml",
+        "playbooks/postgres-proof.yml",
         "playbooks/postgres.yml",
         "playbooks/runner-pool.yml",
         "playbooks/temporal.yml",

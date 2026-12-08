@@ -49,7 +49,7 @@ The `canUse` entries allow one external package for each of these components:
 
 | Component | External package |
 | --- | --- |
-| `githubrepo` | `github.com/google/go-github/v90/github` |
+| `githubrepo` | `github.com/google/go-github/v93/github` |
 | `repo` | `pgregory.net/rapid` |
 | `worktree` | `github.com/rogpeppe/go-internal/testscript` |
 | `e2e` | `github.com/rogpeppe/go-internal/testscript` |

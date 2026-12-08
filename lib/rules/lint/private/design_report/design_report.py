@@ -3,6 +3,7 @@
 # cspell:words apidiff gometrics rdeps
 
 import json
+import re
 import sys
 import tokenize
 from pathlib import Path
@@ -21,6 +22,7 @@ DEPENDENCY_BUDGETS = (
     ("direct_dependencies", "direct dependencies", 20, "direct"),
     ("transitive_dependencies", "transitive dependencies", 150, "transitive"),
 )
+MAJOR_VERSION = re.compile(r"/v\d+$")
 
 
 def read_tree(root: Path) -> dict[str, str]:
@@ -113,6 +115,11 @@ def dependency_failures(
         if (count := head["totals"][metric]) > ceiling:
             failures.append(f"{count} {unit} (ceiling {ceiling})")
     if body is not None:
+        # A new major-version path of a module already in the base is a bump,
+        # which Renovate makes without a body to hold a justification line.
+        known = {MAJOR_VERSION.sub("", name) for name in base.get("dependencies", ())}
+        new = set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
+        added = sorted(n for n in new if MAJOR_VERSION.sub("", n) not in known)
         failures.extend(
             f"{name} is a new dependency without a justification line"
             for name in unjustified(added, body)

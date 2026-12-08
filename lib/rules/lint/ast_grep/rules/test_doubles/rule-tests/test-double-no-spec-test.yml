@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-no-spec
+valid:
+  - Mock(spec=Clock)
+  - MagicMock(spec_set=Clock, name="clock")
+  - Mock(Clock)
+  - mocker.Mock(spec=Clock)
+  - create_autospec(Clock)
+invalid:
+  - Mock()
+  - MagicMock(return_value=1)
+  - AsyncMock(side_effect=OSError)
+  - mocker.MagicMock()
