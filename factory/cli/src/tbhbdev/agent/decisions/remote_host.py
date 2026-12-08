@@ -21,6 +21,10 @@ def installed(host: Host) -> str:
     return PREFIX + f"{program(host)} --version"
 
 
+def repair(host: Host) -> str:
+    return PREFIX + f"{program(host)} host repair"
+
+
 def check_slot(host: Host, profile: Profile) -> str:
     command = shlex.join(
         (
@@ -36,10 +40,11 @@ def check_slot(host: Host, profile: Profile) -> str:
     return "# tbhbdev-check-slot\n" + PREFIX + f"exec {program(host)} {command}\n"
 
 
-# `tbhbdev host check` writes this file with `"fit": false` for an unfit host.
+# `tbhbdev host check` and `tbhbdev host repair` write this file with
+# `"fit": false` for an unfit host.
 FITNESS_CHECK = (
-    'if grep -q \'"fit": false\' "$HOME/.local/state/tbhbdev/host-fitness.json" '
-    "2>/dev/null; then echo unfit; fi\n"
+    '_fitness="$HOME/.local/state/tbhbdev/host-fitness.json"\n'
+    'if grep -q \'"fit": false\' "$_fitness" 2>/dev/null; then echo unfit; fi\n'
 )
 PRESSURE_CHECK = "case \"$q\" in ''|*[!0-9.]*) q=-;; esac\n"
 

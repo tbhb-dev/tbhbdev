@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,13 +125,7 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	}
 
 	wantArgs := []string{"--help", badFlagArg, "--", "arg1"}
-	if len(gotArgs) != len(wantArgs) {
-		t.Fatalf("args = %q, want %q", gotArgs, wantArgs)
-	}
-
-	for i := range wantArgs {
-		if gotArgs[i] != wantArgs[i] {
-			t.Errorf("args[%d] = %q, want %q", i, gotArgs[i], wantArgs[i])
-		}
+	if !slices.Equal(gotArgs, wantArgs) {
+		t.Errorf("args = %q, want %q", gotArgs, wantArgs)
 	}
 }

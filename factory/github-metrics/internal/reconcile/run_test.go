@@ -330,7 +330,6 @@ func TestSweepRepairsPastTheWatermark(t *testing.T) {
 			pass,
 			noop.NewMeterProvider().Meter("test"),
 			slog.New(slog.DiscardHandler),
-			nil,
 		)
 		if err != nil {
 			t.Fatal(err)
@@ -362,7 +361,7 @@ func newSweepLister(t *testing.T, floor time.Time, missed reconcile.ClosedPR) *r
 		t.Fatal(err)
 	}
 
-	tags := ghclient.NewETags()
+	tags := make(fakeTags)
 	ready := false
 	get := sweepGetter(t, tags, &ready, pulls, missed.ClosedAt)
 
@@ -375,8 +374,8 @@ func newSweepLister(t *testing.T, floor time.Time, missed reconcile.ClosedPR) *r
 	_, err = lister.Updated(t.Context(), listedRepo, reconcile.WalkOptions{
 		Stop: floor, MaxPages: reconcile.DefaultMaxPages, Priority: budget.Incremental,
 	})
-	if err != nil || tags.Get(firstPage) == "" {
-		t.Fatalf("prime first-page tag: err = %v, tag = %q", err, tags.Get(firstPage))
+	if err != nil || tags[firstPage] == "" {
+		t.Fatalf("prime first-page tag: err = %v, tag = %q", err, tags[firstPage])
 	}
 
 	ready = true
@@ -386,7 +385,7 @@ func newSweepLister(t *testing.T, floor time.Time, missed reconcile.ClosedPR) *r
 
 func sweepGetter(
 	t *testing.T,
-	tags *ghclient.ETags,
+	tags fakeTags,
 	ready *bool,
 	pulls []byte,
 	closedAt time.Time,
@@ -401,11 +400,11 @@ func sweepGetter(
 			case repoPage[1:]:
 				resp.Body = []byte(`{"repositories":[{"full_name":"` + listedRepo + `"}]}`)
 			case firstPage[1:]:
-				if *ready && (priority != budget.Sweep || tags.Get(firstPage) != "") {
+				if *ready && (priority != budget.Sweep || tags[firstPage] != "") {
 					t.Errorf(
 						"pulls priority = %v, tag = %q, want sweep priority and no tag",
 						priority,
-						tags.Get(firstPage),
+						tags[firstPage],
 					)
 				}
 

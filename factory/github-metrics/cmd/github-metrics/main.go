@@ -320,13 +320,14 @@ func newRecorder(
 	endpoint string,
 	meter metric.Meter,
 	ledger recorder.Ledger,
+	records recorder.PushRecords,
 	log *slog.Logger,
 ) (worker.Recorder, error) {
 	if endpoint == "" {
 		return noopRecorder{}, nil
 	}
 
-	consumer, err := recorder.New(meter, ledger, log)
+	consumer, err := recorder.New(meter, ledger, records, log)
 	if err != nil {
 		return nil, fmt.Errorf("create recorder: %w", err)
 	}
