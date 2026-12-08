@@ -83,15 +83,14 @@ func TestView(t *testing.T) {
 		t.Fatalf("View = %+v, %v", info, err)
 	}
 
+	reader.err = errBoom
+
 	_, err = repo.View(t.Context(), reader, "nope")
 	if !errors.Is(err, repo.ErrInvalidName) {
 		t.Fatalf("View bad name error = %v", err)
 	}
 
-	failing := new(fakeReader)
-	failing.err = errBoom
-
-	_, err = repo.View(t.Context(), failing, "o/n")
+	_, err = repo.View(t.Context(), reader, "o/n")
 	if !errors.Is(err, errBoom) {
 		t.Fatalf("View reader error = %v", err)
 	}

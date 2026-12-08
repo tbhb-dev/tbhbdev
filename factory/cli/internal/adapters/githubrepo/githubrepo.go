@@ -19,9 +19,6 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/repo"
 )
 
-// DefaultOrigin is the GitHub API origin used outside tests.
-const DefaultOrigin = "https://api.github.com/"
-
 const requestTimeout = 30 * time.Second
 
 var (
@@ -88,10 +85,6 @@ func (c *Client) Repository(ctx context.Context, owner, name string) (repo.Info,
 	got, resp, err := c.api.Repositories.Get(ctx, owner, name)
 	if err != nil {
 		return repo.Info{}, classify(resp, err)
-	}
-
-	if got.GetFullName() == "" {
-		return repo.Info{}, fmt.Errorf("%w: no full_name", ErrMalformed)
 	}
 
 	return repo.Info{

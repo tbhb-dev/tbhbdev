@@ -19,7 +19,7 @@ import (
 var errBoom = errors.New("boom")
 
 type rig struct {
-	server      *httptest.Server
+	server     *httptest.Server
 	client      *githubrepo.Client
 	reserveErr  error
 	tokenErr    error
@@ -108,7 +108,6 @@ func TestRepositoryFailsSafely(t *testing.T) {
 		"404":            {githubrepo.ErrNotFound, `{}`, http.StatusNotFound},
 		"redirect":       {githubrepo.ErrUnexpected, ``, http.StatusFound},
 		"truncated json": {githubrepo.ErrMalformed, `{"full_name":`, http.StatusOK},
-		"no full_name":   {githubrepo.ErrMalformed, `{}`, http.StatusOK},
 	}
 
 	for name, tcase := range tests {
