@@ -93,3 +93,18 @@ def unconfirmed(settings: Settings, run: Run, phase: str) -> int:
     except transport.CollisionError:
         not_owner(run)
     return 1
+
+
+def start_error(settings: Settings, run: Run, error: transport.TransportError) -> int:
+    """Report a failed start call: phase=unreachable only when ssh itself failed."""
+    recover_transfer(settings, run)
+    tail = sandbox(run.request.authorized_by)
+    if isinstance(error, transport.RemoteExitError):
+        print(
+            f"{run.name}: launch failed host={run.host.name} phase=remote-failed{tail}"
+            f"\n{error}"
+        )
+        return 1
+    unconfirmed_line = f"{run.name}: launch unconfirmed host={run.host.name}"
+    print(f"{unconfirmed_line} phase=unreachable{tail}")
+    return 75

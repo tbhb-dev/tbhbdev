@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 COLLISION = 73
 MAX_RC = 255
+SSH_FAILED = 255  # ssh's own exit code when it cannot connect or loses the link
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,10 @@ class CollisionError(OSError):
 
 class TransportError(OSError):
     """A failed or timed-out ssh call, whose output contains no input bytes."""
+
+
+class RemoteExitError(TransportError):
+    """The host answered and its command exited nonzero."""
 
 
 @dataclass(frozen=True)
@@ -143,7 +148,7 @@ def call_bytes(
         if stderr.strip():
             detail = worktree_errors.safe_stderr_detail(stderr.decode(errors="replace"))
             message = f"{message}: {detail}"
-        raise TransportError(message)
+        raise (TransportError if code == SSH_FAILED else RemoteExitError)(message)
     return output
 
 

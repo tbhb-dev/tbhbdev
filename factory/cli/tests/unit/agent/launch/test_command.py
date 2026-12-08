@@ -456,7 +456,7 @@ def test_transfer_and_poll_errors(
     monkeypatch.setattr(startup, "recover_transfer", rec)
     assert command.main(launch_argv(brief), PROG) == 75
     assert recovered == ["sample"]
-    assert "launch unconfirmed" in capsys.readouterr().out
+    assert "phase=unreachable" in capsys.readouterr().out
     metadata.metadata_path("sample").unlink()
 
     monkeypatch.setattr(ship, "send", noop)
@@ -473,6 +473,27 @@ def test_transfer_and_poll_errors(
     monkeypatch.setattr(startup, "unconfirmed", unc)
     assert command.main(launch_argv(brief), PROG) == 1
     assert unconfirmed == [("sample", "unreachable")]
+
+
+def test_nonzero_remote_exit_does_not_report_unreachable(
+    brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failure = transport.RemoteExitError("example-linux: remote command failed (2): x")
+    monkeypatch.setattr(ship, "send", noop)
+    monkeypatch.setattr(transport, "call", raising(failure))
+    args = command.build_parser(PROG).parse_args(launch_argv(brief))
+    monkeypatch.setattr(launch, "launch_host", Mock(return_value=(LINUX, READING)))
+    monkeypatch.setattr(version_heal, "check", Mock(return_value=None))
+    for verb in ("launch", "exec"):
+        if verb == "launch":
+            assert command.main(launch_argv(brief), PROG) == 1
+        else:
+            assert launch.execute(settings(), args) == 1
+        out = capsys.readouterr().out
+        assert "phase=remote-failed" in out
+        assert "remote command failed (2): x" in out
+        assert "phase=unreachable" not in out
+        metadata.metadata_path("sample").unlink(missing_ok=True)
 
 
 @pytest.fixture
