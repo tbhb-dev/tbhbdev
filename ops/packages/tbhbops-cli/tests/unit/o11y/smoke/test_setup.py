@@ -134,6 +134,8 @@ def test_macos_copy_failure_rules(match: str, rule: str) -> None:
     [
         (2, init.WEBHOOK, b"bad", "1: alert placeholders differ"),
         (2, init.SMTP, b"bad", "1: alert placeholders differ"),
+        (2, "alert_gateway_url", b"bad", "1: alert placeholders differ"),
+        (2, "alert_gateway_secret", b"bad", "1: alert placeholders differ"),
         (4, init.SECRETS[0].name, b"bad", "1: init replaced a valid existing secret"),
         (10, init.SECRETS[0].name, b"sentinel", "1: truncated key was left in place"),
         (12, init.SECRETS[0].name, b"bad", "1: sentinel key could not be restored"),
@@ -242,6 +244,7 @@ def test_fingerprint_tracks_identity_metadata_and_contents(
         *(spec.name for spec in init.SECRETS),
         init.WEBHOOK,
         init.SMTP,
+        *init.GATEWAY_PLACEHOLDERS,
         "s3.env",
     }
     for name, row in rows.items():
