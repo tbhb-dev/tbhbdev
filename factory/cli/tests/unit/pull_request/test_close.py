@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent import model
 
+ORIGIN = "github.com/tbhb-dev/tbhbdev"
 ENV = {"CLAUDE_CODE_SESSION_ID": "raw-session"}
 URL = "https://github.com/tbhb-dev/tbhbdev/pull/7"
 OPENED_LINE = "Opened-by: LLM harness=claude-code;model=anthropic:m1"
@@ -33,6 +34,18 @@ POSTING = (
     "LLM harness=claude-code:2.1.0;model=anthropic:m1;"
     "session=sha-256-64:aaaaaaaaaaaaaaaa"
 )
+# Built in two pieces so the repository secret scan doesn't flag this file.
+FAKE_TOKEN = "ghp" + "_" + "0123456789abcdefghijklmnopqrstuvwxyz"
+PR_ARGS_FAKE = ["pr", "close", "7", "--reason", FAKE_TOKEN]
+ISSUE_ARGS_FAKE = [
+    "issue",
+    "close",
+    "7",
+    "--reason",
+    "completed",
+    "--comment",
+    FAKE_TOKEN,
+]
 BODY = f"Why.\n\n{OPENED_LINE}\n"
 
 
@@ -82,9 +95,10 @@ class Gh:
 
 @pytest.fixture
 def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gh:
-    stub = Gh()
-    monkeypatch.setattr(close, "gh", stub)
+    monkeypatch.setattr(close, "gh", stub := Gh())
     monkeypatch.setattr(repository, "origin_repository", lambda: "tbhb-dev/tbhbdev")
+    monkeypatch.setattr(close.content, "check_text", Mock())
+    monkeypatch.setattr(close.pr_prose, "lint", Mock(return_value=[]))
 
     def posting_value(env: Mapping[str, str]) -> str | None:
         return POSTING if env else None
@@ -188,18 +202,12 @@ def test_a_pr_by_another_login_is_refused_after_one_account_lookup(gh: Gh) -> No
     assert [call[0] for call in gh.calls] == ["pr", "api"]
 
 
-def test_a_pr_without_opened_by_is_refused_when_the_account_cannot_be_read(
-    gh: Gh,
+@pytest.mark.parametrize(("name", "value"), [("me_rc", 1), ("me", "someone-else")])
+def test_a_pr_without_opened_by_is_refused_when_the_account_is_unknown(
+    gh: Gh, name: str, value: object
 ) -> None:
     gh.view["body"] = "Why.\n"
-    gh.me_rc = 1
-    with pytest.raises(SystemExit, match="no Opened-by line"):
-        close.main(["pr", "close", "7", "--reason", "x"], env=ENV)
-
-
-def test_a_pr_without_opened_by_is_refused_when_the_account_differs(gh: Gh) -> None:
-    gh.view["body"] = "Why.\n"
-    gh.me = "someone-else"
+    setattr(gh, name, value)
     with pytest.raises(SystemExit, match="no Opened-by line"):
         close.main(["pr", "close", "7", "--reason", "x"], env=ENV)
 
@@ -289,21 +297,10 @@ def test_close_issue_with_a_reason_and_a_comment(gh: Gh) -> None:
     ]
 
 
-def test_close_issue_pins_the_view_to_origin(gh: Gh) -> None:
-    gh.view = {"state": "OPEN", "url": "https://github.com/tbhb-dev/tbhbdev/issues/3"}
-    assert close.main(["issue", "close", "3", "--reason", "completed"], env=ENV) == 0
-    assert gh.calls[0][:5] == [
-        "issue",
-        "view",
-        "3",
-        "--repo",
-        "github.com/tbhb-dev/tbhbdev",
-    ]
-
-
-def test_close_issue_without_a_comment_uses_a_default(gh: Gh) -> None:
+def test_close_issue_pins_the_view_to_origin_and_defaults_the_comment(gh: Gh) -> None:
     gh.view = {"state": "OPEN", "url": "x"}
     assert close.main(["issue", "close", "3", "--reason", "completed"], env=ENV) == 0
+    assert gh.calls[0][:5] == ["issue", "view", "3", "--repo", ORIGIN]
     assert gh.calls[-1][-1] == f"Closed.\n\n{trailer_line()}\n"
     assert gh.calls[-1][6] == "completed"
 
@@ -459,12 +456,13 @@ def test_delete_branch_deletes_the_same_repo_head_after_closing(gh: Gh) -> None:
     assert gh.calls[-1] == DELETE
 
 
-def test_delete_branch_skips_a_fork_with_a_note(
-    gh: Gh, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(("dry", "last"), [([], "close"), (["--dry-run"], "view")])
+def test_a_fork_branch_is_skipped_with_a_note(
+    gh: Gh, capsys: pytest.CaptureFixture[str], dry: list[str], last: str
 ) -> None:
     gh.view["isCrossRepository"] = True
-    assert close.main(PR_ARGS, env=ENV) == 0
-    assert gh.calls[-1][:2] == ["pr", "close"]
+    assert close.main([*PR_ARGS, *dry], env=ENV) == 0
+    assert gh.calls[-1][1] == last
     assert "not deleting branch feat/x y: it is on a fork" in capsys.readouterr().out
 
 
@@ -478,30 +476,14 @@ def test_dry_run_says_it_would_delete_the_branch(
     assert expected in out
 
 
-def test_dry_run_says_it_would_skip_a_fork(
-    gh: Gh, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gh.view["isCrossRepository"] = True
-    assert close.main([*PR_ARGS, "--dry-run"], env=ENV) == 0
-    assert [call[1] for call in gh.calls] == ["view"]
-    assert "not deleting branch feat/x y: it is on a fork" in capsys.readouterr().out
-
-
-def test_without_the_flag_no_branch_is_deleted(gh: Gh) -> None:
+def test_without_the_flag_no_branch_is_deleted_or_listed(gh: Gh) -> None:
+    gh.list_rc = 1
     assert close.main(["pr", "close", "7", "--reason", "r"], env=ENV) == 0
-    assert all(call[0] != "api" for call in gh.calls)
+    assert all(call[0] != "api" and call[1] != "list" for call in gh.calls)
 
 
-def test_a_failed_delete_returns_gh_exit_code(
-    gh: Gh, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gh.delete_rc = 1
-    assert close.main(PR_ARGS, env=ENV) == 1
-    assert "denied" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("text", ["boom", "boom\n", ""])
-def test_a_failed_delete_passes_gh_stderr_through_unchanged(
+@pytest.mark.parametrize("text", ["denied\n", "boom", "boom\n", ""])
+def test_a_failed_delete_returns_gh_exit_code_and_stderr_unchanged(
     gh: Gh, capsys: pytest.CaptureFixture[str], text: str
 ) -> None:
     gh.delete_rc = 1
@@ -582,12 +564,6 @@ def test_a_fork_skips_the_dependents_check(gh: Gh) -> None:
     assert all(call[1] != "list" for call in gh.calls)
 
 
-def test_without_the_flag_no_list_is_read(gh: Gh) -> None:
-    gh.list_rc = 1
-    assert close.main(["pr", "close", "7", "--reason", "r"], env=ENV) == 0
-    assert all(call[1] != "list" for call in gh.calls)
-
-
 def test_the_refusal_messages_are_exact(gh: Gh) -> None:
     gh.view["body"] = "Why.\n"
     gh.view["author"] = {"login": "tbhb"}
@@ -647,16 +623,7 @@ def test_a_matched_worker_closes_an_issue_with_a_closed_by_trailer(
         "--comment",
         "Done.\n\nClosed-by: worker/run:7\n",
     ]
-    assert worker.asked == [WORKER]
-
-
-def test_the_worker_trailer_is_never_a_generated_by_or_assisted_by(
-    gh: Gh, worker: Worker
-) -> None:
-    close.main([*ISSUE, "--worker-workflow", "w"], env={})
-    comment = gh.calls[-1][-1]
-    assert "Generated-by" not in comment
-    assert "Assisted-by" not in comment
+    assert "LLM" not in gh.calls[-1][-1]
     assert worker.asked == [WORKER]
 
 
@@ -711,18 +678,11 @@ def test_no_session_and_no_flag_is_refused_as_before(gh: Gh, worker: Worker) -> 
     assert gh.calls == []
 
 
+@pytest.mark.parametrize("flag", [["--worker-workflow", "w"], []])
 def test_a_harness_session_keeps_its_generated_by_trailer(
-    gh: Gh, worker: Worker
+    gh: Gh, worker: Worker, flag: list[str]
 ) -> None:
-    assert close.main([*ISSUE, "--worker-workflow", "w"], env=ENV) == 0
-    assert gh.calls[-1][-1] == f"Done.\n\n{trailer_line()}\n"
-    assert worker.asked == []
-
-
-def test_a_harness_session_without_the_flag_is_unchanged(
-    gh: Gh, worker: Worker
-) -> None:
-    assert close.main(ISSUE, env=ENV) == 0
+    assert close.main([*ISSUE, *flag], env=ENV) == 0
     assert gh.calls[-1][-1] == f"Done.\n\n{trailer_line()}\n"
     assert worker.asked == []
 
@@ -1003,3 +963,30 @@ def test_dependency_flags_write_the_same_edge(
         assert close.main(["issue", *argv]) == 0
         writes.assert_called_once_with(*expected)
         writes.reset_mock()
+
+
+@pytest.mark.parametrize(
+    ("target", "stub", "message"),
+    [
+        (
+            "content.check_text",
+            Mock(side_effect=Refused("secret")),
+            "not closing: secret",
+        ),
+        (
+            "pr_prose.lint",
+            Mock(return_value=[(1, "avoid foo")]),
+            "fails Vale: avoid foo",
+        ),
+        ("pr_prose.lint", Mock(side_effect=OSError("no vale")), "not closing: no vale"),
+    ],
+)
+def test_a_close_comment_that_fails_a_check_is_refused_before_any_close(
+    gh: Gh, monkeypatch: pytest.MonkeyPatch, target: str, stub: Mock, message: str
+) -> None:
+    owner, name = target.split(".")
+    monkeypatch.setattr(getattr(close, owner), name, stub)
+    for argv in (PR_ARGS_FAKE, ISSUE_ARGS_FAKE):
+        with pytest.raises(SystemExit, match=message):
+            close.main(argv, env=ENV)
+    assert all(call[1] != "close" for call in gh.calls)

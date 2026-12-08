@@ -43,6 +43,7 @@ from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.pull_request import opened
+from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.tools import gh
 
@@ -188,6 +189,29 @@ def opener_note(data: Mapping[str, object], env: Mapping[str, str]) -> str:
 def close_comment(reason: str, note: str, line: str) -> str:
     """The final comment: a note, the reason, then the trailer."""
     return f"{note}{reason}\n\n{line}\n"
+
+
+def refuse_comment(text: str, repo: str) -> None:
+    """Refuse a close comment that holds a secret or a Vale error.
+
+    The secret scan runs under the public rules, the strictest, for any
+    repository: a close comment is never scanned more loosely than it would be
+    on a public repository.
+
+    Raises:
+        SystemExit: The secret scan or Vale refuses the comment, or can't run.
+    """
+    try:
+        api = content.GitHubClient()
+        content.check_text(api, text, "close comment", "PUBLIC", repo=repo)
+        problems = pr_prose.lint([text], 1, vale_only=True)
+    except (content.Refused, OSError, SystemExit) as exc:
+        message = f"not closing: {exc}"
+        raise SystemExit(message) from exc
+    if problems:
+        details = "; ".join(why for _, why in problems)
+        message = f"not closing: the close comment fails Vale: {details}"
+        raise SystemExit(message)
 
 
 def run_close(argv: list[str], *, dry_run: bool) -> int:
@@ -474,6 +498,7 @@ def main(
     if args.kind == "pr":
         data = view("pr", args.number, repo)
         text = close_comment(args.reason, opener_note(data, env), line)
+        refuse_comment(text, repo)
         if args.delete_branch:
             check_dependents(data)
         words = ["pr", "close", str(args.number), "--repo", f"github.com/{repo}"]
@@ -481,6 +506,7 @@ def main(
     else:
         data = view("issue", args.number, repo)
         text = close_comment(args.comment or "Closed.", "", line)
+        refuse_comment(text, repo)
         reason = REASONS[args.reason]
         words = ["issue", "close", str(args.number), "--repo", f"github.com/{repo}"]
         words += ["--reason", reason]
