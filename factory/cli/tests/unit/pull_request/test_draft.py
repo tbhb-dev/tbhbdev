@@ -255,6 +255,7 @@ def test_check_rejects_opened_by_in_code_too() -> None:
         "Left the full suite to CI.",
         "bazelisk test //... passed.",
         "cli-coverage and pr-size passed.",
+        "All four preflight stages passed at this head.",
     ],
 )
 def test_verification_rejects_ci_reports(verification: str) -> None:
@@ -292,5 +293,14 @@ def test_verification_accepts_committed_tests_and_ignores_other_sections() -> No
         "\nRan `test_draft`:\n\n```console\n"
         "$ bazelisk test //factory/cli/tests/unit/pull_request:test_draft\n"
         "PASSED\n```\n",
+    )
+    assert structure(text) == []
+
+
+def test_verification_accepts_preflight_mentions_without_report_context() -> None:
+    text = replace_once(
+        BASE,
+        "\nv\n",
+        "\ntest_preflight.py asserts that preflight passes -ci-only.\n",
     )
     assert structure(text) == []

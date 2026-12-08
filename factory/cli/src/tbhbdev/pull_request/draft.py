@@ -46,18 +46,28 @@ UNCOMMITTED_TEST_MESSAGE = (
     "Verification must cite committed tests in the branch, "
     "not standalone, ad hoc, or uncommitted tests"
 )
+_CHECK_NAMES = (
+    r"(?<![_./-])\b(?:preflight|affected-tests|affected-targets|"
+    r"lint-baselines|cli-coverage|gazelle-current|pr-size|design-report)\b(?![_./-])"
+)
+_RUN_VERBS = r"\b(?:ran|running|executed?|executing)\b"
+_RESULT_WORDS = (
+    r"\b(?:ran|passed|passing|failed|failing|succeeded|completed?|"
+    r"green|pass|fail|ok|results?|reports?)\b"
+)
 VERIFICATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"(?i)(?:"
-            r"(?<![_./-])\b(?:preflight|affected-tests|affected-targets|"
-            r"lint-baselines|cli-coverage|gazelle-current|pr-size|design-report)\b"
-            r"|//:preflight"
-            r"|bazel(?:isk)?\s+(?:test|build)\s+//\.\.\."
-            r"|(?<![_./-])\bci\b.*\b(?:runs?|running|checks?|checking|"
-            r"reports?|reporting|suite|pass(?:es|ed|ing)?|green|full)\b"
-            r"|\b(?:left|leave)\b.*\bto\s+ci\b(?![_/-])"
-            r")"
+            rf"(?i)(?:"
+            rf"{_RUN_VERBS}.*{_CHECK_NAMES}"
+            rf"|{_CHECK_NAMES}.*{_RESULT_WORDS}"
+            rf"|(?<![_./-])\bpreflight\s+--"
+            rf"|//:preflight"
+            rf"|bazel(?:isk)?\s+(?:test|build)\s+//\.\.\."
+            rf"|(?<![_./-])\bci\b.*\b(?:runs?|running|checks?|checking|"
+            rf"reports?|reporting|suite|pass(?:es|ed|ing)?|green|full)\b"
+            rf"|\b(?:left|leave)\b.*\bto\s+ci\b(?![_/-])"
+            rf")"
         ),
         CI_REPORT_MESSAGE,
     ),
