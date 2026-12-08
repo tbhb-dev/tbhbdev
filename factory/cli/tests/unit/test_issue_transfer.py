@@ -1,17 +1,18 @@
 import json
 import sqlite3
 from contextlib import closing
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
 from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
+from tbhbdev.content import issue_pickup
 from tbhbdev.content import issue_snapshot as snap
-
-if TYPE_CHECKING:
-    from pathlib import Path
+lazy from tbhbdev.content_model import Json
 
 _ID = "12345678-1234-4234-8234-123456789abc"
 
@@ -460,3 +461,215 @@ def test_offline_read_refuses_after_the_credential_is_revoked(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "credential revoked" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("merged", "pr_refusal"),
+    [(True, ""), (False, "unmerged PR"), (None, "missing access to PR")],
+)
+def test_pickup_replays_plan_order(
+    merged: bool | None,
+    pr_refusal: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fixture = Path(__file__).parent / "testdata" / "issue_pickup.json"
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    context, rows = data["context"], data["issues"]
+    run = context["watcher_history"][0]
+    plan = tmp_path / "plans.json"
+    original = json.dumps(context)
+    plan.write_text(original, encoding="utf-8")
+    snapshot = SimpleNamespace(rows={"issue": rows}, age_seconds=10)
+    store = Mock(run_snapshot=Mock(return_value=snapshot))
+    monkeypatch.setattr(issue_pickup, "IssueSnapshotStore", Mock(return_value=store))
+    monkeypatch.setattr(
+        issue_pickup,
+        "satisfied",
+        Mock(return_value=merged, side_effect=OSError if merged is None else None),
+    )
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    args = ["issue", "pickup", str(plan), "--repo", "example/demo", "--snapshot"]
+
+    def report(status: int = 0, *options: str) -> dict[str, Any]:
+        assert cli.main([*args, *options]) == status
+        return json.loads(capsys.readouterr().out)
+
+    result = report()
+    assert result["selected"] == ["a" if merged else "b", "c", "free"]
+    by_id = {row["id"]: row for row in result["issues"]}
+    assert by_id["a"]["memberships"] == [
+        {"plan": "p", "rank": 1},
+        {"plan": "q", "rank": 2},
+    ]
+    assert by_id["b" if merged else "a"]["reasons"] == (
+        ["plan p has no slots"]
+        if merged
+        else [f"{pr_refusal} example/demo#10", "plan q has no slots"]
+    )
+    assert by_id["run"]["reasons"] == ["issue already active"]
+
+    assert [row["id"] for row in report(0, "--blocker", "done")["issues"]] == ["a"]
+    filtered = report(0, "--plan", "q", "--parent", "run")
+    assert [row["id"] for row in filtered["issues"]] == ["c"]
+    assert plan.read_text(encoding="utf-8") == original
+
+    rows.append(rows[0])
+    assert report(2)["problems"] == [
+        "incomplete pickup input: duplicate issue ID a in snapshot"
+    ]
+    rows.pop()
+
+    candidate = rows[0]
+    fields = cast("Json", candidate["fields"])
+    fields.pop("needs")
+    journal = Mock(has_pending_steps=lambda issue: issue == "example/demo#6")
+    monkeypatch.setattr(issue_pickup, "IssueJournal", Mock(return_value=journal))
+
+    def refusals() -> list[str]:
+        return cast("list[str]", report()["issues"][0]["reasons"])
+
+    for parent, blockers, reason in (
+        ("first", [], "ancestor cycle at a"),
+        ("unknown", [], "missing access to ancestor unknown"),
+        ("done", [], "ancestor done is closed"),
+        ("free", [], "pending writes for free"),
+        (None, ["free"], "pending writes for free"),
+        (None, ["run"], "open blocker run"),
+        (None, ["unknown"], "missing access to blocker unknown"),
+    ):
+        candidate["graph"] = {"parent": parent, "blocked_by": blockers}
+        assert refusals()[0] == reason
+
+    candidate["graph"] = {"parent": None, "blocked_by": []}
+    candidate["body"] = ""
+    assert refusals()[0] == "missing or invalid Touches"
+    candidate["body"] = "Touches: running/file"
+    assert refusals()[0] == "path claim held by run"
+    candidate["graph"] = {"parent": None, "blocked_by": ["run"]}
+    fields.update(stack_on="run", stack_reason="follow-up")
+    assert refusals()[0] == "stack on run is not permitted"
+    run["allow_stack"] = True
+    plan.write_text(json.dumps(context), encoding="utf-8")
+    assert not refusals()
+    snapshot.age_seconds = 301
+    result = report(2)
+    assert (result["selected"], result["problems"]) == ([], ["stale issue snapshot"])
+
+
+@pytest.fixture
+def decision_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fixture = Path(__file__).with_name("testdata") / "decision_reads.json"
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    repo = data["row"]["repo"]
+
+    def ruling(number: int, title: str, **changes: object) -> dict[str, object]:
+        record = data["record"] | {"id": f"decision:{number}"} | changes
+        body = json.dumps({"version": 1, "values": record})
+        return sc.snap_issue(number, title) | {
+            "state": data["row"]["state"],
+            "body": f"Ruling text.\n\n```json tbhbdev-record\n{body}\n```\n",
+            "comments": sc.sp(data["row"]["comments"]),
+        }
+
+    path = tmp_path / "snapshot.db"
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(path))
+    monkeypatch.delenv("TBHBDEV_SNAPSHOT_CREDENTIAL", raising=False)
+    store = snap.IssueSnapshotStore(path, snap.SnapshotScope("default", (repo,)))
+    cases: list[object] = [
+        ruling(n, title, **changes) for n, title, changes in data["cases"]
+    ]
+    cases.extend(
+        sc.snap_issue(n, title) | fields for n, title, fields in data["issues"]
+    )
+    cases.extend(ruling(n, "Ceiling") for n in range(10, 22))
+    store.bootstrap(sc.SnapClient(lambda _q, _v: sc.snap_repo(cases)))
+
+
+def _read_decisions(
+    capsys: pytest.CaptureFixture[str], *args: str
+) -> dict[str, object]:
+    argv = ["issue", "decision", *args, "--repo", "example/demo", "--json"]
+    assert cli.main(argv) == 0
+    output = capsys.readouterr().out
+    assert "decision:hidden" not in output
+    return cast("dict[str, object]", json.loads(output))
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+@pytest.mark.parametrize(
+    ("at", "valid", "extra"),
+    [
+        ("2026-05-01", "1", set()),
+        ("2026-07-01", "2", {"3"}),
+    ],
+)
+def test_decision_precedent(
+    at: str, valid: str, extra: set[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = _read_decisions(
+        capsys, "precedent", "runtime", "--at", at, "--scope", "build"
+    )
+    rows = cast("list[dict[str, str]]", payload["decisions"])
+    matches = {row["id"].removeprefix("decision:"): row for row in rows}
+    assert set(matches) == {valid, "4", "5", "8", "9"} | extra
+    assert matches[valid]["validity"] == "valid"
+    assert matches[valid]["authority"] == "operator"
+    assert all(matches[n]["authority"] == "unknown" for n in ("4", "5", "8", "9"))
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+@pytest.mark.parametrize(
+    "terms",
+    [
+        ("show", "decision:1"),
+        ("view", "example/demo#1"),
+        ("search", "runtime ruling"),
+        ("list",),
+    ],
+)
+def test_decision_read(
+    terms: tuple[str, ...], capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = _read_decisions(capsys, *terms, "--at", "2026-07-01", "--history")
+    assert cast("float", payload["index_age_seconds"]) >= 0
+    rows = cast("list[dict[str, object]]", payload["decisions"])
+    row = next(row for row in rows if row["id"] == "decision:1")
+    assert row["state"] == "closed"
+    assert row["validity"] == "superseded"
+    assert row["duty"] == "Operator"
+    assert row["basis"] == ["issue:example/demo#7"]
+    assert row["links"] == {"superseded_by": ["decision:2"]}
+    assert row["history"] == [{"body": "Recorded a correction."}]
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+@pytest.mark.parametrize(
+    ("query", "count"), [("ceiling", 10), ("unmatched", 0), ("?!", 0)]
+)
+def test_decision_precedent_limit_and_empty(
+    query: str, count: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = _read_decisions(capsys, "precedent", query)
+    assert len(cast("list[object]", payload["decisions"])) == count
+    assert payload["result"] == ("matches" if count else "no matches")
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+def test_decision_text_and_unreadable_snapshot(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cmd = ["issue", "decision", "show", "decision:23", "--repo", "example/demo"]
+    assert cli.main(cmd) == 0
+    (row,) = json.loads(capsys.readouterr().out)["decisions"]
+    assert row["validity"] == "invalid"
+    assert row["authority"] == "unknown"
+    assert cli.main([*cmd, "--at", "2025-01-01"]) == 0
+    assert "not-yet-effective" in capsys.readouterr().out
+    cmd[3] = "decision:missing"
+    assert cli.main(cmd) == 0
+    assert capsys.readouterr().out == "No matching decisions.\n"
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path))
+    assert cli.main(cmd) == 1
+    assert "unable to open database file" in capsys.readouterr().err

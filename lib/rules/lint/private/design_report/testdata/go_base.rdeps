@@ -1,0 +1,5 @@
+fixture/a //t:t1
+fixture/b //t:t1
+fixture/b //t:t2
+fixture/c //t:t1
+fixture/c //t:t2

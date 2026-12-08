@@ -2,12 +2,12 @@
 description: Git hooks, user-level harness hooks, the GitHub command-line tool shim, and the ccstatusline pin.
 generated:
   - role: generated
-    harness: claude-code:2.1.319
-    model: anthropic:claude-sonnet-5-5
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
     effort: high
-    surface: sdk-cli
-    session: sha-256-64:e23dce32b8825437
-    at: "2026-11-26T03:16:54Z"
+    surface: exec
+    session: sha-256-64:f7619b15d6b5ad54
+    at: "2026-12-07T20:15:51Z"
 status: stable
 tags: [agent-tools]
 title: Install
@@ -75,7 +75,7 @@ It installs Git hooks, updates harness settings and installs the tools those hoo
 
 It never prompts, runs `op` or needs the 1Password app, so configuration management can run it unattended, and a second run doesn't change anything.
 Each hook command it writes ends in `# tbhbdev install`.
-A rerun replaces only those entries, and keeps everything else in place.
+A rerun replaces entries that carry the current or former installer marker and keeps other entries in place.
 Before it changes a config, `config.toml` included, it saves the old one beside it as `<name>.tbhbdev-backup.<time>`.
 `--dry-run` previews a manual installation without writing changes. It cannot be combined with `--hook`.
 
@@ -100,4 +100,4 @@ Both `state-guard` and `session-context` run regardless of origin.
 At SessionStart, Claude Code runs `tbhbdev install --hook`, which puts the `gh` shim first on PATH for the session's commands and reinstalls the git hooks of the worktree the session starts in.
 Its PostModelSwitch hook records a `/model` switch, so a commit in the next turn credits the new model.
 
-The agent commands create a worktree state directory at `$(git rev-parse --git-dir)/tbhbdev-state`, so sessions in two worktrees of one clone keep separate state. When upgrading from a build that used a different state directory, stop active runs and move the worktree and user state directories to the paths above. Back up the harness configuration and move aside the previous installer's hook entries, Git hooks, and shims before running `tbhbdev install`. This keeps stored identities, the pull request opener ledger, and pending review drafts available.
+The agent commands create a worktree state directory at `$(git rev-parse --git-dir)/tbhbdev-state`, so sessions in two worktrees of one clone keep separate state. Stop active runs before upgrading from a build that used the `tbhb-alpha` directory. `tbhbdev install` refreshes the old Git hooks and shims and moves the user state and the clone's worktree state to `tbhbdev-state`. If both directories exist, the installer reports the conflict and preserves both. This keeps stored identities, the pull request opener ledger, and pending review drafts available.

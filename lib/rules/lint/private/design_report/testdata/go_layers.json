@@ -3,18 +3,18 @@
     "cumulative_component_dependency": 1
   },
   "layers": {
-    "app": "entry",
-    "core": "domain"
+    "fixture/app": "entry",
+    "fixture/core": "domain"
   },
   "modules": {
-    "app": {
+    "fixture/app": {
       "abstractness": 0,
       "distance": 0,
       "fan_in": 0,
       "fan_out": 1,
       "instability": 1
     },
-    "core": {
+    "fixture/core": {
       "abstractness": 0.5,
       "distance": 0.5,
       "fan_in": 1,

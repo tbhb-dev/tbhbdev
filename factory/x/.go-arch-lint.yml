@@ -18,6 +18,8 @@ components:
   testkit: {in: testkit}
 
 vendors:
+  cobra: {in: github.com/spf13/cobra}
+  pflag: {in: github.com/spf13/pflag}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
@@ -28,4 +30,4 @@ deps:
   processtest: {mayDependOn: [process, processtest]}
   testkit:
     mayDependOn: [testkit]
-    canUse: [testscript]
+    canUse: [cobra, pflag, testscript]
