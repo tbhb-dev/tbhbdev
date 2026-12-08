@@ -49,7 +49,8 @@ def test_clean_refuses_unpushed_build_worktree(
     capsys: pytest.CaptureFixture[str],
     branch: bool,
 ) -> None:
-    cast("MockType", coordinator.prepare).side_effect = PREPARE
+    prepare: MockType = cast("MockType", coordinator.prepare)
+    prepare.side_effect = PREPARE
     assert launch(remote) == 0
     remote.configure(session=False, branch=branch)
     tree = remote.root / (

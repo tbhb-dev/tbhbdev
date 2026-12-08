@@ -33,7 +33,8 @@ def test_refused_launch_leaves_no_metadata(
     full_access: bool,
 ) -> None:
     if full_access:
-        cast("MockType", coordinator.prepare).side_effect = PREPARE
+        prepare: MockType = cast("MockType", coordinator.prepare)
+        prepare.side_effect = PREPARE
     remote.configure(launch={"exit_code": "1\n", "log": reason + "\n"})
     assert launch(remote) == 1
     assert capsys.readouterr() == (f"sample: exit_code=1\n{reason}\n", "")
