@@ -19,6 +19,7 @@ exports_files([
     "test_issue_export.py",
     "test_issue_move_touches.py",
     "test_issue_plan.py",
+    "test_issue_replay.py",
     "test_issue_status.py",
     "test_issue_transfer.py",
     "test_secret.py",
@@ -325,8 +326,8 @@ cli_py_test(
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
+        "//lib/telemetry/src/tbhb_telemetry",
         "@cli_pip//pytest",
-        "@cli_pip//tbhb_telemetry",
     ],
 )
 
@@ -450,6 +451,20 @@ cli_py_test(
         "//factory/cli/tests/unit/content:snapshot_cases",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_replay",
+    srcs = ["test_issue_replay.py"],
+    data = ["testdata/issue_pickup.json"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_pickup",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

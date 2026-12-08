@@ -3,9 +3,9 @@
 from typing import TYPE_CHECKING
 
 import pytest
-import tbhb_telemetry
 from agent_cli_example import run_agent
 from agent_example import LINUX, settings
+from tbhb_telemetry import exporter
 
 from tbhbdev import secrets, userconfig
 from tbhbdev.agent import cli_bundle, transport
@@ -31,7 +31,7 @@ def _record_spans(monkeypatch: pytest.MonkeyPatch) -> list[ReadableSpan]:
         "OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector.example.test:4318"
     )
     monkeypatch.setenv("TBHB_TELEMETRY_ALLOW_HOSTS", "collector.example.test")
-    monkeypatch.setattr(tbhb_telemetry, "_export", capture)
+    monkeypatch.setattr(exporter, "export", capture)
     return exported
 
 
