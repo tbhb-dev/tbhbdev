@@ -500,9 +500,8 @@ def test_run_builds_required_shims_before_harness(
     def build(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert runtime.phases == ["check", "workspace", "shims"]
         assert runtime.events == []
-        cog = workspace / ".bazel_env/bin/cog"
-        cog.parent.mkdir(parents=True)
-        cog.touch()
+        (workspace / ".bazel_env/bin").mkdir(parents=True)
+        (workspace / ".bazel_env/bin/cog").touch()
         return subprocess.CompletedProcess([], 1, b"", b"")
 
     call = Mock(side_effect=build)
