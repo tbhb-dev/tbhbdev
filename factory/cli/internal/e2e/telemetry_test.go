@@ -27,16 +27,19 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 	}
 
 	var (
-		mu       sync.Mutex
+		lock     sync.Mutex
 		requests = map[string]int{}
 		bodies   = map[string]string{}
 	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
-		body, _ := io.ReadAll(request.Body)
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			return
+		}
 
-		mu.Lock()
-		defer mu.Unlock()
+		lock.Lock()
+		defer lock.Unlock()
 
 		requests[request.URL.Path]++
 		bodies[request.URL.Path] = string(body)
@@ -74,8 +77,8 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
 
-	mu.Lock()
-	defer mu.Unlock()
+	lock.Lock()
+	defer lock.Unlock()
 
 	if len(requests) != 2 || requests["/v1/traces"] != 1 || requests["/v1/logs"] != 1 {
 		t.Errorf("requests = %v, want one export each to /v1/traces and /v1/logs", requests)

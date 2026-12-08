@@ -115,8 +115,13 @@ func (e Exporter) providers(ctx context.Context) (*sdktrace.TracerProvider, *sdk
 		return nil, nil, fmt.Errorf("create exporter: %w", err)
 	}
 
-	logExp, err := otlploghttp.New(ctx, otlploghttp.WithEndpointURL(e.signalURL("/v1/logs")),
-		otlploghttp.WithRetry(otlploghttp.RetryConfig{Enabled: false, InitialInterval: 0, MaxInterval: 0, MaxElapsedTime: 0}))
+	logExp, err := otlploghttp.New(
+		ctx,
+		otlploghttp.WithEndpointURL(e.signalURL("/v1/logs")),
+		otlploghttp.WithRetry(
+			otlploghttp.RetryConfig{Enabled: false, InitialInterval: 0, MaxInterval: 0, MaxElapsedTime: 0},
+		),
+	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create exporter: %w", err)
 	}

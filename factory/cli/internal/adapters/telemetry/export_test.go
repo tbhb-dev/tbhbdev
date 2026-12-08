@@ -20,8 +20,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	logspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
-	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
 )
@@ -31,10 +31,22 @@ const (
 	exportStatus = 3
 )
 
-var (
-	parentTraceID = trace.TraceID{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
-	parentSpanID  = trace.SpanID{8, 7, 6, 5, 4, 3, 2, 1}
-)
+// parentIDs returns the remote parent's trace and span IDs.
+func parentIDs() (trace.TraceID, trace.SpanID) {
+	return trace.TraceID{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, trace.SpanID{8, 7, 6, 5, 4, 3, 2, 1}
+}
+
+// checkAttributes asserts the command, exit status and duration of an exported signal.
+func checkAttributes(t *testing.T, name string, attrs []*commonpb.KeyValue) {
+	t.Helper()
+
+	got := attrValues(attrs)
+	if got["tbhbdev.command"] != "hook|0" ||
+		got["tbhbdev.exit_status"] != "|3" ||
+		!strings.HasPrefix(got["tbhbdev.duration_ms"], "|") {
+		t.Errorf("%s attributes = %v", name, got)
+	}
+}
 
 // attrValues flattens exported attributes into string|int value text by key.
 func attrValues(attrs []*commonpb.KeyValue) map[string]string {
@@ -107,7 +119,8 @@ func parentContext(t *testing.T) context.Context {
 
 	var cfg trace.SpanContextConfig
 
-	cfg.TraceID, cfg.SpanID, cfg.TraceFlags, cfg.Remote = parentTraceID, parentSpanID, trace.FlagsSampled, true
+	cfg.TraceID, cfg.SpanID = parentIDs()
+	cfg.TraceFlags, cfg.Remote = trace.FlagsSampled, true
 
 	return trace.ContextWithRemoteSpanContext(t.Context(), trace.NewSpanContext(cfg))
 }
@@ -163,19 +176,14 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Errorf("span IDs %x %x differ from log IDs %x %x", traceID, spanID, record.GetTraceId(), record.GetSpanId())
 	}
 
-	if !bytes.Equal(traceID, parentTraceID[:]) || !bytes.Equal(span.GetParentSpanId(), parentSpanID[:]) {
+	parentTrace, parentSpan := parentIDs()
+	if !bytes.Equal(traceID, parentTrace[:]) || !bytes.Equal(span.GetParentSpanId(), parentSpan[:]) {
 		t.Errorf("span trace %x parent %x, want trace %x parent %x",
-			traceID, span.GetParentSpanId(), parentTraceID[:], parentSpanID[:])
+			traceID, span.GetParentSpanId(), parentTrace[:], parentSpan[:])
 	}
 
-	for name, attrs := range map[string][]*commonpb.KeyValue{"span": span.GetAttributes(), "log": record.GetAttributes()} {
-		got := attrValues(attrs)
-		if got["tbhbdev.command"] != "hook|0" ||
-			got["tbhbdev.exit_status"] != "|3" ||
-			!strings.HasPrefix(got["tbhbdev.duration_ms"], "|") {
-			t.Errorf("%s attributes = %v", name, got)
-		}
-	}
+	checkAttributes(t, "span", span.GetAttributes())
+	checkAttributes(t, "log", record.GetAttributes())
 
 	if span.GetStatus().GetCode().String() != "STATUS_CODE_ERROR" {
 		t.Errorf("span status = %v", span.GetStatus())
