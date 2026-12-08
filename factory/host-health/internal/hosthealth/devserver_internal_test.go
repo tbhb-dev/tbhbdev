@@ -15,8 +15,6 @@ import (
 
 	enumspb "go.temporal.io/api/enums/v1"
 	sdk "go.temporal.io/sdk/client"
-
-	"github.com/tbhb-dev/tbhbdev/factory/host-health/internal/exit"
 )
 
 const (
@@ -62,8 +60,8 @@ func TestRunPollsEachQueue(t *testing.T) {
 
 	stop()
 
-	if got := <-done; got != exit.OK {
-		t.Errorf("Run = %d, want %d", got, exit.OK)
+	if got := <-done; got != exitOK {
+		t.Errorf("Run = %d, want %d", got, exitOK)
 	}
 }
 

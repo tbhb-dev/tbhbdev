@@ -31,7 +31,6 @@ exports_files(
 
 GO_TARGETS = [
     "//factory/host-health/cmd/host-health",
-    "//factory/host-health/internal/exit",
     "//factory/host-health/internal/hosthealth",
     "//factory/host-health/internal/hosthealth:hosthealth_devserver_test",
     "//factory/host-health/internal/hosthealth:hosthealth_test",
