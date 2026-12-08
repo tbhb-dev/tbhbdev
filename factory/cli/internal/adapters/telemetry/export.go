@@ -33,17 +33,6 @@ const (
 	flushTimeout = 2 * time.Second
 )
 
-// allowed reports whether a record may carry the attribute. Arguments, streams
-// and the environment are never exported.
-func allowed(key attribute.Key) bool {
-	switch key {
-	case keyCommand, keyStatus, keyDuration:
-		return true
-	default:
-		return false
-	}
-}
-
 // Exporter sends one span and one log record for each observed command run.
 type Exporter struct {
 	Settings Settings
@@ -85,11 +74,11 @@ func (e Exporter) Observe(ctx context.Context, name string, run func(context.Con
 	runCtx, span := tracer.Start(ctx, "command "+name)
 	start := time.Now()
 	status := run(runCtx)
-	attrs := keepAllowed(
+	attrs := []attribute.KeyValue{
 		attribute.String(keyCommand, name),
 		attribute.Int(keyStatus, status),
 		attribute.Int64(keyDuration, time.Since(start).Milliseconds()),
-	)
+	}
 
 	span.SetAttributes(attrs...)
 
@@ -137,18 +126,6 @@ func (e Exporter) providers(ctx context.Context) (*sdktrace.TracerProvider, *sdk
 // signalURL appends the OTLP path for a signal to the endpoint, which names only the collector.
 func (e Exporter) signalURL(path string) string {
 	return strings.TrimSuffix(e.Settings.Endpoint, "/") + path
-}
-
-func keepAllowed(attrs ...attribute.KeyValue) []attribute.KeyValue {
-	kept := attrs[:0]
-
-	for _, attr := range attrs {
-		if allowed(attr.Key) {
-			kept = append(kept, attr)
-		}
-	}
-
-	return kept
 }
 
 // flush runs the shutdowns at the same time and returns when they finish or

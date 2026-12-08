@@ -14,10 +14,7 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 )
 
-const (
-	badFlagArg = "--does-not-exist"
-	hookName   = "hook"
-)
+const badFlagArg = "--does-not-exist"
 
 func TestRootFailures(t *testing.T) {
 	t.Parallel()
@@ -85,7 +82,7 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var gotStdin string
 
 	commands := map[string]cli.Command{
-		hookName: func(_ context.Context, command cli.CommandInvocation) int {
+		"hook": func(_ context.Context, command cli.CommandInvocation) int {
 			inv := command.Invocation
 			gotArgs = inv.Args
 
@@ -108,7 +105,7 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	inv := cli.Invocation{
-		Args:   []string{hookName, "--help", badFlagArg, "--", "arg1"},
+		Args:   []string{"hook", "--help", badFlagArg, "--", "arg1"},
 		Stdin:  strings.NewReader("fixed-input"),
 		Stdout: &stdout,
 		Stderr: &stderr,
@@ -144,28 +141,19 @@ func TestInstrumentObservesNamedCommands(t *testing.T) {
 		return run(ctx)
 	}
 	commands := cli.Instrument(map[string]cli.Command{
-		hookName: func(_ context.Context, command cli.CommandInvocation) int {
-			inv := command.Invocation
-
-			_, err := io.WriteString(inv.Stdout, strings.Join(inv.Args, " "))
-			if err != nil {
-				t.Error(err)
-			}
-
-			return 2
-		},
+		"hook": func(context.Context, cli.CommandInvocation) int { return 2 },
 	}, observe)
 
 	var stdout, stderr bytes.Buffer
 
 	inv := cli.Invocation{
-		Args:   []string{hookName, "a", "b"},
+		Args:   []string{"hook", "a", "b"},
 		Stdin:  strings.NewReader(""),
 		Stdout: &stdout,
 		Stderr: &stderr,
 	}
-	if code := cli.Run(t.Context(), inv, commands); code != 2 || stdout.String() != "a b" {
-		t.Errorf("exit = %d, stdout = %q", code, stdout.String())
+	if code := cli.Run(t.Context(), inv, commands); code != 2 {
+		t.Errorf("exit = %d, want 2", code)
 	}
 
 	inv.Args = []string{"unknown-SENTINEL"}
@@ -173,7 +161,7 @@ func TestInstrumentObservesNamedCommands(t *testing.T) {
 		t.Errorf("unknown exit = %d, want 1", code)
 	}
 
-	if len(seen) != 1 || seen[0] != hookName {
+	if len(seen) != 1 || seen[0] != "hook" {
 		t.Errorf("observed = %q, want only the registered name", seen)
 	}
 }

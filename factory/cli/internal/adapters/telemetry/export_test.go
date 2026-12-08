@@ -128,8 +128,8 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Fatalf("decode logs: %v", err)
 	}
 
-	span := traces.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans()[0]
-	record := logs.GetResourceLogs()[0].GetScopeLogs()[0].GetLogRecords()[0]
+	span := first(t, first(t, first(t, traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
+	record := first(t, first(t, first(t, logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords())
 
 	checkCorrelated(t, span.GetTraceId(), record.GetTraceId(), 16)
 	checkCorrelated(t, span.GetSpanId(), record.GetSpanId(), 8)
@@ -192,4 +192,17 @@ func checkCorrelated(t *testing.T, spanID, logID []byte, size int) {
 	if len(spanID) != size || !bytes.Equal(spanID, logID) {
 		t.Errorf("span ID %x and log ID %x differ or are not %d bytes", spanID, logID, size)
 	}
+}
+
+func first[T any](t *testing.T, items []T) T {
+	t.Helper()
+
+	var zero T
+	if len(items) == 0 {
+		t.Fatal("export has no items")
+
+		return zero
+	}
+
+	return items[0]
 }
