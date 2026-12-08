@@ -44,6 +44,16 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         assert IMAGE_DIGEST_RE.fullmatch(service["image"])
 
 
+def test_images_are_pinned_by_real_digest(compose: dict[str, Any]) -> None:
+    for name, service in compose["services"].items():
+        match = re.fullmatch(
+            r"[^:@]+(?::\d+)?[^:@]*:[A-Za-z0-9_.-]+@sha256:([0-9a-f]{64})",
+            service["image"],
+        )
+        assert match, f"{name} image must be name:tag@sha256:<64 hex>"
+        assert set(match.group(1)) != {"0"}, f"{name} uses a placeholder digest"
+
+
 def test_no_image_pins_an_all_zero_digest(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
         digest = service["image"].rsplit("@sha256:", 1)[1]
