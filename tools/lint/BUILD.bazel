@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# gazelle:prefix go.tbhb.dev/tbhbdev/tools/lint
+# gazelle:exclude envcheck/testdata

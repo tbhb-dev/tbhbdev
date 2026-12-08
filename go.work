@@ -9,4 +9,5 @@ use (
 	./factory/event-gateway
 	./factory/github-metrics
 	./factory/x
+	./tools/lint
 )
