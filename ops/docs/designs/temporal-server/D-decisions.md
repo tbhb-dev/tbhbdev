@@ -20,6 +20,30 @@ None.
 
 ## Decided
 
+### D17: how does the host-health worker renew its certificate?
+
+- **Decided:** 2026-12-08, by ops.
+- **Rule:** a systemd timer on the worker's host renews the leaf every 24 hours and writes it to `<certificate-directory>`, the same path the other workers use. The worker reloads the files without a restart. [Appendix E](E-host-health-worker.md#renewal-path) gives the steps.
+- **Why:** leaves last 72 hours. A daily renewal leaves room for two failed runs, and the alert at 24 hours of life left catches a stuck timer.
+- **Undo:** two-way door. Change the timer or its interval in a reviewed pull request.
+- **Record:** the pull request that adds this decision.
+
+### D16: which identity does the host-health worker use?
+
+- **Decided:** 2026-12-08, by ops.
+- **Rule:** the worker presents its own client leaf from the internal certificate authority. The leaf has the identity `<host-health-identity>`, and no other client shares it. The leaf has the same rights as every valid client certificate under [D2](#d2-is-mutual-transport-layer-security-the-only-access-control-on-the-frontend).
+- **Why:** a distinct identity lets ops revoke this worker alone and tell its requests apart in the server logs.
+- **Undo:** two-way door. Issue a new leaf with another identity.
+- **Record:** the pull request that adds this decision.
+
+### D15: how does the host-health worker sweep hosts?
+
+- **Decided:** 2026-12-08, by ops.
+- **Rule:** a schedule in the `workflows` namespace starts one sweep every `<sweep-interval>`. The sweep checks each host in `<host-list-path>` once, with one activity per host. A failed or timed-out check marks that host unhealthy and the sweep goes on. The schedule skips a start while the previous sweep still runs.
+- **Why:** one activity per host keeps one dead host from hiding the others, and skipping overlaps keeps the load of the sweep bounded.
+- **Undo:** two-way door. Pause or delete the schedule.
+- **Record:** the pull request that adds this decision.
+
 ### D14: does the server connect through PgBouncer?
 
 - **Decided:** 2026-11-24, by ops. Amended 2026-11-29, when tbhb moved Temporal onto the shared Postgres instance.
@@ -82,10 +106,10 @@ None.
 
 ### D7. Which namespaces exist, and who creates them?
 
-- **Decided:** 2026-11-24, by ops.
-- **Rule:** ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, through a one-shot job that skips a namespace that already exists. Archival stays off.
+- **Decided:** 2026-11-24, by ops. Amended 2026-12-08.
+- **Rule:** ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, through a one-shot job that skips a namespace that already exists. Archival stays off. The `workflows` namespace also holds the `host-health` task queue, which the host-health worker polls ([Appendix E](E-host-health-worker.md)).
 - **Undo:** two-way door. Change the retention, or delete a namespace.
-- **Record:** the pull request that adds this decision.
+- **Record:** the pull request that amends this decision.
 
 ### D6. How does the web UI serve the operator?
 

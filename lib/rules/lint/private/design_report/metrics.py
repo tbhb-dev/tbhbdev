@@ -73,6 +73,8 @@ class Report(TypedDict):
     violations: NotRequired[list[str]]
     # The go-arch-lint component of each Go package.
     layers: NotRequired[dict[str, str]]
+    # The direct dependencies of a Go module, from `go mod graph`.
+    dependencies: NotRequired[list[str]]
 
 
 class Budget(TypedDict, total=False):
