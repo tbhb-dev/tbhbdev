@@ -41,6 +41,7 @@ RULES = (
     "ac-proj-reset-hours",
     "ac-projection-6h",
     "ca-backup-unhealthy",
+    "event-gateway-store-unavailable",
     "host-fs-inodes-high",
     "host-fs-space-high",
     "host-load-high",

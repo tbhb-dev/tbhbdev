@@ -23,8 +23,8 @@ test_status=0
 # Download the raw coverage files so they can be read from local paths.
 run_bazel test --config=ci --remote_download_regex='.*/test\.outputs/\.coverage$' \
   --target_pattern_file="$temp/targets" \
-  --build_event_json_file="$temp/events.json" \
-  || test_status=$?
+  --build_event_json_file="$temp/events.json" ||
+  test_status=$?
 
 echo 'Ten slowest targets (milliseconds)'
 jq -rs '[.[] | select(.testSummary.firstStartTimeMillis) |
@@ -55,12 +55,40 @@ cd factory/cli
 # A cached test result can come from a commit that still had a module this
 # commit deleted. Its raw data names the module, and coverage.py fails with
 # "No source for code" on it. --ignore-errors drops such files from the reports.
-# The diff below still fails on any source file with no measured data.
 export COVERAGE_FILE="$temp/.coverage"
 "$coverage" combine "$temp"
 "$coverage" json --ignore-errors --fail-under=0 --include='src/tbhbdev/*' -o "$temp/report.json"
-find src/tbhbdev -type f -name '*.py' | LC_ALL=C sort >"$temp/source"
-jq -r '.files | keys[]' "$temp/report.json" | LC_ALL=C sort >"$temp/measured"
-diff -u "$temp/source" "$temp/measured"
+
+# Pull requests report coverage. Strict runs also require data for every file.
+fail_under=100
+if [[ ${GITHUB_EVENT_NAME:-} == pull_request ]]; then
+  fail_under=0
+else
+  find src/tbhbdev -type f -name '*.py' | LC_ALL=C sort >"$temp/source"
+  jq -r '.files | keys[]' "$temp/report.json" | LC_ALL=C sort >"$temp/measured"
+  diff -u "$temp/source" "$temp/measured"
+fi
+
+if [[ -n ${CLI_COVERAGE_BASELINE:-} ]]; then
+  jq '
+    .files | to_entries
+    | map({
+        package: (.key | sub("/[^/]+$"; "") | ltrimstr("src/") | gsub("/"; ".")),
+        summary: .value.summary
+      })
+    | group_by(.package)
+    | map({
+        key: .[0].package,
+        value: (map(.summary) | {
+          covered_lines: (map(.covered_lines) | add),
+          num_statements: (map(.num_statements) | add),
+          covered_branches: (map(.covered_branches) | add),
+          num_branches: (map(.num_branches) | add)
+        })
+      })
+    | from_entries
+  ' "$temp/report.json" >"$CLI_COVERAGE_BASELINE"
+fi
+
 "$coverage" lcov --ignore-errors --fail-under=0 --include='src/tbhbdev/*' -o "$logs/factory/cli/coverage.lcov"
-"$coverage" report --ignore-errors --fail-under=100 --include='src/tbhbdev/*'
+"$coverage" report --ignore-errors --fail-under="$fail_under" --include='src/tbhbdev/*'

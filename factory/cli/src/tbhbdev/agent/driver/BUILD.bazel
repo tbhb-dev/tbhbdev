@@ -127,7 +127,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/agent/launch:launcher",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launcher",
