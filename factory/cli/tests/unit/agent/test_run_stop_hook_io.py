@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import commit, git, repository
+from agent_host_example import commit, git, repository, run_request
 
-from tbhbdev.agent import run_stop_hook
+from tbhbdev.agent import run_stop_hook, runfiles
 from tbhbdev.agent.run_stop_hook import main
 
 if TYPE_CHECKING:
@@ -136,6 +136,81 @@ def test_build_checks_tracked_changes_and_the_run_branch(
     assert stop("codex", CODEX) == ""
 
 
+def test_build_blocks_an_over_limit_branch_until_the_cap(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
+    commit(clone, "finished")
+    calls: list[tuple[str, str]] = []
+
+    def count(base: str, head: str, **_: object) -> run_stop_hook.size_gate.SizeCounts:
+        calls.append((base, head))
+        return run_stop_hook.size_gate.SizeCounts(558, 400, 600, 1500, "code")
+
+    monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
+    for _ in range(run_stop_hook.MAX_BLOCKS):
+        reason = json.loads(stop("claude", CLAUDE))["reason"]
+        assert "558" in reason
+        assert "limit 400" in reason
+    assert calls[0] == (run["start"], run["reference"])
+    assert stop("claude", CLAUDE) == ""
+
+
+def test_build_sizes_a_start_ref_run_from_its_start_excluding_the_default_branch(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
+    commit(clone, "finished")
+    calls: list[tuple[str, str, str | None]] = []
+
+    def count(
+        base: str, head: str, *, default_ref: str | None = None, **_: object
+    ) -> run_stop_hook.size_gate.SizeCounts:
+        calls.append((base, head, default_ref))
+        return run_stop_hook.size_gate.SizeCounts(12, 400, 12, 1500, None)
+
+    monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
+    assert stop("claude", CLAUDE) == ""
+    run["default_ref"] = "refs/remotes/origin/main"
+    assert stop("claude", CLAUDE) == ""
+    assert calls == [
+        (run["start"], run["reference"], None),
+        (run["start"], run["reference"], "refs/remotes/origin/main"),
+    ]
+
+
+def test_build_allows_an_under_limit_or_unreadable_count(
+    run: run_stop_hook.StopRun,
+    stop: Callable[[str, Mapping[str, object]], str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, clone = repository(tmp_path)
+    git(clone, "switch", "-c", "agent/example")
+    run.update(profile="build", start=git(clone, "rev-parse", "HEAD"))
+    commit(clone, "finished")
+    result = [run_stop_hook.size_gate.SizeCounts(12, 400, 12, 1500, None)]
+
+    def count(base: str, head: str, **_: object) -> run_stop_hook.size_gate.SizeCounts:
+        if not result:
+            raise run_stop_hook.size_gate.SizeCountError(base + head)
+        return result.pop()
+
+    monkeypatch.setattr(run_stop_hook.size_gate, "size_counts", count)
+    assert stop("claude", CLAUDE) == ""
+    assert stop("claude", CLAUDE) == ""
+
+
 def test_git_failure_is_actionable_and_counter_failure_allows_stop(
     run: run_stop_hook.StopRun,
     stop: Callable[[str, Mapping[str, object]], str],
@@ -144,3 +219,19 @@ def test_git_failure_is_actionable_and_counter_failure_allows_stop(
     assert "Restore the run worktree" in json.loads(stop("claude", CLAUDE))["reason"]
     Path(run["counter"]).write_text("corrupt")
     assert stop("claude", CLAUDE) == ""
+
+
+def test_start_ref_run_sizes_against_the_default_branch_when_it_is_known(
+    tmp_path: Path,
+) -> None:
+    _, clone = repository(tmp_path)
+    request = run_request(start_ref="refs/heads/topic", fetch_refs=["refs/heads/topic"])
+    files = runfiles.RunFiles(tmp_path / "state", "example")
+    start = git(clone, "rev-parse", "HEAD")
+
+    def context() -> run_stop_hook.StopRun:
+        return run_stop_hook.run_context(request, str(clone), files, tmp_path, start)
+
+    assert context().get("default_ref") == "refs/remotes/origin/main"
+    git(clone, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    assert "default_ref" not in context()
