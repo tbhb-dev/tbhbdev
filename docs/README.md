@@ -20,4 +20,5 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Human command-line experience](standards/ux-cli-human.md) — Help, flags, errors, and accessible terminal output.
 - [Go standard](standards/go.md) — Go module, toolchain, size, and error-handling rules.
 - [Go boundaries standard](standards/go-boundaries.md) — Go package layering, module placement, and import rules.
+- [Time standard](standards/time.md) — Stored times in UTC, monotonic durations, and display in the operator's zone.
 - [Security standard](standards/security.md) — Credential references, scans, inbound checks, timeouts, file modes, and security debt.
