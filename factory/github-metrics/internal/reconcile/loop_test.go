@@ -50,7 +50,6 @@ func TestLoopSchedule(t *testing.T) {
 			pass,
 			noop.NewMeterProvider().Meter("test"),
 			slog.New(slog.DiscardHandler),
-			nil,
 		)
 		if err != nil {
 			t.Fatal(err)
@@ -186,7 +185,6 @@ func TestLoopReportsPasses(t *testing.T) {
 			pass,
 			provider.Meter("test"),
 			slog.New(slog.NewJSONHandler(&logs, nil)),
-			nil,
 		)
 		if err != nil {
 			t.Fatal(err)
@@ -236,7 +234,6 @@ func TestLoopFirstSweepAfterStartup(t *testing.T) {
 			pass,
 			noop.NewMeterProvider().Meter("test"),
 			slog.New(slog.DiscardHandler),
-			nil,
 		)
 		if err != nil {
 			t.Fatal(err)
@@ -326,7 +323,6 @@ func TestLoopResetsConsecutivePassErrors(t *testing.T) {
 			pass,
 			noop.NewMeterProvider().Meter("test"),
 			slog.New(slog.DiscardHandler),
-			nil,
 		)
 		if err != nil {
 			t.Fatal(err)

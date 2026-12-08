@@ -31,7 +31,7 @@ func open(t *testing.T, path string) *store.Bolt {
 	return repo
 }
 
-func enqueue(t *testing.T, repo store.Store, delivery, body string) store.Outcome {
+func enqueue(t *testing.T, repo *store.Bolt, delivery, body string) store.Outcome {
 	t.Helper()
 
 	outcome, err := repo.Enqueue(delivery, "pull_request", []byte(body))
@@ -42,7 +42,7 @@ func enqueue(t *testing.T, repo store.Store, delivery, body string) store.Outcom
 	return outcome
 }
 
-func pending(t *testing.T, repo store.Store) []store.Entry {
+func pending(t *testing.T, repo *store.Bolt) []store.Entry {
 	t.Helper()
 
 	entries, err := repo.Pending(100)

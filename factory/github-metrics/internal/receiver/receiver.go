@@ -61,7 +61,7 @@ var (
 // non-POST request to /webhook, gets 404. A delivery waits up to slotWait for
 // a free slot before getting 503 with Retry-After. The handler uses the exact
 // method and path, so "//webhook" gets 404.
-func Handler(secret []byte, repo store.Store, log *slog.Logger) http.Handler {
+func Handler(secret []byte, repo *store.Bolt, log *slog.Logger) http.Handler {
 	slots := make(chan struct{}, MaxInFlight)
 
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
@@ -81,7 +81,7 @@ func webhook(
 	resp http.ResponseWriter,
 	req *http.Request,
 	secret []byte,
-	repo store.Store,
+	repo *store.Bolt,
 	log *slog.Logger,
 	slots chan struct{},
 ) {
@@ -128,7 +128,7 @@ func webhook(
 }
 
 func enqueueWebhook(
-	ctx context.Context, resp http.ResponseWriter, repo store.Store, log *slog.Logger,
+	ctx context.Context, resp http.ResponseWriter, repo *store.Bolt, log *slog.Logger,
 	delivery, event string, body []byte, size int64,
 ) {
 	outcome, err := repo.Enqueue(delivery, event, body)
