@@ -268,14 +268,18 @@ def _issue_endpoints(rows: list[Json]) -> set[str]:
     return endpoints
 
 
-def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
-    """Read rulings and assess their validity as of the requested day."""
+def _load(rows: list[Json]) -> tuple[dict[str, _Ruling], set[str]]:
     rulings = {
         ruling.record.id if ruling.record else str(row["address"]): ruling
         for row in rows
         if (ruling := _ruling(row))
     }
-    endpoints = rulings.keys() | _issue_endpoints(rows)
+    return rulings, rulings.keys() | _issue_endpoints(rows)
+
+
+def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
+    """Read rulings and assess their validity as of the requested day."""
+    rulings, endpoints = _load(rows)
     graph, unknown = _visible_links(rulings, endpoints)
     validity = _validity(rulings, graph, unknown, args.at)
     keys = _select(rulings, args)
@@ -296,3 +300,147 @@ def read_rulings(rows: list[Json], args: argparse.Namespace) -> list[Json]:
         | ({"history": row.issue.get("comments", [])} if args.history else {})
         for key, row in ((key, rulings[key]) for key in keys)
     ]
+
+
+def graph_rulings(rows: list[Json], args: argparse.Namespace) -> Json:
+    """Walk the visible links from the named rulings out to ``args.depth``."""
+    rulings, endpoints = _load(rows)
+    graph, unknown = _visible_links(rulings, endpoints)
+    validity = _validity(rulings, graph, unknown, args.at)
+    depths: dict[str, int] = {}
+    edges: set[tuple[str, str, str]] = set()
+    frontier = _select(rulings, args)
+    for depth in range(args.depth + 1):
+        following: list[str] = []
+        for key in dict.fromkeys(frontier):
+            if key in depths:
+                continue
+            depths[key] = depth
+            for link, targets in graph.get(key, {}).items():
+                for target in targets if depth < args.depth else ():
+                    edges.add(
+                        (key, link, target)
+                        if link in LINK_INVERSES
+                        else (target, _INVERSE[link], key)
+                    )
+                    following.append(target)
+        frontier = following
+    nodes: list[Json] = []
+    for key, depth in depths.items():
+        node: Json = {"id": key, "depth": depth, "validity": validity[key]}
+        if row := rulings.get(key):
+            seen = graph[key]
+            held = row.record.links.to_dict() if row.record else {}
+            node |= {
+                "title": row.issue["title"],
+                "state": row.issue["state"],
+                "hidden_links": sum(len(set(held[link]) - seen[link]) for link in held),
+            }
+            if args.history:
+                node["history"] = row.issue.get("comments", [])
+        nodes.append(node)
+    return {"nodes": nodes, "edges": [list(edge) for edge in sorted(edges)]}
+
+
+def _finding(severity: str, key: str, code: str, message: str) -> Json:
+    return {"severity": severity, "id": key, "code": code, "message": message}
+
+
+def _lint_links(key: str, ruling: _Ruling, rulings: dict[str, _Ruling]) -> list[Json]:
+    found: list[Json] = []
+    record = cast("DecisionRecord", ruling.record)
+    for direction, targets in record.links.to_dict().items():
+        for target in targets:
+            other = rulings.get(target)
+            if other is None:
+                if direction != "resolves":
+                    message = f"{direction} names a ruling that is not visible"
+                    found.append(_finding("warning", key, "unresolved-link", message))
+            elif other.record and (
+                key not in other.record.links.to_dict()[_INVERSE[direction]]
+            ):
+                message = f"{direction} {target}, which lacks {_INVERSE[direction]}"
+                found.append(_finding("error", key, "missing-inverse", message))
+    return found
+
+
+def _lint_dates(key: str, ruling: _Ruling, at: date) -> list[Json]:
+    record = cast("DecisionRecord", ruling.record)
+    dates = record.dates
+    decided = datetime.fromisoformat(dates.decided).date()
+    found: list[Json] = []
+    if dates.closed and datetime.fromisoformat(dates.closed).date() < decided:
+        found.append(
+            _finding("error", key, "closed-before-decided", "closed precedes decided")
+        )
+    if dates.review_by:
+        review = datetime.fromisoformat(dates.review_by).date()
+        if review < decided:
+            found.append(
+                _finding(
+                    "warning",
+                    key,
+                    "review-before-decided",
+                    "review_by precedes decided",
+                )
+            )
+        elif review < at and record.status in {"decided", "active", "amended"}:
+            found.append(
+                _finding("warning", key, "review-overdue", "review_by has passed")
+            )
+    if ruling.values.get("pending_steps"):
+        found.append(
+            _finding("warning", key, "pending-steps", "a change is unfinished")
+        )
+    return found
+
+
+def _lint_authority(key: str, ruling: _Ruling, endpoints: set[str]) -> list[Json]:
+    record = cast("DecisionRecord", ruling.record)
+    found: list[Json] = []
+    basis = ruling.values.get("authority_basis")
+    evidence = basis.get("evidence") if isinstance(basis, dict) else None
+    if not isinstance(basis, dict):
+        found.append(
+            _finding("warning", key, "authority-missing", "no authority_basis")
+        )
+    elif (
+        not isinstance(evidence, str)
+        or evidence not in record.basis
+        or (evidence.startswith(("issue:", "decision:")) and evidence not in endpoints)
+    ):
+        found.append(
+            _finding(
+                "error",
+                key,
+                "authority-evidence-broken",
+                "authority evidence is not in the basis or not visible",
+            )
+        )
+    elif _authority(record, basis, endpoints) == "unknown":
+        found.append(
+            _finding(
+                "warning",
+                key,
+                "authority-unverified",
+                "the authority basis does not establish operator authority",
+            )
+        )
+    return found
+
+
+def lint_rulings(rows: list[Json], args: argparse.Namespace) -> Json:
+    """Report broken links, dates, and authority, errors before warnings."""
+    rulings, endpoints = _load(rows)
+    found: list[Json] = []
+    for key, ruling in rulings.items():
+        if ruling.record is None:
+            found.append(
+                _finding("error", key, "invalid-record", "the record is invalid")
+            )
+            continue
+        found += _lint_links(key, ruling, rulings)
+        found += _lint_dates(key, ruling, args.at)
+        found += _lint_authority(key, ruling, endpoints)
+    found.sort(key=lambda f: (f["severity"] != "error", f["id"], f["code"]))
+    return {"findings": found}

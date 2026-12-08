@@ -673,3 +673,68 @@ def test_decision_text_and_unreadable_snapshot(
     monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(tmp_path))
     assert cli.main(cmd) == 1
     assert "unable to open database file" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+@pytest.mark.parametrize(
+    ("depth", "nodes", "edges"),
+    [
+        (0, {"decision:2"}, []),
+        (
+            1,
+            {"decision:1", "decision:2", "decision:3"},
+            [
+                ["decision:2", "supersedes", "decision:1"],
+                ["decision:3", "amends", "decision:2"],
+            ],
+        ),
+    ],
+)
+def test_decision_graph_obeys_depth(
+    depth: int,
+    nodes: set[str],
+    edges: list[list[str]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    payload = _read_decisions(
+        capsys, "graph", "decision:2", "--depth", str(depth), "--at", "2026-07-01"
+    )
+    rows = cast("list[dict[str, object]]", payload["nodes"])
+    assert {row["id"] for row in rows} == nodes
+    assert payload["edges"] == edges
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+def test_decision_graph_hides_inaccessible_links_and_shows_history(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    payload = _read_decisions(
+        capsys, "graph", "decision:8", "--depth", "0", "--history"
+    )
+    (row,) = cast("list[dict[str, object]]", payload["nodes"])
+    assert payload["edges"] == []
+    assert row["hidden_links"] == 1
+    assert row["history"] == [{"body": "Recorded a correction."}]
+
+
+@pytest.mark.usefixtures("decision_snapshot")
+def test_decision_lint_reports_broken_links_dates_and_authority_by_severity(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cmd = ["issue", "decision", "lint", "--repo", "example/demo", "--at", "2026-07-01"]
+    assert cli.main(cmd) == 1
+    found = json.loads(capsys.readouterr().out)["findings"]
+    seen = {(row["severity"], row["code"], row["id"]) for row in found}
+    assert ("error", "missing-inverse", "decision:2") in seen
+    assert ("error", "missing-inverse", "decision:3") in seen
+    assert ("error", "authority-evidence-broken", "decision:26") in seen
+    assert ("warning", "authority-unverified", "decision:4") in seen
+    assert ("warning", "pending-steps", "decision:5") in seen
+    assert ("error", "closed-before-decided", "decision:30") in seen
+    assert ("warning", "review-before-decided", "decision:30") in seen
+    assert ("warning", "unresolved-link", "decision:8") in seen
+    assert "decision:hidden" not in json.dumps(found)
+    assert ("warning", "authority-missing", "decision:23") in seen
+    assert [row["severity"] for row in found] == sorted(
+        (row["severity"] for row in found), key=("error", "warning").index
+    )
