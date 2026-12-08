@@ -62,9 +62,7 @@ def _patch(
     double = getattr(target, name)
     if not hasattr(double, "reset_mock"):
         double = mocker.patch.object(target, name, autospec=True)
-    double.reset_mock()
-    double.side_effect = None
-    for key, value in behavior.items():
+    for key, value in {"side_effect": None, **behavior}.items():
         setattr(double, key, value)
 
 
