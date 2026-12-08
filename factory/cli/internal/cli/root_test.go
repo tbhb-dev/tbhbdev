@@ -81,7 +81,8 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var gotStdin string
 
 	commands := map[string]cli.Command{
-		"hook": func(_ context.Context, inv cli.Invocation) int {
+		"hook": func(_ context.Context, command cli.CommandInvocation) int {
+			inv := command.Invocation
 			gotArgs = inv.Args
 
 			data, err := io.ReadAll(inv.Stdin)
