@@ -622,15 +622,12 @@ def test_v3_list_with_the_gateway_configured_refreshes_first(
     events = [_issue_event(4, "tbhb-dev/alpha", 1), *hints]
     seen = _pages(monkeypatch, {0: {"events": events, "last_seq": 4}})
     monkeypatch.setattr(reads, "GitHubClient", lambda: _world({1: "edited"}, []))
-    args = argparse.Namespace(
-        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0
-    )
-    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert _list(ops) == 0
     assert [r["title"] for r in cast("Mock", ops.emit).call_args[0][2]] == ["edited"]
     assert seen == [0, 4]
     monkeypatch.setattr(httpx2, "get", Mock(side_effect=httpx2.ConnectError("down")))
     with pytest.raises(Refused, match="gateway read failed"):
-        reads.run_snapshot_read(args, {}, None, ops)
+        _list(ops)
 
 
 def test_v4_refresh_refuses_a_bad_address_and_an_unpublished_store(
@@ -651,6 +648,13 @@ def _gateway_env(monkeypatch: pytest.MonkeyPatch, path: Path) -> reads.SnapshotR
     monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY_TOKEN", FAKE)
     unused = Mock()
     return reads.SnapshotReadOps(str, unused, unused, unused, Mock(return_value=0))
+
+
+def _list(ops: reads.SnapshotReadOps, *, offline: bool = False) -> int:
+    args = argparse.Namespace(
+        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0, offline=offline
+    )
+    return reads.run_snapshot_read(args, {}, None, ops)
 
 
 def _pages(
@@ -690,20 +694,11 @@ def test_v5_explicit_offline_list_never_contacts_the_gateway(
 
     monkeypatch.setattr(httpx2, "get", down)
     monkeypatch.setattr(reads, "GitHubClient", lambda: contacted.append("gh"))
-    args = argparse.Namespace(
-        repo=["tbhb-dev/alpha"],
-        include=None,
-        limit=None,
-        cursor=0,
-        offline=True,
-        snapshot=False,
-    )
-    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert _list(ops, offline=True) == 0
     assert [r["title"] for r in cast("Mock", ops.emit).call_args[0][2]] == ["a"]
     assert contacted == []
-    args.offline, args.snapshot = False, True
     with pytest.raises(Refused, match="gateway read failed"):
-        reads.run_snapshot_read(args, {}, None, ops)
+        _list(ops)
     assert ("http://gateway.example/v1/events",) in contacted
 
 
@@ -734,10 +729,7 @@ def test_v6_unrelated_page_advances_the_cursor_and_mixed_pages_fetch_in_scope(
             },
         },
     )
-    args = argparse.Namespace(
-        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0, offline=False
-    )
-    assert reads.run_snapshot_read(args, {}, None, ops) == 0
+    assert _list(ops) == 0
     assert seen == [0, 1, 3]
     assert [v["number"] for v in cast("list[dict[str, int]]", fetched)] == [1]
     assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
@@ -758,9 +750,6 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: clients[0])
     gap, late = {"from": 3, "to": 9}, _issue_event(10, "tbhb-dev/alpha", 1)
     page = {"gap": gap, "events": [late], "last_seq": 10}
-    args = argparse.Namespace(
-        repo=["tbhb-dev/alpha"], include=None, limit=None, cursor=0, offline=False
-    )
     plan = tmp_path / "plans.json"
     plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
     pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha"]
@@ -771,13 +760,10 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
             run()
         assert (store.list_rows("issue"), store.event_cursor()) == (rows, 2)
 
-    def list_issues() -> object:
-        return reads.run_snapshot_read(args, {}, None, ops)
-
     empty = {2: {**page, "events": [], "last_seq": 9}}
-    keeps({2: page}, list_issues)
+    keeps({2: page}, lambda: _list(ops))
     cast("Mock", ops.emit).assert_not_called()
-    keeps(empty, list_issues)
+    keeps(empty, lambda: _list(ops))
     _pages(monkeypatch, empty)
     clients[0] = sc.SnapClient(Mock(side_effect=RuntimeError))
     assert cli.main(pickup) != 0
@@ -792,7 +778,7 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
     seen = _pages(monkeypatch, {9: {"events": [late], "last_seq": 10}})
     clients[0] = _world({1: "newest"}, [])
-    assert list_issues() == 0
+    assert _list(ops) == 0
     assert seen == [9, 10]
     assert [r["title"] for r in store.list_rows("issue")] == ["newest"]
     assert store.event_cursor() == 10
