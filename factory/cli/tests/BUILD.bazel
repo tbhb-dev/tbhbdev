@@ -277,6 +277,7 @@ filegroup(
         exclude = ["BUILD.bazel"],
     ) + [
         "//factory/cli/tests/integration:test_ci_workflow_io.py",
+        "//factory/cli/tests/integration:test_combine_coverage_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
         "//factory/cli/tests/integration:test_issue.py",
         "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",

@@ -137,7 +137,7 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 http_archive(
     name = "schemastore",
     build_file_content = """exports_files(
-    ["src/schemas/json/partial-pytest.json", "src/schemas/json/ruff.json", "src/schemas/json/uv.json"],
+    ["src/schemas/json/complexipy.json", "src/schemas/json/partial-pytest.json", "src/schemas/json/ruff.json", "src/schemas/json/uv.json"],
     visibility = ["//visibility:public"],
 )""",
     sha256 = "ec800fc5dbfcaeb7033f1ca75a4efcb631e22a4e03803cd9866c8400270f3ac4",
