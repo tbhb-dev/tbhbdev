@@ -9,7 +9,7 @@ from tbhbdev import telemetry
 from tbhbdev.agent import admission, transport
 from tbhbdev.agent.decisions import limits, remote_host
 from tbhbdev.agent.driver import version_heal
-from tbhbdev.agent.driver.decisions.hosts import candidates, select_host
+from tbhbdev.agent.driver.decisions.hosts import candidates, passed_over, select_host
 from tbhbdev.agent.model import Invalid, Profile
 
 if TYPE_CHECKING:
@@ -35,6 +35,10 @@ class RefusalError(Invalid):
         super().__init__(message)
         self.reason = reason
         self.reading = reading
+
+
+class NoHostError(Invalid):
+    """Automatic selection found no eligible host; the message names each one."""
 
 
 def _require_enabled(host: Host) -> None:
@@ -149,10 +153,24 @@ def usable_hosts(
     *,
     exclude: str | None = None,
 ) -> tuple[list[UsableEntry], list[str], Probe | None]:
+    """Heal and rank the eligible hosts of SYSTEM; see `rank_hosts`."""
+    eligible = candidates(settings, system, args.account, exclude)
+    return rank_hosts(settings, eligible, args, deadline, heal=True)
+
+
+def rank_hosts(
+    settings: Settings,
+    eligible: list[Host],
+    args: argparse.Namespace,
+    deadline: float,
+    *,
+    heal: bool,
+) -> tuple[list[UsableEntry], list[str], Probe | None]:
     """Return eligible hosts, confirmed free slots first, each by load per core.
 
-    The second item lists the failed heals that dropped a host, one line each.
+    The second item lists the refusals that dropped a host, one line each.
     The third item is the last failed heal or limits probe, if any.
+    `heal=False` judges each host as it is, leaving its version alone.
 
     A host whose slot check timed out, failed, or had no time left ranks after
     every host whose slot check answered not full.
@@ -163,15 +181,18 @@ def usable_hosts(
     refusal: Probe | None = None
     profile = Profile(args.profile)
     account = args.account
-    eligible = candidates(settings, system, account, exclude)
     for index, candidate in enumerate(eligible):
         host = select_host(settings, candidate.name, account)
         now = time.monotonic()
         if now >= deadline:
             break
         probe_deadline = now + min(30, (deadline - now) / (len(eligible) - index))
-        failed = version_heal.heal_candidate(
-            settings, host, probe_deadline - now, probe_deadline
+        failed = (
+            version_heal.heal_candidate(
+                settings, host, probe_deadline - now, probe_deadline
+            )
+            if heal
+            else None
         )
         if failed is not None:
             cause = f"{host.name}: {failed[1]}"
@@ -183,10 +204,10 @@ def usable_hosts(
             continue
         if (timeout := probe_deadline - time.monotonic()) <= 0:
             continue
-        reading, decision = read_limits(
-            settings, host, profile, ignore=False, timeout=timeout
-        )
+        read = read_limits if heal else probe_limits
+        reading, decision = read(settings, host, profile, ignore=False, timeout=timeout)
         if decision.refuse or reading is None:
+            causes.append(decision.message)
             refusal = (reading, decision)
             continue
         # An older host may lack the probe until version synchronization.
@@ -194,6 +215,7 @@ def usable_hosts(
         entry = (reading.load / reading.cpus, host, decision.message, reading)
         full = slot_is_full(settings, host, profile, probe_deadline - time.monotonic())
         if full:
+            causes.append(f"{host.name}: no free slot")
             continue
         group = unconfirmed if full is None else confirmed
         group.append(entry)
@@ -205,26 +227,38 @@ def usable_hosts(
 
 
 def select_exec_host(
-    settings: Settings, args: argparse.Namespace, deadline: float
+    settings: Settings,
+    args: argparse.Namespace,
+    deadline: float,
+    *,
+    heal: bool = True,
 ) -> tuple[Host, limits.AdmissionReading]:
     if args.ignore_limits:
         message = "--ignore-limits requires --host"
         raise Invalid(message)
     # Reserve half the launch wait for preflight and startup on the selected host.
-    usable, causes, refusal = usable_hosts(
-        settings, args.os, args, deadline - settings.launch_wait_seconds / 2
+    usable, causes, refusal = rank_hosts(
+        settings,
+        candidates(settings, args.os, args.account, None),
+        args,
+        deadline - settings.launch_wait_seconds / 2,
+        heal=heal,
     )
     if not usable:
         message = "; ".join(
             [
                 f"no usable {args.os} hosts for automatic selection",
                 "check auto_select and host limits",
+                *passed_over(settings, args.os, args.account),
                 *causes,
             ]
         )
         if refusal is not None and refusal[1].reason is not None:
-            raise RefusalError(message, reason=refusal[1].reason, reading=refusal[0])
-        raise Invalid(message)
+            telemetry.attributes(
+                **{"tbhb.agent.reason": refusal[1].reason},
+                **reading_attributes(refusal[0]),
+            )
+        raise NoHostError(message)
     _, host, message, reading = usable[0]
     if message:
         print(message, file=sys.stderr)
@@ -301,7 +335,7 @@ def launch_host(
     """Judge the launch host; `heal=False` leaves a named host's version alone."""
     try:
         if run is None:
-            return select_exec_host(settings, args, deadline)
+            return select_exec_host(settings, args, deadline, heal=heal)
         reading = check_named_host(settings, args, run, deadline, heal=heal)
     except RefusalError as exc:
         telemetry.attributes(
