@@ -3,6 +3,7 @@
 import contextlib
 import re
 import sys
+from pathlib import Path
 from typing import cast
 
 from tbhbdev.content import issue_journal
@@ -14,10 +15,10 @@ from tbhbdev.content.issues import IssueRef
 from tbhbdev.content_model import Json, render_issue_body, split_issue_record
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.body import fence_flags
-from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_OK, EXIT_USAGE
 from tbhbdev.support.tools import root
 
+_ISSUE_BODY = Path(".github/ISSUE_BODY.md")
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _REPO = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)")
 _USER_CONTENT_EDITS = (
@@ -120,7 +121,13 @@ def _patch_body(
     repo = f"{ref.owner}/{ref.repo}"
     content.check_text(api, new_body, "issue body", _visibility(api, repo), repo=repo)
     with contextlib.chdir(root()):
-        problems = pr_prose.lint(new_body.splitlines(), 1, path=DRAFT)
+        problems = pr_prose.lint(
+            new_body.splitlines(),
+            1,
+            path=_ISSUE_BODY,
+            drop=frozenset(),
+            vale_only=True,
+        )
     if problems:
         lines = [f"line {n}: {rule}" for n, rule in problems]
         raise content.Refused("\n".join(["issue body", *lines]))
