@@ -1,0 +1,92 @@
+---
+- name: backup | Create the backup account
+  ansible.builtin.user:
+    name: "{{ nats_backup_user }}"
+    system: true
+    home: "{{ nats_backup_dir }}"
+    shell: /usr/bin/false
+
+- name: backup | Create the private status directory
+  ansible.builtin.file:
+    path: "{{ nats_backup_dir }}/status"
+    state: directory
+    owner: "{{ nats_backup_user }}"
+    group: "{{ nats_backup_user }}"
+    mode: "0700"
+
+- name: backup | Check that the backup tools are installed
+  ansible.builtin.command:
+    argv: [/usr/bin/env, which, nats, age, aws]
+  environment:
+    PATH: "{{ nats_backup_path }}"
+  changed_when: false
+  check_mode: false
+
+- name: backup | Install the backup job
+  ansible.builtin.copy:
+    src: stream-backup.py
+    dest: "{{ nats_backup_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: backup | Install the public recipient keys
+  ansible.builtin.copy:
+    content: "{{ nats_backup_recipients }}\n"
+    dest: "{{ nats_backup_dir }}/recipients.txt"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: backup | Install the backup service
+  ansible.builtin.copy:
+    content: |
+      # {{ ansible_managed }}
+      [Unit]
+      Description=Copy encrypted NATS stream snapshots to the backup bucket
+      Wants=network-online.target
+      After=network-online.target
+
+      [Service]
+      Type=oneshot
+      User={{ nats_backup_user }}
+      Environment=PATH={{ nats_backup_path }}
+      ExecStart={{ nats_backup_script }} \
+        {% for account in nats_backup_accounts %}--account {{ account }} {% endfor %}\
+        --bucket {{ nats_backup_bucket }} \
+        --recipients {{ nats_backup_dir }}/recipients.txt \
+        --status {{ nats_backup_dir }}/status/last.json
+      NoNewPrivileges=true
+      ProtectSystem=strict
+      ReadWritePaths={{ nats_backup_dir }}/status
+    dest: /etc/systemd/system/nats-backup.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: backup | Install the nightly timer
+  ansible.builtin.copy:
+    content: |
+      # {{ ansible_managed }}
+      [Unit]
+      Description=Nightly NATS stream snapshots
+
+      [Timer]
+      OnCalendar=*-*-* 02:30:00
+      RandomizedDelaySec=15min
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+    dest: /etc/systemd/system/nats-backup.timer
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: backup | Enable the nightly timer
+  ansible.builtin.systemd_service:
+    name: nats-backup.timer
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: not ansible_check_mode
