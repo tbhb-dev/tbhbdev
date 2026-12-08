@@ -27,7 +27,7 @@ import (
 )
 
 const mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
-	packages.NeedSyntax | packages.NeedTypes | packages.NeedModule
+	packages.NeedSyntax | packages.NeedTypes | packages.NeedModule | packages.NeedForTest
 
 const (
 	abstractness = "abstractness"
@@ -54,8 +54,9 @@ type Report struct {
 	Totals  map[string]int     `json:"totals"`
 	Modules map[string]Metrics `json:"modules"`
 	// Layers names the go-arch-lint component that holds each package.
-	Layers map[string]string `json:"layers"`
-	Chain  []string          `json:"chain,omitempty"`
+	Layers              map[string]string `json:"layers"`
+	Chain               []string          `json:"chain,omitempty"`
+	InterfaceViolations []string          `json:"violations,omitempty"`
 }
 
 func main() {
@@ -137,7 +138,7 @@ func load(dir string) ([]*packages.Package, error) {
 		BuildFlags: nil,
 		Fset:       nil,
 		ParseFile:  nil,
-		Tests:      false,
+		Tests:      true,
 		Overlay:    nil,
 		Env:        append(os.Environ(), "GOWORK="+workspace),
 	}, patterns...)
@@ -161,17 +162,25 @@ func measure(dir string) (Report, error) {
 		return Report{}, err
 	}
 
+	report := Report{
+		Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil, Chain: nil,
+		InterfaceViolations: checkInterfaces(loaded),
+	}
+	production := slices.DeleteFunc(loaded, func(pkg *packages.Package) bool {
+		return pkg.ForTest != "" || isTestBinary(pkg)
+	})
+
 	edges := map[string][]string{}
 	fanInCount := map[string]int{}
 
 	domain := map[string]bool{}
 
-	for _, pkg := range loaded {
+	for _, pkg := range production {
 		edges[pkg.PkgPath] = nil
 		domain[pkg.PkgPath] = strings.HasPrefix(relative(pkg), "internal/domain/")
 	}
 
-	for _, pkg := range loaded {
+	for _, pkg := range production {
 		module := pkg.PkgPath
 
 		for path := range pkg.Imports {
@@ -182,10 +191,9 @@ func measure(dir string) (Report, error) {
 		}
 	}
 
-	report := Report{Totals: map[string]int{}, Modules: map[string]Metrics{}, Layers: nil, Chain: nil}
 	paths := map[string][]string{}
 
-	for _, pkg := range loaded {
+	for _, pkg := range production {
 		module := pkg.PkgPath
 
 		metrics, countErr := count(pkg)
@@ -206,7 +214,7 @@ func measure(dir string) (Report, error) {
 		}
 	}
 
-	report.Layers, err = packageLayers(loaded)
+	report.Layers, err = packageLayers(production)
 	if err != nil {
 		return Report{}, err
 	}

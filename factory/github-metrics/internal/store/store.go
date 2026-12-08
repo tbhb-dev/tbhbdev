@@ -82,31 +82,7 @@ type Entry struct {
 	Seq uint64
 }
 
-// Store is what the receiver and the worker use. The receiver calls Enqueue
-// after a delivery's signature passes and answers 202 only when it returns
-// without an error. The worker calls Pending and Remove.
-type Store interface {
-	// Enqueue runs in one transaction. It looks up the body's SHA-256 in the
-	// dedupe table first. A body already there, under any delivery ID, is a
-	// Duplicate and the store stays the same. A delivery ID already there
-	// with another body returns ErrDeliveryReused, and the store stays the
-	// same. Otherwise the body hash and the delivery ID go into the
-	// table, the body goes onto the queue, and the data is synced to disk
-	// before Enqueue returns. On any other error the transaction rolls back.
-	Enqueue(delivery, event string, body []byte) (Outcome, error)
-	// Pending returns up to limit queued entries in arrival order. A limit
-	// under 1 returns none.
-	Pending(limit int) ([]Entry, error)
-	// Remove deletes one queued entry logically. A Seq that's already gone
-	// returns no error. The dedupe table keeps the delivery.
-	Remove(seq uint64) error
-	// Created is the time of the store's first open. It never changes.
-	Created() time.Time
-	// Close releases the file.
-	Close() error
-}
-
-// Bolt is the `bbolt` store, which satisfies Store.
+// Bolt is the `bbolt` store for queued deliveries and recorded milestones.
 type Bolt struct {
 	now     func() time.Time
 	db      *bolt.DB
@@ -119,8 +95,6 @@ type Bolt struct {
 		mu      sync.Mutex
 	}
 }
-
-var _ Store = (*Bolt)(nil)
 
 // Open opens the store file at path, creating it with mode 0600 when it
 // doesn't exist. The creation time is written at the first open only.
@@ -317,8 +291,9 @@ func (b *Bolt) Close() error {
 	return nil
 }
 
-// Enqueue is Store.Enqueue. A `bbolt` update commits with a disk sync, and the
-// store leaves NoSync off, so the commit is durable when Update returns.
+// Enqueue checks the body hash and delivery ID before queuing a delivery. A
+// known body returns Duplicate and a reused ID with a new body returns
+// ErrDeliveryReused. The transaction syncs successful writes to disk.
 func (b *Bolt) Enqueue(delivery, event string, body []byte) (Outcome, error) {
 	if delivery == "" {
 		return 0, ErrNoDelivery
@@ -389,7 +364,7 @@ func appendDelivery(txn *bolt.Tx, delivery, event string, body, hash, stamp []by
 	return nil
 }
 
-// Pending is Store.Pending.
+// Pending returns up to limit queued entries in arrival order. A limit under 1 returns none.
 func (b *Bolt) Pending(limit int) ([]Entry, error) {
 	var entries []Entry
 
@@ -426,7 +401,7 @@ func (b *Bolt) Pending(limit int) ([]Entry, error) {
 	return entries, nil
 }
 
-// Remove is Store.Remove.
+// Remove deletes one queued entry and keeps its deduplication record. An absent entry is ignored.
 func (b *Bolt) Remove(seq uint64) error {
 	key := binary.BigEndian.AppendUint64(nil, seq)
 

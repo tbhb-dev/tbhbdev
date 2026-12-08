@@ -76,8 +76,9 @@ def go_report(go: list[str]) -> int:
     if failures:
         sys.stdout.write("\n## Go packages over budget\n\n")
         sys.stdout.writelines(failures)
-        return 1
-    return 0
+    violations = go_head.get("violations", [])
+    sys.stderr.writelines(f"{violation}\n" for violation in violations)
+    return int(bool(failures or violations))
 
 
 def history(log: Path, root: Path) -> str:

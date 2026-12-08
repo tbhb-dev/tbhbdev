@@ -17,8 +17,8 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
 
-// pushRecords keeps the push time of each head commit. The store satisfies it.
-type pushRecords interface {
+// PushRecords keeps push and stage times for head commits. The store satisfies it.
+type PushRecords interface {
 	// ReviewPR reads the record under a key. It returns false when absent.
 	ReviewPR(key string) (store.ReviewPR, bool, error)
 	// PutReviewPR keeps the later time of each field under a key.
@@ -103,7 +103,7 @@ func (r *Recorder) recordPush(ctx context.Context, repository string, request pu
 		return nil
 	}
 
-	err := r.ledger.PutReviewPR(pushKey(repository, request.Head.SHA),
+	err := r.pushRecords.PutReviewPR(pushKey(repository, request.Head.SHA),
 		store.ReviewPR{ReadyAt: time.Time{}, UpdatedAt: pushed})
 	if err != nil {
 		return fmt.Errorf("record push time: %w", err)
@@ -117,7 +117,7 @@ func (r *Recorder) drainPending(
 	ctx context.Context, repository, sha string, pushed time.Time,
 ) error {
 	for _, stage := range headStages() {
-		waiting, found, err := r.ledger.ReviewPR(pendingKey(repository, sha, stage))
+		waiting, found, err := r.pushRecords.ReviewPR(pendingKey(repository, sha, stage))
 		if err != nil {
 			return fmt.Errorf("read pending %s time: %w", stage, err)
 		}
@@ -177,7 +177,7 @@ func (r *Recorder) recordHeadTime(
 		return nil
 	}
 
-	pushed, found, err := r.ledger.ReviewPR(pushKey(repository, sha))
+	pushed, found, err := r.pushRecords.ReviewPR(pushKey(repository, sha))
 	if err != nil {
 		return fmt.Errorf("read push time: %w", err)
 	}
@@ -193,7 +193,7 @@ func (r *Recorder) recordHeadTime(
 func (r *Recorder) keepPending(repository, sha, stage string, end time.Time) error {
 	key := pendingKey(repository, sha, stage)
 
-	_, found, err := r.ledger.ReviewPR(key)
+	_, found, err := r.pushRecords.ReviewPR(key)
 	if err != nil {
 		return fmt.Errorf("read pending %s time: %w", stage, err)
 	}
@@ -202,7 +202,7 @@ func (r *Recorder) keepPending(repository, sha, stage string, end time.Time) err
 		return nil
 	}
 
-	err = r.ledger.PutReviewPR(key, store.ReviewPR{ReadyAt: time.Time{}, UpdatedAt: end})
+	err = r.pushRecords.PutReviewPR(key, store.ReviewPR{ReadyAt: time.Time{}, UpdatedAt: end})
 	if err != nil {
 		return fmt.Errorf("keep %s time: %w", stage, err)
 	}

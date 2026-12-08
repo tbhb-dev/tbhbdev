@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command tbhbdev-next-e2e links a test-only hook through the production CLI dispatch.
+// Command tbhbdev-next-e2e links test commands through the production CLI dispatch.
 package main
 
 import (
@@ -37,7 +37,9 @@ func fail(stderr io.Writer, err error) int {
 	return exitFailure
 }
 
-func runHook(_ context.Context, inv cli.Invocation) int {
+func runHook(_ context.Context, command cli.CommandInvocation) int {
+	inv := command.Invocation
+
 	data, err := io.ReadAll(inv.Stdin)
 	if err != nil {
 		return fail(inv.Stderr, err)
@@ -81,6 +83,17 @@ func main() {
 		Stderr: os.Stderr,
 	}, map[string]cli.Command{
 		"hook": runHook,
+		"work": func(_ context.Context, command cli.CommandInvocation) int {
+			paths := command.Worktree
+			inv := command.Invocation
+
+			_, err := fmt.Fprintf(inv.Stdout, "root=%s\ngit=%s\ncommon=%s\n", paths.Root, paths.GitDir, paths.CommonDir)
+			if err != nil {
+				return fail(inv.Stderr, err)
+			}
+
+			return exitOK
+		},
 	})
 
 	stop()

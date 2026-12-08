@@ -191,6 +191,9 @@ func readFile(path string, required, committed bool) ([]byte, error) {
 
 func symlink(path string) bool {
 	info, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
 
-	return err == nil && info.Mode()&os.ModeSymlink != 0
+	return info.Mode()&os.ModeSymlink != 0
 }

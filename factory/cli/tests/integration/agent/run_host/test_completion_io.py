@@ -84,9 +84,9 @@ def test_failed_preparation_still_writes_host_audit_summary(
         raise Invalid(message)
 
     monkeypatch.setattr(host_preflight, "preflight", refuse)
-    assert host_execution.execute(run, "example") == 1
+    assert host_execution.execute(run, "example") == host_execution.INVALID_EXIT
     assert json.loads(run.files.path("audit.json").read_text()) == {
-        "exit_code": 1,
+        "exit_code": host_execution.INVALID_EXIT,
         "files": {},
     }
 
@@ -146,14 +146,14 @@ def test_cleanup_failures_cannot_skip_rc(
     monkeypatch.setattr(runfiles, "append", index)
     monkeypatch.setattr(run.files, "write", record)
     assert host_execution.execute(run, "example") == (
-        1 if failure == "initial-index" else 7
+        host_execution.OS_ERROR_EXIT if failure == "initial-index" else 7
     )
     check_cleanup_result(run, stopped, failure)
 
 
 def check_cleanup_result(run: state.Run, stopped: list[str], failure: str) -> None:
     assert run.files.path("exit_code").read_text() == (
-        "1\n" if failure == "initial-index" else "7\n"
+        f"{host_execution.OS_ERROR_EXIT}\n" if failure == "initial-index" else "7\n"
     )
     assert stopped == ([] if failure == "initial-index" else ["stopped"])
     if failure == "final-index":
@@ -349,7 +349,7 @@ def test_run_that_raised_before_launch_has_no_model_or_publication_phase(
         raise Invalid(message)
 
     monkeypatch.setattr(host_preflight, "preflight", refuse)
-    assert host_execution.execute(run, "example") == 1
+    assert host_execution.execute(run, "example") == host_execution.INVALID_EXIT
     row = end_row(run)
     phases = cast("dict[str, float | None]", row["phase_seconds"])
     assert phases["model"] is None

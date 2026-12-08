@@ -236,6 +236,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/agent/driver:inputs",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
