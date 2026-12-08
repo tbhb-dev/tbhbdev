@@ -192,10 +192,9 @@ cli_py_library(
         ":issue_check",
         ":issue_help",
         ":issue_ids",
-        ":issue_import",
+        ":issue_import_check",
         ":issue_move_touches",
         ":issue_record_audit",
-        ":issue_status",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_pickup",
@@ -219,6 +218,17 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:metadata",
+    ],
+)
+
+cli_py_library(
+    name = "issue_import_check",
+    srcs = ["issue_import_check.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_import",
+        ":issue_status",
     ],
 )
 
