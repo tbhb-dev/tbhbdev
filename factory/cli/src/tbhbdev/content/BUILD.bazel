@@ -57,6 +57,7 @@ cli_py_library(
         ":issue_journal",
         ":issue_link_edges",
         ":issue_read",
+        ":issue_read_snapshot",
         ":issue_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/support:touches",
@@ -313,10 +314,12 @@ cli_py_library(
     deps = [
         ":issue_client",
         ":issue_snapshot",
+        ":issue_snapshot_source",
         "//factory/cli/src/tbhbdev:adr_decision",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:runner",
         "//factory/cli/src/tbhbdev/support:git",
+        "@cli_pip//httpx2",
     ],
 )
 

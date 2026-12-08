@@ -13,6 +13,8 @@ from tbhbdev.content.issue_snapshot_source import page_repo, page_work_items
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tbhbdev.content.issue_client import Client
     from tbhbdev.content_model import Json
 
@@ -21,6 +23,8 @@ id INTEGER PRIMARY KEY CHECK (id = 1), scope_key TEXT NOT NULL,
 credential TEXT NOT NULL, access_set_json TEXT NOT NULL, published_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS snapshot_rows (kind TEXT NOT NULL, row_key TEXT NOT NULL,
 row_json TEXT NOT NULL, PRIMARY KEY (kind, row_key));
+CREATE TABLE IF NOT EXISTS snapshot_cursor (id INTEGER PRIMARY KEY CHECK (id = 1),
+seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS snapshot_revoked (credential TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pins (snapshot_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS snapshot_pin_rows (snapshot_id TEXT NOT NULL,
@@ -108,6 +112,7 @@ class IssueSnapshotStore:
             )
             conn.execute("DELETE FROM snapshot_meta")
             conn.execute("DELETE FROM snapshot_rows")
+            conn.execute("DELETE FROM snapshot_cursor")
             conn.execute("DELETE FROM snapshot_pins")
             conn.execute("DELETE FROM snapshot_pin_rows")
 
@@ -117,7 +122,9 @@ class IssueSnapshotStore:
             _refuse("cannot buffer delivery outside bootstrap capture")
         self._capture_buffer.append(event)
 
-    def _publish(self, targets: dict[str, dict[str, Json]]) -> None:
+    def _publish(
+        self, targets: dict[str, dict[str, Json]], cursor: int | None = None
+    ) -> None:
         s, now = self.scope, datetime.now(UTC).isoformat()
         meta = (s.key, s.credential, json.dumps(list(s.access_set)), now)
         rows = [
@@ -132,11 +139,63 @@ class IssueSnapshotStore:
             )
             conn.execute("DELETE FROM snapshot_rows")
             conn.executemany("INSERT INTO snapshot_rows VALUES (?, ?, ?)", rows)
+            if cursor is not None:
+                conn.execute(
+                    "INSERT OR REPLACE INTO snapshot_cursor VALUES (1, ?)", (cursor,)
+                )
 
-    def bootstrap(self, api: Client, *, work_project: str | None = None) -> None:
-        """Page repository states and Work items under capture, replay, and publish."""
+    def event_cursor(self) -> int:
+        """Return the last gateway sequence applied to the published rows."""
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            row = conn.execute("SELECT seq FROM snapshot_cursor").fetchone()
+        return row[0] if row else 0
+
+    def apply_refresh(
+        self,
+        upserts: dict[str, dict[str, Json]],
+        deletes: dict[str, set[str]],
+        cursor: int,
+    ) -> None:
+        """Commit changed rows, removed rows, and the gateway cursor together."""
+        now = datetime.now(UTC).isoformat()
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._refuse_if_revoked(conn)
+            if conn.execute("SELECT 1 FROM snapshot_meta").fetchone() is None:
+                _refuse("no snapshot published")
+            for kind, keys in deletes.items():
+                conn.executemany(
+                    "DELETE FROM snapshot_rows WHERE kind = ? AND row_key = ?",
+                    [(kind, key) for key in keys],
+                )
+            conn.executemany(
+                "INSERT OR REPLACE INTO snapshot_rows VALUES (?, ?, ?)",
+                [
+                    (k, key, json.dumps(r))
+                    for k, rs in upserts.items()
+                    for key, r in rs.items()
+                ],
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO snapshot_cursor VALUES (1, ?)", (cursor,)
+            )
+            conn.execute("UPDATE snapshot_meta SET published_at = ?", (now,))
+
+    def bootstrap(
+        self,
+        api: Client,
+        *,
+        work_project: str | None = None,
+        checkpoint: Callable[[int], int] | None = None,
+    ) -> None:
+        """Page repository states and Work items under capture, replay, and publish.
+
+        CHECKPOINT maps the stored cursor to the gateway sequence read before the
+        first fetch; it is published with the rows so later events replay from it.
+        """
         with closing(sqlite3.connect(self.db_path)) as conn:
             self._refuse_if_revoked(conn)
+        seq = checkpoint(self.event_cursor()) if checkpoint else None
         self._capture_buffer = []
         t: dict[str, dict[str, Json]] = {"repository": {}, "issue": {}, "work_item": {}}
         try:
@@ -155,7 +214,7 @@ class IssueSnapshotStore:
                 bucket.pop(ev.key, None)
             else:
                 bucket[ev.key] = bucket.get(ev.key, {}) | ev.payload
-        self._publish(t)
+        self._publish(t, seq)
 
     def list_rows(
         self, kind: Literal["repository", "issue", "work_item"]
@@ -231,6 +290,7 @@ class IssueSnapshotStore:
         *,
         offline: bool = False,
         work_project: str | None = None,
+        checkpoint: Callable[[int], int] | None = None,
     ) -> SnapshotResult:
         """Return published rows and their age, refreshing first unless offline.
 
@@ -239,7 +299,7 @@ class IssueSnapshotStore:
         if not offline:
             if api is None:
                 _refuse("fresh snapshot requires an authorized client")
-            self.bootstrap(api, work_project=work_project)
+            self.bootstrap(api, work_project=work_project, checkpoint=checkpoint)
         kinds: dict[str, list[Json]] = {"repository": [], "issue": [], "work_item": []}
         with closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("BEGIN")

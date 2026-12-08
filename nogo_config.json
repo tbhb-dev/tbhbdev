@@ -1,4 +1,14 @@
 {
+  "envcheck": {
+    "only_files": {
+      "^factory/(config|cli|x)/": "Enforce registered environment reads in config, cli, and x packages"
+    },
+    "exclude_files": {
+      "_test\\.go$": "Allow tests to inspect and configure test environments",
+      "^factory/cli/cmd/gometrics/": "Legacy metrics command",
+      "^factory/cli/internal/adapters/telemetry/": "Telemetry adapter passes os.Getenv as default option"
+    }
+  },
   "nilaway": {
     "exclude_files": {
       "external/": "Dependency code is not ours to fix.",
