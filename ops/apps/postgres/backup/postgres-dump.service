@@ -7,7 +7,8 @@ Requires=docker.service
 Type=oneshot
 # refs.env holds the endpoint (POSTGRES_DUMP_S3_ENDPOINT, from the inventory
 # variable) and op:// references for the keys; op run resolves them at start,
-# so no key is stored on the host or in the repository.
+# so no key is stored on the host or in the repository. It also holds the public
+# age recipient (POSTGRES_DUMP_AGE_RECIPIENT) the script encrypts each dump to.
 StateDirectory=postgres-dump
 # The start marker lets the stop hook tell whether this run recorded a status.
 # The runtime directory is kept until ExecStopPost has run.

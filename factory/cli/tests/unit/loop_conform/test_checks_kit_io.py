@@ -63,3 +63,14 @@ def test_k2_skips_when_script_times_out(
 
     assert result.status == "SKIP"
     assert result.reason == "kit check timed out"
+
+
+def test_run_script_returns_not_found_code_when_bash_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = tmp_path / "kit/tools/check_all.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("exit 0\n")
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+
+    assert checks_kit.run_script(script) == checks_kit.NOT_FOUND == 127

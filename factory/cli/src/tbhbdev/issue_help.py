@@ -35,6 +35,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("move-touches", "Move Touches: lines before ## Context to the end of ## Context."),
     ("pickup", "Select GitHub issues using plan order and watcher history."),
     ("record-audit", "Compare open imported issues against their record blocks."),
+    ("refresh", "Apply event gateway changes to the issue snapshot."),
     ("relations-audit", "Audit issue relations on a snapshot."),
     ("reopen", "Reopen a closed issue."),
     ("restore", "Check or apply a restore of exported issues."),
