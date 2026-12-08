@@ -386,3 +386,27 @@ def test_review_body_example(name: str) -> None:
     posted = any(line.startswith(_POSTED) for line in body.splitlines())
     problems = check_review(body, posted=posted)
     assert bool(problems) != bool(expected["valid"]), f"{name}: {problems}"
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    sorted((EXAMPLES.parent / "analytics-settings").glob("*.toml")),
+    ids=lambda path: path.stem,
+)
+def test_analytics_schema_matches_shared_fixture(fixture: Path) -> None:
+    done = subprocess.run(
+        [
+            str(cue_runtime.resolve()),
+            "vet",
+            "-c",
+            "-d",
+            "#Analytics",
+            "analytics.cue",
+            str(fixture),
+        ],
+        cwd=EXAMPLES.parents[1],
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+    assert (done.returncode == 0) is fixture.stem.startswith("valid_"), done.stderr
