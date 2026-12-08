@@ -389,6 +389,13 @@ def test_set_readiness_refuses_types_outside_the_issues_app(
     assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "issue-type"
 
 
+def _stub_lint(monkeypatch: pytest.MonkeyPatch, *refusals: content_vet.Finding) -> None:
+    result = content_vet.CheckResult(refusals=refusals)
+    monkeypatch.setattr(
+        "tbhbdev.issue_check.content_vet.lint", lambda *_a, **_k: result
+    )
+
+
 def _comment_client(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -557,10 +564,7 @@ def test_comment_pass_without_existing_comment_posts_nothing(
 ) -> None:
     comments: list[dict[str, object]] = []
     writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint",
-        lambda *_a, **_k: content_vet.CheckResult(),
-    )
+    _stub_lint(monkeypatch)
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 0
     capsys.readouterr()
     assert comments == []
@@ -576,12 +580,7 @@ def test_comment_skips_closed_error_and_vale_outcomes(
     closed_payload = _payload("task")
     closed_payload["/repos/o/r/issues/1"]["state"] = "closed"
     writes, _ = _comment_client(monkeypatch, tmp_path, closed_payload, comments)
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint",
-        lambda *_a, **_k: content_vet.CheckResult(
-            refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
-        ),
-    )
+    _stub_lint(monkeypatch, content_vet.Finding("cue", "blocks.outcome", "Missing"))
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
     capsys.readouterr()
     assert writes == []
@@ -593,41 +592,27 @@ def test_comment_skips_closed_error_and_vale_outcomes(
     capsys.readouterr()
     assert writes_err == []
 
-    vale = Mock(return_value=[(3, "vale Google.Passive: avoid the passive voice")])
-    writes_vale, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
-    monkeypatch.setattr("tbhbdev.issue_check.pr_prose.lint", vale)
-    assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
-    assert "Google.Passive" in capsys.readouterr().out
-    assert writes_vale == []
 
-
-def test_vale_refusal_precedes_readiness_and_comment_writes(
+@pytest.mark.parametrize("flags", [["--comment"], ["--set-readiness", "--comment"]])
+def test_vale_refusal_precedes_every_write(
+    flags: list[str],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
 ) -> None:
-    comments: list[dict[str, object]] = []
-    writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
+    writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), [])
+    _stub_lint(monkeypatch, content_vet.Finding("cue", "blocks.verification", "No"))
+    ready = {"Readiness": SimpleNamespace(value="Ready", readable=True)}
     field_writes = Mock()
     monkeypatch.setattr(
-        "tbhbdev.issue_check.org_fields.read_org_fields",
-        lambda *_a, **_k: {"Readiness": SimpleNamespace(value="Ready", readable=True)},
+        "tbhbdev.issue_check.org_fields.read_org_fields", lambda *_a, **_k: ready
     )
     monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", field_writes)
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint",
-        lambda *_a, **_k: content_vet.CheckResult(
-            refusals=(content_vet.Finding("cue", "blocks.verification", "Missing"),)
-        ),
-    )
     vale = Mock(return_value=[(3, "vale Google.Passive: avoid the passive voice")])
     monkeypatch.setattr("tbhbdev.issue_check.pr_prose.lint", vale)
-    argv = ["check", "o/r#1", "--json", "--set-readiness", "--comment"]
-    assert issue.main(argv, "tbhbdev") == 2
+    assert issue.main(["check", "o/r#1", "--json", *flags], "tbhbdev") == 2
     assert "Google.Passive" in capsys.readouterr().out
-    assert field_writes.call_args_list == []
-    assert writes == []
-    assert comments == []
+    assert [field_writes.call_args_list, writes] == [[], []]
 
 
 @pytest.mark.parametrize("kind", ["spike", "research", "incident"])
@@ -651,13 +636,8 @@ def test_comment_uses_outgoing_text_guard(
 ) -> None:
     comments: list[dict[str, object]] = []
     writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint",
-        lambda *_a, **_k: content_vet.CheckResult(
-            refusals=(
-                content_vet.Finding("cue", "blocks.outcome", "See Plans/secret.md"),
-            )
-        ),
+    _stub_lint(
+        monkeypatch, content_vet.Finding("cue", "blocks.outcome", "See Plans/secret.md")
     )
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
     assert writes == []
@@ -674,12 +654,7 @@ def test_comment_posting_trailer_and_invalid_comments_payload(
     monkeypatch.setattr(
         "tbhbdev.issue_check.pr_attribution.posting_value", lambda _env: "agent=codex"
     )
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint",
-        lambda *_a, **_k: content_vet.CheckResult(
-            refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
-        ),
-    )
+    _stub_lint(monkeypatch, content_vet.Finding("cue", "blocks.outcome", "Missing"))
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
     capsys.readouterr()
     assert "Generated-by: agent=codex" in str(comments[0]["body"])
