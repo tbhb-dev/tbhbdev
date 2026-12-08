@@ -22,6 +22,7 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         "namespaces",
         "ui",
         "ui-tls",
+        "alloy",
         "ts",
     }
     for name, service in compose["services"].items():
@@ -137,3 +138,44 @@ def test_sidecar_forwards_the_two_services(compose: dict[str, Any]) -> None:
         for port, rule in service["TCP"].items()
     }
     assert forwards == {"7233": "temporal:7233", "443": "ui-tls:8443"}
+
+
+def test_server_serves_metrics_and_sends_traces_to_alloy(
+    compose: dict[str, Any],
+) -> None:
+    environment = compose["services"]["temporal"]["environment"]
+    assert environment["PROMETHEUS_ENDPOINT"] == "0.0.0.0:8000"
+    assert environment["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://alloy:4318"
+
+
+def test_alloy_collects_the_project_telemetry(compose: dict[str, Any]) -> None:
+    alloy = compose["services"]["alloy"]
+    assert alloy["image"].startswith("grafana/alloy:")
+    assert alloy["mem_limit"] == "256m"
+    assert alloy["cap_drop"] == ["ALL"]
+    assert "./alloy.alloy:/etc/alloy/alloy.alloy:ro" in alloy["volumes"]
+    assert "/var/run/docker.sock:/var/run/docker.sock:ro" in alloy["volumes"]
+    assert alloy["command"][:2] == ["run", "/etc/alloy/alloy.alloy"]
+    assert "--stability.level=public-preview" in alloy["command"]
+    assert alloy["environment"]["TEMPORAL_OTLP_ENDPOINT"]
+    config = (APP / "alloy.alloy").read_text()
+    assert '"temporal:8000"' in config
+    assert "loki.source.docker" in config
+    assert "com.docker.compose.project=temporal" in config
+    assert "otelcol.receiver.otlp" in config
+    assert "otelcol.exporter.otlphttp" in config
+    assert "otelcol.storage.file" in config
+    assert "sending_queue" in config
+    assert "storage = otelcol.storage.file" in config
+    for signal in ("metrics", "logs", "traces"):
+        assert f"{signal} = [otelcol.exporter.otlphttp.stack.input]" in config
+
+
+def test_alloy_scrapes_temporal_container_resources(compose: dict[str, Any]) -> None:
+    alloy = compose["services"]["alloy"]
+    assert alloy["cgroup"] == "host"
+    assert "/sys/fs/cgroup:/sys/fs/cgroup:ro" in alloy["volumes"]
+    config = (APP / "alloy.alloy").read_text()
+    assert "prometheus.exporter.cadvisor.temporal.targets" in config
+    assert 'source_labels = ["container_label_com_docker_compose_project"]' in config
+    assert re.search(r'regex\s*=\s*"temporal"', config)

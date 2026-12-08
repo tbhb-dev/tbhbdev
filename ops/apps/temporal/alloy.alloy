@@ -1,0 +1,93 @@
+// Server and container metrics, Docker logs, and server traces go to the
+// stack over OTLP with a queue on disk.
+otelcol.receiver.otlp "server" {
+	grpc {
+		endpoint = "0.0.0.0:4317"
+	}
+
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		traces = [otelcol.exporter.otlphttp.stack.input]
+	}
+}
+
+prometheus.scrape "temporal" {
+	targets         = [{"__address__" = "temporal:8000"}]
+	job_name        = "temporal/server"
+	scrape_interval = "30s"
+	forward_to      = [otelcol.receiver.prometheus.default.receiver]
+}
+
+prometheus.exporter.cadvisor "temporal" {
+	docker_only                  = true
+	enabled_metrics              = ["cpu", "memory"]
+	store_container_labels       = false
+	allowlisted_container_labels = ["com.docker.compose.project"]
+}
+
+prometheus.scrape "containers" {
+	targets         = prometheus.exporter.cadvisor.temporal.targets
+	job_name        = "temporal/containers"
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.temporal_containers.receiver]
+}
+
+prometheus.relabel "temporal_containers" {
+	forward_to = [otelcol.receiver.prometheus.default.receiver]
+
+	rule {
+		source_labels = ["container_label_com_docker_compose_project"]
+		regex         = "temporal"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "container_cpu_usage_seconds_total|container_memory_working_set_bytes"
+		action        = "keep"
+	}
+}
+
+otelcol.receiver.prometheus "default" {
+	output {
+		metrics = [otelcol.exporter.otlphttp.stack.input]
+	}
+}
+
+discovery.docker "project" {
+	host = "unix:///var/run/docker.sock"
+
+	filter {
+		name   = "label"
+		values = ["com.docker.compose.project=temporal"]
+	}
+}
+
+loki.source.docker "project" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.docker.project.targets
+	forward_to = [otelcol.receiver.loki.default.receiver]
+}
+
+otelcol.receiver.loki "default" {
+	output {
+		logs = [otelcol.exporter.otlphttp.stack.input]
+	}
+}
+
+otelcol.storage.file "queue" {
+	directory = "/var/lib/alloy/data/queue"
+}
+
+otelcol.exporter.otlphttp "stack" {
+	client {
+		endpoint = sys.env("TEMPORAL_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}

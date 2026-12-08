@@ -44,6 +44,8 @@ services:
       TEMPORAL_TLS_FRONTEND_SERVER_NAME: temporal
       TEMPORAL_TLS_REFRESH_INTERVAL: 1m
       TEMPORAL_ALLOW_NO_AUTH: "true"
+      PROMETHEUS_ENDPOINT: 0.0.0.0:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
     healthcheck:
       test: ["CMD-SHELL", 'nc -z -w 2 "$$HOSTNAME" 7233']
       interval: 10s
@@ -97,6 +99,32 @@ services:
       timeout: 5s
       retries: 12
 
+  alloy:
+    <<: *hardening
+    # yamllint disable-line rule:line-length
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    cgroup: host
+    mem_limit: 256m
+    restart: unless-stopped
+    depends_on:
+      - temporal
+    group_add:
+      - ${DOCKER_GID:?Set the Docker group id}
+    command:
+      - run
+      - /etc/alloy/alloy.alloy
+      - --stability.level=public-preview
+      - --storage.path=/var/lib/alloy/data
+    environment:
+      TEMPORAL_OTLP_ENDPOINT: ${TEMPORAL_OTLP_ENDPOINT:?Set the OTLP endpoint}
+    volumes:
+      - ./alloy.alloy:/etc/alloy/alloy.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - type: volume
+        source: alloy-data
+        target: /var/lib/alloy/data
+
   ts:
     image: tailscale/tailscale:v1.106.3@sha256:c5566a976f36ba480daa74c8cb059eba6004e902c9998c08ab876a643ce050b4
     mem_limit: 256m
@@ -116,6 +144,9 @@ services:
         source: ${TEMPORAL_OVERLAY_STATE_DIR:-./ts-state}
         target: /var/lib/tailscale
       - ./serve.json:/config/serve.json:ro
+
+volumes:
+  alloy-data: {}
 
 networks:
   default: {}

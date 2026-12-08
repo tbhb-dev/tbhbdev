@@ -24,6 +24,38 @@ def source(relative: str) -> str:
     return (ROLE / relative).read_text()
 
 
+def test_temporal_dashboard_covers_server_and_container_metrics() -> None:
+    dashboard_path = (
+        ANSIBLE.parent / "o11y/config/grafana/dashboards/general/temporal.json"
+    )
+    assert dashboard_path.is_file()
+    dashboard = json.loads(dashboard_path.read_text())
+    assert dashboard["title"] == "Temporal"
+    panels = {panel["title"]: panel for panel in dashboard["panels"]}
+    for title, metric, job in (
+        ("Request rate", "service_requests_total", "temporal/server"),
+        ("Request latency", "service_latency_bucket", "temporal/server"),
+        ("Persistence errors", "persistence_errors_total", "temporal/server"),
+        ("Task backlog", "approximate_backlog_count", "temporal/server"),
+        (
+            "Container memory",
+            "container_memory_working_set_bytes",
+            "temporal/containers",
+        ),
+        ("Container CPU", "container_cpu_usage_seconds_total", "temporal/containers"),
+    ):
+        panel = panels[title]
+        assert panel["datasource"]["uid"] == "mimir"
+        assert any(
+            f'{metric}{{job="{job}"}}' in target["expr"] for target in panel["targets"]
+        )
+    assert any(
+        link["title"] == "Shared Postgres"
+        and link["url"] == "/dashboards?query=Postgres"
+        for link in dashboard["links"]
+    )
+
+
 @pytest.fixture
 def settings() -> dict[str, object]:
     return cast("dict[str, object]", yaml.safe_load(source("defaults/main.yml"))) | {

@@ -1,0 +1,172 @@
+{
+  "uid": "temporal",
+  "title": "Temporal",
+  "description": "Temporal server and Docker Compose container metrics.",
+  "tags": ["temporal"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "Shared Postgres",
+      "tooltip": "Find the shared Postgres dashboard",
+      "url": "/dashboards?query=Postgres"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Request rate",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "reqps"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (rate(service_requests_total{job=\"temporal/server\"}[$__rate_interval]))",
+          "legendFormat": "{{service_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Request latency",
+      "description": "95th percentile request duration for each Temporal service.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "s"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(service_latency_bucket{job=\"temporal/server\"}[$__rate_interval])))",
+          "legendFormat": "p95 {{service_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Persistence errors",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "suffix: errors/s"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name) (rate(persistence_errors_total{job=\"temporal/server\"}[$__rate_interval])) or (0 * sum by (service_name) (rate(persistence_requests_total{job=\"temporal/server\"}[$__rate_interval])))",
+          "legendFormat": "{{service_name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Task backlog",
+      "description": "Approximate count of queued tasks across partitions of each task queue.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "short"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (namespace, taskqueue, task_type) (approximate_backlog_count{job=\"temporal/server\"})",
+          "legendFormat": "{{namespace}} / {{taskqueue}} / {{task_type}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Container memory",
+      "description": "Memory working set for each Temporal Compose container.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "bytes"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (instance, name) (container_memory_working_set_bytes{job=\"temporal/containers\"})",
+          "legendFormat": "{{name}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Container CPU",
+      "description": "CPU cores used by each Temporal Compose container.",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "suffix: cores"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (instance, name) (rate(container_cpu_usage_seconds_total{job=\"temporal/containers\"}[$__rate_interval]))",
+          "legendFormat": "{{name}}",
+          "range": true
+        }
+      ]
+    }
+  ]
+}
