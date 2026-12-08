@@ -32,7 +32,7 @@ def test_sentinels_and_layout() -> None:
         *(v.rstrip(b"\n") for v in values.values()),
         b"aa" * 16,
     )
-    expected = smoke.layout(values, (123, 456))
+    expected = smoke.layout(smoke.ALERT_PLACEHOLDERS | values, (123, 456))
     assert expected == {
         "alloy": (0, 0, 0o750, None),
         "grafana": (472, 472, 0o750, None),
@@ -47,6 +47,8 @@ def test_sentinels_and_layout() -> None:
         "secrets/grafana_agents_password": (472, 472, 0o400, 33),
         "secrets/alert_discord_webhook_url": (472, 472, 0o400, 74),
         "secrets/alert_smtp_password": (472, 472, 0o400, 32),
+        "secrets/alert_gateway_url": (472, 472, 0o400, 18),
+        "secrets/alert_gateway_secret": (472, 472, 0o400, 25),
         "secrets/s3.env": (123, 456, 0o600, 102),
     }
     assert smoke.layout_rule(expected, dict(expected)) is None

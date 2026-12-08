@@ -1,3 +1,14 @@
+---
+type: Standard
+id: standards
+practice: software-development
+title: Standard for writing standards
+description: Specify how to write rules that authors can follow and reviewers can check.
+status: active
+owner: tools
+updated: "2026-12-08"
+---
+
 # Standard for writing standards
 
 ## Purpose
@@ -38,7 +49,11 @@ This standard has no exceptions.
 
 ## Related
 
+- [Go observability standard](go-observability.md)
 - [Go testing standard](go-testing.md)
+- [Observability standard](observability.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
+- [Dependencies standard](dependencies.md)
 - [Human command-line experience](ux-cli-human.md)
+- [Security standard](security.md)
