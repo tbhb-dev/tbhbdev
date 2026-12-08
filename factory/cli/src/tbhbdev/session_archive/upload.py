@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""`tbhbdev session-archive upload`: copy fetched session sets to S3."""
+"""`tbhbdev session-archive upload`: copy fetched session sets to S3.
+
+Launch index keys (`index/launch/<launch_hash>.json`) hash the run name and
+sorted file SHA-256 digests so reused run names do not collide.
+"""
 
 import hashlib
 import hmac
@@ -159,7 +163,8 @@ def _upload_run(
     if manifest.get("status") != "copied" or not files:
         return
     run_name, harness = str(manifest["run"]), str(manifest["harness"])
-    launch_hash = _hash_id(run_name)
+    digests = "\n".join(sorted(str(f["sha256"]) for f in files))
+    launch_hash = _hash_id(f"{run_name}\n{digests}")
     session_ids = [str(s) for s in manifest.get("session_ids", [])]
     counts = {"created": 0, "refused_repeat": 0}
     keys: list[str] = []
@@ -173,13 +178,8 @@ def _upload_run(
         body = (run_dir / name).read_bytes()
         counts[_put_create_only(client, config, creds, key, body)] += 1
         keys.append(key)
-        entry = {
-            "name": name,
-            "key": key,
-            "size": item["size"],
-            "sha256": item["sha256"],
-        }
-        by_session.setdefault(s_hash, []).append(entry)
+        e = {"name": name, "key": key, "size": item["size"], "sha256": item["sha256"]}
+        by_session.setdefault(s_hash, []).append(e)
 
     for s_hash, s_files in sorted(by_session.items()):
         key = f"index/session/{harness}/{s_hash}.json"
@@ -247,14 +247,8 @@ def run(home: Path, config: Config) -> int:
                 continue
             try:
                 _upload_run(client, config, creds, run_dir, loki_url)
-            except (
-                OSError,
-                ValueError,
-                KeyError,
-                httpx2.HTTPError,
-                _UploadError,
-            ) as err:
+            except (OSError, ValueError, KeyError, httpx2.HTTPError, _UploadError) as e:
                 failed += 1
-                msg = f"session-archive: {run_dir.name}: {type(err).__name__}\n"
+                msg = f"session-archive: {run_dir.name}: {type(e).__name__}\n"
                 sys.stderr.write(msg)
         return int(failed > 0)

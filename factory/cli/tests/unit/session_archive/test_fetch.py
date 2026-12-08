@@ -5,6 +5,7 @@
 
 import hashlib
 import json
+import shutil
 import stat
 lazy from pathlib import Path
 
@@ -260,10 +261,9 @@ def _write_run(
         digest = hashlib.sha256(content).hexdigest()
         files.append({"name": name, "size": len(content), "sha256": digest})
         session_ids.append(SESSION)
-    harness = "agy" if status == "unsupported" else "claude"
     manifest = {
         "run": run,
-        "harness": harness,
+        "harness": "agy" if status == "unsupported" else "claude",
         "status": status,
         "session_ids": session_ids,
         "files": files,
@@ -292,7 +292,8 @@ def test_upload_writes_session_then_session_index_then_launch_index(
     bucket = _mock_bucket(monkeypatch)
     assert _run_upload() == 0
 
-    s_hash, l_hash = _h16(SESSION), _h16("run-a")
+    s_hash = _h16(SESSION)
+    l_hash = _h16(f"run-a\n{hashlib.sha256(content).hexdigest()}")
     s_key = f"claude/{s_hash}/{_h16(content)}.jsonl"
     si_key = f"index/session/claude/{s_hash}.json"
     li_key = f"index/launch/{l_hash}.json"
@@ -343,8 +344,7 @@ def test_unconfigured_or_skipped_or_failed_upload(
     _write_run(host.state, "run-a")
     assert fetch.main(["upload"], "tbhbdev session-archive") == 1
 
-    content = b"data\n"
-    s_key = f"claude/{_h16(SESSION)}/{_h16(content)}.jsonl"
+    s_key = f"claude/{_h16(SESSION)}/{_h16(b'data\n')}.jsonl"
     bucket = _mock_bucket(monkeypatch, fail_key=s_key)
     assert _run_upload() == 1
     assert [k for _, k, _ in bucket.puts] == [upload.GUARD_KEY, upload.GUARD_KEY, s_key]
@@ -358,3 +358,22 @@ def test_unconfigured_or_skipped_or_failed_upload(
     for _, _, hdrs in bucket2.puts:
         assert hdrs["authorization"].startswith("AWS4-HMAC-SHA256 ")
         assert {"x-amz-date", "x-amz-content-sha256"} <= set(hdrs)
+
+
+def test_reused_run_name_with_different_files_gets_distinct_launch_index(
+    host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bucket = _mock_bucket(monkeypatch)
+    _write_run(host.state, "run-a", b"first\n")
+    assert _run_upload() == 0
+    shutil.rmtree(host.raw / "run-a")
+    _write_run(host.state, "run-a", b"second\n")
+    assert _run_upload() == 0
+
+    launch_keys = [k for _, k in bucket.objects if k.startswith("index/launch/")]
+    digest = hashlib.sha256(b"second\n").hexdigest()
+    key = f"index/launch/{_h16(f'run-a\n{digest}')}.json"
+    assert len(launch_keys) == 2
+    assert key in launch_keys
+    doc = json.loads(bucket.objects[("sessions", key)])
+    assert [f["sha256"] for f in doc["files"]] == [digest]
