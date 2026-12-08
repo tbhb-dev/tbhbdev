@@ -282,9 +282,8 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
         fields["last_request_id"] = json.dumps(args.request_id, ensure_ascii=False)
     for key, value in fields.items():
         line = f"{key}: {value}"
-        pattern = (
-            rf"""(?m)^(?:{key}|"{key}"|'{key}'):[^\r\n]*(?:(?:\r?\n)+[ \t]+[^\r\n]*)*"""
-        )
+        key_pattern = rf"""(?:{key}|"{key}"|'{key}')"""
+        pattern = rf"(?m)^{key_pattern}:[^\r\n]*(?:(?:\r?\n)+[ \t]+[^\r\n]*)*"
         header, replaced = re.subn(pattern, lambda _, line=line: line, header)
         if not replaced:
             header += line + newline
@@ -303,9 +302,8 @@ def _run_snapshot_write(args: argparse.Namespace) -> str:
     _check_version(args, version)
     updated = item | _fields(args, item.get("state"))
     if args.verb == "comment":
-        comments = cast("list[object]", updated.get("comments", []))
         note = {"body": args.body, "request_id": args.request_id}
-        updated["comments"] = [*comments, note]
+        updated["comments"] = [*cast("list[object]", updated.get("comments", [])), note]
     updated["version"] = cast("int", version) + 1
     if args.request_id is not None:
         updated["last_request_id"] = args.request_id
