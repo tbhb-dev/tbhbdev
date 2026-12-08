@@ -276,15 +276,22 @@ def clean_merge_parent(repo: str, base: str, head: str) -> str | None:
         return None
 
 
-def dismissed_states(repo: str, number: object) -> dict[object, str]:
+def dismissed_states(repo: str, number: object, head: str) -> dict[object, str]:
     response = api(repo, f"issues/{number}/timeline", *PAGINATE)
     pages = cast("list[list[Record]]", response)  # pragma: no mutate
     states: dict[object, str] = {}
     for page in pages:
         for event in page:
             if event.get("event") == "review_dismissed":
-                dismissed = record(event["dismissed_review"])
-                states[dismissed["review_id"]] = str(dismissed.get("state", "")).upper()
+                dismissed = record(event.get("dismissed_review") or {})
+                review_id = dismissed.get("review_id")
+                state = str(dismissed.get("state", "")).upper()
+                if (
+                    review_id is not None
+                    and state == "APPROVED"
+                    and dismissed.get("dismissal_commit_id") == head
+                ):
+                    states[review_id] = state
     return states
 
 
@@ -325,7 +332,7 @@ def previous_head_approved(
     if not old_reviews:
         return False
     dismissed = (
-        dismissed_states(repo, number)
+        dismissed_states(repo, number, head)
         if any(review.get("state") == "DISMISSED" for review in old_reviews)
         else None
     )

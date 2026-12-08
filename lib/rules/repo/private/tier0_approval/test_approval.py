@@ -918,14 +918,17 @@ def _rev(
     }
 
 
-def _dismissed(rid: int, state: str) -> list[list[gate.Record]]:
+_OMIT = object()
+
+
+def _dismissed(rid: int, state: str, commit: object = HEAD) -> list[list[gate.Record]]:
+    dismissed: gate.Record = {"review_id": rid, "state": state}
+    if commit is not _OMIT:
+        dismissed["dismissal_commit_id"] = commit
     return [
         [
             {"event": "committed"},
-            {
-                "event": "review_dismissed",
-                "dismissed_review": {"review_id": rid, "state": state},
-            },
+            {"event": "review_dismissed", "dismissed_review": dismissed},
         ]
     ]
 
@@ -934,8 +937,13 @@ def _dismissed(rid: int, state: str) -> list[list[gate.Record]]:
     ("reviews", "timeline", "expected"),
     [
         ([_rev(10, "APPROVED"), _rev(21, "COMMENTED")], None, True),
-        ([_rev(11, "DISMISSED")], _dismissed(11, "approved"), True),
-        ([_rev(12, "DISMISSED")], _dismissed(12, "changes_requested"), False),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", HEAD), True),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", _OMIT), False),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", None), False),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", "c" * 40), False),
+        ([_rev(11, "DISMISSED")], _dismissed(11, "approved", "bad"), False),
+        ([_rev(11, "DISMISSED")], _dismissed(99, "approved", HEAD), False),
+        ([_rev(12, "DISMISSED")], _dismissed(12, "changes_requested", HEAD), False),
         ([_rev(13, "APPROVED", login=BOT["login"])], None, True),
         ([_rev(14, "APPROVED", login="maintainer", assoc="OWNER")], None, True),
         ([_rev(15, "APPROVED", login=WRITER["login"], assoc="OWNER")], None, False),
@@ -1014,3 +1022,23 @@ def test_decide_clean_base_merge_falls_back_when_unapproved(
     monkeypatch.setattr(gate, "previous_head_approved", Mock(return_value=False))
     result = gate.decide(RUN, ENV | {"MODE": "enforce"})
     assert (result["decision"], result["reason"]) == ("hold", "path-outside-tier0")
+
+
+def test_decide_clean_base_merge_holds_on_revoked_approval(
+    api: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api.configure_mock(
+        side_effect=(
+            *EVIDENCE[:4],
+            [[_rev(11, "DISMISSED")]],
+            _dismissed(11, "approved", _OMIT),
+        )
+    )
+    monkeypatch.setattr(gate, "changed_paths", Mock(return_value=(["app.py"], True)))
+    monkeypatch.setattr(gate, "clean_merge_parent", Mock(return_value=BASE))
+    result = gate.decide(RUN, ENV | {"MODE": "enforce"})
+    assert (result["decision"], result["reason"]) == ("hold", "path-outside-tier0")
+    assert api.call_args_list[-2:] == [
+        call(REPO, "pulls/5/reviews", "--paginate", "--slurp"),
+        call(REPO, "issues/5/timeline", "--paginate", "--slurp"),
+    ]
