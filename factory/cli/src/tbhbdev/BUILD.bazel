@@ -65,6 +65,17 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "adr_decision_index",
+    srcs = ["adr_decision_index.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":adr_decision",
+        ":content_model",
+    ],
+)
+
+cli_py_library(
     name = "agy",
     srcs = ["agy.py"],
     imports = [".."],

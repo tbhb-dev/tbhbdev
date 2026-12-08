@@ -12,13 +12,8 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 import httpx2
 
 from tbhbdev import runner
-from tbhbdev.adr_decision import (
-    export_rulings,
-    graph_rulings,
-    index_rulings,
-    lint_rulings,
-    read_rulings,
-)
+from tbhbdev.adr_decision import graph_rulings, lint_rulings, read_rulings
+from tbhbdev.adr_decision_index import export_rulings, index_rulings
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
