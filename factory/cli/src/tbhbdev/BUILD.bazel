@@ -197,6 +197,7 @@ cli_py_library(
         ":issue_record_audit",
         ":issue_status",
         ":userconfig",
+        ":userconfig_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_pickup",
         "//factory/cli/src/tbhbdev/content:issue_plans",
@@ -334,6 +335,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":userconfig",
+        ":userconfig_model",
         "@cli_pip//tbhb_telemetry",
     ],
 )

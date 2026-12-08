@@ -31,7 +31,7 @@ from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibili
 from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
-from tbhbdev.userconfig import ConfigError
+from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 

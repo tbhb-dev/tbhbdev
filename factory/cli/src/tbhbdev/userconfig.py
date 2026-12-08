@@ -27,7 +27,6 @@ from urllib.parse import urlsplit
 
 from tbhbdev.support.base_dirs import load_base_dirs
 from tbhbdev.userconfig_model import (
-    TELEMETRY_EXPORT_KEYS,
     ConfigError,
     IssueConfig,
     TelemetryConfig,
@@ -37,8 +36,6 @@ from tbhbdev.userconfig_model import (
     parse_telemetry,
     render_toml,
 )
-
-__all__ = ["TELEMETRY_EXPORT_KEYS", "ConfigError"]
 
 
 def load_issue() -> IssueConfig:
