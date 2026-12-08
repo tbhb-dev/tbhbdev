@@ -1,7 +1,5 @@
-//factory/cli/tests/unit/agent/run_host:test_telemetry
 //factory/cli/tests/unit/gh_app:test_shim
 //factory/cli/tests/unit/pull_request:test_close
-//factory/cli/tests/unit/pull_request:test_close_issue
 //factory/cli/tests/unit/pull_request:test_opened
 //factory/cli/tests/unit:test_agy
 //factory/cli/tests/unit/agent:test_agent_credentials
@@ -12,11 +10,9 @@
 //factory/cli/tests/unit/agent:test_review_post
 //factory/cli/tests/unit/agent:test_runfiles
 //factory/cli/tests/unit/agent:test_ssh_serve
-//factory/cli/tests/unit/agent:test_transport
 //factory/cli/tests/unit:test_cli
 //factory/cli/tests:test_conftest
 //factory/cli/tests/unit:test_content_vet
-//factory/cli/tests/unit:test_cue_runtime
 //factory/cli/tests/unit:test_gitleaks_check
 //factory/cli/tests/unit:test_secret
 //factory/cli/tests/unit:test_secrets
