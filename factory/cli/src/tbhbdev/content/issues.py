@@ -10,6 +10,7 @@ from urllib.parse import unquote
 
 from tbhbdev.content import (
     issue_create,
+    issue_decision_validity,
     issue_journal,
     issue_link_edges,
     issue_projects,
@@ -39,6 +40,7 @@ __all__ = [
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
+    "DecisionChange",
     "Edge",
     "EdgeKind",
     "GitHubClient",
@@ -50,6 +52,7 @@ __all__ = [
     "WorkNote",
     "add_comment",
     "add_to_project",
+    "change_decision",
     "close_issue",
     "create_issue",
     "link_dependency",
@@ -68,8 +71,10 @@ ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 Edge = issue_link_edges.Edge
 EdgeKind = issue_link_edges.Kind
+DecisionChange = issue_decision_validity.Change
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
+_REQUESTS_APP_TYPES = frozenset({"Decision", "Request"})
 _PRIVATE_PATH = re.compile(
     r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
     r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
@@ -89,13 +94,17 @@ _ORIGIN = re.compile(
 
 
 def _client(
-    client: Client | None, repository: str, *, projects: bool = False
+    client: Client | None,
+    repository: str,
+    *,
+    projects: bool = False,
+    app: str = "issues",
 ) -> Client:
     if client is not None:
         return client
     api = GitHubClient()
     if isinstance(GitHubClient, type) and isinstance(api, GitHubClient):
-        api.configure(repository, projects=projects)
+        api.configure(repository, projects=projects, app=app)
     return api
 
 
@@ -163,7 +172,8 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
             "create a local issue file instead of a GitHub issue"
         )
         raise Refused(message)
-    api = _client(client, repo, projects=project is not None)
+    app = "requests" if issue_type in _REQUESTS_APP_TYPES else "issues"
+    api = _client(client, repo, projects=project is not None, app=app)
     visibility = _visibility(api, repo)
     body = _outgoing_body(body)
     labels = list(labels)
@@ -310,6 +320,26 @@ def _write_text(
     ) as state:
         issue_journal.apply_text_writes(ref, writes, (*context, _audit), state)
     return None
+
+
+def change_decision(
+    change: DecisionChange,
+    *,
+    client: Client | None = None,
+    caller: str = "tbhbdev",
+    dry_run: bool = False,
+) -> Json:
+    """Check every endpoint, then write the change with the requests App."""
+    refs = (change.ruling, change.successor or change.ruling)
+    apis = {
+        f"{ref.owner}/{ref.repo}": _client(
+            client, f"{ref.owner}/{ref.repo}", app="requests"
+        )
+        for ref in refs
+    }
+    return issue_decision_validity.change_decision(
+        change, apis, (_check_text, caller), dry_run=dry_run
+    )
 
 
 def link_sub_issue(
