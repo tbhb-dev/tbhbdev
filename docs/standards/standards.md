@@ -62,5 +62,6 @@ This standard has no exceptions.
 - [Dependencies standard](dependencies.md)
 - [Human command-line experience](ux-cli-human.md)
 - [Naming standard](naming.md)
+- [Releases and versioning standard](releases-and-versioning.md)
 - [Security standard](security.md)
 - [Shell standard](shell.md)
