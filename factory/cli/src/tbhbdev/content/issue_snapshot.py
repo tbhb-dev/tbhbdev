@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -184,16 +184,19 @@ class IssueSnapshotStore:
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.execute("BEGIN")
             self._refuse_if_revoked(conn)
-            cursor = conn.execute("SELECT seq FROM snapshot_cursor").fetchone()
+            cursor = self.event_cursor(conn)
             compared, project = conn.execute(
                 "SELECT compared_at, work_project FROM snapshot_comparison"
             ).fetchone() or (None, None)
         last_read = datetime.fromisoformat(compared) if compared is not None else None
-        return cursor[0] if cursor else 0, last_read, project
+        return cursor, last_read, project
 
-    def event_cursor(self) -> int:
+    def event_cursor(self, conn: sqlite3.Connection | None = None) -> int:
         """Return the last gateway sequence applied to the published rows."""
-        return self.event_state()[0]
+        db = nullcontext(conn) if conn else closing(sqlite3.connect(self.db_path))
+        with db as reader:
+            row = reader.execute("SELECT seq FROM snapshot_cursor").fetchone()
+        return row[0] if row else 0
 
     def pending_deliveries(self, delivery_ids: set[str]) -> set[str]:
         """Find delivery IDs that still need to be applied."""
