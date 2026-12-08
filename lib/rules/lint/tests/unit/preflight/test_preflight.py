@@ -540,14 +540,14 @@ def test_affected_tests_filters_tags_and_reports_fallback(
 
     asyncio.run(preflight.affected_tests("base-sha", "head-sha", tmp_path))
 
-    assert commands[-1] == (
-        "bazelisk",
-        "test",
-        "--config=ci",
-        "--test_tag_filters=-slow-external,-ci-only,-rules-smoke",
-        "--build_tests_only",
-        f"--target_pattern_file={targets}",
-    )
+    command = commands[-1]
+    assert command[:3] == ("bazelisk", "test", "--config=ci")
+    assert command[-1] == f"--target_pattern_file={targets}"
+    # Agent preflight leaves the nested-Bazel rules-smoke tests to CI.
+    assert "--test_tag_filters=-slow-external,-ci-only,-rules-smoke" in command
+    # One run must not overload a shared host.
+    assert "--jobs=8" in command
+    assert "--local_test_jobs=4" in command
     warning = capsys.readouterr().err
     if fallback:
         assert "Warning: affected test selection fell back to all targets" in warning
