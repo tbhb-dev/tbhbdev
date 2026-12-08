@@ -158,4 +158,4 @@ These wait for a need, and nothing in today's deploy depends on them:
 - [B. Alternatives considered](B-alternatives.md): the options not taken, and why.
 - [C. Deployment](C-deployment.md): the Compose sketch, ports, credentials, observability, and backups.
 - [D. Decisions](D-decisions.md): 0 open, then the decided record.
-- [E. Host-health worker](E-host-health-worker.md): how the host-health worker sweeps hosts, which identity it uses, and how its certificate renews.
+- [E. Host-health worker](E-host-health-worker.md): the host-health worker, with its sweep, identity, and certificate renewal.

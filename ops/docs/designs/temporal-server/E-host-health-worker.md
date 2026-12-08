@@ -24,7 +24,7 @@ The worker polls the `host-health` task queue ([D7](D-decisions.md#d7-which-name
 
 ## Identity
 
-The worker connects to the frontend at `<frontend-service-name>` with its own client leaf from the internal certificate authority. The leaf specifies the identity `<host-health-identity>`, and no other client shares it. The key sits at `<certificate-directory>` with mode 0600. Mutual Transport Layer Security (TLS) stays the only access control ([D2](D-decisions.md#d2-is-mutual-transport-layer-security-the-only-access-control-on-the-frontend)), so the leaf has full rights in every namespace. Ops can revoke it alone.
+The worker connects to the frontend at `<frontend-service-name>` with its own client leaf from the internal certificate authority. The leaf specifies the identity `<host-health-identity>`, and no other client shares it. The key is at `<certificate-directory>` with mode 0600. Mutual Transport Layer Security (TLS) stays the only access control ([D2](D-decisions.md#d2-is-mutual-transport-layer-security-the-only-access-control-on-the-frontend)), so the leaf has full rights in every namespace. Ops can revoke it alone.
 
 ## Renewal path
 
