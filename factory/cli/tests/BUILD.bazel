@@ -461,9 +461,9 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:hosts",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/agent/driver:lifecycle",
-        "//factory/cli/src/tbhbdev/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/agent/driver:startup",
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
+        "//factory/cli/src/tbhbdev/agent/launch:metadata",
         "//factory/cli/src/tbhbdev/support:polling",
     ],
 )

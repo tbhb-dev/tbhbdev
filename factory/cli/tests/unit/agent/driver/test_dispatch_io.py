@@ -12,7 +12,8 @@ from tbhbdev import version
 from tbhbdev.agent import process_group, runfiles, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions.run_state import Group
-from tbhbdev.agent.driver import dispatch, metadata
+from tbhbdev.agent.driver import dispatch
+from tbhbdev.agent.launch import metadata
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh
 

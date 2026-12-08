@@ -9,12 +9,12 @@ from tbhbdev.agent.driver.cleanup import clean
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions.output import launched, sandbox
 from tbhbdev.agent.driver.lifecycle import close_session, kill
-from tbhbdev.agent.driver.metadata import not_owner
+from tbhbdev.agent.launch.metadata import not_owner
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 

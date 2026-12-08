@@ -34,11 +34,8 @@ from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, request
 from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.agent.driver import launch as coordinator
-from tbhbdev.agent.driver import (
-    metadata,
-    version_heal,
-)
-from tbhbdev.agent.launch import usage
+from tbhbdev.agent.driver import version_heal
+from tbhbdev.agent.launch import metadata, usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
 
@@ -46,7 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 
 def test_default_launch_sends_unsandboxed_request(

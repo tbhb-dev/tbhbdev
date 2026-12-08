@@ -10,8 +10,9 @@ from agent_driver_example import execution_arguments
 from agent_example import MARKER, settings
 
 from tbhbdev.agent.decisions import repo
-from tbhbdev.agent.driver import hosts, lifecycle, metadata, startup, version_heal
+from tbhbdev.agent.driver import hosts, lifecycle, startup, version_heal
 from tbhbdev.agent.driver import launch as coordinator
+from tbhbdev.agent.launch import metadata
 from tbhbdev.support import polling
 
 if TYPE_CHECKING:

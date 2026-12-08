@@ -14,10 +14,8 @@ from driver_scenarios import (
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.driver import launch as coordinator
-from tbhbdev.agent.driver import (
-    metadata,
-    startup,
-)
+from tbhbdev.agent.driver import startup
+from tbhbdev.agent.launch import metadata
 from tbhbdev.support import ssh
 lazy from tbhbdev.agent import model
 

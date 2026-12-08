@@ -15,9 +15,9 @@ from tbhbdev import secrets, telemetry, userconfig, version
 from tbhbdev.agent import admission, cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits, remote_host
-from tbhbdev.agent.driver import hosts, metadata, startup, version_heal
+from tbhbdev.agent.driver import hosts, startup, version_heal
 from tbhbdev.agent.driver import launch as driver_launch
-from tbhbdev.agent.launch import command, launcher, ship
+from tbhbdev.agent.launch import command, launcher, metadata, ship
 from tbhbdev.agent.model import Host, Invalid, Profile, Settings
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh

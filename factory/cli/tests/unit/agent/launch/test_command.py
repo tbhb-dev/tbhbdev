@@ -19,8 +19,8 @@ from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.driver import launch, metadata, startup, version_heal
-from tbhbdev.agent.launch import command, ship, usage
+from tbhbdev.agent.driver import launch, startup, version_heal
+from tbhbdev.agent.launch import command, metadata, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 PROG = "tbhbdev agent launch"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"

@@ -11,34 +11,40 @@ from typing import TYPE_CHECKING
 from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, host_tools, settings, transport
 from tbhbdev.agent.decisions import request
-from tbhbdev.agent.driver import (
-    arguments,
-    dispatch,
-    hosts,
-    metadata,
-    reviews,
-    startup,
-)
+from tbhbdev.agent.driver import dispatch, hosts, reviews, startup
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
-from tbhbdev.agent.launch import ship, usage
+from tbhbdev.agent.launch import (
+    metadata,
+    ship,
+    usage,
+)
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.model import OS, Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
+from tbhbdev.config import agent as config
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _NO_HOST = 3
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
+
+
+def duration(text: str) -> int:
+    value = config.parse_duration(text)
+    if value is None:
+        message = "must be bare seconds or a number ending in s, m or h, up to 7 days"
+        raise argparse.ArgumentTypeError(message)
+    return value
 
 
 def build_parser(prog: str) -> argparse.ArgumentParser:
@@ -58,7 +64,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     p.add_argument("--attr", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--expect-commit", action=argparse.BooleanOptionalAction)
     p.add_argument("--account")
-    p.add_argument("--timeout", type=arguments.duration)
+    p.add_argument("--timeout", type=duration)
     p.add_argument("--class", dest="class_")
     p.add_argument("--worker-workflow", type=worker_identity.workflow)
     p.add_argument("name")

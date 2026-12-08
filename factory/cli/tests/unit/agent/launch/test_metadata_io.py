@@ -7,25 +7,35 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
+from agent_driver_example import Remote, setup
 from driver_scenarios import (
     COMMIT,
     CONFIG,
     arguments,
     command,
     launch,
+    ticking,
 )
 
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver import launch as coordinator
-from tbhbdev.agent.driver import (
-    metadata,
-)
+from tbhbdev.agent.launch import metadata
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from agent_driver_example import Remote
+
+@pytest.fixture
+def remote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> Remote:
+    assert isolated_home.is_dir()
+    result = setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
+    ticking(monkeypatch, 10)
+    return result
 
 
 @pytest.mark.usefixtures("isolated_home")
