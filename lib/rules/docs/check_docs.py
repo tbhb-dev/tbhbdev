@@ -69,29 +69,29 @@ def _headings(body: str) -> tuple[str, list[str]]:
     return h1, h2s
 
 
-def _rule_row(line: str, hdrs: list[str]) -> dict[str, str] | None:
+def _rule_row(line: str, cols: list[str]) -> dict[str, str] | None:
     cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
     if all(set(c) <= {"-", ":"} and c for c in cells):
         return None
-    if len(cells) >= len(COLS) and hdrs[: len(COLS)] == COLS:
+    if len(cells) >= len(COLS) and cols[: len(COLS)] == COLS:
         return dict(zip(COLS, cells[: len(COLS)], strict=True))
     return None
 
 
 def _rules(body: str) -> list[dict[str, str]]:
     in_rules = False
-    hdrs: list[str] = []
+    cols: list[str] = []
     rules: list[dict[str, str]] = []
     for line in body.splitlines():
         if line.startswith("## "):
             in_rules = line[3:].strip() == "Rules"
         elif in_rules and line.strip().startswith("|"):
-            if not hdrs:
-                hdrs = [
+            if not cols:
+                cols = [
                     c.strip().strip("`").lower()
                     for c in line.strip().strip("|").split("|")
                 ]
-            elif row := _rule_row(line, hdrs):
+            elif row := _rule_row(line, cols):
                 rules.append(row)
     return rules
 
@@ -166,8 +166,8 @@ def _check_std(root: Path, page: Path, text: str, *, req_cue: bool) -> list[str]
         "headings": h2s,
         "rules": rules,
     }
-    if cerr := _cue_vet("#StandardPage", payload, req_cue=req_cue):
-        errs.append(f"{rel}: {cerr}")
+    if cue_err := _cue_vet("#StandardPage", payload, req_cue=req_cue):
+        errs.append(f"{rel}: {cue_err}")
     return errs + _links(root, page, body)
 
 
@@ -187,8 +187,8 @@ def _check_arc42(root: Path, page: Path, text: str, *, req_cue: bool) -> list[st
         data["section"] = num
         if not re.match(rf"^{num}(?:\.|\s|$)", title):
             errs.append(f"{rel}: H1 '{title}' must start with section {num}")
-    if cerr := _cue_vet("#Arc42Page", data, req_cue=req_cue):
-        errs.append(f"{rel}: {cerr}")
+    if cue_err := _cue_vet("#Arc42Page", data, req_cue=req_cue):
+        errs.append(f"{rel}: {cue_err}")
     return errs + _links(root, page, body)
 
 

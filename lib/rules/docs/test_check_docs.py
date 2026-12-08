@@ -73,9 +73,9 @@ def test_standard_errors(tmp_path: Path) -> None:
 def test_links_and_arc42(tmp_path: Path) -> None:
     sub = tmp_path / "docs"
     _w(sub, "01-intro.md", "# 1. Intro\n[Missing](nope.md) [Escape](../out.md)\n")
-    lerrs = check_docs.check_tree(sub, "arc42", require_all_sections=False)
-    assert any("broken link: nope.md" in e for e in lerrs)
-    assert any("link escapes root: ../out.md" in e for e in lerrs)
+    link_errs = check_docs.check_tree(sub, "arc42", require_all_sections=False)
+    assert any("broken link: nope.md" in e for e in link_errs)
+    assert any("link escapes root: ../out.md" in e for e in link_errs)
 
     good = tmp_path / "good"
     for i in range(1, 13):
@@ -87,10 +87,10 @@ def test_links_and_arc42(tmp_path: Path) -> None:
     bad = tmp_path / "bad"
     _w(bad, "01-intro.md", "# 2. Wrong\nBody.\n")
     _w(bad, "bad.md", "---\n: [\n---\n# Bad\n")
-    berrs = check_docs.check_tree(bad, "arc42", require_all_sections=True)
-    assert any("section 1" in e for e in berrs)
-    assert any("invalid YAML" in e for e in berrs)
-    assert any("missing arc42 section 02" in e for e in berrs)
+    bad_errs = check_docs.check_tree(bad, "arc42", require_all_sections=True)
+    assert any("section 1" in e for e in bad_errs)
+    assert any("invalid YAML" in e for e in bad_errs)
+    assert any("missing arc42 section 02" in e for e in bad_errs)
 
 
 def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
