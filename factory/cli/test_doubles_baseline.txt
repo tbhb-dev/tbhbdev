@@ -44,6 +44,7 @@ factory/cli/tests/integration/pull_request/test_size_gate.py
 factory/cli/tests/integration/review/test_review.py
 factory/cli/tests/integration/review/test_review_doc.py
 factory/cli/tests/integration/review/test_review_prompt.py
+factory/cli/tests/integration/support/test_ssh_io.py
 factory/cli/tests/integration/test_content_review.py
 factory/cli/tests/run_host_fixtures.py
 factory/cli/tests/runfile_fixtures.py
@@ -58,11 +59,13 @@ factory/cli/tests/unit/admin/test_request.py
 factory/cli/tests/unit/agent/bundle/test_home.py
 factory/cli/tests/unit/agent/bundle/test_run.py
 factory/cli/tests/unit/agent/bundle/test_stamp.py
+factory/cli/tests/unit/agent/driver/test_cleanup_io.py
 factory/cli/tests/unit/agent/driver/test_dispatch_io.py
 factory/cli/tests/unit/agent/driver/test_hosts_io.py
 factory/cli/tests/unit/agent/driver/test_launch_io.py
 factory/cli/tests/unit/agent/driver/test_launcher_io.py
 factory/cli/tests/unit/agent/driver/test_lifecycle_io.py
+factory/cli/tests/unit/agent/driver/test_startup_io.py
 factory/cli/tests/unit/agent/driver/test_version_heal_io.py
 factory/cli/tests/unit/agent/launch/test_command.py
 factory/cli/tests/unit/agent/launch/test_ship.py
@@ -203,6 +206,13 @@ factory/cli/tests/unit/test_content_vet.py
 factory/cli/tests/unit/test_cue_runtime.py
 factory/cli/tests/unit/test_gitleaks_check.py
 factory/cli/tests/unit/test_issue.py
+factory/cli/tests/unit/test_issue_check.py
+factory/cli/tests/unit/test_issue_decision.py
+factory/cli/tests/unit/test_issue_export.py
+factory/cli/tests/unit/test_issue_move_touches.py
+factory/cli/tests/unit/test_issue_plan.py
+factory/cli/tests/unit/test_issue_status.py
+factory/cli/tests/unit/test_issue_transfer.py
 factory/cli/tests/unit/test_plugins.py
 factory/cli/tests/unit/test_prose_check.py
 factory/cli/tests/unit/test_secrets.py

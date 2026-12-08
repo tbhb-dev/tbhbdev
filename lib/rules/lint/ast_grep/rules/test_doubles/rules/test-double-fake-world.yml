@@ -18,6 +18,21 @@ rule:
     - pattern: time_machine.$FUNC($$$ARGS)
     - pattern: mocker.patch($TARGET, $$$ARGS)
     - pattern: patch($TARGET, $$$ARGS)
+    # Check the attribute first because `any` picks a branch before applying constraints.
+    - all:
+        - any:
+            - pattern: mocker.patch.object($_, $_, $$$ARGS)
+            - pattern: patch.object($_, $_, $$$ARGS)
+        - has:
+            field: arguments
+            has:
+              kind: string
+              regex: "^[\"'](time|datetime|os|pathlib|shutil|tempfile|builtins|io)[\"']$"
+              nthChild:
+                position: 2
+                ofRule:
+                  not:
+                    kind: comment
     - pattern: mocker.patch.object($MODULE, $$$ARGS)
     - pattern: patch.object($MODULE, $$$ARGS)
     - kind: identifier
