@@ -246,7 +246,9 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/support:exit_codes",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 

@@ -1,15 +1,19 @@
-from typing import TYPE_CHECKING, ClassVar
+from pathlib import Path
+from typing import ClassVar
 
-lazy import pytest
+import pytest
 
 from tbhbdev import cli
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _noop_scan(*_args: object, **_kwargs: object) -> None:
     return None
+
+
+@pytest.fixture(autouse=True)
+def _stub_prose_lint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("tbhbdev.issue_move_touches.root", lambda: tmp_path)
+    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", lambda *_a, **_k: [])
 
 
 def _make_move_touches_client(
@@ -230,6 +234,81 @@ def test_move_touches_error_exits(
 
     monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", ErrorClient)
     assert cli.main(["issue", "move-touches", "o/r#8"]) == 2
+
+
+@pytest.mark.parametrize("extra", [[], ["--dry-run"]], ids=["write", "dry-run"])
+def test_move_touches_refuses_body_with_vale_error_before_any_write(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    extra: list[str],
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        9: {
+            "number": 9,
+            "title": "Vale error",
+            "version": 1,
+            "body": "Touches: `i.py`\n\n## Context\n\nBody nine.\n",
+        },
+    }
+    client_cls = _make_move_touches_client(issues_by_number, {})
+    checked: list[list[str]] = []
+
+    def refuse(
+        lines: list[str], *_args: object, **_kwargs: object
+    ) -> list[tuple[int, str]]:
+        checked.append(lines)
+        return [(3, "Vale.Error")]
+
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", refuse)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r#9", *extra]) == 1
+    assert "line 3: Vale.Error" in capsys.readouterr().err
+    assert checked == [["## Context", "", "Body nine.", "", "Touches: `i.py`"]]
+    assert client_cls.patched == {}
+
+
+def test_move_touches_lints_context_first_body_as_issue_with_vale_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issues_by_number: dict[int, dict[str, object]] = {
+        10: {
+            "number": 10,
+            "title": "Starts with context",
+            "version": 1,
+            "body": "Touches: `j.py`\n\n## Context\n\nBody ten.\n",
+        },
+    }
+    client_cls = _make_move_touches_client(issues_by_number, {})
+    calls: list[tuple[list[str], int, dict[str, object]]] = []
+
+    def record(lines: list[str], first: int, **kwargs: object) -> list[tuple[int, str]]:
+        calls.append((lines, first, kwargs))
+        return []
+
+    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", record)
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert cli.main(["issue", "move-touches", "o/r#10"]) == 0
+    assert calls == [
+        (
+            ["## Context", "", "Body ten.", "", "Touches: `j.py`"],
+            1,
+            {
+                "path": Path(".github/ISSUE_BODY.md"),
+                "drop": frozenset(),
+                "vale_only": True,
+            },
+        )
+    ]
+    assert client_cls.patched["/repos/o/r/issues/10"]["body"].startswith("## Context")
 
 
 def test_move_touches_keeps_touches_outside_four_backtick_fence(
