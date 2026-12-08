@@ -40,6 +40,7 @@ class Fake:
     )
     failure: str = ""
     by_method: dict[str, httpx2.Response] = field(default_factory=dict)
+    by_path: dict[tuple[str, str], httpx2.Response] = field(default_factory=dict)
     stores: list[int] = field(default_factory=list)
 
 
@@ -75,7 +76,6 @@ def fake(tmp_path: Path, config_file: Path) -> Fake:
     )
     reads: list[str] = []
     requests: list[httpx2.Request] = []
-    stores: list[int] = []
 
     class Reader:
         def read(self, ref: str, /) -> str:
@@ -99,23 +99,22 @@ def fake(tmp_path: Path, config_file: Path) -> Fake:
             )
         if result.failure == "call":
             raise httpx2.ReadError(TOKEN)
-        return result.by_method.get(req.method, result.reply)
+        return result.by_path.get(
+            (req.method, req.url.path), result.by_method.get(req.method, result.reply)
+        )
 
     (tmp_path / "enabled").touch()
     env = gh_app_runtime.Env(
         tmp_path,
         lambda: 1800000000,
-        lambda: (stores.append(1), Reader())[1],
+        lambda: (result.stores.append(1), Reader())[1],
         gh_app_runtime.run_openssl,
         httpx2.MockTransport(transport),
     )
-    result = Fake(
-        request.Runtime(Audit(tmp_path / "audit"), env, tmp_path / "enabled", settings),
-        key,
-        reads,
-        requests,
-        stores=stores,
+    runtime = request.Runtime(
+        Audit(tmp_path / "audit"), env, tmp_path / "enabled", settings
     )
+    result = Fake(runtime, key, reads, requests)
     return result
 
 
