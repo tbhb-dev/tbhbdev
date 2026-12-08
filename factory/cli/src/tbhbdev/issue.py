@@ -26,7 +26,7 @@ from tbhbdev import (
 )
 from tbhbdev.content import (
     issue_client,
-    issue_decision_cli,
+    issue_decisions,
     issue_read,
     issue_relations,
     issue_restore,
@@ -479,14 +479,16 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    if issue_decision_cli.handles(argv):
-        handlers = (
-            content.supersede_decision,
-            content.amend_decision,
-            content.withdraw_decision,
-            content.expire_decision,
+    if argv and (
+        argv[0] in {"withdraw", "expire"}
+        or (argv[0] == "decision" and argv[1:2] in (["withdraw"], ["expire"]))
+    ):
+        return issue_decisions.run_cli(
+            argv,
+            prog,
+            issue_read.qualified_ref,
+            (content.withdraw_decision, content.expire_decision),
         )
-        return issue_decision_cli.main(argv, prog, handlers)
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)

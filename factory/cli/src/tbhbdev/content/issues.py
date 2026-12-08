@@ -420,34 +420,6 @@ resolve_client = _client
 _DECISION_OPS = (_client, _check_text)
 
 
-def supersede_decision(
-    target: IssueRef,
-    successor: IssueRef,
-    *,
-    reason: str = "",
-    effective_date: str | None = None,
-    opts: DecisionOptions | None = None,
-) -> Json:
-    """Replace an active Decision ruling with a successor Decision ruling."""
-    return issue_decisions.update_decision(
-        "supersede", target, successor, _DECISION_OPS, (reason, effective_date, opts)
-    )
-
-
-def amend_decision(
-    target: IssueRef,
-    successor: IssueRef,
-    *,
-    reason: str = "",
-    effective_date: str | None = None,
-    opts: DecisionOptions | None = None,
-) -> Json:
-    """Amend an active Decision ruling while keeping the original active."""
-    return issue_decisions.update_decision(
-        "amend", target, successor, _DECISION_OPS, (reason, effective_date, opts)
-    )
-
-
 def withdraw_decision(
     target: IssueRef,
     reason: str,
@@ -457,7 +429,7 @@ def withdraw_decision(
 ) -> Json:
     """Withdraw an active Decision ruling, preserving reason and effective date."""
     return issue_decisions.update_decision(
-        "withdraw", target, None, _DECISION_OPS, (reason, effective_date, opts)
+        "withdraw", target, _DECISION_OPS, (reason, effective_date, opts)
     )
 
 
@@ -470,5 +442,5 @@ def expire_decision(
 ) -> Json:
     """Expire an active Decision ruling, preserving reason and effective date."""
     return issue_decisions.update_decision(
-        "expire", target, None, _DECISION_OPS, (reason, effective_date, opts)
+        "expire", target, _DECISION_OPS, (reason, effective_date, opts)
     )
