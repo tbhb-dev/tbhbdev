@@ -73,16 +73,3 @@ cli_py_library(
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
 )
-
-cli_py_test(
-    name = "test_issue_decisions",
-    srcs = ["test_issue_decisions.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)

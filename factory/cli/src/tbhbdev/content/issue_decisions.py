@@ -574,10 +574,10 @@ def run_cli(
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1 if isinstance(exc, Refused) else 64
     except (
-        OSError,
-        RuntimeError,
-        TypeError,
         ValueError,
+        TypeError,
+        RuntimeError,
+        OSError,
         subprocess.SubprocessError,
     ) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
