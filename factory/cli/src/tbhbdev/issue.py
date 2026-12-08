@@ -222,7 +222,7 @@ def _run_write(args: argparse.Namespace) -> str:
 
 
 def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
-    return userconfig.load_issue().store or Path(default)
+    return Path(userconfig.load_issue().store or default)
 
 
 def _check_version(args: argparse.Namespace, version: object) -> None:

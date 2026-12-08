@@ -96,7 +96,8 @@ def _resolve_settings(config: userconfig.TelemetryConfig) -> None:
         _apply_settings(managed, "managed", sources)
     if len(sources) < len(_KEYS):
         with suppress(RuntimeError):  # Path.home() can fail for an unknown account.
-            config_dir = config.claude_config_dir or Path.home() / ".claude"
+            directory = config.claude_config_dir
+            config_dir = Path(directory) if directory else Path.home() / ".claude"
             _apply_settings(config_dir / "settings.json", "user", sources)
 
     _report(sources)

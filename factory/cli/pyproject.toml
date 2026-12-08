@@ -85,7 +85,7 @@ layers = [
   "tbhbdev.adr_decision",
   "tbhbdev.config",
   "tbhbdev.runner | tbhbdev.userconfig | tbhbdev.secrets_connect | tbhbdev.telemetry | tbhbdev.gh_agent | tbhbdev.plugins | tbhbdev.content_decision_record | tbhbdev.content_review | tbhbdev.content_vet | tbhbdev.cue_runtime",
-  "tbhbdev.version | tbhbdev.issue_import | tbhbdev.pinned_tools | tbhbdev.run_end",
+  "tbhbdev.version | tbhbdev.issue_import | tbhbdev.pinned_tools | tbhbdev.run_end | tbhbdev.userconfig_model",
   "tbhbdev.content_model",
   "tbhbdev.support",
 ]
@@ -302,6 +302,7 @@ source_modules = [
   "tbhbdev.config.agent",
   "tbhbdev.config.host_names",
   "tbhbdev.config.table",
+  "tbhbdev.userconfig_model",
   "tbhbdev.identity.antigravity.payload",
   "tbhbdev.identity.claude.matching",
   "tbhbdev.identity.claude.payload",

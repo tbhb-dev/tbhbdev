@@ -343,7 +343,17 @@ cli_py_library(
     srcs = ["userconfig.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:base_dirs"],
+    deps = [
+        ":userconfig_model",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
+    ],
+)
+
+cli_py_library(
+    name = "userconfig_model",
+    srcs = ["userconfig_model.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(

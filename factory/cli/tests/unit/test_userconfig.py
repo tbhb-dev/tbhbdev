@@ -28,7 +28,7 @@ def test_issue_config_parses_writer_and_store(
     config = userconfig.load_issue()
 
     assert config.writer == "vault"
-    assert config.store == tmp_path
+    assert config.store == str(tmp_path)
 
 
 def test_issue_config_rejects_an_unknown_writer(
