@@ -901,7 +901,9 @@ def test_decision_changes_write_with_the_requests_app(
             raise cw.Refused(message)
 
     monkeypatch.setattr(cw, "GitHubClient", Stop)
-    request = cw.DecisionChange("supersede", REF, CHILD, date(2026, 12, 1), "why", "r")
+    request = cw.issue_decision_validity.Change(
+        "supersede", REF, CHILD, date(2026, 12, 1), "why", "r"
+    )
     with pytest.raises(cw.Refused, match="stop"):
         cw.change_decision(request)
     assert configured == [("example/demo", "requests"), ("example/other", "requests")]
@@ -963,7 +965,9 @@ def values(api: DecisionClient, ref: cw.IssueRef) -> cw.Json:
     return cast("cw.Json", cw.split_issue_record(str(api.issues[ref.path]["body"]))[1])
 
 
-def change(verb: str = "supersede", **over: object) -> cw.DecisionChange:
+def change(
+    verb: str = "supersede", **over: object
+) -> cw.issue_decision_validity.Change:
     fields = {
         "verb": verb,
         "ruling": DECIDED,
@@ -972,10 +976,12 @@ def change(verb: str = "supersede", **over: object) -> cw.DecisionChange:
         "reason": "clearer",
         "request_id": "req-1",
     }
-    return cw.DecisionChange(**(fields | over))  # type: ignore[arg-type]
+    return cw.issue_decision_validity.Change(**(fields | over))  # type: ignore[arg-type]
 
 
-def run(api: DecisionClient, request: cw.DecisionChange) -> cw.Json | None:
+def run(
+    api: DecisionClient, request: cw.issue_decision_validity.Change
+) -> cw.Json | None:
     return cw.change_decision(request, client=api)
 
 
@@ -1023,7 +1029,9 @@ def pair() -> DecisionClient:
     ],
 )
 def test_refusals_write_nothing(
-    message: str, build: Callable[[], DecisionClient], asked: cw.DecisionChange
+    message: str,
+    build: Callable[[], DecisionClient],
+    asked: cw.issue_decision_validity.Change,
 ) -> None:
     api = build()
     with pytest.raises(cw.Refused, match=message):

@@ -19,7 +19,7 @@ from tbhbdev.content.issue_work_notes import find_comment_by_marker
 from tbhbdev.content_model import Json, Refused, render_issue_body, split_issue_record
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Sequence
 
 ACTIVE = frozenset({"decided", "active", "amended"})
 OPERATORS = frozenset({"tbhb", "@tbhb"})
@@ -72,7 +72,7 @@ def _held(values: Json) -> list[str]:
     ]
 
 
-def _reaches(apis: Mapping[str, Client], values: Json, goal: IssueRef) -> bool:
+def _reaches(apis: Callable[[str], Client], values: Json, goal: IssueRef) -> bool:
     seen: set[str] = set()
     pending = _held(values)
     while pending:
@@ -84,9 +84,10 @@ def _reaches(apis: Mapping[str, Client], values: Json, goal: IssueRef) -> bool:
         ref = IssueRef(found["owner"], found["repo"], int(found["number"]))
         if ref == goal:
             return True
-        if api := apis.get(f"{ref.owner}/{ref.repo}"):
-            body = cast("str", api.rest("GET", ref.path).get("body") or "")
-            pending.extend(_held(split_issue_record(body)[1] or {}))
+        body = cast(
+            "str", apis(f"{ref.owner}/{ref.repo}").rest("GET", ref.path)["body"]
+        )
+        pending.extend(_held(split_issue_record(body)[1] or {}))
     return False
 
 
@@ -143,8 +144,8 @@ def _note(change: Change) -> str:
     )
 
 
-def _validate(change: Change, apis: Mapping[str, Client], check: CheckText) -> None:
-    ruling_api = apis[f"{change.ruling.owner}/{change.ruling.repo}"]
+def _validate(change: Change, apis: Callable[[str], Client], check: CheckText) -> None:
+    ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
     ruling = _active(ruling_api, change.ruling)
     decided = datetime.fromisoformat(
         cast("str", cast("Json", ruling.get("dates") or {}).get("decided"))
@@ -155,7 +156,7 @@ def _validate(change: Change, apis: Mapping[str, Client], check: CheckText) -> N
     )
     sides = [("ruling", ruling_api)]
     if (successor := change.successor) is not None:
-        successor_api = apis[f"{successor.owner}/{successor.repo}"]
+        successor_api = apis(f"{successor.owner}/{successor.repo}")
         _require(successor != change.ruling, "a ruling cannot replace itself")
         replacement = _active(successor_api, successor)
         _require(not _reaches(apis, ruling, successor), "the link would form a cycle")
@@ -182,9 +183,9 @@ def _validate(change: Change, apis: Mapping[str, Client], check: CheckText) -> N
 
 
 def _write(
-    step: str, change: Change, apis: Mapping[str, Client], caller: str
+    step: str, change: Change, apis: Callable[[str], Client], caller: str
 ) -> dict[str, int]:
-    ruling_api = apis[f"{change.ruling.owner}/{change.ruling.repo}"]
+    ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
     if step == "note":
         body = _note(change)
         found = find_comment_by_marker(ruling_api, change.ruling, body)
@@ -196,7 +197,7 @@ def _write(
         return {"comment_id": cast("int", found["id"])}
     phase, _, side = step.partition("_")
     ref = _ref(change, side)
-    api = apis[f"{ref.owner}/{ref.repo}"]
+    api = apis(f"{ref.owner}/{ref.repo}")
     payload = _payload(api, change, side, final=phase == "finish")
     api.rest("PATCH", ref.path, payload)
     _audit(ref, step, caller=caller)
@@ -205,7 +206,7 @@ def _write(
 
 def change_decision(
     change: Change,
-    apis: Mapping[str, Client],
+    apis: Callable[[str], Client],
     ops: tuple[CheckText, str],
 ) -> Json:
     """Validate every endpoint, then run the journaled steps once each.

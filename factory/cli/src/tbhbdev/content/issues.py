@@ -3,6 +3,7 @@
 import re
 import subprocess  # nosec B404
 from contextlib import suppress
+from functools import cache, partial
 from html import unescape
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -40,7 +41,6 @@ __all__ = [
     "SET_FIELD",
     "WORK_NOTE_KINDS",
     "Client",
-    "DecisionChange",
     "Edge",
     "EdgeKind",
     "GitHubClient",
@@ -71,7 +71,6 @@ ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 Edge = issue_link_edges.Edge
 EdgeKind = issue_link_edges.Kind
-DecisionChange = issue_decision_validity.Change
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _REQUESTS_APP_TYPES = frozenset({"Decision", "Request"})
@@ -323,19 +322,13 @@ def _write_text(
 
 
 def change_decision(
-    change: DecisionChange,
+    change: issue_decision_validity.Change,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
 ) -> Json:
     """Check every endpoint, then write the change with the requests App."""
-    apis = {
-        f"{ref.owner}/{ref.repo}": _client(
-            client, f"{ref.owner}/{ref.repo}", app="requests"
-        )
-        for ref in (change.ruling, change.successor)
-        if ref is not None
-    }
+    apis = cache(partial(_client, client, app="requests"))
     return issue_decision_validity.change_decision(change, apis, (_check_text, caller))
 
 
