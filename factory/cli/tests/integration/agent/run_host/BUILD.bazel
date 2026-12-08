@@ -160,6 +160,7 @@ cli_py_test(
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -213,6 +214,7 @@ cli_py_test(
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

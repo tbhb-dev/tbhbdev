@@ -5,7 +5,6 @@ import os
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from agent_host_example import commit, git, make_run, repository
@@ -17,6 +16,8 @@ from tbhbdev.agent.run_host import execution, harness, preflight, publication
 from tbhbdev.guard import pre_push_guard as guard
 
 if TYPE_CHECKING:
+    from pytest_mock import MockerFixture, MockType
+
     from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
@@ -79,8 +80,8 @@ def build_repo(tmp_path: Path, case: str) -> tuple[Path, Path, Path, str, str, s
 
 @pytest.fixture
 def scene(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
-) -> tuple[state.Run, Path, str, str, Mock]:
+    tmp_path: Path, mocker: MockerFixture, case: str
+) -> tuple[state.Run, Path, str, str, MockType]:
     private = tmp_path / "private.toml"
     private.write_text(PRIVATE_CONFIG + RULES_BEYOND_ONE)
     origin, seed, ws, base, head, moved = build_repo(tmp_path, case)
@@ -118,23 +119,33 @@ def scene(
         tip = git(origin, "for-each-ref", "--format=%(objectname)", START_REF)
         return tip == commit
 
-    remote = Mock(wraps=local_remote)
-    patches = (
-        (rescue.secret_scan, "private_config", lambda: private),
-        (guard, "public_keys", Mock(side_effect=OSError)),
-        (host_tools, "search", lambda: os.environ["PATH"]),
-        (credentials, "github_token", Mock(return_value=None)),
-        (preflight, "preflight", Mock()),
-        (process_group, "prepare", Mock(return_value=ready)),
-        (harness, "run_harness", Mock(return_value=0)),
-        (credentials, "fresh_token", Mock(return_value=None)),
-        (publication, "origin_contains", origin_contains),
-        (publication, "read_pull_number", Mock(return_value="1")),
-        (push, "run", fake_push),
-        (push, "remote_git", remote),
-    )
-    for target, attr, value in patches:
-        monkeypatch.setattr(target, attr, value)
+    def stub(
+        target: object,
+        attr: str,
+        *,
+        return_value: object = None,
+        side_effect: object = None,
+    ) -> MockType:
+        return mocker.patch.object(
+            target,
+            attr,
+            autospec=True,
+            return_value=return_value,
+            side_effect=side_effect,
+        )
+
+    stub(rescue.secret_scan, "private_config", return_value=private)
+    stub(guard, "public_keys", side_effect=OSError)
+    stub(host_tools, "search", return_value=os.environ["PATH"])
+    stub(credentials, "github_token", return_value=None)
+    stub(preflight, "preflight")
+    stub(process_group, "prepare", return_value=ready)
+    stub(harness, "run_harness", return_value=0)
+    stub(credentials, "fresh_token", return_value=None)
+    stub(publication, "origin_contains", side_effect=origin_contains)
+    stub(publication, "read_pull_number", return_value="1")
+    stub(push, "run", side_effect=fake_push)
+    remote = stub(push, "remote_git", side_effect=local_remote)
     return run, origin, head, moved, remote
 
 
@@ -160,7 +171,7 @@ def scene(
     ],
 )
 def test_republish(
-    scene: tuple[state.Run, Path, str, str, Mock],
+    scene: tuple[state.Run, Path, str, str, MockType],
     case: str,
     rc: int,
     branch: str | None,
