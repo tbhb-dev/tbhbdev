@@ -26,7 +26,7 @@ This standard applies to every shell script in this repository: files named `*.s
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `shell-001` | `should` | Use shell to start a program and set up its environment. Write a script that parses data or holds state in Python or Go, and do the same for one that branches over more than one screen. | Shell has no types, tests, or structured errors, so logic grows costly to review and to change. | Pull request review |
+| `shell-001` | `should` | Use shell to start a program and set up its environment. Write a script that parses data or tracks state in Python or Go, and do the same for one that branches over more than one screen. | Shell has no types, tests, or structured errors, so logic grows costly to review and to change. | Pull request review |
 | `shell-002` | `must` | Start a Bash script with `#!/usr/bin/env bash` and `set -euo pipefail`. Start a `sh` script with `#!/bin/sh` and `set -eu`. | Failing on an error, an unset variable, or a broken pipe stops a script before it acts on bad input. | Pull request review |
 | `shell-003` | `must` | Pass `shellcheck` with `-o check-extra-masked-returns`, and explain each `shellcheck disable` comment. | Static analysis catches quoting, masked exit status, and portability defects before review. | `@tbhb_rules//lint:shellcheck_test` (the root `shellcheck_test`) |
 | `shell-004` | `must` | Format scripts with `shfmt` using the style in `.editorconfig` (two-space indent, Bash variant). | One layout keeps diffs free of style noise. | `@tbhb_rules//lint:shfmt_test` (the root `shfmt_test`) |
@@ -37,7 +37,7 @@ This standard applies to every shell script in this repository: files named `*.s
 
 ## How it's checked
 
-The root `shellcheck_test` and `shfmt_test` targets find scripts by name and by shebang. A new script gets checked without a build change. They skip the scripts that the pre-commit hooks for shell skip.
+The root `shellcheck_test` and `shfmt_test` targets find scripts by name and by shebang. Both targets check a new script without a build change. They skip the scripts that the pre-commit hooks for shell skip.
 `//lib/rules/repo/tests:mktemp_test` rejects a bare `mktemp` in tracked scripts and templates. Reviewers check the other rules against this page: where shell fits, strict mode, `trap` cleanup, portability, and the behavior of operator scripts.
 
 ## Exceptions
