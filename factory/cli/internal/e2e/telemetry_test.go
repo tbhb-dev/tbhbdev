@@ -88,8 +88,11 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 
-	//nolint:gosec // The binary is the test fixture from the Bazel runfiles.
-	cmd := exec.CommandContext(t.Context(), filepath.Join(os.Getenv("TEST_SRCDIR"), rel), "hook", "--", "arg")
+	binary := filepath.Join(os.Getenv("TEST_SRCDIR"), rel)
+
+	var cmd exec.Cmd
+
+	cmd.Path, cmd.Args = binary, []string{binary, "hook", "--", "arg"}
 	cmd.Env = []string{
 		"HOME=" + home,
 		"CLAUDE_CONFIG_DIR=" + home,
