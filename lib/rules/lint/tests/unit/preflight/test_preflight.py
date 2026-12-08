@@ -545,9 +545,10 @@ def test_affected_tests_filters_tags_and_reports_fallback(
     assert command[-1] == f"--target_pattern_file={targets}"
     # Agent preflight leaves the nested-Bazel rules-smoke tests to CI.
     assert "--test_tag_filters=-slow-external,-ci-only,-rules-smoke" in command
-    # One run must not overload a shared host.
-    assert "--jobs=8" in command
+    # Host job limits come from the host bazelrc, so the stage must not set them.
+    assert not any(str(arg).startswith("--jobs") for arg in command)
     assert "--local_test_jobs=4" in command
+    assert "--build_tests_only" in command
     warning = capsys.readouterr().err
     if fallback:
         assert "Warning: affected test selection fell back to all targets" in warning

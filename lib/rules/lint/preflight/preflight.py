@@ -387,9 +387,8 @@ async def affected_tests(
         targets = filtered
     await run(
         *BAZEL_TEST,
-        # One agent run must not overload a shared host: cap parallel actions
-        # and parallel local tests.
-        "--jobs=8",
+        # Parallel actions are capped by the host's Bazel settings (~/.bazelrc);
+        # this flag caps parallel local tests.
         "--local_test_jobs=4",
         "--test_tag_filters=-slow-external,-ci-only,-rules-smoke",
         "--build_tests_only",
