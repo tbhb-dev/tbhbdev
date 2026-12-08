@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-tmpdir
+language: Python
+severity: error
+files:
+  - "**/tests/**"
+message: tmpdir is the legacy py.path fixture; use an in-memory fake, or tmp_path in an integration test.
+rule:
+  kind: identifier
+  regex: "^(tmpdir|tmpdir_factory)$"
+  inside:
+    any:
+      - kind: parameters
+      - kind: typed_parameter
