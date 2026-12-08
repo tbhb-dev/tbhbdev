@@ -9,6 +9,7 @@ factory/cli/tests/host_fixtures.py
 factory/cli/tests/integration/agent/conftest.py
 factory/cli/tests/integration/agent/decisions/test_remote_inspection.py
 factory/cli/tests/integration/agent/decisions/test_remote_run.py
+factory/cli/tests/integration/agent/run_host/test_auth_io.py
 factory/cli/tests/integration/agent/run_host/test_bazel_cache_io.py
 factory/cli/tests/integration/agent/run_host/test_bazel_shutdown_io.py
 factory/cli/tests/integration/agent/run_host/test_completion_io.py
