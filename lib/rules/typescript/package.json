@@ -4,7 +4,7 @@
   "description": "The npm tools behind @tbhb_rules_typescript//:defs.bzl, linked into each check's tree. typescript stays below 6.1, which typescript-eslint 8 requires (peer >=4.8.4 <6.1.0).",
   "dependencies": {
     "@biomejs/biome": "2.6.10",
-    "@cloudflare/vitest-plugin": "1.10.2",
+    "@cloudflare/vitest-plugin": "1.10.3",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@vitest/coverage-istanbul": "5.1.2",
@@ -13,7 +13,7 @@
     "eslint": "10.16.0",
     "eslint-plugin-sonarjs": "4.2.3",
     "eslint-plugin-storybook": "11.0.2",
-    "knip": "6.50.0",
+    "knip": "6.51.0",
     "pnpm": "12.26.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",

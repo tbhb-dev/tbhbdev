@@ -149,6 +149,7 @@ factory/cli/tests/unit/install/git/test_hooks_io.py
 factory/cli/tests/unit/install/git/test_lock_io.py
 factory/cli/tests/unit/install/git/test_shims_io.py
 factory/cli/tests/unit/install/statusline/test_pin.py
+factory/cli/tests/unit/install/test_check_tools_io.py
 factory/cli/tests/unit/install/test_codex.py
 factory/cli/tests/unit/install/test_command_io.py
 factory/cli/tests/unit/install/test_config.py
