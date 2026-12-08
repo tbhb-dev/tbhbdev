@@ -9,12 +9,18 @@ from pathlib import Path
 
 from coverage import CoverageData
 
-WORKSPACE = next(
-    parent.parent
-    for parent in Path(__file__).resolve().parents
-    if parent.name == "factory"
+COVERAGE_SCRIPT = (
+    next(p.parent for p in Path(__file__).resolve().parents if p.name == "factory")
+    / "factory/cli/combine_coverage.sh"
 )
-GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.check_output(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=cwd,
+        text=True,
+    ).strip()
 
 
 def _write_coverage_event(
@@ -81,9 +87,8 @@ esac
         PATH=f"{tmp_path}:{env['PATH']}",
         **extra_env,
     )
-    script = WORKSPACE / "factory/cli/combine_coverage.sh"
     return subprocess.run(
-        ["bash", str(script), coverage.name],
+        ["bash", str(COVERAGE_SCRIPT), coverage.name],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -98,12 +103,10 @@ def _init_coverage_repo(tmp_path: Path, files: dict[str, str]) -> str:
     (cli / ".coveragerc").write_text("[run]\nrelative_files = true\n")
     for rel, content in files.items():
         (cli / rel).write_text(content)
-    subprocess.run([*GIT, "init", "-q"], cwd=tmp_path, check=True)
-    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
-    subprocess.run([*GIT, "commit", "-q", "-m", "base"], cwd=tmp_path, check=True)
-    return subprocess.check_output(
-        [*GIT, "rev-parse", "HEAD"], cwd=tmp_path, text=True
-    ).strip()
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "base")
+    return _git(tmp_path, "rev-parse", "HEAD")
 
 
 def test_cli_coverage_combines_cached_results(tmp_path: Path) -> None:
@@ -136,8 +139,8 @@ def test_cli_coverage_selects_only_affected_targets_for_pr(tmp_path: Path) -> No
     )
     cli = tmp_path / "factory/cli"
     (cli / "src/tbhbdev/first.py").write_text("a = 1\nc = 2\n")
-    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
-    subprocess.run([*GIT, "commit", "-q", "-m", "pr"], cwd=tmp_path, check=True)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "pr")
 
     targets = tmp_path / "affected-targets.txt"
     targets.write_text(
@@ -174,8 +177,8 @@ def test_cli_coverage_checks_patch_lines_at_merge_base(tmp_path: Path) -> None:
     (cli / "src/tbhbdev/mod.py").write_text(
         "kept = 1\nuntouched_untested = 2\nchanged_line = 3\n"
     )
-    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
-    subprocess.run([*GIT, "commit", "-q", "-m", "pr"], cwd=tmp_path, check=True)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "pr")
 
     targets = tmp_path / "affected-targets.txt"
     targets.write_text("//factory/cli/tests:mod\n")
@@ -213,8 +216,8 @@ def test_cli_coverage_checks_patch_lines_at_merge_base(tmp_path: Path) -> None:
 
     # New file not measured by any test also fails.
     (cli / "src/tbhbdev/untested.py").write_text("value = 1\n")
-    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
-    subprocess.run([*GIT, "commit", "-q", "-m", "untested"], cwd=tmp_path, check=True)
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "untested")
     unmeasured = _run_combine_coverage(
         tmp_path,
         covered,
@@ -225,3 +228,67 @@ def test_cli_coverage_checks_patch_lines_at_merge_base(tmp_path: Path) -> None:
     )
     assert unmeasured.returncode != 0
     assert "src/tbhbdev/untested.py" in unmeasured.stdout + unmeasured.stderr
+
+
+def test_cli_coverage_checks_patch_branches_at_merge_base(tmp_path: Path) -> None:
+    base_sha = _init_coverage_repo(
+        tmp_path,
+        {
+            "src/tbhbdev/mod.py": (
+                "def f(flag: bool, untouched: bool) -> int:\n"
+                "    total = 0\n"
+                "    if untouched:\n"
+                "        total += 10\n"
+                "    return total\n"
+            )
+        },
+    )
+    cli = tmp_path / "factory/cli"
+    (cli / "src/tbhbdev/mod.py").write_text(
+        "def f(flag: bool, untouched: bool) -> int:\n"
+        "    total = 0\n"
+        "    if untouched:\n"
+        "        total += 10\n"
+        "    if flag:\n"
+        "        total += 1\n"
+        "    return total\n"
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "pr")
+
+    targets = tmp_path / "affected-targets.txt"
+    targets.write_text("//factory/cli/tests:mod\n")
+
+    # Changed conditional ran (lines 5 and 6) but only took True; 5->7 is missing.
+    partial_arcs = [(-1, 1), (1, -1), (-1, 2), (2, 3), (3, 5), (5, 6), (6, 7), (7, -1)]
+    partial_events = [
+        _write_coverage_event(tmp_path, "mod", "src/tbhbdev/mod.py", partial_arcs)
+    ]
+    partial = _run_combine_coverage(
+        tmp_path,
+        partial_events,
+        "printf '//factory/cli/tests:mod\\n'",
+        COVERAGE_TARGETS=str(targets),
+        BASE_SHA=base_sha,
+        HEAD_SHA="HEAD",
+    )
+    assert partial.returncode != 0
+    output = partial.stdout + partial.stderr
+    assert "src/tbhbdev/mod.py" in output
+    assert "5->7" in output
+
+    # Both outcomes pass even though untouched conditional (3->4) is missing.
+    full_events = [
+        _write_coverage_event(
+            tmp_path, "mod", "src/tbhbdev/mod.py", [*partial_arcs, (5, 7)]
+        )
+    ]
+    ok = _run_combine_coverage(
+        tmp_path,
+        full_events,
+        "printf '//factory/cli/tests:mod\\n'",
+        COVERAGE_TARGETS=str(targets),
+        BASE_SHA=base_sha,
+        HEAD_SHA="HEAD",
+    )
+    assert ok.returncode == 0, ok.stderr + ok.stdout

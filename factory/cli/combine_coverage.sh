@@ -161,6 +161,7 @@ non_code = {
 }
 
 failures: list[tuple[str, list[int]]] = []
+branch_failures: list[tuple[str, list[tuple[int, int]]]] = []
 total_lines = 0
 covered_lines = 0
 
@@ -171,6 +172,13 @@ for path, lines in sorted(changed.items()):
         executed = set(info.get("executed_lines", []))
         relevant = lines & (missing | executed)
         uncovered = sorted(relevant & missing)
+        missing_branches = sorted(
+            (src, dst)
+            for src, dst in info.get("missing_branches", [])
+            if src in lines
+        )
+        if missing_branches:
+            branch_failures.append((path, missing_branches))
     else:
         with tokenize.open(path) as handle:
             code_lines = {
@@ -187,14 +195,17 @@ for path, lines in sorted(changed.items()):
 
 if total_lines == 0:
     print("Patch coverage: 100.0% (0/0 changed lines)")
-    sys.exit(0)
+else:
+    pct = 100.0 * covered_lines / total_lines
+    print(f"Patch coverage: {pct:.1f}% ({covered_lines}/{total_lines} changed lines)")
 
-pct = 100.0 * covered_lines / total_lines
-print(f"Patch coverage: {pct:.1f}% ({covered_lines}/{total_lines} changed lines)")
-if failures:
+if failures or branch_failures:
     for path, uncovered in failures:
         joined = ", ".join(map(str, uncovered))
         print(f"Uncovered changed lines in {path}: {joined}", file=sys.stderr)
+    for path, arcs in branch_failures:
+        joined = ", ".join(f"{src}->{dst}" for src, dst in arcs)
+        print(f"Uncovered changed branches in {path}: {joined}", file=sys.stderr)
     sys.exit(1)
 PY
 else
