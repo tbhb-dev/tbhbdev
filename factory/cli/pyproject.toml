@@ -22,7 +22,7 @@ dependencies = [
   "opentelemetry-api>=1.45.2",
   "psycopg[binary]>=3.3.4",
   "pyyaml>=6.0.3",
-  "tbhb-telemetry @ https://github.com/tbhb-dev/telemetry/releases/download/sha-c25867db1d26/tbhb_telemetry-0-py3-none-any.whl",
+  "tbhb-telemetry",
   # tbhbdev install edits Codex's config.toml in place, so the comments
   # and order of everything it doesn't own survive.
   "tomlkit>=0.15.2",
@@ -61,6 +61,9 @@ dev = [
   "types-pyyaml>=6.0.12.20261030",
   "vulture>=2.16",
 ]
+
+[tool.uv.sources]
+tbhb-telemetry = { workspace = true }
 
 [tool.complexipy]
 paths = ["src"]
@@ -418,6 +421,8 @@ ignore-docstrings = true
 project-includes = ["src", "tests"]
 # Tests name the fakes in tests/conftest.py in their annotations.
 search-path = ["tests"]
+# The telemetry package is a workspace source outside this check tree.
+replace-imports-with-any = ["tbhb_telemetry.*"]
 # The strict preset, with every error kind below pinned to error on top.
 preset = "strict"
 

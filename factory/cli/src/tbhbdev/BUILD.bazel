@@ -334,7 +334,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":userconfig",
-        "@cli_pip//tbhb_telemetry",
+        "//lib/telemetry/src/tbhb_telemetry",
     ],
 )
 

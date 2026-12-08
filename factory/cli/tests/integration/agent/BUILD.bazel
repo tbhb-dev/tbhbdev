@@ -234,7 +234,7 @@ cli_py_test(
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
+        "//lib/telemetry/src/tbhb_telemetry",
         "@cli_pip//pytest",
-        "@cli_pip//tbhb_telemetry",
     ],
 )
