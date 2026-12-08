@@ -1,0 +1,41 @@
+---
+- name: restart | Find the running server
+  ansible.builtin.command:
+    argv: [pgrep, -x, -u, "{{ nats_user }}", nats-server]
+  register: nats_old
+  changed_when: false
+  failed_when: nats_old.rc not in [0, 1]
+
+- name: restart | Put the old server in lame duck mode
+  ansible.builtin.command:
+    argv: ["{{ nats_binary }}", --signal, "ldm={{ nats_old.stdout_lines[0] }}"]
+  changed_when: true
+  when: nats_old.rc == 0
+
+# The signal command returns at once, long before the server has shed its clients.
+- name: restart | Wait for the old server to exit
+  ansible.builtin.command:
+    argv: [sh, -c, 'kill -0 "$1"', sh, "{{ nats_old.stdout_lines[0] }}"]
+  register: nats_old_alive
+  changed_when: false
+  failed_when: nats_old_alive.rc == 0
+  until: nats_old_alive.rc != 0
+  retries: "{{ ((nats_lame_duck_seconds + nats_lame_duck_grace_seconds) / 5) | round(0, 'ceil') | int + 12 }}"
+  delay: 5
+  when: nats_old.rc == 0
+
+- name: restart | Start the server
+  ansible.builtin.systemd_service:
+    name: nats.service
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: restart | Check the server health
+  ansible.builtin.uri:
+    url: http://{{ nats_bind_addr }}:{{ nats_monitor_port }}/healthz?js-enabled-only=true
+    status_code: 200
+  register: nats_health
+  until: nats_health.status == 200
+  retries: 30
+  delay: 2
