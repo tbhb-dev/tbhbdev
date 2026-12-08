@@ -486,6 +486,8 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "gazelle-current",
         "design-report",
         "pr-size",
+        "release-assets",
+        "release-run",
     }
     assert set(jobs) == required | {"conclusion", "publish-go-modules"}
     assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
