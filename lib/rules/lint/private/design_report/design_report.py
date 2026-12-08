@@ -132,6 +132,23 @@ def history(log: Path, root: Path) -> str:
     return ranking(changes, complexity)
 
 
+def drift(argv: list[str]) -> str:
+    """Report the documentation drift of the Go tool. Advisory: it never gates.
+
+    The files are go.work, the Structurizr workspace, the go-arch-lint file and
+    the building block view, then one or more MODULE directories of the tool,
+    relative to the repository root.
+    """
+    paths, scope = argv[:4], set(argv[4:])
+    if not scope:
+        msg = "--drift takes four files and at least one MODULE"
+        raise ValueError(msg)
+    work, workspace, config, view = (
+        Path(path).read_text(encoding="utf-8") for path in paths
+    )
+    return drift_section(work, workspace, config, view, scope)
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--history"]:
         sys.stdout.write(history(Path(argv[1]), Path(argv[2])))
@@ -144,18 +161,7 @@ def main(argv: list[str]) -> int:
         sys.stdout.write(api_section(texts))
         return 0
     if argv[:1] == ["--drift"]:
-        # The files are go.work, the Structurizr workspace, the go-arch-lint
-        # file and the building block view, then one or more MODULE
-        # directories of the tool, relative to the repository root. Advisory:
-        # it never gates.
-        paths, scope = argv[1:5], set(argv[5:])
-        if not scope:
-            msg = "--drift takes four files and at least one MODULE"
-            raise ValueError(msg)
-        work, workspace, config, view = (
-            Path(path).read_text(encoding="utf-8") for path in paths
-        )
-        sys.stdout.write(drift_section(work, workspace, config, view, scope))
+        sys.stdout.write(drift(argv[1:]))
         return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
