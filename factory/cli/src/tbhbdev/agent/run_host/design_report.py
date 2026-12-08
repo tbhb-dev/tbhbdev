@@ -3,7 +3,7 @@
 import io
 import re
 import zipfile
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx2
 
@@ -35,6 +35,8 @@ def section(run: Run, text: str) -> str:
 def fetch(run: Run, text: str) -> str | None:
     """Fetch the matching design-report.md for a review run, or None if unavailable."""
     head = run.request.commit
+    if not head:
+        return None
     try:
         host, owner, repository = repo.parts(run.request.repo)
         if host != "github.com" or not (
@@ -102,9 +104,17 @@ def _resolve_pr(
     return _pr_identity(open_prs[0]) if len(open_prs) == 1 else None
 
 
-def _pr_identity(record: dict[str, Any]) -> tuple[int, str] | None:
-    number, sha = record.get("number"), (record.get("base") or {}).get("sha")
-    if isinstance(number, int) and number > 0 and isinstance(sha, str) and sha:
+def _pr_identity(record: dict[str, object]) -> tuple[int, str] | None:
+    number = record.get("number")
+    base = record.get("base")
+    sha = base.get("sha") if isinstance(base, dict) else None
+    if (
+        isinstance(number, int)
+        and not isinstance(number, bool)
+        and number > 0
+        and isinstance(sha, str)
+        and sha
+    ):
         return number, sha
     return None
 
@@ -118,7 +128,11 @@ def _find_artifact_id(
     )
     response.raise_for_status()
     for wr in response.json().get("workflow_runs") or ():
-        if _matches_run(wr, pr, head_sha) and isinstance(run_id := wr.get("id"), int):
+        if (
+            isinstance(wr, dict)
+            and _matches_run(wr, pr, head_sha)
+            and isinstance(run_id := wr.get("id"), int)
+        ):
             art_resp = http.get(
                 f"/repos/{slug}/actions/runs/{run_id}/artifacts",
                 params={"name": _ARTIFACT_NAME, "per_page": 100},
@@ -134,18 +148,24 @@ def _find_artifact_id(
     return None
 
 
-def _matches_run(wr: dict[str, Any], pr: tuple[int, str], head_sha: str) -> bool:
+def _matches_run(wr: dict[str, object], pr: tuple[int, str], head_sha: str) -> bool:
     pr_number, base_sha = pr
-    return (
-        wr.get("event") == "pull_request"
-        and wr.get("head_sha") == head_sha
-        and wr.get("path") in (None, ".github/workflows/ci.yml")
-        and any(
-            entry.get("number") == pr_number
-            and (entry.get("base") or {}).get("sha") == base_sha
-            and (entry.get("head") or {}).get("sha") == head_sha
-            for entry in (wr.get("pull_requests") or ())
-        )
+    pull_requests = wr.get("pull_requests")
+    if (
+        wr.get("event") != "pull_request"
+        or wr.get("head_sha") != head_sha
+        or wr.get("path") not in (None, ".github/workflows/ci.yml")
+        or not isinstance(pull_requests, list)
+    ):
+        return False
+    return any(
+        isinstance(entry, dict)
+        and entry.get("number") == pr_number
+        and isinstance(base := entry.get("base"), dict)
+        and base.get("sha") == base_sha
+        and isinstance(head := entry.get("head"), dict)
+        and head.get("sha") == head_sha
+        for entry in pull_requests
     )
 
 
