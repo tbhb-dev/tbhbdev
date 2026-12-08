@@ -496,6 +496,43 @@ http_archive(
     urls = ["https://github.com/nats-io/nats-server/releases/download/v2.15.3/nats-server-v2.15.3-linux-arm64.tar.gz"],
 )
 
+# nats CLI v0.5.2 and age v1.2.1, the tools of the stream backup job.
+http_archive(
+    name = "nats_cli_linux_amd64",
+    build_file_content = 'exports_files(["nats"])',
+    dev_dependency = True,
+    sha256 = "9dddf92072bba154c11a08165718fb6ee42af1f25ce4f1bb284d2fc141abcff2",
+    strip_prefix = "nats-0.5.2-linux-amd64",
+    urls = ["https://github.com/nats-io/natscli/releases/download/v0.5.2/nats-0.5.2-linux-amd64.zip"],
+)
+
+http_archive(
+    name = "nats_cli_linux_arm64",
+    build_file_content = 'exports_files(["nats"])',
+    dev_dependency = True,
+    sha256 = "7ecb342d66e67eb236d634cd8e9741ab69c53063dc0020e7e4cde05669533404",
+    strip_prefix = "nats-0.5.2-linux-arm64",
+    urls = ["https://github.com/nats-io/natscli/releases/download/v0.5.2/nats-0.5.2-linux-arm64.zip"],
+)
+
+http_archive(
+    name = "age_linux_amd64",
+    build_file_content = 'exports_files(["age", "age-keygen"])',
+    dev_dependency = True,
+    sha256 = "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd",
+    strip_prefix = "age",
+    urls = ["https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz"],
+)
+
+http_archive(
+    name = "age_linux_arm64",
+    build_file_content = 'exports_files(["age", "age-keygen"])',
+    dev_dependency = True,
+    sha256 = "2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436",
+    strip_prefix = "age",
+    urls = ["https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-arm64.tar.gz"],
+)
+
 cue_test_tool = use_repo_rule("//factory/cli/tests:cue_test_tool.bzl", "cue_test_tool")
 
 cue_test_tool(

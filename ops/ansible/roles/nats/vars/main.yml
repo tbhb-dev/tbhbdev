@@ -25,3 +25,8 @@ nats_log_max_num: 7
 nats_memory_max: 4G
 nats_cpu_weight: 200
 nats_io_weight: 200
+# The nightly stream snapshot job.
+nats_backup_user: nats-backup
+nats_backup_dir: /var/lib/nats-backup
+nats_backup_script: /usr/local/lib/nats-stream-backup.py
+nats_backup_path: /usr/local/bin:/usr/bin:/bin
