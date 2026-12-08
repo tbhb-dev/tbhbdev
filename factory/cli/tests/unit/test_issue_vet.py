@@ -1,17 +1,15 @@
 """The vault text vetting refuses a secret or a Vale error before a note changes."""
 
 import argparse
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
 from tbhbdev import gitleaks_check, issue_vet
 from tbhbdev.content_model import Refused
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 CANARY = "canary-secret-value"
+TITLE_CASE_HEADING = "## A Title Case Heading"
 type Lint = list[tuple[int, str]]
 
 
@@ -42,11 +40,17 @@ def linted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
             raise gitleaks_check.ScanRefused(message, kind="finding")
 
     def lint(lines: list[str], _first: int, **kwargs: object) -> Lint:
-        assert kwargs == {"vale_only": True}
+        assert kwargs == {
+            "path": Path(".github/ISSUE_COMMENT.md"),
+            "drop": frozenset(),
+            "vale_only": True,
+        }
         bodies.append("\n".join(lines))
         if "missing" in bodies[-1]:
             message = "missing lint config"
             raise SystemExit(message)
+        if bodies[-1] == TITLE_CASE_HEADING:
+            return [(1, "vale project.HeadingTitleCase")]
         return [(1, "vale error")] if "flagged" in bodies[-1] else []
 
     monkeypatch.setattr("tbhbdev.issue_vet.git", git)
@@ -63,6 +67,11 @@ def linted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
         (None, f"token {CANARY}", "issue comment: finding"),
         (f"token {CANARY}", None, "issue title: finding"),
         (None, "a flagged phrase", "prose findings\nline 1: vale error"),
+        (
+            None,
+            TITLE_CASE_HEADING,
+            r"prose findings\nline 1: vale project\.HeadingTitleCase",
+        ),
         (None, "missing config", "cannot check the issue note text"),
     ],
 )

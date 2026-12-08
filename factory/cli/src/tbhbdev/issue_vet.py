@@ -14,6 +14,9 @@ if TYPE_CHECKING:
     import argparse
 
 
+COMMENT_PATH = Path(".github") / "ISSUE_COMMENT.md"
+
+
 def vet(args: argparse.Namespace) -> None:
     """Refuse a title or comment body that gitleaks flags, or a body Vale flags.
 
@@ -45,7 +48,13 @@ def vet(args: argparse.Namespace) -> None:
                 )
         if body:
             with chdir(root):
-                problems = pr_prose.lint(body.splitlines(), 1, vale_only=True)
+                problems = pr_prose.lint(
+                    body.splitlines(),
+                    1,
+                    path=COMMENT_PATH,
+                    drop=frozenset(),
+                    vale_only=True,
+                )
     except gitleaks_check.ScanRefused as exc:
         raise Refused(str(exc)) from None
     except SystemExit, OSError:
