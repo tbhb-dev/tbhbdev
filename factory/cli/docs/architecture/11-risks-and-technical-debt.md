@@ -11,7 +11,7 @@ generated:
     at: "2026-12-08T08:00:00Z"
 ---
 
-# Risks and technical debt
+# 11. Risks and technical debt
 
 <!-- cspell:words githubrepo -->
 
