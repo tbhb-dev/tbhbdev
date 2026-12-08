@@ -170,3 +170,61 @@ def test_no_key_or_endpoint_value_in_the_repository(name: str) -> None:
     assert "AKIA" not in text
     assert "http://" not in text
     assert "https://" not in text
+
+
+def _run_dump(
+    tmp_path: Path, age_body: str
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run the dump script with stub docker, age and aws commands."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    uploaded = tmp_path / "uploaded"
+    uploaded.mkdir()
+    stubs = {
+        "docker": 'case "$*" in *psql*) echo appdb;; *) echo "SECRET ROW";; esac\n',
+        "age": age_body,
+        "aws": f'cp "${{@: -2:1}}" "{uploaded}/$(basename "${{@: -1}}")"\n',
+    }
+    for name, body in stubs.items():
+        stub = bin_dir / name
+        stub.write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8")
+        stub.chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "POSTGRES_DUMP_STATUS": str(tmp_path / "status.json"),
+        "POSTGRES_DUMP_BUCKET": "bucket",
+        "POSTGRES_DUMP_S3_ENDPOINT": "endpoint",
+        "POSTGRES_DUMP_AGE_RECIPIENT": "age1recipient",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "key",
+    }
+    done = subprocess.run(
+        ["bash", str(BACKUP / "postgres-dump.sh")],
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return done, uploaded
+
+
+# The stub age keeps the plaintext out of its output, as the real one does.
+AGE_STUB = (
+    'out=; while [ $# -gt 0 ]; do [ "$1" = --output ] && out=$2; shift; done\n'
+    'echo ciphertext >"$out"\n'
+)
+
+
+def test_script_encrypts_each_dump_before_upload(tmp_path: Path) -> None:
+    done, uploaded = _run_dump(tmp_path, AGE_STUB)
+    assert done.returncode == 0, done.stderr
+    names = sorted(path.name for path in uploaded.iterdir())
+    assert names == ["appdb.dump.age", "roles.sql.age"]
+    for path in uploaded.iterdir():
+        assert "SECRET" not in path.read_text(encoding="utf-8")
+
+
+def test_script_uploads_nothing_when_encryption_fails(tmp_path: Path) -> None:
+    done, uploaded = _run_dump(tmp_path, "exit 1\n")
+    assert done.returncode != 0
+    assert list(uploaded.iterdir()) == []

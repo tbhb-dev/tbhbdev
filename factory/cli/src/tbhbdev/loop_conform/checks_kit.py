@@ -4,10 +4,10 @@ A kit is a directory (`--kit`, default `docs/models/<loop>`) that holds the file
 in `REQUIRED`. The README carries one `Describes: NAME=VERSION ...` line.
 """
 
-import subprocess  # nosec B404
 from typing import TYPE_CHECKING
 
 from tbhbdev.loop_conform import result
+from tbhbdev.support import process
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -23,6 +23,7 @@ REQUIRED = (
     "tools/check_all.sh",
 )
 TIMED_OUT = 124
+NOT_FOUND = 127
 TIMEOUT_SECONDS = 600
 
 
@@ -35,19 +36,14 @@ def k1(kit: Path) -> result.Result:
 
 
 def run_script(script: Path) -> int:
-    """Run the kit's check and return its exit code; 124 when it times out."""
+    """Run the kit's check and return its exit code; 124 on timeout, 127 if no bash."""
     script = script.resolve()
-    try:
-        done = subprocess.run(  # nosec B603 B607
-            ["bash", str(script)],
-            cwd=script.parent.parent,
-            check=False,
-            capture_output=True,
-            timeout=TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        return TIMED_OUT
-    return done.returncode
+    done = process.run(
+        ["bash", str(script)], timeout=TIMEOUT_SECONDS, cwd=script.parent.parent
+    )
+    if done.returncode is not None:
+        return done.returncode
+    return TIMED_OUT if done.outcome is process.Outcome.TIMED_OUT else NOT_FOUND
 
 
 def k2(kit: Path) -> result.Result:
