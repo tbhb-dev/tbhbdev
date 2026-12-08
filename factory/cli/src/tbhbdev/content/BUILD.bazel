@@ -48,6 +48,17 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_render",
+    srcs = ["issue_render.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_read_snapshot",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
     name = "issue_pickup",
     srcs = ["issue_pickup.py"],
     imports = ["../.."],
