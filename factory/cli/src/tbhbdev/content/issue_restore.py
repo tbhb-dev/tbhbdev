@@ -16,7 +16,16 @@ if TYPE_CHECKING:
     from tbhbdev.content_model import Json
 
 JOURNAL = ".restore-journal.json"
+BASE = ".restore-base.json"
 _PLACES = ("public", "private")
+_STATE = (
+    "leases",
+    "retries",
+    "timers",
+    "seen_revisions",
+    "completed_keys",
+    "watcher_history",
+)
 
 
 class _Step(NamedTuple):
@@ -67,7 +76,7 @@ def _staged(staging: Path) -> dict[Path, Json]:
     return {p.relative_to(staging): json.loads(p.read_text("utf-8")) for p in found}
 
 
-def _records(raw: bytes) -> list[Json]:
+def _records(raw: bytes) -> tuple[list[Json], dict[str, list[object]]]:
     with suppress(AttributeError, KeyError, TypeError, ValueError):
         export = json.loads(raw)
         records = cast("list[Json]", export["issues"])
@@ -79,7 +88,12 @@ def _records(raw: bytes) -> list[Json]:
                 problem := issue_export.seal_problem(export)
             ):
                 raise Refused(problem)
-            return records
+            pages = cast("dict[str, list[str]]", export.get("payloads", {}))
+            rows = {
+                name: [row for page in held for row in json.loads(page)]
+                for name, held in pages.items()
+            }
+            return records, rows
     msg = "the bundle is not an issue export"
     raise Refused(msg)
 
@@ -118,7 +132,11 @@ def _steps(record: Json, match: Path | None, slug: str, staging: Path) -> list[_
 
 
 def _plan(
-    records: list[Json], staged: dict[Path, Json], staging: Path
+    records: list[Json],
+    staged: dict[Path, Json],
+    staging: Path,
+    names: dict[str, str],
+    ids: dict[str, str],
 ) -> tuple[list[_Step], list[str]]:
     taken = {path.stem for path in staged}
     steps: list[_Step] = []
@@ -138,6 +156,105 @@ def _plan(
         match = matches[0] if matches else None
         slug = match.stem if match else _slug_for(record, taken)
         steps += _steps(record, match, slug, staging)
+        for name in (address, *cast("list[str]", record.get("previous", []))):
+            names[name] = slug
+        fields = cast("Json", record.get("fields") or {})
+        ids[slug] = str(fields.get("ID") or address)
+    return steps, conflicts
+
+
+def _put(staging: Path, path: str, text: str) -> list[_Step]:
+    target = staging / path
+    if not target.exists():
+        return [_Step("create", path, text)]
+    return [] if target.read_text("utf-8") == text else [_Step("replace", path, text)]
+
+
+def _load(path: Path) -> Json:
+    return json.loads(path.read_text("utf-8")) if path.exists() else {}
+
+
+def _merge(
+    plan: str, three: tuple[dict[str, int], ...], ids: dict[str, str]
+) -> tuple[dict[str, int], list[str]]:
+    """Three-way merge one plan's positions (base, ours, theirs) by issue."""
+    base, ours, theirs = three
+    merged: dict[str, int] = {}
+    conflicts: list[str] = []
+    for name in sorted(base.keys() | ours.keys() | theirs.keys()):
+        b, o, t = base.get(name), ours.get(name), theirs.get(name)
+        if t in (o, b):
+            pick = o
+        elif o == b:
+            pick = t
+        else:
+            msg = f"{ids.get(name, name)}: plan {plan} position was edited"
+            conflicts.append(f"{msg} in staging and in the bundle")
+            continue
+        if pick is not None:
+            merged[name] = pick
+    return merged, conflicts
+
+
+def _watcher(
+    staging: Path, payloads: dict[str, list[object]], slugs: dict[str, str]
+) -> tuple[list[_Step], list[str]]:
+    """Rewrite issue references in the watcher payloads to restored names."""
+    steps: list[_Step] = []
+    conflicts: list[str] = []
+    for name in _STATE:
+        rows: list[object] = []
+        for row in payloads.get(name, []):
+            record = cast("Json", row) if isinstance(row, dict) else {}
+            issue = str(record["issue"]) if "issue" in record else None
+            if issue is None:
+                rows.append(row)
+            elif issue in slugs:
+                rows.append(record | {"issue": slugs[issue]})
+            else:
+                conflicts.append(f"{issue}: no restored name for {name}")
+        if name in payloads:
+            text = json.dumps(rows, indent=2) + "\n"
+            steps += _put(staging, f"state/{name}.json", text)
+    return steps, conflicts
+
+
+def _state(
+    staging: Path,
+    payloads: dict[str, list[object]],
+    names: dict[str, str],
+    ids: dict[str, str],
+) -> tuple[list[_Step], list[str]]:
+    """Plan the plan-position and watcher-state files from the sealed payloads."""
+    recorded = _load(staging / BASE)
+    slugs = cast("dict[str, str]", recorded.get("slugs", {})) | names
+    base = cast("dict[str, dict[str, int]]", recorded.get("plans", {}))
+    theirs: dict[str, dict[str, int]] = {}
+    steps: list[_Step] = []
+    conflicts: list[str] = []
+    for row in payloads.get("plan_order", []):
+        match row:
+            case [str(plan), str(address), int(position)]:
+                pass
+            case _:
+                msg = "plan_order: expected [plan, address, position]"
+                raise Refused(msg)
+        if address in slugs:
+            theirs.setdefault(plan, {})[slugs[address]] = position
+        else:
+            conflicts.append(f"{address}: no restored name for plan {plan}")
+    for plan in sorted(base.keys() | theirs.keys()):
+        path = f"plans/{_slug(plan)}.json"
+        ours = cast("dict[str, int]", _load(staging / path).get("positions", {}))
+        three = (base.get(plan, {}), ours, theirs.get(plan, {}))
+        merged, clashes = _merge(plan, three, ids)
+        conflicts += clashes
+        steps += _put(staging, path, _text({"positions": merged}))
+    moved, missing = _watcher(staging, payloads, slugs)
+    steps += moved
+    conflicts += missing
+    if payloads:
+        steps += _put(staging, BASE, _text({"slugs": slugs, "plans": theirs}))
     return steps, conflicts
 
 
@@ -180,7 +297,13 @@ def _restore(bundle: Path, staging: Path, expected: str | None, *, apply: bool) 
     result: Json = {"digest": digest, "applied": False, "operations": []}
     if expected is not None and expected != digest:
         return result | {"conflicts": [f"bundle digest {digest} is not {expected}"]}
-    steps, conflicts = _plan(_records(raw), _staged(staging), staging)
+    records, payloads = _records(raw)
+    names: dict[str, str] = {}
+    ids: dict[str, str] = {}
+    steps, conflicts = _plan(records, _staged(staging), staging, names, ids)
+    more, clashes = _state(staging, payloads, names, ids)
+    steps += more
+    conflicts += clashes
     result |= {"conflicts": conflicts}
     result["operations"] = [
         {"op": s.op, "path": s.path, "sha256": sha256(s.text.encode()).hexdigest()}

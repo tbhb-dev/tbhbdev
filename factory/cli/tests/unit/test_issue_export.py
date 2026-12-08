@@ -529,3 +529,77 @@ def test_restore_rejects_a_bundle_that_is_not_an_export(
     bundle.write_text('{"issues": [{"title": "x"}]}', encoding="utf-8")
     with pytest.raises(restore.Refused):
         restore.run_if_requested(_namespace(bundle, staging))
+
+
+def _reseal(recovery: Path, name: str, record: object) -> None:
+    raw = json.dumps([record]).encode()
+    (recovery / f"{name}-1.json").write_bytes(raw)
+    manifest = json.loads((recovery / "manifest.json").read_bytes())
+    manifest["payloads"][name]["pages"] = [sha256(raw).hexdigest()]
+    (recovery / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def _restored(
+    recovery: Path,
+    stage: Path,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    apply: bool = True,
+) -> _Output:
+    _, sealed = _export(capsys, "--recovery", str(recovery))
+    bundle = stage.parent / "bundle.json"
+    bundle.write_text(json.dumps(sealed), encoding="utf-8")
+    restore.run_if_requested(_namespace(bundle, stage))
+    checked = _output(capsys)
+    if apply:
+        digest = checked["digest"]
+        restore.run_if_requested(_namespace(bundle, stage, digest, apply=True))
+        return _output(capsys)
+    return checked
+
+
+@pytest.mark.usefixtures("github")
+def test_restore_installs_plans_and_watcher_state_under_restored_names(
+    recovery: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stage = tmp_path / "stage"
+    assert _restored(recovery, stage, capsys)["applied"] is True
+    positions = json.loads((stage / "plans/plan-a.json").read_text("utf-8"))
+    assert positions == {"positions": {"issue-title": 3}}
+    state = {
+        name: json.loads((stage / f"state/{name}.json").read_text("utf-8"))
+        for name in ("leases", "retries", "seen_revisions", "completed_keys")
+    }
+    assert state["leases"] == [{"issue": "issue-title", "owner": "agent"}]
+    assert state["retries"] == [{"issue": "issue-title", "attempt": 2}]
+    assert state["seen_revisions"] == [{"issue": "issue-title", "revision": 1}]
+    assert state["completed_keys"] == ["done"]
+
+    settled = _tree(stage)
+    again = _restored(recovery, stage, capsys)
+    assert (again["operations"], _tree(stage)) == ([], settled)
+
+
+@pytest.mark.usefixtures("github")
+def test_restore_keeps_unrelated_plan_edits_and_reports_overlaps_by_id(
+    recovery: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stage = tmp_path / "stage"
+    _restored(recovery, stage, capsys)
+    plan = stage / "plans/plan-a.json"
+
+    plan.write_text(json.dumps({"positions": {"issue-title": 3, "mine": 1}}), "utf-8")
+    _reseal(recovery, "plan_order", ["plan-a", _ADDRESS, 4])
+    _restored(recovery, stage, capsys)
+    assert json.loads(plan.read_text("utf-8")) == {
+        "positions": {"issue-title": 4, "mine": 1}
+    }
+
+    plan.write_text(json.dumps({"positions": {"issue-title": 9}}), "utf-8")
+    _reseal(recovery, "plan_order", ["plan-a", _ADDRESS, 5])
+    before = _tree(stage)
+    refused = _restored(recovery, stage, capsys)
+    assert refused["conflicts"] == [
+        f"{_ID}: plan plan-a position was edited in staging and in the bundle"
+    ]
+    assert (refused["applied"], _tree(stage)) == (False, before)

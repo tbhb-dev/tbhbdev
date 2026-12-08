@@ -74,3 +74,7 @@ Page digests cover the original file bytes.
 A successful export embeds the pages and adds the issue count and digest to its manifest.
 The manifest and issue digests use JSON with sorted keys, ASCII escaping, and no whitespace between tokens.
 `tbhbdev issue restore BUNDLE --staging DIR` checks the seal before planning the issue restore.
+
+For a sealed bundle, restore also installs `plans/PLAN.json` positions and `state/NAME.json` watcher state, with issue references rewritten to the restored slugs.
+It merges plan positions three ways against the positions of the previous restore, so unrelated staging edits stay.
+A position edited both in staging and in the bundle is reported by issue ID as a conflict, and nothing is installed.
