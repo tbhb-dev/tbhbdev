@@ -48,19 +48,23 @@ def repos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     monkeypatch.setattr(
         hc,
         "_harness_checks",
-        lambda _clone, _home: [
-            hc.Check(f"harness-{h.value}", ok=True, value="ok", limit="executable")
-            for h in hc.Harness
-        ],
+        Mock(
+            return_value=[
+                hc.Check(f"harness-{h.value}", ok=True, value="ok", limit="executable")
+                for h in hc.Harness
+            ]
+        ),
     )
     monkeypatch.setattr(
         hc,
         "_push_credential_check",
-        lambda: hc.Check(
-            "push-credential",
-            ok=True,
-            value="available",
-            limit="usable by build runs",
+        Mock(
+            return_value=hc.Check(
+                "push-credential",
+                ok=True,
+                value="available",
+                limit="usable by build runs",
+            )
         ),
     )
     monkeypatch.setattr(hc, "_host", lambda: (SimpleNamespace(accounts=()), 0))
@@ -242,27 +246,31 @@ def test_missing_harness_or_credential_publishes_unfit(
         monkeypatch.setattr(
             hc,
             "_push_credential_check",
-            lambda: hc.Check(
-                "push-credential",
-                ok=False,
-                value="unavailable",
-                limit="usable by build runs",
-                repair="configure-push-credential",
+            Mock(
+                return_value=hc.Check(
+                    "push-credential",
+                    ok=False,
+                    value="unavailable",
+                    limit="usable by build runs",
+                    repair="configure-push-credential",
+                )
             ),
         )
     else:
         monkeypatch.setattr(
             hc,
             "_harness_checks",
-            lambda _clone, _home: [
-                hc.Check(
-                    "harness-codex",
-                    ok=False,
-                    value="unavailable",
-                    limit="executable",
-                    repair="install-harness",
-                )
-            ],
+            Mock(
+                return_value=[
+                    hc.Check(
+                        "harness-codex",
+                        ok=False,
+                        value="unavailable",
+                        limit="executable",
+                        repair="install-harness",
+                    )
+                ]
+            ),
         )
     fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
     fitness.parent.mkdir(parents=True, exist_ok=True)
