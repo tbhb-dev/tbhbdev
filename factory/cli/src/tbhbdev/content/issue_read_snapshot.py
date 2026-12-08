@@ -7,18 +7,22 @@ import re
 import sqlite3
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, cast
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast
+
+import httpx2
 
 from tbhbdev import runner
 from tbhbdev.adr_decision import read_rulings
-from tbhbdev.content.issue_client import IssueRef
+from tbhbdev.content.issue_client import GitHubClient, IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
+from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
 from tbhbdev.content_model import Refused
 from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from tbhbdev.content.issue_client import Client
     from tbhbdev.content_model import Json
 
 _GITHUB_REMOTE = re.compile(
@@ -41,6 +45,102 @@ class SnapshotReadOps(NamedTuple):
     emit: Callable[
         [argparse.Namespace, Json, list[Json], Sequence[str], list[str]], int
     ]
+
+
+class Delivery(NamedTuple):
+    """One gateway delivery, read as a hint that an object changed."""
+
+    delivery_id: str
+    kind: Literal["issue", "work_item"]
+    key: str
+
+
+def refresh_events(
+    store: IssueSnapshotStore, api: Client, deliveries: Sequence[Delivery], cursor: int
+) -> None:
+    """Fetch the current object behind each delivery and commit it with CURSOR.
+
+    A delivery only names an object, so drops, repeats and reordering do not
+    change the result. A failed fetch raises before anything is written.
+    """
+    hinted = {
+        d.delivery_id: (d.kind, d.key.casefold() if d.kind == "issue" else d.key)
+        for d in deliveries
+    }
+    upserts: dict[str, dict[str, Json]] = {"issue": {}, "work_item": {}}
+    deletes: dict[str, set[str]] = {"issue": set(), "work_item": set()}
+    for kind, key in dict.fromkeys(hinted.values()):
+        if kind == "issue" and key.rpartition("#")[0] not in store.scope.access_set:
+            msg = f"delivery for {key} is outside the snapshot access set"
+            raise Refused(msg)
+        row = fetch_issue(api, key) if kind == "issue" else fetch_work_item(api, key)
+        if row is None:
+            deletes[kind].add(key)
+        else:
+            upserts[kind][key] = row
+    store.apply_refresh(upserts, deletes, max(cursor, store.event_cursor()))
+
+
+def _delivery(event: Json) -> Delivery | None:
+    payload = event.get("payload")
+    payload = payload if isinstance(payload, dict) else {}
+    item, issue = payload.get("projects_v2_item"), payload.get("issue")
+    repo = payload.get("repository")
+    delivery_id = str(event.get("delivery_id", event.get("seq")))
+    if isinstance(item, dict) and isinstance(item.get("node_id"), str):
+        return Delivery(delivery_id, "work_item", item["node_id"])
+    if isinstance(issue, dict) and isinstance(repo, dict):
+        return Delivery(delivery_id, "issue", f"{repo['full_name']}#{issue['number']}")
+    return None
+
+
+def read_gateway_page(url: str, after: int) -> tuple[Json, list[Json], int]:
+    """Read one unfiltered gateway page after AFTER: the page, its events, last_seq."""
+    headers = {
+        "Authorization": f"Bearer {os.environ.get('TBHBDEV_EVENT_GATEWAY_TOKEN')}"
+    }
+    try:
+        reply = httpx2.get(
+            f"{url.rstrip('/')}/v1/events",
+            params={"after": after},
+            headers=headers,
+            timeout=10.0,
+        )
+        page = reply.raise_for_status().json()
+        return page, cast("list[Json]", page["events"]), int(page["last_seq"])
+    except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
+        msg = f"event gateway read failed: {exc}"
+        raise Refused(msg) from exc
+
+
+def gateway_checkpoint(url: str, after: int) -> int:
+    """Return the sequence a full rebuild may replay from, even across a gap."""
+    return read_gateway_page(url, after)[2]
+
+
+def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
+    """Apply gateway events after the stored cursor, one page at a time."""
+    api, after = GitHubClient(), store.event_cursor()
+    while True:
+        page, events, last = read_gateway_page(url, after)
+        if gap := cast("Json | None", page.get("gap")):
+            msg = (
+                f"event gateway retention gap: sequences {gap.get('from')} through "
+                f"{gap.get('to')} are no longer retained; full snapshot "
+                "resynchronization is required"
+            )
+            raise Refused(msg)
+        if last <= after:
+            return
+        access = store.scope.access_set
+        found = [
+            d
+            for event in events
+            if (d := _delivery(event))
+            and (d.kind != "issue" or d.key.casefold().rpartition("#")[0] in access)
+        ]
+        refresh_events(store, api, found, last)
+        after = last
 
 
 def _parse_github_repo(url: str) -> str | None:
@@ -128,6 +228,9 @@ def run_snapshot_read(
     sections = args.include or []
     repos = _snapshot_repos(args, ref, ops)
     store = snapshot_store(repos)
+    gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
+    if ref is None and gateway and not getattr(args, "offline", False):
+        _refresh_from_gateway(store, gateway)
     rows = store.run_snapshot(offline=True).rows["issue"]
     repo_set = {repo.casefold() for repo in repos}
     rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
