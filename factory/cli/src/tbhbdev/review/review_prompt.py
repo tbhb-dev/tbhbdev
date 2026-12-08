@@ -3,12 +3,13 @@
 import re
 from importlib.resources import files
 from string import Template
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypedDict, Unpack, cast
 
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.review import review
 from tbhbdev.review.review_doc import ReviewError
 from tbhbdev.review.review_policy import CHECKLIST
+from tbhbdev.support import design_report as design_report_format
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -87,19 +88,31 @@ def _fill(text: str, values: Mapping[str, str | int]) -> str:
     return filled
 
 
+def design_report(report: str | None, head: str | int) -> str:
+    """Format the design-report section or its explicit missing-report line."""
+    return design_report_format.format_section(report, head)
+
+
+class _RenderOptions(TypedDict, total=False):
+    go: bool
+    design_report: str | None
+
+
 def render(
     tier: Tier,
     delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
     variant: Variant,
     fields: Mapping[str, str | int],
-    *,
-    go: bool = False,
+    **options: Unpack[_RenderOptions],
 ) -> str:
     """Render reviewer instructions and the five lenses.
 
     Pass head, repo, and pr in fields. Delta reviews also require base_reviewed.
     Set go=True to include the opt-in Go review section.
+    Pass design_report to attach the matching design-report diff, or None when missing.
     """
+    go = options.get("go", False)
+    report_text = options.get("design_report")
     values = _values(tier, variant, fields, delta=delta)
     instructions, _ = _common()
     depth = _load(_PROMPTS[tier, variant])
@@ -108,7 +121,10 @@ def render(
     scope = _load("delta.txt") if delta else ""
     lenses = "\n".join(_load(f"{lens}.txt") for lens in _LENSES)
     extra = f"\n{_load('go.txt')}" if go else ""
-    return _fill(f"{scope}{depth}\n{lenses}{extra}\n{instructions}", values)
+    lead = _fill(f"{scope}{depth}\n{lenses}{extra}", values)
+    report = design_report(report_text, values["head"])
+    tail = _fill(instructions, values)
+    return f"{lead}\n{report}\n{tail}"
 
 
 def skeleton(

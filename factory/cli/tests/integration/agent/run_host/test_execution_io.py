@@ -618,11 +618,13 @@ def test_go_evaluation_brief(
             worktree_checkout.create(clone, run.files.name, run.request)
         return
     worktree = worktree_checkout.create(clone, run.files.name, run.request)
-    text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n"
-    if kind == "build":
-        text += f"\nTouches: {', '.join(paths)}\n"
+    text = "## Outcome\n\nKeep this task.\n\n## Verification\n\nKeep this check.\n" + (
+        f"\nTouches: {', '.join(paths)}\n" if kind == "build" else ""
+    )
     host_execution.prepare_brief(run, worktree, text, preflight_only=True)
-    actual = run.files.path("prompt").read_text()
+    actual, _, _ = (
+        run.files.path("prompt").read_text().partition("\n\n### Design report\n")
+    )
     generic = render.brief(
         text,
         profile=run.request.profile,
@@ -630,7 +632,7 @@ def test_go_evaluation_brief(
         start_ref=run.request.start_ref,
     )
     if not enabled or selection == "python" or kind == "read":
-        assert actual == generic
+        assert actual == (generic.rstrip("\n") if kind == "review" else generic)
         return
     section = actual.removeprefix(generic)
     assert section.startswith("\n\n## Go ")
