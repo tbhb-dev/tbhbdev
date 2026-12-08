@@ -53,13 +53,13 @@ def _require(ok: object, message: str) -> None:
         raise Refused(message)
 
 
-def _active(api: Client, ref: IssueRef) -> Json:
+def _active(api: Client, ref: IssueRef, request_id: str) -> Json:
     issue = api.rest("GET", ref.path)
     _, values = split_issue_record(cast("str", issue.get("body") or ""))
-    _require(
-        issue.get("state") == "open" and values and values.get("status") in ACTIVE,
-        f"{ref.issue_id} is not an active ruling",
-    )
+    status = (values or {}).get("status")
+    resumed = bool(values) and values.get("pending_steps") == [request_id]
+    live = issue.get("state") == "open" and status in ACTIVE
+    _require(resumed or live, f"{ref.issue_id} is not an active ruling")
     return cast("Json", values)
 
 
@@ -146,7 +146,7 @@ def _note(change: Change) -> str:
 
 def _validate(change: Change, apis: Callable[[str], Client], check: CheckText) -> None:
     ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
-    ruling = _active(ruling_api, change.ruling)
+    ruling = _active(ruling_api, change.ruling, change.request_id)
     decided = datetime.fromisoformat(
         cast("str", cast("Json", ruling.get("dates") or {}).get("decided"))
     ).date()
@@ -158,7 +158,7 @@ def _validate(change: Change, apis: Callable[[str], Client], check: CheckText) -
     if (successor := change.successor) is not None:
         successor_api = apis(f"{successor.owner}/{successor.repo}")
         _require(successor != change.ruling, "a ruling cannot replace itself")
-        replacement = _active(successor_api, successor)
+        replacement = _active(successor_api, successor, change.request_id)
         _require(not _reaches(apis, ruling, successor), "the link would form a cycle")
         _require(
             change.verb != "supersede"

@@ -782,3 +782,58 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     assert seen == [9, 10]
     assert [r["title"] for r in store.list_rows("issue")] == ["newest"]
     assert store.event_cursor() == 10
+
+
+def _ruling(number: int, key: str, **changes: object) -> dict[str, object]:
+    record = {
+        "type": "Decision",
+        "id": key,
+        "status": "active",
+        "decider": "Maintainer",
+        "decided_by": "@tbhb",
+        "duty": "Operator",
+        "reversible": True,
+        "dates": {"decided": "2026-01-01"},
+        "basis": ["issue:o/source#9"],
+        "undo": "Restore the earlier rule.",
+        "authority_basis": {"kind": "operator-direct", "evidence": "issue:o/source#9"},
+    } | changes
+    body = json.dumps({"version": 1, "values": record})
+    return {
+        "id": f"node-{number}",
+        "number": number,
+        "title": f"Ruling {number}",
+        "body": f"Text.\n\n```json tbhbdev-record\n{body}\n```\n",
+        "state": "OPEN",
+        "updatedAt": "2026-01-01T00:00:00Z",
+    }
+
+
+def test_decision_export_is_the_decision_subset_of_a_full_export(
+    github: ExportGitHub,
+    journal: issue_journal.IssueJournal,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _receipt(journal, _ADDRESS, "import:abc")
+    github.issues[:] = [
+        _ruling(7, "decision:1", links={"supersedes": ["decision:2"]}),
+        _ruling(
+            8,
+            "decision:2",
+            status="superseded",
+            links={"superseded_by": ["decision:1"]},
+        ),
+        _ruling(9, "decision:3"),
+        _ruling(10, "decision:4"),
+    ]
+    _, full = _export(capsys)
+    status, scoped = _export(capsys, "--decision", "decision:1")
+    assert status == 0
+    assert scoped["watermarks"] == full["watermarks"]
+    rows = cast("list[dict[str, object]]", full["issues"])
+    assert scoped["issues"] == [r for r in rows if r["address"] != "o/source#10"]
+    [first, _] = cast("list[dict[str, object]]", scoped["decisions"])
+    assert first["authority"] == "operator"
+    assert first["evidence"] == "issue:o/source#9"
+    assert first["links"] == {"supersedes": ["decision:2"]}
+    assert all(r["notes"] == github.connections["comments"] for r in rows)
