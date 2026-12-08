@@ -95,7 +95,7 @@ use_repo(tools, "tbhb_rules_go_arch_lint", "tbhb_rules_gobco", "tbhb_rules_golan
 # version selection.
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//:go.mod")
-use_repo(go_deps, "com_github_bazelbuild_buildtools", "com_github_gomutants_gomutants", "com_github_rillig_gobco", "org_golang_x_tools", "org_golang_x_vuln")
+use_repo(go_deps, "com_github_bazel_contrib_buildtools_v10", "com_github_gomutants_gomutants", "com_github_rillig_gobco", "org_golang_x_tools", "org_golang_x_vuln")
 
 # Dev dependencies: this module's own tests.
 bazel_dep(name = "rules_testing", version = "0.9.0")
