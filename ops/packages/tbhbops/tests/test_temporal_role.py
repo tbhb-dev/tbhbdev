@@ -125,11 +125,18 @@ HEALTH = (
     " --tls-cert-path /certs/client.pem --tls-key-path /certs/client-key.pem"
     " --tls-server-name temporal"
 )
+DESCRIBE = (
+    "run --rm --no-deps --volume {root}/certs/ui-client:/certs:ro"
+    " --entrypoint temporal namespaces operator namespace describe"
+    " --namespace workflows --address temporal:7233 --tls"
+    " --tls-ca-path /certs/ca.pem --tls-cert-path /certs/client.pem"
+    " --tls-key-path /certs/client-key.pem --tls-server-name temporal"
+)
 AFTER_SCHEMA = ["up -d --wait --remove-orphans", "run --rm namespaces"]
 
 
 def _gate(tmp_path: Path) -> list[str]:
-    return [PS, HEALTH.format(root=tmp_path)]
+    return [PS, HEALTH.format(root=tmp_path), DESCRIBE.format(root=tmp_path)]
 
 
 def test_the_schema_job_runs_once_then_up_then_namespaces(tmp_path: Path) -> None:
@@ -144,7 +151,7 @@ def test_no_step_starts_or_probes_a_postgres_container(tmp_path: Path) -> None:
 
 def test_a_json_array_of_containers_passes_the_gate(tmp_path: Path) -> None:
     array = json.dumps([_healthy(service) for service in SERVICES])
-    assert _run_up(tmp_path, ps=array).commands[-2:] == _gate(tmp_path)
+    assert _run_up(tmp_path, ps=array).commands[-3:] == _gate(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -173,7 +180,7 @@ def test_a_missing_long_running_container_fails_the_gate(tmp_path: Path) -> None
 
 
 def test_running_alloy_with_blank_health_passes_the_gate(tmp_path: Path) -> None:
-    assert _run_up(tmp_path).commands[-1] == HEALTH.format(root=tmp_path)
+    assert _run_up(tmp_path).commands[-2] == HEALTH.format(root=tmp_path)
 
 
 @pytest.mark.parametrize("state", ["exited", "restarting", "created"])
@@ -196,6 +203,14 @@ def test_a_missing_alloy_fails_before_the_health_command(tmp_path: Path) -> None
 def test_the_gate_runs_after_the_namespace_job(tmp_path: Path) -> None:
     commands = _run_up(tmp_path).commands
     assert commands.index("run --rm namespaces") < commands.index(PS)
+
+
+def test_the_workflows_namespace_is_described_after_the_cluster_health_check(
+    tmp_path: Path,
+) -> None:
+    commands = _run_up(tmp_path).commands
+    assert commands[-1] == DESCRIBE.format(root=tmp_path)
+    assert commands[-2] == HEALTH.format(root=tmp_path)
 
 
 def test_check_mode_runs_none_of_the_steps() -> None:
