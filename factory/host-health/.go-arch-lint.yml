@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Import contracts for the host-health Go module.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+components:
+  attrs: {in: internal/attrs}
+  cmd: {in: cmd/*}
+  exit: {in: internal/exit}
+  hosthealth: {in: internal/hosthealth}
+
+vendors:
+  temporal:
+    in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
+
+deps:
+  attrs:
+    mayDependOn: [attrs]
+  cmd:
+    mayDependOn: [cmd, hosthealth]
+  exit:
+    mayDependOn: [exit]
+  hosthealth:
+    mayDependOn: [hosthealth, exit]
+    canUse: [temporal]

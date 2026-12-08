@@ -8,6 +8,11 @@ package(default_visibility = ["//lib:__subpackages__"])
 
 repo_files()
 
+exports_files(
+    ["model/tbhb/attributes/host_health.yaml"],
+    visibility = ["//factory/host-health:__subpackages__"],
+)
+
 py_test(
     name = "test_registry",
     srcs = ["tests/test_registry.py"],
