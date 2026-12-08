@@ -132,9 +132,13 @@ gazelle_test(
 
 nogo(
     name = "nogo",
+    config = ":nogo_config.json",
     vet = True,
     visibility = ["//visibility:public"],
-    deps = ["@com_fillmore_labs_errortype//analyzer"],
+    deps = [
+        "//tools/lint/envcheck",
+        "@com_fillmore_labs_errortype//analyzer",
+    ],
 )
 
 # The Vale style packages pinned in MODULE.bazel, one per `Packages` URL in
