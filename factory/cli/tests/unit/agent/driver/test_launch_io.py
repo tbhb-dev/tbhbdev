@@ -29,15 +29,11 @@ from driver_scenarios import (
 from opentelemetry.sdk.trace import TracerProvider
 
 from tbhbdev import secrets, userconfig, version
-from tbhbdev.agent import cli_bundle, model, transport
+from tbhbdev.agent import cli_bundle, metadata, model, transport, version_heal
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, request
 from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.agent.driver import launch as coordinator
-from tbhbdev.agent.driver import (
-    metadata,
-    version_heal,
-)
 from tbhbdev.agent.launch import usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh

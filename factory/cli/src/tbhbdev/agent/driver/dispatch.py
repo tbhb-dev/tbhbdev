@@ -5,14 +5,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
-from tbhbdev.agent import runfiles, transport
-from tbhbdev.agent.driver import lifecycle as life
-from tbhbdev.agent.driver import metadata, version_heal
-from tbhbdev.agent.driver.cleanup import clean, clean_archived, keep
+from tbhbdev.agent import lifecycle as life
+from tbhbdev.agent import metadata, runfiles, transport, version_heal
+from tbhbdev.agent.cleanup import clean, clean_archived, keep
 from tbhbdev.agent.driver.inspection import export_patch, inspect
 from tbhbdev.agent.driver.launch import execute
-from tbhbdev.agent.driver.metadata import not_owner
 from tbhbdev.agent.driver.steering import send
+from tbhbdev.agent.metadata import not_owner
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 

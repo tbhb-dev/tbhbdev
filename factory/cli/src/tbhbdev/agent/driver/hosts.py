@@ -6,9 +6,8 @@ from contextlib import suppress
 from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
-from tbhbdev.agent import admission, transport
+from tbhbdev.agent import admission, transport, version_heal
 from tbhbdev.agent.decisions import limits, remote_host
-from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.decisions.hosts import candidates, passed_over, select_host
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support import ssh
