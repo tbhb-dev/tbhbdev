@@ -73,6 +73,8 @@ func New(inputs ...Input) (Config, error) {
 		}
 	}
 
+	errs = append(errs, distinctRoles(values)...)
+
 	if len(errs) > 0 {
 		return Config{}, errors.Join(errs...)
 	}
@@ -83,6 +85,28 @@ func New(inputs ...Input) (Config, error) {
 	}
 
 	return Config{values: values}, nil
+}
+
+// distinctRoles refuses a role name that two analytics roles share, naming the later role.
+func distinctRoles(values map[string]Value) []error {
+	var errs []error
+
+	owners := map[any]string{}
+
+	roles := []string{keyAnalyticsOwnerRole, keyAnalyticsLoaderRole, keyAnalyticsReaderRole, keyAnalyticsGrafanaRole}
+
+	for _, name := range roles {
+		value := values[name]
+		if first, taken := owners[value.Value]; taken {
+			errs = append(errs, &Error{Key: name, Origin: value.Origin, Reason: "must differ from " + first})
+
+			continue
+		}
+
+		owners[value.Value] = name
+	}
+
+	return errs
 }
 
 // Get returns the effective value of a declared key.
@@ -225,6 +249,10 @@ func convertString(key Key, raw any) (any, string) {
 	text, ok := raw.(string)
 	if !ok {
 		return nil, fmt.Sprintf("want a string, got %T", raw)
+	}
+
+	if key.Min > 0 && strings.TrimSpace(text) == "" {
+		return nil, "must not be blank"
 	}
 
 	if len(key.Choices) > 0 && !slices.Contains(key.Choices, text) {

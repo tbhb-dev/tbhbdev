@@ -20,7 +20,7 @@ def totals_table(base: dict[str, int], head: dict[str, int]) -> str:
 
 
 def label(name: str) -> str:
-    safe = escape(name).replace("`", "&#96;").replace("\n", " ")
+    safe = escape(name).replace("`", "&#96;").replace("|", "&#124;").replace("\n", " ")
     return f"<code>{safe}</code>"
 
 
@@ -44,16 +44,22 @@ def changed_row(name: str, old: ModuleMetrics, new: ModuleMetrics) -> str:
     return f"- {label(name)}{status}{detail}"
 
 
-def layers_table(head: Report) -> str:
+def layers_table(report: Report) -> str:
     rows = [
-        "| Package | Layer | Instability | Abstractness | Distance |",
+        (
+            "| Package | Layer | Instability | Abstractness "
+            "| Distance from the main sequence |"
+        ),
         "| --- | --- | ---: | ---: | ---: |",
     ]
-    for name, layer in sorted(head.get("layers", {}).items()):
-        metrics = head["modules"][name]
-        keys = ("instability", "abstractness", "distance")
-        figures = " | ".join(f"{metrics[key]:.2f}" for key in keys)
-        rows.append(f"| {label(name)} | {label(layer)} | {figures} |")
+    layers = report.get("layers", {})
+    for name, metrics in sorted(report["modules"].items()):
+        layer = label(layers[name]) if name in layers else "—"
+        values = [
+            f"{metrics[key]:.2f}" if key in metrics else "—"
+            for key in ("instability", "abstractness", "distance")
+        ]
+        rows.append("| " + " | ".join([label(name), layer, *values]) + " |")
     return "\n".join(rows)
 
 
@@ -74,10 +80,11 @@ def difference(base: Report, head: Report, title: str = "CLI design report") -> 
     offenders = [
         f"- {label(name)} — {', '.join(limits)}"
         for name in sorted(after.keys() - before)
-        if (limits := module_limits(after[name]))
+        if "test_files" in after[name] and (limits := module_limits(after[name]))
     ]
     if offenders:
         result.extend(("", "## New modules over limits", "", *offenders))
-    if head.get("layers"):
-        result.extend(("", "## Go packages by layer", "", layers_table(head)))
+    if title == "Go design report" or "layers" in base or "layers" in head:
+        result.extend(("", "## Go packages by layer", "", "### Base", ""))
+        result.extend((layers_table(base), "", "### Head", "", layers_table(head)))
     return "\n".join(result) + "\n"
