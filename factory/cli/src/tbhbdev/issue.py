@@ -356,8 +356,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     stage.add_argument("file", type=Path)
     stage.add_argument("--check", action="store_true", required=True)
     ids = commands.add_parser("ids", help="Audit the shared ID namespace.")
-    ids_subcommands = ids.add_subparsers(required=True)
-    audit = ids_subcommands.add_parser(
+    audit = ids.add_subparsers(required=True).add_parser(
         "check",
         help="Report IDs and resolve aliases without writing anything.",
         description="Audit a JSON inventory of all issues, decisions, and memories.",
@@ -449,10 +448,8 @@ def _run_import(file: Path, prog: str) -> int:
             print(f"Warning {block.id}: title shape", file=sys.stderr)
     if findings:
         return 1
-    if report:
-        print(json.dumps(report, indent=2))
-    else:
-        print(f"Checked {len(blocks)} issue blocks.")
+    checked = f"Checked {len(blocks)} issue blocks."
+    print(json.dumps(report, indent=2) if report else checked)
     return 0
 
 
@@ -499,10 +496,8 @@ def main(argv: list[str], prog: str) -> int:
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
     if argv[:1] in (["refresh"], ["rehearse"]):
-        run = issue_rehearse.main
-        if argv[0] == "refresh":
-            run = issue_read_snapshot.refresh_main
-        return run(argv[1:], prog)
+        run = (issue_read_snapshot.refresh_main, issue_rehearse.main)
+        return run[argv[0] == "rehearse"](argv[1:], prog)
     if argv[:1] in (["pickup"], ["replay"]):
         return issue_pickup.main(argv, prog)
     if argv and argv[0] in issue_help.STAGED:
