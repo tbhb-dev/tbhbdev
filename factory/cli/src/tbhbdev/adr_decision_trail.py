@@ -4,7 +4,14 @@ from collections import defaultdict
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
-from tbhbdev.adr_decision import authority, load, visible_links, walk
+from tbhbdev.adr_decision import (
+    Links,
+    Ruling,
+    authority,
+    load,
+    visible_links,
+    walk,
+)
 
 if TYPE_CHECKING:
     from tbhbdev.content_model import Json
@@ -40,37 +47,42 @@ def index_decisions(rows: list[Json]) -> tuple[str, dict[str, str]]:
     return "# Decision index\n\n" + "\n".join(sections.values()), digests
 
 
+def _evidence(row: Ruling) -> object:
+    basis = row.values.get("authority_basis")
+    return basis.get("evidence") if isinstance(basis, dict) else None
+
+
+def _decision(key: str, row: Ruling, links: Links, endpoints: set[str]) -> Json:
+    basis = row.values.get("authority_basis")
+    return {
+        "id": key,
+        "address": row.issue["address"],
+        "authority": authority(row.record, basis, endpoints)
+        if row.record
+        else "unknown",
+        "evidence": _evidence(row),
+        "links": {name: sorted(ids) for name, ids in links.items() if ids},
+    }
+
+
 def export_trail(rows: list[Json], ref: str) -> tuple[list[Json], list[Json]]:
     """Pick one Decision's rows with both ends of its links, and its authority."""
     rulings, endpoints = load(rows)
     graph, _ = visible_links(rulings, endpoints)
+    named = {ref.casefold()}
     start = [
         key
         for key, row in rulings.items()
-        if ref.casefold() in {key.casefold(), str(row.issue["address"]).casefold()}
+        if named & {key.casefold(), str(row.issue["address"]).casefold()}
     ]
     reached, _ = walk(graph, start, 1)
     trail = [key for key in reached if key in rulings]
+    cited = [_evidence(rulings[key]) for key in trail]
     wanted = {str(rulings[key].issue["address"]) for key in trail}
     wanted |= {
-        key.removeprefix("issue:") for key in reached if key.startswith("issue:")
+        str(key).removeprefix("issue:")
+        for key in [*reached, *cited]
+        if str(key).startswith("issue:")
     }
-    decisions: list[Json] = []
-    for key in trail:
-        row = rulings[key]
-        basis = row.values.get("authority_basis")
-        evidence = basis.get("evidence") if isinstance(basis, dict) else None
-        if isinstance(evidence, str) and evidence.startswith("issue:"):
-            wanted.add(evidence.removeprefix("issue:"))
-        decisions.append(
-            {
-                "id": key,
-                "address": row.issue["address"],
-                "authority": authority(row.record, basis, endpoints)
-                if row.record
-                else "unknown",
-                "evidence": evidence,
-                "links": {n: sorted(ids) for n, ids in graph[key].items() if ids},
-            }
-        )
+    decisions = [_decision(key, rulings[key], graph[key], endpoints) for key in trail]
     return [row for row in rows if str(row["address"]) in wanted], decisions
