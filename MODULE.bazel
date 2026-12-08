@@ -476,6 +476,26 @@ http_archive(
     urls = ["https://github.com/temporalio/cli/releases/download/v1.10.1/temporal_cli_1.10.1_windows_amd64.zip"],
 )
 
+# nats-server v2.15.3, the version the Go module pins. Pins come from the release's own checksum file.
+# https://github.com/nats-io/nats-server/releases/download/v2.15.3/SHA256SUMS
+http_archive(
+    name = "nats_server_linux_amd64",
+    build_file_content = 'exports_files(["nats-server"])',
+    dev_dependency = True,
+    sha256 = "32e18c1e78d7ef4f86e483070eef3abb2647c3d4d67e29668077c7ad81da0797",
+    strip_prefix = "nats-server-v2.15.3-linux-amd64",
+    urls = ["https://github.com/nats-io/nats-server/releases/download/v2.15.3/nats-server-v2.15.3-linux-amd64.tar.gz"],
+)
+
+http_archive(
+    name = "nats_server_linux_arm64",
+    build_file_content = 'exports_files(["nats-server"])',
+    dev_dependency = True,
+    sha256 = "4a2088b3ec7103bf79d6484f55e80ab5d10204811d9ae6f7a33e8544d98dd45d",
+    strip_prefix = "nats-server-v2.15.3-linux-arm64",
+    urls = ["https://github.com/nats-io/nats-server/releases/download/v2.15.3/nats-server-v2.15.3-linux-arm64.tar.gz"],
+)
+
 cue_test_tool = use_repo_rule("//factory/cli/tests:cue_test_tool.bzl", "cue_test_tool")
 
 cue_test_tool(

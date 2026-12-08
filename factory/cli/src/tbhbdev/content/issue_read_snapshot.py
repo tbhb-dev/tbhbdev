@@ -13,6 +13,7 @@ import httpx2
 
 from tbhbdev import runner
 from tbhbdev.adr_decision import graph_rulings, lint_rulings, read_rulings
+from tbhbdev.adr_decision_trail import index_decisions
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
@@ -256,6 +257,20 @@ def snapshot_store(repos: Sequence[str]) -> IssueSnapshotStore:
 _INSPECT = {"graph": graph_rulings, "lint": lint_rulings}
 
 
+def _index(rows: list[Json], args: argparse.Namespace) -> int:
+    """Regenerate the index file, or with --check only report that it drifted."""
+    text, digests = index_decisions(rows)
+    drift = not args.file.exists() or args.file.read_text(encoding="utf-8") != text
+    if drift and not args.check:
+        args.file.write_text(text, encoding="utf-8")
+    print(
+        json.dumps(
+            {"drift": drift, "written": drift and not args.check} | {"months": digests}
+        )
+    )
+    return 1 if drift and args.check else 0
+
+
 def _read_decisions(args: argparse.Namespace) -> int:
     try:
         store = snapshot_store(args.repo)
@@ -265,6 +280,8 @@ def _read_decisions(args: argparse.Namespace) -> int:
             for row in snapshot.rows["issue"]
             if row.get("repo") in store.scope.access_set
         ]
+        if args.decision_verb == "index":
+            return _index(rows, args)
         if args.decision_verb in _INSPECT:
             report = _INSPECT[args.decision_verb](rows, args)
             print(json.dumps(report, indent=None if args.json else 2))
@@ -305,9 +322,21 @@ def main(argv: list[str], prog: str) -> int:
         "--history", action="store_true", help="Include issue comments."
     )
     common.add_argument("--json", action="store_true")
-    for verb in ("show", "view", "search", "list", "precedent", "graph", "lint"):
+    for verb in (
+        "show",
+        "view",
+        "search",
+        "list",
+        "precedent",
+        "graph",
+        "lint",
+        "index",
+    ):
         read = decisions.add_parser(verb, parents=[common])
-        if verb not in {"list", "lint"}:
+        if verb == "index":
+            read.add_argument("--file", type=Path, required=True)
+            read.add_argument("--check", action="store_true")
+        if verb not in {"list", "lint", "index"}:
             read.add_argument("term")
         if verb == "graph":
             read.add_argument("--depth", type=_depth, default=1)

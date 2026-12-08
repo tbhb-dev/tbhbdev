@@ -1,0 +1,248 @@
+import base64
+import json
+import os
+import socket
+import subprocess
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import jinja2
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+APP = Path(__file__).parents[1]
+SECRET = "s3&cret<'>"
+ROUTE_TIMEOUT = 10
+ROUTES = ["10.0.0.9:6222", "10.0.0.10:6222"]
+
+
+def _find_server() -> Path:
+    runfiles = Path(os.environ["TEST_SRCDIR"])
+    (server,) = runfiles.glob("*nats_server_linux_*/nats-server")
+    return server
+
+
+def _b32(data: bytes) -> str:
+    return base64.b32encode(data).decode().rstrip("=")
+
+
+def _crc16(data: bytes) -> int:
+    crc = 0
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = (
+                ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+            )
+    return crc
+
+
+def _nkey(prefix: int, key: Ed25519PrivateKey) -> str:
+    public = key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    body = bytes([prefix]) + public
+    return _b32(body + _crc16(body).to_bytes(2, "little"))
+
+
+def _jwt(signer: Ed25519PrivateKey, claims: dict[str, Any]) -> str:
+    def part(value: dict[str, Any]) -> str:
+        raw = json.dumps(value, separators=(",", ":")).encode()
+        return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+    head = part({"typ": "JWT", "alg": "ed25519-nkey"})
+    body = part({"jti": "test", "iat": 1, "iss": _nkey(14 << 3, signer), **claims})
+    signature = base64.urlsafe_b64encode(signer.sign(f"{head}.{body}".encode()))
+    return f"{head}.{body}.{signature.decode().rstrip('=')}"
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@pytest.fixture(scope="module")
+def trust() -> dict[str, Any]:
+    operator, system, gateway = (Ed25519PrivateKey.generate() for _ in range(3))
+    system_id, gateway_id = _nkey(0, system), _nkey(0, gateway)
+    return {
+        "operator_jwt": _jwt(
+            operator,
+            {
+                "name": "ops",
+                "sub": _nkey(14 << 3, operator),
+                "nats": {"type": "operator", "version": 2, "system_account": system_id},
+            },
+        ),
+        "system_account": system_id,
+        "accounts": {
+            system_id: _jwt(
+                operator,
+                {
+                    "name": "SYS",
+                    "sub": system_id,
+                    "nats": {"type": "account", "version": 2},
+                },
+            ),
+            gateway_id: _jwt(
+                operator,
+                {
+                    "name": "GATEWAY",
+                    "sub": gateway_id,
+                    "nats": {"type": "account", "version": 2},
+                },
+            ),
+        },
+    }
+
+
+def render(
+    tmp_path: Path, trust: dict[str, Any], node_class: str, **overrides: Any
+) -> Path:
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(APP),
+        undefined=jinja2.StrictUndefined,
+        trim_blocks=True,
+        keep_trailing_newline=True,
+    )
+    settings = {
+        "node_class": node_class,
+        "server_name": f"{node_class}-1",
+        "client_addr": "127.0.0.1",
+        "client_port": _free_port(),
+        "cluster_name": "tbhb",
+        "cluster_addr": "127.0.0.1",
+        "cluster_port": _free_port(),
+        "routes": [],
+        "route_user": "route",
+        "route_password": SECRET,
+        "route_auth_timeout": 2,
+        "lame_duck_duration": "2m",
+        "lame_duck_grace_period": "10s",
+        "log_file": str(tmp_path / "nats.log"),
+        "log_size_limit": 1048576,
+        "log_max_num": 7,
+        "store_dir": str(tmp_path / "jetstream"),
+        **trust,
+        **overrides,
+    }
+    path = tmp_path / "nats.conf"
+    path.write_text(env.get_template("nats.conf.j2").render(settings))
+    return path
+
+
+@contextmanager
+def running(config: Path) -> Iterator[None]:
+    proc = subprocess.Popen([_find_server(), "-c", config], stderr=subprocess.DEVNULL)
+    try:
+        yield
+    finally:
+        proc.terminate()
+        proc.wait(timeout=ROUTE_TIMEOUT)
+
+
+def wait_for(log: Path, text: str) -> bool:
+    deadline = time.monotonic() + ROUTE_TIMEOUT
+    while time.monotonic() < deadline:
+        if log.exists() and text in log.read_text():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_rendered_config_passes_the_server_check(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    config = render(tmp_path, trust, node_class, routes=ROUTES)
+    result = subprocess.run(
+        [_find_server(), "-t", "-c", config],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_routes_are_authorized_and_log_files_are_counted(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    text = render(tmp_path, trust, node_class, routes=["10.0.0.9:6222"]).read_text()
+    assert "authorization {" in text
+    assert '"nats-route://route:s3%26cret%3C%27%3E@10.0.0.9:6222"' in text
+    assert "log_max_num: 7" in text
+    assert "resolver: MEMORY" in text
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_every_entry_has_its_own_line(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    text = render(tmp_path, trust, node_class, routes=ROUTES).read_text()
+    lines = text.splitlines()
+    route_lines = [line for line in lines if "nats-route://" in line]
+    assert len(route_lines) == len(ROUTES)
+    assert all(line.count("nats-route://") == 1 for line in route_lines)
+    account_lines = [line for line in lines if line.strip().startswith('"A')]
+    assert len(account_lines) == len(trust["accounts"])
+    assert all(line.count(": ") == 1 for line in account_lines)
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_empty_routes_and_accounts_still_pass_the_server_check(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    config = render(tmp_path, trust, node_class, accounts={})
+    result = subprocess.run(
+        [_find_server(), "-t", "-c", config],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "routes: [\n  ]" in config.read_text()
+    assert "resolver_preload: {\n}" in config.read_text()
+    assert result.returncode == 0, result.stderr
+
+
+def test_jetstream_is_on_for_voters_only(tmp_path: Path, trust: dict[str, Any]) -> None:
+    voter = render(tmp_path, trust, "voter").read_text()
+    storage = render(tmp_path, trust, "storage").read_text()
+    assert "jetstream {" in voter
+    assert "jetstream {" not in storage
+
+
+def test_a_route_without_the_secret_fails(
+    tmp_path: Path, trust: dict[str, Any]
+) -> None:
+    voter_dir, good_dir, bad_dir = (
+        tmp_path / name for name in ("voter", "good", "bad")
+    )
+    for path in (voter_dir, good_dir, bad_dir):
+        path.mkdir()
+    cluster_port = _free_port()
+    voter = render(
+        voter_dir,
+        trust,
+        "voter",
+        cluster_port=cluster_port,
+        routes=[f"127.0.0.1:{_free_port()}"],
+    )
+    cluster = f"127.0.0.1:{cluster_port}"
+    good = render(good_dir, trust, "storage", routes=[cluster])
+    bad = render(bad_dir, trust, "storage", routes=[cluster], route_password="wrong")
+    voter_log = voter_dir / "nats.log"
+    with running(voter):
+        assert wait_for(voter_log, "Starting JetStream")
+        with running(good):
+            assert wait_for(good_dir / "nats.log", "Route connection created")
+            assert "Starting JetStream" not in (good_dir / "nats.log").read_text()
+        assert "authentication error" not in voter_log.read_text()
+        with running(bad):
+            assert wait_for(voter_log, "authentication error")
+            assert wait_for(bad_dir / "nats.log", "Authorization Violation")

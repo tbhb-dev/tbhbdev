@@ -1,0 +1,35 @@
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+py_test(
+    name = "nats_tests",
+    srcs = ["tests/test_config.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/nats/tests",
+    ],
+    data = [
+        "nats.conf.j2",
+    ] + select({
+        "@bazel_tools//src/conditions:linux_aarch64": ["@nats_server_linux_arm64//:nats-server"],
+        "//conditions:default": ["@nats_server_linux_amd64//:nats-server"],
+    }),
+    legacy_create_init = False,
+    main_module = "pytest",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "@cli_pip//cryptography",
+        "@cli_pip//jinja2",
+        "@cli_pip//pytest",
+    ],
+)
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)
