@@ -12,12 +12,15 @@ This guide creates the `NATS` operator, the `SYS` and `OPS` accounts, their thre
 
 ## Rules
 
-- Work on an offline machine with `nsc` and the 1Password command-line tool. Never write a seed to a file that stays after the session ends.
+- Work on one machine with `nsc` and the 1Password command-line tool. Keep it offline while you generate keys. Never write a seed to a file that stays after the session ends.
+- Work in two phases on that machine: generation offline, then storage online. Do not reboot, sleep to disk, or log out between the phases, because the memory-backed directory must survive.
 - Keep `nsc` state in a temporary directory on a memory-backed filesystem. Point the `nsc` key and home variables at it, and remove it at the end.
 - Operator seeds and operator-use credentials go in the operator vault. The apply path's own token must not read that vault.
 - The vault and item names come from the authentication appendix of the cluster design, so this guide doesn't repeat them.
 
 ## Create the keys
+
+Disconnect the machine from the network first. Turn off its network interfaces, not only the VPN.
 
 ```sh
 export NSC_HOME="$(mktemp -d /dev/shm/nsc.XXXXXX)"
@@ -37,15 +40,19 @@ nsc describe account OPS
 nsc describe user --account <account> --name <user>
 ```
 
-Generate the route secret and the backup keys the same way, without leaving them on disk:
+Generate the route secret and the backup keys the same way, and write each to a file in `$NSC_HOME`, never elsewhere:
 
 ```sh
 openssl rand -base64 32
 ```
 
+Keep the temporary directory in place and go to the storage phase.
+
 ## Store the items
 
-Create each item with `op item create`, and pass the value on standard input or as a template, never as a command-line argument that shows in the process list. Store each seed and credential in the item the appendix names for it.
+1. Reconnect the same machine to the network and run `op signin`.
+2. Create each item with `op item create`. Pass the value on standard input or as a template from `$NSC_HOME`, never as a command-line argument that shows in the process list. Store each seed and credential in the item the appendix names for it.
+3. Read each item back with `op item get` to confirm that it stored.
 
 ## Grant and verify
 
@@ -55,7 +62,10 @@ Create each item with `op item create`, and pass the value on standard input or 
 
 ## Clean up
 
+Do this only after every item is stored and read back.
+
 ```sh
 rm -rf "$NSC_HOME"
 unset NSC_HOME NKEYS_PATH
+op signout
 ```
