@@ -13,7 +13,6 @@ from driver_scenarios import (
 )
 
 from tbhbdev.agent import transport
-from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import (
     metadata,
     startup,
@@ -23,6 +22,7 @@ lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
+    from pytest_mock import MockType
 
 
 @pytest.mark.parametrize("reason", ["policy refused", "host tainted"])
@@ -30,12 +30,12 @@ if TYPE_CHECKING:
 def test_refused_launch_leaves_no_metadata(
     remote: Remote,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    prepare: MockType,
     reason: str,
     full_access: bool,
 ) -> None:
     if full_access:
-        monkeypatch.setattr(coordinator, "prepare", PREPARE)
+        prepare.side_effect = PREPARE
     remote.configure(launch={"exit_code": "1\n", "log": reason + "\n"})
     assert launch(remote) == 1
     assert capsys.readouterr() == (f"sample: exit_code=1\n{reason}\n", "")

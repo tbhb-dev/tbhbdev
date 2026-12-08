@@ -2,7 +2,6 @@
 
 from argparse import Namespace
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from agent_cli_example import run_agent
@@ -20,6 +19,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from agent_driver_example import Remote
+    from pytest_mock import MockerFixture
 
     from tbhbdev.agent.model import Host
 
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 )
 def test_exec_dispatch_records_outcome(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     rc: int,
     launched: bool,
     expected: tuple[int, str, str | None],
@@ -46,8 +46,7 @@ def test_exec_dispatch_records_outcome(
     if launched:
         records["launched"] = ""
     remote.configure(launch=records)
-    attributes = Mock()
-    monkeypatch.setattr(dispatch.telemetry, "attributes", attributes)
+    attributes = mocker.patch.object(dispatch.telemetry, "attributes", autospec=True)
 
     exit_status, outcome, reason = expected
     assert launch(remote) == exit_status
@@ -140,15 +139,22 @@ def _setup_record() -> runfiles.RunFiles:
 
 @pytest.mark.usefixtures("remote")
 def test_kill_waits_past_the_setup_record_for_the_harness_group(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     files = _setup_record()
     # The setup worker's group is gone; any use of its record would fail.
 
-    identity = Mock(return_value=Group(4321, "current", "7"))
-    stop = Mock(return_value=True)
-    monkeypatch.setattr(process_group, "identity", identity)
-    monkeypatch.setattr(process_group, "stop_owned", stop)
+    identity = mocker.patch.object(
+        process_group,
+        "identity",
+        autospec=True,
+        return_value=Group(4321, "current", "7"),
+    )
+    stop = mocker.patch.object(
+        process_group, "stop_owned", autospec=True, return_value=True
+    )
     ticks = iter(range(100))
 
     def harness_starts(_: float) -> None:
@@ -178,17 +184,20 @@ def test_kill_times_out_when_only_the_setup_record_exists(
 
 @pytest.mark.usefixtures("remote")
 def test_running_run_without_local_record(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     files = runfiles.RunFiles(metadata.directory(), "sample")
     files.write("pgid", '{"pgid": 1234, "boot": "current", "start": "123"}')
     files.write("phase", "running")
-    identity = Mock(
-        side_effect=[Group(1234, "current", "456"), Group(1234, "current", "123")]
+    identity = mocker.patch.object(
+        process_group,
+        "identity",
+        autospec=True,
+        side_effect=[Group(1234, "current", "456"), Group(1234, "current", "123")],
     )
-    stop = Mock(return_value=True)
-    monkeypatch.setattr(process_group, "identity", identity)
-    monkeypatch.setattr(process_group, "stop_owned", stop)
+    stop = mocker.patch.object(
+        process_group, "stop_owned", autospec=True, return_value=True
+    )
 
     assert command("status") == 0
     status = capsys.readouterr().out
@@ -202,7 +211,7 @@ def test_running_run_without_local_record(
     identity.assert_called_with(1234)
     assert stop.call_args.args[0].name == "sample"
     assert stop.call_args.args[1:] == (1234, 0)
-    monkeypatch.setattr(process_group, "alive", Mock(return_value=True))
+    mocker.patch.object(process_group, "alive", autospec=True, return_value=True)
     assert command("clean", "--force") == 1
     assert "run is running" in capsys.readouterr().err
     files.write("pgid", '{"pgid": 0, "boot": "current", "start": "123"}')
@@ -248,7 +257,7 @@ def test_ended_run_without_local_record(capsys: pytest.CaptureFixture[str]) -> N
 )
 def test_failed_transfer_cannot_control_other_owner(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     verb: str,
 ) -> None:
@@ -258,7 +267,7 @@ def test_failed_transfer_cannot_control_other_owner(
         message = "transfer failed"
         raise ssh.TransportError(message)
 
-    monkeypatch.setattr(transport, "stream", fail)
+    mocker.patch.object(transport, "stream", autospec=True, side_effect=fail)
     assert launch(remote) == 1
     assert not metadata.metadata_path("sample").exists()
     archived = next((metadata.directory() / "trash").glob("*/sample.json"))
@@ -296,7 +305,7 @@ def test_unsandboxed_run_verbs(
 
 
 def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     head, old = "a" * 40, f"tbhbdev 0 ({'b' * 40})"
     new = f"tbhbdev 0 ({head})"
@@ -316,12 +325,16 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
         versions[target.name] = new
         return f"{'b' * 40} {head} ok 0.1s"
 
-    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
-    monkeypatch.setattr(version, "line", lambda: new)
-    monkeypatch.setattr(version_check, "latest", Mock(return_value=head))
-    monkeypatch.setattr(transport, "shell", shell)
-    no_call = Mock(side_effect=AssertionError("unexpected launch"))
-    monkeypatch.setattr(transport, "stream", no_call)
+    mocker.patch.object(agent_settings, "load", autospec=True, return_value=CONFIG)
+    mocker.patch.object(version, "line", autospec=True, return_value=new)
+    mocker.patch.object(version_check, "latest", autospec=True, return_value=head)
+    mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
+    no_call = mocker.patch.object(
+        transport,
+        "stream",
+        autospec=True,
+        side_effect=AssertionError("unexpected launch"),
+    )
     assert run_agent(["heal", "example-linux", "example-macos"]) == 0
     assert capsys.readouterr().out.splitlines() == [
         f"example-linux: before {old}",
@@ -373,13 +386,11 @@ def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
 @pytest.mark.usefixtures("stop_config")
 def test_exec_refuses_while_the_stop_switch_exists(
     stop_switch: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    attributes = Mock()
-    monkeypatch.setattr(dispatch.telemetry, "attributes", attributes)
-    ran = Mock(return_value=0)
-    monkeypatch.setattr(dispatch, "execute", ran)
+    attributes = mocker.patch.object(dispatch.telemetry, "attributes", autospec=True)
+    ran = mocker.patch.object(dispatch, "execute", autospec=True, return_value=0)
     args = Namespace(verb="exec")
     stop_switch.parent.mkdir()
     stop_switch.touch()
@@ -396,24 +407,21 @@ def test_exec_refuses_while_the_stop_switch_exists(
 
 @pytest.mark.usefixtures("stop_config")
 def test_exec_runs_without_the_stop_switch(
-    stop_switch: Path, monkeypatch: pytest.MonkeyPatch
+    stop_switch: Path, mocker: MockerFixture
 ) -> None:
     assert not stop_switch.parent.exists()
-    ran = Mock(return_value=0)
-    monkeypatch.setattr(dispatch, "execute", ran)
+    ran = mocker.patch.object(dispatch, "execute", autospec=True, return_value=0)
     assert dispatch.dispatch(CONFIG, Namespace(verb="exec")) == 0
     ran.assert_called_once()
 
 
 def test_exec_refuses_when_the_stop_switch_cannot_be_read(
     stop_switch: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    attributes = Mock()
-    monkeypatch.setattr(dispatch.telemetry, "attributes", attributes)
-    ran = Mock(return_value=0)
-    monkeypatch.setattr(dispatch, "execute", ran)
+    attributes = mocker.patch.object(dispatch.telemetry, "attributes", autospec=True)
+    ran = mocker.patch.object(dispatch, "execute", autospec=True, return_value=0)
     stop_switch.parent.write_text("a file, so the switch's folder is not one")
     assert dispatch.dispatch(CONFIG, Namespace(verb="exec")) == 1
     assert "can't be read" in capsys.readouterr().err
