@@ -8,7 +8,7 @@ status: draft
 
 <!-- cspell:words WireGuard -->
 
-The `nats` role installs the pinned `nats-server` release and runs it as a JetStream voter under systemd. This file records the role's known breaches of the [security standard](../../../../docs/standards/security.md). Each entry gives what it covers, the reason it stands, and the undo.
+The `nats` role installs the pinned `nats-server` release and runs it as a JetStream voter under systemd. This file records the role's known breaches of the [security standard](../../../../docs/standards/security.md). Each entry gives what it covers, why it stands, and how to undo it.
 
 ## Security debt
 
@@ -16,7 +16,7 @@ The `nats` role installs the pinned `nats-server` release and runs it as a JetSt
 
 - **Covers:** the client and cluster listeners and the health endpoint on `nats_bind_addr`. The template `nats.conf.j2` has no `tls` block for them. The route secret, the route URLs that hold it, JetStream replication, and client traffic cross the overlay network as plain `TCP`. WireGuard encrypts the link between hosts, but the security standard needs verified encryption on every connection, and the route secret crosses without it.
 - **Reason:** the servers have no certificates yet, and issuing them is a separate change from recording this debt. WireGuard covers the link until then.
-- **Undo:** issue a server certificate to each voter. Add a `tls` block to the client and cluster sections of `nats.conf.j2`. Apply the role one host at a time. Then delete this entry.
+- **Undo:** issue a server certificate to each voter. Add a `tls` block to the client and cluster sections of `nats.conf.j2`, and apply the role one host at a time. Then delete this entry.
 
 ### The voter outside the container sandbox
 
