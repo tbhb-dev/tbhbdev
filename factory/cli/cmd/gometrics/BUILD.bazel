@@ -14,6 +14,7 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 go_library(
     name = "gometrics_lib",
     srcs = [
+        "dependencies.go",
         "interfaces.go",
         "layers.go",
         "main.go",
