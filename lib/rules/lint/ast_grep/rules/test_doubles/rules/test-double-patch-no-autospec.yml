@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-patch-no-autospec
+language: Python
+severity: error
+files:
+  - "**/tests/**"
+message: A patch needs autospec=True so the replacement keeps the target's signature.
+rule:
+  all:
+    - any:
+        - pattern: mocker.patch($$$ARGS)
+        - pattern: mocker.patch.object($$$ARGS)
+        - pattern: patch($$$ARGS)
+        - pattern: patch.object($$$ARGS)
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            has:
+              field: name
+              regex: "^autospec$"
