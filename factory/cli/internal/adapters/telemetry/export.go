@@ -4,8 +4,10 @@
 package telemetry
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -14,12 +16,15 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
 	"go.opentelemetry.io/otel/sdk/resource"
+	"google.golang.org/protobuf/proto"
 
 	otellog "go.opentelemetry.io/otel/log"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	tracesvc "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 )
 
 const (
@@ -107,7 +112,7 @@ func (e Exporter) providers(ctx context.Context) (*sdktrace.TracerProvider, *sdk
 
 	res := resource.NewSchemaless(attribute.String("service.name", serviceName))
 
-	traceExp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(e.signalURL("/v1/traces")))
+	traceExp, err := otlptrace.New(ctx, traceClient{url: e.signalURL("/v1/traces")})
 	if err != nil {
 		return nil, nil, fmt.Errorf("create exporter: %w", err)
 	}
@@ -120,6 +125,33 @@ func (e Exporter) providers(ctx context.Context) (*sdktrace.TracerProvider, *sdk
 	return sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithBatcher(traceExp)),
 		sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(sdklog.NewBatchProcessor(logExp))),
 		nil
+}
+
+// traceClient posts spans to the collector as OTLP protobuf over HTTP.
+type traceClient struct{ url string }
+
+func (traceClient) Start(context.Context) error { return nil }
+func (traceClient) Stop(context.Context) error  { return nil }
+
+func (c traceClient) UploadTraces(ctx context.Context, spans []*tracepb.ResourceSpans) error {
+	body, err := proto.Marshal(&tracesvc.ExportTraceServiceRequest{ResourceSpans: spans})
+	if err != nil {
+		return fmt.Errorf("encode spans: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+
+	req.Header.Set("Content-Type", "application/x-protobuf")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("send spans: %w", err)
+	}
+
+	return resp.Body.Close()
 }
 
 // signalURL appends the OTLP path for a signal to the endpoint, which names only the collector.

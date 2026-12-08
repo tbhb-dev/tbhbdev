@@ -191,7 +191,6 @@ use_repo(
     "io_opentelemetry_go_otel_exporters_otlp_otlpmetric_otlpmetricgrpc",
     "io_opentelemetry_go_otel_exporters_otlp_otlpmetric_otlpmetrichttp",
     "io_opentelemetry_go_otel_exporters_otlp_otlptrace",
-    "io_opentelemetry_go_otel_exporters_otlp_otlptrace_otlptracehttp",
     "io_opentelemetry_go_otel_log",
     "io_opentelemetry_go_otel_metric",
     "io_opentelemetry_go_otel_sdk",
