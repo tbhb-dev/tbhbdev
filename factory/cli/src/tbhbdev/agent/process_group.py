@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.agent import host_tools, runfiles
+from tbhbdev.agent import host_tools, runfiles, worktree_errors
 from tbhbdev.agent.decisions.run_state import Group, owns
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import polling
@@ -274,6 +274,14 @@ def launch_owned(
         return child
 
 
+_FAILURE_TYPES: dict[str, type[OSError | ValueError | subprocess.SubprocessError]] = {
+    "invalid": Invalid,
+    "os": OSError,
+    "value": ValueError,
+    "subprocess": subprocess.SubprocessError,
+}
+
+
 def prepare_child(connection: Connection, operation: Callable[[], object]) -> None:
     os.setpgid(0, 0)
     signal.signal(signal.SIGHUP, signal.SIG_DFL)
@@ -284,10 +292,10 @@ def prepare_child(connection: Connection, operation: Callable[[], object]) -> No
     try:
         connection.send((True, operation()))
     except Invalid as exc:
-        connection.send((False, str(exc)))
-    except OSError, ValueError, subprocess.SubprocessError:
+        connection.send((False, (worktree_errors.preparation_category(exc), str(exc))))
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         # Third-party errors can contain credentials. Send no exception text.
-        connection.send((False, None))
+        connection.send((False, (worktree_errors.preparation_category(exc), None)))
     finally:
         connection.close()
 
@@ -331,11 +339,13 @@ def prepare[Result](
             raise TimeoutError
         ok, result = parent.recv()
         if not ok:
+            category, detail = result
             message = (
-                result
+                detail
                 or "run preparation failed; check the clone and credential references"
             )
-            raise Invalid(message)
+            failure = _FAILURE_TYPES.get(category, Invalid)
+            raise failure(message)
         return cast("Result", result)
     finally:
         with ignore_signals():

@@ -49,11 +49,7 @@ from tbhbdev.agent import (
     worktree_git,
     worktree_hooks,
 )
-from tbhbdev.agent.model import (
-    Harness,
-    Invalid,
-    Policy,
-)
+from tbhbdev.agent.model import Harness, Invalid, Policy
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import environment as host_environment
@@ -65,7 +61,7 @@ from tbhbdev.agent.run_host import workspace as host_workspace
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
 __all__ = ["pytestmark"]
 
@@ -153,9 +149,7 @@ def test_preflight_prepares_and_stops_signing_without_launch(
         events.append("command")
         return (executable,)
 
-    def unexpected(*_args: object, **_kwargs: object) -> None:
-        pytest.fail("preflight must never launch or push")
-
+    unexpected = Mock(side_effect=AssertionError("preflight must never launch or push"))
     monkeypatch.setattr(process_group, "prepare", prepare)
     monkeypatch.setattr(host_workspace, "prepare_workspace", workspace)
     monkeypatch.setattr(host_harness, "run_harness", harness)
@@ -221,15 +215,9 @@ def test_startup_deadline_stops_the_recorded_setup_group(
     def read(_reference: str, **_kwargs: object) -> str:
         return hang()
 
-    def boot() -> str:
-        return "example-boot"
-
-    def skip_verification(_workspace: Path, _env: Mapping[str, str]) -> None:
-        return None
-
-    monkeypatch.setattr(process_group, "boot_id", boot)
+    monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
     monkeypatch.setattr(worktree_git, "git", git)
-    monkeypatch.setattr(worktree_hooks, "verify_run_hooks", skip_verification)
+    monkeypatch.setattr(worktree_hooks, "verify_run_hooks", constant(None))
     if phase == "secret":
         prepared = preparation(run)
         monkeypatch.setattr(
@@ -248,6 +236,57 @@ def test_startup_deadline_stops_the_recorded_setup_group(
     assert json.loads(run.files.path("pgid").read_text())["pgid"] == group
     assert process_group.leader_start(pid) is None
     assert process_group.leader_start(group) is None
+
+
+@pytest.mark.parametrize("kind", ["mirror-fetch", "filesystem"])
+def test_preparation_failure_through_worker_preserves_exit_category(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    run = make_run(tmp_path)
+    _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
+    clone.rename(clone.parent / "example-repo")
+    monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
+    if kind == "mirror-fetch":
+        local_mirror_fetches(monkeypatch, clone.parent / "origin")
+        original_git = worktree_git.git
+
+        def git(path: Path, *args: str, token: str | None = None) -> str:
+            if path.name == "example-repo.git" and args[0] == "fetch":
+                err = (
+                    "fatal: https://x-access-token:SECRET@github.com/"
+                    "tbhb-dev/example-repo.git\nprivate detail"
+                )
+                raise subprocess.CalledProcessError(128, ["git", *args], stderr=err)
+            return original_git(path, *args, token=token)
+
+        monkeypatch.setattr(worktree_hooks, "verify_run_hooks", constant(None))
+        monkeypatch.setattr(worktree_git, "git", git)
+        monkeypatch.setattr(credentials, "fetch_token", constant(None))
+        expected_rc = host_execution.SUBPROCESS_ERROR_EXIT
+        expected_log = (
+            "run preparation failed at mirror fetch "
+            "(https://github.com/tbhb-dev/example-repo.git): "
+            "fatal: https://[redacted]@github.com/tbhb-dev/example-repo.git"
+        )
+    else:
+        original_dir = runfiles.private_dir
+
+        def fail_dir(path: Path) -> Path:
+            if path.name == "example-repo.git":
+                raise PermissionError(13, "Permission denied", "/private/mirror")
+            return original_dir(path)
+
+        monkeypatch.setattr(runfiles, "private_dir", fail_dir)
+        expected_rc = host_execution.OS_ERROR_EXIT
+        expected_log = (
+            "run preparation failed at mirror directory: Permission denied: mirror"
+        )
+    assert host_execution.execute(run, "example") == expected_rc
+    assert not run.files.path("launched").exists()
+    assert run.files.path("exit_code").read_text() == f"{expected_rc}\n"
+    assert "SECRET" not in (log := run.files.path("log").read_text())
+    assert "private detail" not in log
+    assert expected_log in log
 
 
 def test_claude_review_reaches_preparation(
@@ -288,11 +327,7 @@ def test_failed_launch_still_records_completion(
     run.files.receive(run.request)
     prepared = preparation(run)
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
-
-    def launch(*_args: object, **_kwargs: object) -> None:
-        raise OSError
-
-    monkeypatch.setattr(process_group, "launch_owned", launch)
+    monkeypatch.setattr(process_group, "launch_owned", Mock(side_effect=OSError))
     assert host_execution.execute(run, "example") == host_execution.OS_ERROR_EXIT
     assert (
         run.files.path("exit_code").read_text() == f"{host_execution.OS_ERROR_EXIT}\n"
@@ -315,19 +350,12 @@ def test_setup_failure_records_distinct_exit_code_and_message(
     error: Exception,
     attr: str,
 ) -> None:
-    codes = {
-        host_execution.INVALID_EXIT,
-        host_execution.OS_ERROR_EXIT,
-        host_execution.VALUE_ERROR_EXIT,
-        host_execution.SUBPROCESS_ERROR_EXIT,
-    }
-    assert len(codes) == 4
-    assert 1 not in codes
+    assert (expected := getattr(host_execution, attr)) != 1
+    run = make_run(tmp_path)
 
     def prepare(operation: Callable[[], object], *_args: object) -> object:
         return operation()
 
-    run = make_run(tmp_path)
     monkeypatch.setattr(process_group, "prepare", prepare)
     monkeypatch.setattr(host_workspace, "prepare_workspace", Mock(side_effect=error))
     expected = getattr(host_execution, attr)
@@ -727,9 +755,8 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str | None, code: int
 ) -> None:
     run = make_run(tmp_path)
-    prepared = preparation(run)
     prepared = dataclasses.replace(
-        prepared,
+        preparation(run),
         auth_before="example-before",
         delivery=credentials.Delivery({}, "example-key", claude_profile=None),
     )
@@ -838,12 +865,11 @@ def test_unproven_harness_stop_keeps_rc_and_withholds_auth(
         started(child)
         return child
 
-    def denied(_pgid: int, _grace: float, *_args: object) -> None:
-        raise PermissionError
-
+    monkeypatch.setattr(
+        process_group, "stop_started", Mock(side_effect=PermissionError)
+    )
     monkeypatch.setattr(process_group, "launch_owned", launch)
     monkeypatch.setattr(process_group, "record", constant(None))
-    monkeypatch.setattr(process_group, "stop_started", denied)
     assert host_execution.execute(run, "example") == 7
     assert run.files.path("phase").read_text() == "unknown"
     assert run.files.path("exit_code").read_text() == "7\n"
