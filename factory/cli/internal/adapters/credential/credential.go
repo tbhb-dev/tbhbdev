@@ -116,12 +116,12 @@ func isShim(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer file.Close() //nolint:errcheck // read-only header inspection
 
 	buf := make([]byte, shimHeaderBytes)
 	count, readErr := io.ReadFull(file, buf)
+	closeErr := file.Close()
 
-	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+	if closeErr != nil || (readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF)) {
 		return false
 	}
 

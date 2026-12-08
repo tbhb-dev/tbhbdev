@@ -108,17 +108,11 @@ func Reserve(ctx context.Context, runner Runner, opts Options, req Request) erro
 		return probeErr
 	}
 
-	//nolint:tagliatelle // Python gh-shim --reserve-only expects snake_case keys.
-	payload, marshalErr := json.Marshal(struct {
-		HourlyLimitOrigin string `json:"hourly_limit_origin"`
-		CoreFloorOrigin   string `json:"core_floor_origin"`
-		HourlyLimit       int    `json:"hourly_limit"`
-		CoreFloor         int    `json:"core_floor"`
-	}{
-		HourlyLimitOrigin: req.HourlyLimit.Origin,
-		CoreFloorOrigin:   req.CoreFloor.Origin,
-		HourlyLimit:       req.HourlyLimit.Value,
-		CoreFloor:         req.CoreFloor.Value,
+	payload, marshalErr := json.Marshal(map[string]any{
+		"hourly_limit":        req.HourlyLimit.Value,
+		"hourly_limit_origin": req.HourlyLimit.Origin,
+		"core_floor":          req.CoreFloor.Value,
+		"core_floor_origin":   req.CoreFloor.Origin,
 	})
 	if marshalErr != nil {
 		return fmt.Errorf("encode quota request: %w", marshalErr)

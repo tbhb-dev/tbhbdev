@@ -105,7 +105,7 @@ func writeStream(w io.Writer, text string) error {
 	return nil
 }
 
-func writeLauncher(t *testing.T, dir, name string) string {
+func writeExecutable(t *testing.T, dir, name string, mode os.FileMode) string {
 	t.Helper()
 
 	err := os.MkdirAll(dir, 0o750)
@@ -120,7 +120,7 @@ func writeLauncher(t *testing.T, dir, name string) string {
 		t.Fatalf("write %s: %v", path, err)
 	}
 
-	err = os.Chmod(path, 0o755) //nolint:gosec // test executable requires execute permission
+	err = os.Chmod(path, mode)
 	if err != nil {
 		t.Fatalf("chmod %s: %v", path, err)
 	}
@@ -140,7 +140,7 @@ func TestOldLauncherGetsOnlySafeProbe(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	launcher := writeLauncher(t, dir, "tbhbdev")
+	launcher := writeExecutable(t, dir, "tbhbdev", 0o700)
 
 	var runner scriptRunner
 
@@ -169,7 +169,7 @@ func runReserveSnapshotCase(t *testing.T, req quota.Request) {
 	t.Helper()
 
 	root := t.TempDir()
-	target := writeLauncher(t, filepath.Join(root, "builds", "v1"), "tbhbdev")
+	target := writeExecutable(t, filepath.Join(root, "builds", "v1"), "tbhbdev", 0o700)
 	linkDir := filepath.Join(root, "bin")
 
 	err := os.MkdirAll(linkDir, 0o750)
@@ -212,23 +212,17 @@ func runReserveSnapshotCase(t *testing.T, req quota.Request) {
 	assertEqualArgs(t, runner.calls[0].Args, []string{"quota-protocol"})
 	assertEqualArgs(t, runner.calls[1].Args, []string{"gh-shim", "--reserve-only"})
 
-	//nolint:tagliatelle // Matches Python --reserve-only stdin JSON payload.
-	var sent struct {
-		HourlyLimitOrigin string `json:"hourly_limit_origin"`
-		CoreFloorOrigin   string `json:"core_floor_origin"`
-		HourlyLimit       int    `json:"hourly_limit"`
-		CoreFloor         int    `json:"core_floor"`
-	}
+	var sent map[string]any
 
 	unmarshalErr := json.Unmarshal([]byte(runner.stdins[1]), &sent)
 	if unmarshalErr != nil {
 		t.Fatalf("stdin JSON invalid: %v", unmarshalErr)
 	}
 
-	if sent.HourlyLimit != req.HourlyLimit.Value ||
-		sent.HourlyLimitOrigin != req.HourlyLimit.Origin ||
-		sent.CoreFloor != req.CoreFloor.Value ||
-		sent.CoreFloorOrigin != req.CoreFloor.Origin {
+	if sent["hourly_limit"] != float64(req.HourlyLimit.Value) ||
+		sent["hourly_limit_origin"] != req.HourlyLimit.Origin ||
+		sent["core_floor"] != float64(req.CoreFloor.Value) ||
+		sent["core_floor_origin"] != req.CoreFloor.Origin {
 		t.Fatalf("sent snapshot = %+v, want %+v", sent, req)
 	}
 }
@@ -315,9 +309,9 @@ func TestReserveReportsEnforcedValuesAndOriginsAndBlocksHTTP(t *testing.T) {
 	defer srv.Close()
 
 	root := t.TempDir()
-	launcher := writeLauncher(t, filepath.Join(root, "bin"), "tbhbdev")
+	launcher := writeExecutable(t, filepath.Join(root, "bin"), "tbhbdev", 0o700)
 	ghDir := filepath.Join(root, "gh")
-	writeLauncher(t, ghDir, "gh")
+	writeExecutable(t, ghDir, "gh", 0o700)
 
 	env := []string{"PATH=" + ghDir, "CODEX_THREAD_ID=t1"}
 	noToken := func(context.Context) (string, error) { return "", errMissingToken }
