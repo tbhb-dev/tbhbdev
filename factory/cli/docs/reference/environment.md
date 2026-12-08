@@ -47,6 +47,8 @@ type: Reference
 | `PGUSER` | `analytics.user` | `setting` | text | `analytics_owner` | analytics | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
 | `TBHBDEV_AUDIT_LOG` | `issue.audit_log` | `setting` | path | ~/.local/state/tbhb/content-audit.jsonl | issue | `environment` | No | active |
 | `TBHBDEV_CONFIG` | `load.file` | `loader_control` | path | discover five files | `factory/config/load` | `environment` | No | active |
+| `TBHBDEV_EVENT_GATEWAY` | `issue.event_gateway` | `setting` | URL | no gateway refresh | issue | `environment` | No | active |
+| `TBHBDEV_EVENT_GATEWAY_TOKEN` | `issue.event_gateway_token` | `setting` | sensitive token | unset | issue | `environment` | No (raw) | active |
 | `TBHBDEV_GITHUB_TIMEOUT` | `cli.github_timeout` | `setting` | duration | `30s` | repo view | `defaults`, `system`, `user`, `repository`, `local`, `worktree`, `environment`, `flags` | No | active |
 | `TBHBDEV_ISSUE_JOURNAL` | `issue.journal` | `setting` | directory | cache root/tbhb/issue-journal | issue | `environment` | No | active |
 | `TBHBDEV_ISSUE_SNAPSHOT` | `issue.snapshot` | `setting` | path | .tbhbdev/issue-snapshot.sqlite3 | issue | `environment` | No | active |

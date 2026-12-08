@@ -4,36 +4,36 @@ argument_specs:
     short_description: Create the two data volumes of the Temporal server
     description:
       - >-
-          Creates the logical volumes temporal-pgdata and temporal-pglogs through lvm_volume, mounts
+          Creates the logical volumes postgres-data and postgres-logs through lvm_volume, mounts
           them, and creates the pgdata directory under the data mount for the Postgres user. The
           role holds no value of any host, so the caller sets every variable.
       - >-
           The dev server's temporal-dev volume is not touched. Both volumes here are new, and
           lvm_volume never resizes, reformats or deletes one.
     options:
-      temporal_volumes_vg:
+      postgres_volumes_vg:
         type: str
         required: true
         description: Volume group that holds both logical volumes.
-      temporal_volumes_data_size:
+      postgres_volumes_data_size:
         type: str
         required: true
         description: Size of the Postgres data volume, such as "200G".
-      temporal_volumes_data_path:
+      postgres_volumes_data_path:
         type: path
         required: true
         description: >-
           Mount point of the data volume, the TEMPORAL_VOLUME of the Compose project. Postgres'
           data directory is its pgdata subdirectory.
-      temporal_volumes_logs_size:
+      postgres_volumes_logs_size:
         type: str
         required: true
         description: Size of the Postgres log volume, such as "10G".
-      temporal_volumes_logs_path:
+      postgres_volumes_logs_path:
         type: path
         required: true
         description: Mount point of the log volume, the POSTGRES_LOG_DIR of the Compose project.
-      temporal_volumes_logs_owner:
+      postgres_volumes_logs_owner:
         type: str
         required: true
         description: Owner of the log volume's root, a name or a numeric uid. Postgres writes there.

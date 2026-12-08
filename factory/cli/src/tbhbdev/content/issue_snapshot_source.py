@@ -31,24 +31,31 @@ _W_FIELDS = """... on ProjectV2ItemFieldSingleSelectValue { name field {
 ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2Field { name } } }
 ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2Field { name } } }
 ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2Field { name } } }"""
-_REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
-repository(owner: $owner, name: $name) {{
-nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
-issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
-nodes {{ id number title body state issueType {{ name }} updatedAt
+_ISSUE_NODE = f"""id number title body state issueType {{ name }} updatedAt
 parent {{ {_LINK} }}
 issueFieldValues(first: 100) {{ nodes {{ {_F_VALS} }} pageInfo {{
 hasNextPage endCursor }} }} labels(first: 100) {{ nodes {{ name }} pageInfo {{
 hasNextPage endCursor }} }} comments(first: 100) {{ nodes {{ id body updatedAt }}
 pageInfo {{ hasNextPage endCursor }} }}
 subIssues(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }}
-blockedBy(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }} }}
-pageInfo {{ hasNextPage endCursor }} }} }} }}"""
-_WORK_QUERY = f"""query($project: ID!, $cursor: String) {{ node(id: $project) {{
-... on ProjectV2 {{ id title items(first: 100, after: $cursor) {{ nodes {{ id updatedAt
+blockedBy(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }}"""
+_REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
+repository(owner: $owner, name: $name) {{
+nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
+issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
+nodes {{ {_ISSUE_NODE} }} pageInfo {{ hasNextPage endCursor }} }} }} }}"""
+_ISSUE_QUERY = f"""query($owner: String!, $name: String!, $number: Int!) {{
+repository(owner: $owner, name: $name) {{ issue(number: $number) {{
+{_ISSUE_NODE} }} }} }}"""
+_ITEM_NODE = f"""id updatedAt
 content {{ ... on Issue {{ number repository {{ nameWithOwner }} }} }}
 fieldValues(first: 100) {{ nodes {{ {_W_FIELDS} }} pageInfo {{
-hasNextPage endCursor }} }} }} pageInfo {{ hasNextPage endCursor }} }} }} }} }}"""
+hasNextPage endCursor }} }}"""
+_WORK_QUERY = f"""query($project: ID!, $cursor: String) {{ node(id: $project) {{
+... on ProjectV2 {{ id title items(first: 100, after: $cursor) {{
+nodes {{ {_ITEM_NODE} }} pageInfo {{ hasNextPage endCursor }} }} }} }} }}"""
+_ITEM_QUERY = f"""query($item: ID!) {{ node(id: $item) {{
+... on ProjectV2Item {{ {_ITEM_NODE} }} }} }}"""
 
 
 def _refuse(message: str) -> NoReturn:
@@ -233,3 +240,21 @@ def page_work_items(api: Client, work_project: str) -> dict[str, Json]:
 
     rows = [_work_item_row(n, work_project) for n in _paginate(page_fn, work_project)]
     return {cast("str", r["item_id"]): r for r in rows}
+
+
+def fetch_issue(api: Client, address: str) -> Json | None:
+    """Fetch the current row for ADDRESS, or None when the issue is gone."""
+    repo, _, number = address.casefold().rpartition("#")
+    owner, _, name = repo.partition("/")
+    if not (owner and name and number.isdigit()):
+        _refuse(f"invalid issue address {address}")
+    v: Json = {"owner": owner, "name": name, "number": int(number)}
+    repository = _graphql(api, _ISSUE_QUERY, v, address).get("repository")
+    node = repository.get("issue") if isinstance(repository, dict) else None
+    return _issue_row(api, repo, node) if isinstance(node, dict) else None
+
+
+def fetch_work_item(api: Client, item_id: str) -> Json | None:
+    """Fetch the current row for Work item ITEM_ID, or None when it is gone."""
+    node = _graphql(api, _ITEM_QUERY, {"item": item_id}, item_id).get("node")
+    return _work_item_row(node, item_id) if isinstance(node, dict) and node else None

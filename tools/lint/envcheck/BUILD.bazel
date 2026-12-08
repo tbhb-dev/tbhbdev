@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//tools/lint:sdk.bzl", "go_command")
+
+go_library(
+    name = "envcheck",
+    srcs = ["envcheck.go"],
+    importpath = "go.tbhb.dev/tbhbdev/tools/lint/envcheck",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@org_golang_x_tools//go/analysis",
+        "@org_golang_x_tools//go/analysis/passes/inspect",
+        "@org_golang_x_tools//go/ast/inspector",
+    ],
+)
+
+go_command(name = "go_command")
+
+go_test(
+    name = "envcheck_test",
+    size = "small",
+    srcs = ["envcheck_test.go"],
+    data = glob(["testdata/**"]) + [":go_command"],
+    env = {"GO_COMMAND": "$(rlocationpath :go_command)"},
+    deps = [
+        ":envcheck",
+        "@org_golang_x_tools//go/analysis/analysistest",
+    ],
+)

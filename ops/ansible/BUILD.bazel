@@ -80,7 +80,7 @@ ansible_syntax_check_test(
         "playbooks/lab-tbhbops.yml",
         "playbooks/lab-telemetry.yml",
         "playbooks/lab-temporal-dev.yml",
-        "playbooks/lab-temporal-volumes.yml",
+        "playbooks/lab-postgres-volumes.yml",
         "playbooks/mac-snapshot-thin.yml",
         "playbooks/nas-accounts.yml",
         "playbooks/o11y-rollback.yml",

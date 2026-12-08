@@ -17,6 +17,7 @@ OWNED = re.compile(rf"/(?:repos|orgs)/({_PART})(?:/|$)")
 REVIEW = re.compile(rf"{_REPO}/pulls/[0-9]+/reviews(?:/|$)")
 MERGE = re.compile(rf"{_REPO}/pulls/[0-9]+/merge")
 ENVIRONMENT = re.compile(rf"{_REPO}/environments/{_PART}")
+RELEASE_ENVIRONMENT = f"/repos/{SELF_REPOSITORY}/environments/go-module-release"
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
@@ -222,6 +223,7 @@ def write_refusal(
     path: str,
     body: dict[str, object],
     protected: frozenset[str] | None,
+    release_app_id: int | None,
 ) -> str:
     if set(path.split("/")) & MEMBERSHIP or fields(body) & {
         "role",
@@ -236,13 +238,12 @@ def write_refusal(
         return "public_visibility"
     if unsafe_setting(path, body) or (
         ("/rulesets" in path or "/protection" in path)
-        and not policy_ruleset.protection(method, path, body)
+        and not policy_ruleset.protection(method, path, body, release_app_id)
     ):
         return "protection_weakening"
     return ""
 
 
-SAFE_BRANCH_POLICY = {"protected_branches": True, "custom_branch_policies": False}
 REVIEWER_KEYS = {"type", "id"}
 REVIEWER_TYPES = {"User", "Team"}
 
@@ -263,32 +264,42 @@ def valid_reviewer(item: object) -> bool:
     )
 
 
-def safe_branch_policy(value: object) -> bool:
+def safe_branch_policy(value: object, *, custom: bool = False) -> bool:
     """Compare by identity, because ``1 == True`` and ``0 == False`` in Python."""
     if not isinstance(value, dict):
         return False
     mapping: dict[str, object] = value
-    return mapping.keys() == SAFE_BRANCH_POLICY.keys() and all(
-        mapping[key] is flag for key, flag in SAFE_BRANCH_POLICY.items()
+    return (
+        mapping.keys() == {"protected_branches", "custom_branch_policies"}
+        and mapping["protected_branches"] is (not custom)
+        and mapping["custom_branch_policies"] is custom
     )
 
 
-def weakens_environment(method: str, body: dict[str, object]) -> bool:
+def weakens_environment(method: str, path: str, body: dict[str, object]) -> bool:
     """Only a PUT that states every guard, safely, passes.
 
     Who the reviewers are can't be judged here, because the policy performs no
     I/O. The request layer compares them with the existing environment.
     """
     reviewers: object = body.get("reviewers")
-    if method != "PUT" or not isinstance(reviewers, list) or not reviewers:
+    if method != "PUT" or body.get("can_admins_bypass") is not False:
+        return True
+    branches = body.get("deployment_branch_policy")
+    if path == RELEASE_ENVIRONMENT and reviewers == []:
+        return body.keys() != {
+            "reviewers",
+            "can_admins_bypass",
+            "deployment_branch_policy",
+        } or not safe_branch_policy(branches, custom=True)
+    if not isinstance(reviewers, list) or not reviewers:
         return True
     items: list[object] = reviewers
     return (
         not all(valid_reviewer(item) for item in items)
         or "wait_timer" in body
-        or body.get("can_admins_bypass") is not False
         or body.get("prevent_self_review") is not True
-        or not safe_branch_policy(body.get("deployment_branch_policy"))
+        or not safe_branch_policy(branches)
     )
 
 
@@ -336,7 +347,7 @@ def deployment_refusal(method: str, path: str, body: dict[str, object]) -> str:
     whether an existing group admits public repositories or any workflow.
     Removing a repository narrows the group and passes. A GET never gets here.
     """
-    if ENVIRONMENT.fullmatch(path) and weakens_environment(method, body):
+    if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body):
         return "protection_weakening"
     if (
         RUNNER_MOVE.fullmatch(path)
@@ -352,6 +363,7 @@ def explicit_refusal(
     path: str,
     body: dict[str, object],
     protected: frozenset[str] | None,
+    release_app_id: int | None,
 ) -> str:
     if method == "DELETE" and re.fullmatch(
         rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", path
@@ -365,9 +377,9 @@ def explicit_refusal(
         return "approval_or_merge"
     if method == "GET":
         return ""
-    return write_refusal(method, path, body, protected) or deployment_refusal(
-        method, path, body
-    )
+    return write_refusal(
+        method, path, body, protected, release_app_id
+    ) or deployment_refusal(method, path, body)
 
 
 def permission_for(path: str) -> str:
@@ -397,8 +409,9 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     body: object = None,
     *,
     protected: frozenset[str] | None = frozenset(),
+    release_app_id: int | None = None,
 ) -> Decision:
-    """Return a stable decision before any credentials or network are used."""
+    """Return a policy decision, using a verified release App ID when available."""
     canonical = normalize(path)
     if not canonical:
         return Decision(allowed=False, code="ambiguous_path", path="")
@@ -412,7 +425,7 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     payload: dict[str, object] = body or {}
     if canonical == "/graphql":
         return _graphql_decision(method, canonical, payload)
-    code = explicit_refusal(method, canonical, payload, protected)
+    code = explicit_refusal(method, canonical, payload, protected, release_app_id)
     if code:
         return Decision(allowed=False, code=code, path=canonical)
     permission = permission_for(canonical)
