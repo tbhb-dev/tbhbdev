@@ -44,6 +44,18 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         assert IMAGE_DIGEST_RE.fullmatch(service["image"])
 
 
+def test_no_image_pins_an_all_zero_digest(compose: dict[str, Any]) -> None:
+    for name, service in compose["services"].items():
+        assert not re.search(r"@sha256:0{64}$", service["image"]), name
+
+
+def test_postgres_exporter_pins_the_v0_17_1_digest(compose: dict[str, Any]) -> None:
+    assert compose["services"]["postgres-exporter"]["image"] == (
+        "quay.io/prometheuscommunity/postgres-exporter:v0.17.1"
+        "@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17"
+    )
+
+
 def test_postgres_uses_pinned_shared_image_digest(compose: dict[str, Any]) -> None:
     postgres = compose["services"]["postgres"]
     assert SHARED_POSTGRES_IMAGE_RE.fullmatch(postgres["image"])
