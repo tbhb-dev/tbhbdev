@@ -96,20 +96,21 @@ func TestRunRetriesWithFreshWorkersWhileUnreachable(t *testing.T) {
 	}
 }
 
-// must panics when err is set, which fails the test run from any goroutine.
-func must[T any](value T, err error) T {
-	if err != nil {
-		panic(err)
-	}
+func check(t *testing.T, err error) {
+	t.Helper()
 
-	return value
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 type pair struct{ cert, key []byte }
 
 // selfSigned makes a certificate that is its own CA, so it serves as a trust
 // anchor and as the leaf it vouches for.
-func selfSigned(name string) pair {
+func selfSigned(t *testing.T, name string) pair {
+	t.Helper()
+
 	var tmpl x509.Certificate
 
 	tmpl.SerialNumber, tmpl.Subject.CommonName, tmpl.DNSNames = big.NewInt(1), name, []string{frontendName}
@@ -118,13 +119,22 @@ func selfSigned(name string) pair {
 	tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageAny}
 	tmpl.IsCA, tmpl.BasicConstraintsValid = true, true
 
-	key := must(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
-	der := must(x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key))
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, key.Public(), key)
+	check(t, err)
+
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	check(t, err)
+
 	block := func(kind string, data []byte) []byte {
 		return pem.EncodeToMemory(&pem.Block{Type: kind, Headers: nil, Bytes: data})
 	}
 
-	return pair{block("CERTIFICATE", der), block("EC PRIVATE KEY", must(x509.MarshalECPrivateKey(key)))}
+	return pair{block("CERTIFICATE", der), block("EC PRIVATE KEY", keyDER)}
 }
 
 // writeDir writes ca as ca.pem and client as the client key pair.
@@ -154,7 +164,11 @@ func handshake(t *testing.T, server pair, clients []pair, client *tls.Config) er
 
 	frontend.MinVersion, frontend.ClientAuth = tls.VersionTLS12, tls.RequireAndVerifyClientCert
 	frontend.ClientCAs = x509.NewCertPool()
-	frontend.Certificates = []tls.Certificate{must(tls.X509KeyPair(server.cert, server.key))}
+
+	keyPair, err := tls.X509KeyPair(server.cert, server.key)
+	check(t, err)
+
+	frontend.Certificates = []tls.Certificate{keyPair}
 
 	for _, leaf := range clients {
 		frontend.ClientCAs.AppendCertsFromPEM(leaf.cert)
@@ -175,7 +189,8 @@ func handshake(t *testing.T, server pair, clients []pair, client *tls.Config) er
 func TestClientTLS(t *testing.T) {
 	t.Parallel()
 
-	server, rogue, leaf := selfSigned(frontendName), selfSigned(frontendName), selfSigned("host-health")
+	server, rogue := selfSigned(t, frontendName), selfSigned(t, frontendName)
+	leaf := selfSigned(t, "host-health")
 
 	for _, scenario := range []struct {
 		name, serverName string
