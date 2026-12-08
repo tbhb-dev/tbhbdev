@@ -49,6 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
+- [Go observability standard](go-observability.md)
 - [Go testing standard](go-testing.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
