@@ -113,9 +113,22 @@ def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
         except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
             msg = f"event gateway read failed: {exc}"
             raise Refused(msg) from exc
+        if gap := page.get("gap"):
+            msg = (
+                f"event gateway retention gap: sequences {gap.get('from')} through "
+                f"{gap.get('to')} are no longer retained; full snapshot "
+                "resynchronization is required"
+            )
+            raise Refused(msg)
         if last <= after:
             return
-        found = [d for event in events if (d := _delivery(event))]
+        access = store.scope.access_set
+        found = [
+            d
+            for event in events
+            if (d := _delivery(event))
+            and (d.kind != "issue" or d.key.casefold().rpartition("#")[0] in access)
+        ]
         refresh_events(store, api, found, last)
         after = last
 
@@ -205,7 +218,8 @@ def run_snapshot_read(
     sections = args.include or []
     repos = _snapshot_repos(args, ref, ops)
     store = snapshot_store(repos)
-    if ref is None and (gateway := os.environ.get("TBHBDEV_EVENT_GATEWAY")):
+    gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
+    if ref is None and gateway and not getattr(args, "offline", False):
         _refresh_from_gateway(store, gateway)
     rows = store.run_snapshot(offline=True).rows["issue"]
     repo_set = {repo.casefold() for repo in repos}
