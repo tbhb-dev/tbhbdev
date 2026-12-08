@@ -48,4 +48,4 @@ exclude-newer = "5 days"
 package = false
 
 [tool.uv.workspace]
-members = ["factory/cli", "ops/packages/*"]
+members = ["factory/cli", "lib/telemetry", "lib/semconv", "ops/packages/*"]
