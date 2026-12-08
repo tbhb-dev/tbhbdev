@@ -247,9 +247,10 @@ cli_py_test(
     name = "test_version_check_io",
     srcs = ["test_version_check_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
