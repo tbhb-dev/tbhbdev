@@ -6,6 +6,7 @@ package telemetry
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -148,7 +149,7 @@ func (c traceClient) UploadTraces(ctx context.Context, spans []*tracepb.Resource
 		return fmt.Errorf("send spans: %w", err)
 	}
 
-	return resp.Body.Close()
+	return errors.Join(resp.Body.Close())
 }
 
 // signalURL appends the OTLP path for a signal to the endpoint, which names only the collector.

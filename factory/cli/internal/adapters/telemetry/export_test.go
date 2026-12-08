@@ -71,13 +71,21 @@ func newReceiver(t *testing.T, stall bool) *receiver {
 
 func (r *receiver) body(path string) []byte {
 	body, _ := r.bodies.Load(path)
-	data, _ := body.([]byte)
+	data, ok := body.([]byte)
+
+	if !ok {
+		return nil
+	}
 
 	return data
 }
 
 func settings(endpoint string, disabled, allowed bool) telemetry.Settings {
-	return telemetry.Settings{Endpoint: endpoint, Disabled: disabled, Allowed: allowed}
+	var set telemetry.Settings
+
+	set.Endpoint, set.Disabled, set.Allowed = endpoint, disabled, allowed
+
+	return set
 }
 
 func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, string, string) {
@@ -94,6 +102,20 @@ func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, st
 	})
 
 	return code, stdout.String(), stderr.String()
+}
+
+func first[T any](t *testing.T, items []*T) *T {
+	t.Helper()
+
+	for _, item := range items {
+		if item != nil {
+			return item
+		}
+	}
+
+	t.Fatal("empty export")
+
+	return new(T)
 }
 
 func TestObserveExportsSpanAndLog(t *testing.T) {
@@ -120,8 +142,8 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Fatalf("decode logs: %v", err)
 	}
 
-	span := traces.ResourceSpans[0].ScopeSpans[0].Spans[0]
-	record := logs.ResourceLogs[0].ScopeLogs[0].LogRecords[0]
+	span := first(t, first(t, first(t, traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
+	record := first(t, first(t, first(t, logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords())
 
 	traceID, spanID := span.GetTraceId(), span.GetSpanId()
 	if len(traceID) != 16 || len(spanID) != 8 ||
@@ -142,10 +164,8 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Errorf("span status = %v", span.GetStatus())
 	}
 
-	for _, body := range [][]byte{recv.body("/v1/traces"), recv.body("/v1/logs")} {
-		if bytes.Contains(body, []byte(sentinel)) {
-			t.Error("sentinel leaked into an export")
-		}
+	if bytes.Contains(append(recv.body("/v1/traces"), recv.body("/v1/logs")...), []byte(sentinel)) {
+		t.Error("sentinel leaked into an export")
 	}
 }
 
