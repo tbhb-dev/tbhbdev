@@ -81,3 +81,17 @@
     owner: root
     group: root
     mode: '0600'
+
+# The repository carries the Compose project; the role delivers it unchanged.
+- name: render | Deliver the Compose project files
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/postgres/{{ item }}"
+    dest: "{{ postgres_root }}/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - compose.yaml
+    - provision.sql
+    - serve.json
+    - config.alloy

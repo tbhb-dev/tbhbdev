@@ -63,8 +63,15 @@ FAKE_DOCKER = """#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 case "$*" in
 *"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
+"image inspect"*) [ -z "$FAKE_NO_IMAGE" ] || exit 1 ;;
 esac
 """
+FAKE_BUILD = """#!/bin/sh
+printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
+"""
+PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json", "config.alloy"]
+BUILD_FILES = ["build.sh", "Dockerfile"]
+IMAGE = "shared-postgres:17"
 
 
 def _tasks(name: str) -> list[dict]:
@@ -137,7 +144,11 @@ def test_the_checks_refuse_an_unnamed_vault() -> None:
 
 
 def _file_tasks() -> list[dict]:
-    return [t for t in _tasks("render.yml") if "ansible.builtin.copy" in t]
+    return [
+        t
+        for t in _tasks("render.yml")
+        if "ansible.builtin.copy" in t and "loop" not in t
+    ]
 
 
 def test_secret_files_are_closed_and_the_userlist_is_readable_by_pgbouncer() -> None:
@@ -150,6 +161,35 @@ def test_secret_files_are_closed_and_the_userlist_is_readable_by_pgbouncer() -> 
             assert (copy["group"], copy["mode"]) == ("70", "0640")
         else:
             assert copy["mode"] == "0600"
+
+
+def test_render_copies_the_four_project_files_into_the_root() -> None:
+    (task,) = (
+        t for t in _tasks("render.yml") if "ansible.builtin.copy" in t and "loop" in t
+    )
+    copy = task["ansible.builtin.copy"]
+    assert task["loop"] == PROJECT_FILES
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    for name in PROJECT_FILES:
+        variables = INPUTS | {
+            "item": name,
+            "role_path": "/repo/ops/ansible/roles/postgres",
+        }
+        assert environment.from_string(copy["dest"]).render(**variables) == (
+            f"/opt/postgres/{name}"
+        )
+        assert (
+            environment.from_string(copy["src"])
+            .render(**variables)
+            .endswith(f"/apps/postgres/{name}")
+        )
+    assert copy["mode"] == "0644"
+
+
+def test_the_project_files_arrive_before_compose_runs() -> None:
+    main = _tasks("main.yml")
+    names = [t.get("ansible.builtin.include_tasks") for t in main]
+    assert names.index("render.yml") < names.index("up.yml")
 
 
 def test_the_secrets_directory_is_closed_to_others() -> None:
@@ -315,12 +355,15 @@ def _lines(containers: list[dict]) -> str:
     return "\n".join(json.dumps(container) for container in containers)
 
 
-def _run_up(tmp_path: Path, ps: str | None = None) -> Run:
+def _run_up(tmp_path: Path, ps: str | None = None, *, image: bool = True) -> Run:
     if ps is None:
         ps = _lines([_container(service) for service in SERVICES])
     docker = tmp_path / "docker"
     docker.write_text(FAKE_DOCKER)
     docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
+    build = tmp_path / "build.sh"
+    build.write_text(FAKE_BUILD)
+    build.chmod(build.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "log"
     log.touch()
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
@@ -330,19 +373,28 @@ def _run_up(tmp_path: Path, ps: str | None = None) -> Run:
     variables: dict = {"postgres_root": str(tmp_path)}
     failed = False
     for task in _tasks("up.yml"):
+        if "ansible.builtin.command" not in task:
+            continue
+        if not environment.compile_expression(task.get("when", "true"))(**variables):
+            continue
         command = task["ansible.builtin.command"]
         assert command["chdir"] == "{{ postgres_root }}"
         argv = [
             environment.from_string(arg).render(**variables) for arg in command["argv"]
         ]
-        argv[0] = str(docker)
+        if argv[0] == "docker":
+            argv[0] = str(docker)
         result = subprocess.run(
             argv,
             cwd=tmp_path,
             check=False,
             capture_output=True,
             text=True,
-            env={"FAKE_DOCKER_LOG": str(log), "FAKE_PS": ps},
+            env={
+                "FAKE_DOCKER_LOG": str(log),
+                "FAKE_PS": ps,
+                "FAKE_NO_IMAGE": "" if image else "1",
+            },
         )
         if "register" in task:
             variables[task["register"]] = {
@@ -370,10 +422,30 @@ def test_up_starts_compose_and_waits_for_all_services(tmp_path: Path) -> None:
     run = _run_up(tmp_path)
     assert not run.failed
     assert run.commands == [
+        f"image inspect {IMAGE}",
         "up -d --wait --remove-orphans",
         "ps --all --format json",
         "exec -T postgres pg_isready -U postgres -d postgres",
     ]
+
+
+def test_up_builds_the_image_before_compose_when_it_is_missing(tmp_path: Path) -> None:
+    run = _run_up(tmp_path, image=False)
+    assert not run.failed
+    assert run.commands[:3] == [
+        f"image inspect {IMAGE}",
+        f"build.sh {IMAGE}",
+        "up -d --wait --remove-orphans",
+    ]
+
+
+def test_up_delivers_the_build_files_only_when_the_image_is_missing() -> None:
+    (task,) = (
+        t for t in _tasks("up.yml") if "ansible.builtin.copy" in t and "loop" in t
+    )
+    assert [item["name"] for item in task["loop"]] == BUILD_FILES
+    assert task["when"] == "postgres_image.rc != 0"
+    assert task["ansible.builtin.copy"]["dest"] == "{{ postgres_root }}/{{ item.name }}"
 
 
 def test_unhealthy_service_fails_the_gate(tmp_path: Path) -> None:

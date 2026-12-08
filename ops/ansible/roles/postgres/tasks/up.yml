@@ -1,4 +1,35 @@
 ---
+# compose.yaml names shared-postgres:17, which no registry serves, so the
+# first run builds it on this host from the repository's build files.
+- name: up | Look for the shared-postgres image
+  ansible.builtin.command:
+    argv: [docker, image, inspect, "shared-postgres:17"]
+    chdir: "{{ postgres_root }}"
+  register: postgres_image
+  changed_when: false
+  failed_when: false
+
+- name: up | Deliver the image build files
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/postgres/{{ item.name }}"
+    dest: "{{ postgres_root }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {name: build.sh, mode: '0755'}
+    - {name: Dockerfile, mode: '0644'}
+  when: postgres_image.rc != 0
+
+# The host has no checkout, so the controller supplies the source commit.
+- name: up | Build the shared-postgres image
+  ansible.builtin.command:
+    argv: ["{{ postgres_root }}/build.sh", "shared-postgres:17"]
+    chdir: "{{ postgres_root }}"
+  environment:
+    SOURCE_COMMIT: "{{ lookup('ansible.builtin.pipe', 'git -C ' + (role_path | quote) + ' rev-parse HEAD') }}"
+  when: postgres_image.rc != 0
+
 - name: up | Start the Compose project and wait for health
   ansible.builtin.command:
     argv: [docker, compose, up, -d, --wait, --remove-orphans]
