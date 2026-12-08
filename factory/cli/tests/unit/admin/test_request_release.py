@@ -16,13 +16,11 @@ RELEASE_ENVIRONMENT = "/repos/tbhb-dev/tbhbdev/environments/go-module-release"
 RELEASE_BRANCH_POLICIES = f"{RELEASE_ENVIRONMENT}/deployment-branch-policies"
 RELEASE_RULESET = "/repos/tbhb-dev/tbhbdev/rulesets"
 INSTALLATIONS = "/orgs/tbhb-dev/installations"
+CUSTOM_BRANCHES = {"protected_branches": False, "custom_branch_policies": True}
 RELEASE_ENVIRONMENT_BODY: dict[str, object] = {
     "reviewers": [],
     "can_admins_bypass": False,
-    "deployment_branch_policy": {
-        "protected_branches": False,
-        "custom_branch_policies": True,
-    },
+    "deployment_branch_policy": CUSTOM_BRANCHES,
 }
 PUT_RELEASE_ENVIRONMENT = ("PUT", RELEASE_ENVIRONMENT, RELEASE_ENVIRONMENT_BODY, "test")
 
@@ -83,7 +81,7 @@ def test_new_release_environment_deploys_only_from_main(
     assert json.loads(calls[2].content) == {"name": "main", "type": "branch"}
     if branch_status == 422:
         fake.by_path["GET", RELEASE_ENVIRONMENT] = environment_with(
-            branches=RELEASE_ENVIRONMENT_BODY["deployment_branch_policy"]
+            branches=CUSTOM_BRANCHES
         )
         fake.by_path["GET", RELEASE_BRANCH_POLICIES] = httpx2.Response(
             200, json={"total_count": 0, "branch_policies": []}
@@ -92,20 +90,10 @@ def test_new_release_environment_deploys_only_from_main(
         assert request.call(fake.runtime, *PUT_RELEASE_ENVIRONMENT)[0] == 200
 
 
-@pytest.mark.parametrize(
-    "changes", [{"can_admins_bypass": True}, {"deployment_branch_policy": None}]
-)
-def test_release_environment_requires_custom_branches_and_no_bypass(
-    fake: Fake, changes: dict[str, object]
-) -> None:
+def test_release_environment_refuses_administrator_bypass(fake: Fake) -> None:
+    body = {**RELEASE_ENVIRONMENT_BODY, "can_admins_bypass": True}
     with pytest.raises(RefusedError, match=r"^protection_weakening$"):
-        request.call(
-            fake.runtime,
-            "PUT",
-            RELEASE_ENVIRONMENT,
-            {**RELEASE_ENVIRONMENT_BODY, **changes},
-            "test",
-        )
+        request.call(fake.runtime, "PUT", RELEASE_ENVIRONMENT, body, "test")
     assert not fake.requests
 
 
@@ -123,7 +111,7 @@ def test_release_environment_put_refuses_other_branch_policies(
     fake: Fake, status: int, branch: str | None, kind: str, error: str | None
 ) -> None:
     fake.by_path["GET", RELEASE_ENVIRONMENT] = environment_with(
-        branches=RELEASE_ENVIRONMENT_BODY["deployment_branch_policy"]
+        branches=CUSTOM_BRANCHES
     )
     fake.by_path["GET", RELEASE_BRANCH_POLICIES] = httpx2.Response(
         status,

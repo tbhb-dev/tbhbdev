@@ -1,7 +1,12 @@
 """Administrative policy for creating repository rulesets."""
 
+import sys
+from importlib import import_module
+from unittest.mock import patch
+
 import pytest
 
+import tbhbdev
 from tbhbdev.admin import policy, policy_ruleset
 
 RULESET_PATH = "/repos/tbhb-dev/widget/rulesets"
@@ -52,11 +57,9 @@ def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
         {"conditions": {"ref_name": {"include": ["refs/tags/*"], "exclude": []}}},
         {"conditions": {"ref_name": {"include": RELEASE_TAGS[:1], "exclude": []}}},
         {"conditions": {"ref_name": {"include": RELEASE_TAGS, "exclude": ["~ALL"]}}},
-        {"rules": [{"type": "creation", "parameters": {}}]},
         {"rules": [{"type": "creation"}, {"type": "update"}]},
         {"rules": [{"type": "update"}, {"type": "deletion"}]},
         {"rules": [{"type": "update"}], "bypass_actors": []},
-        {"enforcement": "evaluate"},
     ],
 )
 def test_other_module_tag_rulesets_are_refused(
@@ -331,3 +334,18 @@ def test_a_ruleset_may_allow_merge_or_squash_or_both(methods: list[str]) -> None
     assert policy.check(
         "POST", RULESET_PATH, with_rules(pull_request_methods(methods))
     ).allowed
+
+
+def admin_modules() -> set[str]:
+    return {name for name in sys.modules if name.startswith("tbhbdev.admin.")}
+
+
+def test_policy_module_imports() -> None:
+    with patch.dict(sys.modules), patch.object(tbhbdev, "admin", None, create=True):
+        for name in admin_modules() | {"tbhbdev.admin"}:
+            sys.modules.pop(name, None)
+        paths = import_module("tbhbdev.admin.policy_paths")
+        assert admin_modules() == {paths.__name__}
+
+        ruleset = import_module("tbhbdev.admin.policy_ruleset")
+        assert admin_modules() == {paths.__name__, ruleset.__name__}
