@@ -21,13 +21,36 @@ SECRET_DETAIL = re.compile(
 ABSOLUTE_PATH = re.compile(r"(?<![\w:/])/(?:[^\s/'\"]+/)*([^\s/'\"]+)")
 
 
+class PreparationError(Invalid):
+    """Preparation failure that preserves the underlying error category."""
+
+    def __init__(self, message: str, *, category: str) -> None:
+        super().__init__(message)
+        self.category = category
+
+
+def preparation_category(
+    exc: OSError | ValueError | subprocess.SubprocessError,
+) -> str:
+    """Classify a preparation failure into a supervisor exit category."""
+    if isinstance(exc, PreparationError):
+        return exc.category
+    if isinstance(exc, Invalid):
+        return "invalid"
+    if isinstance(exc, subprocess.SubprocessError):
+        return "subprocess"
+    if isinstance(exc, OSError):
+        return "os"
+    return "value"
+
+
 @contextmanager
 def preparation_step(step: str) -> Generator[None]:
     try:
         yield
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         message = f"run preparation failed at {step}: {preparation_cause(exc)}"
-        raise Invalid(message) from None
+        raise PreparationError(message, category=preparation_category(exc)) from None
 
 
 def preparation_cause(exc: OSError | ValueError | subprocess.SubprocessError) -> str:

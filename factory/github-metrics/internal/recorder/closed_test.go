@@ -549,6 +549,7 @@ func TestNewWithoutLedger(t *testing.T) {
 	_, err := recorder.New(
 		sdkmetric.NewMeterProvider().Meter("test"),
 		nil,
+		nil,
 		slog.New(slog.DiscardHandler),
 	)
 	if !errors.Is(err, recorder.ErrNoLedger) {

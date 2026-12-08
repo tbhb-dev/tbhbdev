@@ -137,6 +137,7 @@ func newConsumers(
 		endpoint,
 		meter,
 		repo,
+		repo,
 		log,
 	)
 	if err != nil {
@@ -195,7 +196,7 @@ func newReconciler(
 		return reconcile.Run(ctx, lister, lister, record, repo, reconcileClock{})
 	}
 
-	loop, err := reconcile.NewLoop(pass, meter, log, nil)
+	loop, err := reconcile.NewLoop(pass, meter, log)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create reconciler loop: %w", err)
 	}

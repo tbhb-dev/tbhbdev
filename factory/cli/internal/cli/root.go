@@ -11,7 +11,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
+
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/worktree"
 )
 
 const (
@@ -35,8 +38,15 @@ type Invocation struct {
 	Args   []string
 }
 
+// CommandInvocation contains the arguments and streams for a dispatched command.
+// Worktree holds the checkout paths for work commands.
+type CommandInvocation struct {
+	Worktree   worktree.Paths
+	Invocation Invocation
+}
+
 // Command runs a classified subcommand and returns its exit status.
-type Command func(ctx context.Context, inv Invocation) int
+type Command func(ctx context.Context, inv CommandInvocation) int
 
 // Run executes the root command or dispatches a named command using the caller's context and streams.
 func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
@@ -60,12 +70,23 @@ func dispatch(ctx context.Context, inv Invocation, commands map[string]Command) 
 		return writeResult(inv.Stderr, fmt.Errorf("%w %q", errUnknownCommand, name))
 	}
 
-	return cmd(ctx, Invocation{
-		Args:   inv.Args[1:],
-		Stdin:  inv.Stdin,
-		Stdout: inv.Stdout,
-		Stderr: inv.Stderr,
-	})
+	var paths worktree.Paths
+
+	if name != "hook" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return writeResult(inv.Stderr, err)
+		}
+
+		paths, err = worktree.Resolve(cwd)
+		if err != nil {
+			return writeResult(inv.Stderr, err)
+		}
+	}
+
+	inv.Args = inv.Args[1:]
+
+	return cmd(ctx, CommandInvocation{Worktree: paths, Invocation: inv})
 }
 
 func runRoot(args []string, stdout, stderr io.Writer) int {

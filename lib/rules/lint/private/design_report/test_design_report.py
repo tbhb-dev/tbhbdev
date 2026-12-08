@@ -194,6 +194,25 @@ class DesignReportTest(TestCase):
                         f"example/pkg: {message}\n" if message else ""
                     )
 
+    def test_go_interface_check_fails_for_head_violations(self) -> None:
+        output, errors = StringIO(), StringIO()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clean = FIXTURES.resolve() / "go_head.json"
+            broken = root / "broken.json"
+            report = snapshot(clean)
+            violation = "consumer.Wide has 6 methods (limit 5)"
+            broken.write_text(
+                json.dumps({**report, "violations": [violation]}),
+                encoding="utf-8",
+            )
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            with chdir(root), redirect_stdout(output), redirect_stderr(errors):
+                assert run_report([tmp, tmp, "--go", str(broken), str(clean)]) == 0
+                assert run_report([tmp, tmp, "--go", str(clean), str(broken)]) == 1
+        assert errors.getvalue() == f"{violation}\n"
+
     def test_api_changes_tell_addition_from_breaking_change(self) -> None:
         # The text is what apidiff prints for each module: one release of the
         # config module changes a signature, the first one of support adds.
