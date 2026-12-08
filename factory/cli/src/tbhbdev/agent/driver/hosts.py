@@ -145,6 +145,25 @@ def slot_is_full(
     return None
 
 
+def _heal_cause(
+    settings: Settings, host: Host, now: float, probe_deadline: float, *, heal: bool
+) -> str | None:
+    """The failed heal that drops HOST, or None when it healed or needs none."""
+    if not heal:
+        return None
+    failed = version_heal.heal_candidate(
+        settings, host, probe_deadline - now, probe_deadline
+    )
+    return None if failed is None else f"{host.name}: {failed[1]}"
+
+
+def _read(
+    settings: Settings, host: Host, profile: Profile, timeout: float, *, heal: bool
+) -> Probe:
+    read = read_limits if heal else probe_limits
+    return read(settings, host, profile, ignore=False, timeout=timeout)
+
+
 def usable_hosts(
     settings: Settings,
     system: OS,
@@ -187,15 +206,8 @@ def rank_hosts(
         if now >= deadline:
             break
         probe_deadline = now + min(30, (deadline - now) / (len(eligible) - index))
-        failed = (
-            version_heal.heal_candidate(
-                settings, host, probe_deadline - now, probe_deadline
-            )
-            if heal
-            else None
-        )
-        if failed is not None:
-            cause = f"{host.name}: {failed[1]}"
+        cause = _heal_cause(settings, host, now, probe_deadline, heal=heal)
+        if cause is not None:
             causes.append(cause)
             refusal = (
                 None,
@@ -204,8 +216,7 @@ def rank_hosts(
             continue
         if (timeout := probe_deadline - time.monotonic()) <= 0:
             continue
-        read = read_limits if heal else probe_limits
-        reading, decision = read(settings, host, profile, ignore=False, timeout=timeout)
+        reading, decision = _read(settings, host, profile, timeout, heal=heal)
         if decision.refuse or reading is None:
             causes.append(decision.message)
             refusal = (reading, decision)

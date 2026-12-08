@@ -526,6 +526,30 @@ def test_the_refusal_names_the_host_and_the_heal_cause(
         hosts.select_exec_host(config, args, 1e9)
 
 
+def test_selection_without_heal_skips_the_unreachable_and_names_each_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    off = dataclasses.replace(LINUX, name="host-off")
+    down = dataclasses.replace(off, name="host-down", auto_select=True)
+    up = dataclasses.replace(down, name="host-up")
+
+    def shell(_settings: Settings, t: Host, script: str, **_kw: object) -> str:
+        if t.name == "host-down":
+            message = "connection refused"
+            raise transport.TransportError(message)
+        return "0.5 4 12582912 6291456 0 0 - -" if "# tbhbdev-limits" in script else ""
+
+    monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(hosts.version_heal, "heal_candidate", Mock(side_effect=OSError))
+    args = Mock(os=LINUX.os, ignore_limits=False, profile="build", account=None)
+    both = dataclasses.replace(CONFIG, hosts=(off, down, up))
+    assert hosts.select_exec_host(both, args, 1e9, heal=False)[0].name == "host-up"
+    few = dataclasses.replace(CONFIG, hosts=(off, down))
+    refused = r"host-off: auto_select is off.*host-down"
+    with pytest.raises(hosts.NoHostError, match=refused):
+        hosts.select_exec_host(few, args, 1e9, heal=False)
+
+
 def _ranked(
     monkeypatch: pytest.MonkeyPatch,
     slots: dict[str, str | None],
