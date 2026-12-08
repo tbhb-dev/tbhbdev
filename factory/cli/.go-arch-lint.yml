@@ -11,11 +11,15 @@ allow:
 vendors:
   packages: {in: golang.org/x/tools/go/packages}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  github: {in: github.com/google/go-github/v90/github}
+  rapid: {in: pgregory.net/rapid}
 
 components:
   cli: {in: internal/cli}
+  credential: {in: internal/adapters/credential}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
+  githubrepo: {in: internal/adapters/githubrepo}
   gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
   releaseverify: {in: cmd/releaseverify}
@@ -25,11 +29,13 @@ components:
 
 deps:
   cli: {mayDependOn: [cli, worktree]}
+  credential: {mayDependOn: [credential]}
   e2e: {mayDependOn: [e2e], canUse: [testscript]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
+  githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
   releaseverify: {mayDependOn: [releaseverify]}
-  repo: {mayDependOn: [repo]}
+  repo: {mayDependOn: [repo], canUse: [rapid]}
   telemetry: {mayDependOn: [telemetry]}
   worktree: {mayDependOn: [worktree], canUse: [testscript]}

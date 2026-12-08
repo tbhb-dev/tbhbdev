@@ -20,8 +20,7 @@ from tbhbdev.agent.driver import (
 )
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
-from tbhbdev.agent.driver.decisions.output import sandbox
-from tbhbdev.agent.launch import ship, usage
+from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.model import Invalid, Profile, Settings
@@ -101,7 +100,6 @@ def _execute(args: argparse.Namespace) -> int:
         args.ref = "HEAD"
     args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
     run = driver_launch.prepare(loaded, args)
-    usage.check_launch_usage(run.request)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
@@ -142,12 +140,8 @@ def _execute(args: argparse.Namespace) -> int:
     except transport.CollisionError:
         metadata.archive_metadata(metadata.metadata_path(run.name), run.started)
         raise
-    except transport.TransportError:
-        startup.recover_transfer(loaded, run)
-        tail = sandbox(run.request.authorized_by)
-        msg = f"{run.name}: launch unconfirmed host={run.host.name}"
-        print(f"{msg} phase=unreachable{tail}")
-        return 75
+    except transport.TransportError as exc:
+        return startup.start_error(loaded, run, exc)
     try:
         return startup.poll_launch(loaded, run, deadline)
     except transport.CollisionError:

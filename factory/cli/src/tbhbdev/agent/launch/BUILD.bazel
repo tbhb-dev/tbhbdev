@@ -27,7 +27,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":ship",
-        ":usage",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
@@ -45,7 +44,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:metadata",
         "//factory/cli/src/tbhbdev/agent/driver:reviews",
         "//factory/cli/src/tbhbdev/agent/driver:startup",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",

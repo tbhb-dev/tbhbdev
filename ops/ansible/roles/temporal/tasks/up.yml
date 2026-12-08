@@ -24,7 +24,7 @@
 # The jobs run with --rm, so only long-running containers remain after them.
 - name: up | Wait for every long-running container to be running and healthy
   vars:
-    temporal_long_running: [temporal, ui, ui-tls, ts]
+    temporal_long_running: [temporal, ui, ui-tls, ts, alloy]
     temporal_containers: >-
       {{ temporal_ps.stdout | from_json
         if temporal_ps.stdout.strip().startswith('[')

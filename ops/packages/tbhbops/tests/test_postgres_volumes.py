@@ -1,4 +1,4 @@
-"""Keep the Temporal server's two data volumes new, separate and valueless."""
+"""Keep the two Postgres data volumes new, separate and valueless."""
 
 from pathlib import Path
 
@@ -11,16 +11,16 @@ ANSIBLE = next(
     for path in Path(__file__).parents
     if (path / "ansible" / "roles").is_dir()
 )
-ROLE = ANSIBLE / "roles" / "temporal_volumes"
-PLAYBOOK = ANSIBLE / "playbooks" / "lab-temporal-volumes.yml"
+ROLE = ANSIBLE / "roles" / "postgres_volumes"
+PLAYBOOK = ANSIBLE / "playbooks" / "lab-postgres-volumes.yml"
 # Obviously fake values: the real ones belong to the deployment repository.
 FAKE = {
-    "temporal_volumes_vg": "fake-vg",
-    "temporal_volumes_data_size": "1G",
-    "temporal_volumes_data_path": "/fake/data",
-    "temporal_volumes_logs_size": "1M",
-    "temporal_volumes_logs_path": "/fake/logs",
-    "temporal_volumes_logs_owner": "1",
+    "postgres_volumes_vg": "fake-vg",
+    "postgres_volumes_data_size": "1G",
+    "postgres_volumes_data_path": "/fake/data",
+    "postgres_volumes_logs_size": "1M",
+    "postgres_volumes_logs_path": "/fake/logs",
+    "postgres_volumes_logs_owner": "1",
 }
 
 
@@ -77,19 +77,19 @@ def test_the_specs_accept_the_fake_values() -> None:
 
 def test_two_volumes_with_new_names_and_never_the_dev_name() -> None:
     names = [call["vars"]["lvm_volume_lv"] for call in _lvm_calls()]
-    assert names == ["temporal-pgdata", "temporal-pglogs"]
+    assert names == ["postgres-data", "postgres-logs"]
     assert "temporal-dev" not in names
 
 
 def test_each_volume_takes_its_size_path_and_group_from_the_role_variables() -> None:
     data, logs = (call["vars"] for call in _lvm_calls())
-    assert data["lvm_volume_size"] == "{{ temporal_volumes_data_size }}"
-    assert data["lvm_volume_path"] == "{{ temporal_volumes_data_path }}"
-    assert logs["lvm_volume_size"] == "{{ temporal_volumes_logs_size }}"
-    assert logs["lvm_volume_path"] == "{{ temporal_volumes_logs_path }}"
-    assert logs["lvm_volume_owner"] == "{{ temporal_volumes_logs_owner }}"
+    assert data["lvm_volume_size"] == "{{ postgres_volumes_data_size }}"
+    assert data["lvm_volume_path"] == "{{ postgres_volumes_data_path }}"
+    assert logs["lvm_volume_size"] == "{{ postgres_volumes_logs_size }}"
+    assert logs["lvm_volume_path"] == "{{ postgres_volumes_logs_path }}"
+    assert logs["lvm_volume_owner"] == "{{ postgres_volumes_logs_owner }}"
     for call in (data, logs):
-        assert call["lvm_volume_vg"] == "{{ temporal_volumes_vg }}"
+        assert call["lvm_volume_vg"] == "{{ postgres_volumes_vg }}"
 
 
 def test_pgdata_is_owned_by_postgres_after_both_volumes() -> None:
@@ -98,7 +98,7 @@ def test_pgdata_is_owned_by_postgres_after_both_volumes() -> None:
         (i, t) for i, t in enumerate(tasks) if "ansible.builtin.file" in t
     )
     file = task["ansible.builtin.file"]
-    assert file["path"] == "{{ temporal_volumes_data_path }}/pgdata"
+    assert file["path"] == "{{ postgres_volumes_data_path }}/pgdata"
     assert file["state"] == "directory"
     assert str(file["owner"]) == "999"
     assert file["mode"] == "0700"
@@ -108,6 +108,6 @@ def test_pgdata_is_owned_by_postgres_after_both_volumes() -> None:
 
 def test_the_playbook_names_a_placeholder_group_and_no_host() -> None:
     (play,) = _load(PLAYBOOK)
-    assert play["hosts"] == "temporal_volumes"
+    assert play["hosts"] == "postgres_volumes"
     assert play["become"] is True
-    assert play["roles"] == ["temporal_volumes"]
+    assert play["roles"] == ["postgres_volumes"]

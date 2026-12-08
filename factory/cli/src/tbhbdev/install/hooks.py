@@ -8,7 +8,6 @@ if TYPE_CHECKING:
 
 
 MARK = "# tbhbdev install"
-LEGACY_MARK = "# tbhbdev alpha install"
 AGY_EDITS = (
     "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"
 )
@@ -25,7 +24,7 @@ def ours(entry: object) -> bool:
         return False
     fields = cast("Json", entry)  # pragma: no mutate
     text = fields.get("command")
-    return isinstance(text, str) and text.endswith((f" {MARK}", f" {LEGACY_MARK}"))
+    return isinstance(text, str) and text.endswith(f" {MARK}")
 
 
 def command(args: str, *, program: str = "tbhbdev") -> str:

@@ -4,7 +4,7 @@
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
-load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
+load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "gobco_test", "govulncheck", "govulncheck_test")
 load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory/cli:__pkg__"])
@@ -15,12 +15,17 @@ GO_TARGETS = [
     "//factory/cli/cmd/releaseverify",
     "//factory/cli/cmd/releaseverify:releaseverify_test",
     "//factory/cli/cmd/tbhbdev-next",
+    "//factory/cli/internal/adapters/credential",
+    "//factory/cli/internal/adapters/githubrepo",
     "//factory/cli/internal/adapters/telemetry",
     "//factory/cli/internal/domain/repo",
 ]
 
 GO_TEST_TARGETS = [
     "//factory/cli/cmd/tbhbdev-next-e2e:tbhbdev-next-e2e_lib",
+    "//factory/cli/internal/adapters/credential:credential_test",
+    "//factory/cli/internal/adapters/githubrepo:githubrepo_test",
+    "//factory/cli/internal/domain/repo:repo_test",
     "//factory/cli/internal/adapters/telemetry:telemetry_test",
     "//factory/cli/internal/adapters/worktree:worktree_test",
     "//factory/cli/internal/cli:cli_test",
@@ -51,10 +56,7 @@ golangci_lint_test(
 
 go_deadcode_test(
     name = "go_deadcode_test",
-    srcs = [
-        "//factory/cli/cmd/tbhbdev-next",
-        "//factory/cli/internal/domain/repo",
-    ],
+    srcs = ["//factory/cli/cmd/tbhbdev-next"],
 )
 
 go_mod_scan_test(
@@ -71,6 +73,15 @@ go_mod_tidy_test(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
+)
+
+# Every outcome of every condition in the repository name parser.
+gobco_test(
+    name = "repo_gobco_test",
+    go_mod = "//factory/cli:go.mod",
+    go_sum = "//factory/cli:go.sum",
+    proxy = "@cli_go_mod_proxy//:proxy",
+    tests = ["//factory/cli/internal/domain/repo:repo_test"],
 )
 
 govulncheck(

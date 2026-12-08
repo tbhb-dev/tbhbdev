@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from coverage import CoverageData
 
 WORKSPACE = next(
     parent.parent
@@ -58,75 +57,6 @@ def _shell_command(step: dict[object, object], prefix: str = "") -> list[str]:
     return [shell, "-eo", "pipefail", "-c", prefix + script]
 
 
-def test_cli_coverage_combines_cached_results(tmp_path: Path) -> None:
-    cli = tmp_path / "factory/cli"
-    (cli / "src/tbhbdev").mkdir(parents=True)
-    (cli / ".coveragerc").write_text("[run]\nrelative_files = true\n")
-    events = []
-    # A cached result from before a deletion still records the deleted module.
-    for name in ("first", "second", "deleted"):
-        source = f"src/tbhbdev/{name}.py"
-        if name != "deleted":
-            (cli / source).write_text("value = 1\n")
-        raw = tmp_path / name / "test.outputs/.coverage"
-        raw.parent.mkdir(parents=True)
-        data = CoverageData(basename=str(raw))
-        data.add_arcs({source: [(-1, 1), (1, -1)]})
-        data.write()
-        events.append(
-            {
-                "id": {"testResult": {"label": f"//factory/cli/tests:{name}"}},
-                "testResult": {
-                    "cachedLocally": True,
-                    "testActionOutput": [
-                        {"name": "test.outputs/.coverage", "uri": raw.as_uri()}
-                    ],
-                },
-            }
-        )
-    (tmp_path / "events.json").write_text("\n".join(map(json.dumps, events)))
-    bazelisk = tmp_path / "bazelisk"
-    bazelisk.write_text(r"""#!/usr/bin/env bash
-set -euo pipefail
-case "$1" in
-  query) printf '//factory/cli/tests:%s\n' first second ;;
-  test)
-    for arg in "$@"; do
-      case "$arg" in
-        --nocache_test_results | --test_arg=*) exit 1 ;;
-        --nozip_undeclared_test_outputs) exit 1 ;;
-        --build_event_json_file=*) cp events.json "${arg#*=}" ;;
-      esac
-    done
-    ;;
-  info) printf '%s\n' "$PWD" ;;
-  *) exit 1 ;;
-esac
-""")
-    bazelisk.chmod(0o700)
-    coverage = tmp_path / "coverage"
-    coverage.write_text(
-        f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -m coverage "$@"\n'
-    )
-    coverage.chmod(0o700)
-    env = {
-        key: val for key, val in os.environ.items() if not key.startswith("COVERAGE_")
-    }
-    env.update(
-        BUILD_WORKSPACE_DIRECTORY=str(tmp_path), PATH=f"{tmp_path}:{env['PATH']}"
-    )
-    script = WORKSPACE / "factory/cli/combine_coverage.sh"
-    subprocess.run(
-        ["bash", str(script), coverage.name], cwd=tmp_path, env=env, check=True
-    )
-    sources = sorted(
-        line
-        for line in (cli / "coverage.lcov").read_text().splitlines()
-        if line.startswith("SF:")
-    )
-    assert sources == ["SF:src/tbhbdev/first.py", "SF:src/tbhbdev/second.py"]
-
-
 def test_cli_tests_collect_coverage_in_every_run() -> None:
     # Coverage flags on the command line change the action key, so Bazel would
     # rerun every test a shard already ran. The target itself carries them.
@@ -166,6 +96,29 @@ def _run_ci_test_shard(
     ).stdout.splitlines()
 
 
+def test_ci_checks_mise_lock(tmp_path: Path) -> None:
+    steps = _workflow_steps(_workflow_jobs()["affected-targets"])
+    guard = next(step for step in steps if step["name"] == "Check the mise lock")
+    lock = tmp_path / "mise.lock"
+    clean = (WORKSPACE / "mise.lock").read_text()
+    lock.write_text(clean)
+    _run_shell(guard, cwd=tmp_path)
+
+    lock.write_text(clean + '\n[[tools.fixture]]\naube = { path = "fixture" }\n')
+    result = _run_shell(guard, cwd=tmp_path, check=False)
+    assert result.returncode == 1
+    assert "aube" in result.stdout
+
+    lock.write_text(clean)
+    sidecar = tmp_path / ".mise/locks/cspell/10.7.0/package.json"
+    sidecar.parent.mkdir(parents=True)
+    _run_shell(guard, cwd=tmp_path)
+    sidecar.touch()
+    result = _run_shell(guard, cwd=tmp_path, check=False)
+    assert result.returncode == 1
+    assert ".mise/locks/" in result.stdout
+
+
 def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     jobs = _workflow_jobs()
     affected = _mapping(jobs["affected-targets"])
@@ -180,7 +133,7 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
         _list(_mapping(jobs["conclusion"])["needs"])
     )
 
-    checkout, setup, cache, selector, publish, upload = _workflow_steps(affected)
+    checkout, _, setup, cache, selector, publish, upload = _workflow_steps(affected)
     assert affected["environment"] == bazel["environment"]
     assert affected["runs-on"] == "ubuntu-26.04"
     assert bazel["runs-on"] == "${{ matrix.runner }}"
@@ -567,7 +520,10 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     coverage = _mapping(jobs["cli-coverage"])
     assert coverage["name"] == "factory/cli branch coverage"
     assert coverage["needs"] == "affected-targets"
-    assert coverage["if"] == "needs.affected-targets.outputs.cli == 'true'"
+    assert coverage["if"] == (
+        "${{ !cancelled() && (github.event_name == 'push' || "
+        "needs.affected-targets.outputs.cli == 'true') }}"
+    )
     assert _mapping(jobs["affected-targets"])["outputs"] == {
         "count": "${{ steps.affected.outputs.count }}",
         "digest": "${{ steps.selection.outputs.digest }}",
@@ -577,7 +533,7 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     assert coverage["environment"] == bazel["environment"]
     assert "cli-coverage" in _list(_mapping(jobs["conclusion"])["needs"])
 
-    checkout, setup, cache, check = _workflow_steps(coverage)
+    checkout, setup, cache, check, _ = _workflow_steps(coverage)
     bazel_steps = {step["name"]: step for step in _workflow_steps(bazel)}
     assert checkout == bazel_steps["Checkout"]
     bazel_setup = bazel_steps["Set up Bazel for CI"]
@@ -590,6 +546,27 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
     }
     assert cache == bazel_steps["Use the remote cache"]
     assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
+
+
+@pytest.mark.parametrize("workflow", ["ci.yml", "mutation-nightly.yml"])
+def test_cli_coverage_uploads_a_commit_baseline(workflow: str) -> None:
+    job = _mapping(_workflow_jobs(workflow)["cli-coverage"])
+    *_, check, upload = _workflow_steps(job)
+    assert check["run"] == "bazelisk run --config=ci //factory/cli:coverage"
+    output = _mapping(check["env"])["CLI_COVERAGE_BASELINE"]
+    assert "/coverage-packages.json" in str(output)
+    assert str(upload["uses"]).startswith("actions/upload-artifact@")
+    assert upload["with"] == {
+        "name": "coverage-baseline-${{ github.sha }}",
+        "path": "coverage-packages.json",
+        "if-no-files-found": "error",
+        "overwrite": True,
+    }
+    assert "!cancelled()" in str(upload["if"])
+    if workflow == "ci.yml":
+        assert "github.event_name == 'push'" in str(upload["if"])
+    else:
+        assert job["if"] == "github.event_name != 'push'"
 
 
 @pytest.mark.parametrize(
