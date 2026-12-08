@@ -24,7 +24,7 @@ def test_first_refusal_waits_without_mutating_state() -> None:
     assert reason == "review: launch refused (1 of 2): permission denied"
 
 
-def test_second_refusal_at_same_head_needs_model() -> None:
+def test_second_refusal_at_same_head_stops() -> None:
     recorded: dict[str, object] = {
         "refused_head": HEAD,
         "refused_n": 1,
@@ -42,7 +42,7 @@ def test_second_refusal_at_same_head_needs_model() -> None:
         "refused_last": "launch rejected",
         "no_host": 2,
     }
-    assert kind == "needs_model"
+    assert kind == "stop"
     assert reason == (
         f"review: launch refused 2 times at {HEAD[:8]}, launches stopped until"
         " the head changes or `set ... no_host=0`: launch rejected"

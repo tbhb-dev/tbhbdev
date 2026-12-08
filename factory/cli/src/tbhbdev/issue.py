@@ -24,12 +24,14 @@ from tbhbdev import (
     issue_status,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_export, issue_read, issue_relations
+from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
+from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
+lazy from tbhbdev.content import issue_read_snapshot
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -66,12 +68,8 @@ def _positive_int(raw: str) -> int:
     return _int_at_least(raw, 1)
 
 
-def _non_negative_int(raw: str) -> int:
-    return _int_at_least(raw, 0)
-
-
 def _cursor(raw: str) -> int | str:
-    return raw if raw.startswith("snap:") else _non_negative_int(raw)
+    return raw if raw.startswith("snap:") else _int_at_least(raw, 0)
 
 
 def _non_blank(raw: str) -> str:
@@ -109,9 +107,10 @@ def _build_new_parser(prog: str) -> _Parser:
     show.add_argument("id", type=_non_blank)
     for reader in (listing, show):
         _add_read_flags(reader)
+    listing.add_argument("--plan", type=_non_blank, help="Only issues in this plan.")
 
     view = sub.add_parser("view", help="View a GitHub issue.")
-    issue_export.add_flags(sub.add_parser, listing, view, _non_blank)
+    issue_restore.add_flags(sub.add_parser, listing, view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -159,7 +158,7 @@ def _run_read(args: argparse.Namespace) -> str:
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
         end = args.cursor + args.limit if args.limit is not None else None
-        page = issues[args.cursor : end]
+        page = members(issues, args.plan)[args.cursor : end]
         if args.json:
             return json.dumps({"issues": page})
         rows = (
@@ -318,7 +317,7 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        if (status := issue_export.run_if_requested(args)) is not None:
+        if (status := issue_restore.run_if_requested(args)) is not None:
             return status
         output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
@@ -384,21 +383,19 @@ def _run_staged(argv: list[str], prog: str) -> int:
     )
     record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
-    auditors = {
+    readers = {
         "relations-audit": issue_relations.audit,
         "record-audit": issue_record_audit.run,
+        "ids": issue_ids.run,
+        "import": _run_import,
     }
-    if auditor := auditors.get(args.command):
-        return auditor(args.file, prog)
+    if reader := readers.get(args.command):
+        return reader(args.file, prog)
     if args.command == "move-touches":
         return issue_move_touches.run(args.targets, dry_run=args.dry_run, prog=prog)
     if args.command == "lint":
         return _lint(args, prog)
-    if args.command == "check":
-        return _run_check(args, prog)
-    if args.command == "ids":
-        return issue_ids.run(args.file, prog)
-    return _run_import(args.file, prog)
+    return _run_check(args, prog)
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
@@ -498,8 +495,9 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
 
 def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
-    if argv[:1] == ["create"]:
-        return issue_creation.main(argv[1:], prog)
+    if argv[:1] in (["create"], ["decision"]):
+        command = issue_creation if argv[0] == "create" else issue_read_snapshot
+        return command.main(argv[1:], prog)
     if argv and argv[0] in {
         "import",
         "ids",
@@ -510,6 +508,6 @@ def main(argv: list[str], prog: str) -> int:
         "move-touches",
     }:
         return _run_staged(argv, prog)
-    if argv and argv[0] in NEW_VERBS:
+    if argv and argv[0] in NEW_VERBS | {"restore"}:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

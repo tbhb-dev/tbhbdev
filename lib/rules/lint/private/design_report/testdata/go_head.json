@@ -1,4 +1,5 @@
 {
+  "chain": ["cmd/app", "internal/bridge", "internal/domain/deep"],
   "totals": {
     "cumulative_component_dependency": 4
   },
