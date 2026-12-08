@@ -50,6 +50,7 @@ This standard has no exceptions.
 ## Related
 
 - [Go testing standard](go-testing.md)
+- [Go security standard](go-security.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
 - [Human command-line experience](ux-cli-human.md)
