@@ -52,4 +52,5 @@ This standard has no exceptions.
 - [Go testing standard](go-testing.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
+- [Dependencies standard](dependencies.md)
 - [Human command-line experience](ux-cli-human.md)
