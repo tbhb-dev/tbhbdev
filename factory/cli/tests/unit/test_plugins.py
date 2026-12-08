@@ -9,21 +9,16 @@ from tbhbdev import plugins
 
 if TYPE_CHECKING:
     from conftest import Installed
+    from pytest_mock import MockerFixture
 
 
-def test_the_real_lookup_reads_the_plugin_group(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    groups: list[str] = []
-
-    def entry_points(*, group: str) -> list[EntryPoint]:
-        groups.append(group)
-        return []
-
-    monkeypatch.setattr(plugins, "entry_points", entry_points)
+def test_the_real_lookup_reads_the_plugin_group(mocker: MockerFixture) -> None:
+    entry_points = mocker.patch.object(
+        plugins, "entry_points", autospec=True, return_value=[]
+    )
     plugins.load.cache_clear()
     assert plugins.load() == ()
-    assert groups == ["tbhbdev.plugins"]
+    entry_points.assert_called_once_with(group="tbhbdev.plugins")
 
 
 def test_plugins_load_once(installed: Installed) -> None:

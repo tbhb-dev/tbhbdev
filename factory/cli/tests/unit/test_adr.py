@@ -5,7 +5,7 @@
 from datetime import date
 from pathlib import Path
 from subprocess import CalledProcessError
-from unittest.mock import Mock
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -13,6 +13,9 @@ from tbhbdev import adr, cli
 from tbhbdev.adr_decision import DECIDER_FIELD, REVERSIBILITY_FIELD, Decision
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 PROG = "tbhbdev adr"
 NEW = ["new", "--from-decision", "1"]
@@ -30,8 +33,17 @@ SLUG = "cafe-store-notes-together"
 
 
 class Drafts:
-    def __init__(self, root: Path, capture: pytest.CaptureFixture[str]) -> None:
+    def __init__(
+        self, root: Path, capture: pytest.CaptureFixture[str], mocker: MockerFixture
+    ) -> None:
         self.root, self.capture = root, capture
+        unexpected = AssertionError("unexpected real GitHub access")
+        self.github = mocker.patch.object(
+            adr, "GitHubClient", autospec=True, side_effect=unexpected
+        )
+        self.origin = mocker.patch.object(
+            adr, "origin_repository", autospec=True, side_effect=unexpected
+        )
         self.repo = "example/records"
         self.issue: Json = {
             "type": {"name": "Decision"},
@@ -61,14 +73,11 @@ class Drafts:
 
 @pytest.fixture
 def drafts(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> Drafts:
-    unexpected = Mock(side_effect=AssertionError("unexpected real GitHub access"))
-    monkeypatch.setattr(adr, "GitHubClient", unexpected)
-    monkeypatch.setattr(adr, "origin_repository", unexpected)
     root = tmp_path / "records"
     root.mkdir()
-    return Drafts(root, capsys)
+    return Drafts(root, capsys, mocker)
 
 
 @pytest.mark.parametrize(("old", "number"), [((), 1), ((2, 9998), 9999)])
@@ -152,13 +161,13 @@ def test_refuses_invalid_prior(drafts: Drafts, prior: str) -> None:
     assert list(drafts.root.iterdir()) == [old]
 
 
-def test_missing_prior_and_rollback(
-    drafts: Drafts, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_missing_prior_and_rollback(drafts: Drafts, mocker: MockerFixture) -> None:
     drafts.refuse("expected one record numbered 0007, found 0", "--supersedes", "7")
     old = drafts.root / "0007-prior.md"
     old.write_bytes((PRIOR + END).encode())
-    monkeypatch.setattr(Path, "replace", Mock(side_effect=OSError("replace failed")))
+    mocker.patch.object(
+        Path, "replace", autospec=True, side_effect=OSError("replace failed")
+    )
     drafts.refuse("replace failed", "--supersedes", "7")
     assert list(drafts.root.iterdir()) == [old]
     assert old.read_bytes() == (PRIOR + END).encode()
@@ -181,8 +190,8 @@ def test_cli_defaults_and_check_findings(
     monkeypatch.chdir(drafts.root)
     drafts.issue["title"] = "Search?"
     drafts.repo = "example/other"
-    monkeypatch.setattr(adr, "origin_repository", lambda: drafts.repo)
-    monkeypatch.setattr(adr, "GitHubClient", lambda: drafts)
+    drafts.origin.side_effect = lambda: drafts.repo
+    drafts.github.side_effect = lambda: drafts
     assert cli.TOOLS["adr"] is adr.main
     assert cli.main(["adr", *NEW]) == 0
     out, err = drafts.capture.readouterr()
@@ -190,14 +199,12 @@ def test_cli_defaults_and_check_findings(
     assert err.startswith("Draft needs editing. Title needs at least 4 words\n")
 
 
-def test_read_errors(drafts: Drafts, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        adr, "origin_repository", Mock(side_effect=SystemExit("bad origin"))
-    )
+def test_read_errors(drafts: Drafts, mocker: MockerFixture) -> None:
+    drafts.origin.side_effect = SystemExit("bad origin")
     assert adr.main(NEW, PROG, client=drafts) == 1
     assert "Supply --repo OWNER/REPO" in drafts.capture.readouterr().err
-    monkeypatch.setattr(
-        drafts, "rest", Mock(side_effect=CalledProcessError(1, ["read"]))
+    mocker.patch.object(
+        drafts, "rest", autospec=True, side_effect=CalledProcessError(1, ["read"])
     )
     drafts.refuse("cannot read Decision issue from GitHub")
 

@@ -2,12 +2,15 @@
 
 import json
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import httpx2
 import pytest
 
 from tbhbdev import agy, cli
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 FIXTURES = Path(__file__).parents[1] / "data" / "agy"
 MARKER = "marker-secret-must-stay-local"
@@ -139,6 +142,7 @@ def test_export(
     fake: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / "stream").write_text((FIXTURES / "plain.jsonl").read_text())
@@ -153,7 +157,7 @@ def test_export(
         return httpx2.Response(200 if len(sent) < 3 else 503)
 
     client = httpx2.Client(transport=httpx2.MockTransport(handler))
-    monkeypatch.setattr(agy.httpx2, "post", client.post)
+    mocker.patch.object(agy.httpx2, "post", autospec=True, side_effect=client.post)
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector:4318/")
     assert agy.export(tmp_path) == 0
     assert agy.export(tmp_path) == 1

@@ -11,9 +11,11 @@ from tbhbdev.guard import secret_scan
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 
 def test_a_clean_scan_returns_none_and_passes_every_argument(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    mocker: MockerFixture, tmp_path: Path
 ) -> None:
     calls: list[tuple[object, ...]] = []
 
@@ -22,7 +24,7 @@ def test_a_clean_scan_returns_none_and_passes_every_argument(
     ) -> None:
         calls.append((text, what, root, gitleaks, visibility))
 
-    monkeypatch.setattr(secret_scan, "scan", scan)
+    mocker.patch.object(secret_scan, "scan", autospec=True, side_effect=scan)
     assert (
         gitleaks_check.scan_text(
             "hello", "the body", root=tmp_path, gitleaks="gl", visibility="PRIVATE"
@@ -33,13 +35,13 @@ def test_a_clean_scan_returns_none_and_passes_every_argument(
 
 
 def test_a_refusal_becomes_scan_refused_with_the_same_message(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    mocker: MockerFixture, tmp_path: Path
 ) -> None:
     def scan(*_args: object, **_kwargs: object) -> None:
         message = "cannot scan the body: finding rule-1 at line 2"
         raise SystemExit(message)
 
-    monkeypatch.setattr(secret_scan, "scan", scan)
+    mocker.patch.object(secret_scan, "scan", autospec=True, side_effect=scan)
     with pytest.raises(gitleaks_check.ScanRefused) as caught:
         gitleaks_check.scan_text(
             "x", "the body", root=tmp_path, gitleaks="gl", visibility="PUBLIC"
@@ -64,12 +66,12 @@ def test_a_missing_private_config_fails_closed(
 
 
 def test_findings_keep_only_the_rule_and_line(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    mocker: MockerFixture, tmp_path: Path
 ) -> None:
     def scan(_text: str, what: str, **_options: object) -> None:
         raise secret_scan.FindingRefusal(what, [(2, "fixture-rule")])
 
-    monkeypatch.setattr(secret_scan, "scan", scan)
+    mocker.patch.object(secret_scan, "scan", autospec=True, side_effect=scan)
     with pytest.raises(gitleaks_check.ScanRefused) as caught:
         gitleaks_check.scan_text(
             "matched text",
@@ -121,13 +123,13 @@ def test_a_scanner_that_cannot_run_is_refused_without_the_text(
     ("code", "kind"), [(2, "exit"), (-9, "signal")], ids=["exit", "signal"]
 )
 def test_a_failed_scanner_reports_its_kind_and_status(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, code: int, kind: str
+    mocker: MockerFixture, tmp_path: Path, code: int, kind: str
 ) -> None:
     def scan(*_args: object, **_kwargs: object) -> None:
         message = "gitleaks failed"
         raise secret_scan.ScanBlocked(message, kind, code)
 
-    monkeypatch.setattr(secret_scan, "scan", scan)
+    mocker.patch.object(secret_scan, "scan", autospec=True, side_effect=scan)
     with pytest.raises(gitleaks_check.ScanRefused) as caught:
         gitleaks_check.scan_text(
             "x", "the body", root=tmp_path, gitleaks="gl", visibility="PUBLIC"

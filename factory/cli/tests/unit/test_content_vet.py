@@ -1,12 +1,15 @@
 import subprocess
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from tbhbdev import content_vet, cue_runtime
 from tbhbdev.content_model import normalize
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
 TESTDATA = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm/schemas/testdata"
@@ -344,47 +347,59 @@ def test_non_issue() -> None:
     assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
 
 
-def test_vet_fails_without_a_diagnostic(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_vet_fails_without_a_diagnostic(mocker: MockerFixture) -> None:
     def fail(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(argv, 1, stdout=b"", stderr=b"")
 
-    monkeypatch.setattr(cue_runtime, "resolve", lambda: Path("/unused"))
-    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", fail)
+    mocker.patch.object(
+        cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
+    )
+    mocker.patch(
+        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=fail
+    )
     (finding,) = content_vet.check({}, SCHEMAS).refusals
     assert content_vet.format_refusal(finding).startswith("CUE validation failed.\n")
 
 
 @pytest.mark.parametrize("subcommand", ["vet", "export"])
-def test_vet_reports_timeout(monkeypatch: pytest.MonkeyPatch, subcommand: str) -> None:
+def test_vet_reports_timeout(mocker: MockerFixture, subcommand: str) -> None:
     def slow(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
         if argv[1] == subcommand:
             raise subprocess.TimeoutExpired(argv, 30)
         return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
 
-    monkeypatch.setattr(cue_runtime, "resolve", lambda: Path("/unused"))
-    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", slow)
+    mocker.patch.object(
+        cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
+    )
+    mocker.patch(
+        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=slow
+    )
     (finding,) = content_vet.check({}, SCHEMAS).refusals
     assert finding == content_vet.Finding("cue", "", "CUE validation timed out.")
 
 
-def test_vet_reports_missing_binary(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_vet_reports_missing_binary(mocker: MockerFixture) -> None:
     def missing(
         *_args: object, **_kwargs: object
     ) -> subprocess.CompletedProcess[bytes]:
         raise FileNotFoundError
 
-    monkeypatch.setattr(cue_runtime, "resolve", lambda: Path("/unused"))
-    monkeypatch.setattr("tbhbdev.support.process.subprocess.run", missing)
+    mocker.patch.object(
+        cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
+    )
+    mocker.patch(
+        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=missing
+    )
     (finding,) = content_vet.check({}, SCHEMAS).refusals
     assert finding == content_vet.Finding("cue", "", "/unused is not installed.")
 
 
-def test_vet_requires_pinned_binary(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_vet_requires_pinned_binary(mocker: MockerFixture) -> None:
     def missing() -> Path:
         message = "cue 0.18.0 is not installed"
         raise cue_runtime.CUEError(message)
 
-    monkeypatch.setattr(cue_runtime, "resolve", missing)
+    mocker.patch.object(cue_runtime, "resolve", autospec=True, side_effect=missing)
     with pytest.raises(cue_runtime.CUEError, match="is not installed"):
         content_vet.check({}, SCHEMAS)
 
