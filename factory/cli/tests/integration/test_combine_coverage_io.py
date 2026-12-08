@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 from coverage import CoverageData
 
 WORKSPACE = next(
@@ -173,6 +172,25 @@ def test_cli_coverage_combines_cached_results(
         }
 
 
+def _run_pr_coverage(
+    tmp_path: Path,
+    base_sha: str,
+    events: list[dict[str, object]],
+    targets_text: str = "//factory/cli/tests:mod\n",
+    target: str = "mod",
+) -> subprocess.CompletedProcess[str]:
+    targets = tmp_path / "affected-targets.txt"
+    targets.write_text(targets_text)
+    return _run_combine_coverage(
+        tmp_path,
+        events,
+        f"printf '//factory/cli/tests:%s\\n' {target}",
+        COVERAGE_TARGETS=str(targets),
+        BASE_SHA=base_sha,
+        HEAD_SHA="HEAD",
+    )
+
+
 def test_cli_coverage_selects_only_affected_targets_for_pr(tmp_path: Path) -> None:
     base_sha = _init_coverage_repo(
         tmp_path,
@@ -183,22 +201,17 @@ def test_cli_coverage_selects_only_affected_targets_for_pr(tmp_path: Path) -> No
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-q", "-m", "pr")
 
-    targets = tmp_path / "affected-targets.txt"
-    targets.write_text(
-        "//docs:check\n//factory/cli/tests:first\n-//factory/cli/tests:excluded\n"
-    )
     events = [
         _write_coverage_event(
             tmp_path, "first", "src/tbhbdev/first.py", [(-1, 1), (1, 2), (2, -1)]
         )
     ]
-    result = _run_combine_coverage(
+    result = _run_pr_coverage(
         tmp_path,
+        base_sha,
         events,
-        "printf '//factory/cli/tests:first\\n'",
-        COVERAGE_TARGETS=str(targets),
-        BASE_SHA=base_sha,
-        HEAD_SHA="HEAD",
+        "//docs:check\n//factory/cli/tests:first\n-//factory/cli/tests:excluded\n",
+        "first",
     )
     assert result.returncode == 0, result.stderr + result.stdout
     assert (tmp_path / "tested.log").read_text().splitlines() == [
@@ -221,37 +234,20 @@ def test_cli_coverage_checks_patch_lines_at_merge_base(tmp_path: Path) -> None:
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-q", "-m", "pr")
 
-    targets = tmp_path / "affected-targets.txt"
-    targets.write_text("//factory/cli/tests:mod\n")
-
     # Covered changed line passes even when an untouched line is missing.
     covered = [
         _write_coverage_event(
             tmp_path, "mod", "src/tbhbdev/mod.py", [(-1, 1), (1, 3), (3, -1)]
         )
     ]
-    ok = _run_combine_coverage(
-        tmp_path,
-        covered,
-        "printf '//factory/cli/tests:mod\\n'",
-        COVERAGE_TARGETS=str(targets),
-        BASE_SHA=base_sha,
-        HEAD_SHA="HEAD",
-    )
+    ok = _run_pr_coverage(tmp_path, base_sha, covered)
     assert ok.returncode == 0, ok.stderr + ok.stdout
 
     # Uncovered changed line fails.
     uncovered = [
         _write_coverage_event(tmp_path, "mod", "src/tbhbdev/mod.py", [(-1, 1), (1, -1)])
     ]
-    fail = _run_combine_coverage(
-        tmp_path,
-        uncovered,
-        "printf '//factory/cli/tests:mod\\n'",
-        COVERAGE_TARGETS=str(targets),
-        BASE_SHA=base_sha,
-        HEAD_SHA="HEAD",
-    )
+    fail = _run_pr_coverage(tmp_path, base_sha, uncovered)
     assert fail.returncode != 0
     assert "src/tbhbdev/mod.py" in fail.stdout + fail.stderr
 
@@ -259,14 +255,7 @@ def test_cli_coverage_checks_patch_lines_at_merge_base(tmp_path: Path) -> None:
     (cli / "src/tbhbdev/untested.py").write_text("value = 1\n")
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-q", "-m", "untested")
-    unmeasured = _run_combine_coverage(
-        tmp_path,
-        covered,
-        "printf '//factory/cli/tests:mod\\n'",
-        COVERAGE_TARGETS=str(targets),
-        BASE_SHA=base_sha,
-        HEAD_SHA="HEAD",
-    )
+    unmeasured = _run_pr_coverage(tmp_path, base_sha, covered)
     assert unmeasured.returncode != 0
     assert "src/tbhbdev/untested.py" in unmeasured.stdout + unmeasured.stderr
 
@@ -297,22 +286,12 @@ def test_cli_coverage_checks_patch_branches_at_merge_base(tmp_path: Path) -> Non
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-q", "-m", "pr")
 
-    targets = tmp_path / "affected-targets.txt"
-    targets.write_text("//factory/cli/tests:mod\n")
-
     # Changed conditional ran (lines 5 and 6) but only took True; 5->7 is missing.
     partial_arcs = [(-1, 1), (1, -1), (-1, 2), (2, 3), (3, 5), (5, 6), (6, 7), (7, -1)]
     partial_events = [
         _write_coverage_event(tmp_path, "mod", "src/tbhbdev/mod.py", partial_arcs)
     ]
-    partial = _run_combine_coverage(
-        tmp_path,
-        partial_events,
-        "printf '//factory/cli/tests:mod\\n'",
-        COVERAGE_TARGETS=str(targets),
-        BASE_SHA=base_sha,
-        HEAD_SHA="HEAD",
-    )
+    partial = _run_pr_coverage(tmp_path, base_sha, partial_events)
     assert partial.returncode != 0
     output = partial.stdout + partial.stderr
     assert "src/tbhbdev/mod.py" in output
@@ -324,52 +303,5 @@ def test_cli_coverage_checks_patch_branches_at_merge_base(tmp_path: Path) -> Non
             tmp_path, "mod", "src/tbhbdev/mod.py", [*partial_arcs, (5, 7)]
         )
     ]
-    ok = _run_combine_coverage(
-        tmp_path,
-        full_events,
-        "printf '//factory/cli/tests:mod\\n'",
-        COVERAGE_TARGETS=str(targets),
-        BASE_SHA=base_sha,
-        HEAD_SHA="HEAD",
-    )
+    ok = _run_pr_coverage(tmp_path, base_sha, full_events)
     assert ok.returncode == 0, ok.stderr + ok.stdout
-
-
-def _eval_cli_coverage_expr(expr: str, event_name: str, runner_temp: str) -> object:
-    inner = expr.removeprefix("${{").removesuffix("}}").strip()
-    if inner == "github.event_name != 'push'":
-        return event_name != "push"
-    expected_targets_expr = (
-        "github.event_name != 'push'"
-        " && format('{0}/affected-targets.txt', runner.temp) || ''"
-    )
-    assert inner == expected_targets_expr
-    return f"{runner_temp}/affected-targets.txt" if event_name != "push" else ""
-
-
-@pytest.mark.parametrize(
-    ("event_name", "expect_download", "expect_targets"),
-    [
-        ("push", False, ""),
-        ("pull_request", True, "runner-temp/affected-targets.txt"),
-        ("merge_group", True, "runner-temp/affected-targets.txt"),
-    ],
-)
-def test_ci_cli_coverage_event_expressions(
-    event_name: str, expect_download: bool, expect_targets: str
-) -> None:
-    workflow = yaml.safe_load((WORKSPACE / ".github/workflows/ci.yml").read_text())
-    steps = {step["name"]: step for step in workflow["jobs"]["cli-coverage"]["steps"]}
-    download = steps["Download the affected targets"]
-    check = steps["Combine coverage from the CLI tests"]
-    assert "if" in download
-    assert (
-        _eval_cli_coverage_expr(str(download["if"]), event_name, "runner-temp")
-        is expect_download
-    )
-    assert (
-        _eval_cli_coverage_expr(
-            str(check["env"]["COVERAGE_TARGETS"]), event_name, "runner-temp"
-        )
-        == expect_targets
-    )

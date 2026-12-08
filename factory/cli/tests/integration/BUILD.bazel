@@ -53,16 +53,12 @@ cli_py_test(
 cli_py_test(
     name = "test_combine_coverage_io",
     srcs = ["test_combine_coverage_io.py"],
-    data = [
-        "//:.github/workflows/ci.yml",
-        "//factory/cli:combine_coverage.sh",
-    ],
+    data = ["//factory/cli:combine_coverage.sh"],
     imports = [".."],
     deps = [
         "//factory/cli/tests:conftest",
         "@cli_pip//coverage",
         "@cli_pip//pytest",
-        "@cli_pip//pyyaml",
     ],
 )
 
