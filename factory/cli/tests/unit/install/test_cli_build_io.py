@@ -44,7 +44,7 @@ case "$*" in
       echo 'agent admission slot must be owned by the current uid' >&2
       exit "$ADMITTED_RC"
     fi
-    echo "${ADMITTED:-0}"
+    echo "${ADMITTED:-0 0}"
     ;;
   *) exit 6 ;;
 esac
@@ -164,7 +164,14 @@ def test_failed_build_keeps_live_link(
 
 @pytest.mark.parametrize(
     ("count", "rc", "remaining"),
-    [("0", "", 3), ("1", "", 5), ("error", "", 5), ("0", "1", 5)],
+    [
+        ("0 0", "", 3),
+        ("0 1", "", 3),
+        ("1 1", "", 5),
+        ("1 0", "", 5),
+        ("error", "", 5),
+        ("0 0", "1", 5),
+    ],
 )
 def test_prunes_only_with_zero_admitted_runs(
     home: Path, monkeypatch: pytest.MonkeyPatch, count: str, rc: str, remaining: int
@@ -181,3 +188,22 @@ def test_prunes_only_with_zero_admitted_runs(
     assert "Traceback" not in (home / LOG).read_text()
     for revision in (f"{2:040x}", f"{3:040x}", REVISION):
         assert (builds / revision).is_dir()
+
+
+def test_prune_keeps_the_build_a_shim_uses(home: Path) -> None:
+    builds = home / BUILDS
+    for number in range(4):
+        build = builds / f"{number:040x}"
+        (build / "bin").mkdir(parents=True)
+        executable(build / "bin/tbhbdev", f'#!/bin/sh\necho "tbhbdev 0 ({OLD})"\n')
+        os.utime(build, (number, number))
+    used = builds / f"{0:040x}"
+    (home / ".local/bin/tbhbdev").unlink()
+    (home / ".local/bin/tbhbdev").symlink_to(used / "bin/tbhbdev")
+    assert run_install().returncode == 0
+    assert (builds / "previous").readlink() == used / "bin/tbhbdev"
+    assert sorted(build.name for build in builds.iterdir() if build.is_dir()) == [
+        f"{0:040x}",
+        f"{3:040x}",
+        REVISION,
+    ]

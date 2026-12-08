@@ -465,12 +465,13 @@ QUOTA_LOG = (
 def test_quota_error_at_the_end_of_the_log_ends_the_run_for_quota(
     tmp_path: Path,
 ) -> None:
-    run = make_run(tmp_path)
+    run = make_run(tmp_path, harness="agy", model="gemini-example", timeout=900)
     run.files.write("log", QUOTA_LOG)
     assert host_completion.finish(run, None, None, 3) == 3
     row = end_row(run)
     assert row["exit_code"] == 3
     assert row["end_reason"] == "quota"
+    assert row["ended_for"] == {"limit": "individual", "resets": "in 15m"}
 
 
 @pytest.mark.parametrize(

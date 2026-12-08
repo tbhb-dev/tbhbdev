@@ -1,0 +1,24 @@
+---
+- name: Check deployment inputs
+  ansible.builtin.assert:
+    that:
+      - postgres_root is match('^/[A-Za-z0-9_/-]+\Z')
+      - postgres_data_dir is match('^/[A-Za-z0-9_/-]+\Z')
+      - postgres_log_dir is match('^/[A-Za-z0-9_/-]+\Z')
+      - postgres_otlp_endpoint is match('^https?://[A-Za-z0-9.:/_-]+\Z')
+      - postgres_overlay_host is match('^[A-Za-z0-9-]+\Z')
+      - postgres_secrets_vault is match('^[A-Za-z0-9_-]+\Z')
+      - postgres_lookup_command is match('^.+\Z')
+      - postgres_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - postgres_pgbouncer_userlist_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - postgres_exporter_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - postgres_pgbouncer_exporter_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+    quiet: true
+
+- name: Render the environment and secret files
+  ansible.builtin.include_tasks: render.yml
+
+# Starting containers has no dry run, and later steps read earlier results.
+- name: Start the shared Postgres Compose project
+  ansible.builtin.include_tasks: up.yml
+  when: not ansible_check_mode

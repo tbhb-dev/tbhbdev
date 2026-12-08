@@ -117,6 +117,9 @@ cli_py_library(
     name = "content_vet",
     srcs = ["content_vet.py"],
     data = [
+        ":schemas/core.cue",
+        ":schemas/issue.cue",
+        ":schemas/taxonomy.cue",
         "//factory/cli:schemas",
         "//factory/cli/src/tbhbdev/pm:schema_files",
     ],
@@ -178,6 +181,7 @@ cli_py_library(
     deps = [
         ":content_vet",
         ":issue_check",
+        ":issue_help",
         ":issue_ids",
         ":issue_import",
         ":issue_move_touches",
@@ -481,6 +485,13 @@ cli_py_library(
 cli_py_library(
     name = "issue_status",
     srcs = ["issue_status.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "issue_help",
+    srcs = ["issue_help.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
 )
