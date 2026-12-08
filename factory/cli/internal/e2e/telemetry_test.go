@@ -25,13 +25,13 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Skip("TBHBDEV_NEXT_E2E_BINARY is not set")
 	}
 
-	var mu sync.Mutex
+	var guard sync.Mutex
 
 	paths := map[string]int{}
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		mu.Lock()
+		guard.Lock()
 		paths[request.URL.Path]++
-		mu.Unlock()
+		guard.Unlock()
 		response.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(server.Close)
@@ -67,8 +67,8 @@ func TestHookExportsSpanAndLog(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
 
-	mu.Lock()
-	defer mu.Unlock()
+	guard.Lock()
+	defer guard.Unlock()
 
 	if paths["/v1/traces"] != 1 || paths["/v1/logs"] != 1 {
 		t.Errorf("requests = %v, want one to /v1/traces and one to /v1/logs", paths)

@@ -194,14 +194,13 @@ func checkCorrelated(t *testing.T, spanID, logID []byte, size int) {
 	}
 }
 
-func first[T any](t *testing.T, items []T) T {
+func first[T any](t *testing.T, items []*T) *T {
 	t.Helper()
 
-	var zero T
 	if len(items) == 0 {
 		t.Fatal("export has no items")
 
-		return zero
+		return nil
 	}
 
 	return items[0]
