@@ -158,9 +158,10 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
     notice: dict[str, str | None] | None = None
     tail: list[str] = []
     with suppress(Exception):
+        harness = run.request.harness
         out = (
             _read_tail(run.files.path("out"), OUTPUT_LIMIT)
-            if run.request.harness is Harness.CLAUDE
+            if harness is Harness.CLAUDE
             else ""
         )
         want_tail = rc not in _RC_REASONS
@@ -170,12 +171,12 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
         )
         usage = dict(
             run_usage.parse(
-                run.request.harness,
+                harness,
                 log[-run_usage.LOG_TAIL_BYTES :],
                 out,
             )
         )
-        notice = run_usage.limit_notice(out)
+        notice = run_usage.limit_notice(log if harness is Harness.AGY else out)
         if want_tail:
             tail = [
                 line[:_ERROR_TAIL_LINE_CHARS]

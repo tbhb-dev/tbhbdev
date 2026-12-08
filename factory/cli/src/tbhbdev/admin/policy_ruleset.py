@@ -28,6 +28,9 @@ RULESET_REVIEW_KEYS = {
 RULESET_CONDITIONS: dict[str, dict[str, list[str]]] = {
     "ref_name": {"exclude": [], "include": ["~DEFAULT_BRANCH"]}
 }
+RELEASE_RULESET_PATH = "/repos/tbhb-dev/tbhbdev/rulesets"
+RELEASE_TAGS = ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"]
+IMMUTABLE_TAGS = [{"type": "update"}, {"type": "deletion"}]
 
 
 def safe_dismissal(value: object) -> bool:
@@ -131,9 +134,56 @@ def safe_ruleset_create(body: dict[str, object]) -> bool:
     )
 
 
-def protection(method: str, path: str, body: dict[str, object]) -> bool:
+def release_tags(body: dict[str, object]) -> bool:
+    return (
+        set(body) <= RULESET_KEYS
+        and body.get("target") == "tag"
+        and body.get("enforcement") == "active"
+        and body.get("conditions")
+        in (
+            {"ref_name": {"exclude": [], "include": RELEASE_TAGS}},
+            {"ref_name": {"exclude": [], "include": RELEASE_TAGS[::-1]}},
+        )
+    )
+
+
+def release_creation_actor(path: str, body: dict[str, object]) -> int | None:
+    """The candidate integration ID for the one tag creation ruleset."""
+    if (
+        path != RELEASE_RULESET_PATH
+        or body.get("rules") != [{"type": "creation"}]
+        or not release_tags(body)
+    ):
+        return None
+    actors = body.get("bypass_actors")
+    if not isinstance(actors, list) or len(actors) != 1:
+        return None
+    actor: object = actors[0]
+    if not isinstance(actor, dict):
+        return None
+    app_id = actor.get("actor_id")
+    if (
+        type(app_id) is int
+        and app_id > 0
+        and actor
+        == {"actor_id": app_id, "actor_type": "Integration", "bypass_mode": "always"}
+    ):
+        return app_id
+    return None
+
+
+def protection(
+    method: str, path: str, body: dict[str, object], release_app_id: int | None = None
+) -> bool:
     """Only operations that can be classified without previous state pass."""
     if method == "POST" and re.fullmatch(rf"{policy_paths.REPO}/rulesets", path):
+        if path == RELEASE_RULESET_PATH and release_tags(body):
+            if body.get("bypass_actors") == []:
+                return body.get("rules") in (IMMUTABLE_TAGS, IMMUTABLE_TAGS[::-1])
+            return (
+                release_app_id is not None
+                and release_creation_actor(path, body) == release_app_id
+            )
         return safe_ruleset_create(body)
     if "/rulesets" in path:
         return method in {"PUT", "PATCH"} and body == {"enforcement": "active"}
