@@ -197,7 +197,8 @@ def close_comment(reason: str, note: str, line: str, repo: str) -> str:
     """
     text = f"{note}{reason}\n\n{line}\n"
     try:
-        content.check_outgoing(text, "close comment", repo)
+        api = content.resolve_client(None, repo)
+        content.check_outgoing(api, text, "close comment", repo)
     except content.Refused as exc:
         raise SystemExit(str(exc)) from exc
     try:

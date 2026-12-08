@@ -260,12 +260,6 @@ def test_dry_run_prints_the_command_and_closes_nothing(
     )
 
 
-def test_a_failing_close_returns_gh_exit_code(gh: Gh) -> None:
-    opened.record_opened(root(), ["tbhb-dev/tbhbdev#7"])
-    gh.close_rc = 4
-    assert close.main(["pr", "close", "7", "--reason", "r"], env=ENV) == 4
-
-
 def test_close_issue_with_a_reason_and_a_comment(gh: Gh) -> None:
     gh.view = {"state": "OPEN", "url": "https://github.com/tbhb-dev/tbhbdev/issues/3"}
     args = [
@@ -1005,44 +999,3 @@ def test_dependency_flags_write_the_same_edge(
         assert close.main(["issue", *argv]) == 0
         writes.assert_called_once_with(*expected)
         writes.reset_mock()
-
-
-def test_close_comment_refuses_a_secret_before_any_request(
-    gh: Gh, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    refuse = Mock(side_effect=Refused("refusing close comment: secret"))
-    monkeypatch.setattr(close.content, "check_outgoing", refuse)
-    with pytest.raises(SystemExit, match="secret"):
-        close.close_comment("ghp_" + "a" * 36, "", trailer_line(), "tbhb-dev/tbhbdev")
-    assert refuse.call_args.args[1:] == ("close comment", "tbhb-dev/tbhbdev")
-    assert gh.calls == []
-
-
-def test_close_comment_refuses_a_vale_error_before_any_request(
-    gh: Gh, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    lint = Mock(return_value=[(1, "vale ai-tells.Phrase: avoid this")])
-    monkeypatch.setattr(close.pr_prose, "lint", lint)
-    with pytest.raises(SystemExit, match=r"line 1: vale ai-tells\.Phrase"):
-        close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
-    assert lint.call_args.kwargs["vale_only"] is True
-    assert gh.calls == []
-
-
-def test_close_refuses_a_flagged_comment_without_closing(
-    gh: Gh, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    refuse = Mock(side_effect=Refused("secret"))
-    monkeypatch.setattr(close.content, "check_outgoing", refuse)
-    with pytest.raises(SystemExit, match="secret"):
-        close.main(["issue", "close", "3", "--reason", "completed"], env=ENV)
-    assert [call[1] for call in gh.calls] == ["view"]
-
-
-def test_close_comment_refuses_when_vale_cannot_run(
-    gh: Gh, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(close.pr_prose, "lint", Mock(side_effect=OSError("no vale")))
-    with pytest.raises(SystemExit, match="Vale could not run: no vale"):
-        close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
-    assert gh.calls == []

@@ -233,15 +233,6 @@ def test_add_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
     assert audit(tmp_path)[0]["scan"] == "pass"
 
 
-def test_check_outgoing_scans_and_refuses(scans: list[tuple[str, str]]) -> None:
-    client = RecordingClient()
-    cw.check_outgoing("Fine", "close comment", "example/demo", client=client)
-    with pytest.raises(cw.Refused):
-        cw.check_outgoing("refuse", "close comment", "example/demo", client=client)
-    assert scans == [("Fine", "close comment"), ("refuse", "close comment")]
-    assert client.calls == []
-
-
 @pytest.mark.parametrize("reason", ["completed", "not-planned", "duplicate"])
 @pytest.mark.parametrize("comment", [None, "Done\n"])
 def test_close_issue(reason: str, comment: str | None, tmp_path: Path) -> None:

@@ -13,6 +13,8 @@ import pytest
 from fake_tool import (
     write_fake,
 )
+from unit.content.test_issues import RecordingClient
+from unit.content.test_issues import scans as issue_scans
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_draft_samples import BASE, replace_once
 from unit.pull_request.pr_test_support import (
@@ -21,16 +23,25 @@ from unit.pull_request.pr_test_support import (
     World,
     copy_pr_baseline,
 )
+from unit.pull_request.test_close import ENV, root, trailer_line
+from unit.pull_request.test_close import gh as close_gh
 
+from tbhbdev.content import issues as cw
 from tbhbdev.pull_request import body as pr_body
+from tbhbdev.pull_request import close, opened
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import prose as pr_prose
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+    from unit.pull_request.test_close import Gh
+
 
 draft_world = pr_test_support.draft_world
+gh = close_gh
+scans = issue_scans
 host_names = pr_test_support.host_names
 world = pr_test_support.world
 
@@ -448,3 +459,62 @@ def test_rumdl_line_length_is_off_for_drafts() -> None:
         "MD013"
         in (WORKSPACE / ".rumdl.toml").read_text().split("disable")[1].split("]")[0]
     )
+
+
+def test_a_failing_close_returns_gh_exit_code(gh: Gh) -> None:
+    opened.record_opened(root(), ["tbhb-dev/tbhbdev#7"])
+    gh.close_rc = 4
+    assert close.main(["pr", "close", "7", "--reason", "r"], env=ENV) == 4
+
+
+def test_check_outgoing_scans_and_refuses(scans: list[tuple[str, str]]) -> None:
+    client = RecordingClient()
+    cw.check_outgoing(client, "Fine", "close comment", "example/demo")
+    with pytest.raises(cw.Refused):
+        cw.check_outgoing(client, "refuse", "close comment", "example/demo")
+    assert scans == [("Fine", "close comment"), ("refuse", "close comment")]
+    assert client.calls == []
+
+
+def test_close_comment_refuses_a_secret_before_any_request(
+    gh: Gh, mocker: MockerFixture
+) -> None:
+    refuse = mocker.patch.object(
+        close.content, "check_outgoing", side_effect=cw.Refused("secret")
+    )
+    with pytest.raises(SystemExit, match="secret"):
+        close.close_comment("ghp_" + "a" * 36, "", trailer_line(), "tbhb-dev/tbhbdev")
+    assert refuse.call_args.args[2:] == ("close comment", "tbhb-dev/tbhbdev")
+    assert gh.calls == []
+
+
+def test_close_comment_refuses_a_vale_error_before_any_request(
+    gh: Gh, mocker: MockerFixture
+) -> None:
+    lint = mocker.patch.object(
+        pr_prose, "lint", return_value=[(1, "vale ai-tells.Phrase: avoid this")]
+    )
+    with pytest.raises(SystemExit, match=r"line 1: vale ai-tells\.Phrase"):
+        close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
+    assert lint.call_args.kwargs["vale_only"] is True
+    assert gh.calls == []
+
+
+def test_close_refuses_a_flagged_comment_without_closing(
+    gh: Gh, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(
+        close.content, "check_outgoing", side_effect=cw.Refused("secret")
+    )
+    with pytest.raises(SystemExit, match="secret"):
+        close.main(["issue", "close", "3", "--reason", "completed"], env=ENV)
+    assert [call[1] for call in gh.calls] == ["view"]
+
+
+def test_close_comment_refuses_when_vale_cannot_run(
+    gh: Gh, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(pr_prose, "lint", side_effect=OSError("no vale"))
+    with pytest.raises(SystemExit, match="Vale could not run: no vale"):
+        close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
+    assert gh.calls == []

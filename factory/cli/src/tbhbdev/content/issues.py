@@ -152,15 +152,12 @@ def _check_text(
         raise Refused(message)
 
 
-def check_outgoing(
-    text: str, what: str, repo: str, *, client: Client | None = None
-) -> None:
+def check_outgoing(api: Client, text: str, what: str, repo: str) -> None:
     """Run the outgoing-text guard on text bound for REPO, as an issue comment is.
 
     Raises:
         Refused: The scan or a visibility check refuses the text.
     """
-    api = _client(client, repo)
     _check_text(api, text, what, _visibility(api, repo), repo=repo)
 
 
@@ -247,7 +244,7 @@ def update_comment(
     path = f"/repos/{repo}/issues/comments/{comment_id}"
 
     def validate(_pending: Sequence[str]) -> None:
-        _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
+        check_outgoing(api, body, "issue comment", repo)
 
     inputs = {"comment_id": comment_id, "body": body}
     with issue_journal.write_request(
@@ -312,10 +309,7 @@ def _write_text(
         if state_reason == "completed" and len(pending) == len(writes):
             _check_completed_close(api, ref)
         if comment is not None and "add_comment" in pending:
-            repo = f"{ref.owner}/{ref.repo}"
-            _check_text(
-                api, comment, "issue comment", _visibility(api, repo), repo=repo
-            )
+            check_outgoing(api, comment, "issue comment", f"{ref.owner}/{ref.repo}")
 
     if dry_run:
         validate(tuple(writes))
