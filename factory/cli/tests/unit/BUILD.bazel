@@ -333,8 +333,8 @@ cli_py_test(
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
+        "//lib/telemetry/src/tbhb_telemetry",
         "@cli_pip//pytest",
-        "@cli_pip//tbhb_telemetry",
     ],
 )
 
@@ -473,6 +473,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issue_pickup",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

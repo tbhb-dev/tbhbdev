@@ -44,6 +44,16 @@ class Drafts:
         self.origin = mocker.patch.object(
             adr, "origin_repository", autospec=True, side_effect=unexpected
         )
+        self.git = mocker.patch.object(
+            adr, "git", autospec=True, return_value=(0, str(root.parent))
+        )
+        mocker.patch.object(adr, "resolve", autospec=True, return_value="gitleaks")
+        self.scan = mocker.patch.object(
+            adr.secret_scan, "scan", autospec=True, return_value=None
+        )
+        self.lint = mocker.patch.object(
+            adr.prose, "lint", autospec=True, return_value=[]
+        )
         self.repo = "example/records"
         self.issue: Json = {
             "type": {"name": "Decision"},
@@ -169,6 +179,76 @@ def test_missing_prior_and_rollback(drafts: Drafts, mocker: MockerFixture) -> No
         adr, "_replace", autospec=True, side_effect=OSError("replace failed")
     )
     drafts.refuse("replace failed", "--supersedes", "7")
+    assert list(drafts.root.iterdir()) == [old]
+    assert old.read_bytes() == (PRIOR + END).encode()
+
+
+def test_refuses_secret_and_prose_before_writing(drafts: Drafts) -> None:
+    old = drafts.root / "0007-prior.md"
+    old.write_bytes((PRIOR + END).encode())
+    finding = adr.secret_scan.FindingRefusal("the decision record", [(3, "rule-1")])
+    drafts.scan.side_effect = finding
+    drafts.issue["body"] = BODY.replace("Move", "ghp_" + "a1b2c3" * 6 + " Move")
+    drafts.refuse(str(finding), "--supersedes", "7")
+    assert drafts.scan.call_args.kwargs["visibility"] == "PUBLIC"
+    assert "ghp_" in drafts.scan.call_args.args[0]
+    drafts.scan.side_effect = None
+    drafts.lint.return_value = [(9, "Vale.Terms")]
+    drafts.refuse("the decision record\nline 9: Vale.Terms", "--supersedes", "7")
+    assert drafts.lint.call_args.kwargs == {
+        "path": Path("records") / f"0008-{SLUG}.md",
+        "drop": frozenset(),
+        "vale_only": True,
+    }
+    assert drafts.lint.call_args.args[0] == drafts.scan.call_args.args[0].splitlines()
+    drafts.lint.side_effect = FileNotFoundError(2, "No such file")
+    drafts.refuse(
+        "cannot check the decision record: a tool cannot run (No such file)",
+        "--supersedes",
+        "7",
+    )
+    assert list(drafts.root.iterdir()) == [old]
+    assert old.read_bytes() == (PRIOR + END).encode()
+
+
+def test_lint_path_in_and_outside_checkout(drafts: Drafts, tmp_path: Path) -> None:
+    assert drafts.run() == 0
+    assert drafts.lint.call_args.kwargs["path"] == Path("records") / f"0001-{SLUG}.md"
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    drafts.git.return_value = (0, str(drafts.root))
+    assert drafts.run() == 0
+    assert drafts.lint.call_args.kwargs["path"] == Path(f"0002-{SLUG}.md")
+    drafts.git.return_value = (0, str(outside))
+    assert drafts.run() == 0
+    path = drafts.lint.call_args.kwargs["path"]
+    assert path == Path(f"0003-{SLUG}.md")
+    assert ".." not in path.parts
+    assert not path.is_absolute()
+
+
+def test_refuses_heading_title_case_with_supersedes(drafts: Drafts) -> None:
+    old = drafts.root / "0007-prior.md"
+    old.write_bytes((PRIOR + END).encode())
+    seen: list[tuple[Path, frozenset[tuple[int, str]]]] = []
+
+    def lint(
+        _lines: list[str],
+        first: int,
+        *,
+        path: Path,
+        drop: frozenset[tuple[int, str]],
+        vale_only: bool,
+    ) -> list[tuple[int, str]]:
+        assert vale_only
+        seen.append((path, drop))
+        return [(first + 8, "project.HeadingTitleCase")]
+
+    drafts.lint.side_effect = lint
+    drafts.refuse(
+        "the decision record\nline 9: project.HeadingTitleCase", "--supersedes", "7"
+    )
+    assert seen == [(Path("records") / f"0008-{SLUG}.md", frozenset())]
     assert list(drafts.root.iterdir()) == [old]
     assert old.read_bytes() == (PRIOR + END).encode()
 
