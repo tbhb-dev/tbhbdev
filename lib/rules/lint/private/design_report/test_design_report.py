@@ -313,6 +313,41 @@ class DesignReportTest(TestCase):
                 ("unlisted", "none", 1, "21 "),
             ]
 
+    def test_go_major_version_bump_needs_no_justification(self) -> None:
+        template = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            body = root / "body.md"
+            body.write_text("Why\n", encoding="utf-8")
+            outcomes = []
+            for base, head in (
+                (["x/go-github/v90"], ["x/go-github/v93"]),
+                (["x/go-github"], ["x/go-github/v2"]),
+                (["x/go-github/v90"], ["x/go-github/v93", "x/other"]),
+                (["x/go-github/v90"], ["x/other/v93"]),
+            ):
+                paths = []
+                for name, names in (("old", base), ("new", head)):
+                    path = root / f"{name}.json"
+                    path.write_text(
+                        json.dumps({**template, "dependencies": names}),
+                        encoding="utf-8",
+                    )
+                    paths.append(str(path))
+                errors = StringIO()
+                argv = [tmp, tmp, "--pr-body", str(body), "--go", *paths]
+                with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
+                    outcomes.append((run_report(argv), errors.getvalue()))
+            unjustified = "{} is a new dependency without a justification line\n"
+            assert outcomes == [
+                (0, ""),
+                (0, ""),
+                (1, unjustified.format("x/other")),
+                (1, unjustified.format("x/other/v93")),
+            ]
+
     def test_go_report_without_dependency_data_is_an_error(self) -> None:
         head = json.loads((FIXTURES / "go_head.json").read_text("utf-8"))
         with TemporaryDirectory() as tmp:

@@ -44,3 +44,21 @@ def candidates(
         and host.max_concurrent_runs != 0
         and (account is None or account in host.accounts)
     ]
+
+
+def passed_over(settings: Settings, system: OS, account: str | None) -> list[str]:
+    """One line per host of SYSTEM that automatic selection never tries."""
+    lines = []
+    for host in settings.hosts:
+        if host.os is not system:
+            continue
+        if not host.auto_select:
+            why = "auto_select is off"
+        elif host.max_concurrent_runs == 0:
+            why = "max_concurrent_runs is 0"
+        elif account is not None and account not in host.accounts:
+            why = f"account {account!r} isn't one of its accounts"
+        else:
+            continue
+        lines.append(f"{host.name}: {why}")
+    return lines
