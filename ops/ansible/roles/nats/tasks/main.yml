@@ -22,6 +22,7 @@
     url: https://github.com/nats-io/nats-server/releases/download/v{{ nats_version }}/{{ nats_archive }}.tar.gz
     dest: /var/tmp/{{ nats_archive }}.tar.gz
     checksum: "sha256:{{ nats_archive_sha256[nats_platform] }}"
+    mode: "0644"
 
 - name: Unpack the release
   ansible.builtin.unarchive:
