@@ -194,6 +194,44 @@ class DesignReportTest(TestCase):
                         f"example/pkg: {message}\n" if message else ""
                     )
 
+    def test_go_dependencies_are_counted_and_need_a_justification(self) -> None:
+        head = snapshot(FIXTURES / "go_head.json")
+        assert (head["totals"]["direct_dependencies"], head["dependencies"]) == (
+            3,
+            ["a", "b", "d"],
+        )
+        assert head["totals"]["transitive_dependencies"] == 5
+        go = ["--go", str(FIXTURES / "go_base.json"), str(FIXTURES / "go_head.json")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            body = root / "body.md"
+            outcomes = []
+            for text in (
+                "Why\n",
+                "Dependency: `d` -\n",
+                "Dependency: `d` — parses the report format\n",
+            ):
+                body.write_text(text, encoding="utf-8")
+                errors = StringIO()
+                argv = [tmp, tmp, "--pr-body", str(body), *go]
+                with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
+                    outcomes.append((run_report(argv), errors.getvalue()))
+            missing = "d is a new dependency without a justification line\n"
+            assert outcomes == [(1, missing), (1, missing), (0, "")]
+            wide = root / "wide.json"
+            wide.write_text((FIXTURES / "go_head.json").read_text("utf-8"), "utf-8")
+            wide.with_suffix(".modgraph").write_text(
+                "".join(f"fixture m{n}@v1\n" for n in range(21)), encoding="utf-8"
+            )
+            errors = StringIO()
+            with chdir(root), redirect_stdout(StringIO()), redirect_stderr(errors):
+                argv = [tmp, tmp, "--go", *go[1:2], str(wide)]
+                status = run_report(argv)
+            assert status == 1
+            assert errors.getvalue() == "21 direct dependencies (ceiling 20)\n"
+
     def test_go_interface_check_fails_for_head_violations(self) -> None:
         output, errors = StringIO(), StringIO()
         with TemporaryDirectory() as tmp:

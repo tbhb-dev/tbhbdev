@@ -15,6 +15,7 @@ _SOURCES = [
     "graph.py",
     "comparison.py",
     "coupling.py",
+    "dependencies.py",
     "metrics.py",
 ]
 
