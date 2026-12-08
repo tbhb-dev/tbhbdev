@@ -523,6 +523,7 @@ def test_run_builds_required_shims_before_harness(
             timeout=shims.SHIM_SECONDS,
             cwd=workspace,
             env=None,
+            pass_fds=(),
             check=False,
         )
     else:
