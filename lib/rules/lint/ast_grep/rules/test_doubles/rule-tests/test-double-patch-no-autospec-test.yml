@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-patch-no-autospec
+valid:
+  - mocker.patch("pkg.mod.func", autospec=True)
+  - mocker.patch.object(Clock, "now", autospec=True, return_value=1)
+  - patch("pkg.mod.func", autospec=True)
+invalid:
+  - mocker.patch("pkg.mod.func")
+  - mocker.patch("pkg.mod.func", return_value=1)
+  - mocker.patch.object(Clock, "now")
+  - patch.object(Clock, "now", new=fake)

@@ -7,7 +7,6 @@ import json
 import re
 import subprocess
 from typing import TYPE_CHECKING, cast
-from unittest.mock import patch
 
 import pytest
 from unit.pull_request import pr_test_support
@@ -26,6 +25,7 @@ from unit.pull_request.pr_test_support import (
     ROOT,
     TARGET,
     World,
+    as_mock,
     ledgers,
     pr_page,
     run_main,
@@ -97,8 +97,8 @@ def test_branch_trailers_prefer_the_remote_base(world: World) -> None:
     world.git("switch", "-q", "-c", "topic")
     world.commit(f"mine\n\nGenerated-by: {GEN}")
     world.git("branch", "-f", "main", "HEAD~2")
-    with patch.object(pr_tools, "git", wraps=pr_tools.git) as git:
-        assert pr_attribution.branch_trailers("main") == [("Generated-by", GEN)]
+    git = as_mock(pr_tools.git)
+    assert pr_attribution.branch_trailers("main") == [("Generated-by", GEN)]
     git.assert_any_call(
         "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}"
     )
@@ -422,19 +422,11 @@ def test_every_invalid_trailer_is_listed(world: World) -> None:
 
 
 @pytest.mark.usefixtures("world")
-def test_branch_git_calls_run_in_the_current_directory(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: list[Path | None] = []
-    real = pr_tools.git
-
-    def spy(*args: str, cwd: Path | None = None) -> tuple[int, str]:
-        seen.append(cwd)
-        return real(*args, cwd=cwd)
-
-    monkeypatch.setattr(pr_tools, "git", spy)
+def test_branch_git_calls_run_in_the_current_directory() -> None:
+    git = as_mock(pr_tools.git)
+    git.reset_mock()
     pr_attribution.branch_trailers("main")
-    assert seen == [None, None]
+    assert [call.kwargs.get("cwd") for call in git.call_args_list] == [None, None]
 
 
 @pytest.mark.usefixtures("world")

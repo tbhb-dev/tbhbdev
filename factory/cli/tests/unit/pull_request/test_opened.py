@@ -10,6 +10,7 @@ import stat
 from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import models as identity_models
 from tbhbdev.identity import records as identity_records
@@ -78,7 +79,7 @@ def test_record_uses_the_home_state_directory_when_xdg_is_unset(
 
 
 def test_record_replaces_the_whole_ledger_under_the_lock(
-    state: Path, monkeypatch: pytest.MonkeyPatch
+    state: Path, mocker: MockerFixture
 ) -> None:
     opened.record_opened(ROOT, ["o/a#1"])
     path = opened.ledger_path(ROOT)
@@ -101,7 +102,7 @@ def test_record_replaces_the_whole_ledger_under_the_lock(
         replaced.append(temp)
         return replace(temp, target)
 
-    monkeypatch.setattr(Path, "replace", observe)
+    mocker.patch.object(Path, "replace", autospec=True, side_effect=observe)
     opened.record_opened(ROOT, ["o/b#2"])
     assert len(replaced) == 1
     assert not replaced[0].exists()
@@ -110,7 +111,7 @@ def test_record_replaces_the_whole_ledger_under_the_lock(
 
 
 def test_a_failed_replace_preserves_the_ledger_and_releases_the_lock(
-    state: Path, monkeypatch: pytest.MonkeyPatch
+    state: Path, mocker: MockerFixture
 ) -> None:
     opened.record_opened(ROOT, ["o/a#1"])
     path = opened.ledger_path(ROOT)
@@ -119,10 +120,10 @@ def test_a_failed_replace_preserves_the_ledger_and_releases_the_lock(
     def fail(_temp: Path, _target: Path) -> Path:
         raise OSError(28, "No space left on device")
 
-    with monkeypatch.context() as patch:
-        patch.setattr(Path, "replace", fail)
-        with pytest.raises(OSError, match="No space left on device"):
-            opened.record_opened(ROOT, ["o/b#2"])
+    failing = mocker.patch.object(Path, "replace", autospec=True, side_effect=fail)
+    with pytest.raises(OSError, match="No space left on device"):
+        opened.record_opened(ROOT, ["o/b#2"])
+    mocker.stop(failing)
     assert path.read_bytes() == before
     with (state / "lock").open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -197,12 +198,10 @@ def test_agy_root_hash_needs_the_conversation_in_a_brain(tmp_path: Path) -> None
     assert opened.agy_root_hash(SUB, brain) == identity_records.sha256_64(CONV)
 
 
-def no_ancestry(*_args: object, **_kwargs: object) -> list[str]:
-    return []
-
-
-def test_opener_is_the_root_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(identity_claude_ancestry, "ancestry", no_ancestry)
+def test_opener_is_the_root_identity(mocker: MockerFixture) -> None:
+    mocker.patch.object(
+        identity_claude_ancestry, "ancestry", autospec=True, return_value=[]
+    )
     assert opened.opener({}) is None
     env = {"CLAUDE_CODE_SESSION_ID": "session-raw", "CLAUDE_CODE_EXECPATH": "/x/2.1.0"}
     ident = opened.opener(env)

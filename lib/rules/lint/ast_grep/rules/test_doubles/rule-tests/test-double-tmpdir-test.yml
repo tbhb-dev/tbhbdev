@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-tmpdir
+valid:
+  - "def test_it(tmp_path): ..."
+  - "def test_it(clock): ..."
+  - path = tmpdir_helper()
+invalid:
+  - "def test_it(tmpdir): ..."
+  - "def test_it(tmpdir_factory): ..."
+  - "def test_it(tmpdir: Path): ..."
