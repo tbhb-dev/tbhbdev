@@ -804,7 +804,7 @@ def test_repair_moves_only_ready_ancestors_of_started_work() -> None:
 
 @uses_env
 def test_sub_issues_follow_pages_until_a_short_page() -> None:
-    size = issue_roll_up._PAGE_SIZE  # noqa: SLF001 -- The page the loop must fill.
+    size = 100  # The page size the roll-up asks for.
     full: list[Json] = [{"url": f"{API}/{n}"} for n in range(2, 2 + size)]
     pages: dict[int, list[Json]] = {1: full, 2: list[Json]()}
     paths: list[str] = []

@@ -798,7 +798,7 @@ def test_write_to_an_unwritable_store_is_unavailable(
     before = store.read_text(encoding="utf-8")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
     mocker.patch.object(
-        type(store), "write_text", autospec=True, side_effect=_refuse_write
+        type(store), "write_text", autospec=True, side_effect=PermissionError
     )
 
     assert cli.main(["issue", "reopen", "2"]) == 2
@@ -806,10 +806,6 @@ def test_write_to_an_unwritable_store_is_unavailable(
     assert captured.out == ""
     assert captured.err.startswith("tbhbdev")
     assert store.read_text(encoding="utf-8") == before
-
-
-def _refuse_write(*_args: object, **_kwargs: object) -> int:
-    raise PermissionError
 
 
 def test_read_pagination_and_json_output(
