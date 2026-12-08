@@ -58,7 +58,7 @@ func newReceiver(t *testing.T, stall bool) *receiver {
 			return
 		}
 
-		recv.bodies.Store(request.URL.Path, body)
+		recv.bodies.Store(request.URL.Path, string(body))
 		response.WriteHeader(http.StatusOK)
 	}))
 
@@ -72,13 +72,8 @@ func newReceiver(t *testing.T, stall bool) *receiver {
 
 func (r *receiver) body(path string) []byte {
 	body, _ := r.bodies.Load(path)
-	data, ok := body.([]byte)
 
-	if !ok {
-		return nil
-	}
-
-	return data
+	return fmt.Append(nil, body)
 }
 
 func settings(endpoint string, disabled, allowed bool) telemetry.Settings {
@@ -94,8 +89,7 @@ func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, st
 
 	var stdout, stderr bytes.Buffer
 
-	exp := telemetry.Exporter{Settings: set, FlushTimeout: flush}
-	code := exp.Observe(t.Context(), "hook", func(context.Context) int {
+	code := telemetry.Exporter{Settings: set, FlushTimeout: flush}.Observe(t.Context(), "hook", func(context.Context) int {
 		stdout.WriteString("out " + sentinel)
 		stderr.WriteString("err")
 
