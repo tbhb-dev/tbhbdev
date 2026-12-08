@@ -4,8 +4,8 @@
 package attrs
 
 import (
+	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,9 +21,7 @@ var (
 func model(t *testing.T) map[string]string {
 	t.Helper()
 
-	path := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("MODEL"))
-
-	data, err := os.ReadFile(path) //nolint:gosec // The path is a Bazel runfile.
+	data, err := fs.ReadFile(os.DirFS(os.Getenv("TEST_SRCDIR")), os.Getenv("MODEL"))
 	if err != nil {
 		t.Fatalf("read model: %v", err)
 	}
