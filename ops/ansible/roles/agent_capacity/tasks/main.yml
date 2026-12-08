@@ -77,6 +77,12 @@
     agent_capacity_effective_spool_dir: >-
       {{ agent_capacity_spool_dir if agent_capacity_spool_dir | length > 0
       else (agent_capacity_lookup.stdout | from_json).home ~ '/.local/state/agent-capacity/spool' }}
+    agent_capacity_effective_codex_home: >-
+      {{ agent_capacity_codex_home if agent_capacity_codex_home | length > 0
+      else (agent_capacity_lookup.stdout | from_json).home ~ '/.codex' }}
+    agent_capacity_effective_claude_transcripts: >-
+      {{ agent_capacity_claude_transcripts if agent_capacity_claude_transcripts | length > 0
+      else (agent_capacity_lookup.stdout | from_json).home ~ '/.claude/projects' }}
     agent_capacity_target: "{{ goos_map[ansible_facts.system] }}-{{ goarch_map[ansible_facts.architecture] }}"
 
 - name: Inspect the shared state parents under the collector home

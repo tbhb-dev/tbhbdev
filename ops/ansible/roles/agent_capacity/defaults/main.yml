@@ -9,8 +9,10 @@ agent_capacity_interval: 60s
 agent_capacity_otlp_endpoint: ""
 agent_capacity_otlp_service: otlp
 agent_capacity_otlp_protocol: http/protobuf
+# Empty means the role derives ~/.codex under the collector account.
 agent_capacity_codex_home: ""
 agent_capacity_codex_account: primary
+# Empty means the role derives ~/.claude/projects under the collector account.
 agent_capacity_claude_transcripts: ""
 agent_capacity_claude_account: primary
 agent_capacity_run: true

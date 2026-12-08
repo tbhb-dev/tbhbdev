@@ -49,7 +49,9 @@ argument_specs:
       agent_capacity_codex_home:
         type: str
         default: ""
-        description: Optional Codex home directory for CODEX_HOME.
+        description: >-
+          Codex home directory for CODEX_HOME. Empty defaults to ~/.codex under the collector
+          account.
       agent_capacity_codex_account:
         type: str
         default: primary
@@ -57,7 +59,9 @@ argument_specs:
       agent_capacity_claude_transcripts:
         type: str
         default: ""
-        description: Optional comma-separated Claude transcript paths for AGENT_CAPACITY_CLAUDE_TRANSCRIPTS.
+        description: >-
+          Comma-separated Claude transcript paths for AGENT_CAPACITY_CLAUDE_TRANSCRIPTS. Empty
+          defaults to ~/.claude/projects under the collector account.
       agent_capacity_claude_account:
         type: str
         default: primary
