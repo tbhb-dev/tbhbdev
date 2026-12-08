@@ -99,6 +99,8 @@ def fetch_commit(mirror: Path, request: RunRequest, token: str | None = None) ->
         worktree_git.git(mirror, *fetch)
     else:
         worktree_git.git(mirror, *fetch, token=token)
+    # Run checkouts learn the default branch from the mirror's HEAD.
+    worktree_git.git(mirror, "symbolic-ref", "HEAD", branch)
     commit = worktree_git.git(
         mirror, "rev-parse", "--verify", "--end-of-options", f"{reference}^{{commit}}"
     )
