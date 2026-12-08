@@ -9,11 +9,12 @@ import argparse
 import ctypes
 import os
 import re
-import subprocess  # nosec B404
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from tbhbdev.support import process
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -96,16 +97,14 @@ def linux_reader(proc: str = "/proc") -> Reader:
 
 def _ps(field: str, pid: int) -> str | None:
     try:
-        done = subprocess.run(  # nosec B603 -- fixed argv
+        done = process.run(
             ["/bin/ps", "-o", f"{field}=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
             timeout=_PS_TIMEOUT_SECONDS,
-            check=True,
+            options=process.Options(env=os.environ, capture="stdout"),
         )
-    except OSError, subprocess.SubprocessError:
+    except OSError:
         return None
-    return done.stdout.strip()
+    return done.stdout.decode(errors="replace").strip() if done.ok else None
 
 
 def _pidpath(pid: int) -> str | None:

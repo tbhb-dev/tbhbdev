@@ -328,6 +328,7 @@ def test_the_session_asks_tmux_for_the_pane_title(
                 "timeout": launcher.TMUX_TIMEOUT_SECONDS,
                 "cwd": None,
                 "env": None,
+                "pass_fds": (),
                 "check": False,
             },
         )
