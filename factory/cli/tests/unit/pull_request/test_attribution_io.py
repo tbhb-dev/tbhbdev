@@ -448,7 +448,7 @@ def test_branch_git_calls_run_in_the_current_directory(
 
     monkeypatch.setattr(pr_tools, "git", spy)
     pr_attribution.branch_trailers("main")
-    assert seen == [None, None]
+    assert seen == [None, None, None]
 
 
 @pytest.mark.usefixtures("world")
