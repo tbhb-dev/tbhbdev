@@ -55,7 +55,7 @@ def _evidence(row: Ruling) -> object:
 def _references(row: Json) -> set[str]:
     keys = {str(row["address"])}
     if isinstance(fields := row.get("fields"), dict) and fields.get("ID"):
-        keys.add(str(fields["ID"]))
+        keys.add(f"{fields['ID']}")
     return keys
 
 
