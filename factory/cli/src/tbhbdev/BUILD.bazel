@@ -189,6 +189,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":content_vet",
+        ":gitleaks_check",
         ":issue_check",
         ":issue_help",
         ":issue_ids",
@@ -208,7 +209,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:locks",
+        "//factory/cli/src/tbhbdev/support:resolve",
     ],
 )
 
