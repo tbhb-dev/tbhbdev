@@ -72,6 +72,6 @@ The check sets `depOnAnyVendor` to `false`, so a component may import only the v
 
 When a `factory/cli` package starts to import `factory/config` or `factory/x`, add a component for it to `factory/cli/.go-arch-lint.yml` in the same change, so the check and this view agree. The `load` component of `factory/config` may use `github.com/pelletier/go-toml/v2`, and the `testkit` component of `factory/x` may use `cobra`, `pflag`, and `testscript`.
 
-## Components for the C4 workspace
+## C4 workspace
 
-A C4 workspace for `tbhbdev-next` needs one container for the Go module, and one component for each row of the table in the components section. Draw the edges from the allowed edges diagram only. Add `factory/config` and `factory/x` as separate containers with the components in the previous section.
+[workspace.dsl](workspace.dsl) extends the root workspace at `docs/architecture/workspace.dsl`. It has one container for each Go module, `factory/cli`, `factory/config`, and `factory/x`, and one component for each row of the components section and of the config and shared packages table. Its relationships are the allowed edges and nothing else. The workspace has a component view for each container, and a context view and a container view for the tool.

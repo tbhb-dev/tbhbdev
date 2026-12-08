@@ -32,7 +32,7 @@ from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content import issue_pickup, issue_read_snapshot
+lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -85,6 +85,7 @@ def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     issue_read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
     parser.add_argument("--cursor", type=_cursor, default=0)
+    parser.set_defaults(handler=_run_read)
 
 
 def _add_write_flags(parser: argparse.ArgumentParser) -> None:
@@ -127,6 +128,7 @@ def _build_new_parser(prog: str) -> _Parser:
         writer.add_argument("id", type=_non_blank)
         _add_write_flags(writer)
 
+    issue_ruling.add_arguments(sub.add_parser, _non_blank)
     return parser
 
 
@@ -320,7 +322,7 @@ def _run_new(argv: list[str], prog: str) -> int:
             parser.error("update needs --title or --state")
         if (status := issue_restore.run_if_requested(args)) is not None:
             return status
-        output = _run_read(args) if args.verb in READ_VERBS else _run_write(args)
+        output = getattr(args, "handler", _run_write)(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         if isinstance(exc, _StaleNote):
@@ -400,10 +402,9 @@ def _run_staged(argv: list[str], prog: str) -> int:
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
-    if args.skip_other_types:
-        code = _skip_other_type(args.source, prog)
-        if code is not None:
-            return code
+    code = _skip_other_type(args.source, prog) if args.skip_other_types else None
+    if code is not None:
+        return code
     return issue_check.run(
         args.source,
         json_output=args.json,
@@ -413,8 +414,7 @@ def _run_check(args: argparse.Namespace, prog: str) -> int:
 
 def _skip_other_type(source: str, prog: str) -> int | None:
     """Return an exit code when the issue is not a type the check handles."""
-    ref = issue_read.qualified_ref(source)
-    if ref is None:
+    if (ref := issue_read.qualified_ref(source)) is None:
         print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
         return 2
     try:
@@ -503,6 +503,6 @@ def main(argv: list[str], prog: str) -> int:
         return issue_pickup.main(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
-    if argv and argv[0] in NEW_VERBS | {"restore"}:
+    if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

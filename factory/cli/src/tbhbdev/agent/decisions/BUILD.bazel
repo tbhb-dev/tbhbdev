@@ -69,13 +69,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "argv",
-    srcs = ["argv.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "auth",
     srcs = ["auth.py"],
     imports = ["../.."],

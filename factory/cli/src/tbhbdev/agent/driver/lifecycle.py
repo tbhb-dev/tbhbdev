@@ -10,7 +10,7 @@ from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.driver.decisions.lifecycle import answer_state, state
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.support import polling
+from tbhbdev.support import polling, ssh
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -104,7 +104,7 @@ def wait(settings: Settings, run: Run) -> int:
                 answer=True,
                 timeout=min(30, timeout),
             )
-        except transport.TransportError:
+        except ssh.TransportError:
             now = time.monotonic()
             if failed_since is None:
                 failed_since = attempt
@@ -143,7 +143,7 @@ def status(settings: Settings, run: Run) -> int:
             (run.name, run.owner),
             reason=True,
         )
-    except transport.TransportError:
+    except ssh.TransportError:
         # The host can't answer, so the run may still be live. Print the
         # local record and say the state is unknown instead of failing bare.
         print(
@@ -192,11 +192,11 @@ def close_session(settings: Settings, run: Run) -> None:
 
 
 def _retry_stop_call[Result](run: Run, call: Callable[[], Result]) -> Result:
-    with suppress(transport.TransportError):
+    with suppress(ssh.TransportError):
         return call()
     try:
         return call()
-    except transport.TransportError as exc:
+    except ssh.TransportError as exc:
         message = (
             f"{run.name}: could not reach host {run.host.name}. Stop not confirmed."
         )
