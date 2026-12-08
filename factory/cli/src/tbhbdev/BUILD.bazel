@@ -195,6 +195,7 @@ cli_py_library(
         ":issue_import",
         ":issue_move_touches",
         ":issue_record_audit",
+        ":issue_rehearse",
         ":issue_status",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
@@ -264,6 +265,13 @@ cli_py_library(
 cli_py_library(
     name = "issue_ids",
     srcs = ["issue_ids.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "issue_rehearse",
+    srcs = ["issue_rehearse.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
 )
