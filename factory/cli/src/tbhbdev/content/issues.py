@@ -152,6 +152,18 @@ def _check_text(
         raise Refused(message)
 
 
+def check_outgoing(
+    text: str, what: str, repo: str, *, client: Client | None = None
+) -> None:
+    """Run the outgoing-text guard on text bound for REPO, as an issue comment is.
+
+    Raises:
+        Refused: The scan or a visibility check refuses the text.
+    """
+    api = _client(client, repo)
+    _check_text(api, text, what, _visibility(api, repo), repo=repo)
+
+
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
     repo: str,
     title: str,

@@ -35,7 +35,6 @@ from tbhbdev import issue_import, issue_link, userconfig
 from tbhbdev.config import loader
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
-from tbhbdev.content.issue_client import GitHubClient, visibility
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
@@ -197,10 +196,8 @@ def close_comment(reason: str, note: str, line: str, repo: str) -> str:
         SystemExit: The scan or Vale refuses the text, or can't run.
     """
     text = f"{note}{reason}\n\n{line}\n"
-    api = GitHubClient()
-    api.configure(repo)
     try:
-        content.check_text(api, text, "close comment", visibility(api, repo), repo=repo)
+        content.check_outgoing(text, "close comment", repo)
     except content.Refused as exc:
         raise SystemExit(str(exc)) from exc
     try:

@@ -7,7 +7,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
-from unittest.mock import ANY, Mock
+from unittest.mock import Mock
 
 import pytest
 from agent_example import settings
@@ -84,9 +84,7 @@ class Gh:
 def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gh:
     stub = Gh()
     monkeypatch.setattr(close, "gh", stub)
-    monkeypatch.setattr(close, "GitHubClient", Mock)
-    monkeypatch.setattr(close, "visibility", Mock(return_value="PUBLIC"))
-    monkeypatch.setattr(close.content, "check_text", Mock())
+    monkeypatch.setattr(close.content, "check_outgoing", Mock())
     monkeypatch.setattr(close.pr_prose, "lint", Mock(return_value=[]))
     monkeypatch.setattr(repository, "origin_repository", lambda: "tbhb-dev/tbhbdev")
 
@@ -1013,10 +1011,10 @@ def test_close_comment_refuses_a_secret_before_any_request(
     gh: Gh, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     refuse = Mock(side_effect=Refused("refusing close comment: secret"))
-    monkeypatch.setattr(close.content, "check_text", refuse)
+    monkeypatch.setattr(close.content, "check_outgoing", refuse)
     with pytest.raises(SystemExit, match="secret"):
         close.close_comment("ghp_" + "a" * 36, "", trailer_line(), "tbhb-dev/tbhbdev")
-    assert refuse.call_args.args[1:3] == (ANY, "close comment")
+    assert refuse.call_args.args[1:] == ("close comment", "tbhb-dev/tbhbdev")
     assert gh.calls == []
 
 
@@ -1035,7 +1033,7 @@ def test_close_refuses_a_flagged_comment_without_closing(
     gh: Gh, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     refuse = Mock(side_effect=Refused("secret"))
-    monkeypatch.setattr(close.content, "check_text", refuse)
+    monkeypatch.setattr(close.content, "check_outgoing", refuse)
     with pytest.raises(SystemExit, match="secret"):
         close.main(["issue", "close", "3", "--reason", "completed"], env=ENV)
     assert [call[1] for call in gh.calls] == ["view"]
