@@ -29,20 +29,40 @@ from tbhbdev.pull_request.description import (
 from tbhbdev.pull_request.tools import GH, GIT
 
 
+def _base_ref(name: str) -> str | None:
+    """The full ref of branch NAME: its remote branch if it exists, else local.
+
+    Full ref names keep a tag named origin/NAME out. None when neither exists.
+    """
+    for ref in (f"refs/remotes/origin/{name}", f"refs/heads/{name}"):
+        code, _ = pr_tools.git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        if code == 0:
+            return ref
+    return None
+
+
 def branch_trailers(base: str) -> list[tuple[str, str]]:
-    """The LLM trailers of the commits on this branch, oldest first.
+    """The LLM trailers of the commits this branch adds, oldest first.
 
     The range is BASE..HEAD, which starts at the merge base. The PR targets the
     remote branch, so refs/remotes/origin/BASE is the base when it exists, else
-    refs/heads/BASE. Full ref names keep a tag named origin/BASE out. Git runs in
-    the current directory, because the branch belongs to the repository the
+    refs/heads/BASE. A stacked branch also carries main commits merged into it,
+    so the range excludes main and skips merge commits: only commits the branch
+    itself wrote count. Full ref names keep a tag named origin/BASE out. Git runs
+    in the current directory, because the branch belongs to the repository the
     script is run from.
     """
-    remote = f"refs/remotes/origin/{base}"
-    code, _ = pr_tools.git("rev-parse", "--verify", "--quiet", f"{remote}^{{commit}}")
-    span = f"{remote if code == 0 else f'refs/heads/{base}'}..HEAD"
+    ref = _base_ref(base)
+    main = _base_ref("main")
+    span = [f"{ref or f'refs/heads/{base}'}..HEAD"]
+    if main:
+        span.append(f"^{main}")
     code, out = pr_tools.git(
-        "log", "--reverse", "--format=%x1e%(trailers:only,unfold)", span
+        "log",
+        "--reverse",
+        "--no-merges",
+        "--format=%x1e%(trailers:only,unfold)",
+        *span,
     )
     if code != 0:
         message = f"cannot list the commits in {base}..HEAD; is {base} fetched?"

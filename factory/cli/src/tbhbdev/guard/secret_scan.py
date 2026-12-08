@@ -37,10 +37,10 @@ reported by its rule ID and line only: gitleaks redacts its JSON report, and
 nothing else it prints about a finding is passed on.
 """
 
+import errno
 import json
 import os
 import re
-import subprocess  # nosec B404
 import sys
 import tempfile
 import tomllib
@@ -50,9 +50,11 @@ from typing import cast
 import tomlkit
 
 from tbhbdev.guard import scan_config_path
+from tbhbdev.support.process import Options, Outcome, run
 
 GITLEAKS_EXTENDS = ".gitleaks.toml"
 GITLEAKS_CANARY = "tbhb-private-canary"
+GITLEAKS_TIMEOUT = 30
 CANARY = re.compile(
     rf"""^[ \t]*id[ \t]*=[ \t]*["']{GITLEAKS_CANARY}["'][ \t]*(?:#.*)?$""",
     re.MULTILINE,
@@ -193,27 +195,32 @@ def run_gitleaks(
     ]  # fmt: skip
     # Argv is the found gitleaks and fixed flags; text goes on stdin. NO_COLOR
     # keeps escape codes out of the log lines a failure passes on.
-    done = subprocess.run(  # nosec B603
+    done = run(
         argv,
-        capture_output=True,
-        text=True,
-        check=False,  # pragma: no mutate -- the default, spelled for the linter
+        timeout=GITLEAKS_TIMEOUT,
+        stdin=text.encode(),
         cwd=root,
-        timeout=30,
-        input=text,
-        env=os.environ | {"NO_COLOR": "1"},
+        options=Options(env=os.environ | {"NO_COLOR": "1"}),
     )
-    found = findings(done.stdout)
+    if done.outcome is Outcome.MISSING:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), gitleaks)
+    if done.outcome is Outcome.TIMED_OUT:
+        message = (
+            f"cannot scan {what} for secrets: gitleaks timed out after "
+            f"{GITLEAKS_TIMEOUT:g} seconds"
+        )
+        raise ScanBlocked(message, "exit")
+    stdout = done.stdout.decode(errors="replace")
+    found = findings(stdout)
     if found:
         raise FindingRefusal(what, found)
-    if done.returncode != 0 or found is None:
-        output = " ".join(done.stderr.split())
+    if not done.ok or found is None:
+        output = " ".join(done.stderr.decode(errors="replace").split())
+        status = done.returncode or 0  # an exit status once it ran and ended
         message = (
-            f"cannot scan {what} for secrets: gitleaks failed "
-            f"(exit {done.returncode}): {output}"
+            f"cannot scan {what} for secrets: gitleaks failed (exit {status}): {output}"
         )
-        kind = "signal" if done.returncode < 0 else "exit"
-        raise ScanBlocked(message, kind, done.returncode)
+        raise ScanBlocked(message, "signal" if status < 0 else "exit", status)
 
 
 def scan(text: str, what: str, *, root: Path, gitleaks: str, visibility: str) -> None:

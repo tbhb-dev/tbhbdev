@@ -6,6 +6,7 @@ import sys
 import time
 from dataclasses import replace
 from importlib import metadata as pkg
+from typing import TYPE_CHECKING
 
 from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, host_tools, settings, transport
@@ -20,25 +21,32 @@ from tbhbdev.agent.driver import (
 )
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
-from tbhbdev.agent.launch import ship
+from tbhbdev.agent.launch import ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
-from tbhbdev.agent.model import Invalid, Profile, Settings
+from tbhbdev.agent.model import OS, Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
 from tbhbdev.support import ssh
 
+if TYPE_CHECKING:
+    from tbhbdev.agent.driver.decisions.metadata import Run
+
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
+_NO_HOST = 3
 _REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
 
 
 def build_parser(prog: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=prog)
-    for flag in ("--host", "--model", "--effort"):
+    target = p.add_mutually_exclusive_group()
+    target.add_argument("--host", help="launch on this host (default: pick one)")
+    target.add_argument("--os", type=OS, choices=list(OS), default=OS.LINUX)
+    for flag in ("--model", "--effort"):
         p.add_argument(flag, required=True)
     for flag in ("--repo", *_OPTIONAL, *_EXTRA):
         p.add_argument(flag)
@@ -92,6 +100,22 @@ def _scan_config(profile: Profile) -> source.ScanConfig:
     return scan
 
 
+def _admit(
+    loaded: Settings, args: argparse.Namespace, run: Run, deadline: float
+) -> None:
+    host, run.admission = hosts.admit_launch_host(loaded, args, run, deadline)
+    if host is not run.host:
+        # A host filled during the review lookup; the resolved commit stays.
+        run.host = host
+        run.request = replace(
+            run.request,
+            account=host.account,
+            max_concurrent_runs=host.max_concurrent_runs,
+        )
+        usage.check_launch_usage(run.request)
+        driver_launch.launch_attributes(run)
+
+
 def _execute(args: argparse.Namespace) -> int:
     loaded = settings.load()
     _refuse_host_names(args, loaded)
@@ -100,7 +124,11 @@ def _execute(args: argparse.Namespace) -> int:
     if args.profile == "review" and not args.ref:
         args.ref = "HEAD"
     args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
-    run = driver_launch.prepare(loaded, args)
+    chosen = None
+    if args.host is None:
+        wait = time.monotonic() + loaded.launch_wait_seconds
+        chosen, _ = hosts.launch_host(loaded, args, None, wait, heal=False)
+    run = driver_launch.prepare(loaded, args, host=chosen)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
@@ -115,7 +143,7 @@ def _execute(args: argparse.Namespace) -> int:
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
     deadline = time.monotonic() + loaded.launch_wait_seconds
     # The launch ships its own bundle, so the host is judged but never healed.
-    _, run.admission = hosts.launch_host(loaded, args, run, deadline, heal=False)
+    _admit(loaded, args, run, deadline)
     telemetry.attributes(**hosts.reading_attributes(run.admission))
     with metadata.launch_lock():
         if review:
@@ -152,12 +180,6 @@ def _execute(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
-    has_host = any(
-        arg in {"-h", "--help", "--host"} or arg.startswith("--host=") for arg in argv
-    )
-    if not has_host:
-        message = "--host is required"
-        raise Invalid(message)
     try:
         args = build_parser(prog).parse_args(argv)
     except SystemExit as exc:
@@ -165,6 +187,9 @@ def main(argv: list[str], prog: str) -> int:
     try:
         stopped = dispatch.refuse_while_stopped()
         result = _execute(args) if stopped is None else stopped
+    except hosts.NoHostError as exc:
+        print(f"{prog}: {exc}", file=sys.stderr)
+        return _NO_HOST
     except _REFUSALS as exc:
         raise Invalid(str(exc)) from exc
     if stopped is None:
