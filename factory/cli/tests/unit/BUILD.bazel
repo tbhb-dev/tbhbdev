@@ -420,15 +420,9 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_journal",
-        "//factory/cli/src/tbhbdev/content:issue_pickup",
-        "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_restore",
-        "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/content:snapshot_cases",
-        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
@@ -460,6 +454,24 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_snapshot_refresh",
+    srcs = ["test_issue_snapshot_refresh.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_journal",
+        "//factory/cli/src/tbhbdev/content:issue_pickup",
+        "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/content:snapshot_cases",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
