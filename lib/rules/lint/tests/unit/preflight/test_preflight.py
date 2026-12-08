@@ -943,9 +943,9 @@ def test_affected_tests_shuts_down_bazel_before_scratch_delete(
     shutdown_error = _outcome_error(shutdown_outcome)
     real_rmtree = shutil.rmtree
 
-    def tracked_rmtree(path: Path) -> None:
+    def tracked_rmtree(path: Path, *, ignore_errors: bool = False) -> None:
         events.append(("rmtree", (), Path(path), None))
-        real_rmtree(path)
+        real_rmtree(path, ignore_errors=ignore_errors)
 
     async def fake_run(
         *command: object,
@@ -1408,3 +1408,49 @@ def test_stage_that_times_out_twice_records_stage_and_limit(
     assert calls == ["affected-tests", "affected-tests"]
     log = (tmp_path / "run.log").read_text()
     assert "affected-tests timed out twice: bazelisk timed out after 580 seconds" in log
+
+
+def _fake_clone(target: Path) -> None:
+    """Behave like git clone: refuse a non-empty destination."""
+    if target.exists() and any(target.iterdir()):
+        message = f"destination path '{target}' already exists"
+        raise OSError(message)
+    target.mkdir(parents=True)
+    (target / "HEAD").write_text("cloned", encoding="utf-8")
+
+
+def test_affected_tests_retry_clones_over_the_stale_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[tuple[object, ...]] = []
+    selects: list[bool] = []
+
+    async def fake_run(
+        *command: object, env: dict[str, str] | None = None, **_kwargs: object
+    ) -> bytes:
+        commands.append(command)
+        if command[:2] == ("git", "clone"):
+            _fake_clone(Path(str(command[-1])))
+        elif _is_select_command(command):
+            selects.append(True)
+            if len(selects) == 1:
+                message = "select.sh timed out"
+                raise TimeoutError(message)
+            _write_empty_selection(env)
+        return b""
+
+    async def fake_shutdown(_workspace: Path) -> None:
+        return None
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+    monkeypatch.setattr(preflight, "shutdown_bazel", fake_shutdown)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(preflight.affected_tests("base", "head", tmp_path))
+    assert (tmp_path / "checkout" / "HEAD").is_file()
+
+    asyncio.run(preflight.affected_tests("base", "head", tmp_path))
+
+    clones = [command for command in commands if command[:2] == ("git", "clone")]
+    assert len(clones) == 2
+    assert len(selects) == 2

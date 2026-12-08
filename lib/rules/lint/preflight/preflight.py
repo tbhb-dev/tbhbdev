@@ -347,6 +347,9 @@ async def affected_tests(
     except CheckError, TimeoutError:
         determinator = None
     checkout = scratch / "checkout"
+    # A retry reuses the scratch directory: drop the earlier attempt's clone
+    # (a --shared clone is not a registered worktree).
+    await asyncio.to_thread(shutil.rmtree, checkout, ignore_errors=True)
     await run("git", "clone", "--quiet", "--shared", "--no-checkout", ".", checkout)
     await run("git", "checkout", "--quiet", "--detach", head, cwd=checkout)
     try:
