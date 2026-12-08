@@ -13,7 +13,7 @@ generated:
 
 <!-- cspell:words gometrics releaseverify githubrepo testscript pgregory rogpeppe configtest testkit processtest -->
 
-# Building block view
+# 5. Building block view
 
 ## Components
 

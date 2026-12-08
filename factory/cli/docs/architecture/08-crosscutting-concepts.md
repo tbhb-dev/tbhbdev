@@ -6,7 +6,7 @@ tags: [architecture, go, config]
 status: stable
 ---
 
-# Cross-cutting concepts
+# 8. Cross-cutting concepts
 
 ## Configuration precedence and origin
 

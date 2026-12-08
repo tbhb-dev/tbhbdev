@@ -6,7 +6,7 @@ tags: [architecture, go, python]
 status: draft
 ---
 
-# Constraints
+# 2. Constraints
 
 ## Go modules
 
