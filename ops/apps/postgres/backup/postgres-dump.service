@@ -11,3 +11,5 @@ Type=oneshot
 StateDirectory=postgres-dump
 Environment=POSTGRES_DUMP_STATUS=/var/lib/postgres-dump/status.json
 ExecStart=/usr/bin/op run --env-file=/etc/postgres-dump/refs.env -- /usr/local/libexec/postgres-dump.sh
+# Record a failed run even when op run exits before postgres-dump.sh starts.
+ExecStopPost=/usr/local/libexec/postgres-dump-status.sh
