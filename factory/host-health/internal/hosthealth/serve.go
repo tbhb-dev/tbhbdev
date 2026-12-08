@@ -5,8 +5,13 @@ package hosthealth
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -41,12 +46,65 @@ func hostOptions(onFatal func(error)) worker.Options {
 	return options
 }
 
+var errNoCA = errors.New("no certificate in ca.pem")
+
+// clientTLS verifies the server against dir/ca.pem and serverName. It reads
+// the client key pair on every handshake, so a replaced leaf takes effect on
+// the next connection.
+func clientTLS(dir, serverName string) (*tls.Config, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open TLS directory: %w", err)
+	}
+	defer root.Close()
+
+	caPEM, err := root.ReadFile("ca.pem")
+	if err != nil {
+		return nil, fmt.Errorf("read CA: %w", err)
+	}
+
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		return nil, errNoCA
+	}
+
+	load := func() (*tls.Certificate, error) {
+		pair, loadErr := tls.LoadX509KeyPair(filepath.Join(dir, "client.pem"), filepath.Join(dir, "client-key.pem"))
+		if loadErr != nil {
+			return nil, fmt.Errorf("load client certificate: %w", loadErr)
+		}
+
+		return &pair, nil
+	}
+
+	_, err = load()
+	if err != nil {
+		return nil, err
+	}
+
+	var config tls.Config
+
+	config.MinVersion, config.RootCAs, config.ServerName = tls.VersionTLS12, pool, serverName
+	config.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return load() }
+
+	return &config, nil
+}
+
 // serve polls both queues until ctx ends. The SDK memoizes Start, so a failed
 // attempt cannot start again: each attempt builds fresh workers.
 func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	var options sdk.Options
 
 	options.HostPort, options.Namespace = cfg.address, Namespace
+
+	if cfg.tlsDir != "" {
+		tlsConfig, err := clientTLS(cfg.tlsDir, cfg.tlsName)
+		if err != nil {
+			return fmt.Errorf("configure TLS: %w", err)
+		}
+
+		options.ConnectionOptions.TLS = tlsConfig
+	}
 
 	// A lazy client dials on first use, so an unreachable server fails Start
 	// and not the build of the workers.

@@ -35,6 +35,8 @@ var errUsage = errors.New("usage")
 type config struct {
 	address string
 	host    string
+	tlsDir  string
+	tlsName string
 	retry   time.Duration
 }
 
@@ -48,11 +50,15 @@ func parse(args []string, stderr io.Writer) (config, error) {
 	flags.StringVar(&cfg.host, "host", "", "name of this host, which picks the host queue")
 	flags.DurationVar(&cfg.retry, "retry", defaultRetry, "wait between attempts to reach Temporal")
 
+	flags.StringVar(&cfg.tlsDir, "tls-dir", "", "directory with ca.pem, client.pem and client-key.pem")
+	flags.StringVar(&cfg.tlsName, "tls-server-name", "", "server name the Temporal certificate must match")
+
 	err := flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || cfg.host == "" {
+	if err != nil || flags.NArg() != 0 || cfg.host == "" || (cfg.tlsDir == "") != (cfg.tlsName == "") {
 		_, _ = fmt.Fprintln(
 			stderr,
-			"usage: host-health -host NAME [-address HOST:PORT] [-retry DURATION]",
+			"usage: host-health -host NAME [-address HOST:PORT] [-retry DURATION]"+
+				" [-tls-dir DIR -tls-server-name NAME]",
 		)
 
 		return cfg, errUsage
