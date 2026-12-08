@@ -8,7 +8,9 @@ on:
   # The merge queue gates main. Push runs publish coverage and reviewed module tags.
   push:
     branches: [main]
+  # An edit reruns CI because the design report reads the pull request body.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -652,6 +654,9 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Compare design metrics
+        env:
+          # Data, not script text: the body goes to a file, never into the shell.
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           # The head's collector measures both sides with the pinned Go SDK.
           for side in base head; do
@@ -660,9 +665,16 @@ jobs:
             bazel run --config=ci //factory/cli/cmd/gometrics:report -- "$dir" > "go-$side.json"
           done
           trap 'cat design-report.md >> "$GITHUB_STEP_SUMMARY"' EXIT
+          # A pull request justifies each new dependency in its body, even an empty
+          # one. A merge group has no body and enforces only the budgets.
+          body=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            printf '%s' "$PR_BODY" > pr-body.md
+            body=(--pr-body pr-body.md)
+          fi
           bazel run --config=ci --run_under="cd $PWD &&" \
             @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli \
-            --go go-base.json go-head.json > design-report.md
+            "${body[@]}" --go go-base.json go-head.json > design-report.md
 
       - name: Upload design report
         if: ${{ !cancelled() && hashFiles('design-report.md') != '' }}
