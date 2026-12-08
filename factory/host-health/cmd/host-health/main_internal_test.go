@@ -21,13 +21,13 @@ const getTimeout = 10 * time.Second
 // TestMain runs the binary as a script command that reports its exit code on
 // stderr, because a script can only tell success from failure.
 func TestMain(m *testing.M) {
-	os.Exit(testscript.RunMain(m, map[string]func() int{"host-health": func() int {
+	testscript.Main(m, map[string]func(){"host-health": func() {
 		code := run()
 
 		_, _ = fmt.Fprintf(os.Stderr, "exit %d\n", code)
 
-		return code
-	}}))
+		os.Exit(code)
+	}})
 }
 
 func TestScripts(t *testing.T) {

@@ -22,13 +22,20 @@ import (
 	sdk "go.temporal.io/sdk/client"
 )
 
-// sharedOptions makes the worker of the shared queue run local activities
-// only, so the shared queue never carries a task for another host.
-func sharedOptions(onFatal func(error)) worker.Options {
+// baseOptions bounds the drain of a worker and reports its fatal error.
+func baseOptions(onFatal func(error)) worker.Options {
 	var options worker.Options
 
 	options.WorkerStopTimeout = stopTimeout
 	options.OnFatalError = onFatal
+
+	return options
+}
+
+// sharedOptions makes the worker of the shared queue run local activities
+// only, so the shared queue never carries a task for another host.
+func sharedOptions(onFatal func(error)) worker.Options {
+	options := baseOptions(onFatal)
 	options.LocalActivityWorkerOnly = true
 
 	return options
@@ -36,10 +43,7 @@ func sharedOptions(onFatal func(error)) worker.Options {
 
 // hostOptions makes the worker of the host queue poll activities only.
 func hostOptions(onFatal func(error)) worker.Options {
-	var options worker.Options
-
-	options.WorkerStopTimeout = stopTimeout
-	options.OnFatalError = onFatal
+	options := baseOptions(onFatal)
 	options.DisableWorkflowWorker = true
 
 	return options
@@ -160,9 +164,14 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 
 	health.Handler, health.ReadHeaderTimeout = healthHandler(&ready), healthTimeout
 
-	go func() { _ = health.Serve(listener) }()
+	go func() {
+		serveErr := health.Serve(listener)
+		if !errors.Is(serveErr, http.ErrServerClosed) {
+			logger.ErrorContext(ctx, "health endpoints stopped", "error", serveErr)
+		}
+	}()
 
-	defer health.Close()
+	defer func() { _ = health.Close() }()
 
 	for ctx.Err() == nil {
 		err = attempt(ctx, rpc, cfg.host, &ready)

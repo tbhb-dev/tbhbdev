@@ -50,8 +50,8 @@ type config struct {
 	address    string
 	healthAddr string
 	host       string
-	retry      time.Duration
 	tls        tlsFiles
+	retry      time.Duration
 }
 
 func parse(args []string, stderr io.Writer) (config, error) {

@@ -15,12 +15,15 @@ components:
   hosthealth: {in: internal/hosthealth}
 
 vendors:
+  script:
+    in: [github.com/rogpeppe/go-internal/testscript]
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
 
 deps:
   cmd:
     mayDependOn: [cmd, hosthealth]
+    canUse: [script]
   exit:
     mayDependOn: [exit]
   hosthealth:

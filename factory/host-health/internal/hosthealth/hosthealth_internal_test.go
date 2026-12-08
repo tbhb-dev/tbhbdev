@@ -95,9 +95,10 @@ func TestRunRetriesWithFreshWorkersWhileUnreachable(t *testing.T) {
 	logs := bufio.NewScanner(reader)
 	done := make(chan int, 1)
 
+	// Nothing listens on port 1.
+	args := []string{hostFlag, "a", "-address", "127.0.0.1:1", "-retry", "10ms", "-health-address", freeAddr(t)}
+
 	go func() {
-		// Nothing listens on port 1.
-		args := []string{hostFlag, "a", "-address", "127.0.0.1:1", "-retry", "10ms", "-health-address", freeAddr(t)}
 		done <- Run(ctx, args, stderr)
 
 		_ = stderr.Close()

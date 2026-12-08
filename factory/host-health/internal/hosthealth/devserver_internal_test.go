@@ -33,10 +33,9 @@ func TestRunPollsEachQueue(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan int, 1)
 
-	go func() {
-		args := []string{"-host", "a1", "-address", server.FrontendHostPort(), "-health-address", freeAddr(t)}
-		done <- Run(ctx, args, io.Discard)
-	}()
+	args := []string{"-host", "a1", "-address", server.FrontendHostPort(), "-health-address", freeAddr(t)}
+
+	go func() { done <- Run(ctx, args, io.Discard) }()
 
 	// The shared queue's worker polls workflow tasks for local activities; the
 	// host queue's worker has no workflow worker and polls activities.
@@ -86,10 +85,9 @@ func TestServeTurnsReadyOnceTheServerOpens(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan int, 1)
 
-	go func() {
-		args := []string{"-host", "a1", "-address", address, "-health-address", healthAddr, "-retry", "50ms"}
-		done <- Run(ctx, args, io.Discard)
-	}()
+	args := []string{"-host", "a1", "-address", address, "-health-address", healthAddr, "-retry", "50ms"}
+
+	go func() { done <- Run(ctx, args, io.Discard) }()
 
 	// The closed port keeps the worker alive but not ready.
 	if got := get(t, healthAddr, "/readyz"); got != http.StatusServiceUnavailable {
