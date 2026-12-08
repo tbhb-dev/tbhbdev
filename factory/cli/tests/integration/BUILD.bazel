@@ -8,6 +8,7 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
     "test_ci_workflow_io.py",
+    "test_cli_release_workflow_io.py",
     "test_content_review.py",
     "test_issue_checks_workflow_io.py",
 ])
@@ -45,6 +46,18 @@ cli_py_test(
     deps = [
         "//factory/cli/tests:conftest",
         "@cli_pip//coverage",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_test(
+    name = "test_cli_release_workflow_io",
+    srcs = ["test_cli_release_workflow_io.py"],
+    data = ["//:.github/workflows/ci.yml"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
     ],
