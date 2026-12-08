@@ -32,14 +32,14 @@ if (($#)); then
 fi
 
 if [[ -n $baseline ]]; then
-  # A baselined file keeps its existing findings until it is fixed or removed.
+  # A listed file keeps its existing findings until it is fixed or removed.
   skipped=$(tr -d '\r' <"$runfiles/$baseline")
   while IFS= read -r -d '' path; do
     if ! grep -qxF -- "$path" <<<"$skipped"; then
       printf '%s\0' "$path"
     fi
-  done <"$selection" >"$work/unbaselined"
-  selection="$work/unbaselined"
+  done <"$selection" >"$work/kept"
+  selection="$work/kept"
 fi
 
 if [[ ! -s $selection ]]; then
