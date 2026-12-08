@@ -6,6 +6,7 @@ import json
 import shutil
 import sys
 import tomllib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,7 +25,7 @@ from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import command, hooks
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from os import stat_result
 
     from unit.install.conftest import World
 
@@ -57,7 +58,10 @@ def test_hooks_only_merges_alpha_user_state(world: World) -> None:
         session: ('{"model":"old","started_at":"first"}', '{"model":"current"}'),
         "launch.json": ('{"session":"old"}', '{"session":"current"}'),
         "events.log": ("old line", "current line\n"),
+        "empty.log": ("", "current line\n"),
+        "identical.log": ("same line\n", "same line\n"),
         "merge-writes.jsonl": ('{"old":1}\n', '{"current":1}\n'),
+        "fedcba9876543210.json": ('{"model":"old"}', '{"model":"current"}'),
     }
     old.mkdir(parents=True)
     new.mkdir()
@@ -68,6 +72,8 @@ def test_hooks_only_merges_alpha_user_state(world: World) -> None:
     (old / "opened" / session).write_text('{"prs":[1]}')
     (new / "launch.json.legacy").write_text("previous archive")
     (new / "current-only").write_text("untouched")
+    (old / "link").symlink_to("old-target")
+    (new / "link").symlink_to("current-target")
 
     assert command.main(["--dry-run"], "p") == 0
     assert old.is_dir()
@@ -83,12 +89,16 @@ def test_hooks_only_merges_alpha_user_state(world: World) -> None:
     assert (new / "launch.json").read_text() == records["launch.json"][1]
     assert (new / "events.log").read_text() == "old line\ncurrent line\n"
     assert (new / "merge-writes.jsonl").read_text() == '{"old":1}\n{"current":1}\n'
+    for name in ("empty.log", "identical.log", "fedcba9876543210.json"):
+        assert (new / name).read_text() == records[name][1]
     for name, (legacy, _) in records.items():
         suffix = ".legacy.1" if name == "launch.json" else ".legacy"
         assert (new / f"{name}{suffix}").read_text() == legacy
     assert (new / "launch.json.legacy").read_text() == "previous archive"
     assert (new / "opened" / session).read_text() == '{"prs":[1]}'
     assert (new / "current-only").read_text() == "untouched"
+    assert (new / "link").readlink() == Path("current-target")
+    assert (new / "link.legacy").readlink() == Path("old-target")
 
 
 def test_hooks_only_keeps_alpha_state_when_a_copy_fails_verification(
@@ -129,6 +139,103 @@ def test_hooks_only_keeps_alpha_state_when_a_copy_fails_verification(
     assert not (new / "review-1.md.legacy.1").exists()
     assert (new / "events.log").read_text() == "old line\ncurrent line\n"
     assert (new / "session-record.json").read_text() == "old record"
+
+
+@pytest.mark.parametrize("exists_at_first_read", [False, True])
+def test_migration_when_legacy_state_becomes_unavailable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    exists_at_first_read: bool,
+) -> None:
+    old = tmp_path / "tbhb-alpha"
+    old.mkdir()
+    lstat = Path.lstat
+
+    def read_state(path: Path) -> stat_result:
+        if path == old:
+            if not exists_at_first_read:
+                raise PermissionError(path)
+            info = lstat(path)
+            path.rmdir()
+            return info
+        return lstat(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "lstat", read_state)
+        assert command.migrate_state(tmp_path, dry_run=False) == (
+            0 if exists_at_first_read else 1
+        )
+
+    assert not (tmp_path / "tbhbdev-state").exists()
+    assert old.exists() != exists_at_first_read
+    if not exists_at_first_read:
+        assert "cannot read state" in capsys.readouterr().err
+
+
+def test_migration_keeps_legacy_state_when_an_entry_appears_during_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = tmp_path / "tbhb-alpha"
+    new = tmp_path / "tbhbdev-state"
+    old.mkdir()
+    new.mkdir()
+    (old / "identity.json").write_text("{}")
+    copy2 = shutil.copy2
+
+    def copy_with_new_entry(
+        source: Path, target: Path, *, follow_symlinks: bool = True
+    ) -> Path | str:
+        copied = copy2(source, target, follow_symlinks=follow_symlinks)
+        (old / "late.json").write_text("{}")
+        return copied
+
+    monkeypatch.setattr(shutil, "copy2", copy_with_new_entry)
+    assert command.migrate_state(tmp_path, dry_run=False) == 1
+    assert "cannot verify state added" in capsys.readouterr().err
+    assert sorted(path.name for path in old.iterdir()) == ["identity.json", "late.json"]
+
+
+@pytest.mark.parametrize("change_during_write", [True, False])
+def test_migration_keeps_legacy_state_when_a_merged_log_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    change_during_write: bool,
+) -> None:
+    old = tmp_path / "tbhb-alpha"
+    new = tmp_path / "tbhbdev-state"
+    old.mkdir()
+    new.mkdir()
+    legacy_log = old / "events.log"
+    current_log = new / "events.log"
+    legacy_log.write_text("old line\n")
+    current_log.write_text("current line\n")
+    copymode = shutil.copymode
+    replace = Path.replace
+
+    def write_during_mode_copy(source: Path, target: Path) -> None:
+        copymode(source, target)
+        current_log.write_text("new line\n")
+
+    def write_after_replace(source: Path, target: Path) -> Path:
+        result = replace(source, target)
+        target.write_text("new line\n")
+        return result
+
+    if change_during_write:
+        monkeypatch.setattr(shutil, "copymode", write_during_mode_copy)
+        diagnostic = "changed while merging state"
+    else:
+        monkeypatch.setattr(Path, "replace", write_after_replace)
+        diagnostic = "cannot verify merged state"
+
+    assert command.migrate_state(tmp_path, dry_run=False) == 1
+    assert diagnostic in capsys.readouterr().err
+    assert legacy_log.read_text() == "old line\n"
+    assert current_log.read_text() == "new line\n"
 
 
 def test_main_fails_when_only_the_statusline_step_fails(
