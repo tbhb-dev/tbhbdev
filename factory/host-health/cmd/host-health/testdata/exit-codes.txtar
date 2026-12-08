@@ -1,0 +1,9 @@
+# A usage error exits 2 and prints the usage.
+! exec host-health
+stderr 'usage: host-health'
+stderr 'exit 2'
+
+# A worker that cannot serve exits 1 and logs why.
+! exec host-health -host a1 -tls-ca $WORK/missing.pem -health-address $HEALTH
+stderr 'serve failed'
+stderr 'exit 1'

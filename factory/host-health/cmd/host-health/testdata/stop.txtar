@@ -1,0 +1,7 @@
+# With Temporal unreachable the worker lives but is not ready, and a stop signal ends it with exit 0.
+exec host-health -host a1 -address 127.0.0.1:1 -retry 50ms -health-address $HEALTH &worker&
+httpget $HEALTH/healthz 200
+httpget $HEALTH/readyz 503
+kill -INT worker
+wait worker
+stderr 'exit 0'
