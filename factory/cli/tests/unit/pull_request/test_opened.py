@@ -78,9 +78,7 @@ def test_record_uses_the_home_state_directory_when_xdg_is_unset(
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-def test_record_replaces_the_whole_ledger_under_the_lock(
-    state: Path, mocker: MockerFixture
-) -> None:
+def test_record_replaces_the_whole_ledger_under_the_lock(state: Path) -> None:
     opened.record_opened(ROOT, ["o/a#1"])
     path = opened.ledger_path(ROOT)
     before = path.read_bytes()
@@ -102,8 +100,7 @@ def test_record_replaces_the_whole_ledger_under_the_lock(
         replaced.append(temp)
         return replace(temp, target)
 
-    mocker.patch.object(Path, "replace", autospec=True, side_effect=observe)
-    opened.record_opened(ROOT, ["o/b#2"])
+    opened.record_opened(ROOT, ["o/b#2"], replace=observe)
     assert len(replaced) == 1
     assert not replaced[0].exists()
     assert json.loads(path.read_text()) == {"prs": ["o/a#1", "o/b#2"]}
@@ -111,7 +108,7 @@ def test_record_replaces_the_whole_ledger_under_the_lock(
 
 
 def test_a_failed_replace_preserves_the_ledger_and_releases_the_lock(
-    state: Path, mocker: MockerFixture
+    state: Path,
 ) -> None:
     opened.record_opened(ROOT, ["o/a#1"])
     path = opened.ledger_path(ROOT)
@@ -120,10 +117,8 @@ def test_a_failed_replace_preserves_the_ledger_and_releases_the_lock(
     def fail(_temp: Path, _target: Path) -> Path:
         raise OSError(28, "No space left on device")
 
-    failing = mocker.patch.object(Path, "replace", autospec=True, side_effect=fail)
     with pytest.raises(OSError, match="No space left on device"):
-        opened.record_opened(ROOT, ["o/b#2"])
-    mocker.stop(failing)
+        opened.record_opened(ROOT, ["o/b#2"], replace=fail)
     assert path.read_bytes() == before
     with (state / "lock").open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

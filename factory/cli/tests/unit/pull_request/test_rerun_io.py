@@ -421,10 +421,10 @@ def test_run_view_returns_the_mapping_gh_prints(world: World) -> None:
     assert pr_rerun.run_view(7, "jobs") == {"jobs": []}
 
 
-def test_pause_sleeps(mocker: MockerFixture) -> None:
-    slept = mocker.patch.object(pr_rerun.time, "sleep", autospec=True)
-    pr_rerun.pause(2.5)
-    slept.assert_called_once_with(2.5)
+def test_pause_sleeps() -> None:
+    slept: list[float] = []
+    pr_rerun.pause(2.5, sleep=slept.append)
+    assert slept == [2.5]
 
 
 def test_utcnow_is_timezone_aware() -> None:

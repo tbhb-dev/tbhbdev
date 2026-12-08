@@ -438,7 +438,7 @@ def test_create_warns_when_the_write_fails(
     capsys: pytest.CaptureFixture[str],
     mocker: MockerFixture,
 ) -> None:
-    def full(*_args: object) -> None:
+    def full(*_args: object, **_kwargs: object) -> None:
         raise OSError(28, "No space left on device")
 
     mocker.patch.object(opened, "write_private_json", autospec=True, side_effect=full)
