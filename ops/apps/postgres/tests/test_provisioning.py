@@ -106,6 +106,7 @@ def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) ->
 
     env = os.environ.copy()
     env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["PGBOUNCER_USERLIST_FILE"] = str(tmp_path / ".secrets" / "pgbouncer_userlist")
     for role in LOGINS:
         env[f"{role.upper()}_PASSWORD"] = f"op://vault/{role}/password"
 
@@ -124,6 +125,92 @@ def test_provision_env_and_runner_require_resolved_vault_refs(tmp_path: Path) ->
     rendered = psql_input.read_text(encoding="utf-8")
     for role in LOGINS:
         assert f"\\set {role}_password 'fake-secret-value'" in rendered
+
+
+def _make_fake_psql(tmp_path: Path, exit_code: int = 0) -> Path:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    fake_psql = bin_dir / "psql"
+    fake_psql.write_text(
+        f"#!/usr/bin/env bash\ncat >/dev/null\nexit {exit_code}\n",
+        encoding="utf-8",
+    )
+    fake_psql.chmod(fake_psql.stat().st_mode | stat.S_IEXEC)
+    return bin_dir
+
+
+def _provision_env(
+    bin_dir: Path, userlist_file: Path, pgbouncer_password: str
+) -> dict[str, str]:
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["PGBOUNCER_USERLIST_FILE"] = str(userlist_file)
+    for role in LOGINS:
+        env[f"{role.upper()}_PASSWORD"] = f"dummy-{role}-secret"
+    env["PGBOUNCER_AUTH_PASSWORD"] = pgbouncer_password
+    return env
+
+
+def test_provision_sh_updates_pgbouncer_userlist_idempotently(tmp_path: Path) -> None:
+    bin_dir = _make_fake_psql(tmp_path)
+    userlist_file = tmp_path / ".secrets" / "pgbouncer_userlist"
+
+    first = subprocess.run(
+        [str(PROVISION_SH)],
+        env=_provision_env(bin_dir, userlist_file, "dummy-pgbouncer-1"),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "dummy-pgbouncer-1" not in first.stdout + first.stderr
+    assert stat.S_IMODE(userlist_file.parent.stat().st_mode) == 0o750
+    assert stat.S_IMODE(userlist_file.stat().st_mode) == 0o640
+    assert userlist_file.read_text(encoding="utf-8").splitlines() == [
+        '"pgbouncer_auth" "dummy-pgbouncer-1"'
+    ]
+
+    userlist_file.write_text(
+        '"other_user" "other-dummy-secret"\n'
+        '"pgbouncer_auth" "dummy-pgbouncer-1"\n'
+        '"another_user" "another-dummy-secret"\n',
+        encoding="utf-8",
+    )
+
+    second = subprocess.run(
+        [str(PROVISION_SH)],
+        env=_provision_env(bin_dir, userlist_file, 'dummy-"pgbouncer"-2'),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert 'dummy-"pgbouncer"-2' not in second.stdout + second.stderr
+    lines = userlist_file.read_text(encoding="utf-8").splitlines()
+    assert lines == [
+        '"other_user" "other-dummy-secret"',
+        '"another_user" "another-dummy-secret"',
+        '"pgbouncer_auth" "dummy-""pgbouncer""-2"',
+    ]
+    assert sum(1 for line in lines if line.startswith('"pgbouncer_auth" ')) == 1
+
+
+def test_provision_sh_does_not_write_userlist_when_psql_fails(tmp_path: Path) -> None:
+    bin_dir = _make_fake_psql(tmp_path, exit_code=1)
+    userlist_file = tmp_path / ".secrets" / "pgbouncer_userlist"
+
+    result = subprocess.run(
+        [str(PROVISION_SH)],
+        env=_provision_env(bin_dir, userlist_file, "dummy-pgbouncer-fail"),
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert not userlist_file.exists()
+
+
+def test_postgres_gitignore_ignores_secrets() -> None:
+    gitignore = (APP / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "/.secrets/" in gitignore
 
 
 def test_verify_sh_checks_idempotent_provisioning() -> None:
