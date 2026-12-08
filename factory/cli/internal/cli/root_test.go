@@ -62,10 +62,12 @@ func TestRootFailures(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 
 			inv := cli.Invocation{
-				Args:   test.args,
-				Stdin:  strings.NewReader(""),
-				Stdout: &stdout,
-				Stderr: &stderr,
+				Args:        test.args,
+				Stdin:       strings.NewReader(""),
+				Stdout:      &stdout,
+				Stderr:      &stderr,
+				RunLog:      "",
+				RunStampDir: "",
 			}
 
 			code := cli.Run(ctx, inv, nil)
@@ -109,10 +111,12 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	inv := cli.Invocation{
-		Args:   []string{hookCmd, "--help", badFlagArg, "--", "arg1"},
-		Stdin:  strings.NewReader("fixed-input"),
-		Stdout: &stdout,
-		Stderr: &stderr,
+		Args:        []string{hookCmd, "--help", badFlagArg, "--", "arg1"},
+		Stdin:       strings.NewReader("fixed-input"),
+		Stdout:      &stdout,
+		Stderr:      &stderr,
+		RunLog:      "",
+		RunStampDir: "",
 	}
 
 	code := cli.Run(t.Context(), inv, commands)

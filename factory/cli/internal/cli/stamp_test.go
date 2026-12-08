@@ -186,13 +186,16 @@ func TestStampIgnoresFlagsAndUnsetEnv(t *testing.T) {
 		args     []string
 	}{
 		{
-			name: "unset env",
-			args: []string{versionFlag},
+			name:     "unset env",
+			runLog:   "",
+			stampDir: "",
+			args:     []string{versionFlag},
 		},
 		{
-			name:   "missing dir",
-			runLog: runLogName,
-			args:   []string{versionFlag},
+			name:     "missing dir",
+			runLog:   runLogName,
+			stampDir: "",
+			args:     []string{versionFlag},
 		},
 		{
 			name:     "flag invocation",
