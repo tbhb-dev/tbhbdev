@@ -1,13 +1,13 @@
 ---
-description: Creating issues, sub-issues and dependencies.
+description: Creating, linking, and picking up issues.
 generated:
   - role: generated
-    harness: claude-code:2.1.319
-    model: anthropic:claude-sonnet-5-5
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
     effort: high
-    surface: sdk-cli
-    session: sha-256-64:e23dce32b8825437
-    at: "2026-11-26T03:16:54Z"
+    surface: exec
+    session: sha-256-64:b6da2d7e9e518aa3
+    at: "2026-12-07T20:18:36Z"
 status: stable
 tags: [agent-tools]
 title: Issue commands
@@ -46,3 +46,8 @@ Use `owner/repo#N` for a qualified issue reference or `'#N'` for an issue in the
 GitHub requires the same repository owner for the parent and child when adding a sub-issue.
 With `--dry-run`, parent and blocker operations print the numeric ID payload as JSON, and duplicate operations print the relationship they would change.
 This mode skips the write and audit entry.
+
+Use `tbhbdev issue pickup CONTEXT --repo OWNER/REPO` to select eligible issues in plan order.
+The JSON context supplies an ID map, ordered plans with slot limits, and watcher history.
+The command reports the selected IDs, each issue's plan memberships, and any reasons it could not be selected.
+Pass `--snapshot` to read a cached snapshot up to five minutes old, and use `--plan`, `--parent`, or `--blocker` to filter the report.

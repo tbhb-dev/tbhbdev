@@ -2,18 +2,46 @@
 
 import os
 import shutil
+import stat
+import sys
 from contextlib import suppress
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from tbhbdev.install.model import InstallError
+from tbhbdev.install.model import PROG, InstallError
 from tbhbdev.install.settings import parse_config
+from tbhbdev.support.files import AGENT_STATE, LEGACY_AGENT_STATE
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import IO
 
     from tbhbdev.install.model import Json
+
+
+def migrate_state(parent: Path, *, dry_run: bool) -> int:
+    """Move the previous state directory into the current name."""
+    old = parent / LEGACY_AGENT_STATE
+    new = parent / AGENT_STATE
+    try:
+        destination_exists = new.is_symlink() or new.exists()
+        if not stat.S_ISDIR(old.lstat().st_mode):
+            problem = f"{old} is not a directory"
+        elif destination_exists:
+            problem = f"{new} already exists"
+        elif dry_run:
+            print(f"would move {old} to {new}")
+            return 0
+        else:
+            old.rename(new)
+            print(f"moved {old} to {new}")
+            return 0
+    except FileNotFoundError:
+        return 0
+    except OSError as exc:
+        problem = str(exc)
+    print(f"{PROG}: cannot move state from {old} to {new}: {problem}", file=sys.stderr)
+    return 1
 
 
 def read_text(path: Path) -> str | None:

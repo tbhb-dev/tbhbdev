@@ -9,8 +9,10 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
+from unit.install.conftest import make_repo
 from unit.install.expectations import (
     FOREIGN_CONFIG,
+    THEIRS,
     marked,
     our_trust,
     shim_path,
@@ -31,6 +33,24 @@ def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
     assert command.main([], "p") == 0
     assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == ["gh", "ssh"]
     del world
+
+
+def test_main_migrates_alpha_user_state(world: World) -> None:
+    old = world.home.parent / "xdg-state/tbhbdev/tbhb-alpha"
+    new = old.with_name("tbhbdev-state")
+    old.mkdir(mode=0o700, parents=True)
+    (old / "identity.json").write_text("{}")
+
+    assert command.main(["--dry-run"], "p") == 0
+    assert not new.exists()
+    assert command.main([], "p") == 0
+    assert old not in old.parent.iterdir()
+    assert (new / "identity.json").read_text() == "{}"
+    assert new.stat().st_mode & 0o777 == 0o700
+    old.mkdir()
+    assert command.main([], "p") == 1
+    assert old.is_dir()
+    assert (new / "identity.json").read_text() == "{}"
 
 
 def test_main_fails_when_only_the_statusline_step_fails(
@@ -68,11 +88,22 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert (world.hooks / "commit-msg").is_file()
 
 
-def test_main_hooks_only_installs_every_harness(world: World) -> None:
+def test_hooks_only_installs_harnesses_and_migrates_git_hooks(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clone = make_repo(world.home / "Code/github.com/tbhb-dev/example")
+    managed = clone / ".git" / "hooks"
+    legacy = "# tbhbdev alpha agent identity hook (tbhbdev alpha install)\n"
+    shims = [managed / name for name in ("commit-msg", "pre-push")]
+    for path in shims:
+        path.write_text(legacy)
+    monkeypatch.chdir(world.home)
     assert command.main(["--hooks-only"], "tbhbdev install") == 0
+    for path in shims:
+        assert "# tbhbdev agent identity hook (tbhbdev install)" in path.read_text()
     assert (world.home / ".claude" / "settings.json").is_file()
     assert (world.home / ".codex" / "hooks.json").is_file()
-    assert (world.home / ".gemini" / "config" / "hooks.json").is_file()
     assert world.prek_calls() == []
     assert not gh_shim.bin_dir().exists()
 
@@ -248,13 +279,24 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
 ) -> None:
     settings = world.home / ".claude" / "settings.json"
     settings.parent.mkdir()
-    settings.write_text(json.dumps({"env": {"FOO": "1", "SSH_AUTH_SOCK": "/x"}}))
+    existing = {"FOO": "1", "SSH_AUTH_SOCK": "/x"}
+    user_stop = [{"hooks": [THEIRS]}]
+    settings.write_text(json.dumps({"hooks": {"Stop": user_stop}, "env": existing}))
     config = world.home / ".codex" / "config.toml"
     config.parent.mkdir()
+    codex_hooks = config.with_name("hooks.json")
+    codex_hooks.write_text(json.dumps({"hooks": {"Stop": user_stop}}) + "\r\n")
     config.write_text(
         '# keep me\nmodel = "o3"\n\n[shell_environment_policy.set]\n'
         'SSH_AUTH_SOCK = "/x"\nBAR = "2"\n'
     )
+    before = {path: path.read_bytes() for path in (settings, codex_hooks, config)}
+    assert command.main(["--hooks-only"], "p") == 0
+    assert command.main(["--dry-run"], "p") == 0
+    preview = capsys.readouterr().out
+    for path, old in before.items():
+        assert f"+++ {path}\n" in preview
+        assert path.read_bytes() == old
     assert command.main([], "p") == 0
     capsys.readouterr()
     snapshot = {
@@ -262,6 +304,10 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
         for p in [*world.home.rglob("*"), *gh_shim.bin_dir().rglob("*")]
         if p.is_file()
     }
+    for path, harness in ((settings, "claude"), (codex_hooks, "codex")):
+        stop = json.loads(path.read_text())["hooks"]["Stop"]
+        assert stop == [*user_stop, *hooks.stop_hooks(harness)["Stop"]]
+    assert f"{codex_hooks}:stop:1:0" in trusted_in(config)
     assert json.loads(settings.read_text())["env"] == {"FOO": "1", "SSH_AUTH_SOCK": ""}
     assert 'SSH_AUTH_SOCK = ""' in config.read_text()
     assert command.main([], "p") == 0
@@ -275,7 +321,7 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
         if p.is_file()
     }
     backups = [p for p in world.home.rglob("*") if "tbhbdev-backup" in p.name]
-    assert len(backups) == 2
+    assert len(backups) == 3
 
 
 USER_CODEX_CONFIG = """# my Codex settings

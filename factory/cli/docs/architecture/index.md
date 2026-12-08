@@ -4,3 +4,4 @@ The architecture of `tbhbdev-next`, the Go command-line tool, in numbered sectio
 
 * [Introduction and goals](01-introduction-and-goals.md) - The users and goals of `tbhbdev-next` and its three module roots.
 * [Constraints](02-constraints.md) - The Go module boundaries, Bazel checks, and rules for sharing the command-line project with Python.
+* [Glossary](12-glossary.md) - The terms command class, hook, wrapper, and result as the command dispatch fixtures use them.
