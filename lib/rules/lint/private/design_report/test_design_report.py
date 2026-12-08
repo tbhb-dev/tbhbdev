@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics hotspots rdeps
+# cspell:words apidiff gometrics hotspots rdeps
 
 import json
 import os
@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
+from api import api_section
 from comparison import difference
 from metrics import measure, median_test_reach
 
@@ -78,7 +79,10 @@ class DesignReportTest(TestCase):
         report = difference(base, head)
         assert "| cumulative component dependency | 3 | 4 | +1 |" in report
         assert "<code>fixture/d</code> (new) — fan out 0 → 1, functions 0 → 1" in report
-        assert "<code>fixture/c</code> — fan in 2 → 3" in report
+        assert (
+            "<code>fixture/c</code> — abstractness 1 → 0, distance 0 → 1, fan in 2 → 3"
+            in report
+        )
         assert "## Longest command import path (depth 2)" in report
         assert (
             "<code>fixture/cmd/app</code> → <code>fixture/internal/bridge</code> → "
@@ -127,6 +131,26 @@ class DesignReportTest(TestCase):
         assert "cumulative component dependency | 2 | 2 | +0 |" in python_part
         assert "| cumulative component dependency | 3 | 4 | +1 |" in go_part
         assert "<code>fixture/d</code> (new)" in go_part
+        base_table, head_table = go_part.split("### Head")
+        assert "### Base" in base_table
+        assert (
+            "| <code>fixture/c</code> | <code>domain</code> | 0.00 | 1.00 | 0.00 |"
+            in (base_table)
+        )
+        assert (
+            "Instability | Abstractness | Distance from the main sequence |"
+            in head_table
+        )
+        for package, layer, metrics in (
+            ("a", "entry", "1.00 | 0.00 | 0.00"),
+            ("b", "services", "0.50 | 0.50 | 0.00"),
+            ("c", "domain", "0.00 | 0.00 | 1.00"),
+            ("d", "entry", "1.00 | 0.00 | 0.00"),
+        ):
+            assert (
+                f"| <code>fixture/{package}</code> | <code>{layer}</code> | {metrics} |"
+                in (head_table)
+            )
 
     def test_go_package_budget_ratchets_each_metric(self) -> None:
         cases = (
@@ -188,6 +212,37 @@ class DesignReportTest(TestCase):
                 assert run_report([tmp, tmp, "--go", str(broken), str(clean)]) == 0
                 assert run_report([tmp, tmp, "--go", str(clean), str(broken)]) == 1
         assert errors.getvalue() == f"{violation}\n"
+
+    def test_api_changes_tell_addition_from_breaking_change(self) -> None:
+        # The text is what apidiff prints for each module: one release of the
+        # config module changes a signature, the first one of support adds.
+        config = "go.tbhb.dev/tbhbdev/factory/config"
+        support = "go.tbhb.dev/tbhbdev/factory/support"
+        texts = {
+            config: (FIXTURES / "api_config.txt").read_text(encoding="utf-8"),
+            support: (FIXTURES / "api_support.txt").read_text(encoding="utf-8"),
+            "go.tbhb.dev/tbhbdev/factory/none": "",
+        }
+        section = api_section(texts)
+        parts = section.split("### ")
+        assert parts[0] == "## Exported API changes\n\n"
+        old = "func(string) (*Config, error)"
+        new = "func(string, int) (*Config, error)"
+        by_module = {part.split("\n")[0]: part for part in parts[1:]}
+        assert by_module[f"<code>{config}</code>"].rstrip().splitlines()[2:] == [
+            f"- breaking: <code>Load</code> changed from {old} to {new}",
+            "- added: <code>Config.Name</code>",
+        ]
+        assert by_module[f"<code>{support}</code>"].rstrip().splitlines()[2:] == [
+            "- added: <code>Helper</code>"
+        ]
+        none = by_module["<code>go.tbhb.dev/tbhbdev/factory/none</code>"]
+        assert "No exported API changes." in none
+        out = StringIO()
+        with redirect_stdout(out):
+            assert run_report(["--api", f"{config}={FIXTURES / 'api_config.txt'}"]) == 0
+        assert "- breaking: <code>Load</code>" in out.getvalue()
+        assert failure(["--api", "no-equals-sign"]) is ValueError
 
     def test_history_ranks_coupling_and_hotspots(self) -> None:
         # Three commits: a and b change together twice, c once with both.
