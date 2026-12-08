@@ -1,6 +1,7 @@
 """GraphQL page reads and row hydration for issue snapshots."""
 
-from subprocess import SubprocessError  # nosec B404
+import time
+from subprocess import CalledProcessError, SubprocessError  # nosec B404
 from typing import TYPE_CHECKING, NoReturn, cast
 
 from tbhbdev.content_model import Refused
@@ -31,24 +32,31 @@ _W_FIELDS = """... on ProjectV2ItemFieldSingleSelectValue { name field {
 ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2Field { name } } }
 ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2Field { name } } }
 ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2Field { name } } }"""
-_REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
-repository(owner: $owner, name: $name) {{
-nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
-issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
-nodes {{ id number title body state issueType {{ name }} updatedAt
+_ISSUE_NODE = f"""id number title body state issueType {{ name }} updatedAt
 parent {{ {_LINK} }}
 issueFieldValues(first: 100) {{ nodes {{ {_F_VALS} }} pageInfo {{
 hasNextPage endCursor }} }} labels(first: 100) {{ nodes {{ name }} pageInfo {{
 hasNextPage endCursor }} }} comments(first: 100) {{ nodes {{ id body updatedAt }}
 pageInfo {{ hasNextPage endCursor }} }}
 subIssues(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }}
-blockedBy(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }} }}
-pageInfo {{ hasNextPage endCursor }} }} }} }}"""
-_WORK_QUERY = f"""query($project: ID!, $cursor: String) {{ node(id: $project) {{
-... on ProjectV2 {{ id title items(first: 100, after: $cursor) {{ nodes {{ id updatedAt
+blockedBy(first: 100) {{ nodes {{ {_LINK} }} pageInfo {{ hasNextPage endCursor }} }}"""
+_REPO_QUERY = f"""query($owner: String!, $name: String!, $cursor: String) {{
+repository(owner: $owner, name: $name) {{
+nameWithOwner visibility isArchived defaultBranchRef {{ name }} updatedAt
+issues(first: 100, after: $cursor, states: [OPEN, CLOSED]) {{
+nodes {{ {_ISSUE_NODE} }} pageInfo {{ hasNextPage endCursor }} }} }} }}"""
+_ISSUE_QUERY = f"""query($owner: String!, $name: String!, $number: Int!) {{
+repository(owner: $owner, name: $name) {{ issue(number: $number) {{
+{_ISSUE_NODE} }} }} }}"""
+_ITEM_NODE = f"""id updatedAt
 content {{ ... on Issue {{ number repository {{ nameWithOwner }} }} }}
 fieldValues(first: 100) {{ nodes {{ {_W_FIELDS} }} pageInfo {{
-hasNextPage endCursor }} }} }} pageInfo {{ hasNextPage endCursor }} }} }} }} }}"""
+hasNextPage endCursor }} }}"""
+_WORK_QUERY = f"""query($project: ID!, $cursor: String) {{ node(id: $project) {{
+... on ProjectV2 {{ id title items(first: 100, after: $cursor) {{
+nodes {{ {_ITEM_NODE} }} pageInfo {{ hasNextPage endCursor }} }} }} }} }}"""
+_ITEM_QUERY = f"""query($item: ID!) {{ node(id: $item) {{
+... on ProjectV2Item {{ project {{ id }} {_ITEM_NODE} }} }} }}"""
 
 
 def _refuse(message: str) -> NoReturn:
@@ -56,10 +64,25 @@ def _refuse(message: str) -> NoReturn:
 
 
 def _graphql(api: Client, query: str, variables: Json, context: str) -> Json:
-    try:
-        resp = api.graphql(query, variables)
-    except (OSError, RuntimeError, ValueError, SubprocessError) as exc:
-        _refuse(f"{context}: {exc}")
+    resp: Json = {}
+    for delay in (1, 2, 0):
+        try:
+            resp = api.graphql(query, variables)
+            break
+        except CalledProcessError as exc:
+            reason = str(exc.stderr).casefold()
+            if "refused by the agent gh budget" in reason:
+                _refuse(f"{context}: incomplete data, GitHub request budget exhausted")
+            if "rate limit exceeded" in reason:
+                _refuse(f"{context}: incomplete data, GitHub rate limit exhausted")
+            if "http 429" not in reason:
+                _refuse(f"{context}: {exc}")
+            if not delay:
+                _refuse(f"{context}: incomplete data, GitHub throttled the refresh")
+            # Each attempt goes through gh and its budget reservation.
+            time.sleep(delay)
+        except (OSError, RuntimeError, ValueError, SubprocessError) as exc:
+            _refuse(f"{context}: {exc}")
     if not isinstance(resp, dict) or resp.get("errors"):
         _refuse(f"{context}: GraphQL error")
     data = resp.get("data")
@@ -233,3 +256,28 @@ def page_work_items(api: Client, work_project: str) -> dict[str, Json]:
 
     rows = [_work_item_row(n, work_project) for n in _paginate(page_fn, work_project)]
     return {cast("str", r["item_id"]): r for r in rows}
+
+
+def fetch_issue(api: Client, address: str) -> Json | None:
+    """Fetch the current row for ADDRESS, or None when the issue is gone."""
+    repo, _, number = address.casefold().rpartition("#")
+    owner, _, name = repo.partition("/")
+    if not (owner and name and number.isdigit()):
+        _refuse(f"invalid issue address {address}")
+    v: Json = {"owner": owner, "name": name, "number": int(number)}
+    repository = _graphql(api, _ISSUE_QUERY, v, address).get("repository")
+    if not isinstance(repository, dict):
+        _refuse(f"repository {repo}: restricted or unavailable")
+    node = repository.get("issue")
+    return _issue_row(api, repo, node) if isinstance(node, dict) else None
+
+
+def fetch_work_item(api: Client, item_id: str, work_project: str | None) -> Json | None:
+    """Fetch the current row for Work item ITEM_ID, or None when it is gone."""
+    node = _graphql(api, _ITEM_QUERY, {"item": item_id}, item_id).get("node")
+    if not isinstance(node, dict) or not node:
+        return None
+    project = node.get("project")
+    if not isinstance(project, dict):
+        _refuse(f"Work item {item_id}: project unavailable")
+    return _work_item_row(node, item_id) if project.get("id") == work_project else None

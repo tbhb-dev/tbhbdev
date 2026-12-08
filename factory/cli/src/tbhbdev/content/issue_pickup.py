@@ -13,6 +13,7 @@ from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_link_edges import satisfied
 from tbhbdev.content.issue_read import qualified_ref
+from tbhbdev.content.issue_read_snapshot import refresh_from_gateway
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Json, Refused, split_issue_record
 from tbhbdev.support.touches import parse_touches
@@ -243,10 +244,13 @@ def main(argv: list[str], prog: str) -> int:
         credential = os.environ.get("TBHBDEV_SNAPSHOT_CREDENTIAL") or "default"
         store = IssueSnapshotStore(db, SnapshotScope(credential, tuple(args.repo)))
         api = GitHubClient()
-        snapshot = store.run_snapshot(api, offline=args.snapshot)
+        gateway = os.environ.get("TBHBDEV_EVENT_GATEWAY")
+        if gateway:
+            refresh_from_gateway(store, api, gateway)
+        snapshot = store.run_snapshot(api, offline=args.snapshot or bool(gateway))
         pickup = _Pickup(snapshot.rows["issue"], context, api)
         problems = pickup.unavailable()
-        if not 0 <= snapshot.age_seconds <= _MAX_SNAPSHOT_AGE:
+        if not gateway and not 0 <= snapshot.age_seconds <= _MAX_SNAPSHOT_AGE:
             problems.append("stale issue snapshot")
         empty: tuple[dict[str, str | None], dict[str, list[str]]] = ({}, {})
         selected, reasons = empty if problems else pickup.select()

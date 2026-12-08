@@ -5,20 +5,25 @@ import json
 import os
 import re
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, cast
+from time import monotonic
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast
+
+import httpx2
 
 from tbhbdev import runner
 from tbhbdev.adr_decision import read_rulings
-from tbhbdev.content.issue_client import IssueRef
-from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
+from tbhbdev.content.issue_client import GitHubClient, IssueRef
+from tbhbdev.content.issue_snapshot import EventBatch, IssueSnapshotStore, SnapshotScope
+from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
 from tbhbdev.content_model import Refused
 from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from tbhbdev.content.issue_client import Client
     from tbhbdev.content_model import Json
 
 _GITHUB_REMOTE = re.compile(
@@ -29,6 +34,9 @@ _GITHUB_REMOTE = re.compile(
 _NAME_WITH_OWNER = re.compile(
     r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.+(?:/|\Z))[A-Za-z0-9_.-]+"
 )
+_MAX_BACKLOG = 60
+_RELATION_EVENTS = {"sub_issues", "issue_dependencies", "issue_relates_to"}
+_EDGE_ENDPOINTS = 2
 
 
 class SnapshotReadOps(NamedTuple):
@@ -41,6 +49,197 @@ class SnapshotReadOps(NamedTuple):
     emit: Callable[
         [argparse.Namespace, Json, list[Json], Sequence[str], list[str]], int
     ]
+
+
+class Delivery(NamedTuple):
+    """One gateway delivery, read as a hint that an object changed."""
+
+    delivery_id: str
+    kind: Literal["issue", "work_item"]
+    key: str
+
+
+def refresh_events(
+    store: IssueSnapshotStore,
+    api: Client,
+    deliveries: Sequence[Delivery],
+    window: tuple[int, int],
+    work_project: str | None,
+) -> None:
+    """Fetch current objects and commit the rows, receipts, and cursor together."""
+    pending = store.pending_deliveries({d.delivery_id for d in deliveries})
+    hinted = dict.fromkeys(
+        (d.kind, d.key.casefold() if d.kind == "issue" else d.key)
+        for d in deliveries
+        if d.delivery_id in pending
+    )
+    upserts: dict[str, dict[str, Json]] = {"issue": {}, "work_item": {}}
+    deletes: dict[str, set[str]] = {"issue": set(), "work_item": set()}
+    for kind, key in hinted:
+        if kind == "issue" and key.rpartition("#")[0] not in store.scope.access_set:
+            msg = f"delivery for {key} is outside the snapshot access set"
+            raise Refused(msg)
+        row = (
+            fetch_issue(api, key)
+            if kind == "issue"
+            else fetch_work_item(api, key, work_project)
+        )
+        if row is None:
+            deletes[kind].add(key)
+        else:
+            upserts[kind][key] = row
+    store.apply_refresh(upserts, deletes, EventBatch(*window, pending))
+
+
+def _issue_address(issue: object, repository: object) -> str | None:
+    if not isinstance(issue, dict) or "pull_request" in issue:
+        return None
+    number = issue.get("number")
+    url = issue.get("repository_url")
+    repo = url.partition("/repos/")[2] if isinstance(url, str) else repository
+    if (
+        isinstance(repo, str)
+        and _NAME_WITH_OWNER.fullmatch(repo)
+        and type(number) is int
+    ):
+        return f"{repo.casefold()}#{number}"
+    return None
+
+
+def _deliveries(
+    event: Json, repos: tuple[str, ...], project: str | None
+) -> list[Delivery] | None:
+    if event.get("provider") != "github":
+        return []
+    kind, delivery_id = str(event["event"]), str(event["delivery"])
+    payload = cast("Json", event["payload"])
+    if project and kind in {"projects_v2", "projects_v2_item"}:
+        changed = payload.get(kind)
+        record = changed if isinstance(changed, dict) else {}
+        project_key = "node_id" if kind == "projects_v2" else "project_node_id"
+        if record.get(project_key, project) != project:
+            return []
+        item_id = record.get("node_id")
+        return (
+            [Delivery(delivery_id, "work_item", item_id)]
+            if kind == "projects_v2_item"
+            and payload.get("action") != "deleted"
+            and isinstance(item_id, str)
+            else None
+        )
+    relation = kind in _RELATION_EVENTS
+    repo = event.get("repository")
+    endpoints = (
+        {
+            address
+            for name in (
+                "parent_issue",
+                "sub_issue",
+                "blocked_issue",
+                "blocking_issue",
+                "related_issue",
+            )
+            if (address := _issue_address(payload.get(name), repo))
+        }
+        if relation
+        else set()
+    )
+    if primary := _issue_address(payload.get("issue"), repo):
+        endpoints.add(primary)
+    scoped = [a for a in sorted(endpoints) if a.rpartition("#")[0] in repos]
+    missing_endpoint = relation and len(endpoints) < _EDGE_ENDPOINTS
+    removed_issue = kind == "issues" and payload.get("action") in {
+        "deleted",
+        "transferred",
+    }
+    if (missing_endpoint or removed_issue) and (scoped or repo in repos):
+        return None
+    # Pickup reads PR prerequisites live using the same client.
+    return [Delivery(delivery_id, "issue", address) for address in scoped]
+
+
+def refresh_from_gateway(store: IssueSnapshotStore, api: Client, url: str) -> None:
+    """Bring the snapshot up to date before a loop can use it."""
+    token = os.environ.get("TBHBDEV_EVENT_GATEWAY_TOKEN")
+    if not token:
+        msg = "event gateway read requires a token"
+        raise Refused(msg)
+    after, compared, saved_project = store.event_state()
+    project = os.environ.get("TBHBDEV_WORK_PROJECT") or saved_project
+    repair = (
+        compared is None
+        or datetime.now(UTC) - compared >= timedelta(days=1)
+        or project != saved_project
+    )
+    start, deadline = after, monotonic() + _MAX_BACKLOG
+    covered: set[str] = set()
+    while monotonic() < deadline:
+        try:
+            reply = httpx2.get(
+                f"{url.rstrip('/')}/v1/events",
+                params={"after": after},
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=10.0,
+            )
+            page = reply.raise_for_status().json()
+            events, last = cast("list[Json]", page["events"]), int(page["last_seq"])
+            sequences = {event["seq"] for event in events}
+            now = datetime.now(UTC)
+            repair |= (
+                bool(page.get("gap"))
+                or sequences != set(range(after + 1, after + 1 + len(events)))
+                or last != after + len(events)
+            )
+            repair |= any(
+                (
+                    now - datetime.fromisoformat(str(event["received_at"]))
+                ).total_seconds()
+                > _MAX_BACKLOG
+                for event in events
+            )
+            hints = [
+                _deliveries(event, store.scope.access_set, project) for event in events
+            ]
+        except (
+            httpx2.HTTPError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+        ) as exc:
+            msg = f"event gateway read failed: {exc}"
+            raise Refused(msg) from exc
+        if last < after:
+            msg = "event gateway cursor moved backward"
+            raise Refused(msg)
+        repair |= None in hints
+        if repair:
+            covered.update(
+                str(event["delivery"])
+                for event in events
+                if event.get("provider") == "github"
+            )
+            if last == after:
+                store.bootstrap(
+                    api, work_project=project, events=EventBatch(start, after, covered)
+                )
+                repair = False
+                covered.clear()
+                start = after
+        elif last == after:
+            return
+        else:
+            refresh_events(
+                store,
+                api,
+                [d for group in hints if group for d in group],
+                (after, last),
+                project,
+            )
+            start = last
+        after = last
+    msg = "incomplete snapshot: event gateway backlog did not clear in 60 seconds"
+    raise Refused(msg)
 
 
 def _parse_github_repo(url: str) -> str | None:
@@ -128,6 +327,8 @@ def run_snapshot_read(
     sections = args.include or []
     repos = _snapshot_repos(args, ref, ops)
     store = snapshot_store(repos)
+    if ref is None and (gateway := os.environ.get("TBHBDEV_EVENT_GATEWAY")):
+        refresh_from_gateway(store, GitHubClient(), gateway)
     rows = store.run_snapshot(offline=True).rows["issue"]
     repo_set = {repo.casefold() for repo in repos}
     rows = [row for row in rows if str(row.get("repo", "")).casefold() in repo_set]
