@@ -788,6 +788,58 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     assert store.event_cursor() == 10
 
 
+def test_v8_a_stale_backlog_stops_pickup_until_issue_refresh(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    store = _work_store(path, _world({1: "a"}, []))
+    reads.refresh_events(store, _world({1: "a"}, []), [], 2)
+    _gateway_env(monkeypatch, path)
+    world = _world({1: "edited"}, [])
+    monkeypatch.setattr(reads, "GitHubClient", lambda: world)
+    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: world)
+    plan = tmp_path / "plans.json"
+    plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
+    pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha", "--snapshot"]
+    event = _issue_event(3, "tbhb-dev/alpha", 1)
+
+    def problems(received_at: str | None) -> list[str]:
+        stamped = {**event, "received_at": received_at} if received_at else event
+        _pages(monkeypatch, {2: {"events": [stamped], "last_seq": 3}})
+        cli.main(pickup)
+        return json.loads(capsys.readouterr().out)["problems"]
+
+    assert problems("2999-01-01T00:00:00.123456789Z") == []
+    assert problems(None) == []
+    assert problems("2020-01-01T00:00:00Z") == [
+        "gateway backlog older than 60 seconds; run tbhbdev issue refresh"
+    ]
+    _pages(monkeypatch, {2: {"gap": {"from": 3, "to": 9}, "events": [], "last_seq": 9}})
+    cli.main(pickup)
+    assert "retention gap" in (g := json.loads(capsys.readouterr().out)["problems"][0])
+    assert "pickup without --snapshot" in g
+    assert "issue refresh" not in g
+    _pages(
+        monkeypatch,
+        {
+            2: {
+                "events": [{**event, "received_at": "2020-01-01T00:00:00Z"}],
+                "last_seq": 3,
+            }
+        },
+    )
+    assert cli.main(["issue", "refresh", "--repo", "tbhb-dev/alpha"]) == 0
+    assert (store.event_cursor(), store.list_rows("issue")[0]["title"]) == (3, "edited")
+    assert json.loads(capsys.readouterr().out) == {"cursor": 3}
+    _pages(monkeypatch, {})
+    assert problems(None) == []
+    monkeypatch.delenv("TBHBDEV_EVENT_GATEWAY")
+    assert cli.main(["issue", "refresh", "--repo", "tbhb-dev/alpha"]) == 1
+    assert "TBHBDEV_EVENT_GATEWAY" in capsys.readouterr().err
+
+
 def _ruling(number: int, key: str, **changes: object) -> dict[str, object]:
     record = {
         "type": "Decision",
