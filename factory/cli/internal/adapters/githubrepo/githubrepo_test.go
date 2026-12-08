@@ -156,13 +156,10 @@ func TestRepositoryRefusesBeforeSending(t *testing.T) {
 func TestNewRejectsUnpinnedClients(t *testing.T) {
 	t.Parallel()
 
-	_, err := githubrepo.New("https://x/", nil, nil, nil)
-	if !errors.Is(err, githubrepo.ErrNoPool) {
-		t.Fatalf("nil pool error = %v", err)
-	}
+	_, noPool := githubrepo.New("https://x/", nil, nil, nil)
+	_, noTLS := githubrepo.New("http://x/", x509.NewCertPool(), nil, nil)
 
-	_, err = githubrepo.New("http://x/", x509.NewCertPool(), nil, nil)
-	if !errors.Is(err, githubrepo.ErrBadOrigin) {
-		t.Fatalf("http origin error = %v", err)
+	if !errors.Is(noPool, githubrepo.ErrUnpinned) || !errors.Is(noTLS, githubrepo.ErrUnpinned) {
+		t.Fatalf("errors = %v, %v", noPool, noTLS)
 	}
 }

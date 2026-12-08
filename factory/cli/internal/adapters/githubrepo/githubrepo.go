@@ -32,10 +32,8 @@ var (
 	ErrUnexpected = errors.New("github: unexpected response")
 	// ErrMalformed reports a success response whose body is not a repository.
 	ErrMalformed = errors.New("github: malformed response")
-	// ErrNoPool reports a missing certificate pool.
-	ErrNoPool = errors.New("github: certificate pool required")
-	// ErrBadOrigin reports an origin that is not an https URL.
-	ErrBadOrigin = errors.New("github: origin must be an https URL")
+	// ErrUnpinned reports a missing certificate pool or an origin that is not an https URL.
+	ErrUnpinned = errors.New("github: an https origin and a certificate pool are required")
 )
 
 // Client reads repositories from one origin with one pinned certificate pool.
@@ -51,13 +49,9 @@ func New(
 	reserve func(context.Context) error,
 	token func(context.Context) (string, error),
 ) (*Client, error) {
-	if pool == nil {
-		return nil, ErrNoPool
-	}
-
 	base, err := url.Parse(origin)
-	if err != nil || base.Scheme != "https" || base.Host == "" {
-		return nil, fmt.Errorf("%w: %q", ErrBadOrigin, origin)
+	if err != nil || pool == nil || base.Scheme != "https" || base.Host == "" {
+		return nil, fmt.Errorf("%w: %q", ErrUnpinned, origin)
 	}
 
 	transport := new(http.Transport)

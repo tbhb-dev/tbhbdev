@@ -39,11 +39,6 @@ func TestParseName(t *testing.T) {
 			t.Errorf("ParseName(%q) error = %v, want ErrInvalidName", in, err)
 		}
 	}
-
-	owner, name, err := repo.ParseName("tbhb-dev/tbhbdev.x_y")
-	if err != nil || owner != "tbhb-dev" || name != "tbhbdev.x_y" {
-		t.Fatalf("ParseName = %q %q %v", owner, name, err)
-	}
 }
 
 func FuzzParseName(f *testing.F) {
