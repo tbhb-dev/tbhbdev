@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics rdeps
+# cspell:words apidiff gometrics rdeps
 
 import json
 import sys
 import tokenize
 from pathlib import Path
 
+from api import api_section
 from comparison import difference, label
 from coupling import commits, ranking
 from metrics import Report, budget_failures, measure, median_test_reach
@@ -93,6 +94,13 @@ def history(log: Path, root: Path) -> str:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--history"]:
         sys.stdout.write(history(Path(argv[1]), Path(argv[2])))
+        return 0
+    if argv[:1] == ["--api"]:
+        # Each argument is MODULE_PATH=FILE, the text of `apidiff` for that
+        # module. Advisory: a breaking change is reported, never gated.
+        paths = dict(argument.split("=", 1) for argument in argv[1:])
+        texts = {m: Path(f).read_text(encoding="utf-8") for m, f in paths.items()}
+        sys.stdout.write(api_section(texts))
         return 0
     if argv[:1] == ["--check"]:
         return check(Path(argv[1]), Path(argv[2]))
