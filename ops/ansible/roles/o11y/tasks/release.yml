@@ -35,6 +35,10 @@
       ref: "{{ o11y_alert_discord_webhook_ref }}"
     - name: alert_smtp_password
       ref: "{{ o11y_alert_smtp_password_ref }}"
+    - name: alert_gateway_url
+      ref: "{{ o11y_alert_gateway_url_ref }}"
+    - name: alert_gateway_secret
+      ref: "{{ o11y_alert_gateway_secret_ref }}"
   no_log: true
   diff: false
 

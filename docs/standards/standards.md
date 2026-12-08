@@ -50,7 +50,10 @@ This standard has no exceptions.
 ## Related
 
 - [Errors and exit codes standard](errors-and-exit-codes.md)
+- [Go observability standard](go-observability.md)
 - [Go testing standard](go-testing.md)
+- [Observability standard](observability.md)
 - [Repository instructions](../../AGENTS.md)
 - [Constitution](../constitution/README.md)
+- [Dependencies standard](dependencies.md)
 - [Human command-line experience](ux-cli-human.md)

@@ -71,6 +71,11 @@ DIRECTORIES = (
 WEBHOOK = "alert_discord_webhook_url"
 SMTP = "alert_smtp_password"
 PLACEHOLDER = "http://127.0.0.1:9/o11y-no-webhook"
+GATEWAY_PLACEHOLDERS = {
+    "alert_gateway_url": "http://127.0.0.1:9",
+    "alert_gateway_secret": "local-grafana-placeholder",  # nosec B105: dummy value
+}
+PLACEHOLDERS = {WEBHOOK: PLACEHOLDER, SMTP: "", **GATEWAY_PLACEHOLDERS}
 type Status = Literal["missing", "invalid", "ok", "unreadable"]
 
 
@@ -82,6 +87,8 @@ class Facts:
     smtp_exists: bool
     leftovers: tuple[str, ...]
     symlinks: tuple[str, ...] = ()
+    gateway_missing: tuple[str, ...] = ()
+    gateway_non_regular: str | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +159,11 @@ def plan(facts: Facts, secrets_owner: tuple[int, int]) -> Plan | Refusal:
     """Refuse unsafe facts before describing any changes."""
     if facts.symlinks:
         return Refusal(f"refusing symlink {facts.symlinks[0]!r}; nothing was changed")
+    if facts.gateway_non_regular is not None:
+        return Refusal(
+            f"refusing {facts.gateway_non_regular!r}: expected a regular file; "
+            "nothing was changed"
+        )
     generations = []
     for secret, status, guard in zip(
         SECRETS, facts.statuses, facts.guards, strict=True
@@ -173,11 +185,12 @@ def plan(facts: Facts, secrets_owner: tuple[int, int]) -> Plan | Refusal:
         steps.append(WritePlaceholder(WEBHOOK))
     if not facts.smtp_exists:
         steps.append(WritePlaceholder(SMTP))
+    steps.extend(WritePlaceholder(name) for name in facts.gateway_missing)
     steps.append(WriteS3Env(*secrets_owner))
     steps.extend(
         SetOwnerMode(f"secrets/{s.name}", s.uid, s.gid, s.mode) for s in SECRETS
     )
     steps.extend(
-        SetOwnerMode(f"secrets/{name}", 472, 472, 0o400) for name in (WEBHOOK, SMTP)
+        SetOwnerMode(f"secrets/{name}", 472, 472, 0o400) for name in PLACEHOLDERS
     )
     return Plan(tuple(steps))
