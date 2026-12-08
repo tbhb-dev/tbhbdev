@@ -1,0 +1,227 @@
+"""Exercise factory/cli/combine_coverage.sh."""
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+from coverage import CoverageData
+
+WORKSPACE = next(
+    parent.parent
+    for parent in Path(__file__).resolve().parents
+    if parent.name == "factory"
+)
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+
+
+def _write_coverage_event(
+    tmp_path: Path, name: str, source: str, arcs: list[tuple[int, int]]
+) -> dict[str, object]:
+    raw = tmp_path / name / "test.outputs/.coverage"
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    data = CoverageData(basename=str(raw))
+    data.add_arcs({source: arcs})
+    data.write()
+    return {
+        "id": {"testResult": {"label": f"//factory/cli/tests:{name}"}},
+        "testResult": {
+            "cachedLocally": True,
+            "testActionOutput": [
+                {"name": "test.outputs/.coverage", "uri": raw.as_uri()}
+            ],
+        },
+    }
+
+
+def _run_combine_coverage(
+    tmp_path: Path,
+    events: list[dict[str, object]],
+    query_script: str,
+    **extra_env: str,
+) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "events.json").write_text("\n".join(map(json.dumps, events)))
+    bazelisk = tmp_path / "bazelisk"
+    bazelisk.write_text(
+        f"""#!/usr/bin/env bash
+set -euo pipefail
+case "$1" in
+  query)
+    printf '%s\\n' "$2" >>query.log
+    {query_script}
+    ;;
+  test)
+    for arg in "$@"; do
+      case "$arg" in
+        --nocache_test_results | --test_arg=*) exit 1 ;;
+        --nozip_undeclared_test_outputs) exit 1 ;;
+        --target_pattern_file=*) cp "${{arg#*=}}" tested.log ;;
+        --build_event_json_file=*) cp events.json "${{arg#*=}}" ;;
+      esac
+    done
+    ;;
+  info) printf '%s\\n' "$PWD" ;;
+  *) exit 1 ;;
+esac
+"""
+    )
+    bazelisk.chmod(0o700)
+    coverage = tmp_path / "coverage"
+    coverage.write_text(
+        f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -m coverage "$@"\n'
+    )
+    coverage.chmod(0o700)
+    env = {
+        key: val for key, val in os.environ.items() if not key.startswith("COVERAGE_")
+    }
+    env.update(
+        BUILD_WORKSPACE_DIRECTORY=str(tmp_path),
+        PATH=f"{tmp_path}:{env['PATH']}",
+        **extra_env,
+    )
+    script = WORKSPACE / "factory/cli/combine_coverage.sh"
+    return subprocess.run(
+        ["bash", str(script), coverage.name],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _init_coverage_repo(tmp_path: Path, files: dict[str, str]) -> str:
+    cli = tmp_path / "factory/cli"
+    (cli / "src/tbhbdev").mkdir(parents=True)
+    (cli / ".coveragerc").write_text("[run]\nrelative_files = true\n")
+    for rel, content in files.items():
+        (cli / rel).write_text(content)
+    subprocess.run([*GIT, "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "commit", "-q", "-m", "base"], cwd=tmp_path, check=True)
+    return subprocess.check_output(
+        [*GIT, "rev-parse", "HEAD"], cwd=tmp_path, text=True
+    ).strip()
+
+
+def test_cli_coverage_combines_cached_results(tmp_path: Path) -> None:
+    cli = tmp_path / "factory/cli"
+    (cli / "src/tbhbdev").mkdir(parents=True)
+    (cli / ".coveragerc").write_text("[run]\nrelative_files = true\n")
+    events = []
+    # A cached result from before a deletion still records the deleted module.
+    for name in ("first", "second", "deleted"):
+        source = f"src/tbhbdev/{name}.py"
+        if name != "deleted":
+            (cli / source).write_text("value = 1\n")
+        events.append(_write_coverage_event(tmp_path, name, source, [(-1, 1), (1, -1)]))
+    result = _run_combine_coverage(
+        tmp_path, events, "printf '//factory/cli/tests:%s\\n' first second"
+    )
+    assert result.returncode == 0, result.stderr
+    sources = sorted(
+        line
+        for line in (cli / "coverage.lcov").read_text().splitlines()
+        if line.startswith("SF:")
+    )
+    assert sources == ["SF:src/tbhbdev/first.py", "SF:src/tbhbdev/second.py"]
+
+
+def test_cli_coverage_selects_only_affected_targets_for_pr(tmp_path: Path) -> None:
+    base_sha = _init_coverage_repo(
+        tmp_path,
+        {"src/tbhbdev/first.py": "a = 1\n", "src/tbhbdev/second.py": "b = 1\n"},
+    )
+    cli = tmp_path / "factory/cli"
+    (cli / "src/tbhbdev/first.py").write_text("a = 1\nc = 2\n")
+    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "commit", "-q", "-m", "pr"], cwd=tmp_path, check=True)
+
+    targets = tmp_path / "affected-targets.txt"
+    targets.write_text(
+        "//docs:check\n//factory/cli/tests:first\n-//factory/cli/tests:excluded\n"
+    )
+    events = [
+        _write_coverage_event(
+            tmp_path, "first", "src/tbhbdev/first.py", [(-1, 1), (1, 2), (2, -1)]
+        )
+    ]
+    result = _run_combine_coverage(
+        tmp_path,
+        events,
+        "printf '//factory/cli/tests:first\\n'",
+        COVERAGE_TARGETS=str(targets),
+        BASE_SHA=base_sha,
+        HEAD_SHA="HEAD",
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert (tmp_path / "tested.log").read_text().splitlines() == [
+        "//factory/cli/tests:first"
+    ]
+    query = (tmp_path / "query.log").read_text()
+    assert "//factory/cli/tests:first" in query
+    assert "//docs:check" not in query
+
+
+def test_cli_coverage_checks_patch_lines_at_merge_base(tmp_path: Path) -> None:
+    base_sha = _init_coverage_repo(
+        tmp_path,
+        {"src/tbhbdev/mod.py": "kept = 1\nuntouched_untested = 2\n"},
+    )
+    cli = tmp_path / "factory/cli"
+    (cli / "src/tbhbdev/mod.py").write_text(
+        "kept = 1\nuntouched_untested = 2\nchanged_line = 3\n"
+    )
+    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "commit", "-q", "-m", "pr"], cwd=tmp_path, check=True)
+
+    targets = tmp_path / "affected-targets.txt"
+    targets.write_text("//factory/cli/tests:mod\n")
+
+    # Covered changed line passes even when an untouched line is missing.
+    covered = [
+        _write_coverage_event(
+            tmp_path, "mod", "src/tbhbdev/mod.py", [(-1, 1), (1, 3), (3, -1)]
+        )
+    ]
+    ok = _run_combine_coverage(
+        tmp_path,
+        covered,
+        "printf '//factory/cli/tests:mod\\n'",
+        COVERAGE_TARGETS=str(targets),
+        BASE_SHA=base_sha,
+        HEAD_SHA="HEAD",
+    )
+    assert ok.returncode == 0, ok.stderr + ok.stdout
+
+    # Uncovered changed line fails.
+    uncovered = [
+        _write_coverage_event(tmp_path, "mod", "src/tbhbdev/mod.py", [(-1, 1), (1, -1)])
+    ]
+    fail = _run_combine_coverage(
+        tmp_path,
+        uncovered,
+        "printf '//factory/cli/tests:mod\\n'",
+        COVERAGE_TARGETS=str(targets),
+        BASE_SHA=base_sha,
+        HEAD_SHA="HEAD",
+    )
+    assert fail.returncode != 0
+    assert "src/tbhbdev/mod.py" in fail.stdout + fail.stderr
+
+    # New file not measured by any test also fails.
+    (cli / "src/tbhbdev/untested.py").write_text("value = 1\n")
+    subprocess.run([*GIT, "add", "."], cwd=tmp_path, check=True)
+    subprocess.run([*GIT, "commit", "-q", "-m", "untested"], cwd=tmp_path, check=True)
+    unmeasured = _run_combine_coverage(
+        tmp_path,
+        covered,
+        "printf '//factory/cli/tests:mod\\n'",
+        COVERAGE_TARGETS=str(targets),
+        BASE_SHA=base_sha,
+        HEAD_SHA="HEAD",
+    )
+    assert unmeasured.returncode != 0
+    assert "src/tbhbdev/untested.py" in unmeasured.stdout + unmeasured.stderr
