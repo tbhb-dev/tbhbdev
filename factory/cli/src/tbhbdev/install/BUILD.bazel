@@ -38,23 +38,13 @@ cli_py_library(
     deps = [":model"],
 )
 
-cli_py_library(
-    name = "release_gate",
-    srcs = ["release_gate.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":go_asset",
-        ":model",
-    ],
-)
-
 py_binary(
     name = "release_gate_bin",
     srcs = ["release_gate.py"],
     imports = ["../.."],
     legacy_create_init = False,
     main = "release_gate.py",
+    visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":go_asset",
         ":model",
