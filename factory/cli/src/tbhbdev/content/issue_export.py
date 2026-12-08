@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 lazy import argparse
 lazy from collections.abc import Callable
 
-from tbhbdev import adr_decision
+from tbhbdev import adr_decision_trail
 from tbhbdev.content import issue_transfer
 from tbhbdev.content.issue_journal import IssueJournal
 from tbhbdev.content.issue_read import _GitHubReader
@@ -103,7 +103,7 @@ def _run(args: argparse.Namespace) -> Json:
         problems.append("issue journal has pending writes")
     scoped: Json = {}
     if args.decision is not None:
-        issues, decisions = adr_decision.export_trail(issues, args.decision)
+        issues, decisions = adr_decision_trail.export_trail(issues, args.decision)
         scoped["decisions"] = decisions
     return {
         "watermarks": {"start": start, "end": end},
