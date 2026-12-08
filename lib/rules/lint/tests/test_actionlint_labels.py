@@ -4,6 +4,7 @@
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint.private import check_actionlint_labels as checker
 
@@ -16,10 +17,12 @@ LABELS = "self-hosted-runner: {labels: [%s]}\n"
 
 
 @pytest.fixture
-def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> Path:
     baseline = tmp_path / "baseline.yaml"
     baseline.write_text(LABELS % f"{HOSTED}, {ARM}", encoding="utf-8")
-    monkeypatch.setattr(checker, "BASELINE_PATH", baseline)
+    mocker.patch.object(checker, "BASELINE_PATH", baseline)
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(tmp_path))
     path = tmp_path / checker.CONFIG_PATH
     path.parent.mkdir()

@@ -8,6 +8,7 @@ from io import StringIO
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+lazy from pytest_mock import MockerFixture
 
 from lint.private.commit_identity import check_trailers as ai
 
@@ -294,10 +295,10 @@ def test_main(
     text: str,
     status: int,
     output: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(ai.sys, "stdin", StringIO(text))
+    mocker.patch.object(ai.sys, "stdin", StringIO(text))
     assert ai.main() == status
     assert capsys.readouterr() == (output, "")
 
@@ -314,11 +315,11 @@ def test_cli_merge(
     args: list[str],
     status: int,
     output: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     message = f"Generated-by: LLM {GOOD}\n{MERGED}"
-    monkeypatch.setattr(ai.sys, "stdin", StringIO(message))
+    mocker.patch.object(ai.sys, "stdin", StringIO(message))
     assert ai.cli(args) == status
     assert capsys.readouterr() == (output, "")
 
@@ -492,11 +493,11 @@ def test_started_at_checks_each_line() -> None:
 @pytest.mark.parametrize("committer_time", [None, 1735689600])
 def test_main_started_at(
     committer_time: int | None,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     line = f"Generated-by: LLM {GOOD};started_at=2025-01-01T00:05:01Z"
-    monkeypatch.setattr(ai.sys, "stdin", StringIO(line))
+    mocker.patch.object(ai.sys, "stdin", StringIO(line))
     assert ai.main(committer_time) == int(committer_time is not None)
     expected = (
         ""
@@ -521,7 +522,7 @@ def test_cli_started_at(
     args: list[str],
     timestamp: str,
     status: int,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     line = f"Generated-by: LLM {GOOD};started_at={timestamp}"
@@ -530,7 +531,7 @@ def test_cli_started_at(
         if status == 0
         else f"{line}: started_at is more than 300 seconds after the committer date\n"
     )
-    monkeypatch.setattr(ai.sys, "stdin", StringIO(line))
+    mocker.patch.object(ai.sys, "stdin", StringIO(line))
     assert ai.cli(args) == status
     assert capsys.readouterr() == (expected, "")
     result = subprocess.run(
@@ -559,10 +560,10 @@ def test_cli_started_at(
 def test_cli_bad_committer_date(
     args: list[str],
     problem: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(ai.sys, "stdin", StringIO(f"Generated-by: LLM {GOOD}"))
+    mocker.patch.object(ai.sys, "stdin", StringIO(f"Generated-by: LLM {GOOD}"))
     assert ai.cli(args) == 1
     assert capsys.readouterr() == (f"{problem}\n", "")
     result = subprocess.run(

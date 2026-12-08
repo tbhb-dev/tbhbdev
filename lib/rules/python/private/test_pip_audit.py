@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from private import pip_audit
 
@@ -32,7 +33,9 @@ def test_commands_export_the_lock_and_audit_it(
 
 
 @pytest.fixture
-def runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[str], dict[str, object]]]:
+def runs(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> list[tuple[list[str], dict[str, object]]]:
     monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
     calls: list[tuple[list[str], dict[str, object]]] = []
     codes = iter([0, 4])
@@ -43,7 +46,7 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[str], dict[str, obj
         calls.append((command, kwargs | {"cwd": Path.cwd()}))
         return subprocess.CompletedProcess(command, next(codes))
 
-    monkeypatch.setattr(pip_audit.subprocess, "run", fake_run)
+    mocker.patch.object(pip_audit.subprocess, "run", fake_run)
     return calls
 
 
@@ -83,6 +86,7 @@ def test_main_stays_put_outside_bazel_run(
 
 def test_main_stops_when_the_export_fails(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
     monkeypatch.delenv("BUILD_WORKSPACE_DIRECTORY", raising=False)
@@ -92,6 +96,6 @@ def test_main_stops_when_the_export_fails(
         calls.append(command)
         return subprocess.CompletedProcess(command, 3)
 
-    monkeypatch.setattr(pip_audit.subprocess, "run", fake_run)
+    mocker.patch.object(pip_audit.subprocess, "run", fake_run)
     assert pip_audit.main([]) == 3
     assert len(calls) == 1

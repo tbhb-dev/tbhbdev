@@ -8,6 +8,7 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint.private.required_status_checks import check_status_checks as checker
 
@@ -251,11 +252,11 @@ def test_read_and_parse_errors_are_one_line_with_path(
 def test_main_prints_each_failure(
     files: tuple[Path, Path],
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     ruleset, _ = files
     contexts(ruleset, ["first", "second"])
-    monkeypatch.setattr(sys, "argv", ["check_status_checks.py", *map(str, files)])
+    mocker.patch.object(sys, "argv", ["check_status_checks.py", *map(str, files)])
     assert checker.main() == 1
     assert capsys.readouterr().out == (
         f"{ruleset.as_posix()}: required context 'first' has no matching CI job\n"

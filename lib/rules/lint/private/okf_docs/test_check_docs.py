@@ -15,6 +15,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
+lazy from pytest_mock import MockerFixture
 
 from lint.private.okf_docs import check_docs
 
@@ -603,11 +604,14 @@ def test_main_reports_an_invalid_index_schema(
 
 
 def test_main_defaults_to_the_current_directory_and_argv(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     project(tmp_path, {"docs/index.md": ROOT_INDEX})
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["check_docs.py"])
+    mocker.patch.object(sys, "argv", ["check_docs.py"])
     assert check_docs.main() == 0
     assert capsys.readouterr().out.startswith("OK: ")
 

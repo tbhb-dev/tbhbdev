@@ -9,15 +9,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 if TYPE_CHECKING:
     from types import ModuleType
 
 
 @pytest.fixture
-def decide(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def decide(mocker: MockerFixture) -> ModuleType:
     action = Path.cwd() / ".github/actions/affected-targets"
-    monkeypatch.setattr(sys, "path", [str(action), *sys.path])
+    mocker.patch.object(sys, "path", [str(action), *sys.path])
     return importlib.import_module("affected_targets.decide")
 
 

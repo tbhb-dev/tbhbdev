@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from private import import_linter
 
@@ -37,7 +38,7 @@ def test_problems(output: str, expected: list[str]) -> None:
 
 
 def fake_run(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     code: int,
     stdout: str,
 ) -> list[tuple[list[str], dict[str, object]]]:
@@ -47,7 +48,7 @@ def fake_run(
         calls.append((command, kwargs))
         return subprocess.CompletedProcess(command, code, stdout, "err\n")
 
-    monkeypatch.setattr(import_linter.subprocess, "run", run)
+    mocker.patch.object(import_linter.subprocess, "run", run)
     return calls
 
 

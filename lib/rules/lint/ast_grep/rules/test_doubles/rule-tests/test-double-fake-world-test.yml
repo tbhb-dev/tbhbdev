@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-fake-world
+valid:
+  - mocker.patch("pkg.mod.func", autospec=True)
+  - clock.advance(5)
+  - import time
+  - "def test_it(clock, fs_port): ..."
+invalid:
+  - import freezegun
+  - from freezegun import freeze_time
+  - from time_machine import travel
+  - time_machine.travel(0)
+  - mocker.patch("time.time", autospec=True)
+  - mocker.patch("pathlib.Path.exists", autospec=True)
+  - patch("builtins.open", autospec=True)
+  - mocker.patch.object(time, "time", autospec=True)
+  - "def test_it(fs): ..."

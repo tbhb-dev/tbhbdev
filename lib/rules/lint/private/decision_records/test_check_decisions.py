@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+lazy from pytest_mock import MockerFixture
 
 from lint.private.decision_records import check_decisions
 
@@ -190,11 +191,14 @@ def test_main_prints_every_error_and_fails(
 
 
 def test_main_defaults_to_current_directory_and_argv(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     write(tmp_path, ["bad.md"])
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["check_decisions.py"])
+    mocker.patch.object(sys, "argv", ["check_decisions.py"])
     assert check_decisions.main() == 1
     assert capsys.readouterr().out == "docs/decisions/bad.md: expected NNNN-<slug>.md\n"
 
