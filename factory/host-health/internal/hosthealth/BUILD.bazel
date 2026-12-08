@@ -19,6 +19,7 @@ go_library(
     importpath = "github.com/tbhb-dev/tbhbdev/factory/host-health/internal/hosthealth",
     visibility = ["//factory/host-health:__subpackages__"],
     deps = [
+        "//factory/host-health/internal/exit",
         "@io_temporal_go_sdk//client",
         "@io_temporal_go_sdk//worker",
     ],
@@ -40,6 +41,7 @@ go_test(
     srcs = ["hosthealth_internal_test.go"],
     embed = [":hosthealth"],
     visibility = ["//factory/host-health:__pkg__"],
+    deps = ["//factory/host-health/internal/exit"],
 )
 
 go_test(
@@ -52,6 +54,7 @@ go_test(
     env = {"TEMPORAL_CLI": "$(rlocationpath :temporal_cli)"},
     visibility = ["//factory/host-health:__pkg__"],
     deps = [
+        "//factory/host-health/internal/exit",
         "@io_temporal_go_api//enums/v1:enums",
         "@io_temporal_go_sdk//client",
         "@io_temporal_go_sdk//testsuite",
