@@ -665,7 +665,6 @@ max-complexity = 15
 "tests/integration/agent/run_host/test_completion_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_execution_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_publication_io.py" = ["TID251"]
-"tests/integration/agent/run_host/test_republish_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_workspace_io.py" = ["TID251"]
 "tests/integration/agent/test_rescue_io.py" = ["TID251"]
 "tests/integration/agent/test_sweep.py" = ["TID251"]

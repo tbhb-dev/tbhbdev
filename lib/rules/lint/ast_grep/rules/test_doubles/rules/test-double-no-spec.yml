@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-no-spec
+language: Python
+severity: error
+files:
+  - "**/tests/**"
+message: A mock needs a spec; pass spec= or spec_set=, or use create_autospec.
+rule:
+  all:
+    - kind: call
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: "^(Mock|MagicMock|AsyncMock|NonCallableMock|NonCallableMagicMock|PropertyMock)$"
+          - kind: attribute
+            regex: "\\.(Mock|MagicMock|AsyncMock|NonCallableMock|NonCallableMagicMock|PropertyMock)$"
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            has:
+              field: name
+              regex: "^(spec|spec_set)$"
+    # The first positional argument of a mock is its spec.
+    - not:
+        has:
+          field: arguments
+          has:
+            nthChild: 1
+            not:
+              kind: keyword_argument
