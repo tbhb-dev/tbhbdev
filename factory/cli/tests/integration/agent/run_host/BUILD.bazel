@@ -273,7 +273,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:worktree_git",
         "//factory/cli/src/tbhbdev/agent:worktree_hooks",
         "//factory/cli/src/tbhbdev/agent/run_host:auth",
-        "//factory/cli/src/tbhbdev/agent/run_host:design_report",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
         "//factory/cli/src/tbhbdev/agent/run_host:execution",
@@ -282,12 +281,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:preflight",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/agent/run_host:workspace",
-        "//factory/cli/src/tbhbdev/support:github_rest",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
-        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
@@ -431,6 +428,25 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_design_report_io",
+    srcs = ["test_design_report_io.py"],
+    imports = ["../../.."],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent/run_host:design_report",
+        "//factory/cli/src/tbhbdev/agent/run_host:execution",
+        "//factory/cli/src/tbhbdev/support:github_rest",
+        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:run_host_fixtures",
+        "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
