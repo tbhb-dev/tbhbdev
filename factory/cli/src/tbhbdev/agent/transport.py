@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import worktree_errors
-from tbhbdev.agent.decisions import remote_run
+from tbhbdev.agent.decisions import argv, remote_run
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
@@ -67,7 +67,7 @@ def ssh_argv(
     remote: tuple[str, ...],
 ) -> tuple[str, ...]:
     """The driver's call to HOST, which runs REMOTE in the host's shell."""
-    return ssh.ssh_argv(host, remote, find=executable)
+    return ssh.ssh_argv(host, argv.ssh_command(host.shell, remote), find=executable)
 
 
 def call(

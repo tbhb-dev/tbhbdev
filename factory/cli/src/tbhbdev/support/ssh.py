@@ -37,7 +37,7 @@ def executable(name: str) -> str:
 
 def ssh_argv(
     host: Host,
-    remote: tuple[str, ...],
+    remote: tuple[str, ...] | str,
     *,
     find: Callable[[str], str] | None = None,
 ) -> tuple[str, ...]:
@@ -58,6 +58,11 @@ def ssh_argv(
         if key.is_file()
         else ()
     )
+    command = (
+        remote
+        if isinstance(remote, str)
+        else shlex.join((f"/bin/{host.shell}", "-c", shlex.join(remote)))
+    )
     return (
         (executable if find is None else find)("ssh"),
         "-o",
@@ -72,7 +77,7 @@ def ssh_argv(
         "-l",
         host.account,
         host.name,
-        shlex.join((f"/bin/{host.shell}", "-c", shlex.join(remote))),
+        command,
     )
 
 
