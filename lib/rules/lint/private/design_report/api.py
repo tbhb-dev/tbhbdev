@@ -11,7 +11,8 @@ HEADINGS = {"Incompatible changes:": "breaking", "Compatible changes:": "added"}
 
 def api_changes(text: str) -> list[str]:
     """Render the changes in the text that apidiff prints for one module."""
-    kind, lines = "", []
+    kind = ""
+    lines: list[str] = []
     for line in text.splitlines():
         if line in HEADINGS:
             kind = HEADINGS[line]
