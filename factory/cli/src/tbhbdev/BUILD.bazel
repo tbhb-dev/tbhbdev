@@ -57,11 +57,9 @@ cli_py_library(
     name = "adr_decision_trail",
     srcs = ["adr_decision_trail.py"],
     imports = [".."],
+    pyi_deps = [":content_model"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":adr_decision",
-        ":content_model",
-    ],
+    deps = [":adr_decision"],
 )
 
 cli_py_library(
