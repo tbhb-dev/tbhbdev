@@ -20,3 +20,4 @@ ensure_namespace() {
 
 ensure_namespace workflows 14d
 ensure_namespace sandbox 1d
+ensure_namespace host-health 1d
