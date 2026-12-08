@@ -161,6 +161,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_inventory_ssh.py",
     "test_launchers.py",
     "test_mac_snapshot_thin.py",
+    "test_nats_role.py",
     "test_op_connect.py",
     "test_postgres_role.py",
     "test_postgres_volumes.py",

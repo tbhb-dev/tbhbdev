@@ -1,0 +1,44 @@
+---
+argument_specs:
+  main:
+    short_description: Run a nats-server voter with JetStream as a service account
+    description:
+      - >-
+        Installs the pinned nats-server release, renders the shared server config for a voter, and
+        runs it under systemd as the nats account. A change restarts one server at a
+        time: lame duck mode, then a wait for the old process to exit, then a health check. The
+        role holds no value of any host, so the caller sets the addresses, routes and credentials.
+        Ports, limits and timings are the design's values, set in vars/main.yml.
+    options:
+      nats_bind_addr:
+        type: str
+        required: true
+        description: Address for the client, cluster and monitor listeners.
+      nats_cluster_name:
+        type: str
+        required: true
+        description: Cluster name shared by every server.
+      nats_routes:
+        type: list
+        elements: str
+        required: true
+        description: HOST:PORT of the other servers' cluster ports.
+      nats_route_password:
+        type: str
+        required: true
+        no_log: true
+        description: Password the servers authenticate to each other with.
+      nats_operator_jwt:
+        type: str
+        required: true
+        no_log: true
+        description: Operator JWT.
+      nats_system_account:
+        type: str
+        required: true
+        description: Public key of the system account.
+      nats_accounts:
+        type: dict
+        required: true
+        no_log: true
+        description: Account JWT by public key, preloaded into the memory resolver.
