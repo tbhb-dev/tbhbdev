@@ -45,5 +45,5 @@ def places(home: Path, tmpdir: str = "") -> Place:
     return Place(str(home / "work"), normalize(str(home)), tmpdir)
 
 
-def patch(*lines: str) -> str:
+def patch_text(*lines: str) -> str:
     return "\n".join(["*** Begin Patch", *lines, "*** End Patch"])

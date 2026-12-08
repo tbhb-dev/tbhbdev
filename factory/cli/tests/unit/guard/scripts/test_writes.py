@@ -4,6 +4,7 @@
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from unit.guard.scripts.fixtures import (
@@ -11,7 +12,7 @@ from unit.guard.scripts.fixtures import (
     bash,
     env_of,
     outside,
-    patch,
+    patch_text,
     places,
     tool,
 )
@@ -19,6 +20,9 @@ from unit.guard.scripts.fixtures import (
 from tbhbdev.guard.scripts import writes
 from tbhbdev.guard.scripts.filesystem import first_refusal
 from tbhbdev.guard.scripts.paths import TMP_ROOT, Write
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture, MockType
 
 type Json = dict[str, object]
 
@@ -166,30 +170,20 @@ def test_a_copied_source_is_read_for_its_shebang(home: Path) -> None:
     assert found == outside(f"{home}/.cache/x")
 
 
-def test_a_fifo_source_is_not_opened(
-    home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_fifo_source_is_not_opened(home: Path, mocker: MockerFixture) -> None:
     fifo = home / "work" / "pipe"
     os.mkfifo(fifo)
-
-    def unexpected_open(_path: Path, *_args: object, **_kwargs: object) -> None:
-        pytest.fail("a FIFO source must never be opened")
-
-    monkeypatch.setattr(Path, "open", unexpected_open)
+    path_open = mocker.patch.object(Path, "open", autospec=True)
     command = "cp pipe ~/.cache/x"
     assert first_refusal(bash(home, command), env_of(home)) is None
     assert writes.read_first_line(str(fifo), python=False) is None
+    path_open.assert_not_called()
 
 
-def test_an_unreadable_source_is_not_a_script(
-    home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_unreadable_source_is_not_a_script(home: Path, is_file: MockType) -> None:
     (home / "work" / "dir").mkdir()
-
-    def is_file(_self: Path) -> bool:
-        return True
-
-    monkeypatch.setattr(Path, "is_file", is_file)
+    is_file.side_effect = None
+    is_file.return_value = True
     assert writes.read_first_line(str(home / "work" / "dir"), python=False) is None
 
 
@@ -297,7 +291,7 @@ def test_redirects_split_targets_from_words() -> None:
 
 def test_apply_patch_paths(home: Path) -> None:
     place = places(home)
-    text = patch(
+    text = patch_text(
         "*** Add File: a.sh",
         "+echo",
         "*** Add File: shebang",
@@ -613,20 +607,20 @@ def test_a_tmpdir_in_a_path_expands(home: Path) -> None:
     assert first_refusal(data, env_of(home, TMP_ROOT)) == outside(f"{TMP_ROOT}/run.sh")
 
 
-@pytest.mark.parametrize("tmpdir", [None, ""])
+@pytest.mark.parametrize("temp_dir", [None, ""])
 def test_an_unset_tmpdir_leaves_the_path_literal(
-    home: Path, tmpdir: str | None
+    home: Path, temp_dir: str | None
 ) -> None:
     work = home / "work"
     for raw in ("$TMPDIR", "${TMPDIR}"):
         command = f'cat > "{raw}/run.sh"'
-        found = first_refusal(bash(home, command), env_of(home, tmpdir))
+        found = first_refusal(bash(home, command), env_of(home, temp_dir))
         assert found == outside(f"{work}/{raw}/run.sh")
 
 
 def test_python_empty_patch_is_known(home: Path, libexec: Path) -> None:
     path = libexec / PYTHON_NEW
-    for text in (f"*** Add File: {path}", patch(f"*** Add File: {path}")):
+    for text in (f"*** Add File: {path}", patch_text(f"*** Add File: {path}")):
         data = tool(home, "apply_patch", patch=text)
         assert writes.patch_writes(text, places(home))[0].first_line == (
             "" if text.endswith(PYTHON_NEW) else "*** End Patch"

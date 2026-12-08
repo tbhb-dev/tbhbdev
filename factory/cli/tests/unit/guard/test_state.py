@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 """Exercise the state hook's session rule and sign-off handling."""
 
-import io
 import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING
@@ -13,6 +12,8 @@ from tbhbdev.guard import state
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 TRAILER_MESSAGE = (
     "state-guard: agent commits carry no Signed-off-by or Co-authored-by "
@@ -29,10 +30,12 @@ type Runner = Callable[[object], Result]
 @pytest.fixture
 def run(
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> Runner:
+    read = mocker.patch("sys.stdin.read", autospec=True)
+
     def call(data: object) -> Result:
-        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(data)))
+        read.return_value = json.dumps(data)
         status = state.main()
         out = capsys.readouterr()
         return status, out.out, out.err
@@ -66,11 +69,8 @@ def test_an_invalid_config_allows_and_says_why(config_file: Path, run: Runner) -
     assert "[harness] rule must be a non-empty string" in err
 
 
-def test_a_crash_allows(run: Runner, monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(_data: object) -> int:
-        raise RuntimeError
-
-    monkeypatch.setattr(state, "run", boom)
+def test_a_crash_allows(run: Runner, mocker: MockerFixture) -> None:
+    mocker.patch.object(state, "run", autospec=True, side_effect=RuntimeError)
     assert run(bash("git status")) == (0, "", "")
 
 
@@ -111,14 +111,7 @@ def test_the_signoff_check_and_session_start_run_outside_a_repository(
     assert run({"hook_event_name": "SessionStart"}) == (0, "", "")
 
 
-def test_the_trailer_refusal_names_its_rule(
-    run: Runner, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sent: list[tuple[str, str, str]] = []
-
-    def stub(rule: str, tool: str, hook: str) -> None:
-        sent.append((rule, tool, hook))
-
-    monkeypatch.setattr("tbhbdev.guard.state.send_refusal", stub)
+def test_the_trailer_refusal_names_its_rule(run: Runner, mocker: MockerFixture) -> None:
+    send_refusal = mocker.patch("tbhbdev.guard.state.send_refusal", autospec=True)
     assert run(bash("git commit -s -m x"))[0] == 2
-    assert sent == [("agent-commit-trailer", "Bash", "state-guard")]
+    send_refusal.assert_called_once_with("agent-commit-trailer", "Bash", "state-guard")

@@ -469,3 +469,33 @@ def test_queue_still_fails_on_other_growth(
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
     monkeypatch.setattr(sys, "argv", ["lint_baselines", base, commit(repo)])
     assert main() == 1
+
+
+DOUBLES = f"{CLI}/test_doubles_baseline.txt"
+
+
+def test_doubles_baseline_refuses_new_and_stale_entries(repo: Path) -> None:
+    write(repo, f"{CLI}/tests/test_old.py", "")
+    write(repo, f"{CLI}/tests/test_gone.py", "")
+    write(repo, DOUBLES, f"{CLI}/tests/test_old.py\n{CLI}/tests/test_gone.py\n")
+    base = commit(repo)
+    (repo / CLI / "tests/test_gone.py").unlink()
+    write(repo, f"{CLI}/tests/test_new.py", "")
+    write(
+        repo,
+        DOUBLES,
+        f"{CLI}/tests/test_old.py\n{CLI}/tests/test_gone.py\n{CLI}/tests/test_new.py\n",
+    )
+    head = commit(repo)
+    assert check(repo, base, head) == [
+        f"{DOUBLES}: stale entry {CLI}/tests/test_gone.py",
+        f"{DOUBLES}: new entry {CLI}/tests/test_new.py",
+    ]
+
+
+def test_doubles_baseline_may_shrink_and_start_empty(repo: Path) -> None:
+    write(repo, f"{CLI}/tests/test_old.py", "")
+    write(repo, DOUBLES, f"{CLI}/tests/test_old.py\n")
+    base = commit(repo)
+    write(repo, DOUBLES, "")
+    assert check(repo, base, commit(repo)) == []

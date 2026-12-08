@@ -12,6 +12,7 @@ cli_py_test(
     name = "test_command",
     srcs = ["test_command.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         ":fixtures",
@@ -38,6 +39,7 @@ cli_py_test(
     name = "test_filesystem",
     srcs = ["test_filesystem.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         ":fixtures",
@@ -65,6 +67,7 @@ cli_py_test(
     name = "test_writes",
     srcs = ["test_writes.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         ":fixtures",
@@ -96,6 +99,7 @@ cli_py_library(
     testonly = True,
     srcs = ["conftest.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["@cli_pip//pytest"],
 )

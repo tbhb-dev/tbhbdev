@@ -14,7 +14,7 @@ from unit.guard.scripts.fixtures import (
     bash,
     env_of,
     outside,
-    patch,
+    patch_text,
     tool,
 )
 
@@ -25,6 +25,8 @@ from tbhbdev.guard.scripts.paths import TMP_ROOT, normalize
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from pytest_mock import MockerFixture, MockType
 
 
 type Json = dict[str, object]
@@ -146,7 +148,7 @@ def test_a_run_scoped_tmpdir_is_allowed(home: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "tmpdir",
+    "temp_dir",
     [
         None,
         "",
@@ -161,10 +163,10 @@ def test_a_run_scoped_tmpdir_is_allowed(home: Path) -> None:
     ],
 )
 def test_a_tmpdir_that_is_not_run_scoped_does_not_allow(
-    home: Path, tmpdir: str | None
+    home: Path, temp_dir: str | None
 ) -> None:
     data = tool(home, "Write", file_path=f"{TMP_ROOT}/run-1/a.sh")
-    found = first_refusal(data, env_of(home, tmpdir))
+    found = first_refusal(data, env_of(home, temp_dir))
     assert found == outside(f"{TMP_ROOT}/run-1/a.sh")
 
 
@@ -268,7 +270,7 @@ def test_main_repo_names(home: Path) -> None:
 
 
 @pytest.fixture
-def case_sensitive(monkeypatch: pytest.MonkeyPatch) -> None:
+def case_sensitive(mocker: MockerFixture, is_dir: MockType, is_file: MockType) -> None:
     """Make Path lookups match names exactly, as on a case-sensitive filesystem."""
 
     def exact(method: Callable[[Path], object], missing: object) -> object:
@@ -281,12 +283,14 @@ def case_sensitive(monkeypatch: pytest.MonkeyPatch) -> None:
 
         return lookup
 
-    for name, missing in (
-        ("is_dir", False),
-        ("is_file", False),
-        ("read_text", FileNotFoundError()),
-    ):
-        monkeypatch.setattr(Path, name, exact(getattr(Path, name), missing))
+    is_dir.side_effect = exact(is_dir.side_effect, missing=False)
+    is_file.side_effect = exact(is_file.side_effect, missing=False)
+    mocker.patch.object(
+        Path,
+        "read_text",
+        autospec=True,
+        side_effect=exact(Path.read_text, FileNotFoundError()),
+    )
 
 
 @pytest.mark.usefixtures("case_sensitive")
@@ -590,29 +594,29 @@ def test_home_comes_from_the_environment_given(home: Path) -> None:
 
 @pytest.mark.parametrize("field", ["command", "patch", "input"])
 def test_apply_patch_add_file(home: Path, field: str) -> None:
-    text = patch("*** Add File: ~/.cache/a.sh", "+echo x")
+    text = patch_text("*** Add File: ~/.cache/a.sh", "+echo x")
     data = tool(home, "apply_patch", **{field: text})
     assert first_refusal(data, env_of(home)) == outside(home / ".cache" / "a.sh")
 
 
 def test_apply_patch_moves_a_script_into_the_cache(home: Path) -> None:
-    text = patch("*** Update File: /usr/local/t.sh", "*** Move to: ~/.cache/t")
+    text = patch_text("*** Update File: /usr/local/t.sh", "*** Move to: ~/.cache/t")
     data = tool(home, "apply_patch", command=text)
     assert first_refusal(data, env_of(home)) == outside(home / ".cache" / "t")
 
 
 def test_apply_patch_adding_a_shebang_file(home: Path) -> None:
-    text = patch("*** Add File: ~/.cache/run", "+#!/bin/sh", "+echo")
+    text = patch_text("*** Add File: ~/.cache/run", "+#!/bin/sh", "+echo")
     data = tool(home, "apply_patch", command=text)
     assert first_refusal(data, env_of(home)) == outside(home / ".cache" / "run")
-    other = patch("*** Add File: ~/.cache/run", "+echo")
+    other = patch_text("*** Add File: ~/.cache/run", "+echo")
     assert first_refusal(tool(home, "apply_patch", command=other), env_of(home)) is None
     assert first_refusal(tool(home, "apply_patch"), env_of(home)) is None
     assert first_refusal(tool(home, "apply_patch", command=5), env_of(home)) is None
 
 
 def test_apply_patch_names_the_first_refused_file(home: Path, libexec: Path) -> None:
-    text = patch(
+    text = patch_text(
         f"*** Add File: {libexec}/{NEW}", "+x", "*** Add File: ~/.cache/a.sh", "+x"
     )
     data = tool(home, "apply_patch", command=text)
@@ -793,7 +797,7 @@ def test_python_first_line(
         data = tool(home, writer, file_path=str(path), content=content)
     elif writer == "apply_patch":
         lines = ["+" + line for line in content.split("\n")]
-        data = tool(home, writer, patch=patch(f"*** Add File: {path}", *lines))
+        data = tool(home, writer, patch=patch_text(f"*** Add File: {path}", *lines))
     elif writer in {"heredoc", "tee"}:
         command = f"cat > {path}" if writer == "heredoc" else f"tee {path}"
         data = bash(home, f"{command} <<'E'\n{content}\nE\n")
@@ -816,7 +820,9 @@ def test_unknown_python_content_is_allowed(
         data = tool(home, writer, file_path=str(path))
     elif writer == "apply_patch":
         data = tool(
-            home, writer, patch=patch(f"*** Update File: {path}", "@@", "+print(1)")
+            home,
+            writer,
+            patch=patch_text(f"*** Update File: {path}", "@@", "+print(1)"),
         )
     else:
         command = f"echo x > {path}" if writer == "echo" else f"cp missing {path}"
@@ -880,32 +886,26 @@ def test_python_scripts_elsewhere(home: Path, location: str, writer: str) -> Non
 
 
 def test_python_source_read_failure_is_unknown(
-    home: Path, libexec: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, libexec: Path, is_file: MockType
 ) -> None:
     path = libexec / PYTHON_NEW
     source = home / "work" / "source.py"
     source.mkdir()
-
-    def is_file(_path: Path) -> bool:
-        return True
-
-    monkeypatch.setattr(Path, "is_file", is_file)
+    is_file.side_effect = None
+    is_file.return_value = True
     assert first_refusal(bash(home, f"cp source.py {path}"), env_of(home)) is None
 
 
 def test_python_fifo_source_is_unknown(
-    home: Path, libexec: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, libexec: Path, mocker: MockerFixture
 ) -> None:
     os.mkfifo(home / "work" / "source.py")
-
-    def unexpected_open(_path: Path, *_args: object, **_kwargs: object) -> None:
-        pytest.fail("a FIFO source must never be opened")
-
-    monkeypatch.setattr(Path, "open", unexpected_open)
+    path_open = mocker.patch.object(Path, "open", autospec=True)
     assert (
         first_refusal(bash(home, f"cp source.py {libexec / PYTHON_NEW}"), env_of(home))
         is None
     )
+    path_open.assert_not_called()
 
 
 def test_python_patch_first_line_without_end_marker(home: Path, libexec: Path) -> None:

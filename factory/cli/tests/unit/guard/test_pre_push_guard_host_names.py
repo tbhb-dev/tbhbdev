@@ -1,9 +1,6 @@
 """The push guard checks names when a push creates a branch."""
 
-import io
-import sys
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 
@@ -12,6 +9,8 @@ from tbhbdev.guard import pre_push_guard as pg
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 
 ZERO = "0" * 40
@@ -37,22 +36,21 @@ BRANCH = "refs/heads/agent/prepare-EXAMPLEHOST01"
 )
 def test_push_checks_host_names_when_creating_a_branch(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     rows: list[str],
     message: str,
 ) -> None:
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    mocker.patch.dict("os.environ", {"XDG_CONFIG_HOME": str(tmp_path)})
     config = userconfig.path()
     config.parent.mkdir()
     config.write_text(
         '[[agent.host]]\nname = "examplehost01"\nos = "linux"\nshell = "bash"\n'
         'account = "agent"\naccounts = ["agent"]\n'
     )
-    monkeypatch.setattr(sys, "stdin", io.StringIO("\n".join(rows) + "\n"))
-    monkeypatch.setattr(pg, "remote_tips", Mock(return_value=[]))
-    verify_ref = Mock(return_value=[])
-    monkeypatch.setattr(pg, "ref_problems", verify_ref)
+    mocker.patch("sys.stdin.read", autospec=True, return_value="\n".join(rows) + "\n")
+    mocker.patch.object(pg, "remote_tips", autospec=True, return_value=[])
+    verify_ref = mocker.patch.object(pg, "ref_problems", autospec=True, return_value=[])
 
     assert pg.main(["origin", "../remote.git"], "pre-push-guard") == bool(message)
     assert capsys.readouterr().err == (f"{message}\n" if message else "")

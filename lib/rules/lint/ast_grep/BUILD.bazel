@@ -246,3 +246,14 @@ ast_grep_lint(
         "changed",
     ]
 ]
+
+filegroup(
+    name = "test_doubles_rules",
+    srcs = glob(["rules/test_doubles/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+ast_grep_test(
+    name = "test_doubles_rule_test",
+    rule_dir = ":test_doubles_rules",
+)
