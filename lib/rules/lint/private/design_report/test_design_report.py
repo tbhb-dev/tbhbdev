@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words apidiff gometrics hotspots rdeps
+# cspell:words apidiff gometrics hotspots modgraph rdeps
 
 import json
 import os
@@ -196,7 +196,7 @@ class DesignReportTest(TestCase):
 
     def test_go_dependencies_are_counted_and_need_a_justification(self) -> None:
         head = snapshot(FIXTURES / "go_head.json")
-        assert (head["totals"]["direct_dependencies"], head["dependencies"]) == (
+        assert (head["totals"]["direct_dependencies"], head.get("dependencies")) == (
             3,
             ["a", "b", "d"],
         )

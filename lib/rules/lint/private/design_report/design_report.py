@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words apidiff gometrics rdeps
+# cspell:words apidiff gometrics modgraph rdeps
 
 import json
 import sys
