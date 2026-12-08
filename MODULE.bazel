@@ -145,6 +145,12 @@ go_sdk.nogo(
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_work = "//:go.work")
 
+# Temporal's server module ships generated Go beside its proto sources; use the Go.
+go_deps.gazelle_override(
+    directives = ["gazelle:proto disable_global"],
+    path = "go.temporal.io/server",
+)
+
 # Root nogo's analyzers and their dependencies are build tools.
 go_deps.module(
     path = "fillmore-labs.com/errortype",
@@ -199,6 +205,8 @@ use_repo(
     "io_opentelemetry_go_proto_otlp",
     "io_temporal_go_api",
     "io_temporal_go_sdk",
+    "io_temporal_go_server",
+    "org_golang_google_grpc",
     "org_golang_google_protobuf",
     "org_golang_x_sys",
     "org_golang_x_tools",
