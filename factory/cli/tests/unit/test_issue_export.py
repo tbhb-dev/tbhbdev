@@ -603,3 +603,29 @@ def test_restore_keeps_unrelated_plan_edits_and_reports_overlaps_by_id(
         f"{_ID}: plan plan-a position was edited in staging and in the bundle"
     ]
     assert (refused["applied"], _tree(stage)) == (False, before)
+
+
+@pytest.mark.usefixtures("github")
+def test_restore_keeps_a_position_removed_in_staging(
+    recovery: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stage = tmp_path / "stage"
+    _restored(recovery, stage, capsys)
+    plan = stage / "plans/plan-a.json"
+    plan.write_text(json.dumps({"positions": {}}), "utf-8")
+    _restored(recovery, stage, capsys)
+    assert json.loads(plan.read_text("utf-8")) == {"positions": {}}
+
+
+@pytest.mark.usefixtures("github")
+def test_restore_reports_plan_rows_it_cannot_place(
+    recovery: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stage = tmp_path / "stage"
+    _reseal(recovery, "plan_order", ["plan-a", "nowhere#1", 1])
+    conflicts = _restored(recovery, stage, capsys, apply=False)["conflicts"]
+    assert conflicts == ["nowhere#1: no restored name for plan plan-a"]
+
+    _reseal(recovery, "plan_order", ["plan-a", _ADDRESS])
+    with pytest.raises(restore.Refused):
+        _restored(recovery, stage, capsys, apply=False)
