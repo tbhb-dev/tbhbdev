@@ -81,6 +81,13 @@ func stringKey(name, def string, secret bool) Key {
 	}
 }
 
+// nonBlank makes a string key refuse a value with no non-space character.
+func nonBlank(key Key) Key {
+	key.Min = 1
+
+	return key
+}
+
 func intKey(name string, def, minVal, maxVal int, repoSafe bool) Key {
 	return Key{
 		Name: name, Kind: KindInt, Default: def, Choices: nil, Min: minVal, Max: maxVal, Secret: false,
@@ -106,18 +113,18 @@ func schema() map[string]Key {
 		stringKey(keyAdminVault, "", false),
 		stringKey(keyAdminItem, "", false),
 		stringsKey(keyAdminProtectedRepos, 0),
-		stringKey(keyAnalyticsHost, "localhost", false),
+		nonBlank(stringKey(keyAnalyticsHost, "localhost", false)),
 		intKey(keyAnalyticsPort, defaultAnalyticsPort, 1, maxAnalyticsPort, false),
-		stringKey(keyAnalyticsDatabase, defaultAnalyticsDB, false),
-		stringKey(keyAnalyticsUser, "analytics_owner", false),
-		stringKey(keyAnalyticsFile, "", true),
-		stringKey(keyAnalyticsReaderFile, "", true),
-		stringKey(keyAnalyticsGrafanaFile, "", true),
-		stringKey(keyAnalyticsLoaderFile, "", true),
-		stringKey(keyAnalyticsOwnerRole, "analytics_owner", false),
-		stringKey(keyAnalyticsLoaderRole, "analytics_loader", false),
-		stringKey(keyAnalyticsReaderRole, "analytics_reader", false),
-		stringKey(keyAnalyticsGrafanaRole, "grafana_reader", false),
+		nonBlank(stringKey(keyAnalyticsDatabase, defaultAnalyticsDB, false)),
+		nonBlank(stringKey(keyAnalyticsUser, "analytics_owner", false)),
+		nonBlank(stringKey(keyAnalyticsFile, "", true)),
+		nonBlank(stringKey(keyAnalyticsReaderFile, "", true)),
+		nonBlank(stringKey(keyAnalyticsGrafanaFile, "", true)),
+		nonBlank(stringKey(keyAnalyticsLoaderFile, "", true)),
+		nonBlank(stringKey(keyAnalyticsOwnerRole, "analytics_owner", false)),
+		nonBlank(stringKey(keyAnalyticsLoaderRole, "analytics_loader", false)),
+		nonBlank(stringKey(keyAnalyticsReaderRole, "analytics_reader", false)),
+		nonBlank(stringKey(keyAnalyticsGrafanaRole, "grafana_reader", false)),
 		{
 			Name:     keyAnalyticsLoaderEnabled,
 			Kind:     KindBool,
