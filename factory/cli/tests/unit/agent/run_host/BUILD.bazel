@@ -80,6 +80,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/tests:conftest",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )

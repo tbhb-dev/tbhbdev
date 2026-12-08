@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
 
 from tbhbdev.agent.run_host import draft_pr
@@ -128,12 +129,13 @@ def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
     tmp_path: Path, mocker: MockerFixture
 ) -> None:
     run, written = draft_run(mocker, tmp_path, "tbhb-dev/tbhbdev", "bbb")
-    client = mocker.patch.object(
-        draft_pr.httpx2, "Client", autospec=True
-    ).return_value.__enter__.return_value
-    client.get.return_value.raise_for_status.return_value.json.return_value = [
-        {"number": 1}
-    ]
+    client = mocker.create_autospec(httpx2.Client, instance=True)
+    response = mocker.create_autospec(httpx2.Response, instance=True)
+    client.__enter__.return_value = client
+    client.get.return_value = response
+    response.raise_for_status.return_value = response
+    response.json.return_value = [{"number": 1}]
+    mocker.patch.object(draft_pr.httpx2, "Client", autospec=True, return_value=client)
     mocker.patch.object(draft_pr.github_tls, "public_roots", autospec=True)
     mocker.patch.object(
         draft_pr.credentials, "github_token", autospec=True, return_value="t"
