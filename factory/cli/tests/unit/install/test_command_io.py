@@ -47,10 +47,88 @@ def test_main_migrates_alpha_user_state(world: World) -> None:
     assert old not in old.parent.iterdir()
     assert (new / "identity.json").read_text() == "{}"
     assert new.stat().st_mode & 0o777 == 0o700
-    old.mkdir()
-    assert command.main([], "p") == 1
+
+
+def test_hooks_only_merges_alpha_user_state(world: World) -> None:
+    old = world.home.parent / "xdg-state/tbhbdev/tbhb-alpha"
+    new = old.with_name("tbhbdev-state")
+    session = "0123456789abcdef.json"
+    records = {
+        session: ('{"model":"old","started_at":"first"}', '{"model":"current"}'),
+        "launch.json": ('{"session":"old"}', '{"session":"current"}'),
+        "events.log": ("old line", "current line\n"),
+        "merge-writes.jsonl": ('{"old":1}\n', '{"current":1}\n'),
+    }
+    old.mkdir(parents=True)
+    new.mkdir()
+    for name, (legacy, current) in records.items():
+        (old / name).write_text(legacy)
+        (new / name).write_text(current)
+    (old / "opened").mkdir()
+    (old / "opened" / session).write_text('{"prs":[1]}')
+    (new / "launch.json.legacy").write_text("previous archive")
+    (new / "current-only").write_text("untouched")
+
+    assert command.main(["--dry-run"], "p") == 0
     assert old.is_dir()
-    assert (new / "identity.json").read_text() == "{}"
+    for name, (_, current) in records.items():
+        assert (new / name).read_text() == current
+
+    assert command.main(["--hooks-only"], "p") == 0
+    assert not old.exists()
+    assert json.loads((new / session).read_text()) == {
+        "model": "current",
+        "started_at": "first",
+    }
+    assert (new / "launch.json").read_text() == records["launch.json"][1]
+    assert (new / "events.log").read_text() == "old line\ncurrent line\n"
+    assert (new / "merge-writes.jsonl").read_text() == '{"old":1}\n{"current":1}\n'
+    for name, (legacy, _) in records.items():
+        suffix = ".legacy.1" if name == "launch.json" else ".legacy"
+        assert (new / f"{name}{suffix}").read_text() == legacy
+    assert (new / "launch.json.legacy").read_text() == "previous archive"
+    assert (new / "opened" / session).read_text() == '{"prs":[1]}'
+    assert (new / "current-only").read_text() == "untouched"
+
+
+def test_hooks_only_keeps_alpha_state_when_a_copy_fails_verification(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = world.home.parent / "xdg-state/tbhbdev/tbhb-alpha"
+    new = old.with_name("tbhbdev-state")
+    old.mkdir(parents=True)
+    new.mkdir()
+    (old / "review-1.md").write_text("old draft")
+    (new / "review-1.md").write_text("current draft")
+    (old / "events.log").write_text("old line\n")
+    (new / "events.log").write_text("current line\n")
+    (old / "session-record.json").write_text("old record")
+    copy2 = shutil.copy2
+
+    def corrupt(
+        source: Path, destination: Path, *, follow_symlinks: bool = True
+    ) -> Path | str:
+        copied = copy2(source, destination, follow_symlinks=follow_symlinks)
+        if source.name == "session-record.json":
+            destination.write_text("corrupt")
+        return copied
+
+    with monkeypatch.context() as patch:
+        patch.setattr(shutil, "copy2", corrupt)
+        assert command.main(["--hooks-only"], "p") == 1
+
+    assert "cannot verify" in capsys.readouterr().err
+    assert (old / "review-1.md").read_text() == "old draft"
+    assert (old / "session-record.json").read_text() == "old record"
+    assert (new / "review-1.md").read_text() == "current draft"
+    assert not (new / "session-record.json").exists()
+
+    assert command.main(["--hooks-only"], "p") == 0
+    assert not old.exists()
+    assert (new / "review-1.md.legacy").read_text() == "old draft"
+    assert not (new / "review-1.md.legacy.1").exists()
+    assert (new / "events.log").read_text() == "old line\ncurrent line\n"
+    assert (new / "session-record.json").read_text() == "old record"
 
 
 def test_main_fails_when_only_the_statusline_step_fails(
@@ -98,10 +176,23 @@ def test_hooks_only_installs_harnesses_and_migrates_git_hooks(
     shims = [managed / name for name in ("commit-msg", "pre-push")]
     for path in shims:
         path.write_text(legacy)
+    old = managed.parent / "tbhb-alpha" / "sessions"
+    new = managed.parent / "tbhbdev-state" / "sessions"
+    old.mkdir(parents=True)
+    new.mkdir(parents=True)
+    session = "0123456789abcdef.json"
+    (old / session).write_text('{"started_at":"first"}')
+    (new / session).write_text('{"model":"current"}')
     monkeypatch.chdir(world.home)
     assert command.main(["--hooks-only"], "tbhbdev install") == 0
     for path in shims:
         assert "# tbhbdev agent identity hook (tbhbdev install)" in path.read_text()
+    assert not old.parent.exists()
+    assert json.loads((new / session).read_text()) == {
+        "started_at": "first",
+        "model": "current",
+    }
+    assert (new / f"{session}.legacy").read_text() == '{"started_at":"first"}'
     assert (world.home / ".claude" / "settings.json").is_file()
     assert (world.home / ".codex" / "hooks.json").is_file()
     assert world.prek_calls() == []
