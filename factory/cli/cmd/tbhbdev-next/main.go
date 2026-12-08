@@ -18,10 +18,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	exporter := telemetry.NewExporter()
 	code := cli.Run(ctx, cli.Invocation{
-		Args:   os.Args[1:],
-		Stdin:  os.Stdin,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
+		Args:        os.Args[1:],
+		Stdin:       os.Stdin,
+		Stdout:      os.Stdout,
+		Stderr:      os.Stderr,
+		RunLog:      os.Getenv("TBHBDEV_RUN_LOG"),
+		RunStampDir: os.Getenv("TBHBDEV_RUN_STAMP_DIR"),
 	}, cli.Instrument(nil, exporter.Observe))
 
 	stop()

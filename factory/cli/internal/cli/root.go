@@ -24,7 +24,7 @@ const (
 	usage           = "Usage: tbhbdev-next [--help] [--version [--json]]\n"
 )
 
-// version is "dev" unless a release build stamps it with the release version.
+// version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
 
 var (
@@ -34,10 +34,12 @@ var (
 
 // Invocation holds the arguments and I/O streams for a command run.
 type Invocation struct {
-	Stdin  io.Reader
-	Stdout io.Writer
-	Stderr io.Writer
-	Args   []string
+	Stdin       io.Reader
+	Stdout      io.Writer
+	Stderr      io.Writer
+	RunLog      string
+	RunStampDir string
+	Args        []string
 }
 
 // CommandInvocation contains the arguments and streams for a dispatched command.
@@ -73,6 +75,8 @@ func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
 	if ctxErr != nil {
 		return writeResult(inv.Stderr, ctxErr)
 	}
+
+	recordStamp(inv.Args, inv.RunLog, inv.RunStampDir)
 
 	if len(inv.Args) > 0 && !strings.HasPrefix(inv.Args[0], "-") {
 		return dispatch(ctx, inv, commands)
@@ -132,15 +136,30 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		return writeResult(stderr, err)
 	}
 
+	ver, rev := buildVersion()
+
 	if *jsonOutput {
-		err := json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "version": version, "commit": ""})
+		err := json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "version": ver, "commit": rev})
 
 		return writeResult(stderr, err)
 	}
 
-	_, err := io.WriteString(stdout, "tbhbdev-next "+version+"\n")
+	_, err := io.WriteString(stdout, "tbhbdev-next "+ver+"\n")
 
 	return writeResult(stderr, err)
+}
+
+func buildVersion() (string, string) {
+	ver, rev, hasCommit := strings.Cut(version, "+")
+	if ver == "" {
+		ver = "dev"
+	}
+
+	if hasCommit && rev != "" {
+		return ver, rev
+	}
+
+	return ver, ""
 }
 
 func writeResult(stderr io.Writer, err error) int {

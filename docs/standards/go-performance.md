@@ -1,3 +1,14 @@
+---
+type: Standard
+id: go-performance
+practice: software-development
+title: Go performance standard
+description: Start-time and size budgets for the Go command-line tool, each tied to the job that enforces it.
+status: active
+owner: tools
+updated: "2026-12-08"
+---
+
 # Go performance standard
 
 <!-- cspell:words benchmem benchstat cuelang inittrace -->

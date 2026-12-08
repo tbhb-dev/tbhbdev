@@ -32,8 +32,8 @@ go_binary(
     ],
 )
 
-# The release build. Its version comes from the stable workspace status:
-# `--stamp --workspace_status_command=factory/release_status.sh`.
+# The release build. Its version and commit come from the stable workspace
+# status: `--stamp --workspace_status_command=factory/release_status.sh`.
 go_binary(
     name = "tbhbdev-next-release",
     embed = [":tbhbdev-next_lib"],
@@ -41,5 +41,7 @@ go_binary(
     static = "on",
     tags = ["manual"],
     visibility = ["//factory:__pkg__"],
-    x_defs = {"go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version": "{STABLE_TBHBDEV_VERSION}"},
+    x_defs = {
+        "go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version": "{STABLE_TBHBDEV_VERSION}+{STABLE_TBHBDEV_COMMIT}",
+    },
 )
