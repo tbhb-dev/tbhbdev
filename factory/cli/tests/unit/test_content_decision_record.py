@@ -510,6 +510,18 @@ def test_refusals_write_nothing(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
+def test_unrelated_links_do_not_block_a_change() -> None:
+    link = "issue:example/demo#11"
+    links = {"supersedes": ["bad", link], "amends": [link]}
+    path = cw.IssueRef("example", "demo", 11).path
+    api = DecisionClient(
+        {DECIDED.path: record(links=links), LATER.path: record(), path: record()}
+    )
+    cw.change_decision(change(), client=api)
+    assert api.writes
+
+
+@pytest.mark.usefixtures("private_issue_scans")
 @pytest.mark.parametrize("lost", [0, 2])
 def test_interrupted_request_resumes_with_one_note(lost: int) -> None:
     api = pair()
