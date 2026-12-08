@@ -3,15 +3,17 @@
 
 """Tests for shared CLI tools."""
 
+import subprocess
 import sys
 from pathlib import Path
+lazy from collections.abc import Callable
 
 import pytest
 from fake_tool import write_fake
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import TOOL_VERSIONS, World, pin_vale
 
-from tbhbdev.support import tools
+from tbhbdev.support import tools, vale
 
 draft_world = pr_test_support.draft_world
 host_names = pr_test_support.host_names
@@ -199,3 +201,76 @@ def test_run_refreshes_gh_token_before_invoking_gh(
     monkeypatch.setattr(rf, "refresh_if_served", refuse)
     with pytest.raises(SystemExit, match=refusal):
         tools.run([str(gh), "pr", "create"])
+
+
+def fake_run(
+    seen: list[tuple[list[str], str]], stdout: str, code: int = 0, stderr: str = ""
+) -> Callable[..., subprocess.CompletedProcess[str]]:
+    def run(
+        argv: list[str], *, cwd: Path | None = None, **_kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        assert cwd is not None
+        seen.append((argv, (cwd / vale.PATH).read_text()))
+        assert all((cwd / name).is_symlink() for name in vale.CONFIGS)
+        return subprocess.CompletedProcess(argv, code, stdout, stderr)
+
+    return run
+
+
+@pytest.fixture
+def repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    (tmp_path / ".vale.ini").write_text("StylesPath = .vale\n")
+    (tmp_path / ".vale").mkdir()
+    monkeypatch.setattr(tools, "root", lambda: tmp_path)
+
+    def find_tool(name: str) -> str:
+        return f"/pin/{name}"
+
+    monkeypatch.setattr(tools, "find_tool", find_tool)
+    return tmp_path
+
+
+@pytest.mark.usefixtures("repo")
+def test_errors_reports_each_alert_at_error_level(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[list[str], str]] = []
+    alerts = '{"text.md": [{"Line": 3, "Check": "project.Rule", "Message": "No."}]}'
+    monkeypatch.setattr(tools, "run", fake_run(seen, alerts, code=1))
+    assert vale.errors("one\ntwo\nthree\n") == [(3, "project.Rule: No.")]
+    assert seen == [
+        (
+            ["/pin/vale", "--output=JSON", "--minAlertLevel=error", "text.md"],
+            "one\ntwo\nthree\n",
+        )
+    ]
+
+
+@pytest.mark.usefixtures("repo")
+def test_errors_is_empty_for_clean_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tools, "run", fake_run([], "{}"))
+    assert vale.errors("Fine.") == []
+
+
+@pytest.mark.parametrize(
+    ("stdout", "code", "stderr"),
+    [
+        ("", 2, "E100 bad config"),
+        ("[]", 0, ""),
+        ('{"text.md": [{}]}', 1, ""),
+        ("{}", 2, ""),
+    ],
+)
+@pytest.mark.usefixtures("repo")
+def test_errors_refuses_when_vale_cannot_judge(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, code: int, stderr: str
+) -> None:
+    monkeypatch.setattr(tools, "run", fake_run([], stdout, code, stderr))
+    with pytest.raises(vale.ValeError, match="vale failed"):
+        vale.errors("Text.")
+
+
+def test_errors_refuses_without_the_config(repo: Path) -> None:
+    (repo / ".vale.ini").unlink()
+    with pytest.raises(vale.ValeError, match=r"missing lint config \.vale\.ini"):
+        vale.errors("Text.")
