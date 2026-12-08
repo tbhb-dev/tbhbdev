@@ -7,20 +7,20 @@
   ansible.builtin.include_role:
     name: lvm_volume
   vars:
-    lvm_volume_vg: "{{ temporal_volumes_vg }}"
-    lvm_volume_lv: temporal-pgdata
-    lvm_volume_size: "{{ temporal_volumes_data_size }}"
-    lvm_volume_path: "{{ temporal_volumes_data_path }}"
+    lvm_volume_vg: "{{ postgres_volumes_vg }}"
+    lvm_volume_lv: postgres-data
+    lvm_volume_size: "{{ postgres_volumes_data_size }}"
+    lvm_volume_path: "{{ postgres_volumes_data_path }}"
 
 - name: Mount the Postgres log volume
   ansible.builtin.include_role:
     name: lvm_volume
   vars:
-    lvm_volume_vg: "{{ temporal_volumes_vg }}"
-    lvm_volume_lv: temporal-pglogs
-    lvm_volume_size: "{{ temporal_volumes_logs_size }}"
-    lvm_volume_path: "{{ temporal_volumes_logs_path }}"
-    lvm_volume_owner: "{{ temporal_volumes_logs_owner }}"
+    lvm_volume_vg: "{{ postgres_volumes_vg }}"
+    lvm_volume_lv: postgres-logs
+    lvm_volume_size: "{{ postgres_volumes_logs_size }}"
+    lvm_volume_path: "{{ postgres_volumes_logs_path }}"
+    lvm_volume_owner: "{{ postgres_volumes_logs_owner }}"
     lvm_volume_mode: "0700"
 
 # Compose bind-mounts this directory and fails when it is missing, and
@@ -28,7 +28,7 @@
 # the Postgres image's user.
 - name: Create the Postgres data directory
   ansible.builtin.file:
-    path: "{{ temporal_volumes_data_path }}/pgdata"
+    path: "{{ postgres_volumes_data_path }}/pgdata"
     state: directory
     owner: "999"
     group: "999"

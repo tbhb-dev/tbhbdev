@@ -5,7 +5,7 @@
 name: ci
 
 on:
-  # The merge queue gates main. Push runs publish reviewed module tags.
+  # The merge queue gates main. Push runs publish coverage and reviewed module tags.
   push:
     branches: [main]
   pull_request:
@@ -21,7 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && '-publish' || '' }}
+  # Pending pushes must not replace another commit's coverage run.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -29,6 +30,8 @@ jobs:
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       (vars.GO_CONFIG_FIRST_RELEASE != '' || vars.GO_X_FIRST_RELEASE != '')
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-publish
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: go-module-release
@@ -102,6 +105,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check the mise lock
+        shell: bash
+        run: |
+          if grep -Fq aube mise.lock; then
+            echo '::error file=mise.lock::Regenerate the mise lock with MISE_NPM_PACKAGE_MANAGER=npm to remove aube.'
+            exit 1
+          fi
+          if [[ -d .mise/locks ]]; then
+            sidecar=$(find .mise/locks ! -type d -print -quit)
+            if [[ -n $sidecar ]]; then
+              echo '::error::Remove mise lock sidecar files from .mise/locks/.'
+              exit 1
+            fi
+          fi
 
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
@@ -382,7 +400,7 @@ jobs:
   cli-coverage:
     name: factory/cli branch coverage
     needs: affected-targets
-    if: needs.affected-targets.outputs.cli == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.affected-targets.outputs.cli == 'true') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
@@ -406,7 +424,19 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Combine coverage from the CLI tests
+        env:
+          CLI_COVERAGE_BASELINE: >-
+            ${{ github.event_name == 'push' && format('{0}/coverage-packages.json', github.workspace) || '' }}
         run: bazelisk run --config=ci //factory/cli:coverage
+
+      - name: Upload the coverage baseline
+        if: ${{ !cancelled() && github.event_name == 'push' && hashFiles('coverage-packages.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage-baseline-${{ github.sha }}
+          path: coverage-packages.json
+          if-no-files-found: error
+          overwrite: true
 
   gazelle-current:
     name: gazelle-current

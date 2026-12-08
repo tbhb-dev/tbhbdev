@@ -17,13 +17,12 @@ import (
 )
 
 const (
-	ghBinary         = "gh"
-	ghHost           = "github.com"
-	defaultExecPath  = "/bin:/usr/bin"
-	shimHeaderBytes  = 512
-	execPermMask     = 0o111
-	shimMarker       = "# tbhbdev gh-shim (tbhbdev install)"
-	legacyShimMarker = "# tbhbdev alpha gh-shim (tbhbdev alpha install)"
+	ghBinary        = "gh"
+	ghHost          = "github.com"
+	defaultExecPath = "/bin:/usr/bin"
+	shimHeaderBytes = 512
+	execPermMask    = 0o111
+	shimMarker      = "# tbhbdev gh-shim (tbhbdev install)"
 )
 
 // ErrAuthRequired reports a missing gh executable, failed token lookup, or empty token.
@@ -125,9 +124,7 @@ func isShim(path string) bool {
 		return false
 	}
 
-	head := buf[:count]
-
-	return bytes.Contains(head, []byte(shimMarker)) || bytes.Contains(head, []byte(legacyShimMarker))
+	return bytes.Contains(buf[:count], []byte(shimMarker))
 }
 
 func envWithoutShims(env []string) []string {

@@ -80,6 +80,7 @@ cli_py_library(
     deps = [
         ":issue_client",
         ":issue_create",
+        ":issue_decision_validity",
         ":issue_journal",
         ":issue_link_edges",
         ":issue_projects",
@@ -181,6 +182,20 @@ cli_py_library(
     deps = [
         ":issue_client",
         ":issue_journal",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "issue_decision_validity",
+    srcs = ["issue_decision_validity.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":issue_client",
+        ":issue_journal",
+        ":issue_link_checks",
+        ":issue_work_notes",
         "//factory/cli/src/tbhbdev:content_model",
     ],
 )
