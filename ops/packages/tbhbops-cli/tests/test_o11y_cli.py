@@ -162,13 +162,18 @@ def run(fs: Fake, *args: str, uid: int = 0) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
+GATEWAY_FILES = ("alert_gateway_url", "alert_gateway_secret")
+
+
 def test_fresh_and_rerun() -> None:
     fs = Fake()
     code, out, err = run(fs)
     assert (code, err) == (0, "")
     assert out == "".join(f"init: generated {s.name}\n" for s in init.SECRETS) + (
         "init: wrote a placeholder alert_discord_webhook_url\n"
-        "init: wrote an empty alert_smtp_password\ninit: ok\n"
+        "init: wrote an empty alert_smtp_password\n"
+        "init: wrote a placeholder alert_gateway_url\n"
+        "init: wrote a placeholder alert_gateway_secret\ninit: ok\n"
     )
     for s in init.SECRETS:
         p = DATA / "secrets" / s.name
@@ -188,6 +193,7 @@ def test_fresh_and_rerun() -> None:
     assert fs.modes[DATA / "secrets/s3.env"] == stat.S_IFREG | 0o600
     assert fs.files[DATA / "secrets" / init.WEBHOOK] == init.PLACEHOLDER
     assert fs.files[DATA / "secrets" / init.SMTP] == ""
+    assert_gateway_files(fs)
     for d in init.DIRECTORIES:
         assert fs.modes[DATA / d.name] == stat.S_IFDIR | d.mode
         assert fs.owners[DATA / d.name] == (d.uid, d.gid)
@@ -197,6 +203,57 @@ def test_fresh_and_rerun() -> None:
     facts = init_command.gather(fs, DATA, 1)
     for s in init.SECRETS:
         assert fs.files[DATA / "secrets" / s.name].strip() not in repr(facts)
+
+
+def assert_gateway_files(fs: Fake) -> None:
+    url, secret = (DATA / "secrets" / name for name in GATEWAY_FILES)
+    assert fs.files[url] == "http://127.0.0.1:9"
+    assert fs.files[secret]
+    for path in (url, secret):
+        assert fs.modes[path] == stat.S_IFREG | 0o400
+        assert fs.owners[path] == (472, 472)
+
+
+def test_gateway_files_are_backfilled_and_configured_values_are_preserved() -> None:
+    fs = Fake()
+    assert run(fs)[0] == 0
+    paths = [DATA / "secrets" / name for name in GATEWAY_FILES]
+    for path in paths:
+        fs.files.pop(path, None)
+        fs.modes.pop(path, None)
+    fs.modes[DATA / "grafana/grafana.db"] = stat.S_IFREG
+    before = fs.files.copy()
+    assert run(fs)[0] == 0
+    assert_gateway_files(fs)
+    assert {path: fs.files[path] for path in before} == before
+
+    configured = dict(
+        zip(paths, ("https://gateway.example.invalid", "configured"), strict=True)
+    )
+    for path, value in configured.items():
+        fs.write_atomic(path, value, 0o600)
+    assert run(fs) == (0, "init: ok\n", "")
+    for path, value in configured.items():
+        assert fs.files[path] == value
+        assert fs.modes[path] == stat.S_IFREG | 0o400
+        assert fs.owners[path] == (472, 472)
+
+
+@pytest.mark.parametrize("name", GATEWAY_FILES)
+def test_gateway_directory_is_refused_and_preserved(name: str) -> None:
+    fs = Fake()
+    assert run(fs)[0] == 0
+    path = DATA / "secrets" / name
+    fs.files.pop(path, None)
+    fs.mkdir(path)
+    fs.write_atomic(path / "keep", "keep", 0o600)
+    before = fs.calls.copy()
+    code, out, err = run(fs)
+    assert (code, out) == (1, "")
+    assert name in err and "expected a regular file" in err
+    assert stat.S_ISDIR(fs.modes[path])
+    assert fs.files[path / "keep"] == "keep"
+    assert fs.calls == before
 
 
 def test_root_and_dry_run() -> None:
@@ -274,6 +331,7 @@ SYMLINKS = [
             *(s.name for s in init.SECRETS),
             init.WEBHOOK,
             init.SMTP,
+            *GATEWAY_FILES,
             "s3.env",
             ".tmp.s3.env",
             ".tmp.unknown",
@@ -421,7 +479,7 @@ def test_unreadable_status_and_plan_incomplete() -> None:
 
 def test_placeholder_writes_are_private() -> None:
     fs = Fake()
-    for name in (init.WEBHOOK, init.SMTP):
+    for name in (init.WEBHOOK, init.SMTP, *GATEWAY_FILES):
         init_command.execute(
             init.WritePlaceholder(name), fs, DATA, lambda _: "!", io.StringIO()
         )
@@ -601,6 +659,8 @@ def test_error_names_execution_step() -> None:
         ("rustfs/.rustfs.sys", 2),
         ("secrets/alert_discord_webhook_url", 2),
         ("secrets/alert_smtp_password", 2),
+        ("secrets/alert_gateway_url", 2),
+        ("secrets/alert_gateway_secret", 2),
     ],
 )
 @pytest.mark.parametrize("uid", [0, 1])

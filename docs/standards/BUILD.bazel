@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//docs:defs.bzl", "standards_docs")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+standards_docs(
+    name = "standards_docs_test",
+    srcs = glob(["*.md"]),
+    strip_prefix = "docs/standards",
+)
