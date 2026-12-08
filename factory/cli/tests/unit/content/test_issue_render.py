@@ -4,7 +4,7 @@ import httpx2
 import pytest
 from unit.content import snapshot_cases as sc
 
-from tbhbdev.content import issue_render
+from tbhbdev import cli
 from tbhbdev.content import issue_snapshot as snap
 
 if TYPE_CHECKING:
@@ -34,6 +34,10 @@ def _env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+def _render(argv: list[str]) -> int:
+    return cli.main(["issue", "render", *argv])
+
+
 def _tree(root: Path) -> dict[str, bytes]:
     return {
         str(path.relative_to(root)): path.read_bytes()
@@ -53,7 +57,7 @@ def test_v1_render_writes_the_expected_notes(
     env: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = env / "notes"
-    assert issue_render.main([*_ARGS, "--out", str(out)], "tbhbdev issue") == 0
+    assert _render([*_ARGS, "--out", str(out)]) == 0
     assert capsys.readouterr().out == "Rendered 2 issue notes.\n"
     tree = _tree(out)
     assert sorted(tree) == ["tbhb-dev/alpha/1.md", "tbhb-dev/alpha/2.md"]
@@ -80,7 +84,7 @@ def test_v2_a_gap_or_a_backlog_refuses_and_writes_nothing(
     backlog: dict[str, object] = {"events": [stale], "last_seq": 1}
     for page, message in ((gap, "retention gap"), (backlog, "older than 60 seconds")):
         _gateway(monkeypatch, page)
-        assert issue_render.main([*_ARGS, "--out", str(out)], "tbhbdev issue") == 1
+        assert _render([*_ARGS, "--out", str(out)]) == 1
         assert message in capsys.readouterr().err
         assert not out.exists()
 
@@ -95,7 +99,7 @@ def test_v3_render_twice_is_identical_with_the_old_directories_unreadable(
     try:
         for name in ("one", "two"):
             argv = [*_ARGS, "--out", str(env / name)]
-            assert issue_render.main(argv, "tbhbdev issue") == 0
+            assert _render(argv) == 0
     finally:
         old.chmod(0o755)
     assert _tree(env / "one") == _tree(env / "two") != {}
@@ -108,9 +112,9 @@ def test_render_refuses_a_directory_with_notes_and_a_missing_snapshot(
     notes = env / "vault"
     notes.mkdir()
     (notes / "1.md").write_text("mine", encoding="utf-8")
-    assert issue_render.main([*_ARGS, "--out", str(notes)], "tbhbdev issue") == 1
+    assert _render([*_ARGS, "--out", str(notes)]) == 1
     assert (notes / "1.md").read_text(encoding="utf-8") == "mine"
     assert "new or empty directory" in capsys.readouterr().err
     monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(env / "missing.sqlite3"))
-    assert issue_render.main([*_ARGS, "--out", str(env / "x")], "tbhbdev issue") == 1
+    assert _render([*_ARGS, "--out", str(env / "x")]) == 1
     assert not (env / "missing.sqlite3").exists()

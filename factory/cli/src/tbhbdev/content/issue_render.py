@@ -1,15 +1,16 @@
 """Render the pinned issue snapshot as read-only Markdown notes."""
 
-import argparse
 import json
 import os
-import sqlite3
-import sys
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
+lazy import argparse
 
 from tbhbdev.content.issue_read_snapshot import behind_gateway, snapshot_store
 from tbhbdev.content_model import Json, Refused
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _KEYS = ("address", "title", "state", "type", "labels", "fields", "graph", "updated_at")
 
@@ -52,25 +53,19 @@ def render(repos: list[str], out: Path) -> int:
     return len(notes)
 
 
-def main(argv: list[str], prog: str) -> int:
-    """Render the snapshot into notes, refusing a gap or a backlog."""
-    parser = argparse.ArgumentParser(
-        prog=f"{prog} render",
-        description="Render the issue snapshot as Markdown notes in a new directory.",
+def add_arguments(add_parser: Callable[..., argparse.ArgumentParser]) -> None:
+    """Register the render command."""
+    parser = add_parser(
+        "render",
+        help="Render the issue snapshot as read-only Markdown notes.",
         epilog="The snapshot is read from TBHBDEV_ISSUE_SNAPSHOT. With "
         "TBHBDEV_EVENT_GATEWAY set, a retention gap or a backlog over 60 seconds "
         "refuses the render.",
     )
     parser.add_argument("--repo", action="append", metavar="OWNER/REPO", required=True)
     parser.add_argument("--out", type=Path, required=True, help="New or empty folder.")
-    args = parser.parse_args(argv)
-    try:
-        count = render(args.repo, args.out)
-    except Refused as exc:
-        print(f"{prog} render: {exc}", file=sys.stderr)
-        return 1
-    except (OSError, sqlite3.Error, ValueError) as exc:
-        print(f"{prog} render: {exc}", file=sys.stderr)
-        return 2
-    print(f"Rendered {count} issue notes.")
-    return 0
+    parser.set_defaults(handler=_run)
+
+
+def _run(args: argparse.Namespace) -> str:
+    return f"Rendered {render(args.repo, args.out)} issue notes."

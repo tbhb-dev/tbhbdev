@@ -44,7 +44,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 
 EXIT_STALE = 75
 
-READ_VERBS = frozenset({"list", "show"})
+READ_VERBS = frozenset({"list", "show", "render"})
 NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
 
 
@@ -133,6 +133,7 @@ def _build_new_parser(prog: str) -> _Parser:
         writer.add_argument("id", type=_non_blank)
         _add_write_flags(writer)
 
+    issue_render.add_arguments(sub.add_parser)
     issue_ruling.add_arguments(sub.add_parser, _non_blank)
     return parser
 
@@ -502,13 +503,10 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
-    late = {
-        "refresh": lambda: issue_read_snapshot.refresh_main(argv[1:], prog),
-        "pickup": lambda: issue_pickup.main(argv[1:], prog),
-        "render": lambda: issue_render.main(argv[1:], prog),
-    }
-    if argv and argv[0] in late:
-        return late[argv[0]]()
+    if argv[:1] == ["refresh"]:
+        return issue_read_snapshot.refresh_main(argv[1:], prog)
+    if argv[:1] == ["pickup"]:
+        return issue_pickup.main(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:
