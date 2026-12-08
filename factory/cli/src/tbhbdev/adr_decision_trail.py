@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from hashlib import sha256
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from tbhbdev.adr_decision import (
     Links,
@@ -53,10 +53,8 @@ def _evidence(row: Ruling) -> object:
 
 
 def _references(row: Json) -> set[str]:
-    keys = {str(row["address"])}
-    if isinstance(fields := row.get("fields"), dict) and fields.get("ID"):
-        keys.add(f"{fields['ID']}")
-    return keys
+    fields = cast("Json", row.get("fields") or {})
+    return {str(row["address"]), str(fields.get("ID") or "")} - {""}
 
 
 def _decision(key: str, row: Ruling, links: Links, endpoints: set[str]) -> Json:
