@@ -46,7 +46,7 @@ def pr_checkout(
     return root
 
 
-CANARY_SECRET = "tbhb-canary-secret"  # noqa: S105
+CANARY = "tbhb-canary-secret"
 
 
 @pytest.fixture
@@ -62,7 +62,7 @@ def review_scans(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     ) -> None:
         assert (root.is_dir(), gitleaks, visibility) == (True, "gitleaks", "")
         seen.append((text, what))
-        if CANARY_SECRET in text:
+        if CANARY in text:
             message = f"{what} has a secret"
             raise SystemExit(message)
 

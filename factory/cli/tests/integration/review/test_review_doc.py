@@ -561,7 +561,7 @@ def test_reply_refusals(text: str, responses: tuple[object, ...], problem: str) 
     assert len(api.calls) == len(responses)
 
 
-SECRET = "tbhb-canary-secret"  # noqa: S105
+LEAK = "tbhb-canary-secret"
 
 
 @pytest.mark.usefixtures("review_cue")
@@ -569,7 +569,7 @@ def test_a_review_with_a_secret_sends_no_request(
     draft: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     api = FakeApi()
-    leaked = BODY.replace("- Read the cache.", f"- Read the cache {SECRET}.")
+    leaked = BODY.replace("- Read the cache.", f"- Read the cache {LEAK}.")
     leaking = replace(DOC, body=leaked)
     with pytest.raises(review.ReviewError, match="the review has a secret"):
         review.post(api, leaking, author=EXISTING.author, identity_value=IDENTITY)
@@ -588,8 +588,8 @@ def test_a_reply_or_dismissal_with_a_secret_sends_no_request(
     api = FakeApi()
     monkeypatch.setattr(cli, "GhApi", lambda: api)
     monkeypatch.setattr(pr_repository, "origin_repository", lambda: REPO)
-    assert cli.main(["reply", "384", "1", "--text", SECRET], "review") == 1
-    assert cli.main(["dismiss", "384", "1", "--reason", SECRET], "review") == 1
+    assert cli.main(["reply", "384", "1", "--text", LEAK], "review") == 1
+    assert cli.main(["dismiss", "384", "1", "--reason", LEAK], "review") == 1
     assert capsys.readouterr().err.count("has a secret") == 2
     assert api.calls == []
 

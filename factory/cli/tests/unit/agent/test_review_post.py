@@ -424,6 +424,7 @@ APPROVE_THEN_COMMENT = draft("APPROVE").replace(
             "review-7.md",
             "Write Verification as one to six unnumbered bullets",
         ),
+        (draft().replace("diff", "tbhb-canary-secret"), "review-7.md", "has a secret"),
     ],
 )
 def test_a_bad_draft_posts_nothing(
@@ -438,17 +439,6 @@ def test_a_bad_draft_posts_nothing(
     monkeypatch.setattr(httpx2, "request", forbidden)
     assert not review_post.posted(run, prepared)
     assert message in run.files.path("log").read_text()
-
-
-def test_a_review_with_a_secret_sends_no_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    leaking = draft("APPROVE").replace("- Read the diff.", "- Read tbhb-canary-secret.")
-    run, prepared = make(tmp_path, leaking)
-    monkeypatch.setattr(credentials, "review_post_token", mint_token)
-    monkeypatch.setattr(httpx2, "request", forbidden)
-    assert not review_post.posted(run, prepared)
-    assert "the review has a secret" in run.files.path("log").read_text()
 
 
 def test_host_refuses_a_standalone_verdict_line(tmp_path: Path) -> None:
