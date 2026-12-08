@@ -30,8 +30,7 @@ const (
 
 type receiver struct {
 	server *httptest.Server
-	bodies map[string][]byte
-	mu     sync.Mutex
+	bodies sync.Map
 }
 
 // newReceiver decodes what the exporters send. A stalled receiver holds each
@@ -40,7 +39,6 @@ func newReceiver(t *testing.T, stall bool) *receiver {
 	t.Helper()
 
 	recv := new(receiver)
-	recv.bodies = map[string][]byte{}
 	release := make(chan struct{})
 	recv.server = httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if stall {
@@ -59,9 +57,7 @@ func newReceiver(t *testing.T, stall bool) *receiver {
 			return
 		}
 
-		recv.mu.Lock()
-		recv.bodies[request.URL.Path] = body
-		recv.mu.Unlock()
+		recv.bodies.Store(request.URL.Path, body)
 		response.WriteHeader(http.StatusOK)
 	}))
 
@@ -74,10 +70,10 @@ func newReceiver(t *testing.T, stall bool) *receiver {
 }
 
 func (r *receiver) body(path string) []byte {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	body, _ := r.bodies.Load(path)
+	data, _ := body.([]byte)
 
-	return r.bodies[path]
+	return data
 }
 
 func settings(endpoint string, disabled, allowed bool) telemetry.Settings {
@@ -128,11 +124,14 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Fatalf("decode logs: %v", err)
 	}
 
-	span := first(t, first(t, first(t, traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
-	record := first(t, first(t, first(t, logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords())
+	span := traces.GetResourceSpans()[0].GetScopeSpans()[0].GetSpans()[0]
+	record := logs.GetResourceLogs()[0].GetScopeLogs()[0].GetLogRecords()[0]
 
-	checkCorrelated(t, span.GetTraceId(), record.GetTraceId(), 16)
-	checkCorrelated(t, span.GetSpanId(), record.GetSpanId(), 8)
+	traceID, spanID := span.GetTraceId(), span.GetSpanId()
+	if len(traceID) != 16 || len(spanID) != 8 ||
+		!bytes.Equal(traceID, record.GetTraceId()) || !bytes.Equal(spanID, record.GetSpanId()) {
+		t.Errorf("span IDs %x %x differ from log IDs %x %x", traceID, spanID, record.GetTraceId(), record.GetSpanId())
+	}
 
 	for _, attrs := range []any{span.GetAttributes(), record.GetAttributes()} {
 		got := fmt.Sprint(attrs)
@@ -184,24 +183,4 @@ func TestObserveKeepsResultWithoutExport(t *testing.T) {
 			}
 		})
 	}
-}
-
-func checkCorrelated(t *testing.T, spanID, logID []byte, size int) {
-	t.Helper()
-
-	if len(spanID) != size || !bytes.Equal(spanID, logID) {
-		t.Errorf("span ID %x and log ID %x differ or are not %d bytes", spanID, logID, size)
-	}
-}
-
-func first[T any](t *testing.T, items []*T) *T {
-	t.Helper()
-
-	if len(items) == 0 {
-		t.Fatal("export has no items")
-
-		return nil
-	}
-
-	return items[0]
 }
