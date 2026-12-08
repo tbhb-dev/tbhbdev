@@ -89,7 +89,8 @@ func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, st
 
 	var stdout, stderr bytes.Buffer
 
-	code := telemetry.Exporter{Settings: set, FlushTimeout: flush}.Observe(t.Context(), "hook", func(context.Context) int {
+	exp := telemetry.Exporter{Settings: set, FlushTimeout: flush}
+	code := exp.Observe(t.Context(), "hook", func(context.Context) int {
 		stdout.WriteString("out " + sentinel)
 		stderr.WriteString("err")
 
