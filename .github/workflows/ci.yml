@@ -693,13 +693,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Before the base checkout: the base commit may not have the action yet.
-      # setup-bazel appends to ~/.bazelrc, so the order does not matter to it.
-      - name: Use the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-
       - name: Use the base commit's counter and rules
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
