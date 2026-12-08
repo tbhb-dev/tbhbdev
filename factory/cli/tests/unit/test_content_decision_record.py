@@ -581,3 +581,52 @@ def test_decision_changes_write_with_the_requests_app(
     assert values(DecisionClient(issues), ELSEWHERE)["links"] == {
         "supersedes": ["issue:example/demo#7"]
     }
+
+
+def _mid_change(verb: str, status: str, pending: list[str] | None) -> cw.Json:
+    extra: dict[str, object] = {
+        "ended": {"kind": verb, "reason": "clearer", "effective": "2026-12-01"}
+    }
+    if pending is not None:
+        extra["pending_steps"] = pending
+    return record(status, **extra)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize(
+    ("verb", "status", "reason"),
+    [
+        ("withdraw", "revoked", "not_planned"),
+        ("expire", "deprecated", "not_planned"),
+        ("supersede", "superseded", "completed"),
+    ],
+)
+def test_resume_after_a_lost_first_write_completes(
+    verb: str, status: str, reason: str
+) -> None:
+    api = pair()
+    api.issues[DECIDED.path] = _mid_change(verb, status, ["req-1"])
+    cw.change_decision(change(verb), client=api)
+    old = values(api, DECIDED)
+    assert (old["status"], "pending_steps" in old) == (status, False)
+    assert api.issues[DECIDED.path]["state_reason"] == reason
+    assert api.issues[DECIDED.path]["state"] == "closed"
+    assert len(api.comments) == 1
+    if verb == "supersede":
+        assert old["links"] == {"superseded_by": ["issue:example/demo#9"]}
+        assert values(api, LATER)["links"] == {"supersedes": ["issue:example/demo#7"]}
+        assert "pending_steps" not in values(api, LATER)
+
+
+@pytest.mark.usefixtures("private_issue_scans")
+@pytest.mark.parametrize("pending", [["other-request"], None])
+@pytest.mark.parametrize("verb", ["withdraw", "expire", "supersede"])
+def test_an_ended_ruling_from_another_request_is_still_refused(
+    verb: str, pending: list[str] | None
+) -> None:
+    api = pair()
+    status = {"withdraw": "revoked", "expire": "deprecated"}.get(verb, "superseded")
+    api.issues[DECIDED.path] = _mid_change(verb, status, pending)
+    with pytest.raises(cw.Refused, match="not an active"):
+        cw.change_decision(change(verb), client=api)
+    assert api.writes == []
