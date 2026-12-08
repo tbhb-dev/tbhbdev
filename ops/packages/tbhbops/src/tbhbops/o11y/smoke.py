@@ -66,6 +66,7 @@ THROTTLE = "disk usage exceeded threshold, throttling writes"
 RESUME = "disk usage below threshold, resuming writes"
 LIMIT = 4 * 1024 * 1024
 EMPTY_SECRET = b""
+ALERT_PLACEHOLDERS = {name: text.encode() for name, text in init.PLACEHOLDERS.items()}
 
 
 # Fixed FAIL wording shared by stages and their callers.
@@ -355,7 +356,7 @@ def layout(
     expected.update(
         {
             f"secrets/{name}": (472, 472, 0o400, len(values[name]))
-            for name in (init.WEBHOOK, init.SMTP)
+            for name in init.PLACEHOLDERS
         }
     )
     expected["secrets/s3.env"] = (*owner, 0o600, len(s3_env(values)))

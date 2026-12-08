@@ -16,8 +16,12 @@
       - o11y_secrets_vault is match('^[A-Za-z0-9_-]+$')
       - o11y_alert_discord_webhook_ref.startswith('op://' + o11y_secrets_vault + '/')
       - o11y_alert_smtp_password_ref.startswith('op://' + o11y_secrets_vault + '/')
+      - o11y_alert_gateway_url_ref.startswith('op://' + o11y_secrets_vault + '/')
+      - o11y_alert_gateway_secret_ref.startswith('op://' + o11y_secrets_vault + '/')
       - o11y_alert_discord_webhook_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
       - o11y_alert_smtp_password_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
+      - o11y_alert_gateway_url_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
+      - o11y_alert_gateway_secret_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
     quiet: true
 
 - name: Run deployment preflight
