@@ -20,12 +20,12 @@ This standard applies to new and revised standards in `docs/standards/`, includi
 | `standards-005` | `must` | Give each rule a level of `must` or `should`. | The level tells readers whether the rule is mandatory or recommended. | Pull request review |
 | `standards-006` | `must` | Give each rule a reason for the obligation it states. | Readers can judge whether a proposed change preserves the rule's purpose. | Pull request review |
 | `standards-007` | `must` | Identify the check or review that verifies each rule in its `enforced_by` field. | Authors can find the check and see what evidence to provide. | `@tbhb_rules//docs:pytest_test` (`check_docs.py` rejects an empty `enforced_by`, a prose-only rule, an unknown check, and an orphan check) |
-| `standards-008` | `must` | Record an inline exception as `ast-grep-ignore: <rule-id> -- <reason>`. | A reader can trace each departure to one rule and the reason for it. | `@tbhb_rules//docs:pytest_test` (`check_docs.py` rejects an inline exception without a rule ID or a reason) |
+| `standards-008` | `must` | Record an inline exception as `ast-grep-ignore: <rule-id> -- <reason>`. | A reader can trace each departure to one rule and the reason for it. | `@tbhb_rules//docs:pytest_test` (`check_docs.py` rejects an inline exception that omits the rule ID or the reason) |
 
 ## How it's checked
 
 Reviewers check each standard against this page. Keep a rule's ID when revising its wording. If a revision replaces the original obligation with a different one, assign a new ID and retire the old one.
-List retired IDs under **Retired IDs (never reused)** at the end of the Rules section; the checker rejects a rule that uses one.
+List retired IDs under **Retired IDs (never reused)** at the end of the Rules section. The checker rejects a rule that uses one.
 
 For an automated check, put the test target or lint rule in `enforced_by`. For a manual check, cite the review that performs it. A rule that names neither is prose-only and fails the check. When the checker receives the list of automated checks, it also rejects a rule that cites a check outside the list and a listed check that no rule cites.
 
