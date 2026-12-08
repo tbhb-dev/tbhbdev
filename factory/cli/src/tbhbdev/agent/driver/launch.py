@@ -30,7 +30,7 @@ from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.hosts import select_host
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.launch.decisions.metadata import Run, check_name
-from tbhbdev.agent.launch.metadata import (
+from tbhbdev.agent.metadata import (
     archive_metadata,
     launch_lock,
     metadata_path,

@@ -17,12 +17,11 @@ from agent_example import settings
 from agent_host_example import commit, git
 
 from tbhbdev import version
+from tbhbdev.agent import metadata, transport
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_host, remote_shell
 from tbhbdev.agent.driver import launch, startup, version_heal
 from tbhbdev.agent.driver.inputs import checked_prompt
-from tbhbdev.agent.launch import metadata
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
 from tbhbdev.support import ssh

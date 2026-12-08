@@ -27,7 +27,6 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":metadata",
         ":ship",
         ":usage",
         "//factory/cli/src/tbhbdev:secrets",
@@ -35,6 +34,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent:transport",
@@ -90,18 +90,4 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/agent:model"],
-)
-
-cli_py_library(
-    name = "metadata",
-    srcs = ["metadata.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
-        "//factory/cli/src/tbhbdev/support:locks",
-    ],
 )
