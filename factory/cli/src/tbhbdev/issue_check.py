@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess  # nosec B404
+import sys
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 from urllib.parse import urlparse
@@ -12,6 +13,7 @@ from urllib.parse import urlparse
 from tbhbdev import content_vet
 from tbhbdev.content import issues, org_fields
 from tbhbdev.content.issue_client import GitHubClient
+from tbhbdev.content.issue_read import qualified_ref
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution
@@ -307,3 +309,20 @@ def run(
         )
     outcome = "fail" if any(f.severity == "error" for f in findings) else "pass"
     return _emit(outcome, findings, json_output=json_output, schemas=schemas)
+
+
+def skip_other_type(source: str, prog: str) -> int | None:
+    """Return an exit code when the issue is not a type the check handles."""
+    if (ref := qualified_ref(source)) is None:
+        print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
+        return 2
+    try:
+        found = GitHubClient().rest("GET", ref.path)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
+        return 2
+    type_name = issue_type_name(found)
+    if type_name in APP_TYPES:
+        return None
+    print(f"skipped: {type_name or 'untyped'} issues are not checked")
+    return 0

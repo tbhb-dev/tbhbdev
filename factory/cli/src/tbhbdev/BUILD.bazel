@@ -269,6 +269,7 @@ cli_py_library(
     deps = [
         ":content_vet",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
         "//factory/cli/src/tbhbdev/identity:trailers",
