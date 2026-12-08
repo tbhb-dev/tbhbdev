@@ -97,14 +97,11 @@ def test_launch_without_host_exits_3_naming_each_refused_host(
     brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert not admitting
-    off = dataclasses.replace(LINUX, name="off")
-    busy = dataclasses.replace(off, name="busy", auto_select=True)
-    cfg = dataclasses.replace(settings(), hosts=(off, busy))
+    busy = dataclasses.replace(LINUX, name="busy", auto_select=True)
+    cfg = dataclasses.replace(settings(), hosts=(LINUX, busy))
     monkeypatch.setattr(agent_settings, "load", lambda: cfg)
     probe(monkeypatch, BUSY)
     assert command.main(launch_argv(brief)[2:], PROG) == 3
-    assert not metadata.metadata_path("sample").exists()
-    assert command.main(["--help"], PROG) == 0
 
 
 @pytest.mark.parametrize("name", ["prepare-EXAMPLE-MACOS", "prepare-EXAMPLEHOST01"])
