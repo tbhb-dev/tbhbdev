@@ -522,9 +522,15 @@ def test_ci_cli_coverage_gates_the_merge() -> None:
         },
     }
     assert cache == bazel_steps["Use the remote cache"]
-    assert download == bazel_steps["Download the affected targets"]
+    assert download == {
+        **bazel_steps["Download the affected targets"],
+        "if": "${{ github.event_name != 'push' }}",
+    }
     assert _mapping(check["env"]) == {
-        "COVERAGE_TARGETS": "${{ runner.temp }}/affected-targets.txt",
+        "COVERAGE_TARGETS": (
+            "${{ github.event_name != 'push'"
+            " && format('{0}/affected-targets.txt', runner.temp) || '' }}"
+        ),
         "BASE_SHA": (
             "${{ github.event.pull_request.base.sha"
             " || github.event.merge_group.base_sha || inputs.base }}"

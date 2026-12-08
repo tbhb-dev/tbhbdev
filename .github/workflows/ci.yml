@@ -409,6 +409,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
 
       - name: Download the affected targets
+        if: ${{ github.event_name != 'push' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: affected-targets
@@ -416,7 +417,8 @@ jobs:
 
       - name: Combine coverage from the CLI tests
         env:
-          COVERAGE_TARGETS: ${{ runner.temp }}/affected-targets.txt
+          COVERAGE_TARGETS: >-
+            ${{ github.event_name != 'push' && format('{0}/affected-targets.txt', runner.temp) || '' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha || github.sha }}
           CLI_COVERAGE_BASELINE: >-

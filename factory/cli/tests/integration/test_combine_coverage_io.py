@@ -8,12 +8,13 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 from coverage import CoverageData
 
-COVERAGE_SCRIPT = (
-    next(p.parent for p in Path(__file__).resolve().parents if p.name == "factory")
-    / "factory/cli/combine_coverage.sh"
+WORKSPACE = next(
+    p.parent for p in Path(__file__).resolve().parents if p.name == "factory"
 )
+COVERAGE_SCRIPT = WORKSPACE / "factory/cli/combine_coverage.sh"
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -332,3 +333,43 @@ def test_cli_coverage_checks_patch_branches_at_merge_base(tmp_path: Path) -> Non
         HEAD_SHA="HEAD",
     )
     assert ok.returncode == 0, ok.stderr + ok.stdout
+
+
+def _eval_cli_coverage_expr(expr: str, event_name: str, runner_temp: str) -> object:
+    inner = expr.removeprefix("${{").removesuffix("}}").strip()
+    if inner == "github.event_name != 'push'":
+        return event_name != "push"
+    expected_targets_expr = (
+        "github.event_name != 'push'"
+        " && format('{0}/affected-targets.txt', runner.temp) || ''"
+    )
+    assert inner == expected_targets_expr
+    return f"{runner_temp}/affected-targets.txt" if event_name != "push" else ""
+
+
+@pytest.mark.parametrize(
+    ("event_name", "expect_download", "expect_targets"),
+    [
+        ("push", False, ""),
+        ("pull_request", True, "runner-temp/affected-targets.txt"),
+        ("merge_group", True, "runner-temp/affected-targets.txt"),
+    ],
+)
+def test_ci_cli_coverage_event_expressions(
+    event_name: str, expect_download: bool, expect_targets: str
+) -> None:
+    workflow = yaml.safe_load((WORKSPACE / ".github/workflows/ci.yml").read_text())
+    steps = {step["name"]: step for step in workflow["jobs"]["cli-coverage"]["steps"]}
+    download = steps["Download the affected targets"]
+    check = steps["Combine coverage from the CLI tests"]
+    assert "if" in download
+    assert (
+        _eval_cli_coverage_expr(str(download["if"]), event_name, "runner-temp")
+        is expect_download
+    )
+    assert (
+        _eval_cli_coverage_expr(
+            str(check["env"]["COVERAGE_TARGETS"]), event_name, "runner-temp"
+        )
+        == expect_targets
+    )
