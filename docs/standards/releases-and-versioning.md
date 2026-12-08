@@ -25,13 +25,13 @@ Rule IDs use the prefix `releases-and-versioning`.
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `releases-and-versioning-001` | `must` | Release only a commit that is reviewed on main and has passing checks. | A release names the code that review accepted. | Pull request review and the release workflow's commit verification |
-| `releases-and-versioning-002` | `must` | Take a build's version and commit from the commit alone, through stable workspace status keys, with no clock, host, or branch input. | Two builds of one commit are byte-identical. | `release-assets` CI job (builds twice and compares) |
-| `releases-and-versioning-003` | `must` | Report an unstamped build as `dev` and `unknown`, and never run Git at startup to find the version. | A local build can't claim a release identity, and startup stays fast. | Pull request review |
+| `releases-and-versioning-001` | `must` | Release a commit that a reviewer accepted on main and that passed its checks. | Each release traces to code that review accepted. | Pull request review and the release workflow's commit verification |
+| `releases-and-versioning-002` | `must` | Take a build's version and commit from the commit alone, through stable workspace status keys, with no clock, host, or branch input. | One commit always produces byte-identical builds. | `release-assets` CI job (builds twice and compares) |
+| `releases-and-versioning-003` | `must` | Report an unstamped build as `dev` and `unknown`, and never run Git at startup to find the version. | A local build can't claim a release identity, and startup avoids a Git process. | Pull request review |
 | `releases-and-versioning-004` | `must` | Tag each published module with an annotated tag in the form `<module-path>/vMAJOR.MINOR.PATCH` on a commit on main, and serialize tag writes for each prefix. | A consumer resolves one module version to one commit. | Pull request review of the release workflow |
 | `releases-and-versioning-005` | `must` | Never move or delete a published tag. Reuse a tag only when it peels to the same commit. | A published version is immutable. | Tag rulesets and pull request review |
-| `releases-and-versioning-006` | `must` | Record each host that stays on an older build as a hold, with the reason and the build it keeps. | A stale host is a decision and not an accident. | Pull request review |
-| `releases-and-versioning-007` | `must` | End a hold only when the host reports the released build. | A hold doesn't outlive its reason. | Pull request review |
+| `releases-and-versioning-006` | `must` | Record each host that stays on an older build as a hold with the reason, and the build it keeps. | A stale host is a decision and not an accident. | Pull request review |
+| `releases-and-versioning-007` | `must` | End a hold when the host reports the released build and not before. | A hold lasts as long as its reason. | Pull request review |
 | `releases-and-versioning-008` | `must` | Run `version-check --expect <commit>` against the hosts after each release, and treat any state other than `ok` as an open release task unless a hold covers the host. | The release isn't done until every host runs it or has a recorded reason. | Pull request review |
 
 **Retired IDs (never reused):** none.
@@ -45,7 +45,7 @@ A rule that cites pull request review has no automated check yet. When one exist
 
 ## Exceptions
 
-- `releases-and-versioning-002`: the Python entry point's `tbhbdev/_build.py` stamp isn't written by any build yet, so a wheel install reports `unknown`. A follow-up wires the stamp into the Python build, and the exception ends then.
+- `releases-and-versioning-002`: the Python entry point's `tbhbdev/_build.py` stamp isn't written by any build yet. A wheel install reports `unknown`. A follow-up wires the stamp into the Python build, and the exception ends then.
 - `releases-and-versioning-004` and `releases-and-versioning-005`: only the event gateway and rules releases have a tag-writing workflow. The other modules have no release workflow, and no tag ruleset covers their prefixes. A follow-up adds each workflow and ruleset before the module's first release.
 - `releases-and-versioning-006`: no hold record exists yet, so holds live in the pull request that creates them. A follow-up chooses a recorded location.
 
