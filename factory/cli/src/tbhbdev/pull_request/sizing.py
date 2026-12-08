@@ -49,7 +49,9 @@ def _size_base(
             default = pr_repository.default_base(origin_only=True)
     default_ref = f"refs/remotes/origin/{default}" if default != branch else None
     if not dry_run:
-        source = _stacked_base_source(branch) if default_ref else f"refs/heads/{branch}"
+        source = (
+            _stacked_base_source(branch) if explicit_base else f"refs/heads/{branch}"
+        )
         fetch = (
             "fetch",
             "--quiet",
@@ -61,8 +63,11 @@ def _size_base(
         )
         if default_ref is not None:
             fetch += (f"+refs/heads/{default}:{default_ref}",)
-        if pr_tools.git(*fetch)[0] != 0:
-            message = f"cannot fetch {branch}"
+        result = pr_tools.run([pr_tools.git_executable(), *fetch])
+        if result.returncode != 0:
+            message = f"cannot fetch {branch}: {result.stderr.strip()}".removesuffix(
+                ": "
+            )
             raise size_gate.SizeCountError(message)
     if pr_tools.git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")[0] != 0:
         message = f"base branch {base} not found"
