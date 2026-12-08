@@ -52,6 +52,13 @@ def _evidence(row: Ruling) -> object:
     return basis.get("evidence") if isinstance(basis, dict) else None
 
 
+def _references(row: Json) -> set[str]:
+    keys = {str(row["address"])}
+    if isinstance(fields := row.get("fields"), dict) and fields.get("ID"):
+        keys.add(str(fields["ID"]))
+    return keys
+
+
 def _decision(key: str, row: Ruling, links: Links, endpoints: set[str]) -> Json:
     basis = row.values.get("authority_basis")
     return {
@@ -85,4 +92,4 @@ def export_trail(rows: list[Json], ref: str) -> tuple[list[Json], list[Json]]:
         if str(key).startswith("issue:")
     }
     decisions = [_decision(key, rulings[key], graph[key], endpoints) for key in trail]
-    return [row for row in rows if str(row["address"]) in wanted], decisions
+    return [row for row in rows if _references(row) & wanted], decisions

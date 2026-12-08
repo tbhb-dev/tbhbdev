@@ -58,6 +58,7 @@ class ExportGitHub:
             "timelineItems": [{"__typename": "ClosedEvent", "createdAt": "2026-01-03"}],
         }
         self.hidden: str | None = None
+        self.uuids: dict[str, str] = {}
 
     def graphql(self, query: str, _variables: dict[str, object]) -> dict[str, object]:
         match = re.search(r"page: (\w+)\(", query)
@@ -68,6 +69,9 @@ class ExportGitHub:
         if field == self.hidden:
             return {"data": {root: None}}
         nodes = self.connections.get(field, [])
+        uuid = self.uuids.get(str(_variables.get("id")))
+        if field == "issueFieldValues" and uuid:
+            nodes = [{"text": uuid, "field": {"name": "ID"}}]
         page = {
             "nodes": nodes,
             "totalCount": len(nodes),
@@ -837,3 +841,33 @@ def test_decision_export_is_the_decision_subset_of_a_full_export(
     assert first["evidence"] == "issue:o/source#9"
     assert first["links"] == {"supersedes": ["decision:2"]}
     assert all(r["notes"] == github.connections["comments"] for r in rows)
+
+
+def test_decision_export_carries_an_issue_cited_by_uuid(
+    github: ExportGitHub,
+    journal: issue_journal.IssueJournal,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _receipt(journal, _ADDRESS, "import:abc")
+    cited, other = "aaaaaaaa-1234-4234-8234-123456789abc", _ID[::-1]
+    evidence = f"issue:{cited}"
+    github.uuids = {"node-11": cited, "node-12": other}
+    plain = {"title": "Plain", "body": "Body", "state": "OPEN"}
+    github.issues[:] = [
+        _ruling(
+            7,
+            "decision:1",
+            basis=[evidence],
+            authority_basis={"kind": "operator-direct", "evidence": evidence},
+        ),
+        {**plain, "id": "node-11", "number": 11, "updatedAt": "2026-01-01"},
+        {**plain, "id": "node-12", "number": 12, "updatedAt": "2026-01-01"},
+    ]
+    _, full = _export(capsys)
+    status, scoped = _export(capsys, "--decision", "decision:1")
+    assert status == 0
+    [decision] = cast("list[dict[str, object]]", scoped["decisions"])
+    assert decision["authority"] == "operator"
+    rows = cast("list[dict[str, object]]", full["issues"])
+    assert [r["address"] for r in scoped["issues"]] == ["o/source#7", "o/source#11"]
+    assert scoped["issues"] == [r for r in rows if r["address"] != "o/source#12"]
