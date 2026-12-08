@@ -1,0 +1,13 @@
+[Unit]
+Description=Dump each Postgres database and the roles to the RustFS bucket
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# refs.env holds the endpoint (POSTGRES_DUMP_S3_ENDPOINT, from the inventory
+# variable) and op:// references for the keys; op run resolves them at start,
+# so no key is stored on the host or in the repository.
+StateDirectory=postgres-dump
+Environment=POSTGRES_DUMP_STATUS=/var/lib/postgres-dump/status.json
+ExecStart=/usr/bin/op run --env-file=/etc/postgres-dump/refs.env -- /usr/local/libexec/postgres-dump.sh
