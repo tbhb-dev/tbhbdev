@@ -11,7 +11,7 @@ allow:
 vendors:
   packages: {in: golang.org/x/tools/go/packages}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
-  github: {in: github.com/google/go-github/v90/github}
+  github: {in: github.com/google/go-github/v93/github}
   rapid: {in: pgregory.net/rapid}
 
 components:

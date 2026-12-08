@@ -46,10 +46,14 @@ cli_py_library(
         ":content_model",
         ":runner",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/repo:bootstrap",
+        "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:locks",
+        "//factory/cli/src/tbhbdev/support:resolve",
     ],
 )
 

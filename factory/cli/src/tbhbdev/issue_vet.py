@@ -37,14 +37,11 @@ def vet(args: argparse.Namespace) -> None:
     root = Path(top) if code == 0 else Path.cwd()
     problems: list[tuple[int, str]] = []
     try:
+        scanner = resolve("gitleaks", root, unwrapped=True)
         for what, text in texts.items():
             if text:
                 gitleaks_check.scan_text(
-                    text,
-                    what,
-                    root=root,
-                    gitleaks=resolve("gitleaks", root, unwrapped=True),
-                    visibility="PUBLIC",
+                    text, what, root=root, gitleaks=scanner, visibility="PUBLIC"
                 )
         if body:
             with chdir(root):
