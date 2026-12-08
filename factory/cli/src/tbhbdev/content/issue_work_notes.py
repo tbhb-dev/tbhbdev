@@ -15,7 +15,7 @@ from tbhbdev.content_model import Json, Refused, normalize
 from tbhbdev.content_vet import SCHEMAS, CheckResult, format_refusal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 WORK_NOTE_KINDS = ("update", "evidence", "handoff", "blocker", "decision", "answer")
 
@@ -146,3 +146,36 @@ def add_work_note(
         _audit(ref, step, "pass", caller=caller)
         journal.advance(receipt, step, ref.issue_id, data={"comment_id": number})
         return {"id": number}
+
+
+def update_comment(
+    ref: IssueRef,
+    comment_id: int,
+    body: str,
+    context: tuple[Client, str],
+    check_text: CheckText,
+) -> Json | None:
+    """Validate and patch an existing issue comment."""
+    api, caller = context
+    payload: Json = {"body": body}
+    repo = f"{ref.owner}/{ref.repo}"
+    path = f"/repos/{repo}/issues/comments/{comment_id}"
+
+    def validate(_pending: Sequence[str]) -> None:
+        check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
+
+    with issue_journal.write_request(
+        (ref,),
+        "update_comment",
+        {"comment_id": comment_id, **payload},
+        ("update_comment",),
+        validate,
+    ) as state:
+        journal, receipt = state or (None, None)
+        if receipt is not None and not receipt.pending_steps:
+            return None
+        api.rest("PATCH", path, payload)
+        _audit(ref, "update_comment", "pass", caller=caller)
+        if journal is not None and receipt is not None:
+            journal.advance(receipt, "update_comment", ref.issue_id)
+    return None
