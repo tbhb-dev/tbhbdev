@@ -24,10 +24,13 @@ dependencies = [
 # lint tools.
 test = [
   "hypothesis>=6.170.14",
+  "pyfakefs>=6.3.2",
   "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
+  "pytest-mock>=3.17.0",
   "pytest-randomly>=5.0.0",
   "pytest-xdist>=3.8.0",
+  "time-machine>=3.6.0",
 ]
 dev = [
   { include-group = "test" },
@@ -68,7 +71,7 @@ max-complexity-allowed = 15
 # tools is a namespace package (no __init__.py), which deptry cannot tell
 # from a third-party module. The design report's modules import one another
 # by file name, as a script run from its own directory does.
-known_first_party = ["tools", "repo", "design_report", "api", "graph", "comparison", "coupling", "metrics"]
+known_first_party = ["tools", "repo", "design_report", "api", "graph", "comparison", "coupling", "dependencies", "metrics"]
 # Tests and conftest files import the development groups (pytest, hypothesis),
 # which is what those groups are for, so deptry would report each as misplaced.
 extend_exclude = ["(.*/)?(test_[^/]*|conftest)\\.py"]

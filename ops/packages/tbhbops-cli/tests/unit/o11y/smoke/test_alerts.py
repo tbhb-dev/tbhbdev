@@ -354,9 +354,7 @@ def test_temporal_down_alert_rule() -> None:
     all_rules = [rule for group in RULES["groups"] for rule in group["rules"]]
     uids = [rule["uid"] for rule in all_rules]
     assert len(uids) == len(set(uids))
-    temporal_rules = [rule for rule in all_rules if rule["uid"].startswith("temporal-")]
-    assert len(temporal_rules) == 1
-    rule = temporal_rules[0]
+    rule = next(rule for rule in all_rules if rule["uid"] == "temporal-dev-down")
     assert rule["for"] == "5m"
     assert rule["noDataState"] == "Alerting"
     assert rule["execErrState"] == "KeepLast"

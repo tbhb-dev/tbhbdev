@@ -96,6 +96,29 @@ def _run_ci_test_shard(
     ).stdout.splitlines()
 
 
+def test_ci_checks_mise_lock(tmp_path: Path) -> None:
+    steps = _workflow_steps(_workflow_jobs()["affected-targets"])
+    guard = next(step for step in steps if step["name"] == "Check the mise lock")
+    lock = tmp_path / "mise.lock"
+    clean = (WORKSPACE / "mise.lock").read_text()
+    lock.write_text(clean)
+    _run_shell(guard, cwd=tmp_path)
+
+    lock.write_text(clean + '\n[[tools.fixture]]\naube = { path = "fixture" }\n')
+    result = _run_shell(guard, cwd=tmp_path, check=False)
+    assert result.returncode == 1
+    assert "aube" in result.stdout
+
+    lock.write_text(clean)
+    sidecar = tmp_path / ".mise/locks/cspell/10.7.0/package.json"
+    sidecar.parent.mkdir(parents=True)
+    _run_shell(guard, cwd=tmp_path)
+    sidecar.touch()
+    result = _run_shell(guard, cwd=tmp_path, check=False)
+    assert result.returncode == 1
+    assert ".mise/locks/" in result.stdout
+
+
 def test_ci_shards_affected_targets(tmp_path: Path) -> None:
     jobs = _workflow_jobs()
     affected = _mapping(jobs["affected-targets"])
@@ -110,7 +133,7 @@ def test_ci_shards_affected_targets(tmp_path: Path) -> None:
         _list(_mapping(jobs["conclusion"])["needs"])
     )
 
-    checkout, setup, cache, selector, publish, upload = _workflow_steps(affected)
+    checkout, _, setup, cache, selector, publish, upload = _workflow_steps(affected)
     assert affected["environment"] == bazel["environment"]
     assert affected["runs-on"] == "ubuntu-26.04"
     assert bazel["runs-on"] == "${{ matrix.runner }}"

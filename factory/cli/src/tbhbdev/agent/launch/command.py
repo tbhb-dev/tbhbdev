@@ -20,7 +20,7 @@ from tbhbdev.agent.driver import (
 )
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
-from tbhbdev.agent.launch import ship, usage
+from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.model import Invalid, Profile, Settings
@@ -100,7 +100,6 @@ def _execute(args: argparse.Namespace) -> int:
         args.ref = "HEAD"
     args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
     run = driver_launch.prepare(loaded, args)
-    usage.check_launch_usage(run.request)
     run.request = plan.with_attributes(run.request, args.attr)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW

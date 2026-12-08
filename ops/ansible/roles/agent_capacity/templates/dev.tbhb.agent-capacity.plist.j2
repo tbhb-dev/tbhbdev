@@ -28,14 +28,10 @@
         <key>OTEL_EXPORTER_OTLP_ENDPOINT</key>
         <string>{{ agent_capacity_otlp_endpoint | e }}</string>
 {% endif %}
-{% if agent_capacity_codex_home | length > 0 %}
         <key>CODEX_HOME</key>
-        <string>{{ agent_capacity_codex_home | e }}</string>
-{% endif %}
-{% if agent_capacity_claude_transcripts | length > 0 %}
+        <string>{{ agent_capacity_effective_codex_home | e }}</string>
         <key>AGENT_CAPACITY_CLAUDE_TRANSCRIPTS</key>
-        <string>{{ agent_capacity_claude_transcripts | e }}</string>
-{% endif %}
+        <string>{{ agent_capacity_effective_claude_transcripts | e }}</string>
     </dict>
     <key>RunAtLoad</key>
     <true/>
