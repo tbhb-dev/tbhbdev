@@ -391,7 +391,7 @@ def go_manifest(*rows: dict[str, object], version: str = go_asset.GO_RELEASE) ->
 
 
 def test_go_os_and_cpu_lists_normalize() -> None:
-    [asset] = go_asset.parse_go_manifest(
+    [asset] = go_asset.parse_manifest(
         go_manifest(
             {**GO_ROW, "os": ["Linux", "linux", "macOS"], "cpu": ["x86_64", "AMD64"]}
         )
@@ -403,7 +403,7 @@ def test_go_os_and_cpu_lists_normalize() -> None:
 
 @pytest.mark.parametrize("probe", ["Linux x86_64\n", "linux AMD64"])
 def test_go_probe_selects_the_asset(probe: str) -> None:
-    assets = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+    assets = go_asset.parse_manifest(go_manifest(GO_ROW))
 
     assert go_asset.select(assets, probe).name == "tbhbdev-linux-amd64"
 
@@ -411,11 +411,11 @@ def test_go_probe_selects_the_asset(probe: str) -> None:
 @pytest.mark.parametrize("probe", ["", "Linux", "Plan9 x86_64", "Linux riscv64"])
 def test_go_unsupported_platform_fails(probe: str) -> None:
     with pytest.raises(InstallError, match="unsupported platform"):
-        go_asset.select(go_asset.parse_go_manifest(go_manifest(GO_ROW)), probe)
+        go_asset.select(go_asset.parse_manifest(go_manifest(GO_ROW)), probe)
 
 
 def test_go_platform_the_release_lacks_fails() -> None:
-    assets = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+    assets = go_asset.parse_manifest(go_manifest(GO_ROW))
 
     with pytest.raises(InstallError, match="no Go asset for darwin/arm64"):
         go_asset.select(assets, "Darwin arm64")
@@ -437,13 +437,13 @@ def test_go_platform_the_release_lacks_fails() -> None:
 )
 def test_go_bad_manifest_fails(text: str) -> None:
     with pytest.raises(InstallError):
-        go_asset.parse_go_manifest(text)
+        go_asset.parse_manifest(text)
 
 
 def test_go_stage_caches_verified_bytes_and_describes_the_transfer(
     tmp_path: Path,
 ) -> None:
-    [asset] = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+    [asset] = go_asset.parse_manifest(go_manifest(GO_ROW))
 
     transfer = go_asset.stage(asset, GO_BYTES, tmp_path)
     again = go_asset.stage(asset, GO_BYTES, tmp_path)
@@ -461,7 +461,7 @@ def test_go_stage_caches_verified_bytes_and_describes_the_transfer(
 def test_go_bytes_that_miss_the_manifest_are_not_cached(
     tmp_path: Path, data: bytes
 ) -> None:
-    [asset] = go_asset.parse_go_manifest(go_manifest(GO_ROW))
+    [asset] = go_asset.parse_manifest(go_manifest(GO_ROW))
 
     with pytest.raises(InstallError, match="does not match"):
         go_asset.stage(asset, data, tmp_path)
