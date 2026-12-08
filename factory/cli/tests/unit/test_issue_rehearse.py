@@ -74,6 +74,27 @@ def test_advance_waits_for_receipts_drain_and_reconcile(
     ]
 
 
+def test_arrival_after_reconcile_needs_a_fresh_reconcile(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    events = [
+        {"at": 1, "do": "reconcile"},
+        {"at": 2, "do": "arrive", "id": "late"},
+        {"at": 3, "do": "drain"},
+        {"at": 4, "do": "advance"},
+    ]
+    report = _run(tmp_path, capsys, events, 2)
+    assert report["receipts"] == ["late"]
+    assert report["epoch"] == 1
+    assert report["blocks"] == [
+        "not ready: no receipt for [], 0 undrained, reconciled=False"
+    ]
+    events.insert(3, {"at": 3, "do": "reconcile"})
+    fresh = _run(tmp_path, capsys, events, 0)
+    assert fresh["epoch"] == 2
+    assert fresh["blocks"] == []
+
+
 def test_cancelled_freeze_restores_by_minute_30(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

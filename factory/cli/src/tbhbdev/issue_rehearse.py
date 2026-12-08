@@ -64,6 +64,7 @@ class _Switch:
                 self.stop_writer(at)
             case "arrive":
                 self.pending.append(str(event["id"]))
+                self.reconciled = False
             case "drain":
                 self.drain()
             case "reconcile":
