@@ -248,6 +248,8 @@ jobs:
           # .bazelversion bump. `mise` is NOT listed: allowlisting it turns
           # mise's safe mode off.
           RENOVATE_ALLOWED_UNSAFE_EXECUTIONS: '["bazelModDeps"]'
+          # Safe mode reads this environment setting for npm tool locks.
+          RENOVATE_CUSTOM_ENV_VARIABLES: '{"MISE_NPM_PACKAGE_MANAGER":"npm"}'
           # The only post-upgrade commands, anchored so nothing else matches.
           # rules-cloudflare.json5 attaches both commands to Wrangler updates
           # and its group and runs them in the Cloudflare smoke workspace.

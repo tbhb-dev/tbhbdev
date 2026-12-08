@@ -106,6 +106,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check the mise lock
+        shell: bash
+        run: |
+          if grep -Fq aube mise.lock; then
+            echo '::error file=mise.lock::Regenerate the mise lock with MISE_NPM_PACKAGE_MANAGER=npm to remove aube.'
+            exit 1
+          fi
+          if [[ -d .mise/locks ]]; then
+            sidecar=$(find .mise/locks ! -type d -print -quit)
+            if [[ -n $sidecar ]]; then
+              echo '::error::Remove mise lock sidecar files from .mise/locks/.'
+              exit 1
+            fi
+          fi
+
       - name: Set up Bazel for CI
         uses: ./.github/actions/setup-bazel-ci
         with:
