@@ -100,6 +100,35 @@ def test_import_contract(
     assert shrunk.returncode == 0, shrunk.stdout + shrunk.stderr
 
 
+@pytest.mark.parametrize(
+    ("source", "banned"),
+    [
+        ("import unittest.mock\n", "unittest.mock"),
+        ("from unittest import mock\n", "unittest.mock"),
+        ("import mock\n", "mock"),
+        ("import freezegun\n", "freezegun"),
+        (
+            "import unittest\n\n\nclass T(unittest.TestCase):\n    pass\n",
+            "unittest.TestCase",
+        ),
+        ("from unittest import TestCase\n", "unittest.TestCase"),
+    ],
+)
+def test_ruff_bans_mock_freezegun_and_testcase(source: str, banned: str) -> None:
+    ruff = shutil.which("ruff")
+    assert ruff is not None
+    command = [ruff, "check", "--config", str(CONFIG), "--select", "TID251"]
+    result = subprocess.run(
+        [*command, "--stdin-filename", "planted.py", "-"],
+        input=source,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"`{banned}` is banned" in result.stdout
+
+
 def test_every_top_level_package_is_in_one_layer() -> None:
     pyproject = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
     contracts = pyproject["tool"]["importlinter"]["contracts"]

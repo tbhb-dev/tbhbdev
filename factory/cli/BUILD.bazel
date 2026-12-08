@@ -286,7 +286,10 @@ tree_check_test(
         ":pyproject.toml",
         ":source_files",
     ],
-    path_tools = [":import_linter_test.tool"],
+    path_tools = [
+        ":import_linter_test.tool",
+        ":ruff",
+    ],
     tool = ":lint_guards_test_tool",
 )
 
