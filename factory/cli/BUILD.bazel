@@ -376,6 +376,16 @@ ast_grep_lint(
     rule_dirs = ["@tbhb_rules//lint/ast_grep:no_io_rules"],
 )
 
+# Test doubles need a spec, autospec, no monkeypatch.setattr, no patched filesystem
+# or clock, and no tmpdir. Files that still break a rule are listed in the baseline,
+# which may only shrink (see lib/rules/lint/check_lint_baselines.py).
+ast_grep_lint(
+    name = "ast_grep_test_doubles",
+    srcs = ["//factory/cli/tests:test_double_scan_files"],
+    baseline = "test_doubles_baseline.txt",
+    rule_dirs = ["@tbhb_rules//lint/ast_grep:test_doubles_rules"],
+)
+
 # A clean scan: no module under src or tests may import annotations from __future__.
 ast_grep_lint(
     name = "ast_grep_no_future_annotations",
