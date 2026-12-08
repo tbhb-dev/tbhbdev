@@ -4,8 +4,7 @@ import json
 import re
 import shutil
 from pathlib import Path
-from typing import cast
-from unittest.mock import patch
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
@@ -19,6 +18,9 @@ from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.review import review, review_doc
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107
 
@@ -36,9 +38,13 @@ def run_main(*argv: str) -> int:
     return review.main(list(argv), prog="tbhbdev review")
 
 
+@pytest.fixture
+def no_lint(mocker: MockerFixture) -> None:
+    mocker.patch.object(pr_prose, "lint", autospec=True, return_value=[])
+
+
 def structure(text: str, number: int = 7) -> list[pr_body.Problem]:
-    with patch.object(pr_prose, "lint", return_value=[]):
-        return review.check_text(text, number)
+    return review.check_text(text, number)
 
 
 def head(world: World, value: str = HEAD) -> None:
@@ -59,6 +65,7 @@ def test_schema_is_valid_and_closed() -> None:
     assert review.SCHEMA["additionalProperties"] is False
 
 
+@pytest.mark.usefixtures("no_lint")
 def test_draft_prints_path_and_writes_skeleton(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -77,19 +84,19 @@ def test_draft_prints_path_and_writes_skeleton(
 
 
 def test_check_without_lint_accepts_a_filled_comment_draft(
-    world: World, capsys: pytest.CaptureFixture[str]
+    world: World, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
     head(world)
     assert run_main("draft", "7") == 0
     path = Path(capsys.readouterr().out.strip())
-    with patch.object(pr_prose, "lint", return_value=[]) as lint:
-        assert run_main("check", "7", "--no-lint") == 1
-        assert "frontmatter" in capsys.readouterr().err
-        path.write_text(FILLED)
-        assert run_main("check", "7", "--no-lint") == 0
-        lint.assert_not_called()
-        assert run_main("check", "7") == 0
-        lint.assert_called_once()
+    lint = mocker.patch.object(pr_prose, "lint", autospec=True, return_value=[])
+    assert run_main("check", "7", "--no-lint") == 1
+    assert "frontmatter" in capsys.readouterr().err
+    path.write_text(FILLED)
+    assert run_main("check", "7", "--no-lint") == 0
+    lint.assert_not_called()
+    assert run_main("check", "7") == 0
+    lint.assert_called_once()
 
 
 def test_existing_draft_is_unchanged_without_fetch(world: World) -> None:
@@ -181,21 +188,23 @@ def test_bad_gh_leaves_draft_unchanged(
 
 
 @pytest.mark.parametrize("text", [BODY, "---\n---\n" + BODY, "---\n{}\n---\n" + BODY])
-def test_missing_or_empty_frontmatter_stops_before_body_and_lint(text: str) -> None:
-    with patch.object(pr_prose, "lint") as lint:
-        assert review.check_text(text, 7) == [
-            (1, "review frontmatter is required and must not be empty")
-        ]
-        lint.assert_not_called()
+def test_missing_or_empty_frontmatter_stops_before_body_and_lint(
+    text: str, mocker: MockerFixture
+) -> None:
+    lint = mocker.patch.object(pr_prose, "lint", autospec=True)
+    assert review.check_text(text, 7) == [
+        (1, "review frontmatter is required and must not be empty")
+    ]
+    lint.assert_not_called()
 
 
 @pytest.mark.parametrize("text", ["---\n", "---\n[\n---\n"])
-def test_bad_yaml_stops_before_lint(text: str) -> None:
-    with patch.object(pr_prose, "lint") as lint:
-        found = review.check_text(text, 7)
-        assert found[0][0] == 1
-        assert found[0][1].startswith("frontmatter: ")
-        lint.assert_not_called()
+def test_bad_yaml_stops_before_lint(text: str, mocker: MockerFixture) -> None:
+    lint = mocker.patch.object(pr_prose, "lint", autospec=True)
+    found = review.check_text(text, 7)
+    assert found[0][0] == 1
+    assert found[0][1].startswith("frontmatter: ")
+    lint.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -215,6 +224,7 @@ def test_bad_yaml_stops_before_lint(text: str) -> None:
         ("event: COMMENT", "event: COMMENT\nextra: value", 1, "Additional properties"),
     ],
 )
+@pytest.mark.usefixtures("no_lint")
 def test_schema_errors_point_to_the_key(
     old: str, new: str, line: int, message: str
 ) -> None:
@@ -224,11 +234,13 @@ def test_schema_errors_point_to_the_key(
 
 
 @pytest.mark.parametrize("meta", ["[]", "false", "3", "text"])
+@pytest.mark.usefixtures("no_lint")
 def test_non_mapping_frontmatter_fails(meta: str) -> None:
     assert "not of type 'object'" in structure(f"---\n{meta}\n---\n{BODY}")[0][1]
 
 
 @pytest.mark.parametrize("event", ["COMMENT", "REQUEST_CHANGES", "APPROVE"])
+@pytest.mark.usefixtures("no_lint")
 def test_events_and_uppercase_hex_pass(event: str) -> None:
     severity = "P1" if event == "REQUEST_CHANGES" else "P2"
     body = BODY.replace(
@@ -279,6 +291,7 @@ def test_check_gives_one_message_for_a_legacy_draft(
         "The handler can go ahead after it has approved the request.",
     ],
 )
+@pytest.mark.usefixtures("no_lint")
 def test_summary_allows_words_that_do_not_declare_a_verdict(summary: str) -> None:
     assert structure(FILLED.replace("The change passes.", summary)) == []
 
@@ -344,8 +357,11 @@ def test_check_reports_unreadable_drafts(
         ["check", "7", "--force"],
     ],
 )
-def test_bad_arguments(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    with patch.object(review, "edit_review"), pytest.raises(SystemExit) as info:
+def test_bad_arguments(
+    argv: list[str], capsys: pytest.CaptureFixture[str], mocker: MockerFixture
+) -> None:
+    mocker.patch.object(review, "edit_review", autospec=True)
+    with pytest.raises(SystemExit) as info:
         run_main(*argv)
     assert info.value.code == 2
     if argv[:1] == ["dismiss"] and "0" in argv:
@@ -487,23 +503,30 @@ def test_force_preserves_crlf_body_bytes(world: World) -> None:
 
 
 @pytest.mark.parametrize("value", ["a" * 39, "a" * 41, "g" * 40, HEAD + "\n"])
+@pytest.mark.usefixtures("no_lint")
 def test_commit_is_exactly_40_hex_characters(value: str) -> None:
     encoded = json.dumps(value)
     text = FILLED.replace(f"'{HEAD}'", encoded)
     assert any(line == 3 and "commit_id" in why for line, why in structure(text))
 
 
-def test_policy_dispatch_forwards_arguments_program_and_status() -> None:
-    with patch.object(review.review_policy, "main", return_value=3) as run:
-        assert review.main(["policy", "check"], "p") == 3
-        run.assert_called_once_with(["check"], "p policy")
+def test_policy_dispatch_forwards_arguments_program_and_status(
+    mocker: MockerFixture,
+) -> None:
+    run = mocker.patch.object(
+        review.review_policy, "main", autospec=True, return_value=3
+    )
+    assert review.main(["policy", "check"], "p") == 3
+    run.assert_called_once_with(["check"], "p policy")
 
 
-def test_explicit_empty_sections_do_not_load_the_repository_scheme() -> None:
+def test_explicit_empty_sections_do_not_load_the_repository_scheme(
+    mocker: MockerFixture,
+) -> None:
     anchor = pr_body.Line(9, "", "", code=False)
-    with patch.object(pr_baseline, "load_sections") as load:
-        assert pr_body.body_problems([], anchor, [], LINE) == []
-        load.assert_not_called()
+    load = mocker.patch.object(pr_baseline, "load_sections", autospec=True)
+    assert pr_body.body_problems([], anchor, [], LINE) == []
+    load.assert_not_called()
 
 
 def test_lint_can_keep_the_default_title_alert(world: World) -> None:
@@ -531,6 +554,7 @@ def test_lint_creates_the_requested_relative_path(world: World, path: Path) -> N
         assert cast("list[str]", call["argv"])[-1] == str(path)
 
 
+@pytest.mark.usefixtures("no_lint")
 def test_schema_key_search_stays_in_the_frontmatter() -> None:
     text = FILLED.replace("event: COMMENT", "'event': invalid") + "\nevent: body text\n"
     assert structure(text) == [
@@ -585,10 +609,10 @@ def test_refresh_fills_an_empty_commit_value(value: str) -> None:
     assert body == BODY
 
 
-def test_empty_body_skips_external_linters() -> None:
-    with patch.object(pr_prose, "lint") as lint:
-        assert review.check_text(FRONT + " \n", 7)
-        lint.assert_not_called()
+def test_empty_body_skips_external_linters(mocker: MockerFixture) -> None:
+    lint = mocker.patch.object(pr_prose, "lint", autospec=True)
+    assert review.check_text(FRONT + " \n", 7)
+    lint.assert_not_called()
 
 
 @pytest.mark.parametrize("check", ["Vale.Spelling", "Vale.Terms", "Google.Passive"])

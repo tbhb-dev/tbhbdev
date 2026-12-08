@@ -1,7 +1,6 @@
 """Exercise review submission with an injected diff and poster."""
 
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 
@@ -9,6 +8,8 @@ from tbhbdev.review import review_doc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from pytest_mock import MockerFixture
 
 BASE = "b" * 40
 JUDGED = "a" * 40
@@ -101,12 +102,13 @@ def test_submit_review(
     sent: str,
     extra: dict[str, object],
     lookups: list[tuple[str, str]],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     body = BODY.format(findings=findings)
     posted: list[dict[str, object]] = []
-    check = Mock(return_value=[])
-    monkeypatch.setattr(review_doc, "check_review", check)
+    check = mocker.patch.object(
+        review_doc, "check_review", autospec=True, return_value=[]
+    )
 
     def poster(payload: dict[str, object]) -> object:
         posted.append(payload)
@@ -138,10 +140,10 @@ def test_submit_review(
     ],
 )
 def test_submit_review_when_inline_comments_cannot_be_built(
-    diff: object, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    diff: object, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
     body = BODY.format(findings=f"- {IN_DIFF}\n- {OUTSIDE_DIFF}")
-    monkeypatch.setattr(review_doc, "check_review", Mock(return_value=[]))
+    mocker.patch.object(review_doc, "check_review", autospec=True, return_value=[])
 
     def poster(payload: dict[str, object]) -> object:
         expected = BODY.format(

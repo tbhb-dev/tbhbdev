@@ -2,7 +2,6 @@ import json
 from dataclasses import replace
 from subprocess import CompletedProcess
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
@@ -17,6 +16,8 @@ from tbhbdev.review.review_doc import Existing, ReviewDoc
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture, MockType
 
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 REPO = "tbhb-dev/tbhbdev"
@@ -64,8 +65,15 @@ DECISION_ROW = ROW | {"state": "CHANGES_REQUESTED"}
 
 
 @pytest.fixture(autouse=True)
-def stub_vale(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pr_prose, "lint", Mock(return_value=[]))
+def stub_vale(mocker: MockerFixture) -> MockType:
+    return mocker.patch.object(pr_prose, "lint", autospec=True, return_value=[])
+
+
+@pytest.fixture
+def posting(mocker: MockerFixture) -> MockType:
+    return mocker.patch.object(
+        pr_attribution, "posting_value", autospec=True, return_value=IDENTITY
+    )
 
 
 @pytest.mark.parametrize(
@@ -152,11 +160,13 @@ def test_post_refuses_moved_head() -> None:
 
 
 @pytest.fixture
-def draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def draft(tmp_path: Path, mocker: MockerFixture, posting: MockType) -> Path:
     stem = tmp_path / "review-384"
-    monkeypatch.setattr(cli, "draft_directory", lambda: tmp_path)
-    monkeypatch.setattr(pr_repository, "origin_repository", lambda: REPO)
-    monkeypatch.setattr(pr_attribution, "posting_value", Mock(return_value=IDENTITY))
+    mocker.patch.object(cli, "draft_directory", autospec=True, return_value=tmp_path)
+    mocker.patch.object(
+        pr_repository, "origin_repository", autospec=True, return_value=REPO
+    )
+    _ = posting
     return stem.with_suffix(".doc.md")
 
 
@@ -173,7 +183,7 @@ def test_post_and_cli_send_the_verdict_as_event(  # noqa: PLR0913, PLR0917
     response: object,
     expected: int | None,
     draft: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     body = f"{review.render(doc)}\n{TRAILER}\n"
@@ -191,7 +201,7 @@ def test_post_and_cli_send_the_verdict_as_event(  # noqa: PLR0913, PLR0917
     )
     assert api.calls == calls
     api = FakeApi(USER, LIVE, [], response)
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     draft.with_name("review-384.md").write_text("Invalid standard draft.\n")
     draft.write_text(PREAMBLE.replace("NO-GO", doc.verdict) + doc.body)
     assert cli.main(["check", "384"], "review") == 0
@@ -211,19 +221,20 @@ def test_cli_can_retry_and_dismiss_a_posted_decision(
     doc: ReviewDoc,
     state: str,
     draft: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     draft.write_text(PREAMBLE.replace("NO-GO", doc.verdict) + doc.body)
     args = ["post", "384", "--author", EXISTING.author]
     api = FakeApi(LIVE, [], {"id": 942})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    github = mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(args, "review") == 0
     assert capsys.readouterr() == ("posted 942\n", "")
     payload = api.calls[-1][2]
     assert payload is not None
     row = ROW | {"state": state, "body": payload["body"]}
     api = FakeApi(LIVE, [row], row, {})
+    github.return_value = api
     assert cli.main(args, "review") == 0
     assert capsys.readouterr() == ("exists 942\n", "")
     assert cli.main(["dismiss", "384", "942", "--reason", "stale"], "review") == 0
@@ -239,12 +250,12 @@ def test_cli_can_retry_and_dismiss_a_posted_decision(
 
 @pytest.mark.usefixtures("review_cue")
 def test_cli_posts_a_checked_document_without_vale_config(
-    draft: Path, monkeypatch: pytest.MonkeyPatch
+    draft: Path, mocker: MockerFixture, stub_vale: MockType
 ) -> None:
-    monkeypatch.setattr(review.tools, "root", lambda: draft.parent)
-    monkeypatch.setattr(pr_prose, "lint", lint_review_prose)
+    mocker.patch.object(review.tools, "root", autospec=True, return_value=draft.parent)
+    stub_vale.side_effect = lint_review_prose
     api = FakeApi(LIVE, [], {"id": 16})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     draft.write_text(PREAMBLE + BODY)
     assert cli.main(["check", "384", "--no-lint"], "review") == 0
     assert cli.main(["post", "384", "--author", EXISTING.author], "review") == 0
@@ -252,27 +263,26 @@ def test_cli_posts_a_checked_document_without_vale_config(
 
 
 def test_lint_post_reports_vale_execution_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture, stub_vale: MockType
 ) -> None:
     (tmp_path / pr_prose.VALE_INI).touch()
-    monkeypatch.setattr(review.tools, "root", lambda: tmp_path)
-    monkeypatch.setattr(
-        pr_prose, "lint", Mock(side_effect=SystemExit("vale not found"))
-    )
+    mocker.patch.object(review.tools, "root", autospec=True, return_value=tmp_path)
+    stub_vale.side_effect = SystemExit("vale not found")
 
     assert review.lint_post(BODY) == ["Vale could not run: vale not found"]
 
 
 @pytest.mark.usefixtures("review_cue")
 def test_cli_refuses_an_invalid_rendered_review(
-    draft: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    draft: Path,
+    mocker: MockerFixture,
+    posting: MockType,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     draft.write_text(PREAMBLE + BODY)
-    monkeypatch.setattr(
-        pr_attribution, "posting_value", Mock(return_value=f"{IDENTITY} text")
-    )
+    posting.return_value = f"{IDENTITY} text"
     api = FakeApi(LIVE, [], {"id": 16})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["check", "384", "--no-lint"], "review") == 0
     assert cli.main(["post", "384", "--author", EXISTING.author], "review") == 1
     assert "Write Verification" in capsys.readouterr().err
@@ -284,7 +294,7 @@ def test_cli_refuses_an_invalid_rendered_review(
 def test_post_cli_uses_draft_event(
     event: str,
     draft: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     body = GO.body if event == "APPROVE" else BODY
@@ -293,7 +303,7 @@ def test_post_cli_uses_draft_event(
         f"---\npr: 384\ncommit_id: {HEAD.upper()}\nevent: {event}\n---\n{body}"
     )
     api = FakeApi(LIVE, {"id": 16})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["post", "384"], "review") == 0
     assert capsys.readouterr() == ("posted 16\n", "")
     posted_body = f"{body}\n{TRAILER}\n"
@@ -317,7 +327,7 @@ def test_post_cli_refuses_a_draft_without_a_valid_decision(  # noqa: PLR0913, PL
     pr_number: int,
     problem: str,
     draft: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     body = GO.body
@@ -325,9 +335,11 @@ def test_post_cli_refuses_a_draft_without_a_valid_decision(  # noqa: PLR0913, PL
     standard.write_text(
         f"---\npr: {pr_number}\ncommit_id: {HEAD}\nevent: {event}\n---\n{body}"
     )
-    monkeypatch.setattr(review, "lint_post", Mock(return_value=["Vale refused"]))
+    mocker.patch.object(
+        review, "lint_post", autospec=True, return_value=["Vale refused"]
+    )
     api = FakeApi()
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["post", "384"], "review") == 1
     assert capsys.readouterr().err.startswith(f"{standard}: {problem}")
     assert api.calls == []
@@ -335,7 +347,7 @@ def test_post_cli_refuses_a_draft_without_a_valid_decision(  # noqa: PLR0913, PL
 
 @pytest.mark.usefixtures("review_cue")
 @pytest.mark.parametrize(
-    ("value", "message"),
+    "case",
     [
         (None, "posting a review requires a recognized agent session"),
         ("LLM harness=codex", "invalid LLM trailer: model required"),
@@ -343,15 +355,16 @@ def test_post_cli_refuses_a_draft_without_a_valid_decision(  # noqa: PLR0913, PL
 )
 def test_post_cli_refuses_an_unavailable_or_invalid_identity(
     draft: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    posting: MockType,
     capsys: pytest.CaptureFixture[str],
-    value: str | None,
-    message: str,
+    case: tuple[str | None, str],
 ) -> None:
+    value, message = case
     draft.write_text(PREAMBLE + BODY)
     api = FakeApi(USER, LIVE, [])
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
-    monkeypatch.setattr(pr_attribution, "posting_value", Mock(return_value=value))
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
+    posting.return_value = value
     assert cli.main(["post", "384"], "review") == 1
     assert capsys.readouterr() == ("", f"{draft}: {message}\n")
     assert api.calls == [
@@ -364,11 +377,11 @@ def test_post_cli_refuses_an_unavailable_or_invalid_identity(
 @pytest.mark.usefixtures("review_cue")
 def test_post_cli_exists_and_refusals(
     draft: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     api = FakeApi(LIVE, [DECISION_ROW], {})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     args = ["post", "384", "--author", EXISTING.author]
     assert cli.main(args, "review") == 1
     standard = draft.with_name("review-384.md")
@@ -413,7 +426,7 @@ def test_post_cli_exists_and_refusals(
 )
 def test_check_and_post_prefer_the_same_document(
     draft: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     body: str,
     message: str,
@@ -423,7 +436,7 @@ def test_check_and_post_prefer_the_same_document(
         f"---\npr: 384\ncommit_id: {HEAD}\nevent: APPROVE\n---\n{GO.body}"
     )
     api = FakeApi()
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     check = ["check", "384", "--no-lint"]
     assert cli.main(check, "review") == 0
     draft.write_text(PREAMBLE.replace("pr: 384", "pr: 383") + BODY)
@@ -446,12 +459,12 @@ def test_check_and_post_prefer_the_same_document(
 
 @pytest.mark.usefixtures("review_cue")
 def test_post_cli_refuses_wrong_repository(
-    draft: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    draft: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     other = "other/tools"
     draft.write_text(PREAMBLE.replace(REPO, other) + BODY)
     api = FakeApi(USER, LIVE, [], {"id": 16})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["post", "384"], "review") == 1
     message = f"draft repo {other} differs from origin repo {REPO}"
     assert capsys.readouterr() == ("", f"{draft}: {message}\n")
@@ -472,7 +485,7 @@ def test_gh_api(
     stdout: str,
     error: str,
     payload: dict[str, object] | None,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     def run(args: list[str], *, stdin: str) -> CompletedProcess[str]:
         suffix = ["--input", "-"] if payload is not None else []
@@ -480,8 +493,13 @@ def test_gh_api(
         assert stdin == (json.dumps(payload) if payload is not None else "")
         return CompletedProcess(args, code, stdout, error + "\n")
 
-    monkeypatch.setattr(cli.tools, "find_tool", {cli.tools.GH: "/fake/gh"}.__getitem__)
-    monkeypatch.setattr(cli.tools, "run", run)
+    mocker.patch.object(
+        cli.tools,
+        "find_tool",
+        autospec=True,
+        side_effect={cli.tools.GH: "/fake/gh"}.__getitem__,
+    )
+    mocker.patch.object(cli.tools, "run", autospec=True, side_effect=run)
     if error:
         with pytest.raises(review.ReviewError, match=f"^{error}$"):
             cli.GhApi().request("POST", REVIEWS, payload)
@@ -510,14 +528,16 @@ def test_dismiss_refuses_wrong_review(changes: dict[str, str]) -> None:
 
 
 def test_dismiss_cli_and_idempotence(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     reason = "r" * 200
     body = f"SUPERSEDED: {reason}\n{MARKER}"
     api = FakeApi(ROW, {}, ROW | {"body": body}, ROW | {"state": "DISMISSED"}, {})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
-    monkeypatch.setattr(pr_repository, "origin_repository", lambda: REPO)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
+    mocker.patch.object(
+        pr_repository, "origin_repository", autospec=True, return_value=REPO
+    )
     args = ["dismiss", "384", "942", "--reason", reason]
     for _ in range(3):
         assert cli.main(args, "review") == 0
@@ -528,12 +548,12 @@ def test_dismiss_cli_and_idempotence(
     assert capsys.readouterr().err.startswith("review 942: expected a submitted review")
 
 
-def test_reply_cli(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_reply_cli(mocker: MockerFixture, capsys: pytest.CaptureFixture[str]) -> None:
     api = FakeApi({"commit_id": HEAD}, {"id": 12})
-    monkeypatch.setattr(cli, "GhApi", lambda: api)
-    monkeypatch.setattr(pr_repository, "origin_repository", lambda: REPO)
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
+    mocker.patch.object(
+        pr_repository, "origin_repository", autospec=True, return_value=REPO
+    )
     assert cli.main(["reply", "384", "1", "--text", "Retested."], "review") == 0
     assert capsys.readouterr() == ("replied 12\n", "")
     body = "Re review 1 (head 01234567): Retested.\n<!-- tbhb-reply v1 review=1 -->"
