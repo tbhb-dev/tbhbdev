@@ -20,29 +20,29 @@ var errBoom = errors.New("boom")
 
 type rig struct {
 	server     *httptest.Server
-	client      *githubrepo.Client
-	reserveErr  error
-	tokenErr    error
-	requests    []*http.Request
-	reserved    int
+	client     *githubrepo.Client
+	reserveErr error
+	tokenErr   error
+	requests   []*http.Request
+	reserved   int
 }
 
 func newRig(t *testing.T, code int, body string) *rig {
 	t.Helper()
 
 	srv := new(rig)
-	srv.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		srv.requests = append(srv.requests, r)
+	srv.server = httptest.NewTLSServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
+		srv.requests = append(srv.requests, req)
 
 		if code == http.StatusFound {
-			http.Redirect(w, r, "/elsewhere", code)
+			http.Redirect(out, req, "/elsewhere", code)
 
 			return
 		}
 
-		w.WriteHeader(code)
+		out.WriteHeader(code)
 
-		_, err := io.WriteString(w, body)
+		_, err := io.WriteString(out, body)
 		if err != nil {
 			panic(err)
 		}
@@ -140,7 +140,8 @@ func TestRepositoryRefusesBeforeSending(t *testing.T) {
 	_, deadlineErr := srv.client.Repository(expired, "o", "n")
 	_, certErr := srv.build(x509.NewCertPool()).Repository(t.Context(), "o", "n")
 
-	if !errors.Is(reserveErr, errBoom) || !errors.Is(tokenErr, errBoom) || !errors.Is(deadlineErr, context.DeadlineExceeded) {
+	if !errors.Is(reserveErr, errBoom) || !errors.Is(tokenErr, errBoom) ||
+		!errors.Is(deadlineErr, context.DeadlineExceeded) {
 		t.Fatalf("errors = %v, %v, %v", reserveErr, tokenErr, deadlineErr)
 	}
 
