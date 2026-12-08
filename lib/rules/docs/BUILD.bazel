@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules_python//:defs.bzl", "pytest_test")
+load("//docs:defs.bzl", "arc42_docs", "standards_docs")
+load("//repo:defs.bzl", "repo_files")
+load("//testing:defs.bzl", "expect_failure_test")
+
+repo_files()
+
+exports_files([
+    "check_docs.py",
+    "defs.bzl",
+])
+
+pytest_test(
+    name = "pytest_test",
+    srcs = ["//:repo_files"],
+    args = ["docs"],
+    coverage = ["docs"],
+)
+
+standards_docs(
+    name = "standard_good_test",
+    srcs = ["testdata/standard_good/sample.md"],
+    strip_prefix = "docs/testdata/standard_good",
+)
+
+standards_docs(
+    name = "proof_standard_bad",
+    srcs = ["testdata/standard_bad/sample.md"],
+    strip_prefix = "docs/testdata/standard_bad",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "standard_bad_fails_test",
+    pattern = "missing YAML frontmatter",
+    test = ":proof_standard_bad",
+)
+
+arc42_docs(
+    name = "arc42_good_test",
+    srcs = ["testdata/arc42_good/01-introduction-and-goals.md"],
+    require_all_sections = False,
+    strip_prefix = "docs/testdata/arc42_good",
+)
+
+arc42_docs(
+    name = "proof_arc42_bad",
+    srcs = ["testdata/arc42_bad/01-introduction-and-goals.md"],
+    require_all_sections = False,
+    strip_prefix = "docs/testdata/arc42_bad",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "arc42_bad_fails_test",
+    pattern = "must start with section 1",
+    test = ":proof_arc42_bad",
+)

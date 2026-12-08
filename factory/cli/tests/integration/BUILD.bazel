@@ -38,6 +38,7 @@ cli_py_test(
         "//:.github/workflows/ci.yml",
         "//:.github/workflows/mutation-nightly.yml",
         "//:.pre-commit-config.yaml",
+        "//:mise.lock",
         "//factory/cli/tests:cspell_advisory_fixture",
         "//factory/cli/tests:pytest.bzl",
     ],

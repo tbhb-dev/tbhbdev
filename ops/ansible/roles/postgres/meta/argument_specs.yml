@@ -1,0 +1,54 @@
+---
+argument_specs:
+  main:
+    short_description: Render the environment files and start the shared Postgres server
+    description:
+      - >-
+          Checks every required input and secret reference, writes the Compose environment file
+          and secret files with mode 0600, and starts the Compose project. The role holds no value
+          of any host, so the caller sets every variable.
+    options:
+      postgres_root:
+        type: path
+        required: true
+        description: Absolute directory of the Compose project; the role writes .env and .secrets beneath it.
+      postgres_data_dir:
+        type: path
+        required: true
+        description: Absolute host directory for Postgres data, the POSTGRES_DATA_DIR of the project.
+      postgres_log_dir:
+        type: path
+        required: true
+        description: Absolute host directory for Postgres logs, the POSTGRES_LOG_DIR of the project.
+      postgres_otlp_endpoint:
+        type: str
+        required: true
+        description: OTLP HTTP endpoint for Alloy, the POSTGRES_OTLP_ENDPOINT of the project.
+      postgres_overlay_host:
+        type: str
+        required: true
+        description: Tailnet host name of the server, the POSTGRES_OVERLAY_HOST of the project.
+      postgres_secrets_vault:
+        type: str
+        required: true
+        description: Vault that holds the secret items.
+      postgres_lookup_command:
+        type: str
+        required: true
+        description: Controller command invoked with a quoted reference; it prints the secret.
+      postgres_password_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the postgres superuser password.
+      postgres_pgbouncer_userlist_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the PgBouncer userlist.txt contents.
+      postgres_exporter_password_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the postgres_exporter role password.
+      postgres_pgbouncer_exporter_password_ref:
+        type: str
+        required: true
+        description: Controller op:// reference for the pgbouncer_exporter password.
