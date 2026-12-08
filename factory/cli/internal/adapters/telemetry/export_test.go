@@ -20,6 +20,8 @@ import (
 	logspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
+	logv1 "go.opentelemetry.io/proto/otlp/logs/v1"
+	tracev1 "go.opentelemetry.io/proto/otlp/trace/v1"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
 )
@@ -129,8 +131,8 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Fatalf("decode logs: %v", err)
 	}
 
-	span := first(t, first(t, first(t, traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
-	record := first(t, first(t, first(t, logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords())
+	span := lastSpan(&traces)
+	record := lastRecord(&logs)
 
 	checkCorrelated(t, span.GetTraceId(), record.GetTraceId(), 16)
 	checkCorrelated(t, span.GetSpanId(), record.GetSpanId(), 8)
@@ -205,17 +207,34 @@ func checkCorrelated(t *testing.T, spanID, logID []byte, size int) {
 	}
 }
 
-// first returns the first item, failing the test when the export carried none.
-func first[T any](t *testing.T, items []T) T {
-	t.Helper()
+// lastSpan returns the last span in the request, or nil when it has none.
+func lastSpan(req *tracepb.ExportTraceServiceRequest) *tracev1.Span {
+	var span *tracev1.Span
 
-	for _, item := range items {
-		return item
+	for _, resource := range req.GetResourceSpans() {
+		for _, scope := range resource.GetScopeSpans() {
+			for _, got := range scope.GetSpans() {
+				span = got
+			}
+		}
 	}
 
-	t.Fatal("export carried fewer items than expected")
+	return span
+}
 
-	var zero T
+// lastRecord returns the last log record in the request, or nil when it has none.
+func lastRecord(req *logspb.ExportLogsServiceRequest) *logv1.LogRecord {
+	var records []*logv1.LogRecord
 
-	return zero
+	for _, resource := range req.GetResourceLogs() {
+		for _, scope := range resource.GetScopeLogs() {
+			records = append(records, scope.GetLogRecords()...)
+		}
+	}
+
+	if len(records) == 0 {
+		return nil
+	}
+
+	return records[len(records)-1]
 }
