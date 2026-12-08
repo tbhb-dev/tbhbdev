@@ -1,9 +1,9 @@
 ---
-# temporal_volumes is a placeholder group: the deployment inventory names
+# postgres_volumes is a placeholder group: the deployment inventory names
 # the host that gets the Temporal server's volumes.
 - name: Create the Temporal server's data volumes
-  hosts: temporal_volumes
+  hosts: postgres_volumes
   gather_facts: false
   become: true
   roles:
-    - temporal_volumes
+    - postgres_volumes
