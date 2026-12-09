@@ -289,7 +289,6 @@ filegroup(
         "//factory/cli/tests/unit:test_escalate.py",
         "//factory/cli/tests/unit:test_issue.py",
         "//factory/cli/tests/unit:test_plugins.py",
-        "//factory/cli/tests/unit:test_pr_loop_review_brief.py",
         "//factory/cli/tests/unit:test_runner.py",
         "//factory/cli/tests/unit:test_secret.py",
         "//factory/cli/tests/unit:test_secrets.py",
