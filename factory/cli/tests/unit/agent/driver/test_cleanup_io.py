@@ -3,7 +3,7 @@
 import datetime as dt
 import json
 import os
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 from agent_driver_example import (
@@ -26,7 +26,7 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pytest_mock import MockerFixture, MockType
+    from pytest_mock import MockerFixture
 
 
 def test_unsandboxed_clean_refuses_a_run_without_a_result(
@@ -42,11 +42,11 @@ def test_unsandboxed_clean_refuses_a_run_without_a_result(
 @pytest.mark.parametrize("branch", [False, True])
 def test_clean_refuses_unpushed_build_worktree(
     remote: Remote,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     branch: bool,
 ) -> None:
-    prepare: MockType = cast("MockType", coordinator.prepare)
-    prepare.side_effect = PREPARE
+    mocker.patch.object(coordinator, "prepare", autospec=True, side_effect=PREPARE)
     assert launch(remote) == 0
     remote.configure(session=False, branch=branch)
     tree = remote.root / (
@@ -171,14 +171,14 @@ def test_clean_moves_every_run_file_with_one_utc_stamp(
     finish_run_files(remote)
     (remote.state / "index.jsonl").write_text("preserve\n")
 
-    fixed = mocker.patch.object(cleanup, "datetime", autospec=True)
-    fixed.now.return_value = dt.datetime(2026, 11, 9, 1, 2, 3, 456789, tzinfo=dt.UTC)
+    clock = mocker.patch.object(cleanup, "datetime", autospec=True)
+    clock.now.return_value = dt.datetime(2026, 11, 9, 1, 2, 3, 456789, tzinfo=dt.UTC)
     previous = os.umask(0)
     try:
         assert command("clean", "--force") == 0
     finally:
         os.umask(previous)
-    fixed.now.assert_called_with(dt.UTC)
+    clock.now.assert_called_with(dt.UTC)
     stamp = "20261109T010203456789Z"
     local = remote.local / "tbhbdev/agent-runs/trash" / stamp
     assert "trash" in {entry.name for entry in metadata.directory().iterdir()}

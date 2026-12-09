@@ -175,6 +175,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/self_improve:package_files",
         "//factory/cli/src/tbhbdev/session_archive:package_files",
         "//factory/cli/src/tbhbdev/support:package_files",
+        "//factory/cli/src/tbhbdev/testing:package_files",
     ],
     visibility = [
         "//factory/cli/tests:__pkg__",
@@ -286,12 +287,15 @@ python_tool(
     tags = ["manual"],
 )
 
-# Both the import contracts and the acronym check inspect the CLI source tree.
+# The import contracts, the acronym check and the test tree check inspect the CLI
+# source and test trees.
 tree_check_test(
     name = "lint_guards_test",
     srcs = [
         ":pyproject.toml",
         ":source_files",
+        ":test_tree_imports_baseline.txt",
+        "//factory/cli/tests:repo_files",
     ],
     path_tools = [
         ":import_linter_test.tool",

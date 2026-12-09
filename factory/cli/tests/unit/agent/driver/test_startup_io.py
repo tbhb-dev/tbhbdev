@@ -1,6 +1,7 @@
 """Exercise coordinator startup through fake tools and run records."""
 
-from typing import TYPE_CHECKING, cast
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 from driver_scenarios import (
@@ -18,7 +19,7 @@ lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
-    from pytest_mock import MockerFixture, MockType
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.parametrize("reason", ["policy refused", "host tainted"])
@@ -26,12 +27,12 @@ if TYPE_CHECKING:
 def test_refused_launch_leaves_no_metadata(
     remote: Remote,
     capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
     reason: str,
     full_access: bool,
 ) -> None:
     if full_access:
-        prepare: MockType = cast("MockType", coordinator.prepare)
-        prepare.side_effect = PREPARE
+        mocker.patch.object(coordinator, "prepare", autospec=True, side_effect=PREPARE)
     remote.configure(launch={"exit_code": "1\n", "log": reason + "\n"})
     assert launch(remote) == 1
     assert capsys.readouterr() == (f"sample: exit_code=1\n{reason}\n", "")
@@ -102,9 +103,8 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
     run = metadata.load(CONFIG, "sample")
     ticks = iter([0, 1, 1, 2])
     sleeps: list[float] = []
-    clock = mocker.patch.object(startup, "time", autospec=True)
-    clock.monotonic.side_effect = ticks
-    clock.sleep.side_effect = sleeps.append
+    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
+    mocker.patch.object(startup, "time", autospec=False, new=clock)
     outcomes = iter([False, True])
     timeouts: list[float] = []
 
@@ -131,15 +131,16 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
 
 @pytest.mark.parametrize("launched", [True, False])
 def test_shims_extend_launch_poll_budget(
-    remote: Remote, mocker: MockerFixture, launched: bool
+    remote: Remote,
+    mocker: MockerFixture,
+    launched: bool,
 ) -> None:
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
     ticks = iter([119, 120, 121, 720])
     sleeps: list[float] = []
-    clock = mocker.patch.object(startup, "time", autospec=True)
-    clock.monotonic.side_effect = ticks
-    clock.sleep.side_effect = sleeps.append
+    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
+    mocker.patch.object(startup, "time", autospec=False, new=clock)
     phases = [
         transport.Reading("shims", None, launched=False, session=True, text=""),
         transport.Reading(

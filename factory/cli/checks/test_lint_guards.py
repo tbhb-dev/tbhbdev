@@ -14,6 +14,8 @@ import pytest
 CLI = Path("factory/cli")
 CONFIG = CLI / "pyproject.toml"
 SOURCE = CLI / "src/tbhbdev"
+TESTS = CLI / "tests"
+TREE_IMPORT_BASELINE = CLI / "test_tree_imports_baseline.txt"
 ACRONYMS = {name.lower(): name for name in ("API", "GH", "JSON", "OS")}
 CAPWORDS_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
 GH_TYPE_NAMES = {"GhApi", "GhError", "GhResult", "GhTransport"}
@@ -35,6 +37,7 @@ LEGACY_JSON_ALIASES = {
     ("contract", "module", "target", "statement"),
     [
         ("cli-layers", "runner", "tbhbdev.cli", "from tbhbdev import cli"),
+        ("cli-layers", "runner", "tbhbdev.testing", "from tbhbdev import testing"),
         (
             "cli-decisions",
             "agent.decisions.run_state",
@@ -492,6 +495,118 @@ def test_legacy_json_exception_applies_only_to_the_listed_alias() -> None:
     assert not acronym_violations("type Json = dict[str, object]", "support/json.py")
     assert acronym_violations("type Json = dict[str, object]", "example.py")
     assert acronym_violations("class Json: pass", "support/json.py")
+
+
+def import_names(node: ast.AST) -> list[str]:
+    match node:
+        case ast.Import(names=aliases):
+            return [alias.name for alias in aliases]
+        case ast.ImportFrom(module=str() as module, names=aliases, level=0):
+            return [module, *(f"{module}.{alias.name}" for alias in aliases)]
+    return []
+
+
+def tree_violations(tests: Path, baseline: Path) -> list[str]:
+    """List the ways the test tree breaks the rule that helpers live in testing."""
+    modules = {
+        ".".join(path.relative_to(tests).with_suffix("").parts)
+        for path in tests.rglob("*.py")
+    }
+    listed = set(baseline.read_text(encoding="utf-8").split())
+    violations = [
+        f"{path.as_posix()}: has an __init__.py"
+        for path in sorted(tests.rglob("__init__.py"))
+    ]
+    importers: set[str] = set()
+    for path in sorted(tests.rglob("*.py")):
+        name = path.as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=name)
+        shared: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level:
+                violations.append(f"{name}:{node.lineno}: relative import")
+            names = import_names(node)
+            if any(n == "tests" or n.startswith("tests.") for n in names):
+                violations.append(f"{name}:{node.lineno}: imports tests.")
+            shared.update(n for n in names if n in modules)
+        if shared:
+            importers.add(name)
+            if name not in listed:
+                violations.append(
+                    f"{name}: imports test-tree module {', '.join(sorted(shared))};"
+                    " share helpers through tbhbdev.testing"
+                )
+    violations.extend(
+        f"{name}: stale baseline entry, remove it"
+        for name in sorted(listed - importers)
+    )
+    return violations
+
+
+def plant_tests(
+    root: Path, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], listed: str = ""
+) -> None:
+    monkeypatch.chdir(root)
+    for name, source in {"fake_tool.py": "", **files}.items():
+        path = TESTS / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+    TREE_IMPORT_BASELINE.write_text(listed, encoding="utf-8")
+
+
+def test_tests_share_helpers_only_through_the_testing_package() -> None:
+    violations = tree_violations(TESTS, TREE_IMPORT_BASELINE)
+    assert not violations, "\n".join(violations)
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "message"),
+    [
+        ("__init__.py", "", "has an __init__.py"),
+        ("unit/__init__.py", '"""Unit."""\n', "has an __init__.py"),
+        ("test_a.py", "from . import fake_tool\n", "relative import"),
+        ("test_a.py", "from .fake_tool import run\n", "relative import"),
+        ("test_a.py", "from tests import fake_tool\n", "imports tests."),
+        ("test_a.py", "import tests.fake_tool\n", "imports tests."),
+        ("test_a.py", "import fake_tool\n", "imports test-tree module fake_tool"),
+        ("test_a.py", "from fake_tool import run\n", "fake_tool"),
+        ("unit/test_a.py", "from unit import test_b\n", "unit.test_b"),
+    ],
+)
+def test_planted_test_tree_import_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    source: str,
+    message: str,
+) -> None:
+    plant_tests(tmp_path, monkeypatch, {name: source, "unit/test_b.py": ""})
+    violations = tree_violations(TESTS, TREE_IMPORT_BASELINE)
+    assert any(message in violation for violation in violations), violations
+
+
+def test_listed_test_tree_import_passes_until_it_goes_stale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = "factory/cli/tests/test_a.py\n"
+    plant_tests(tmp_path, monkeypatch, {"test_a.py": "import fake_tool\n"}, listed)
+    assert tree_violations(TESTS, TREE_IMPORT_BASELINE) == []
+
+    (TESTS / "test_a.py").write_text("import pytest\n", encoding="utf-8")
+    assert tree_violations(TESTS, TREE_IMPORT_BASELINE) == [
+        "factory/cli/tests/test_a.py: stale baseline entry, remove it"
+    ]
+
+    (TESTS / "test_a.py").unlink()
+    assert tree_violations(TESTS, TREE_IMPORT_BASELINE) == [
+        "factory/cli/tests/test_a.py: stale baseline entry, remove it"
+    ]
+
+
+def test_testing_package_stays_out_of_mutmut_and_the_wheel() -> None:
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))["tool"]
+    assert "src/tbhbdev/testing/*" in config["mutmut"]["do_not_mutate"]
+    assert "tbhbdev/testing/**" in config["uv"]["build-backend"]["wheel-exclude"]
 
 
 if __name__ == "__main__":

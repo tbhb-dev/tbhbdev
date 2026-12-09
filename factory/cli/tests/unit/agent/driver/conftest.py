@@ -36,7 +36,11 @@ def remote(
 ) -> Remote:
     assert isolated_home.is_dir()
     result = setup(tmp_path, monkeypatch)
-    mocker.patch.object(agent_settings, "load", autospec=True, return_value=CONFIG)
+
+    def load() -> model.Settings:
+        return CONFIG
+
+    mocker.patch.object(agent_settings, "load", autospec=False, new=load)
 
     # Keep coverage of management for recorded runs from before the new default.
     def legacy_prepare(
@@ -52,9 +56,7 @@ def remote(
         )
         return run
 
-    mocker.patch.object(
-        coordinator, "prepare", autospec=True, side_effect=legacy_prepare
-    )
+    mocker.patch.object(coordinator, "prepare", autospec=False, new=legacy_prepare)
 
     ticking(monkeypatch, 10)
     return result
