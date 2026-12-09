@@ -34,6 +34,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_host",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/support:ssh",
     ],
