@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TypedDict, cast
 
-from tbhbdev.content_model import normalize
+from tbhbdev.content.model import normalize
 
 _HUNK = re.compile(r"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@")
 _BULLET = re.compile(r"^([ \t]*[-+*][ \t]+)(.*?)(\r\n?|\n)?$")

@@ -12,7 +12,7 @@ from tbhbdev.content.issues import (
     _check_text,
     _client,
 )
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

@@ -31,8 +31,8 @@ from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
 from tbhbdev.content.issue_transitions import OPEN_WORK_STATUSES, TransitionContext
 from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
-from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
-from tbhbdev.content_vet import check, check_close, format_refusal
+from tbhbdev.content.model import Json, Refused, normalize, split_issue_record
+from tbhbdev.content.vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.support.git import git
 from tbhbdev.support.resolve import resolve

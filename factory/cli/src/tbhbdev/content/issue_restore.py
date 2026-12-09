@@ -10,10 +10,10 @@ lazy import argparse
 lazy from collections.abc import Callable
 
 from tbhbdev.content import issue_export
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
-    from tbhbdev.content_model import Json
+    from tbhbdev.content.model import Json
 
 JOURNAL = ".restore-journal.json"
 _PLACES = ("public", "private")

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
 from tbhbdev.content import issue_client
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

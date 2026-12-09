@@ -311,6 +311,6 @@ py_test(
     ],
     main = "vet_templates.py",
     deps = [
-        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:model",
     ],
 )

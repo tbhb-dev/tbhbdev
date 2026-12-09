@@ -83,12 +83,13 @@ unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli | tbhbdev.testing",
   "tbhbdev.admin | tbhbdev.adr | tbhbdev.issue | tbhbdev.secret",
-  "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
+  "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
+  "tbhbdev.content.issue_client : tbhbdev.content.issue_create : tbhbdev.content.issue_decision_validity : tbhbdev.content.issue_edit : tbhbdev.content.issue_export : tbhbdev.content.issue_journal : tbhbdev.content.issue_link_checks : tbhbdev.content.issue_link_edges : tbhbdev.content.issue_plans : tbhbdev.content.issue_projects : tbhbdev.content.issue_read : tbhbdev.content.issue_read_snapshot : tbhbdev.content.issue_relations : tbhbdev.content.issue_relationships : tbhbdev.content.issue_restore : tbhbdev.content.issue_roll_up : tbhbdev.content.issue_ruling : tbhbdev.content.issue_snapshot : tbhbdev.content.issue_snapshot_source : tbhbdev.content.issue_transfer : tbhbdev.content.issue_transitions : tbhbdev.content.issue_work_notes : tbhbdev.content.issues : tbhbdev.content.org_fields : tbhbdev.content.task_parent",
   "tbhbdev.adr_decision",
   "tbhbdev.config",
-  "tbhbdev.runner | tbhbdev.userconfig | tbhbdev.secrets_connect | tbhbdev.telemetry | tbhbdev.gh_agent | tbhbdev.plugins | tbhbdev.content_decision_record | tbhbdev.content_review | tbhbdev.content_vet | tbhbdev.cue_runtime",
+  "tbhbdev.runner | tbhbdev.userconfig | tbhbdev.secrets_connect | tbhbdev.telemetry | tbhbdev.gh_agent | tbhbdev.plugins | tbhbdev.content.decision_record | tbhbdev.content.review | tbhbdev.content.vet | tbhbdev.cue_runtime",
   "tbhbdev.version | tbhbdev.issue_import | tbhbdev.pinned_tools | tbhbdev.userconfig_model",
-  "tbhbdev.content_model",
+  "tbhbdev.content.model",
   "tbhbdev.support",
 ]
 ignore_imports = [
@@ -159,8 +160,8 @@ ignore_imports = [
   "tbhbdev.content.issue_read -> tbhbdev.pull_request.close",
   "tbhbdev.content.issue_transfer -> tbhbdev.pull_request.close",
   "tbhbdev.content.issues -> tbhbdev.guard.secret_scan",
-  "tbhbdev.content_review -> tbhbdev.cue_runtime",
-  "tbhbdev.content_vet -> tbhbdev.cue_runtime",
+  "tbhbdev.content.review -> tbhbdev.cue_runtime",
+  "tbhbdev.content.vet -> tbhbdev.cue_runtime",
   "tbhbdev.gh_app.command -> tbhbdev.secrets",
   "tbhbdev.gh_app.runtime -> tbhbdev.secrets",
   "tbhbdev.gh_app.shim -> tbhbdev.identity.commit.policy",
@@ -222,8 +223,6 @@ ignore_imports = [
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.models",
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.sessions",
   "tbhbdev.pull_request.attribution -> tbhbdev.identity.trailers",
-  "tbhbdev.pull_request.close -> tbhbdev.content.issues",
-  "tbhbdev.pull_request.close -> tbhbdev.content.task_parent",
   "tbhbdev.pull_request.close -> tbhbdev.identity.commit.grammar",
   "tbhbdev.pull_request.close -> tbhbdev.identity.trailers",
   "tbhbdev.pull_request.close -> tbhbdev.identity.worker_identity",
@@ -239,11 +238,6 @@ ignore_imports = [
   "tbhbdev.pull_request.hook -> tbhbdev.identity.models",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.payload",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.records",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_client",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_create",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_journal",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issues",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.task_parent",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.issue_check",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.antigravity.session",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.attribution",
@@ -330,7 +324,7 @@ source_modules = [
   "tbhbdev.install.settings",
   "tbhbdev.install.statusline.command",
   "tbhbdev.install.trust",
-  "tbhbdev.content_model",
+  "tbhbdev.content.model",
 ]
 forbidden_modules = [
   "subprocess",
@@ -402,8 +396,8 @@ ignore-docstrings = true
 # Existing copies by body and module. An additional module fails the guard.
 "dict[str, object]" = [
   "tbhbdev.bazel.build_events",
-  "tbhbdev.content_model",
-  "tbhbdev.content_vet",
+  "tbhbdev.content.model",
+  "tbhbdev.content.vet",
   "tbhbdev.gh_app.shim",
   "tbhbdev.install.model",
   "tbhbdev.merge.loop_queue",
@@ -750,6 +744,7 @@ max-complexity = 15
 "tests/unit/agent/test_send_failures.py" = ["TID251"]
 "tests/unit/agent/test_shims.py" = ["TID251"]
 "tests/unit/agent/test_sweep_io.py" = ["TID251"]
+"tests/unit/content/test_decision_record.py" = ["TID251"]
 "tests/unit/content/test_issues.py" = ["TID251"]
 "tests/unit/content/test_org_fields.py" = ["TID251"]
 "tests/unit/guard/gh_pr/test_command.py" = ["TID251"]
@@ -771,7 +766,6 @@ max-complexity = 15
 "tests/unit/test_adr.py" = ["TID251"]
 "tests/unit/test_cli.py" = ["TID251"]
 "tests/unit/test_command.py" = ["TID251"]
-"tests/unit/test_content_decision_record.py" = ["TID251"]
 "tests/unit/test_issue_check.py" = ["TID251"]
 "tests/unit/test_issue_export.py" = ["TID251"]
 "tests/unit/test_issue_status.py" = ["TID251"]

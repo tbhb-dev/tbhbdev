@@ -8,7 +8,7 @@ from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.tasklists import tasklists_plugin
 
-from tbhbdev.content_model import (
+from tbhbdev.content.model import (
     _metrics,
     _text_metrics,
     _visible,

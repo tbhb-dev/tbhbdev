@@ -8,7 +8,7 @@ from typing import NoReturn, override
 from tbhbdev.content.issue_client import IssueRef, SubprocessError
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
 from tbhbdev.content.issue_read import qualified_ref
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_OK, EXIT_USAGE
 
 

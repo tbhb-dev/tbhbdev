@@ -11,7 +11,7 @@ import pytest
 from tbhbdev import cli, issue_status
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content import issue_link_checks as checks
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 
 LEGACY_NOTES = (
     issue_status.LegacyNote("open", "Feature", "Open"),

@@ -9,7 +9,7 @@ from tbhbdev.content.issue_client import (
     IssueRef,
     audit,
 )
-lazy from tbhbdev.content_model import Json
+lazy from tbhbdev.content.model import Json
 
 
 def _resolve_relationship(

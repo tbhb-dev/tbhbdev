@@ -2,7 +2,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tbhbdev.content_model import Json
+    from tbhbdev.content.model import Json
 
 RECOVERY_CASES = [
     ("found", ""),

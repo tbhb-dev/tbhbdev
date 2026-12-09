@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import runner
 from tbhbdev.adr_decision import Decision
+from tbhbdev.content.decision_record import check_decision_record
 from tbhbdev.content.issue_client import Client, GitHubClient
-from tbhbdev.content_decision_record import check_decision_record
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request import prose
 from tbhbdev.pull_request.frontmatter import parse_frontmatter

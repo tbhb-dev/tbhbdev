@@ -12,7 +12,7 @@ from typing import cast
 import yaml
 from jsonschema import Draft202012Validator
 
-from tbhbdev.content_review import check_review
+from tbhbdev.content.review import check_review
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import frontmatter

@@ -13,7 +13,7 @@ from urllib.parse import unquote
 
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.agent.model import Invalid
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 from tbhbdev.support import gh_command
 from tbhbdev.support.vale import ValeError
 from tbhbdev.support.vale import errors as vale_errors

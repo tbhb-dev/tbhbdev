@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content import issue_link_checks
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue_client import Client, IssueRef

@@ -17,14 +17,14 @@ from tbhbdev.adr_decision_trail import index_decisions
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.support.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content_model import Json
+    from tbhbdev.content.model import Json
 
 _GITHUB_REMOTE = re.compile(
     r"(?:[a-z][a-z0-9+.-]*://(?:[^/@\s]+@)?(?:ssh\.)?github\.com(?::\d+)?/"

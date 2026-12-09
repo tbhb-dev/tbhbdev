@@ -3,7 +3,7 @@ lazy from collections.abc import Callable
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue_snapshot import DeliveryEvent, IssueSnapshotStore
-    from tbhbdev.content_model import Json
+    from tbhbdev.content.model import Json
 
 
 class SnapClient:

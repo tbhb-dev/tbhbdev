@@ -9,8 +9,6 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 exports_files([
     "test_adr.py",
     "test_cli.py",
-    "test_content_model.py",
-    "test_content_vet.py",
     "test_cue_runtime.py",
     "test_issue.py",
     "test_issue_check.py",
@@ -28,7 +26,6 @@ exports_files([
     "test_command.py",
     "test_command_table.py",
     "test_escalate.py",
-    "test_content_decision_record.py",
     "test_plugins.py",
     "test_pr_loop_review_brief.py",
     "test_runner.py",
@@ -37,20 +34,6 @@ exports_files([
     "test_userconfig.py",
     "test_version.py",
 ])
-
-cli_py_test(
-    name = "test_content_decision_record",
-    srcs = ["test_content_decision_record.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_decision_record",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
-)
 
 cli_py_test(
     name = "test_command",
@@ -152,10 +135,10 @@ cli_py_test(
     srcs = ["test_issue_check.py"],
     imports = [".."],
     deps = [
-        "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/src/tbhbdev:issue_check",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:vet",
         "//factory/cli/src/tbhbdev/guard:scan_config_path",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity:trailers",
@@ -171,11 +154,11 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:issue_status",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_link_checks",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -281,7 +264,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:adr",
         "//factory/cli/src/tbhbdev:adr_decision",
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -299,47 +282,13 @@ cli_py_test(
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:secret",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_roll_up",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_content_model",
-    srcs = ["test_content_model.py"],
-    data = ["//factory/cli:schemas"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//markdown_it_py",
-        "@cli_pip//mdit_py_plugins",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_content_vet",
-    srcs = ["test_content_vet.py"],
-    data = [
-        "//factory/cli:schemas",
-        "//factory/cli/src/tbhbdev/pm:schema_testdata",
-    ],
-    imports = [".."],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:content_vet",
-        "//factory/cli/src/tbhbdev:cue_runtime",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -349,7 +298,7 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
@@ -375,11 +324,11 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_restore",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/content:snapshot_cases",
         "@cli_pip//httpx2",

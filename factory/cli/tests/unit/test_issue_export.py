@@ -14,7 +14,7 @@ from tbhbdev.content import issue_journal
 from tbhbdev.content import issue_read_snapshot as reads
 from tbhbdev.content import issue_restore as restore
 from tbhbdev.content import issue_snapshot as snap
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from collections.abc import Callable

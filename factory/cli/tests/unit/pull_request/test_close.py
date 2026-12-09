@@ -15,7 +15,7 @@ from agent_example import settings
 from tbhbdev import userconfig
 from tbhbdev.content import issue_link_edges as edges
 from tbhbdev.content.issue_client import IssueRef
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
 from tbhbdev.support import tools

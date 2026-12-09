@@ -5,7 +5,7 @@ from importlib.resources import as_file, files
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import cue_runtime
-from tbhbdev.content_model import normalize
+from tbhbdev.content.model import normalize
 from tbhbdev.support.process import Outcome, run
 
 if TYPE_CHECKING:
@@ -88,7 +88,7 @@ def check_review(
         return [str(exc)]
     try:
         cue = cue_runtime.resolve(root)
-        with as_file(files().joinpath("schemas")) as schemas:
+        with as_file(files("tbhbdev").joinpath("schemas")) as schemas:
             # Fixed schema names and pinned executable. Draft JSON goes on stdin.
             done = run(
                 [

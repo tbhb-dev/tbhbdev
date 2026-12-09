@@ -11,7 +11,7 @@ lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import adr, cli
 from tbhbdev.adr_decision import DECIDER_FIELD, REVERSIBILITY_FIELD, Decision
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 
 PROG = "tbhbdev adr"

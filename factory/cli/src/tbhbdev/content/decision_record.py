@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Self, cast
 
-from tbhbdev.content_model import Json, Refused, normalize
+from tbhbdev.content.model import Json, Refused, normalize
 
 __all__ = [
     "DECISION_STATUSES",

@@ -5,7 +5,7 @@ import sys
 from typing import cast
 lazy from pathlib import Path
 
-from tbhbdev.content_model import split_issue_record
+from tbhbdev.content.model import split_issue_record
 
 VAULT_RECORD_KEYS = frozenset(
     ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]

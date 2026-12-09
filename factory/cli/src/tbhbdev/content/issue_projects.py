@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.content import issue_journal
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content.model import Json, Refused
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

@@ -14,7 +14,7 @@ from tbhbdev.adr_decision import (
 )
 
 if TYPE_CHECKING:
-    from tbhbdev.content_model import Json
+    from tbhbdev.content.model import Json
 
 
 def index_decisions(rows: list[Json]) -> tuple[str, dict[str, str]]:

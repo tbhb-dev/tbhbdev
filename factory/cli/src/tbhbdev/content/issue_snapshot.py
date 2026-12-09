@@ -10,13 +10,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NoReturn, cast
 
 from tbhbdev.content.issue_snapshot_source import page_repo, page_work_items
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content_model import Json
+    from tbhbdev.content.model import Json
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS snapshot_meta (
 id INTEGER PRIMARY KEY CHECK (id = 1), scope_key TEXT NOT NULL,

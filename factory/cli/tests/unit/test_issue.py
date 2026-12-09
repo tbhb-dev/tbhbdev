@@ -543,7 +543,7 @@ def fake_lint(
         calls.append((body, kind, schemas, metadata))
         return SimpleNamespace(refusals=refusals, warnings=warnings)
 
-    mocker.patch("tbhbdev.content_vet.lint", autospec=True, side_effect=lint)
+    mocker.patch("tbhbdev.content.vet.lint", autospec=True, side_effect=lint)
     return calls
 
 

@@ -23,8 +23,8 @@ GH_TYPE_NAMES = {"GhApi", "GhError", "GhResult", "GhTransport"}
 GUARDED_CALLS = {"os.replace", "fcntl.flock"}
 LEGACY_JSON_ALIASES = {
     ("agy.py", "Json"),
-    ("content_model.py", "Json"),
-    ("content_vet.py", "Json"),
+    ("content/model.py", "Json"),
+    ("content/vet.py", "Json"),
     ("gh_app/shim.py", "Json"),
     ("install/model.py", "Json"),
     ("merge/loop_queue.py", "_Json"),
@@ -176,7 +176,18 @@ def test_every_top_level_package_is_in_one_layer() -> None:
         if path.is_dir() and (path / "__init__.py").is_file()
     )
     for package in packages:
-        assert layered.count(package) == 1, package
+        parts = sorted(name for name in layered if name.startswith(f"{package}."))
+        if parts:
+            # A package with one layer per module lists every module, not itself.
+            modules = sorted(
+                f"{package}.{path.stem}"
+                for path in (SOURCE / package).glob("*.py")
+                if path.stem != "__init__"
+            )
+            assert package not in layered
+            assert parts == modules, package
+        else:
+            assert layered.count(package) == 1, package
 
 
 @pytest.mark.parametrize(
