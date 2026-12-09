@@ -101,6 +101,12 @@ FROM base AS ops_tbhbdev
 
 FROM base AS connect_token
 
+FROM base AS ops_apply_account
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --shell /bin/bash ops
+
 FROM base AS agent_workspace
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git \

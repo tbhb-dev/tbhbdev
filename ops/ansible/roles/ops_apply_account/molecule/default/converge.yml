@@ -1,0 +1,13 @@
+---
+- name: Converge
+  hosts: all
+  vars:
+    ops_apply_account_session_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKexampleexampleexampleexampleexampleexampleexam apply-session
+    ops_apply_account_repos:
+      - url: /srv/public.git
+        dest: /home/ops/public
+      - url: /srv/private.git
+        dest: /home/ops/private
+  roles:
+    - ops_apply_account
