@@ -11,16 +11,12 @@ from pwd import getpwuid
 from unittest.mock import Mock
 
 import pytest
-from agent_cli_example import run_agent
-from agent_driver_example import execution_arguments
 from agent_example import settings
 from agent_host_example import commit, git
 
-from tbhbdev import version
-from tbhbdev.agent import metadata, transport
-from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions.remote import remote_host, remote_shell
-from tbhbdev.agent.driver import launch, startup, version_heal
+from tbhbdev.agent import transport
+from tbhbdev.agent.decisions.remote import remote_host
+from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
@@ -246,60 +242,6 @@ def test_heal_prints_the_original_version_before_a_driver_restart(
     assert capsys.readouterr().out == f"{HOST.name}: before {OLD_LINE}\n"
 
 
-@pytest.mark.parametrize("host_after", [NEW_LINE, f"tbhbdev 0 ({'c' * 40})"])
-@pytest.mark.usefixtures("isolated_home")
-def test_host_sync_retries_review_preflight(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    host_after: str,
-) -> None:
-    shell = Mock(
-        side_effect=[
-            OLD_LINE,
-            SUMMARY,
-            "0 4 12582912 6291456 0 0 - -",
-            "",
-            f"{host_after}\n",
-        ]
-    )
-    stream = Mock()
-    monkeypatch.setattr(version, "line", lambda: NEW_LINE)
-    monkeypatch.setattr(transport, "shell", shell)
-    monkeypatch.setattr(
-        launch, "listing", Mock(return_value=f"{HEAD}\trefs/heads/topic\n")
-    )
-    monkeypatch.setattr(transport, "stream", stream)
-    monkeypatch.setattr(transport, "call", Mock())
-    monkeypatch.setattr(startup, "poll_launch", Mock(return_value=0))
-    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
-    prompt = tmp_path / "brief.md"
-    prompt.write_text("Review the example.\n")
-    argv = execution_arguments(prompt, "--profile", "review", "--ref", "topic")
-    assert run_agent(argv) == (0 if host_after == NEW_LINE else 1)
-    calls = [c.args for c in shell.call_args_list]
-    probe, install, limits_call, _slot, preflight = calls
-    assert "--version" in probe[2]
-    assert "# tbhbdev-limits" in limits_call[2]
-    assert preflight[2].endswith("--version")
-    assert install[:2] == (CONFIG, HOST)
-    command = install[2]
-    assert command.startswith(remote_shell.PREFIX)
-    assert cli_build.script(HEAD, URL) in command
-    assert "--force" not in command
-    err = capsys.readouterr().err
-    assert err.splitlines()[0] == f"version heal: {SUMMARY}"
-    if host_after == NEW_LINE:
-        stream.assert_called_once()
-        assert metadata.load(CONFIG, "sample").request.commit == HEAD
-    else:
-        stream.assert_not_called()
-        assert (
-            f"version mismatch: driver {NEW_LINE!r}; host {OLD_LINE!r} (after one sync)"
-            in err
-        )
-
-
 @pytest.mark.parametrize("installed", [NEW_LINE, "tbhbdev 0 (unknown)"])
 def test_driver_sync_execs_the_same_argv_once(
     tmp_path: Path,
@@ -467,30 +409,3 @@ def test_failed_remote_build_reports_summary(monkeypatch: pytest.MonkeyPatch) ->
 
     with pytest.raises(Invalid, match=summary):
         version_heal.check(CONFIG, HOST, NEW_LINE, OLD_LINE)
-
-
-@pytest.mark.usefixtures("isolated_home")
-def test_sync_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    unexpected = Mock(side_effect=AssertionError("unexpected call"))
-    monkeypatch.setattr(subprocess, "run", unexpected)
-    monkeypatch.setattr(transport, "shell", unexpected)
-    with pytest.raises(TimeoutError, match="launch deadline"):
-        version_heal.sync(CONFIG, HOST, NEW_LINE, OLD_LINE, deadline=0)
-    monkeypatch.setenv(RETRY, "original mismatch")
-    monkeypatch.setattr(subprocess, "run", Mock(return_value=ORIGIN))
-    monkeypatch.setattr(version_heal, "restart", unexpected)
-    with pytest.raises(OSError, match="restart"):
-        version_heal.sync(CONFIG, HOST, UNSTAMPED_LINE, NEW_LINE)
-    unexpected.assert_not_called()
-    monkeypatch.delenv(RETRY)
-    monkeypatch.setattr(version, "line", lambda: NEW_LINE)
-    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
-    for attr in ("stream", "call"):
-        monkeypatch.setattr(transport, attr, Mock())
-    monkeypatch.setattr(startup, "poll_launch", Mock(return_value=0))
-    limits_reply = "0 4 12582912 6291456 0 0 - -"
-    replies = [NEW_LINE, limits_reply, "", OLD_LINE, SUMMARY, NEW_LINE]
-    monkeypatch.setattr(transport, "shell", Mock(side_effect=replies))
-    prompt = tmp_path / "brief.md"
-    prompt.write_text("Build.\n")
-    assert run_agent(execution_arguments(prompt)) == 0

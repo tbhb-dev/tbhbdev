@@ -83,7 +83,7 @@ type = "layers"
 unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli | tbhbdev.testing",
-  "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.agy | tbhbdev.issue | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check | tbhbdev.loop_conform | tbhbdev.self_improve",
+  "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.issue | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check | tbhbdev.loop_conform | tbhbdev.self_improve",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.read | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.adr_decision",
   "tbhbdev.config",
@@ -97,7 +97,6 @@ ignore_imports = [
   "tbhbdev.agent.credentials -> tbhbdev.gh_app.runtime",
   "tbhbdev.agent.credentials -> tbhbdev.secrets",
   "tbhbdev.agent.decisions.request -> tbhbdev.identity.models",
-  "tbhbdev.agent.driver.arguments -> tbhbdev.identity.worker_identity",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.cli_build",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.version_check",
   "tbhbdev.agent.launch.command -> tbhbdev.identity.worker_identity",
@@ -402,7 +401,6 @@ ignore-docstrings = true
 [tool.type-definition-guard.baseline.alias]
 # Existing copies by body and module. An additional module fails the guard.
 "dict[str, object]" = [
-  "tbhbdev.agy",
   "tbhbdev.bazel.build_events",
   "tbhbdev.content_model",
   "tbhbdev.content_vet",
@@ -447,6 +445,7 @@ modules = [
   "support/terminal.py",
   "support/tools.py",
   "support/touches.py",
+  "support/vale.py",
 ]
 
 [tool.support-guard.baseline]

@@ -1,42 +1,25 @@
 """Prepare a launch and transfer it to the selected host."""
 
 import errno
-import json
 import locale
 import os
 import secrets
 import shlex
-import time
-from contextlib import suppress
-from dataclasses import replace
 from datetime import UTC, datetime
-from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-lazy from opentelemetry.trace.propagation.tracecontext import (
-    TraceContextTextMapPropagator,
-)
-
-from tbhbdev import telemetry, version
-from tbhbdev.agent import cli_bundle, transport, worktree_errors
-from tbhbdev.agent.decisions import repo, request
-from tbhbdev.agent.decisions.remote import remote_host, remote_run, remote_shell
-from tbhbdev.agent.driver import startup, version_heal
-from tbhbdev.agent.driver.hosts import launch_host
-from tbhbdev.agent.driver.inputs import checked_prompt, checked_schema
-from tbhbdev.agent.driver.reviews import refuse_live_duplicate
+from tbhbdev import telemetry
+from tbhbdev.agent import worktree_errors
+from tbhbdev.agent.decisions import repo
+from tbhbdev.agent.decisions.remote import remote_shell
 from tbhbdev.agent.launch import launcher, usage
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.hosts import select_host
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.launch.decisions.metadata import Run, check_name
 from tbhbdev.agent.metadata import (
-    archive_metadata,
-    launch_lock,
     metadata_path,
-    not_owner,
-    save,
 )
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support import process, ssh
@@ -151,94 +134,3 @@ def launch_attributes(run: Run) -> None:
             "tbhb.run.id": run.name,
         }
     )
-
-
-def launch_traceparent() -> str | None:
-    """The `traceparent` of the launch span, or None when telemetry is off."""
-    carrier: dict[str, str] = {}
-    TraceContextTextMapPropagator().inject(carrier)
-    return carrier.get("traceparent")
-
-
-def start_command(argv: tuple[str, ...], traceparent: str | None) -> tuple[str, ...]:
-    """The host start command, telling the run host which launch began it."""
-    if traceparent is None:
-        return argv
-    *head, script = argv
-    return (*head, f"{script} --traceparent {traceparent}")
-
-
-def execute(settings: Settings, args: argparse.Namespace) -> int:
-    plan.check_steer(args)
-    run = prepare(settings, args) if args.host is not None else None
-    if run is not None:
-        launch_attributes(run)
-    prompt = checked_prompt(args)
-    schema = checked_schema(args)
-    deadline = time.monotonic() + settings.launch_wait_seconds
-    host, reading = launch_host(settings, args, run, deadline)
-    if run is None:
-        run = prepare(settings, args, host=host)
-        launch_attributes(run)
-    run.admission = reading
-    ref = plan.ref_for(run.request.profile, args.ref)
-    pinned = run.request.profile in {Profile.REVIEW, Profile.READ}
-    resolve = pinned and plan.COMMIT.fullmatch(ref) is None
-    local_version = version.line()
-    script = remote_host.installed(run.host)
-    preflight = transport.shell(
-        settings, run.host, script, timeout=deadline - time.monotonic()
-    )
-    host_version = preflight.partition("\n")[0]
-    mismatch = version_heal.check(settings, run.host, local_version, host_version)
-    if mismatch is not None:
-        deadline = time.monotonic() + settings.launch_wait_seconds
-        preflight = transport.shell(
-            settings, run.host, script, timeout=deadline - time.monotonic()
-        )
-        host_version = preflight.partition("\n")[0]
-        plan.check_retry(local_version, host_version, mismatch)
-    # The run host's account can't read a private repository; this one can.
-    refs = listing(run.request.repo, ref) if resolve else ""
-    if pinned:
-        run.request = replace(run.request, commit=plan.resolve_ref(ref, refs))
-    with suppress(Invalid, OSError, metadata.PackageNotFoundError):
-        bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
-        del bundle
-    with launch_lock():
-        if run.request.profile is Profile.REVIEW:
-            refuse_live_duplicate(settings, run)
-        save(run)
-    try:
-        transport.stream(
-            settings,
-            run.host,
-            run.name,
-            inputs=transport.Inputs(
-                json.dumps(request.to_dict(run.request)), prompt, schema, run.owner
-            ),
-            timeout=deadline - time.monotonic(),
-        )
-        transport.call(
-            settings,
-            run.host,
-            start_command(
-                remote_run.start(
-                    run.name, settings.sockets_dir, run.host, steer=args.steer
-                ),
-                launch_traceparent(),
-            ),
-            transport.Stdin(run.owner),
-            timeout=deadline - time.monotonic(),
-        )
-    except transport.CollisionError:
-        archive_metadata(metadata_path(run.name), run.started)
-        raise
-    except ssh.TransportError as exc:
-        return startup.start_error(settings, run, exc)
-    try:
-        return startup.poll_launch(settings, run, deadline)
-    except transport.CollisionError:
-        not_owner(run)
-    except ssh.TransportError:
-        return startup.unconfirmed(settings, run, "unreachable")

@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from typing import cast
 from urllib.parse import unquote, urlsplit
 
-from tbhbdev.admin import policy_graphql, policy_ruleset
-from tbhbdev.admin.policy_paths import PART as _PART
-from tbhbdev.admin.policy_paths import REPO as _REPO
+from tbhbdev.admin.policy import graphql, ruleset
+from tbhbdev.admin.policy.paths import PART as _PART
+from tbhbdev.admin.policy.paths import REPO as _REPO
 
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 OWNER = "tbhb-dev"
@@ -238,7 +238,7 @@ def write_refusal(
         return "public_visibility"
     if unsafe_setting(path, body) or (
         ("/rulesets" in path or "/protection" in path)
-        and not policy_ruleset.protection(method, path, body, release_app_id)
+        and not ruleset.protection(method, path, body, release_app_id)
     ):
         return "protection_weakening"
     return ""
@@ -394,7 +394,7 @@ def _graphql_decision(
 ) -> Decision:
     if method != "POST":
         return Decision(allowed=False, code="endpoint_denied", path=canonical)
-    allowed, code = policy_graphql.check(OWNER, payload)
+    allowed, code = graphql.check(OWNER, payload)
     return Decision(
         allowed=allowed,
         code=code,

@@ -9,13 +9,11 @@ import pytest
 from agent_cli_example import run_agent
 from agent_driver_example import Remote, setup
 from agent_example import LINUX, MARKER, settings
-from driver_scenarios import set_clock
 
 from tbhbdev import secrets, telemetry, userconfig, version
 from tbhbdev.agent import admission, cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.decisions.remote import remote_host
 from tbhbdev.agent.driver import hosts, startup, version_heal
 from tbhbdev.agent.driver import launch as driver_launch
 from tbhbdev.agent.launch import command, launcher, ship
@@ -65,22 +63,11 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:
 def launch(host: Remote, *options: str, target: str | None = "example-linux") -> int:
     named = [] if target is None else ["--host", target]
     args = [
-        "exec", *named, "--repo", "example-org/example-repo",
+        "launch", *named, "--repo", "example-org/example-repo",
         "--model", "m", "--effort", "high", "--profile", "build", *options,
         "sample", str(host.prompt),
     ]  # fmt: skip
     return run_agent(args)
-
-
-def test_a_busy_host_refuses_before_any_transfer(
-    host: Remote, capsys: pytest.CaptureFixture[str]
-) -> None:
-    host.configure(limits="9 4 1000 900 100 0 - -")
-    assert launch(host) == 1
-    assert "load 9 >= limit 4" in capsys.readouterr().err
-    assert len(host.records("ssh", limits=True)) == 2
-    assert host.records("ssh") == []
-    assert not metadata.metadata_path("sample").exists()
 
 
 @pytest.fixture
@@ -102,145 +89,6 @@ def host_pool(host: Remote, monkeypatch: pytest.MonkeyPatch) -> Remote:
         },
     )
     return host
-
-
-@pytest.mark.parametrize("swap_warning", [False, True])
-def test_exec_without_host_uses_the_idle_linux_host(
-    host_pool: Remote, capsys: pytest.CaptureFixture[str], swap_warning: bool
-) -> None:
-    if swap_warning:
-        host_pool.configure(limits="1.5 32 33554432 16777216 100 90 0.4 -")
-    assert launch(host_pool, target=None) == 0
-    record = json.loads(metadata.metadata_path("sample").read_text())
-    assert record["host"] == "example-idle"
-    error = capsys.readouterr().err
-    assert ("warning: example-idle: swap used 90% > 80%" in error) is swap_warning
-    assert_pool_probes(host_pool)
-
-
-@pytest.mark.parametrize(
-    ("launch_wait", "delayed_probe", "probe_timeouts"),
-    [
-        (120, "slot", [30, 29]),
-        (20, "slot", [5, 4]),
-        (20, "limits at deadline", [5]),
-        (20, "limits timeout", [5]),
-        (20, "install lock", [5]),
-        (20, "heal at deadline", []),
-    ],
-)
-def test_exec_preserves_preflight_time_after_a_slow_probe(
-    host: Remote,
-    monkeypatch: pytest.MonkeyPatch,
-    launch_wait: int,
-    delayed_probe: str,
-    probe_timeouts: list[float],
-) -> None:
-    preferred = dataclasses.replace(LINUX, auto_select=True)
-    slow = dataclasses.replace(preferred, name="example-slow")
-    last = dataclasses.replace(preferred, name="example-last")
-    install_lock = delayed_probe == "install lock"
-    times_out = delayed_probe in {"limits timeout", "install lock"}
-    candidates = (slow, preferred) if times_out else (preferred, slow, last)
-    config = dataclasses.replace(
-        CONFIG, hosts=candidates, launch_wait_seconds=launch_wait
-    )
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
-    current = f"tbhbdev 0 ({'a' * 40})"
-    host.configure(
-        limits="1 4 12582912 6291456 100 0 - -",
-        limits_by_host={preferred.name: "0.5 4 12582912 6291456 100 0 - -"},
-        version=current,
-        version_by_host={slow.name: f"tbhbdev 0 ({'b' * 40})"} if install_lock else {},
-    )
-    elapsed = 0.0
-    set_clock(monkeypatch, lambda: elapsed)
-    monkeypatch.setattr(version_check, "latest", Mock(return_value="a" * 40))
-    monkeypatch.setattr(version, "line", lambda: current)
-    real_shell = transport.shell
-    slow_timeouts: list[float] = []
-
-    def shell(
-        settings: Settings,
-        target: Host,
-        script: str,
-        stdin: transport.Stdin | None = None,
-        *,
-        timeout: float = 30,
-    ) -> str:
-        nonlocal elapsed
-        assert timeout > 0
-        elapsed += timeout * (target == slow and delayed_probe == "heal at deadline")
-        if target == slow and "# tbhbdev-heal-probe" not in script:
-            slow_timeouts.append(timeout)
-            if times_out or script == remote_host.check_slot(slow, Profile.BUILD):
-                elapsed += timeout
-                message = "probe timed out"
-                raise ssh.TransportError(message)
-            elapsed += launch_wait / 2 if delayed_probe == "limits at deadline" else 1
-        if script == remote_host.installed(preferred):
-            assert target == preferred
-            assert timeout == launch_wait - elapsed
-            assert timeout >= launch_wait / 2
-        return real_shell(settings, target, script, stdin, timeout=timeout)
-
-    monkeypatch.setattr(transport, "shell", shell)
-    assert launch(host, target=None) == 0
-    assert slow_timeouts == probe_timeouts
-    assert metadata.load(config, "sample").host == preferred
-
-
-@pytest.mark.parametrize("probe_rc", [1, 2, 73])
-def test_exec_without_host_keeps_the_idle_host_when_its_slot_probe_fails(
-    host_pool: Remote, probe_rc: int
-) -> None:
-    host_pool.configure(
-        slot_rc_by_host={"example-idle": probe_rc},
-        full_slot_hosts=["example-active"],
-    )
-    assert launch(host_pool, target=None) == 0
-    record = json.loads(metadata.metadata_path("sample").read_text())
-    assert record["host"] == "example-idle"
-    assert_pool_probes(host_pool)
-
-
-@pytest.mark.parametrize("active_full", [False, True])
-def test_exec_without_host_skips_hosts_without_a_slot(
-    host_pool: Remote, capsys: pytest.CaptureFixture[str], active_full: bool
-) -> None:
-    full = ["example-linux", "example-idle"]
-    if active_full:
-        full.append("example-active")
-    host_pool.configure(
-        limits_by_host={
-            "example-linux": "22 32 33554432 16777216 100 0 - -",
-            "example-active": "4 32 33554432 16777216 100 0 - -",
-        },
-        full_slot_hosts=full,
-    )
-    if active_full:
-        assert launch(host_pool, target=None) == 1
-        error = capsys.readouterr().err
-        assert "no usable linux hosts for automatic selection" in error
-        assert host_pool.records("ssh") == []
-        assert not metadata.metadata_path("sample").exists()
-    else:
-        assert launch(host_pool, target=None) == 0
-        record = json.loads(metadata.metadata_path("sample").read_text())
-        assert record["host"] == "example-active"
-    assert_pool_probes(host_pool)
-
-
-def test_exec_refuses_a_busy_named_host_and_lists_alternatives(
-    host_pool: Remote, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert launch(host_pool) == 1
-    error = capsys.readouterr().err
-    assert "example-linux: load 24 >= limit 24" in error
-    assert "available alternatives: example-idle, example-active\n" in error
-    assert_pool_probes(host_pool)
-    assert host_pool.records("ssh") == []
-    assert not metadata.metadata_path("sample").exists()
 
 
 def slot_probes(host: Remote) -> int:
@@ -274,39 +122,6 @@ def test_ignore_limits_skips_the_named_host_slot_check(host: Remote) -> None:
     assert launch(host, "--ignore-limits") == 0
     assert slot_probes(host) == 0
     assert metadata.metadata_path("sample").exists()
-
-
-def assert_pool_probes(host: Remote) -> None:
-    probes: list[str] = []
-    for record in host.records("ssh", limits=True):
-        args = record["args"]
-        assert isinstance(args, list)
-        command: list[object] = args
-        script = command[-1]
-        assert isinstance(script, str)
-        if "# tbhbdev-limits" in script:
-            name = command[-2]
-            assert isinstance(name, str)
-            probes.append(name)
-    assert probes == ["example-linux", "example-active", "example-idle"]
-
-
-@pytest.mark.parametrize(
-    ("options", "error"),
-    [
-        ((), "no usable linux hosts for automatic selection"),
-        (("--ignore-limits",), "--ignore-limits requires --host"),
-    ],
-)
-def test_exec_without_host_refuses_before_ssh(
-    host: Remote,
-    capsys: pytest.CaptureFixture[str],
-    options: tuple[str, ...],
-    error: str,
-) -> None:
-    assert launch(host, *options, target=None) == 1
-    assert error in capsys.readouterr().err
-    assert host.records("ssh", limits=True) == []
 
 
 def test_full_swap_with_low_pressure_launches_with_a_warning_end_to_end(
@@ -492,51 +307,6 @@ def _stale_shell(
     return events
 
 
-def test_stale_host_is_healed_before_limits_admitted_and_slot(
-    host: Remote, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    candidate = dataclasses.replace(LINUX, name="host-1", auto_select=True)
-    cfg = dataclasses.replace(CONFIG, hosts=(candidate,))
-    monkeypatch.setattr(agent_settings, "load", lambda: cfg)
-    cases = [
-        ("host-1", "9 4 12582912 6291456 0 0 - -", ""),
-        ("host-1", "0.5 4 12582912 1048576 0 0 - -", ""),
-        (None, "0.5 4 12582912 6291456 0 0 - -", admission.SLOT_FULL),
-    ]
-    for target, limits_reply, slot_reply in cases:
-        events = _stale_shell(monkeypatch, limits_reply, slot_reply)
-        assert launch(host, target=target) == 1
-        tail = ["check-slot"] if slot_reply else []
-        assert [s for _, s in events] == ["version", "install", "limits", *tail]
-
-
-def test_failed_heal_and_once_per_invocation(
-    host: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    h1 = dataclasses.replace(LINUX, name="host-1", auto_select=True)
-    h2 = dataclasses.replace(LINUX, name="host-2", auto_select=True)
-    config = dataclasses.replace(CONFIG, hosts=(h1, h2))
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
-    monkeypatch.setattr(version_check, "latest", Mock(side_effect=AssertionError))
-    hosts.check_limits(CONFIG, CONFIG.hosts[0], Profile.BUILD, ignore=False)
-
-    events = _stale_shell(monkeypatch)
-    with pytest.raises(Invalid, match="load 9 >= limit 4"):
-        hosts.check_limits(config, h1, Profile.BUILD, ignore=False)
-    args = Mock(profile="build", account=None)
-    assert not hosts.usable_hosts(config, h1.os, args, 1e9)[0]
-    assert [n for n, step in events if step == "install"] == ["host-1", "host-2"]
-
-    events = _stale_shell(monkeypatch, fail_host="host-1")
-    assert launch(host, target="host-1") == 1
-    err = capsys.readouterr().err
-    assert "heal failed: network down" in err
-    assert "available alternatives: host-2" in err
-    assert launch(host, target=None) == 0
-    assert metadata.load(config, "sample").host.name == "host-2"
-    assert [n for n, step in events if step == "install"] == ["host-1", "host-1"]
-
-
 def test_the_refusal_names_the_host_and_the_heal_cause(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -685,34 +455,6 @@ def test_refusal_records_reason_and_host_numbers(
     } == expected
 
 
-def test_heal_and_auto_select_refusals_record_reason(
-    host: Remote, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    recorded: dict[str, str | int | float] = {}
-    monkeypatch.setattr(telemetry, "attributes", recorded.update)
-    with monkeypatch.context() as patch:
-        _stale_shell(patch, fail_host="example-linux")
-        assert launch(host) == 1
-    assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
-        "refused",
-        "heal",
-    )
-    assert not any(k.startswith("tbhb.agent.host.") for k in recorded)
-
-    recorded.clear()
-    only = dataclasses.replace(LINUX, name="host-1", auto_select=True)
-    config = dataclasses.replace(CONFIG, hosts=(only,))
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
-    host.configure(limits="9 4 12582912 6291456 100 0 2.0 -", admitted="3 1")
-    assert launch(host, target=None) == 1
-    assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
-        "refused",
-        "load",
-    )
-    assert recorded["tbhb.agent.host.load"] == 9.0
-    assert recorded["tbhb.agent.host.held_slots"] == 3
-
-
 def test_a_named_host_marked_unfit_is_refused_with_reason_unfit(
     host: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -727,25 +469,6 @@ def test_a_named_host_marked_unfit_is_refused_with_reason_unfit(
     )
     assert host.records("ssh") == []
     assert not metadata.metadata_path("sample").exists()
-
-
-def test_exec_without_host_skips_a_host_marked_unfit(host_pool: Remote) -> None:
-    host_pool.configure(unfit_hosts=["example-idle"])
-    assert launch(host_pool, target=None) == 0
-    record = json.loads(metadata.metadata_path("sample").read_text())
-    assert record["host"] == "example-active"
-
-
-@pytest.mark.parametrize("target", ["example-idle", None])
-def test_admitted_launch_copies_reading_into_run_record(
-    host_pool: Remote, target: str | None
-) -> None:
-    host_pool.configure(limits="1.5 32 33554432 16777216 100 0 0.75 -", admitted="3 1")
-    assert launch(host_pool, target=target) == 0
-    expected = limits.AdmissionReading(1.5, 32, 16_777_216, 0.75, 1, 3)
-    raw = json.loads(metadata.metadata_path("sample").read_text())
-    assert raw["admission"] == expected.to_dict()
-    assert metadata.load(agent_settings.load(), "sample").admission == expected
 
 
 class Pool:

@@ -20,7 +20,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":inspection",
-        ":launch",
         ":steering",
         ":version_heal",
         "//factory/cli/src/tbhbdev:telemetry",
@@ -30,7 +29,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent/run_host:publication",
     ],
 )
 
@@ -87,22 +85,11 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":hosts",
-        ":inputs",
-        ":reviews",
-        ":startup",
-        ":version_heal",
         "//factory/cli/src/tbhbdev:telemetry",
-        "//factory/cli/src/tbhbdev:version",
-        "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent:worktree_errors",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_host",
-        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_shell",
         "//factory/cli/src/tbhbdev/agent/launch:launcher",
         "//factory/cli/src/tbhbdev/agent/launch:usage",
@@ -112,7 +99,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/src/tbhbdev/support:ssh",
-        "@cli_pip//opentelemetry_api",
     ],
 )
 
@@ -200,9 +186,4 @@ cli_py_library(
     srcs = ["arguments.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/launch:command",
-        "//factory/cli/src/tbhbdev/identity:worker_identity",
-    ],
 )

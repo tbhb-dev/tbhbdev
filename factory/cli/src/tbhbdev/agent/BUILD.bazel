@@ -473,7 +473,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/agent/run_host:configuration",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-        "//factory/cli/src/tbhbdev/config:host_names",
     ],
 )
 
