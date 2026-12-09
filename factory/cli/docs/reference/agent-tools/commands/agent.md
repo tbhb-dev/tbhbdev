@@ -13,37 +13,29 @@ type: Reference
 
 # Agent
 
-`agent` coordinates runs with `exec`, `send`, `wait`, `status`, `log`, `diff`, `kill`, `keep`, and `clean`.
+`agent` requests and coordinates runs with `launch`, `run`, `send`, `wait`, `status`, `log`, `diff`, `kill`, `keep`, and `clean`.
 
 `heal HOST...` brings each host to the latest command-line tool build on `main` without checking limits or launching a run, and prints one line per host (`HOST: before <version> after <version>` or `HOST: heal failed: <cause>`). It exits nonzero if any host fails or is unknown.
 
 ## Launch and steer
 
-`tbhbdev agent exec` checks the brief and any `--schema` file before contacting the run host.
+`tbhbdev agent launch` checks the brief and any `--schema` file before contacting the run host.
 It refuses either input with a 1Password reference (`op://`), a private key header, or any of the token prefixes `ghp_`, `github_pat_`, `sk-ant-`, `AKIA` or `xoxb-`.
 It exits nonzero and reports the input and the refusal kind without including the matched text.
 
-Launch a Codex build with `agent exec --steer` to accept messages while its turn is active.
-Run `agent send RUN "MESSAGE"` to steer that turn. `send` applies the same credential check as `exec` before contacting the run host.
+Launch a Codex build with `agent launch --steer` to accept messages while its turn is active.
+Run `agent send RUN "MESSAGE"` to steer that turn. `send` applies the same credential check as `launch` before contacting the run host.
 Steering requires a build without `--schema`. If the run is unknown or its thread has no active turn, `send` returns an error.
 `agent send --harness claude RUN "MESSAGE"` prints `Claude delivery is not built` and exits with status 1.
 
 ## Version and launch options
 
-When `tbhbdev agent exec` evaluates a candidate host, it reads the host's installed command-line tool version and heals a mismatch before checking limits, admitted runs, or slots.
-Automatic healing installs the driver's commit on each mismatched host, at most once per host per driver invocation.
-Successful installs appear on standard error.
-If a heal fails, the host's refusal message includes `heal failed: <cause>`, and automatic selection continues to the next candidate host.
+`agent launch` ships its own command-line tool bundle to the run host, so it judges a host's limits, admitted runs and slots but never heals the host. Run `agent heal HOST...` to bring a host to the latest build on `main`.
 
-Without a driver commit stamp, healing uses the head of `tbhb-dev/tbhbdev` on `main` and installs that commit on each side that differs.
-Updating the driver re-executes the command with the original arguments.
-The retry reads the host version again.
-A persistent mismatch produces the original error with `after one sync` and stops the launch.
-
-`tbhbdev agent exec --fetch-ref REF` makes `refs/heads/<branch>` available as `origin/fetched/heads/<branch>` and `refs/pull/N/head` as `origin/fetched/pull/N/head`.
+`tbhbdev agent launch --fetch-ref REF` makes `refs/heads/<branch>` available as `origin/fetched/heads/<branch>` and `refs/pull/N/head` as `origin/fetched/pull/N/head`.
 Repeat `--fetch-ref` up to eight times with either profile.
 
-`tbhbdev agent exec --worker-workflow ID` launches a review as the registered worker `worker/ID` when the caller's identity is unavailable from a tmux pane.
+`tbhbdev agent launch --worker-workflow ID` launches a review as the registered worker `worker/ID` when the caller's identity is unavailable from a tmux pane.
 See [Agent configuration](../agent-configuration.md) for the `[agent.worker]` table that registers it.
 
 ## Build publication

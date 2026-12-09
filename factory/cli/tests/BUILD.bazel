@@ -41,10 +41,22 @@ filegroup(
 cli_py_library(
     name = "agent_driver_example",
     srcs = ["agent_driver_example.py"],
-    pyi_deps = ["@cli_pip//pytest"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+        "@cli_pip//pytest",
+    ],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
+        ":agent_example",
         "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/agent:cli_bundle",
+        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
+        "//factory/cli/src/tbhbdev/agent/launch:ship",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
+        "//factory/cli/src/tbhbdev/scan_config:source",
         "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
@@ -491,6 +503,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/agent/driver:startup",
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/support:polling",
     ],
 )

@@ -1,5 +1,6 @@
 """The launch entry point packs, saves, ships, starts, and polls."""
 
+import argparse
 import dataclasses
 import hashlib
 import http.client
@@ -19,7 +20,7 @@ from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.driver import launch, startup, version_heal
+from tbhbdev.agent.driver import hosts, launch, startup, version_heal
 from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
@@ -480,19 +481,13 @@ def test_nonzero_remote_exit_does_not_report_unreachable(
     failure = transport.RemoteExitError("example-linux: remote command failed (2): x")
     monkeypatch.setattr(ship, "send", noop)
     monkeypatch.setattr(transport, "call", raising(failure))
-    args = command.build_parser(PROG).parse_args(launch_argv(brief))
-    monkeypatch.setattr(launch, "launch_host", Mock(return_value=(LINUX, READING)))
+    monkeypatch.setattr(hosts, "launch_host", Mock(return_value=(LINUX, READING)))
     monkeypatch.setattr(version_heal, "check", Mock(return_value=None))
-    for verb in ("launch", "exec"):
-        if verb == "launch":
-            assert command.main(launch_argv(brief), PROG) == 1
-        else:
-            assert launch.execute(settings(), args) == 1
-        out = capsys.readouterr().out
-        assert "phase=remote-failed" in out
-        assert "remote command failed (2): x" in out
-        assert "phase=unreachable" not in out
-        metadata.metadata_path("sample").unlink(missing_ok=True)
+    assert command.main(launch_argv(brief), PROG) == 1
+    out = capsys.readouterr().out
+    assert "phase=remote-failed" in out
+    assert "remote command failed (2): x" in out
+    assert "phase=unreachable" not in out
 
 
 @pytest.fixture
@@ -966,3 +961,14 @@ def test_read_agy_usage_rejects_mimir_errors(
     with pytest.raises(exc_type, match=match):
         usage.read_agy_usage("acct")
     assert conn.calls[0][1].startswith("/prometheus/api/v1/query?query=")
+
+
+def test_duration() -> None:
+    assert command.duration("1h") == 3600
+
+    with pytest.raises(argparse.ArgumentTypeError) as caught:
+        command.duration("bad")
+    assert (
+        str(caught.value)
+        == "must be bare seconds or a number ending in s, m or h, up to 7 days"
+    )

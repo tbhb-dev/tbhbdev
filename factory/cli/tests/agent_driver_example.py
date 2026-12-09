@@ -8,13 +8,23 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from agent_example import settings
+
 from tbhbdev import version
+from tbhbdev.agent import cli_bundle, transport
+from tbhbdev.agent.decisions import remote_run
+from tbhbdev.agent.launch import command, ship
+from tbhbdev.agent.launch.decisions import bootstrap
+from tbhbdev.scan_config import source
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
+
+    from tbhbdev.agent.launch.decisions.metadata import Run
+    from tbhbdev.agent.model import Host, Settings
 
 BODY = """\
 import base64
@@ -201,6 +211,30 @@ class Remote:
         (self.state / ("sample" + suffix)).write_text(text)
 
 
+def send_inputs(
+    config: Settings,
+    host: Host,
+    run: Run,
+    _bundle: bytes,
+    inputs: transport.Inputs,
+    timeout: float,
+    _scan_config: str,
+) -> None:
+    transport.stream(config, host, run.name, inputs=inputs, timeout=timeout)
+
+
+def start_run(
+    name: str,
+    sockets_dir: str,
+    host_name: str,
+    _digests: tuple[str, str],
+    *,
+    steer: bool = False,
+) -> tuple[str, ...]:
+    host = next(item for item in settings().hosts if item.name == host_name)
+    return remote_run.start(name, sockets_dir, host, steer=steer)
+
+
 def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:
     root = tmp_path / "remote"
     root.mkdir()
@@ -237,6 +271,11 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:
         return str(tools / name)
 
     monkeypatch.setattr(ssh, "executable", executable)
+    # The fake host has no bundle to ship; the launch only needs one to exist.
+    monkeypatch.setattr(cli_bundle, "installed", lambda: (b"", "0" * 40, "0" * 64))
+    monkeypatch.setattr(ship, "send", send_inputs)
+    monkeypatch.setattr(bootstrap, "start", start_run)
+    monkeypatch.setattr(command, "_scan_config", lambda _profile: source.public())
     (root / "control.json").write_text(json.dumps({"version": version.line()}))
     monkeypatch.setenv("EXAMPLE_REMOTE", str(root))
     monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])
@@ -306,9 +345,9 @@ def commit_in(clone: Path, message: str, author: str = "Example") -> None:
     )
 
 
-def execution_arguments(prompt: Path | str, *options: str) -> list[str]:
+def launch_arguments(prompt: Path | str, *options: str) -> list[str]:
     return [
-        "exec",
+        "launch",
         "--host",
         "example-linux",
         "--repo",

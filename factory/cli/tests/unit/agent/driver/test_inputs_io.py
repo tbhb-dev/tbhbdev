@@ -51,7 +51,7 @@ def test_prompt_with_secret_is_refused_before_ssh(
 ) -> None:
     remote.prompt.write_text(f"Use this value: {secret}\n")
     assert launch(remote) == 1
-    assert capsys.readouterr() == ("", f"tbhbdev agent: brief refused: {kind}\n")
+    assert capsys.readouterr() == ("", f"tbhbdev agent launch: brief refused: {kind}\n")
     assert remote.records("ssh", limits=True) == []
     assert not metadata.metadata_path("sample").exists()
 
@@ -64,7 +64,7 @@ def test_schema_with_secret_is_refused_before_ssh(
     assert launch(remote, "--schema", str(schema)) == 1
     assert capsys.readouterr() == (
         "",
-        "tbhbdev agent: schema refused: 1Password reference\n",
+        "tbhbdev agent launch: schema refused: 1Password reference\n",
     )
     assert remote.records("ssh", limits=True) == []
 
@@ -94,7 +94,7 @@ def test_prompt_problems_refuse_launch_before_ssh(
     assert capsys.readouterr() == (
         "",
         (
-            f"tbhbdev agent: {remote.prompt}: "
+            f"tbhbdev agent launch: {remote.prompt}: "
             "the brief names refs/heads/agent/topic. "
             "Add `--fetch-ref refs/heads/agent/topic`\n"
             f"{remote.prompt}: the brief asks to update a PR branch. "
@@ -227,7 +227,7 @@ def test_prompt_refuses_unfetched_exact_refs_before_ssh(
     remote.prompt.write_text(prompt)
     assert launch(remote, *options) == 1
     assert capsys.readouterr().err == (
-        f"tbhbdev agent: {remote.prompt}: the brief names {ref}. "
+        f"tbhbdev agent launch: {remote.prompt}: the brief names {ref}. "
         f"Add `--fetch-ref {ref}`\n"
     )
     assert remote.records("ssh") == []
@@ -249,7 +249,7 @@ def test_build_prompt_that_updates_a_pr_branch_needs_start_ref(
     assert launch(remote, "--fetch-ref", "refs/heads/agent/topic") == 1
     ref = f"refs/heads/{target}"
     assert capsys.readouterr().err == (
-        f"tbhbdev agent: {remote.prompt}: the brief asks to update a PR branch. "
+        f"tbhbdev agent launch: {remote.prompt}: the brief asks to update a PR branch. "
         f"Use `--fetch-ref {ref} --start-ref {ref}`\n"
     )
     assert remote.records("ssh") == []
