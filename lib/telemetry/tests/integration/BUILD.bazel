@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+# gazelle:python_root
+# gazelle:python_generation_mode file
+# gazelle:resolve py pytest @cli_pip//pytest
+# gazelle:resolve py pytest_mock @cli_pip//pytest_mock
+
+package(default_testonly = True)
+
+repo_files(testonly = False)
+
+py_test(
+    name = "test_exporter",
+    srcs = ["test_exporter.py"],
+    args = ["lib/telemetry/tests/integration/test_exporter.py"],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = [
+        "//lib/telemetry/src/tbhb_telemetry",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
