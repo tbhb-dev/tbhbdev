@@ -24,7 +24,8 @@ from typing import TYPE_CHECKING
 from tbhbdev import command, userconfig, version
 from tbhbdev.agent import admission, credentials, host_tools, settings
 from tbhbdev.agent.bundle import home as bundle_home
-from tbhbdev.agent.decisions import limits, remote_host, repo
+from tbhbdev.agent.decisions import limits, repo
+from tbhbdev.agent.decisions.remote import remote_host
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins

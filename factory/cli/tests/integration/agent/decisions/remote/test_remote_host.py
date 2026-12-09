@@ -11,7 +11,8 @@ from agent_driver_example import write_standalone_fake
 from agent_example import LINUX
 from remote_script_example import execute
 
-from tbhbdev.agent.decisions import limits, remote_host
+from tbhbdev.agent.decisions import limits
+from tbhbdev.agent.decisions.remote import remote_host
 
 
 def test_script_prints_the_numbers_of_this_host() -> None:

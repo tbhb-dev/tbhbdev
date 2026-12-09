@@ -146,6 +146,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/agent:package_files",
         "//factory/cli/src/tbhbdev/agent/bundle:package_files",
         "//factory/cli/src/tbhbdev/agent/decisions:package_files",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:package_files",
         "//factory/cli/src/tbhbdev/agent/driver:package_files",
         "//factory/cli/src/tbhbdev/agent/launch:package_files",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:package_files",

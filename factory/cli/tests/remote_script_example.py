@@ -8,7 +8,7 @@ lazy from pathlib import Path
 from agent_driver_example import write_standalone_fake
 from agent_example import settings
 
-from tbhbdev.agent.decisions import remote_cleanup
+from tbhbdev.agent.decisions.remote import remote_cleanup
 
 
 def with_test_paths(script: str) -> str:

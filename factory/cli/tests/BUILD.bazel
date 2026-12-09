@@ -284,7 +284,7 @@ filegroup(
         "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
         "//factory/cli/tests/integration:test_release_publish_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
-        "//factory/cli/tests/integration/agent/decisions:package_files",
+        "//factory/cli/tests/integration/agent/decisions/remote:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
         "//factory/cli/tests/integration/bazel:package_files",
         "//factory/cli/tests/integration/config:package_files",
@@ -502,7 +502,7 @@ cli_py_library(
     deps = [
         ":agent_driver_example",
         ":agent_example",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_cleanup",
     ],
 )
 

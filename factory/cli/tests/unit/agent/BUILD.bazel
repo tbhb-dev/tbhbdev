@@ -376,7 +376,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",

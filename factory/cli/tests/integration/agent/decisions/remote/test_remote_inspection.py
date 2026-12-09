@@ -21,7 +21,7 @@ from remote_script_example import cleanup, clone_in, execute, execute_ssh, no_se
 
 from tbhbdev.agent import metadata
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions import remote_inspection
+from tbhbdev.agent.decisions.remote import remote_inspection
 from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver.inspection import inspect
 from tbhbdev.agent.driver.launch import prepare

@@ -8,7 +8,7 @@ import pytest
 from agent_driver_example import write_standalone_fake
 from remote_script_example import cleanup, clone_in, execute, no_session
 
-from tbhbdev.agent.decisions import remote_cleanup
+from tbhbdev.agent.decisions.remote import remote_cleanup
 
 
 @pytest.mark.parametrize(

@@ -20,7 +20,8 @@ lazy from opentelemetry.trace.propagation.tracecontext import (
 
 from tbhbdev import telemetry, version
 from tbhbdev.agent import cli_bundle, transport, worktree_errors
-from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, repo, request
+from tbhbdev.agent.decisions import repo, request
+from tbhbdev.agent.decisions.remote import remote_host, remote_run, remote_shell
 from tbhbdev.agent.driver import startup, version_heal
 from tbhbdev.agent.driver.hosts import launch_host
 from tbhbdev.agent.driver.inputs import checked_prompt, checked_schema

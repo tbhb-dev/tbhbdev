@@ -14,7 +14,8 @@ from driver_scenarios import set_clock
 from tbhbdev import secrets, telemetry, userconfig, version
 from tbhbdev.agent import admission, cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions import limits, remote_host
+from tbhbdev.agent.decisions import limits
+from tbhbdev.agent.decisions.remote import remote_host
 from tbhbdev.agent.driver import hosts, startup, version_heal
 from tbhbdev.agent.driver import launch as driver_launch
 from tbhbdev.agent.launch import command, launcher, ship
