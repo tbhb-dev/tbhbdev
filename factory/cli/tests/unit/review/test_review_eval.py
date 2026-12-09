@@ -10,6 +10,8 @@ from tbhbdev.support import go_activation, go_brief_sections
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 FROZEN = "a" * 40
 SECTIONS = review_eval.go_sections()
 DIGEST = "print-1"
@@ -127,13 +129,9 @@ def test_fingerprint_follows_templates_and_standards() -> None:
     assert base != go_activation.fingerprint("changed")
 
 
-def test_fingerprint_follows_the_go_build_sections(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_fingerprint_follows_the_go_build_sections(mocker: MockerFixture) -> None:
     base = go_activation.fingerprint("standard")
-    sections = dict(go_brief_sections.SECTIONS)
-    sections["build"] = ("Go build", "changed")
-    monkeypatch.setattr(go_brief_sections, "SECTIONS", sections)
+    mocker.patch.dict(go_brief_sections.SECTIONS, {"build": ("Go build", "changed")})
     assert go_activation.fingerprint("standard") != base
 
 
