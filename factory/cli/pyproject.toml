@@ -428,6 +428,7 @@ modules = [
   "support/files.py",
   "support/gh_command.py",
   "support/git.py",
+  "support/github/__init__.py",
   "support/github/repo.py",
   "support/github/auth.py",
   "support/github/graphql.py",
