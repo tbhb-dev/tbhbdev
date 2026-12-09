@@ -14,8 +14,9 @@ lazy from pathlib import Path
 import httpx2
 
 from tbhbdev import secrets
-from tbhbdev.admin import approvals, policy, policy_paths, policy_ruleset
+from tbhbdev.admin import approvals
 from tbhbdev.admin.audit import Audit, RefusedError, record
+from tbhbdev.admin.policy import paths, rules, ruleset
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.support import github_tls
@@ -24,16 +25,16 @@ from tbhbdev.support.base_dirs import load_base_dirs
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
-RELEASE_BRANCH_POLICIES = policy.Decision(
+RELEASE_BRANCH_POLICIES = rules.Decision(
     allowed=True,
     code="allowed",
-    path=f"{policy.RELEASE_ENVIRONMENT}/deployment-branch-policies",
+    path=f"{rules.RELEASE_ENVIRONMENT}/deployment-branch-policies",
     permission="environments",
 )
-APP_INSTALLATIONS = policy.Decision(
+APP_INSTALLATIONS = rules.Decision(
     allowed=True,
     code="allowed",
-    path=f"/orgs/{policy.OWNER}/installations?per_page=100",
+    path=f"/orgs/{rules.OWNER}/installations?per_page=100",
     permission="organization_administration",
 )
 MAIN_BRANCH = {"name": "main", "type": "branch"}
@@ -79,14 +80,14 @@ def default_runtime() -> Runtime:
     )
 
 
-def scope(decision: policy.Decision, method: str) -> tuple[str, dict[str, str]]:
+def scope(decision: rules.Decision, method: str) -> tuple[str, dict[str, str]]:
     if decision.path == "/graphql":
-        return policy.OWNER, {decision.permission: "write"}
+        return rules.OWNER, {decision.permission: "write"}
     parts = decision.path.split("/")
     target = "/".join(parts[2:4]) if parts[1] == "repos" else parts[2]
     permission = (
         "metadata"
-        if method == "GET" and re.fullmatch(policy_paths.REPO, decision.path)
+        if method == "GET" and re.fullmatch(paths.REPO, decision.path)
         else TOKEN_PERMISSION_NAMES.get(decision.permission, decision.permission)
     )
     return target, {permission: "read" if method == "GET" else "write"}
@@ -241,7 +242,7 @@ def existing_environment(
 def internal_call(
     runtime: Runtime,
     method: str,
-    decision: policy.Decision,
+    decision: rules.Decision,
     reason: str,
     body: bytes = b"",
 ) -> tuple[int, str, bool]:
@@ -263,7 +264,7 @@ def verified_release_app_id(
     """Match a candidate bypass actor against GitHub's installation list."""
     # The caller already checked that the body is an object or absent.
     payload = cast("dict[str, object]", body or {})
-    app_id = policy_ruleset.release_creation_actor(path, payload)
+    app_id = ruleset.release_creation_actor(path, payload)
     if app_id is None:
         return None
     status, text, redacted = internal_call(runtime, "GET", APP_INSTALLATIONS, reason)
@@ -284,10 +285,10 @@ def verified_release_app_id(
 def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
     """Preserve existing guards and report whether to add the release branch."""
     # The cast string has no runtime effect, so mutating it changes nothing.
-    wanted = policy.requested_reviewers(
+    wanted = rules.requested_reviewers(
         cast("dict[str, object]", body)  # pragma: no mutate
     )
-    release = policy.normalize(path) == policy.RELEASE_ENVIRONMENT and not wanted
+    release = rules.normalize(path) == rules.RELEASE_ENVIRONMENT and not wanted
     current = existing_environment(runtime, path, reason)
     if current is None:
         return release
@@ -295,7 +296,7 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
         (current.reviewers and current.reviewers != wanted)
         or (
             (release or current.branches is not None)
-            and not policy.safe_branch_policy(current.branches, custom=release)
+            and not rules.safe_branch_policy(current.branches, custom=release)
         )
         or current.wait_timer > 0
     ):
@@ -342,7 +343,7 @@ def load_approvals() -> tuple[approvals.Approval, ...]:
 
 
 def read_ruleset(runtime: Runtime, path: str, reason: str) -> object:
-    decision = policy.check("GET", path)
+    decision = rules.check("GET", path)
     entry = record("GET", decision, reason, b"", path)
     runtime.audit.append(entry)
     try:
@@ -365,7 +366,7 @@ def read_ruleset(runtime: Runtime, path: str, reason: str) -> object:
 def ruleset_decisions(
     runtime: Runtime, wire: str, path: str, body: object, reason: str
 ) -> tuple[str, ...]:
-    if not re.fullmatch(rf"{policy_paths.REPO}/rulesets/[0-9]+", path):
+    if not re.fullmatch(rf"{paths.REPO}/rulesets/[0-9]+", path):
         return ()
     entries = approvals.for_path(path, load_approvals())
     if not entries:
@@ -384,18 +385,18 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     dry_run: bool = False,
 ) -> tuple[int, str]:
     """Enforce policy and audit even when called by another subcommand."""
-    decision = policy.check(method, path, body, protected=runtime.settings.protected)
+    decision = rules.check(method, path, body, protected=runtime.settings.protected)
     encoded = (
         b""
         if body is None
         else json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
     )
     # fold=None survives: None is as falsy as False.
-    wire = policy.normalize(path, fold=False)  # pragma: no mutate
+    wire = rules.normalize(path, fold=False)  # pragma: no mutate
     decisions: tuple[str, ...] = ()
     if not dry_run and method == "POST" and decision.code == "protection_weakening":
         app_id = verified_release_app_id(runtime, decision.path, body, reason)
-        decision = policy.check(
+        decision = rules.check(
             method,
             path,
             body,
@@ -409,7 +410,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
                 decision,
                 allowed=True,
                 code="allowed",
-                permission=policy.permission_for(decision.path),
+                permission=rules.permission_for(decision.path),
             )
     entry = record(method, decision, reason, encoded, wire)
     if decisions:
@@ -422,7 +423,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     try:
         add_main = (
             method == "PUT"
-            and bool(policy.ENVIRONMENT.fullmatch(decision.path))
+            and bool(rules.ENVIRONMENT.fullmatch(decision.path))
             and keep_environment(runtime, wire, body, reason)
         )
         status, response, _ = send(
