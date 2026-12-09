@@ -775,6 +775,11 @@ paths = ["src", "tests"]
 # pytest calls fixtures by name, which vulture cannot see.
 ignore_decorators = ["@pytest.fixture"]
 
+[tool.deptry]
+# The testing package holds test code, which imports pytest and stays out of
+# the wheel.
+extend_exclude = ["src/tbhbdev/testing"]
+
 [tool.deptry.per_rule_ignores]
 # The Markdown parser is imported by the next change in this stack; drop this
 # once that change has merged.
