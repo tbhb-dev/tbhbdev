@@ -9,6 +9,7 @@ from tbhbdev import cue_runtime
 from tbhbdev.content import vet
 from tbhbdev.content.model import normalize
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
+lazy from tbhbdev.support.json import JSON
 
 SCHEMAS = Path(__file__).resolve().parents[3] / "schemas"
 TESTDATA = Path(__file__).resolve().parents[3] / "src/tbhbdev/pm/schemas/testdata"
@@ -16,7 +17,7 @@ CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
 
-def issue(markdown: str, variant: str) -> vet.Json:
+def issue(markdown: str, variant: str) -> JSON:
     return normalize(markdown, object="issue", variant=variant, metadata={})
 
 
@@ -190,7 +191,7 @@ def test_work_issue_schema(source: str) -> None:
     [(None, ()), ("area:reports", ()), ("area:Reports", ("metadata.area",))],
 )
 def test_imported_issue_area(area: str | None, refusal_paths: tuple[str, ...]) -> None:
-    metadata: vet.Json = {
+    metadata: JSON = {
         "type": "Feature",
         "fields": {"source": "Operator"},
         "assignees": [],
@@ -226,7 +227,7 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     result = vet.check(draft, SCHEMAS, variant_schema=variant)
     assert result == vet.CheckResult()
 
-    fields: vet.Json = {}
+    fields: JSON = {}
     draft["metadata"] = {"type": "Triage", "fields": fields}
     result = vet.check(draft, SCHEMAS, variant_schema=variant)
     assert tuple(item.path for item in result.refusals) == ("metadata.area",)
@@ -242,14 +243,14 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     ],
 )
 def test_incident_has_no_work_type(
-    name: str, fields: vet.Json, refusal_paths: tuple[str, ...]
+    name: str, fields: JSON, refusal_paths: tuple[str, ...]
 ) -> None:
     path = (
         TESTDATA / "incident" / f"{name}.{'invalid' if refusal_paths else 'valid'}.md"
     )
     metadata, body = parse_frontmatter(path.read_text(encoding="utf-8"))
-    assert cast("vet.Json", metadata)["fields"] == fields
-    result = vet.lint(body, "incident", metadata=cast("vet.Json", metadata))
+    assert cast("JSON", metadata)["fields"] == fields
+    result = vet.lint(body, "incident", metadata=cast("JSON", metadata))
     assert tuple(item.path for item in result.refusals) == refusal_paths
 
 
@@ -398,14 +399,12 @@ def test_lint_draft_per_type(kind: str) -> None:
     valid_meta, valid_body = parse_frontmatter(
         (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
     )
-    assert (
-        vet.lint(valid_body, kind, metadata=cast("vet.Json", valid_meta)).refusals == ()
-    )
+    assert vet.lint(valid_body, kind, metadata=cast("JSON", valid_meta)).refusals == ()
     invalid_meta, invalid_body = parse_frontmatter(
         (TESTDATA / kind / "depends-on.invalid.md").read_text(encoding="utf-8")
     )
     (finding, *rest) = vet.lint(
-        invalid_body, kind, metadata=cast("vet.Json", invalid_meta)
+        invalid_body, kind, metadata=cast("JSON", invalid_meta)
     ).refusals
     assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
     assert vet.section(finding) == "metadata"
@@ -418,7 +417,7 @@ def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:
     meta = {**cast("dict[str, object]", parsed), **change}
     if drop is not None:
         del meta[drop]
-    result = vet.lint(body, kind, metadata=cast("vet.Json", meta))
+    result = vet.lint(body, kind, metadata=cast("JSON", meta))
     return [f.path for f in result.refusals]
 
 
@@ -456,9 +455,7 @@ OPEN_CHECK = "Open the report and confirm the preview responds."
 REGRESSION = "Regression test: Check that the report preview responds."
 
 
-def defect(
-    status: str, *, reproduction: str, check: str, actual: str = ACTUAL
-) -> vet.Json:
+def defect(status: str, *, reproduction: str, check: str, actual: str = ACTUAL) -> JSON:
     return normalize(
         INTAKE.format(actual=actual, reproduction=reproduction, check=check),
         object="issue",

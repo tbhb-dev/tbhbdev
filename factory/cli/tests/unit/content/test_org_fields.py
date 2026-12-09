@@ -14,10 +14,11 @@ import pytest
 from unit.content import snapshot_cases as sc
 
 from tbhbdev.agent import credentials as agent_credentials
-from tbhbdev.content import issue_client, issue_journal, issues
-from tbhbdev.content import issue_snapshot as snap
+from tbhbdev.content import issue_client, issues
 from tbhbdev.content import org_fields as of
-from tbhbdev.content.issue_edit import IssueEdit, edit_issue
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import snapshot as snap
+from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content.model import Json, Refused
 from tbhbdev.content.vet import Finding
@@ -553,7 +554,7 @@ def _edit_client(
             refusals=(Finding("m", "b", "x"),) if kind == "initiative" else ()
         )
 
-    mp.setattr("tbhbdev.content.issue_edit.lint", _lint)
+    mp.setattr("tbhbdev.content.issue.edit.lint", _lint)
     return _EditClient(records, on_get)
 
 

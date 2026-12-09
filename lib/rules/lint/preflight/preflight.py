@@ -64,7 +64,13 @@ TYPE_CHECKS = {
 }
 # The draft changes and advisories appear between runs, so these always run.
 LIVE = frozenset({"gitleaks-text", "agent-capacity-vulnerabilities"})
-AGENT_CHECKS = ("affected-tests", "gazelle", "prose", "lint-baselines")
+AGENT_CHECKS = (
+    "affected-tests",
+    "gazelle",
+    "prose",
+    "lint-baselines",
+    "pr-size",
+)
 ALWAYS = (
     "lint-baselines",
     *FIXED_COMMANDS,

@@ -105,6 +105,18 @@ def test_llm_trailers_reads_only_llm_trailer_lines() -> None:
     assert trailers.llm_trailers(text) == [GEN_ROOT, ASSIST_OTHER]
 
 
+def test_a_value_on_the_line_after_its_key_is_read_as_one_value() -> None:
+    text = (
+        "s\n\nOpened-by: LLM\nharness=codex;session=x\n"
+        "Generated-by: LLM\neffort=high;harness=claude-code:2.1.330;part=build\n"
+        "Assisted-by: LLM\n"
+    )
+    assert trailers.llm_trailers(text) == [
+        ("Generated-by", "LLM effort=high;harness=claude-code:2.1.330;part=build"),
+        ("Assisted-by", "LLM"),
+    ]
+
+
 @pytest.mark.parametrize("gap", ["", "  ", "\t"])
 def test_trailer_lines_read_any_gap_after_the_colon(gap: str) -> None:
     text = f"s\n\nGenerated-by:{gap}{GEN_ROOT[1]}\n"

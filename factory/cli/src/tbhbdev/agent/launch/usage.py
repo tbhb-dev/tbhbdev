@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import cast
 
 from tbhbdev.agent.model import Harness, Invalid, RunRequest
+lazy from tbhbdev.support.json import JSON
 
 AGY_UTILIZATION_LIMIT = 0.97
 AGY_STALE_SECONDS = 1800
@@ -70,7 +71,7 @@ def _mimir_rows(body: str) -> list[tuple[dict[str, str], float, float]]:
         message = "mimir response missing result list"
         raise OSError(message)
     rows: list[tuple[dict[str, str], float, float]] = []
-    for entry in cast("list[dict[str, object]]", results):
+    for entry in cast("list[JSON]", results):
         metric = cast("dict[object, object]", entry["metric"])
         ts, raw = cast("list[float | str]", entry["value"])
         labels = {str(k): str(v) for k, v in metric.items()}

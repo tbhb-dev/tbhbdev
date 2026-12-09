@@ -9,10 +9,14 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
+from tbhbdev.content.issue.read_snapshot import (
+    SnapshotReadOps,
+    issue_repository,
+    run_snapshot_read,
+)
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
-from tbhbdev.content.issue_read_snapshot import SnapshotReadOps, run_snapshot_read
 from tbhbdev.content.model import Refused, split_issue_record
-lazy from tbhbdev.pull_request import close
+from tbhbdev.support import tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -359,14 +363,14 @@ def _selects_backend(args: argparse.Namespace) -> bool:
 
 def _repositories(repos: Sequence[str], ref: IssueRef | str | None) -> list[str]:
     if not repos and not isinstance(ref, IssueRef):
-        done = close.gh(
+        done = tools.gh(
             ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]
         )
         if done.returncode or not done.stdout.strip():
             msg = "cannot resolve the current GitHub repository; supply --repo"
             raise RuntimeError(msg)
         repos = [done.stdout.strip()]
-    return [close.issue_repository(repo) for repo in repos]
+    return [issue_repository(repo) for repo in repos]
 
 
 def _view_issue(
@@ -420,7 +424,7 @@ def _run(
         raise argparse.ArgumentTypeError(msg)
     if args.offline or args.snapshot or isinstance(cursor, str):
         ops = SnapshotReadOps(
-            validate_repo=close.issue_repository,
+            validate_repo=issue_repository,
             resolve_reference=_resolve_reference,
             view_issue=_view_issue,
             matches=_matches,

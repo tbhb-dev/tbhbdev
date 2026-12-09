@@ -12,8 +12,8 @@ from typing import NoReturn, cast
 from urllib.parse import urlparse
 
 from tbhbdev.content import issues, org_fields, vet
+from tbhbdev.content.issue.read import qualified_ref
 from tbhbdev.content.issue_client import GitHubClient
-from tbhbdev.content.issue_read import qualified_ref
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution

@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 from uuid import uuid4
 
-from tbhbdev.content import issue_journal, issue_work_notes
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import work_notes as issue_work_notes
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility

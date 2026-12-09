@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 lazy import argparse
 lazy from collections.abc import Callable
 
-from tbhbdev.content import issue_export
+from tbhbdev.content.issue import export as issue_export
 from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:

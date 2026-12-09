@@ -22,12 +22,9 @@ CAPWORDS_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
 GH_TYPE_NAMES = {"GhApi", "GhError", "GhResult", "GhTransport"}
 GUARDED_CALLS = {"os.replace", "fcntl.flock"}
 LEGACY_JSON_ALIASES = {
-    ("agy.py", "Json"),
     ("content/model.py", "Json"),
-    ("content/vet.py", "Json"),
     ("gh_app/shim.py", "Json"),
     ("install/model.py", "Json"),
-    ("secrets_connect.py", "Json"),
     ("support/hook_input.py", "Json"),
     ("support/json.py", "Json"),
 }
@@ -182,7 +179,12 @@ def test_every_top_level_package_is_in_one_layer() -> None:
                 f"{package}.{path.stem}"
                 for path in (SOURCE / package).glob("*.py")
                 if path.stem != "__init__"
+            ) + sorted(
+                f"{package}.{path.name}"
+                for path in (SOURCE / package).iterdir()
+                if path.is_dir() and (path / "__init__.py").is_file()
             )
+            modules.sort()
             assert package not in layered
             assert parts == modules, package
         else:
