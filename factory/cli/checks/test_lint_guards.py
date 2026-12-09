@@ -22,13 +22,10 @@ CAPWORDS_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
 GH_TYPE_NAMES = {"GhApi", "GhError", "GhResult", "GhTransport"}
 GUARDED_CALLS = {"os.replace", "fcntl.flock"}
 LEGACY_JSON_ALIASES = {
-    ("agy.py", "Json"),
     ("content_model.py", "Json"),
-    ("content_vet.py", "Json"),
     ("gh_app/shim.py", "Json"),
     ("install/model.py", "Json"),
     ("merge/loop_queue.py", "_Json"),
-    ("secrets_connect.py", "Json"),
     ("support/hook_input.py", "Json"),
     ("support/json.py", "Json"),
 }

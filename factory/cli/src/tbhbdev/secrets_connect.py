@@ -12,11 +12,11 @@ from onepasswordconnectsdk import client as connect_client
 from onepasswordconnectsdk.config import ClientConfig
 from onepasswordconnectsdk.utils import PathBuilder
 
+lazy from tbhbdev.support.json import JSON
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-
-type Json = dict[str, object]
 
 # The Connect SDK creates httpx sessions and raises httpx exceptions.
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
@@ -32,14 +32,14 @@ class SecretsError(Exception):
     """A secrets operation failed. The message never holds a value or token."""
 
 
-def _object(value: object) -> Json:
+def _object(value: object) -> JSON:
     if not isinstance(value, dict):
         message = "Connect sent an unexpected response"
         raise SecretsError(message)
     return value
 
 
-def _objects(value: object) -> list[Json]:
+def _objects(value: object) -> list[JSON]:
     if not isinstance(value, list):
         message = "Connect sent an unexpected response"
         raise SecretsError(message)
@@ -76,7 +76,7 @@ class Connect:
         return self._clients[url]
 
     def _send(
-        self, url: str, method: str, path: str, body: Json | None
+        self, url: str, method: str, path: str, body: JSON | None
     ) -> tuple[httpx.Response | None, bool]:
         """The endpoint's answer, or None to move on to the next one.
 
@@ -110,7 +110,7 @@ class Connect:
         message = f"Connect failed {method} {path}: HTTP {status}"
         raise SecretsError(message)
 
-    def _call(self, method: str, path: str, body: Json | None = None) -> object:
+    def _call(self, method: str, path: str, body: JSON | None = None) -> object:
         # Whether an endpoint passed over may have done the request already.
         # None is false as well, so the pragma hides an equivalent mutant.
         repeated = False  # pragma: no mutate
@@ -139,22 +139,22 @@ class Connect:
         message = f"no Connect endpoint answered {method} {path}"
         raise SecretsError(message)
 
-    def vaults(self) -> list[Json]:
+    def vaults(self) -> list[JSON]:
         return _objects(self._call("GET", PathBuilder().vaults().build()))
 
-    def items(self, vault_id: str) -> list[Json]:
+    def items(self, vault_id: str) -> list[JSON]:
         path = PathBuilder().vaults(vault_id).items().build()
         return _objects(self._call("GET", path))
 
-    def item(self, vault_id: str, item_id: str) -> Json:
+    def item(self, vault_id: str, item_id: str) -> JSON:
         path = PathBuilder().vaults(vault_id).items(item_id).build()
         return _object(self._call("GET", path))
 
-    def create(self, vault_id: str, item: Json) -> Json:
+    def create(self, vault_id: str, item: JSON) -> JSON:
         path = PathBuilder().vaults(vault_id).items().build()
         return _object(self._call("POST", path, item))
 
-    def update(self, vault_id: str, item_id: str, item: Json) -> Json:
+    def update(self, vault_id: str, item_id: str, item: JSON) -> JSON:
         path = PathBuilder().vaults(vault_id).items(item_id).build()
         return _object(self._call("PUT", path, item))
 
@@ -195,7 +195,7 @@ class _ExplicitConnect(Connect):
 
     @override
     def _send(
-        self, url: str, method: str, path: str, body: Json | None
+        self, url: str, method: str, path: str, body: JSON | None
     ) -> tuple[httpx.Response | None, bool]:
         response, done = super()._send(url, method, path, body)
         if response is not None and response.status_code == NOT_FOUND:
@@ -203,7 +203,7 @@ class _ExplicitConnect(Connect):
         return response, done
 
     @override
-    def _call(self, method: str, path: str, body: Json | None = None) -> object:
+    def _call(self, method: str, path: str, body: JSON | None = None) -> object:
         try:
             return super()._call(method, path, body)
         except ExplicitItemMissingError:
