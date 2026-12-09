@@ -67,13 +67,7 @@ func runCounterWorker(dir string) int {
 	return 0
 }
 
-// failer is the part of testing.T and rapid.T that readFile needs.
-type failer interface {
-	Helper()
-	Fatal(args ...any)
-}
-
-func readFile(t failer, dir string) string {
+func readFile(t testing.TB, dir string) string {
 	t.Helper()
 
 	raw, err := fs.ReadFile(os.DirFS(dir), "data")
