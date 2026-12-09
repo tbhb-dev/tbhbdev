@@ -26,7 +26,6 @@ exports_files([
     "test_secret.py",
     "test_secrets.py",
     "test_secrets_token.py",
-    "test_agy.py",
     "test_command.py",
     "test_command_table.py",
     "test_escalate.py",
@@ -158,22 +157,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_agy",
-    srcs = ["test_agy.py"],
-    data = ["//factory/cli/tests:agy_testdata"],
-    imports = [".."],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/src/tbhbdev:agy",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 

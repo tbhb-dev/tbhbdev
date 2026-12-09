@@ -295,7 +295,6 @@ filegroup(
         "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
         "//factory/cli/tests/unit:test_adr.py",
-        "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_cli.py",
         "//factory/cli/tests/unit:test_command.py",
         "//factory/cli/tests/unit:test_command_table.py",
@@ -436,7 +435,7 @@ filegroup(
 filegroup(
     name = "agy_testdata",
     srcs = glob(["data/agy/**"]),
-    visibility = ["//factory/cli/tests/unit:__pkg__"],
+    visibility = ["//factory/cli/tests/integration/agent/run_host:__pkg__"],
 )
 
 cli_py_library(

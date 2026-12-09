@@ -11,9 +11,10 @@ import tempfile
 import time
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TextIO, cast
+from typing import TYPE_CHECKING, TextIO, cast
 lazy from collections.abc import Callable
 
+import httpx2
 import pytest
 from agent_host_example import (
     constant,
@@ -56,6 +57,9 @@ from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 lazy from tbhbdev.agent.run_host import state
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
@@ -754,9 +758,9 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
     ("timeout", "max_run_minutes", "expected"),
     [(1800, None, 1800), (1800, 10, 600), (300, 10, 300)],
 )
-def test_agy_project_file_uses_run_timeout(
+def test_agy_launch_uses_run_timeout_and_survives_export_failure(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     timeout: int,
     max_run_minutes: int | None,
     expected: int,
@@ -764,32 +768,44 @@ def test_agy_project_file_uses_run_timeout(
     run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
     run = dataclasses.replace(
         run,
-        settings=dataclasses.replace(run.settings, max_run_minutes=max_run_minutes),
+        settings=dataclasses.replace(
+            run.settings,
+            max_run_minutes=max_run_minutes,
+            otel_endpoint="http://collector:4318",
+        ),
     )
     prepared = preparation(run)
     run.files.write("prompt", render.brief("example task"))
     child = Child()
     seen: list[object] = []
+    exported: list[str] = []
 
     def launch(spec: process_group.Launch, **kwargs: object) -> Child:
         project = Path(spec.command[spec.command.index("--project") + 1])
         seen.append(json.loads(project.read_text())["timeout"])
+        cast("TextIO", spec.streams[1]).write(
+            '{"event":"result","result":{"response":"local answer"}}\n'
+        )
         cast("Callable[[Child], None]", kwargs["started"])(child)
         return child
 
-    def record(_files: runfiles.RunFiles, _pid: int) -> None:
-        return None
+    def reject(url: str, **_kwargs: object) -> httpx2.Response:
+        assert child.waits[-1] is None
+        exported.append(url.rsplit("/", 1)[-1])
+        message = "offline"
+        raise httpx2.ConnectError(message)
 
-    def stop(_pid: int, _grace: float, *_args: object) -> None:
-        return None
-
-    monkeypatch.setattr(process_group, "launch_owned", launch)
-    monkeypatch.setattr(process_group, "record", record)
-    monkeypatch.setattr(process_group, "stop_started", stop)
-    monkeypatch.setattr(sys, "stdin", sys.__stdin__)
+    mocker.patch.object(httpx2, "post", autospec=True, side_effect=reject)
+    mocker.patch.object(
+        process_group, "launch_owned", autospec=True, side_effect=launch
+    )
+    mocker.patch.object(process_group, "record", autospec=True)
+    mocker.patch.object(process_group, "stop_started", autospec=True, return_value=True)
     with ExitStack() as stack:
-        host_harness.run_harness(run, prepared, stack)
+        assert host_harness.run_harness(run, prepared, stack) == 7
     assert seen == [expected]
+    assert exported == ["traces", "metrics"]
+    assert run.files.path("out").read_text() == "local answer\n"
 
 
 def check_launch_contract(
@@ -814,7 +830,8 @@ def check_launch_contract(
     assert "example-claude" not in repr(spec.command)
     stdin, stdout, stderr = cast("tuple[TextIO, TextIO, TextIO]", spec.streams)
     assert stdin.read() == render.brief("example task")
-    assert stdout.name == str(run.files.path("out"))
+    if run.request.harness is not Harness.AGY:
+        assert stdout.name == str(run.files.path("out"))
     assert stderr.name == str(run.files.path("log"))
     if run.request.harness is Harness.AGY:
         project = json.loads((run.tmpdir / "agy-project.json").read_text())
