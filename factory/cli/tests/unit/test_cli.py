@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from tbhbdev import cli
+from tbhbdev import cli, secret
 from tbhbdev.content import issue_client, issue_roll_up, issues
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json
@@ -55,7 +55,7 @@ def test_usage_lists_every_tool() -> None:
         assert f"  {name}\n" in USAGE
 
 
-@pytest.mark.parametrize("name", ["nope", "unknown-tool"])
+@pytest.mark.parametrize("name", ["nope", "unknown-tool", "agy"])
 def test_unknown_tool_fails_with_usage(
     name: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -96,6 +96,10 @@ def test_every_tool_resolves_to_a_callable() -> None:
         assert callable(cli.TOOLS[name])
 
 
+def test_the_secret_command_is_registered() -> None:
+    assert cli.TOOLS["secret"] is secret.main
+
+
 # Events from factory/cli/tests/unit/bazel/testdata/cached.jsonl.
 BAZEL_EVENTS = (
     '{"started":{"command":"test"}}\n'
@@ -105,6 +109,10 @@ BAZEL_EVENTS = (
     '{"testSummary":{"totalRunCount":1,"overallStatus":"PASSED","totalNumCached":1}}\n'
     '{"finished":{"exitCode":{"name":"SUCCESS"}}}\n'
 )
+
+
+def test_secret_is_a_tool() -> None:
+    assert "secret" in cli.TOOLS
 
 
 def test_bazel_is_a_tool() -> None:
@@ -342,7 +350,7 @@ def test_help_does_not_import_any_tool_modules(tmp_path: Path) -> None:
     forbidden = (
         "tbhbdev.admin",
         "tbhbdev.adr",
-        "tbhbdev.agy",
+        "tbhbdev.agent.run_host.agy",
         "tbhbdev.analytics",
         "tbhbdev.bazel",
         "tbhbdev.cue_runtime",

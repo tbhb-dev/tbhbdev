@@ -20,6 +20,7 @@ from tbhbdev.agent.bundle import home
 from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.model import AgyPolicy, Harness, Invalid, Policy, Profile, RunPaths
 from tbhbdev.agent.run_host import (
+    agy,
     bazel_shutdown,
     command_line,
     environment,
@@ -80,15 +81,26 @@ def run_harness(
         run.request, paths.worktree, run.files, run.tmpdir, prepared.start
     )
     env[run_stop_hook.ENV] = json.dumps(context)
+    out = stack.enter_context(run.files.path("out").open("w"))
+    events = (
+        stack.enter_context(
+            (run.tmpdir / "agy-output.jsonl").open(
+                "w+", encoding="utf-8", errors="replace"
+            )
+        )
+        if run.request.harness is Harness.AGY
+        else None
+    )
     streams = (
         stack.enter_context(run.files.path("prompt").open()),
-        stack.enter_context(run.files.path("out").open("w")),
+        events if events is not None else out,
         stack.enter_context(open_log(run.files.path("log"))),
     )
     if time.monotonic() >= run.deadline:
         raise TimeoutError
     child = None
     launched = 0.0
+    rc = 143
 
     def started(value: subprocess.Popen[str]) -> None:
         nonlocal child, launched
@@ -103,6 +115,7 @@ def run_harness(
         account = next(c for c in creds if c.account == run.request.account)
         gh = run.tmpdir / environment.GH_CONFIG_SUBDIR
         stack.enter_context(gh_refresh.serve(gh, run.request, account, token))
+    start = time.time_ns()
     try:
         with process_group.defer_signals():
             _record_review_launch(run, Path(paths.worktree))
@@ -111,23 +124,24 @@ def run_harness(
                 started=started,
             )
         run.files.write("phase", "running")
-        return wait_harness(run, child)
+        rc = wait_harness(run, child)
+        return rc
     finally:
+        stack.enter_context(process_group.ignore_signals())
         if child is not None:
             run.waited = time.monotonic()
             run.model_seconds = run.waited - launched
-        stack.enter_context(process_group.ignore_signals())
-        if child is not None:
-            stopped = _stop_harness(run, prepared, child)
-            if stopped:
-                with suppress(OSError, subprocess.SubprocessError):
-                    child.wait()
-                    run.files.write("phase", "stopped")
-            if stopped and run.request.harness is Harness.CODEX:
-                with suppress(FileNotFoundError):
-                    runfiles.copy_final(
-                        run.tmpdir / "out.final", run.files.path("out.final")
-                    )
+            end = time.time_ns()
+            _stop_harness(run, prepared, child)
+            if events is not None and child.poll() is not None:
+                agy.finish(
+                    run,
+                    events,
+                    out,
+                    interval=(start, end),
+                    rc=rc,
+                    version=env.get(LAUNCH_VERSION_ENV, "other"),
+                )
 
 
 def launch_version(harness: Harness, executable: str) -> dict[str, str]:
@@ -265,4 +279,13 @@ def _stop_harness(run: Run, prepared: Prepared, child: subprocess.Popen[str]) ->
         run.bazel_shutdown = bazel_shutdown.shutdown_bazel(
             run, prepared, servers=servers
         )
+    if stopped:
+        with suppress(OSError, subprocess.SubprocessError):
+            child.wait()
+            run.files.write("phase", "stopped")
+        if run.request.harness is Harness.CODEX:
+            with suppress(FileNotFoundError):
+                runfiles.copy_final(
+                    run.tmpdir / "out.final", run.files.path("out.final")
+                )
     return stopped

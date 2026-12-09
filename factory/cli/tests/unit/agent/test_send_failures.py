@@ -9,13 +9,13 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import execution_arguments
+from agent_driver_example import launch_arguments
 from agent_example import settings
 
 from tbhbdev.agent import app_server, host_tools, transport
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.driver import arguments
 from tbhbdev.agent.driver.launch import prepare
+from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.metadata import save
 
 if TYPE_CHECKING:
@@ -29,8 +29,10 @@ def test_send_refuses_agy_run(
     config = settings()
     monkeypatch.delenv("TBHB_MIMIR_URL", raising=False)
     monkeypatch.setattr(agent_settings, "load", lambda: config)
-    args = arguments.parser("agent").parse_args(
-        execution_arguments("brief.md", "--harness", "agy", "--model", "gemini-example")
+    args = launch_command.build_parser("agent").parse_args(
+        launch_arguments("brief.md", "--harness", "agy", "--model", "gemini-example")[
+            1:
+        ]
     )
     save(prepare(config, args))
     capsys.readouterr()

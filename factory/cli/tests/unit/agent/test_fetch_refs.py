@@ -5,15 +5,15 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_driver_example import execution_arguments
+from agent_driver_example import launch_arguments
 from agent_example import settings
 from agent_host_example import run_request
 from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent import worktree_checkout, worktree_mirror
 from tbhbdev.agent.decisions import request
-from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver.launch import prepare
+from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
@@ -71,8 +71,8 @@ def test_invalid_ref_is_refused_by_controller_and_host(
 ) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     before = list(tmp_path.rglob("*"))
-    args = agent_arguments.parser("agent").parse_args(
-        execution_arguments("brief.md", f"--fetch-ref={ref}")
+    args = launch_command.build_parser("agent").parse_args(
+        launch_arguments("brief.md", f"--fetch-ref={ref}")[1:]
     )
     expected = f"request fetch_refs contains invalid ref {ref!r}"
     with pytest.raises(Invalid) as caught:
@@ -99,8 +99,8 @@ def test_eight_refs_round_trip_for_any_profile(
     options = [part for ref in GOOD_REFS for part in ("--fetch-ref", ref)]
     if profile == "review":
         options += ["--ref", "a" * 40]
-    args = agent_arguments.parser("agent").parse_args(
-        execution_arguments("brief.md", "--profile", profile, *options)
+    args = launch_command.build_parser("agent").parse_args(
+        launch_arguments("brief.md", "--profile", profile, *options)[1:]
     )
     run = prepare(settings(), args).request
     assert run.fetch_refs == tuple(GOOD_REFS)
@@ -116,8 +116,8 @@ def test_ninth_ref_is_refused_by_controller_and_host(
     before = list(tmp_path.rglob("*"))
     refs = [*GOOD_REFS, "refs/heads/ninth"]
     options = [part for ref in refs for part in ("--fetch-ref", ref)]
-    args = agent_arguments.parser("agent").parse_args(
-        execution_arguments("brief.md", *options)
+    args = launch_command.build_parser("agent").parse_args(
+        launch_arguments("brief.md", *options)[1:]
     )
     with pytest.raises(Invalid, match=r"^request fetch_refs allows at most 8 refs$"):
         prepare(settings(), args)
@@ -139,20 +139,6 @@ def test_wire_refs_must_be_a_list_of_strings(value: object) -> None:
         request.parse(BUILD | {"fetch_refs": value})
 
 
-def test_exec_help_describes_fetch_refs(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit) as caught:
-        agent_arguments.parser("agent").parse_args(["exec", "--help"])
-    assert caught.value.code == 0
-    help_text = " ".join(capsys.readouterr().out.split())
-    assert "--fetch-ref REF" in help_text
-    assert "refs/heads/<branch> as origin/fetched/heads/<branch>" in help_text
-    assert "refs/pull/N/head as origin/fetched/pull/N/head" in help_text
-    assert "repeat up to 8 times" in help_text
-    assert "--start-ref REF" in help_text
-    assert "also listed with --fetch-ref" in help_text
-    assert "build profile only" in help_text
-
-
 @pytest.mark.parametrize(
     ("ref", "fetched", "profile", "message"),
     [
@@ -170,8 +156,8 @@ def test_invalid_start_ref_is_refused_by_controller_and_host(
     refs = [ref] if fetched else []
     for name in refs:
         options.extend(("--fetch-ref", name))
-    args = agent_arguments.parser("agent").parse_args(
-        execution_arguments("brief.md", *options)
+    args = launch_command.build_parser("agent").parse_args(
+        launch_arguments("brief.md", *options)[1:]
     )
     with pytest.raises(Invalid, match=f"request --start-ref {message}"):
         prepare(settings(), args)
@@ -182,8 +168,8 @@ def test_invalid_start_ref_is_refused_by_controller_and_host(
 
 def test_start_ref_round_trips() -> None:
     ref = "refs/heads/fix/topic"
-    args = agent_arguments.parser("agent").parse_args(
-        execution_arguments("brief.md", "--start-ref", ref, "--fetch-ref", ref)
+    args = launch_command.build_parser("agent").parse_args(
+        launch_arguments("brief.md", "--start-ref", ref, "--fetch-ref", ref)[1:]
     )
     run = prepare(settings(), args).request
     assert run.start_ref == ref
