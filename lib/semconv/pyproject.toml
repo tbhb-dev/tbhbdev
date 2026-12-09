@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[project]
+name = "tbhb-semconv"
+version = "0"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv.build-backend]
+module-root = "python"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

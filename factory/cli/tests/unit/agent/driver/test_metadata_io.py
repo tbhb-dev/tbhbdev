@@ -15,17 +15,16 @@ from driver_scenarios import (
     launch,
 )
 
+from tbhbdev.agent import metadata
 from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver import launch as coordinator
-from tbhbdev.agent.driver import (
-    metadata,
-)
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from agent_driver_example import Remote
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.usefixtures("isolated_home")
@@ -134,7 +133,7 @@ def test_load_hardens_existing_metadata_directory(remote: Remote) -> None:
 
 
 def test_metadata_directory_is_private_before_chmod(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
+    remote: Remote, mocker: MockerFixture
 ) -> None:
     args = agent_arguments.parser("example agent").parse_args(arguments(remote))
     run = coordinator.prepare(CONFIG, args)
@@ -146,7 +145,7 @@ def test_metadata_directory_is_private_before_chmod(
         assert path.stat().st_mode & 0o777 == 0o700
         original(path, mode)
 
-    monkeypatch.setattr(type(directory), "chmod", chmod)
+    mocker.patch.object(type(directory), "chmod", autospec=True, side_effect=chmod)
     previous = os.umask(0)
     try:
         metadata.save(run)

@@ -8,21 +8,15 @@ import pytest
 from tbhbdev.agent.bundle import home
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from pytest_mock import MockerFixture
 
 
-def _constant(value: str | None) -> Callable[[], str | None]:
-    def _get() -> str | None:
-        return value
-
-    return _get
-
-
-def test_bundled_paths(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
+def test_bundled_paths(mocker: MockerFixture) -> None:
+    mocker.patch.object(
         home,
         "module_file",
-        _constant("/state/tbhbdev/agent-runs/run-1.cli/lib/tbhbdev/__init__.py"),
+        autospec=True,
+        return_value="/state/tbhbdev/agent-runs/run-1.cli/lib/tbhbdev/__init__.py",
     )
     bundle = Path("/state/tbhbdev/agent-runs/run-1.cli")
     assert home.root() == bundle
@@ -31,12 +25,13 @@ def test_bundled_paths(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_bundled_paths_with_dots_and_nested_lib(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(
+    mocker.patch.object(
         home,
         "module_file",
-        _constant("/agent-runs/run.1.cli/lib/nested/tbhbdev/__init__.py"),
+        autospec=True,
+        return_value="/agent-runs/run.1.cli/lib/nested/tbhbdev/__init__.py",
     )
     bundle = Path("/agent-runs/run.1.cli")
     assert home.root() == bundle
@@ -60,8 +55,8 @@ def test_bundled_paths_with_dots_and_nested_lib(
         "/state/agent-runs/run-1.cli/lib",
     ],
 )
-def test_unbundled_paths(location: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(home, "module_file", _constant(location))
+def test_unbundled_paths(location: str | None, mocker: MockerFixture) -> None:
+    mocker.patch.object(home, "module_file", autospec=True, return_value=location)
     assert home.root() is None
     assert home.bin_dir() is None
     assert home.program() == "tbhbdev"

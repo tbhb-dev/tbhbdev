@@ -449,6 +449,7 @@ cli_py_library(
         ":github",
         ":metadata",
         ":opened",
+        ":prose",
         ":repository",
         ":tools",
         "//factory/cli/src/tbhbdev:issue_import",
