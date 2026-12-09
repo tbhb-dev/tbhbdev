@@ -4,8 +4,8 @@ import re
 from typing import TYPE_CHECKING, TypedDict, cast
 
 from tbhbdev.review.review_doc import ReviewError
-from tbhbdev.support.github_graphql import GraphQLError
-from tbhbdev.support.github_graphql import graphql as send_graphql
+from tbhbdev.support.github.graphql import GraphQLError
+from tbhbdev.support.github.graphql import graphql as send_graphql
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

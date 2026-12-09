@@ -10,7 +10,7 @@ lazy import pytest
 
 from tbhbdev.agent import credentials, gh_refresh, worktree_clone
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.support import github_refresh as refresh_client
+from tbhbdev.support.github import refresh as refresh_client
 
 if TYPE_CHECKING:
     from pathlib import Path

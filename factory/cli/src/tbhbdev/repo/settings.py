@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC
 from typing import TYPE_CHECKING
 
-from tbhbdev.support.github import valid_repo
+from tbhbdev.support.github.repo import valid_repo
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -9,7 +9,6 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import Json, patch_call
 from unit.identity.identity_fixtures import (
     CHILD_THREAD,
     ROOT_THREAD,
@@ -33,6 +32,10 @@ from unit.identity.identity_fixtures import (
 from tbhbdev.identity import models, records, sessions
 from tbhbdev.identity.codex import hooks as codex_hooks
 from tbhbdev.install import hooks as install
+from tbhbdev.testing.builders.identity import (
+    patch_call,
+)
+lazy from tbhbdev.support.json import JSON
 
 OTHER_THREAD = "01a19ebf-ffff-7000-8000-0123456789ab"
 
@@ -202,7 +205,7 @@ def test_codex_apply_patch_covers_every_patch_operation(
     ],
 )
 def test_codex_ignores_other_events_and_tools(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, mutate: Json
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mutate: JSON
 ) -> None:
     data = hook_data("codex-hook-posttooluse-apply-patch.json", repo, None, **mutate)
     run_hook(monkeypatch, data)

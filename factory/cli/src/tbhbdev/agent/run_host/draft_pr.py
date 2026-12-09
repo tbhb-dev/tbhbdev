@@ -21,7 +21,8 @@ from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.pull_request.description import trailer_lines
 from tbhbdev.pull_request.draft import Checked
 from tbhbdev.pull_request.metadata import remote_head
-from tbhbdev.support import github_tls, pr_title
+from tbhbdev.support import pr_title
+from tbhbdev.support.github import tls as github_tls
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -7,22 +7,16 @@
 import dataclasses
 from pathlib import Path
 
-from unit.identity.identity_examples import (
+from tbhbdev.identity import models
+from tbhbdev.identity.commit import roles as commit_roles
+from tbhbdev.testing.builders.identity import (
     CHILD,
     OTHER,
     ROOT,
+    committed_as,
     make_ident,
     make_receipt,
 )
-
-from tbhbdev.identity import models
-from tbhbdev.identity.commit import roles as commit_roles
-
-
-def committer_of(
-    who: models.Ident, root: models.Ident | None = None
-) -> models.Committer:
-    return models.Committer(models.CLAUDE, who, root or who)
 
 
 def test_receipt_rank() -> None:
@@ -42,14 +36,14 @@ def test_receipt_rank() -> None:
 
 def test_decide_fallback_gives_the_committer_generated_by() -> None:
     who = make_ident()
-    assert commit_roles.decide(committer_of(who), [], {"a"}, {}) == ([who], [])
+    assert commit_roles.decide(committed_as(who), [], {"a"}, {}) == ([who], [])
     other = make_receipt("elsewhere", make_ident(CHILD))
-    assert commit_roles.decide(committer_of(who), [other], {"a"}, {}) == ([who], [])
+    assert commit_roles.decide(committed_as(who), [other], {"a"}, {}) == ([who], [])
 
 
 def test_decide_committer_who_wrote_is_not_assisted() -> None:
     who = make_ident()
-    got = commit_roles.decide(committer_of(who), [make_receipt("a", who)], {"a"}, {})
+    got = commit_roles.decide(committed_as(who), [make_receipt("a", who)], {"a"}, {})
     assert got == ([who], [])
 
 
@@ -57,7 +51,7 @@ def test_decide_committer_who_wrote_nothing_assists() -> None:
     writer = make_ident(CHILD)
     boss = make_ident()
     got = commit_roles.decide(
-        committer_of(boss), [make_receipt("a", writer)], {"a"}, {}
+        committed_as(boss), [make_receipt("a", writer)], {"a"}, {}
     )
     assert got == ([writer], [boss])
 
@@ -66,7 +60,7 @@ def test_decide_root_assists_when_a_child_commits() -> None:
     child_writer = make_ident(CHILD)
     other_child = make_ident(OTHER)
     root = make_ident()
-    committer = committer_of(other_child, root)
+    committer = committed_as(other_child, root)
     got = commit_roles.decide(committer, [make_receipt("a", child_writer)], {"a"}, {})
     assert got == ([child_writer], [other_child, root])
     # The root already wrote: it is not repeated. The child committer still assists.
@@ -76,7 +70,7 @@ def test_decide_root_assists_when_a_child_commits() -> None:
     assert got[1] == [other_child]
     # A root-level committer never adds the root twice.
     got = commit_roles.decide(
-        committer_of(root), [make_receipt("a", child_writer)], {"a"}, {}
+        committed_as(root), [make_receipt("a", child_writer)], {"a"}, {}
     )
     assert got == ([child_writer], [root])
 
@@ -89,11 +83,11 @@ def test_decide_orders_by_last_writer_then_age_and_dedupes() -> None:
         make_receipt("b", first, blob="x", ts=3),
     ]
     gen, _ = commit_roles.decide(
-        committer_of(make_ident()), receipts, {"a", "b"}, {"a": "mine"}
+        committed_as(make_ident()), receipts, {"a", "b"}, {"a": "mine"}
     )
     assert gen == [second, first]
     # Only receipts whose path is staged count.
-    gen, _ = commit_roles.decide(committer_of(make_ident()), receipts, {"b"}, {})
+    gen, _ = commit_roles.decide(committed_as(make_ident()), receipts, {"b"}, {})
     assert gen == [first]
 
 
@@ -101,14 +95,14 @@ def test_decide_different_model_same_agent_counts_as_written() -> None:
     a = make_ident(model="anthropic:one")
     b = make_ident(model="anthropic:two")
     gen, assisted = commit_roles.decide(
-        committer_of(b), [make_receipt("a", a)], {"a"}, {}
+        committed_as(b), [make_receipt("a", a)], {"a"}, {}
     )
     assert gen == [a]
     assert assisted == []
 
 
 def test_enrich_fills_harness_version_and_surface_from_the_committer() -> None:
-    cm = committer_of(
+    cm = committed_as(
         models.Ident(ROOT, "claude-code:2.1", None, "anthropic:m", None, "cli")
     )
     bare = models.Ident(ROOT, "claude-code")
@@ -121,7 +115,7 @@ def test_enrich_fills_harness_version_and_surface_from_the_committer() -> None:
         versioned, model="anthropic:m"
     )
     # Committer lacking either value fills nothing.
-    plain_cm = committer_of(models.Ident(ROOT, "claude-code"))
+    plain_cm = committed_as(models.Ident(ROOT, "claude-code"))
     assert commit_roles.enrich_ident(bare, plain_cm) == bare
     # A different harness never lends its values.
     codex_cm = models.Committer(
@@ -134,7 +128,7 @@ def test_enrich_fills_harness_version_and_surface_from_the_committer() -> None:
 
 def test_enrich_fills_a_same_agent_main_identity_from_the_committer_root() -> None:
     root = models.Ident(ROOT, "claude-code:2.1", None, "anthropic:m", "high", "cli")
-    cm = committer_of(models.Ident(ROOT, "claude-code:2.1", CHILD, "anthropic:c"), root)
+    cm = committed_as(models.Ident(ROOT, "claude-code:2.1", CHILD, "anthropic:c"), root)
     bare = models.Ident(ROOT, "claude-code:2.1", None, None, None, "cli")
     assert commit_roles.enrich_ident(bare, cm) == root
     # Each missing value is filled alone; a present one wins.
@@ -147,13 +141,13 @@ def test_enrich_fills_a_same_agent_main_identity_from_the_committer_root() -> No
     got = commit_roles.enrich_ident(only_model, cm)
     assert (got.model, got.effort) == ("anthropic:m", "low")
     # A root with nothing to lend fills nothing.
-    empty = committer_of(cm.ident, models.Ident(ROOT, "claude-code:2.1"))
+    empty = committed_as(cm.ident, models.Ident(ROOT, "claude-code:2.1"))
     assert commit_roles.enrich_ident(bare, empty) == bare
 
 
 def test_enrich_never_lends_the_root_model_to_another_agent() -> None:
     root = models.Ident(ROOT, "claude-code:2.1", None, "anthropic:m", "high", "cli")
-    cm = committer_of(root)
+    cm = committed_as(root)
     other_root = models.Ident(OTHER, "claude-code:2.1", None, None, None, "cli")
     assert commit_roles.enrich_ident(other_root, cm) == other_root
     # A subagent of the same session is a different agent.
@@ -192,7 +186,7 @@ def test_committing_keeps_staged_paths_except_still_unstaged_edits() -> None:
 
 
 def test_enrich_matches_harness_ignoring_versions() -> None:
-    cm = committer_of(
+    cm = committed_as(
         models.Ident(ROOT, "claude-code:2.1", None, "anthropic:m", None, "cli")
     )
     other = models.Ident(ROOT, "claude-code:1.0")
@@ -221,6 +215,6 @@ def test_run_model_updates_root_but_keeps_a_child_identity() -> None:
 
 
 def test_enrich_compares_only_the_harness_slug() -> None:
-    cm = committer_of(models.Ident(ROOT, "claude-code:2.1:x", None, "anthropic:m"))
+    cm = committed_as(models.Ident(ROOT, "claude-code:2.1:x", None, "anthropic:m"))
     got = commit_roles.enrich_ident(models.Ident(ROOT, "claude-code"), cm)
     assert got.harness == "claude-code:2.1:x"

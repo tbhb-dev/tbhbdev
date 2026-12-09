@@ -4,9 +4,8 @@
 
 """Tests for identity claude transcript."""
 
-from unit.identity.identity_examples import EARLIER, EARLIER_TS, OPUS
-
 from tbhbdev.identity.claude import transcript as claude_transcript
+from tbhbdev.testing.builders.identity import EARLIER, EARLIER_TS, OPUS
 lazy from tbhbdev.identity.records import Json
 
 
