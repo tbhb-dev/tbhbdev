@@ -31,6 +31,10 @@ PART_ATTR = re.compile(r"(?<![^\s;])part=([^\s;]+)")
 OPENED_LINE = re.compile(rf"{OPENED_KEY}: ")
 
 
+# The line that names the issue note a pull request fixes.
+NOTE_LINE = re.compile(r"Issue note `[^`\n]+`")
+
+
 def body_of(rendered: Sequence[str]) -> str:
     """The description: everything after the title, trimmed."""
     return "\n".join(rendered[1:]).strip("\n") + "\n"
@@ -67,6 +71,11 @@ def opened_line(body: str) -> str | None:
         elif paragraph:
             break
     return next((line for line in paragraph if OPENED_LINE.match(line)), None)
+
+
+def note_line(body: str) -> str | None:
+    """The ``Issue note`` line of a PR body: a line of its own, or None."""
+    return next((line for line in body.splitlines() if NOTE_LINE.fullmatch(line)), None)
 
 
 def with_part(value: str, part: str) -> str:
