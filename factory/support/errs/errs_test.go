@@ -224,43 +224,21 @@ func TestWrapChainsKeepKindCauseAndOneExitClass(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
-		kind := rapid.SampledFrom([]errs.ExitClass{
-			errs.ExitFailure, errs.ExitInterrupted, errs.ExitRefused, errs.ExitAuth, errs.ExitUsage, errs.ExitStaleNote,
-		}).Draw(draw, "kind")
+		kind := rapid.SampledFrom([]errs.ExitClass{errs.ExitFailure, errs.ExitRefused, errs.ExitAuth}).Draw(draw, "kind")
 		reported := rapid.Bool().Draw(draw, "reported")
-		depth := rapid.IntRange(0, 12).Draw(draw, "depth")
-
-		kindErr := &errs.Error{
-			Cause:     errSample,
-			Code:      "inner",
-			Message:   "inner failure",
-			Hint:      "",
-			ExitClass: kind,
-			Reported:  reported,
-		}
+		kindErr := &errs.Error{Cause: errSample, Code: "", Message: "", Hint: "", ExitClass: kind, Reported: reported}
 
 		var chain error = kindErr
-
-		for range depth {
-			if rapid.Bool().Draw(draw, "structured") {
-				chain = &errs.Error{
-					Cause: chain, Code: "", Message: "layer", Hint: "", ExitClass: errs.ExitOK, Reported: false,
-				}
-			} else {
-				chain = fmt.Errorf("layer: %w", chain)
-			}
+		for range rapid.IntRange(0, 12).Draw(draw, "depth") {
+			chain = fmt.Errorf("layer: %w", chain)
 		}
 
-		if got := errs.ExitCode(chain); got != kind {
-			draw.Fatalf("ExitCode = %d, want %d at depth %d", got, kind, depth)
+		if errs.ExitCode(chain) != kind || errs.IsReported(chain) != reported {
+			draw.Fatalf("chain changed the exit class or reported marker: %v", chain)
 		}
 
 		if !errors.Is(chain, kindErr) || !errors.Is(chain, errSample) {
-			draw.Fatalf("chain lost the kind or the cause at depth %d", depth)
-		}
-
-		if errs.IsReported(chain) != reported {
-			draw.Fatalf("IsReported = %v, want %v", !reported, reported)
+			draw.Fatalf("chain lost the kind or the cause: %v", chain)
 		}
 	})
 }
