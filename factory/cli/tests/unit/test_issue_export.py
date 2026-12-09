@@ -10,7 +10,7 @@ import pytest
 from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
-from tbhbdev.content import issue_journal, issue_pickup
+from tbhbdev.content import issue_journal
 from tbhbdev.content import issue_read_snapshot as reads
 from tbhbdev.content import issue_restore as restore
 from tbhbdev.content import issue_snapshot as snap
@@ -740,7 +740,7 @@ def test_v6_unrelated_page_advances_the_cursor_and_mixed_pages_fetch_in_scope(
     assert store.event_cursor() == 3
 
 
-def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
+def test_v7_gap_refuses_and_keeps_the_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "s.sqlite3"
@@ -749,14 +749,10 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     rows = store.list_rows("issue")
     ops = _gateway_env(monkeypatch, path)
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    clients = [_world({1: "a"}, [])]
-    monkeypatch.setattr(reads, "GitHubClient", lambda: clients[0])
-    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: clients[0])
+    world = _world({1: "a"}, [])
+    monkeypatch.setattr(reads, "GitHubClient", lambda: world)
     gap, late = {"from": 3, "to": 9}, _issue_event(10, "tbhb-dev/alpha", 1)
     page = {"gap": gap, "events": [late], "last_seq": 10}
-    plan = tmp_path / "plans.json"
-    plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
-    pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha"]
 
     def keeps(pages: dict[int, dict[str, object]], run: Callable[[], object]) -> None:
         _pages(monkeypatch, pages)
@@ -768,76 +764,6 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     keeps({2: page}, lambda: _list(ops))
     cast("Mock", ops.emit).assert_not_called()
     keeps(empty, lambda: _list(ops))
-    _pages(monkeypatch, empty)
-    clients[0] = sc.SnapClient(Mock(side_effect=RuntimeError))
-    assert cli.main(pickup) != 0
-    assert (store.list_rows("issue"), store.event_cursor()) == (rows, 2)
-    monkeypatch.setattr(httpx2, "get", Mock(side_effect=httpx2.ConnectError("down")))
-    clients[0] = _world({1: "edited"}, [])
-    assert cli.main(pickup) != 0
-    assert (store.list_rows("issue"), store.event_cursor()) == (rows, 2)
-    _pages(monkeypatch, empty)
-    cli.main(pickup)
-    assert store.event_cursor() == 9
-    assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
-    seen = _pages(monkeypatch, {9: {"events": [late], "last_seq": 10}})
-    clients[0] = _world({1: "newest"}, [])
-    assert _list(ops) == 0
-    assert seen == [9, 10]
-    assert [r["title"] for r in store.list_rows("issue")] == ["newest"]
-    assert store.event_cursor() == 10
-
-
-def test_v8_a_stale_backlog_stops_pickup_until_issue_refresh(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    path = tmp_path / "s.sqlite3"
-    store = _work_store(path, _world({1: "a"}, []))
-    reads.refresh_events(store, _world({1: "a"}, []), [], 2)
-    _gateway_env(monkeypatch, path)
-    world = _world({1: "edited"}, [])
-    monkeypatch.setattr(reads, "GitHubClient", lambda: world)
-    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: world)
-    plan = tmp_path / "plans.json"
-    plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
-    pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha", "--snapshot"]
-    event = _issue_event(3, "tbhb-dev/alpha", 1)
-
-    def problems(received_at: str | None) -> list[str]:
-        stamped = {**event, "received_at": received_at} if received_at else event
-        _pages(monkeypatch, {2: {"events": [stamped], "last_seq": 3}})
-        cli.main(pickup)
-        return json.loads(capsys.readouterr().out)["problems"]
-
-    assert problems("2999-01-01T00:00:00.123456789Z") == []
-    assert problems(None) == []
-    assert problems("2020-01-01T00:00:00Z") == [
-        "gateway backlog older than 60 seconds; run tbhbdev issue refresh"
-    ]
-    _pages(monkeypatch, {2: {"gap": {"from": 3, "to": 9}, "events": [], "last_seq": 9}})
-    cli.main(pickup)
-    assert "retention gap" in (g := json.loads(capsys.readouterr().out)["problems"][0])
-    assert "pickup without --snapshot" in g
-    assert "issue refresh" not in g
-    _pages(
-        monkeypatch,
-        {
-            2: {
-                "events": [{**event, "received_at": "2020-01-01T00:00:00Z"}],
-                "last_seq": 3,
-            }
-        },
-    )
-    assert cli.main(["issue", "refresh", "--repo", "tbhb-dev/alpha"]) == 0
-    assert (store.event_cursor(), store.list_rows("issue")[0]["title"]) == (3, "edited")
-    assert json.loads(capsys.readouterr().out) == {"cursor": 3}
-    _pages(monkeypatch, {})
-    assert problems(None) == []
-    monkeypatch.delenv("TBHBDEV_EVENT_GATEWAY")
-    assert cli.main(["issue", "refresh", "--repo", "tbhb-dev/alpha"]) == 1
-    assert "TBHBDEV_EVENT_GATEWAY" in capsys.readouterr().err
 
 
 def _ruling(number: int, key: str, **changes: object) -> dict[str, object]:

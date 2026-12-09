@@ -115,11 +115,6 @@ def read_gateway_page(url: str, after: int) -> tuple[Json, list[Json], int]:
         raise Refused(msg) from exc
 
 
-def gateway_checkpoint(url: str, after: int) -> int:
-    """Return the sequence a full rebuild may replay from, even across a gap."""
-    return read_gateway_page(url, after)[2]
-
-
 def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
     """Apply gateway events after the stored cursor, one page at a time."""
     api, after = GitHubClient(), store.event_cursor()
