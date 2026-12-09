@@ -8,7 +8,7 @@ import os
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-lazy from collections.abc import Generator
+lazy from collections.abc import Callable, Generator
 
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import locks
@@ -116,8 +116,13 @@ def user_store() -> Path:
     return load_base_dirs().state_home / "tbhbdev" / STORE
 
 
-def write_private_json(path: Path, obj: Json) -> None:
-    """Write JSON atomically as a 0600 file."""
+def write_private_json(
+    path: Path,
+    obj: Json,
+    *,
+    replace: Callable[[Path, Path], object] = Path.replace,
+) -> None:
+    """Write JSON atomically as a 0600 file; ``replace`` moves it into place."""
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     # The fchmod below sets the mode whatever this one was, so the pragma hides
     # equivalent mutants. This mode only keeps the empty file private sooner.
@@ -125,4 +130,4 @@ def write_private_json(path: Path, obj: Json) -> None:
     os.fchmod(fd, 0o600)  # O_CREAT's mode is ignored for a leftover temp file
     with os.fdopen(fd, "w") as handle:
         handle.write(json.dumps(obj))
-    tmp.replace(path)
+    replace(tmp, path)

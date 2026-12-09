@@ -25,6 +25,7 @@ cli_py_library(
     name = "pr_test_support",
     srcs = ["pr_test_support.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":pr_draft_samples",
@@ -176,6 +177,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -197,6 +199,7 @@ cli_py_test(
     srcs = ["test_delete_orphan_branch_io.py"],
     data = ["//:cli_check_inputs"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":pr_test_support",
         "//factory/cli/src/tbhbdev/pull_request:tools",
@@ -281,6 +284,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:draft_io",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -347,6 +351,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -381,6 +386,7 @@ cli_py_test(
     srcs = ["test_rebase_io.py"],
     data = ["//:cli_check_inputs"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":pr_draft_samples",
         ":pr_test_support",
@@ -406,6 +412,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -413,6 +420,7 @@ cli_py_test(
     name = "test_ci_triage",
     srcs = ["test_ci_triage.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/pull_request:tools",
@@ -432,6 +440,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:rerun",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -450,6 +459,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -519,6 +529,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -578,6 +589,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
