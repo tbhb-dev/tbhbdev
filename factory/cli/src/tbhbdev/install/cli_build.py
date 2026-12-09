@@ -151,6 +151,8 @@ def install(revision, source, repo_url, live, builds, log, lock):
         raise ValueError("retained build has different extra requirements")
     if stamp(entry) != revision:
         raise ValueError("new entry point did not report the requested revision")
+    # Rewrite the hook files first so the probe covers what sessions will load.
+    run_candidate(entry, "install", "--hooks-only", log=log)
     run_candidate(entry, "guard-gh-poll", log=log, payload="{}\n")
     previous = builds / "previous"
     if not already_live:
@@ -175,8 +177,7 @@ def run_candidate(entry, *args, log, payload=""):
         )
 
 
-def refresh_hooks(entry, builds, previous, log):
-    run_candidate(entry, "install", "--hooks-only", log=log)
+def prune_builds(entry, builds, previous, log):
     try:
         prune(builds, entry, previous)
     except (OSError, subprocess.SubprocessError):
@@ -211,7 +212,7 @@ def main(revision, source, repo_url):
                     revision, source, repo_url, live, builds, log, lock
                 )
                 after = revision
-                refresh_hooks(entry, builds, previous, log)
+                prune_builds(entry, builds, previous, log)
                 result = "ok"
             except (Exception, SystemExit) as exc:
                 print(f"tbhbdev install cli: {exc} (log: {log_path})", file=sys.stderr)
