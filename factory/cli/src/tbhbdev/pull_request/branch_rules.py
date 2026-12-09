@@ -3,7 +3,10 @@
 """Validate pull request branch actions and their text."""
 
 import re
-from typing import cast
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from tbhbdev.support.json import JSON
 
 DRIVER_APP_AUTHOR = "app/tbhb-dev-agent-pull-requests"
 
@@ -70,7 +73,7 @@ def branch_to_delete(number: int, data: object) -> str:
     if not isinstance(data, dict):
         message = f"cannot read PR {number} on origin"
         raise SystemExit(message)
-    data = cast("dict[str, object]", data)  # pragma: no mutate
+    data = cast("JSON", data)  # pragma: no mutate
     if data.get("state") not in ("CLOSED", "MERGED"):
         message = f"PR {number} is not closed or merged"
         raise SystemExit(message)

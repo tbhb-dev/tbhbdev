@@ -46,6 +46,7 @@ cli_py_library(
     deps = [
         ":body",
         ":tools",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -54,7 +55,10 @@ cli_py_library(
     srcs = ["body.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:fence"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:fence",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -62,6 +66,7 @@ cli_py_library(
     srcs = ["branch_rules.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -165,6 +170,7 @@ cli_py_library(
     deps = [
         ":body",
         ":frontmatter",
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//jsonschema",
     ],
 )
@@ -443,6 +449,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
