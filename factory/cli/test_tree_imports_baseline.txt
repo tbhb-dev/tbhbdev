@@ -1,6 +1,5 @@
 factory/cli/tests/agent_git_plants.py
 factory/cli/tests/agent_host_example.py
-factory/cli/tests/analytics_server.py
 factory/cli/tests/conftest.py
 factory/cli/tests/driver_scenarios.py
 factory/cli/tests/host_fixtures.py
@@ -109,10 +108,6 @@ factory/cli/tests/unit/agent/test_ssh_serve.py
 factory/cli/tests/unit/agent/test_state_home.py
 factory/cli/tests/unit/agent/test_sweep_io.py
 factory/cli/tests/unit/agent/test_transport.py
-factory/cli/tests/unit/analytics/test_catalog.py
-factory/cli/tests/unit/analytics/test_cli.py
-factory/cli/tests/unit/analytics/test_database.py
-factory/cli/tests/unit/analytics/test_settings.py
 factory/cli/tests/unit/config/test_agent_credentials.py
 factory/cli/tests/unit/config/test_agent_hosts.py
 factory/cli/tests/unit/config/test_agent_otel.py
