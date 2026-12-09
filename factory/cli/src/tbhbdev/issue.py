@@ -27,14 +27,9 @@ from tbhbdev import (
     issue_title,
     userconfig,
 )
-from tbhbdev.content import (
-    issue_client,
-    issue_read,
-    issue_relations,
-    issue_restore,
-    vet,
-)
+from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
+from tbhbdev.content import vet as content_vet
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.content.issue_plans import members
 from tbhbdev.support import locks
@@ -351,13 +346,13 @@ def _run_staged(argv: list[str], prog: str) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("lint", help="Lint a draft or an issue.")
     lint.add_argument("source", help="A draft file, - for stdin, or owner/repo#N.")
-    lint.add_argument("--type", choices=sorted(vet.WORK_VARIANTS))
-    lint.add_argument("--schemas", type=Path, default=vet.SCHEMAS)
+    lint.add_argument("--type", choices=sorted(content_vet.WORK_VARIANTS))
+    lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
     check.add_argument("source", help="owner/repo#N.")
     for flag in ("--json", "--set-readiness", "--comment", "--skip-other-types"):
         check.add_argument(flag, action="store_true")
-    check.add_argument("--schemas", type=Path, default=vet.SCHEMAS)
+    check.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     stage = commands.add_parser("import", help="Check staged issue blocks.")
     stage.add_argument("file", type=Path)
     stage.add_argument("--check", action="store_true", required=True)
@@ -462,18 +457,18 @@ def _lint(args: argparse.Namespace, prog: str) -> int:
         print(f"{prog}: cannot read the issue text: {exc}", file=sys.stderr)
         return 2
     kind = (args.type or named or "").casefold()
-    if kind not in vet.WORK_VARIANTS:
+    if kind not in content_vet.WORK_VARIANTS:
         print(f"{prog}: give --type for this source", file=sys.stderr)
         return 2
     schemas: Path = args.schemas
     result = issue_check.lint_draft(text, kind, schemas)
-    pinned = schemas == vet.SCHEMAS
-    version = f"version {vet.SCHEMA_VERSION}" if pinned else schemas
+    pinned = schemas == content_vet.SCHEMAS
+    version = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
     print(f"schema: {version}")
     groups = {"error": result.refusals, "warning": result.warnings}
     for severity, findings in groups.items():
         for finding in findings:
-            section = vet.section(finding)
+            section = content_vet.section(finding)
             print(f"{severity} {finding.code} [{section}] {finding.message}")
     print(f"{len(result.refusals)} errors, {len(result.warnings)} warnings.")
     return 1 if result.refusals else 0
