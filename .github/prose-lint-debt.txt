@@ -36,8 +36,6 @@ factory/cli/docs/reference/config.md
 factory/cli/docs/reference/content-model.md
 factory/cli/docs/reference/content.md
 factory/cli/docs/reference/frontmatter.md
-factory/cli/docs/reference/gitleaks-check.md
-factory/cli/docs/reference/prose-check.md
 factory/cli/docs/reference/secrets.md
 factory/cli/README.md
 factory/cli/src/tbhbdev/review/review_data/PULL_REQUEST_REVIEW_CHECKLIST.md

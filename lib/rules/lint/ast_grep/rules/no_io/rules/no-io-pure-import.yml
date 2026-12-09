@@ -12,7 +12,6 @@ files:
   - "**/factory/cli/src/tbhbdev/pull_request/description.py"
   - "**/factory/cli/src/tbhbdev/pull_request/frontmatter.py"
   - "**/factory/cli/src/tbhbdev/pull_request/metadata.py"
-  - "**/factory/cli/src/tbhbdev/run_end/reading.py"
 message: This module is pure; do not import I/O modules. Pass the data in instead.
 rule:
   any:

@@ -22,8 +22,6 @@ okf_version: "0.2"
 * [Config](reference/config.md) - The user configuration file and deployment settings.
 * [Environment reference](reference/environment.md) - Environment variable bindings, defaults, owners, secret flags, and planned ports generated from the schema registry.
 * [Secrets](reference/secrets.md) - Secret storage, access, and item management through 1Password.
-* [`Gitleaks` check](reference/gitleaks-check.md) - Checks for secrets before posting text.
-* [Prose check](reference/prose-check.md) - Runs Vale, cspell, and rumdl before posting prose.
 * [Agent hosts](reference/agent-hosts.md) - Config and credentials for agent hosts.
 * [Content writes](reference/content.md) - Shared GitHub content validation and writes for plugins.
 * [Content model](reference/content-model.md) - Markdown normalization, source spans, and content metrics.

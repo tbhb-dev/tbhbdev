@@ -11,7 +11,7 @@ The service is pre-alpha.
 ## Run a tagged version
 
 A release workflow tags each merge to main that changes the gateway as `factory/event-gateway/vX.Y.Z`. Only that workflow creates these tags.
-Run a tagged client with `go run github.com/tbhb-dev/tbhbdev/factory/event-gateway/cmd/event-gateway@v0.1.17`.
+Run a tagged client with `go run github.com/tbhb-dev/tbhbdev/factory/event-gateway/cmd/event-gateway@v0.1.19`.
 Renovate updates this pin.
 
 ## Container and deployment
