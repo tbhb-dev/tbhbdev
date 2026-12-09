@@ -20,7 +20,12 @@ from tbhbdev.content import (
     issue_transitions,
     issue_work_notes,
 )
-from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
+from tbhbdev.content.issue_client import (
+    Client,
+    GitHubClient,
+    IssueRef,
+    check_private_and_prose,
+)
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
@@ -75,11 +80,6 @@ EdgeKind = issue_link_edges.Kind
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _REQUESTS_APP_TYPES = frozenset({"Decision", "Request"})
-_PRIVATE_PATH = re.compile(
-    r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
-    r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
-    r"|state[\\/](?:tbhbdev|tbhb)))(?![\w.-]))"
-)
 _REPO_REFERENCE = re.compile(
     r"(?<![\w./-])(?:https?://github\.com/)?(?P<repo>[a-z0-9-]+/[a-z0-9_.-]+)"
     r"(?:#[0-9]+\b|/(?:issues|pull|actions)(?![\w.-]))",
@@ -132,11 +132,7 @@ def _check_text(
 ) -> None:
     _scan(text, what, visibility)
     decoded = unquote(unescape(text))
-    if visibility != "PRIVATE" and _PRIVATE_PATH.search(decoded):
-        message = (
-            f"refusing {what}: private path. Keep the draft for a private destination."
-        )
-        raise Refused(message)
+    check_private_and_prose(text, what, visibility)
     references = {match["repo"] for match in _REPO_REFERENCE.finditer(decoded)}
     for reference in sorted(references - {repo}):
         with suppress(Refused, OSError, ValueError, subprocess.CalledProcessError):

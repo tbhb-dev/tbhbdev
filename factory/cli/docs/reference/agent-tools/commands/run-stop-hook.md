@@ -1,5 +1,5 @@
 ---
-description: The Stop hook that asks unfinished builds and reviews to continue in agent exec runs.
+description: The Stop hook that asks unfinished builds and reviews to continue in agent launch runs.
 generated:
   - role: generated
     harness: claude-code:2.1.319
@@ -16,4 +16,4 @@ type: Reference
 
 # Run stop hook
 
-`run-stop-hook <claude|codex|antigravity>` is a Stop hook for `agent exec`. It asks unfinished builds and reviews to continue. After three blocks it allows the run to stop and records the reason in the run log. It exits immediately in interactive sessions.
+`run-stop-hook <claude|codex|antigravity>` is a Stop hook for `agent launch`. It asks unfinished builds and reviews to continue. After three blocks it allows the run to stop and records the reason in the run log. It exits immediately in interactive sessions.

@@ -12,8 +12,9 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from unittest import mock
 
+import pytest
+from pytest_mock import MockerFixture
 from tbhb_semconv import emit
 
 _FAULT_YAML = Path(__file__).parents[1] / "model/tbhb/attributes/fault.yaml"
@@ -53,15 +54,17 @@ class _Receiver:
 
 
 class EmitTest(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _inject_mocker(self, mocker: MockerFixture) -> None:
+        self.mocker = mocker
+
     def setUp(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.home = Path(home.name)
-        env = mock.patch.dict(
+        self.mocker.patch.dict(
             os.environ, {"HOME": home.name, "XDG_CONFIG_HOME": home.name + "/cfg"}
         )
-        env.start()
-        self.addCleanup(env.stop)
         os.environ.pop("TRACEPARENT", None)
         self.spool = self.home / ".local/state/tbhb/telemetry/spool"
 
@@ -183,16 +186,20 @@ class EmitTest(unittest.TestCase):
         receiver = self._receiver()
         real_post = emit._post
         appended = []
+        offline = []
 
         def post(endpoint, signal, body):
+            if offline:
+                return False
             if not appended:
                 appended.append(True)
-                with mock.patch.object(emit, "_post", return_value=False):
-                    emit.log("three", "info", {})
+                offline.append(True)
+                emit.log("three", "info", {})
+                offline.clear()
             return real_post(endpoint, signal, body)
 
-        with mock.patch.object(emit, "_post", post):
-            self.assertEqual(emit.replay(), 2)
+        self.mocker.patch.object(emit, "_post", autospec=True, side_effect=post)
+        self.assertEqual(emit.replay(), 2)
         self.assertEqual(len(receiver.requests), 2)
         kept = self._spooled("logs")
         self.assertEqual(len(kept), 1)
@@ -213,7 +220,8 @@ class EmitTest(unittest.TestCase):
                 raise RuntimeError("crash")
             return real_post(endpoint, signal, body)
 
-        with mock.patch.object(emit, "_post", post), self.assertRaises(RuntimeError):
+        self.mocker.patch.object(emit, "_post", autospec=True, side_effect=post)
+        with self.assertRaises(RuntimeError):
             emit.replay()
         self.assertEqual(len(self._spooled("logs")), 2)
         self.assertEqual(emit.replay(), 2)
@@ -246,10 +254,13 @@ class EmitTest(unittest.TestCase):
                 endpoint, signal, body
             )
 
-        with mock.patch.object(emit, "_post", post):
-            self.assertEqual(emit.replay(), 2)
+        patched = self.mocker.patch.object(
+            emit, "_post", autospec=True, side_effect=post
+        )
+        self.assertEqual(emit.replay(), 2)
         self.assertEqual(len(receiver.requests), 2)
         self.assertEqual(path.read_text(), json.dumps({"name": "two"}) + "\n")
+        patched.side_effect = real_post
         self.assertEqual(emit.replay(), 1)
         self.assertFalse(path.exists())
 

@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+# The test walks the source tree, which Bazel cannot declare across packages, so it runs unsandboxed and uncached (external forces a rerun).
+cli_py_test(
+    name = "test_ast_grep_scan_inputs_io",
+    srcs = ["test_ast_grep_scan_inputs_io.py"],
+    # Every file under the CLI tests tree, BUILD files included, so a changed test or BUILD file selects this test.
+    data = ["//factory/cli/tests:repo_files"],
+    imports = ["../.."],
+    tags = [
+        "external",
+        "local",
+        "no-cache",
+    ],
+    deps = ["//factory/cli/tests:conftest"],
+)
+
+cli_py_test(
+    name = "test_ci_workflow_io",
+    srcs = ["test_ci_workflow_io.py"],
+    data = [
+        "//:.github/prose-lint.sh",
+        "//:.github/workflows/ci.yml",
+        "//:.github/workflows/mutation-nightly.yml",
+        "//:.pre-commit-config.yaml",
+        "//:mise.lock",
+        "//factory/cli/tests:cspell_advisory_fixture",
+        "//factory/cli/tests:pytest.bzl",
+    ],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_test(
+    name = "test_combine_coverage_io",
+    srcs = ["test_combine_coverage_io.py"],
+    data = ["//factory/cli:combine_coverage.sh"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//coverage",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_checks_workflow_io",
+    srcs = ["test_issue_checks_workflow_io.py"],
+    data = ["//:.github/workflows/issue-checks.yml"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_test(
+    name = "test_release_publish_workflow_io",
+    srcs = ["test_release_publish_workflow_io.py"],
+    data = ["//:.github/workflows/ci.yml"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pyyaml",
+    ],
+)

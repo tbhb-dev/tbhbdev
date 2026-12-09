@@ -11,28 +11,20 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
 
+def _locate(mocker: MockerFixture, location: str | None) -> None:
+    mocker.patch.object(home, "module_file", autospec=True, return_value=location)
+
+
 def test_bundled_paths(mocker: MockerFixture) -> None:
-    mocker.patch.object(
-        home,
-        "module_file",
-        autospec=True,
-        return_value="/state/tbhbdev/agent-runs/run-1.cli/lib/tbhbdev/__init__.py",
-    )
+    _locate(mocker, "/state/tbhbdev/agent-runs/run-1.cli/lib/tbhbdev/__init__.py")
     bundle = Path("/state/tbhbdev/agent-runs/run-1.cli")
     assert home.root() == bundle
     assert home.bin_dir() == bundle / "bin"
     assert home.program() == str(bundle / "bin" / "tbhbdev")
 
 
-def test_bundled_paths_with_dots_and_nested_lib(
-    mocker: MockerFixture,
-) -> None:
-    mocker.patch.object(
-        home,
-        "module_file",
-        autospec=True,
-        return_value="/agent-runs/run.1.cli/lib/nested/tbhbdev/__init__.py",
-    )
+def test_bundled_paths_with_dots_and_nested_lib(mocker: MockerFixture) -> None:
+    _locate(mocker, "/agent-runs/run.1.cli/lib/nested/tbhbdev/__init__.py")
     bundle = Path("/agent-runs/run.1.cli")
     assert home.root() == bundle
     assert home.bin_dir() == bundle / "bin"
@@ -56,7 +48,7 @@ def test_bundled_paths_with_dots_and_nested_lib(
     ],
 )
 def test_unbundled_paths(location: str | None, mocker: MockerFixture) -> None:
-    mocker.patch.object(home, "module_file", autospec=True, return_value=location)
+    _locate(mocker, location)
     assert home.root() is None
     assert home.bin_dir() is None
     assert home.program() == "tbhbdev"

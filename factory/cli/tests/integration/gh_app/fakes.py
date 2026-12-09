@@ -11,6 +11,7 @@ lazy from pathlib import Path
 
 import httpx2
 lazy import pytest
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import secrets
 from tbhbdev.gh_app import runtime as gh_app_runtime
@@ -139,15 +140,25 @@ def seed(tmp_path: Path, expires: bytes | None, *, hosts: bool = True) -> Path:
     return out_dir
 
 
-def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail at once on any request that no MockTransport answers."""
+def block_network(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> tuple[MockType, MockType]:
+    """Fail at once on any request that no MockTransport answers.
+
+    Returns the stubs for the transport and for the proxy lookup.
+    """
     monkeypatch.delenv(gh_app_runtime.RUN_ENV, raising=False)
 
     def refuse(*_args: object, **_kwargs: object) -> httpx2.Response:
         message = "a test reached the real network"
         raise AssertionError(message)
 
-    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", refuse)
+    transport = mocker.patch.object(
+        httpx2.HTTPTransport, "handle_request", autospec=True, side_effect=refuse
+    )
     # A client with no transport of its own looks up the host's proxies first,
     # which crashes a forked mutmut worker on macOS before it can send anything.
-    monkeypatch.setattr("httpx2._utils.getproxies", refuse)
+    proxies = mocker.patch(
+        "httpx2._utils.getproxies", autospec=True, side_effect=refuse
+    )
+    return transport, proxies
