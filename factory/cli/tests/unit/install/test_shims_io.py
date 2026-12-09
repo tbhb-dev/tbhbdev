@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.install.expectations import shim_path
 
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import scripts, shims
+from tbhbdev.testing.builders.install_expectations import shim_path
 
 if TYPE_CHECKING:
-    from unit.install.conftest import World
+    from tbhbdev.testing.builders.install_world import World
 
 
 def test_install_gh_shim_writes_then_is_up_to_date(

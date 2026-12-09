@@ -145,21 +145,22 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "agent_host_example",
-    srcs = ["agent_host_example.py"],
+    name = "install_expectations",
+    srcs = ["install_expectations.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":agent",
-        ":run_request",
-        "//factory/cli/src/tbhbdev/agent:build_info",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent:worktree_git",
-        "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "@cli_pip//pytest",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/install:hooks",
+        "//factory/cli/src/tbhbdev/install:trust",
     ],
+)
+
+cli_py_library(
+    name = "install_world",
+    srcs = ["install_world.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
 )
 
 cli_py_library(
@@ -179,5 +180,23 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+    ],
+)
+
+cli_py_library(
+    name = "agent_host_example",
+    srcs = ["agent_host_example.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent",
+        ":run_request",
+        "//factory/cli/src/tbhbdev/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest",
     ],
 )

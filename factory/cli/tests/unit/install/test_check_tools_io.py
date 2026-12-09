@@ -12,7 +12,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pytest_mock import MockerFixture
-    from unit.install.conftest import World
+
+    from tbhbdev.testing.builders.install_world import World
 
 
 def test_installed_pin_passes_with_older_vale_on_path(

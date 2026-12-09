@@ -7,7 +7,10 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.install.expectations import (
+
+from tbhbdev.install import config as harness_config
+from tbhbdev.install import files
+from tbhbdev.testing.builders.install_expectations import (
     FOREIGN_CONFIG,
     THEIRS,
     marked,
@@ -15,9 +18,6 @@ from unit.install.expectations import (
     trust_hash,
     trusted_in,
 )
-
-from tbhbdev.install import config as harness_config
-from tbhbdev.install import files
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
