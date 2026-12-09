@@ -11,8 +11,6 @@ _SOURCE_ROOT = "factory/cli/src/tbhbdev"
 # contain only docstrings and have no runtime dependencies.
 _PACKAGE_INITIALIZERS = [
     _SOURCE_ROOT + "/admin",
-    _SOURCE_ROOT + "/analytics",
-    _SOURCE_ROOT + "/analytics/decisions",
 ]
 
 def _initializer_import(dep, package):

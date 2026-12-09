@@ -1,5 +1,5 @@
-// The `[analytics]` table of the user config. The Go and Python readers must
-// accept and refuse the same tables; testdata/analytics-settings holds them.
+// The `[analytics]` table of the user config. The Go loader and this schema
+// validate the same examples from testdata/analytics-settings.
 package settings
 
 // A text setting is a string with a non-space character.

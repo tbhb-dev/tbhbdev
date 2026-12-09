@@ -6,7 +6,6 @@ id: no-io-pure-import
 language: Python
 severity: error
 files:
-  - "**/factory/cli/src/tbhbdev/analytics/model.py"
   - "**/factory/cli/src/tbhbdev/command_table.py"
   - "**/factory/cli/src/tbhbdev/identity/records.py"
   - "**/factory/cli/src/tbhbdev/pull_request/check_results.py"
