@@ -138,6 +138,32 @@ def bypass_merge(
     return 1
 
 
+def write_merge(
+    target: str,
+    number: int,
+    gh_args: Sequence[str],
+    message: Message,
+    previous_removal: str | None,
+) -> int:
+    """Merge with gh; a queued merge (a removal is given) sets the PR body first."""
+    if previous_removal is not None:
+        edited = write.gh_write(
+            "merge-body", (target, number), edit_args(number), stdin=message.body
+        )
+        if edited.returncode:
+            print(edited.stdout, end="")
+            print(edited.stderr, end="", file=sys.stderr)
+            return edited.returncode
+    done = write.gh_write("merge", (target, number), gh_args, stdin=message.body)
+    if previous_removal is not None and done.returncode == 0:
+        print(done.stderr, end="", file=sys.stderr)
+        print(queue_result(queue_state(target, number), number, previous_removal))
+        return 0
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
+    return done.returncode
+
+
 def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     """Preview or merge the verified head with an explicit subject and body."""
     parser = build_parser(prog)
@@ -179,19 +205,5 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
         return 0
     if args.bypass:
         return bypass_merge(request, target, number, caller, message)
-    if queued:
-        edited = write.gh_write(
-            "merge-body", (target, number), edit_args(number), stdin=message.body
-        )
-        if edited.returncode:
-            print(edited.stdout, end="")
-            print(edited.stderr, end="", file=sys.stderr)
-            return edited.returncode
-    done = write.gh_write("merge", (target, number), gh_args, stdin=message.body)
-    if queued and done.returncode == 0:
-        print(done.stderr, end="", file=sys.stderr)
-        print(queue_result(queue_state(target, number), number, previous_removal))
-        return 0
-    print(done.stdout, end="")
-    print(done.stderr, end="", file=sys.stderr)
-    return done.returncode
+    removal = previous_removal if queued else None
+    return write_merge(target, number, gh_args, message, removal)
