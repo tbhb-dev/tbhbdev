@@ -294,6 +294,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":credentials",
+        ":host_tools",
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev:content_review",
