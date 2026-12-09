@@ -11,6 +11,7 @@ repo_files(visibility = ["//factory/host-health:__subpackages__"])
 go_library(
     name = "hosthealth",
     srcs = [
+        "certificate.go",
         "hosthealth.go",
         "serve.go",
     ],

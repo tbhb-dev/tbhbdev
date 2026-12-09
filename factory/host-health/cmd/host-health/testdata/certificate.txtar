@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Flags that are missing exit 2.
+exitcode 2 $BIN certificate status
+
+pki
+
+# Each state prints one word and exits 0.
+exec $BIN certificate status -host h -state-dir valid -root root.pem
+stdout '^valid$'
+exec $BIN certificate status -host h -state-dir absent -root root.pem
+stdout '^missing$'
+exec $BIN certificate status -host h -state-dir expired -root root.pem
+stdout '^expired$'
+exec $BIN certificate status -host h -state-dir wrong -root root.pem
+stdout '^wrong$'
+
+# A leaf of another host is wrong.
+exec $BIN certificate status -host other -state-dir valid -root root.pem
+stdout '^wrong$'
