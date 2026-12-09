@@ -55,6 +55,7 @@ cli_py_library(
         ":repo",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/identity:models",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
