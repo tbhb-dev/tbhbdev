@@ -2,7 +2,7 @@
 
 import os
 import shlex
-import subprocess
+import subprocess  # nosec B404
 lazy from pathlib import Path
 
 from tbhbdev.testing.builders.agent import settings
@@ -20,7 +20,7 @@ def with_test_paths(script: str) -> str:
 
 
 def execute(script: str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(
+    return subprocess.run(  # nosec B603
         ["/bin/sh", "-c", with_test_paths(script)],
         input=b"example-owner\n",
         capture_output=True,
