@@ -10,7 +10,6 @@ from agent_host_example import (
 )
 from run_host_fixtures import harness_without_push
 from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
-from unit.agent.test_agent_credentials import VALUES
 
 from tbhbdev import secrets
 from tbhbdev.agent import (
@@ -22,6 +21,7 @@ from tbhbdev.agent import (
     runfiles,
 )
 from tbhbdev.agent.run_host import sweep_first
+from tbhbdev.testing.builders.credential_values import VALUES
 
 
 @pytest.fixture(params=["regular", "symlinked"])

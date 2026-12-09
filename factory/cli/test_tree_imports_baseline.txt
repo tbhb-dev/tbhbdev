@@ -56,7 +56,6 @@ factory/cli/tests/run_host_fixtures.py
 factory/cli/tests/test_admin.py
 factory/cli/tests/test_bazel_test_setup_io.py
 factory/cli/tests/test_conftest.py
-factory/cli/tests/test_tools.py
 factory/cli/tests/unit/admin/test_policy_cases.py
 factory/cli/tests/unit/admin/test_request.py
 factory/cli/tests/unit/admin/test_request_release.py
@@ -84,7 +83,6 @@ factory/cli/tests/unit/agent/launch/test_ship.py
 factory/cli/tests/unit/agent/run_host/test_command_line.py
 factory/cli/tests/unit/agent/run_host/test_end_record.py
 factory/cli/tests/unit/agent/run_host/test_environment.py
-factory/cli/tests/unit/agent/run_host/test_index.py
 factory/cli/tests/unit/agent/run_host/test_record_export_io.py
 factory/cli/tests/unit/agent/run_host/test_state.py
 factory/cli/tests/unit/agent/run_host/test_telemetry.py

@@ -1,10 +1,10 @@
 """Run index fields and status are derived from supplied values."""
 
 import pytest
-from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
+from tbhbdev.testing.builders.run_request import BUILD
 
 
 @pytest.mark.parametrize("rc", [None, 0, 7])

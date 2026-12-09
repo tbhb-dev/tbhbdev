@@ -6,7 +6,6 @@ lazy from pathlib import Path
 
 import pytest
 from agent_example import LINUX, MACOS, paths, settings
-from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent.bundle import home, stamp
 from tbhbdev.agent.decisions import request
@@ -20,6 +19,7 @@ from tbhbdev.agent.model import (
     WebSearch,
 )
 from tbhbdev.agent.run_host import environment
+from tbhbdev.testing.builders.run_request import BUILD
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
