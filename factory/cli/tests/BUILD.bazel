@@ -368,7 +368,6 @@ filegroup(
         "//factory/cli/tests/unit:test_issue_export.py",
         "//factory/cli/tests/unit:test_issue_move_touches.py",
         "//factory/cli/tests/unit:test_issue_plan.py",
-        "//factory/cli/tests/unit:test_issue_replay.py",
         "//factory/cli/tests/unit:test_issue_status.py",
         "//factory/cli/tests/unit:test_issue_transfer.py",
         "//factory/cli/tests/unit/scan_config:package_files",
