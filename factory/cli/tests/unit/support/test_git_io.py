@@ -6,10 +6,10 @@ import sys
 from pathlib import Path
 
 import pytest
-from origin_urls import OTHER_URLS, TBHB_DEV_URLS
 
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import hook_input
+from tbhbdev.testing.builders.origin_urls import OTHER_URLS, TBHB_DEV_URLS
 
 
 @pytest.mark.parametrize("url", TBHB_DEV_URLS)

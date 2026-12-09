@@ -102,20 +102,6 @@ class IssueSnapshotStore:
         if conn.execute(query, (self.scope.credential,)).fetchone():
             _refuse("credential revoked")
 
-    def revoke_credential(self) -> None:
-        """Drop this credential's cached data so later reads are refused."""
-        with closing(sqlite3.connect(self.db_path)) as conn, conn:
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                "INSERT OR IGNORE INTO snapshot_revoked VALUES (?)",
-                (self.scope.credential,),
-            )
-            conn.execute("DELETE FROM snapshot_meta")
-            conn.execute("DELETE FROM snapshot_rows")
-            conn.execute("DELETE FROM snapshot_cursor")
-            conn.execute("DELETE FROM snapshot_pins")
-            conn.execute("DELETE FROM snapshot_pin_rows")
-
     def deliver(self, event: DeliveryEvent) -> None:
         """Buffer a delivery event while bootstrap capture is active."""
         if self._capture_buffer is None:

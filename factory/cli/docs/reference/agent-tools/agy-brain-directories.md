@@ -25,7 +25,7 @@ Read the conversation id from the first source that has it:
 
 The session record doesn't hold the raw conversation id: `save_agy_session` hashes the id with `sha256_64` and stores `brain_root`, `started_at` and `launch` instead, so a reader can't recover the UUID from it.
 
-`agent exec` starts agy with `--print` and no output format, so a run's output and log don't contain the id today. Without a hook environment variable, a hook payload, or JSON output (`--output-format json` or `--output-format stream-json`) on the launch, no source holds the raw id, and this page doesn't change the launch.
+`agent launch` starts agy with `--print` and no output format, so a run's output and log don't contain the id today. Without a hook environment variable, a hook payload, or JSON output (`--output-format json` or `--output-format stream-json`) on the launch, no source holds the raw id, and this page doesn't change the launch.
 
 Don't match by time. In 24 hours on the Linux run hosts, runs touched 255 brain directories and 257 agy runs ended. Runs overlap, and a subagent adds a directory of its own.
 

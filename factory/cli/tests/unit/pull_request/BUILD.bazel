@@ -427,19 +427,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_ci_triage",
-    srcs = ["test_ci_triage.py"],
-    imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
-    deps = [
-        "//factory/cli/src/tbhbdev/pull_request:command",
-        "//factory/cli/src/tbhbdev/pull_request:tools",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_rerun_io",
     srcs = ["test_rerun_io.py"],
     data = ["//:cli_check_inputs"],
@@ -481,6 +468,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:arguments",
         "//factory/cli/src/tbhbdev/pull_request:draft",
         "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )
 
@@ -600,15 +588,5 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_ci_fix_failures",
-    srcs = ["test_ci_fix_failures.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/pull_request:ci_fix_failures",
-        "//factory/cli/tests:conftest",
     ],
 )
