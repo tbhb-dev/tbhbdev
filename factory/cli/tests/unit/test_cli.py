@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from tbhbdev import cli
+from tbhbdev import cli, secret
 from tbhbdev.content import issue_client, issue_roll_up, issues
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json
@@ -53,6 +53,10 @@ def test_help_prints_usage_to_stdout(
 def test_usage_lists_every_tool() -> None:
     for name in cli.TOOLS:
         assert f"  {name}\n" in USAGE
+
+
+def test_secret_command_is_registered() -> None:
+    assert cli.TOOLS["secret"] is secret.main
 
 
 @pytest.mark.parametrize("name", ["nope", "unknown-tool"])
