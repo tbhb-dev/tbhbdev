@@ -11,9 +11,10 @@ import shlex
 from pathlib import PurePath
 from typing import TYPE_CHECKING
 
-from tbhbdev.identity.records import Json, as_dict, sha256_64
+from tbhbdev.identity.records import as_dict, sha256_64
 from tbhbdev.run_telemetry import records
 from tbhbdev.support.hook_input import read_hook_stdin
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -47,7 +48,7 @@ def _head(command: str) -> str:
     return program
 
 
-def _output_bytes(response: Json) -> int:
+def _output_bytes(response: JSON) -> int:
     texts = (response.get(key) for key in ("stdout", "stderr", "output"))
     return sum(len(text.encode()) for text in texts if isinstance(text, str))
 
@@ -59,7 +60,7 @@ def _failure(error: str) -> tuple[int | None, int]:
     return int(match[1]), len(error[match.end() :].encode())
 
 
-def line(data: Json) -> str:
+def line(data: JSON) -> str:
     """The record line for the shell call the hook payload DATA describes."""
     command = str((as_dict(data.get("tool_input")) or {}).get("command", ""))
     response = as_dict(data.get("tool_response")) or {}
