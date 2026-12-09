@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words devserver rlocationpath
+# cspell:words rlocationpath
 
 load("@rules_go//go:def.bzl", "go_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
@@ -10,10 +10,7 @@ repo_files(visibility = ["//factory/host-health:__subpackages__"])
 
 go_library(
     name = "hosthealth",
-    srcs = [
-        "hosthealth.go",
-        "serve.go",
-    ],
+    srcs = ["hosthealth.go"],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/host-health/internal/hosthealth",
     visibility = ["//factory/host-health:__subpackages__"],
     deps = [
@@ -37,10 +34,7 @@ go_test(
     name = "hosthealth_test",
     size = "large",
     timeout = "long",
-    srcs = [
-        "devserver_internal_test.go",
-        "hosthealth_internal_test.go",
-    ],
+    srcs = ["hosthealth_internal_test.go"],
     data = [":temporal_cli"],
     embed = [":hosthealth"],
     env = {"TEMPORAL_CLI": "$(rlocationpath :temporal_cli)"},

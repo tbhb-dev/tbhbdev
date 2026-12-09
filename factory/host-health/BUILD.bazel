@@ -89,11 +89,7 @@ govulncheck_test(
 
 format_test(
     name = "go_format_test",
-    srcs = [
-        ":.golangci.yml",
-        ":go.mod",
-        ":repo_files",
-    ],
+    srcs = [":repo_files"],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/host-health",
 )

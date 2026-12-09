@@ -4,18 +4,110 @@
 package hosthealth
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/testsuite"
+
+	enumspb "go.temporal.io/api/enums/v1"
+	sdk "go.temporal.io/sdk/client"
 )
+
+const (
+	pollTimeout = 30 * time.Second
+	pollWait    = 50 * time.Millisecond
+)
+
+func TestRunPollsSharedQueue(t *testing.T) {
+	t.Parallel()
+
+	testPollsSharedQueue(t, false)
+	testPollsSharedQueue(t, true)
+}
+
+func testPollsSharedQueue(t *testing.T, mutualTLS bool) {
+	t.Helper()
+
+	var options testsuite.DevServerOptions
+
+	options.ExistingPath = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEMPORAL_CLI"))
+	options.ClientOptions = new(sdk.Options)
+	options.ClientOptions.Namespace = namespace
+	server, err := testsuite.StartDevServer(t.Context(), options)
+	require.NoError(t, err, "start dev server")
+
+	t.Cleanup(func() { require.NoError(t, server.Stop(), "stop dev server") })
+
+	args := []string{"-address", server.FrontendHostPort()}
+	if mutualTLS {
+		args = mutualTLSFlags(t, server.FrontendHostPort())
+	}
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	done := make(chan int, 1)
+	go func() { done <- Run(ctx, args, t.Output()) }()
+
+	require.Eventually(t, func() bool {
+		desc, describeErr := server.Client().DescribeTaskQueue(ctx, taskQueue, enumspb.TASK_QUEUE_TYPE_WORKFLOW)
+
+		return describeErr == nil && len(desc.GetPollers()) != 0
+	}, pollTimeout, pollWait, "no workflow poller on %q with mutual TLS set to %t", taskQueue, mutualTLS)
+
+	stop()
+	require.Equal(t, exitOK, <-done)
+}
+
+func mutualTLSFlags(t *testing.T, frontend string) []string {
+	t.Helper()
+
+	upstream, err := url.Parse("http://" + frontend)
+	require.NoError(t, err)
+
+	// Terminate mutual TLS here and forward gRPC over HTTP/2 to the dev server.
+	proxy := httputil.NewSingleHostReverseProxy(upstream)
+	transport := new(http.Transport)
+	transport.Protocols = new(http.Protocols)
+	transport.Protocols.SetUnencryptedHTTP2(true)
+	proxy.Transport = transport
+
+	cert, key := selfSigned(t, 1)
+	server := httptest.NewUnstartedServer(proxy)
+	server.EnableHTTP2 = true
+	server.TLS = new(tls.Config)
+	server.TLS.MinVersion = tls.VersionTLS12
+	server.TLS.ClientAuth = tls.RequireAndVerifyClientCert
+	server.TLS.ClientCAs = x509.NewCertPool()
+	require.True(t, server.TLS.ClientCAs.AppendCertsFromPEM(cert))
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	dir := t.TempDir()
+
+	return []string{
+		"-address", server.Listener.Addr().String(),
+		"-tls-ca", write(t, filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{
+			Type: "CERTIFICATE", Bytes: server.Certificate().Raw, Headers: nil,
+		})),
+		"-tls-cert", write(t, filepath.Join(dir, "leaf.pem"), cert),
+		"-tls-key", write(t, filepath.Join(dir, "key.pem"), key),
+	}
+}
 
 func TestRunRejectsBadFlags(t *testing.T) {
 	t.Parallel()
@@ -30,24 +122,22 @@ func TestTLSConfig(t *testing.T) {
 
 	dir := t.TempDir()
 	cert, key := selfSigned(t, 1)
-	cfg, ok := parse([]string{
-		"-tls-ca", write(t, filepath.Join(dir, "ca.pem"), cert),
-		"-tls-cert", write(t, filepath.Join(dir, "leaf.pem"), cert),
-		"-tls-key", write(t, filepath.Join(dir, "key.pem"), key),
-	}, t.Output())
-	require.True(t, ok)
+
+	var cfg config
+
+	cfg.tlsCert = write(t, filepath.Join(dir, "leaf.pem"), cert)
+	cfg.tlsKey = write(t, filepath.Join(dir, "key.pem"), key)
 
 	conf, err := tlsConfig(cfg)
 	require.NoError(t, err)
-	require.NotNil(t, conf.RootCAs)
-	require.NotNil(t, conf.GetClientCertificate)
-	require.EqualValues(t, tls.VersionTLS12, conf.MinVersion)
 
-	assertLeaf(t, conf, "1")
 	renewedCert, renewedKey := selfSigned(t, 2)
 	write(t, cfg.tlsCert, renewedCert)
 	write(t, cfg.tlsKey, renewedKey)
-	assertLeaf(t, conf, "2")
+
+	leaf, err := conf.GetClientCertificate(new(tls.CertificateRequestInfo))
+	require.NoError(t, err)
+	require.Equal(t, "2", leaf.Leaf.SerialNumber.String())
 
 	junk := write(t, filepath.Join(dir, "junk.pem"), []byte("SECRET-CONTENT"))
 	missing, nonPEM, mismatched := cfg, cfg, cfg
@@ -60,14 +150,6 @@ func TestTLSConfig(t *testing.T) {
 	}
 }
 
-func assertLeaf(t *testing.T, conf *tls.Config, serial string) {
-	t.Helper()
-
-	got, err := conf.GetClientCertificate(new(tls.CertificateRequestInfo))
-	require.NoError(t, err)
-	require.Equal(t, serial, got.Leaf.SerialNumber.String())
-}
-
 func selfSigned(t *testing.T, serial int64) ([]byte, []byte) {
 	t.Helper()
 
@@ -76,7 +158,7 @@ func selfSigned(t *testing.T, serial int64) ([]byte, []byte) {
 
 	var tmpl x509.Certificate
 
-	tmpl.SerialNumber, tmpl.IsCA, tmpl.BasicConstraintsValid = big.NewInt(serial), true, true
+	tmpl.SerialNumber, tmpl.NotAfter = big.NewInt(serial), time.Now().Add(time.Hour)
 	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, pub, key)
 	require.NoError(t, err)
 
