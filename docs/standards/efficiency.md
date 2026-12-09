@@ -28,7 +28,7 @@ This standard applies to Python and Go source, including tests, in this reposito
 | `efficiency-002` | `must` | Fetch a set of items with one batched or list request, not one request per item. | One request for N items costs one round trip, while a request per item costs N. | Pull request review |
 | `efficiency-003` | `must` | Don't sleep inside a loop over items. Wait on an event, or batch the work and wait once. | A sleep per item makes the run time grow with the item count, even when nothing is pending. | `//factory/cli:ast_grep_efficiency` (`efficiency-003-py`) and pull request review for Go |
 | `efficiency-004` | `must` | Reuse the result of an identical read within a run instead of reading again. State the call count of a repeated flow in the pull request that changes it. | A reviewer can see that a flow doesn't repeat a read. | Pull request review |
-| `efficiency-005` | `must` | Iterate a file or iterable directly. Don't call `readlines()`, and don't wrap an iterable in `list()` that one loop or one reducer consumes. | The copy stores every item in memory before the first item reaches the loop. | `//factory/cli:ast_grep_efficiency` (`efficiency-005-py`) and pull request review for Go |
+| `efficiency-005` | `must` | Iterate a file or iterable directly. Don't call `readlines()`, and don't wrap an iterable in `list()` that one loop or one reducer consumes. | The copy stores every item in memory before the loop starts. | `//factory/cli:ast_grep_efficiency` (`efficiency-005-py`) and pull request review for Go |
 
 **Retired IDs (never reused)**: none.
 
@@ -57,10 +57,10 @@ To fix these, make one `gh pr list` call before the loop and wait on an event. I
 
 ## How it's checked
 
-The ast-grep rules `efficiency-001-py`, `efficiency-001-go`, `efficiency-003-py`, `efficiency-003-go`, and `efficiency-005-py` live in `lib/rules/lint/ast_grep/rules/efficiency/`. Each has rule tests, and `@tbhb_rules//lint/ast_grep:efficiency_planted_test` checks that a planted breach in each language is flagged.
+The ast-grep rules `efficiency-001-py`, `efficiency-001-go`, `efficiency-003-py`, `efficiency-003-go`, and `efficiency-005-py` live in `lib/rules/lint/ast_grep/rules/efficiency/`. Each has rule tests. `@tbhb_rules//lint/ast_grep:efficiency_planted_test` scans a planted breach in each language and expects every rule to fire.
 
 `//factory/cli:ast_grep_efficiency` scans the Python package and lists the files that already breach a rule in `factory/cli/efficiency_baseline.txt`. The baseline may only shrink.
-The Go rules aren't wired to a scan of the Go modules yet, so a reviewer checks Go for `efficiency-001`, `efficiency-003`, and `efficiency-005`. In every pull request, reviewers check `efficiency-002` and `efficiency-004`.
+No scan of the Go modules runs the Go rules yet. A reviewer checks Go for `efficiency-001`, `efficiency-003`, and `efficiency-005`. A reviewer also checks `efficiency-002` and `efficiency-004` in each pull request.
 
 ## Exceptions
 
