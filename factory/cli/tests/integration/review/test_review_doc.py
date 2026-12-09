@@ -690,10 +690,8 @@ def test_scan_post_refuses_when_the_scanner_fails(
     assert api.calls == []
 
 
-@pytest.mark.usefixtures("stub_gitleaks")
 def test_scan_post_refuses_when_the_scanner_is_missing() -> None:
-    find_tool = cast("MockType", pr_tools.find_tool)
-    find_tool.side_effect = SystemExit("no gitleaks")
+    cast("MockType", pr_tools.find_tool).side_effect = SystemExit("no gitleaks")
     api = FakeAPI({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match="no gitleaks"):
         review.reply(api, REPO, DOC.pr, 942, "Retested.")
