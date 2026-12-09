@@ -41,6 +41,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("restore", "Check or apply a restore of exported issues."),
     ("show", "Show one issue."),
     ("supersede", "Replace a Decision ruling with a later one."),
+    ("undo", "Rehearse undoing the writer switch from a scenario."),
     ("unblock", "Remove a blocker between issues."),
     ("unlink-sub", "Unlink a child issue from a parent."),
     ("update", "Update an existing issue."),

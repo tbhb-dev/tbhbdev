@@ -26,6 +26,7 @@ from tbhbdev import (
     issue_rehearse,
     issue_status,
     issue_title,
+    issue_undo,
     userconfig,
 )
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
@@ -481,9 +482,13 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
-    if argv[:1] in (["edit"], ["refresh"], ["rehearse"]):
-        run = {"edit": issue_edit.main, "refresh": issue_read_snapshot.refresh_main}
-        return run.get(argv[0], issue_rehearse.main)(argv[1:], prog)
+    if argv[:1] in (["edit"], ["refresh"], ["rehearse"], ["undo"]):
+        run = {
+            "edit": issue_edit.main,
+            "refresh": issue_read_snapshot.refresh_main,
+            "rehearse": issue_rehearse.main,
+        }
+        return run.get(argv[0], issue_undo.main)(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:
