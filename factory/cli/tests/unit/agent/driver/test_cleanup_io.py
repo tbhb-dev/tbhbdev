@@ -6,13 +6,7 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
-from driver_scenarios import (
-    CONFIG,
-    PREPARE,
-    command,
-    launch,
-    ticking,
-)
+from agent_cli_example import command, launch
 
 from tbhbdev.agent import cleanup, metadata, model, runfiles, transport
 from tbhbdev.agent.decisions import request, runfiles_names
@@ -23,6 +17,7 @@ from tbhbdev.testing.builders.agent_driver import (
     git_in,
 )
 from tbhbdev.testing.builders.driver_run import BUILD
+from tbhbdev.testing.builders.driver_scenarios import CONFIG, PREPARE, ticking
 
 if TYPE_CHECKING:
     from pathlib import Path

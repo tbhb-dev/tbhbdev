@@ -5,8 +5,6 @@ from pathlib import PurePosixPath
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from agent_cli_example import run_agent
-
 from tbhbdev.agent import lifecycle, metadata
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.driver import hosts, startup, version_heal
@@ -35,14 +33,6 @@ PREPARE = coordinator.prepare
 
 def arguments(remote: Remote, *options: str) -> list[str]:
     return launch_arguments(remote.prompt, *options)
-
-
-def launch(remote: Remote, *options: str) -> int:
-    return run_agent(arguments(remote, *options))
-
-
-def command(verb: str, *options: str) -> int:
-    return run_agent([verb, "sample", *options])
 
 
 def kept() -> str:
