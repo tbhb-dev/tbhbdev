@@ -148,7 +148,11 @@ def prepare_brief(
         harness=run.request.harness,
         start_ref=run.request.start_ref,
     )
-    if (evaluation := go_sections.evaluation(run.request)) is not None:
+    if (
+        evaluation := go_sections.evaluation(
+            run.request, active=go_sections.live(workspace)
+        )
+    ) is not None:
         kind, _ = evaluation
         snapshot = (workspace / go_sections.SNAPSHOT).read_text(encoding="utf-8")
         changed, tracked = snapshot.split("\0\0", maxsplit=1)

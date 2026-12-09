@@ -67,6 +67,16 @@ def test_unknown_tool_fails_with_usage(
     assert captured.err == f"tbhbdev: unknown tool {name!r}\n{USAGE}"
 
 
+def test_removed_analytics_command_fails_with_root_usage(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert "  analytics\n" not in USAGE
+    assert cli.main(["analytics"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"tbhbdev: unknown tool 'analytics'\n{USAGE}"
+
+
 def test_tool_gets_the_rest_of_argv_and_its_program_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -183,7 +193,6 @@ def test_help_does_not_import_any_tool_modules(tmp_path: Path) -> None:
         "tbhbdev.admin",
         "tbhbdev.adr",
         "tbhbdev.agent.run_host.agy",
-        "tbhbdev.analytics",
         "tbhbdev.bazel",
         "tbhbdev.cue_runtime",
         "tbhbdev.issue",

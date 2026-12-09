@@ -6,10 +6,12 @@ import pytest
 from fake_tool import write_fake
 
 from tbhbdev.install import check_tools, version_check
+from tbhbdev.support import process
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
     from unit.install.conftest import World
 
 
@@ -149,7 +151,14 @@ def test_run_reports_255_when_the_program_is_not_executable(tmp_path: Path) -> N
 
 
 def test_run_reports_255_when_the_program_times_out(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(version_check, "TIMEOUT", 0.2)
-    assert version_check.run(["sleep", "30"]) == (255, "")
+    run = mocker.patch.object(
+        process,
+        "run",
+        autospec=True,
+        return_value=process.Result(process.Outcome.TIMED_OUT, None, b"", b""),
+    )
+    argv = ["sleep", "30"]
+    assert version_check.run(argv) == (255, "")
+    run.assert_called_once_with(argv, timeout=version_check.TIMEOUT)

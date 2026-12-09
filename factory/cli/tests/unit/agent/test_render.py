@@ -1,7 +1,10 @@
 """Report text is a pure function of literal facts."""
 
-from tbhbdev.agent import render
-from tbhbdev.agent.model import Harness, Profile
+from types import SimpleNamespace
+from typing import cast
+
+from tbhbdev.agent import go_sections, render
+from tbhbdev.agent.model import Harness, Profile, RunRequest
 from tbhbdev.support import preflight_policy
 
 FINAL_ONLY = (
@@ -121,3 +124,25 @@ def test_start_ref_brief_uses_an_explicit_lease() -> None:
     assert "`tbhbdev pr edit`" in brief
     assert render.UNFINISHED_MARK in brief
     assert "write the real body" not in render.brief("example", profile=Profile.BUILD)
+
+
+def _go_request(profile: Profile, **attributes: str) -> RunRequest:
+    request = SimpleNamespace(
+        profile=profile, role=None, attributes=tuple(attributes.items())
+    )
+    return cast("RunRequest", request)
+
+
+def test_go_briefs_follow_the_attribute_or_the_activation() -> None:
+    plain = _go_request(Profile.BUILD)
+    assert go_sections.evaluation(plain) is None
+    assert go_sections.evaluation(plain, active=True) == ("build", None)
+    opted = _go_request(Profile.BUILD, **{"tbhb.brief.go-sections": "true"})
+    assert go_sections.evaluation(opted) == ("build", None)
+
+
+def test_an_active_review_without_a_base_keeps_the_generic_brief() -> None:
+    review = _go_request(Profile.REVIEW)
+    assert go_sections.evaluation(review, active=True) is None
+    based = _go_request(Profile.REVIEW, **{"tbhb.brief.go-base": "main"})
+    assert go_sections.evaluation(based, active=True) == ("review", "main")
