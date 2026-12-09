@@ -12,7 +12,7 @@ status: draft
 
 - Adds each key in `ops_apply_account_session_keys` to the account's `authorized_keys`. Keys already there stay.
 - Writes `~/.ssh/environment` with `PATH` set to `ops_apply_account_path`. The SSH daemon reads that file when `PermitUserEnvironment` allows it. The role leaves the daemon's configuration alone.
-- Clones each entry of `ops_apply_account_repos` as the account and sets `remote.origin.pushurl` to `no_push` in the clone. The role leaves an existing clone alone, which keeps a converged host unchanged.
+- Clones each entry of `ops_apply_account_repos` as the account and checks out its `version` (default `main`) and sets `remote.origin.pushurl` to `no_push` in the clone. The role leaves an existing clone alone, which keeps a converged host unchanged.
 
 The caller supplies both lists. Options are in `meta/argument_specs.yml`.
 

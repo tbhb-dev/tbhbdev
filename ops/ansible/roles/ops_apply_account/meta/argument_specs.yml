@@ -37,3 +37,7 @@ argument_specs:
             type: path
             required: true
             description: Clone directory.
+          version:
+            type: str
+            default: main
+            description: Branch or tag to check out when the clone is made.

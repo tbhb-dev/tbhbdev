@@ -35,6 +35,7 @@
   ansible.builtin.git:
     repo: "{{ item.url }}"
     dest: "{{ item.dest }}"
+    version: "{{ item.version | default('main') }}"
     update: false
   become: true
   become_user: "{{ ops_apply_account_user }}"
