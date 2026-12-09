@@ -15,7 +15,7 @@ MAX_SWAP_IN_PAGES_PER_SECOND = 1000
 
 UNFIT_LINE = "unfit"
 
-type Reason = Literal["load", "memory", "pressure", "heal", "unreadable", "unfit"]
+type Reason = Literal["load", "memory", "pressure", "heal", "unreadable"]
 
 
 @dataclass(frozen=True)
@@ -246,21 +246,15 @@ def decide(
     return decision.refuse, decision.message
 
 
-def refuse_unfit(host: Host, decision: Decision, *, ignore: bool) -> Decision:
-    """DECISION, or a refusal for an unfit host, which outranks any other reason.
+def warn_unfit(host: Host, decision: Decision) -> Decision:
+    """DECISION with a warning that the host's fitness file says it is unfit.
 
-    A warn-only host and IGNORE turn the refusal into a warning.
+    The file can be stale, and a failing check there may concern a harness the
+    launch does not use, so it never refuses a launch.
     """
-    message = f"{host.name}: host fitness check failed"
-    if host.limits_warn_only or ignore:
-        warning = f"warning: {message}"
-        return Decision(
-            refuse=decision.refuse,
-            message="\n".join(filter(None, [decision.message, warning])),
-            reason=decision.reason,
-        )
+    warning = f"warning: {host.name}: host fitness check failed"
     return Decision(
-        refuse=True,
-        message=f"{message}; pass --ignore-limits to launch anyway",
-        reason="unfit",
+        refuse=decision.refuse,
+        message="\n".join(filter(None, [decision.message, warning])),
+        reason=decision.reason,
     )
