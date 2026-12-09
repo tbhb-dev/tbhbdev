@@ -9,7 +9,7 @@ Each plan window of each account produces one series per metric. OpenTelemetry n
 | Metric | Unit | Meaning |
 | --- | --- | --- |
 | `agent_capacity_window_utilization_ratio` | ratio, 0 to 1 | Share of the plan window already used. |
-| `agent_capacity_window_reset_time_seconds` | Unix seconds | When the window resets. Missing when the source doesn't report a reset time. |
+| `agent_capacity_window_reset_time_seconds` | Unix seconds | When the window resets, if the source reports a reset time. |
 | `agent_capacity_snapshot_age_seconds` | seconds | Age of the observation behind the reading. |
 
 The exporter also writes `agent_capacity_window_tokens` with the extra labels `model` and `token_type`. It counts tokens from Claude transcripts and this runbook leaves it out.
