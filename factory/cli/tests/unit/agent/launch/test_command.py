@@ -16,10 +16,10 @@ import pytest
 from agent_example import LINUX, settings
 
 from tbhbdev import secrets, telemetry, userconfig
-from tbhbdev.agent import cli_bundle, transport
+from tbhbdev.agent import cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.driver import launch, metadata, startup, version_heal
+from tbhbdev.agent.driver import launch, startup, version_heal
 from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
@@ -94,15 +94,15 @@ def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) 
     return path
 
 
-def test_main_without_host_refuses(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+def test_launch_without_host_exits_3_naming_each_refused_host(
+    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
-    with pytest.raises(Invalid, match="--host"):
-        command.main(launch_argv(brief)[2:], PROG)
-    assert not metadata.metadata_path("sample").exists()
-    assert command.main(["--help"], PROG) == 0
+    assert not admitting
+    busy = dataclasses.replace(LINUX, name="busy", auto_select=True)
+    cfg = dataclasses.replace(settings(), hosts=(LINUX, busy))
+    monkeypatch.setattr(agent_settings, "load", lambda: cfg)
+    probe(monkeypatch, BUSY)
+    assert command.main(launch_argv(brief)[2:], PROG) == 3
 
 
 @pytest.mark.parametrize("name", ["prepare-EXAMPLE-MACOS", "prepare-EXAMPLEHOST01"])

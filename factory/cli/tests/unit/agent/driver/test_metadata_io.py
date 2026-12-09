@@ -15,11 +15,9 @@ from driver_scenarios import (
     launch,
 )
 
+from tbhbdev.agent import metadata
 from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver import launch as coordinator
-from tbhbdev.agent.driver import (
-    metadata,
-)
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:

@@ -17,13 +17,13 @@ import json
 import re
 import shutil
 import socket
-import subprocess  # nosec B404
 import sys
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
 from tbhbdev import userconfig, version
+from tbhbdev.support import process
 
 REPO_URL = "https://github.com/tbhb-dev/tbhbdev"
 TOOL_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
@@ -44,12 +44,12 @@ Runner = Callable[[list[str]], tuple[int, str]]
 def run(argv: list[str]) -> tuple[int, str]:
     """Run ARGV and return its exit status and stdout; 255 when it can't run."""
     try:
-        done = subprocess.run(  # nosec B603
-            argv, capture_output=True, text=True, timeout=TIMEOUT, check=False
-        )
-    except OSError, subprocess.TimeoutExpired:
+        done = process.run(argv, timeout=TIMEOUT)
+    except OSError:
         return SSH_FAILED, ""
-    return done.returncode, done.stdout
+    if done.returncode is None:
+        return SSH_FAILED, ""
+    return done.returncode, done.stdout.decode(errors="replace")
 
 
 def local_name() -> str:

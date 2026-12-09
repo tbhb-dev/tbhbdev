@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 from analytics_fakes import FakeConnection, packaged
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.analytics import catalog
 from tbhbdev.analytics.model import Catalog, Relation
@@ -30,11 +31,12 @@ EXPECTED = Catalog(
 
 
 @pytest.mark.parametrize("encoded", [False, True])
-def test_read(encoded: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
+def test_read(encoded: bool, mocker: MockerFixture) -> None:
+    mocker.patch.object(
         catalog,
         "files",
-        packaged(
+        autospec=True,
+        side_effect=packaged(
             files("tbhbdev.analytics").joinpath("data", "catalog.sql"),
             "data",
             "catalog.sql",
@@ -48,11 +50,12 @@ def test_read(encoded: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
-def test_packaged_contract(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
+def test_packaged_contract(mocker: MockerFixture) -> None:
+    mocker.patch.object(
         catalog,
         "files",
-        packaged(
+        autospec=True,
+        side_effect=packaged(
             files("tbhbdev.analytics").joinpath("data", "contract.json"),
             "data",
             "contract.json",

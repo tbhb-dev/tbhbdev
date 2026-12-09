@@ -17,17 +17,19 @@ from uuid import uuid4
 from tbhbdev import (
     content_vet,
     issue_check,
+    issue_edit,
     issue_help,
     issue_ids,
     issue_import,
     issue_move_touches,
     issue_record_audit,
     issue_status,
+    issue_title,
     userconfig,
 )
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, SubprocessError, visibility
+from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
@@ -184,13 +186,12 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         request = (args.request_id, args.if_version)
         note = WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
+    issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
     current = api.rest("GET", ref.path)
     _check_version(args, current.get("version"))
     payload = _fields(args, current.get("state"))
-    if title := payload.get("title"):
-        repo = f"{ref.owner}/{ref.repo}"
-        content.check_text(api, title, "issue title", visibility(api, repo), repo=repo)
+    issue_title.scan(api, ref, payload.get("title"))
     if payload.get("state") == "closed":
         content.close_issue(ref, "completed", client=api, dry_run=True)
     if args.dry_run:
@@ -343,9 +344,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("lint", help="Lint a draft or an issue.")
-    lint.add_argument(
-        "source", help="A draft file, - for standard input, or owner/repo#N."
-    )
+    lint.add_argument("source", help="A draft file, - for stdin, or owner/repo#N.")
     lint.add_argument("--type", choices=sorted(content_vet.WORK_VARIANTS))
     lint.add_argument("--schemas", type=Path, default=content_vet.SCHEMAS)
     check = commands.add_parser("check", help="Check a live GitHub issue.")
@@ -402,7 +401,9 @@ def _run_staged(argv: list[str], prog: str) -> int:
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
-    code = _skip_other_type(args.source, prog) if args.skip_other_types else None
+    code = None
+    if args.skip_other_types:
+        code = issue_check.skip_other_type(args.source, prog)
     if code is not None:
         return code
     return issue_check.run(
@@ -410,23 +411,6 @@ def _run_check(args: argparse.Namespace, prog: str) -> int:
         json_output=args.json,
         **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
     )
-
-
-def _skip_other_type(source: str, prog: str) -> int | None:
-    """Return an exit code when the issue is not a type the check handles."""
-    if (ref := issue_read.qualified_ref(source)) is None:
-        print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
-        return 2
-    try:
-        found = GitHubClient().rest("GET", ref.path)
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
-        return 2
-    type_name = issue_check.issue_type_name(found)
-    if type_name in issue_check.APP_TYPES:
-        return None
-    print(f"skipped: {type_name or 'untyped'} issues are not checked")
-    return 0
 
 
 def _run_import(file: Path, prog: str) -> int:
@@ -499,8 +483,11 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
-    if argv[:1] == ["pickup"]:
-        return issue_pickup.main(argv[1:], prog)
+    if argv[:1] in (["edit"], ["refresh"]):
+        run = issue_edit.main if argv[0] == "edit" else issue_read_snapshot.refresh_main
+        return run(argv[1:], prog)
+    if argv[:1] in (["pickup"], ["replay"]):
+        return issue_pickup.main(argv, prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:

@@ -5,9 +5,9 @@
 
 import json
 import sys
-from unittest.mock import Mock
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.pull_request import size_gate as sg
 
@@ -32,13 +32,17 @@ GOOD = {
 @pytest.mark.parametrize("tools", [{}, {"scc": "/tools/scc", "git": "/tools/git"}])
 @pytest.mark.parametrize("default_ref", [None, "origin/trunk"])
 def test_counts(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     failed: str | None,
     tools: dict[str, str],
     default_ref: str | None,
 ) -> None:
-    runner = Mock(return_value=done(0, json.dumps({**GOOD, "failed": failed})))
-    monkeypatch.setattr(sg.process, "run", runner)
+    runner = mocker.patch.object(
+        sg.process,
+        "run",
+        autospec=True,
+        return_value=done(0, json.dumps({**GOOD, "failed": failed})),
+    )
     scc, git = tools.get("scc", "scc"), tools.get("git", "git")
     assert sg.size_counts(
         "origin/main", "HEAD", default_ref=default_ref, scc=scc, git=git
@@ -65,10 +69,11 @@ def test_counts(
 
 
 def test_counter_runs_in_the_given_environment(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    runner = Mock(return_value=done(0, json.dumps(GOOD)))
-    monkeypatch.setattr(sg.process, "run", runner)
+    runner = mocker.patch.object(
+        sg.process, "run", autospec=True, return_value=done(0, json.dumps(GOOD))
+    )
     sg.size_counts("base", "head", env={"A": "1"})
     assert runner.call_args.kwargs["options"] == sg.process.Options(env={"A": "1"})
 
@@ -76,10 +81,15 @@ def test_counter_runs_in_the_given_environment(
 @pytest.mark.parametrize("error", [OSError("no bash"), None])
 @pytest.mark.parametrize("stderr", ["missing target\n", ""])
 def test_counter_errors(
-    monkeypatch: pytest.MonkeyPatch, error: OSError | None, stderr: str
+    mocker: MockerFixture, error: OSError | None, stderr: str
 ) -> None:
-    runner = Mock(side_effect=error, return_value=done(2, "", stderr))
-    monkeypatch.setattr(sg.process, "run", runner)
+    mocker.patch.object(
+        sg.process,
+        "run",
+        autospec=True,
+        side_effect=error,
+        return_value=done(2, "", stderr),
+    )
     reason = "no bash" if error else (stderr.strip() or "counter exited 2")
     with pytest.raises(sg.SizeCountError, match=reason):
         sg.size_counts("base", "head")
@@ -93,17 +103,17 @@ def test_counter_errors(
     ],
 )
 def test_counter_that_never_finishes_or_starts(
-    monkeypatch: pytest.MonkeyPatch, outcome: sg.process.Outcome, reason: str
+    mocker: MockerFixture, outcome: sg.process.Outcome, reason: str
 ) -> None:
     result = sg.process.Result(outcome, None, b"", b"")
-    monkeypatch.setattr(sg.process, "run", Mock(return_value=result))
+    mocker.patch.object(sg.process, "run", autospec=True, return_value=result)
     with pytest.raises(sg.SizeCountError, match=reason):
         sg.size_counts("base", "head")
 
 
 @pytest.mark.parametrize("stdout", ["", "{}\n{}", "not JSON"])
-def test_bad_json(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
-    monkeypatch.setattr(sg.process, "run", Mock(return_value=done(0, stdout)))
+def test_bad_json(mocker: MockerFixture, stdout: str) -> None:
+    mocker.patch.object(sg.process, "run", autospec=True, return_value=done(0, stdout))
     with pytest.raises(sg.SizeCountError, match=r"^counter returned invalid JSON$"):
         sg.size_counts("base", "head")
 
@@ -126,8 +136,10 @@ def test_bad_json(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
         *[{**GOOD, "failed": value} for value in (True, 0, [0], {"x": 0}, "other")],
     ],
 )
-def test_bad_counts(monkeypatch: pytest.MonkeyPatch, data: object) -> None:
-    monkeypatch.setattr(sg.process, "run", Mock(return_value=done(0, json.dumps(data))))
+def test_bad_counts(mocker: MockerFixture, data: object) -> None:
+    mocker.patch.object(
+        sg.process, "run", autospec=True, return_value=done(0, json.dumps(data))
+    )
     with pytest.raises(
         sg.SizeCountError, match=r"^counter returned invalid size counts$"
     ):

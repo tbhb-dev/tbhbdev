@@ -7,12 +7,14 @@ import json
 import os
 import shutil
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fake_tool import (
     write_fake,
 )
+from unit.content.test_issues import RecordingClient
+from unit.content.test_issues import scans as issue_scans
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_draft_samples import BASE, replace_once
 from unit.pull_request.pr_test_support import (
@@ -21,16 +23,25 @@ from unit.pull_request.pr_test_support import (
     World,
     copy_pr_baseline,
 )
+from unit.pull_request.test_close import ENV, root, trailer_line
+from unit.pull_request.test_close import gh as close_gh
 
+from tbhbdev.content import issues as cw
 from tbhbdev.pull_request import body as pr_body
+from tbhbdev.pull_request import close, opened
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import prose as pr_prose
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockType
+    from unit.pull_request.test_close import Gh
+
 
 draft_world = pr_test_support.draft_world
+gh = close_gh
+scans = issue_scans
 host_names = pr_test_support.host_names
 world = pr_test_support.world
 
@@ -448,3 +459,101 @@ def test_rumdl_line_length_is_off_for_drafts() -> None:
         "MD013"
         in (WORKSPACE / ".rumdl.toml").read_text().split("disable")[1].split("]")[0]
     )
+
+
+def test_a_failing_close_returns_gh_exit_code(gh: Gh) -> None:
+    opened.record_opened(root(), ["tbhb-dev/tbhbdev#7"])
+    gh.close_rc = 4
+    assert close.main(["pr", "close", "7", "--reason", "r"], env=ENV) == 4
+
+
+def test_check_outgoing_scans_and_refuses(scans: list[tuple[str, str]]) -> None:
+    client = RecordingClient()
+    cw.check_outgoing(client, "Fine", "close comment", "example/demo")
+    with pytest.raises(cw.Refused):
+        cw.check_outgoing(client, "refuse", "close comment", "example/demo")
+    assert scans == [("Fine", "close comment"), ("refuse", "close comment")]
+    assert client.calls == []
+
+
+def outgoing_check() -> MockType:
+    """Return the check the gh fixture put in place of the content guard."""
+    return cast("MockType", close.content.check_outgoing)
+
+
+def vale_lint() -> MockType:
+    """Return the lint the gh fixture put in place of the prose check."""
+    return cast("MockType", pr_prose.lint)
+
+
+def test_close_comment_refuses_a_secret_before_any_request(gh: Gh) -> None:
+    refuse = outgoing_check()
+    refuse.side_effect = cw.Refused("secret")
+    with pytest.raises(SystemExit, match="secret"):
+        close.close_comment("ghp_" + "a" * 36, "", trailer_line(), "tbhb-dev/tbhbdev")
+    assert refuse.call_args.args[2:] == ("close comment", "tbhb-dev/tbhbdev")
+    assert gh.calls == []
+
+
+def test_close_comment_refuses_a_vale_error_before_any_request(gh: Gh) -> None:
+    lint = vale_lint()
+    lint.return_value = [(1, "vale ai-tells.Phrase: avoid this")]
+    with pytest.raises(SystemExit, match=r"line 1: vale ai-tells\.Phrase"):
+        close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
+    assert lint.call_args.kwargs["vale_only"] is True
+    assert gh.calls == []
+
+
+def test_close_refuses_a_flagged_comment_without_closing(gh: Gh) -> None:
+    outgoing_check().side_effect = cw.Refused("secret")
+    with pytest.raises(SystemExit, match="secret"):
+        close.main(["issue", "close", "3", "--reason", "completed"], env=ENV)
+    assert [call[1] for call in gh.calls] == ["view"]
+
+
+def test_close_comment_refuses_when_vale_cannot_run(gh: Gh) -> None:
+    vale_lint().side_effect = OSError("no vale")
+    with pytest.raises(SystemExit, match="Vale could not run: no vale"):
+        close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
+    assert gh.calls == []
+
+
+CLOSE_COMMANDS = [
+    pytest.param(
+        ["pr", "close", "7", "--reason", "stale"],
+        "Closed by a session other than the opener.\n\nstale",
+        id="pr",
+    ),
+    pytest.param(
+        ["issue", "close", "3", "--reason", "completed", "--comment", "Done."],
+        "Done.",
+        id="issue",
+    ),
+]
+
+
+@pytest.mark.parametrize(("argv", "prose"), CLOSE_COMMANDS)
+def test_close_sends_vale_the_prose_and_everything_else_the_full_text(
+    gh: Gh, argv: list[str], prose: str
+) -> None:
+    line = trailer_line()
+    assert ";" in line
+    outgoing = outgoing_check()
+    lint = vale_lint()
+    assert close.main(argv, env=ENV) == 0
+    full = f"{prose}\n\n{line}\n"
+    assert lint.call_args.args[:2] == (prose.splitlines(), 1)
+    assert lint.call_args.kwargs["vale_only"] is True
+    assert outgoing.call_args.args[1:] == (full, "close comment", "tbhb-dev/tbhbdev")
+    assert gh.calls[-1][-1] == full
+
+
+@pytest.mark.parametrize(("argv", "prose"), CLOSE_COMMANDS)
+def test_a_vale_finding_on_the_prose_stops_the_close(
+    gh: Gh, argv: list[str], prose: str
+) -> None:
+    del prose
+    vale_lint().return_value = [(1, "vale x.Y: bad")]
+    with pytest.raises(SystemExit, match=r"line 1: vale x\.Y: bad"):
+        close.main(argv, env=ENV)
+    assert [call[1] for call in gh.calls] == ["view"]
