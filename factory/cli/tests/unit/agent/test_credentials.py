@@ -14,6 +14,7 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.content import issue_client, issues
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -238,9 +239,7 @@ def test_create_issue_picks_the_app_by_issue_type(
             apps.append(app)
 
         @override
-        def rest(
-            self, method: str, path: str, payload: issues.Json | None = None
-        ) -> issues.Json:
+        def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
             return {"visibility": "public", "full_name": "example/demo"}
 
     monkeypatch.setattr(issues, "GitHubClient", Spy)

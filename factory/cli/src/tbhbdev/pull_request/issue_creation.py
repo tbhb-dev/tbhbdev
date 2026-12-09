@@ -14,13 +14,12 @@ from tbhbdev.content import task_parent
 from tbhbdev.content.issue_client import GitHubClient, visibility
 from tbhbdev.content.issues import _outgoing_body, issue_create, issue_journal
 from tbhbdev.pull_request import close
+lazy from tbhbdev.support.json import Json
 
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
 
 
-def _verify_created_issue(
-    current: content.Json, payload: content.Json, marker: str
-) -> None:
+def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
     labels = current.get("labels")
     names = (
         [
@@ -44,7 +43,7 @@ def _verify_created_issue(
         raise content.Refused(msg)
 
 
-def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
+def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
     caller = "tbhbdev issue create"
     if args.reason is not None:
         caller += f": {args.reason}"
@@ -53,7 +52,7 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
     marker = f"<!-- tbhbdev-issue-id:{receipt['request_id']} -->"
     body = _outgoing_body(body).rstrip("\r\n")
     body = f"{body}\n\n{marker}"
-    payload: content.Json = {
+    payload: Json = {
         "title": args.title,
         "body": body,
         "type": args.type,
@@ -126,7 +125,7 @@ def main(argv: list[str], prog: str) -> int:
         pending.append("link_parent")
     if args.blocked_by is not None:
         pending.append("link_blocker")
-    receipt: content.Json = {
+    receipt: Json = {
         "request_id": str(request_id),
         "issue_id": None,
         "pending_steps": pending,

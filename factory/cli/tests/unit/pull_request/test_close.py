@@ -14,11 +14,12 @@ import pytest
 from tbhbdev import userconfig
 from tbhbdev.content.issue import link_edges as edges
 from tbhbdev.content.issue_client import IssueRef
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content_model import Refused
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
 from tbhbdev.support import tools
 from tbhbdev.testing.builders.agent import settings
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

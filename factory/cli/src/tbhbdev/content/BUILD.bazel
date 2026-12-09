@@ -31,6 +31,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/support:gh_command",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/src/tbhbdev/support:vale",
     ],
@@ -56,6 +57,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:work_notes",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:resolve",
     ],
 )
@@ -70,6 +72,7 @@ cli_py_library(
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content/issue:link_checks",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 

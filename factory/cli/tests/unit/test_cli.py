@@ -14,7 +14,7 @@ from tbhbdev import cli, secret
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import roll_up as issue_roll_up
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content_model import Json
+from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from pathlib import Path

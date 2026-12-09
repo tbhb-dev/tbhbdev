@@ -15,7 +15,7 @@ from tbhbdev.content.issue.read_snapshot import behind_gateway, snapshot_store
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 JOURNAL = ".restore-journal.json"
 _KEYS = ("address", "title", "state", "type", "labels", "fields", "graph", "updated_at")
