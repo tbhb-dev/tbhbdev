@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from unit.content import snapshot_cases as sc
 
-from tbhbdev.content import issue_render
+from tbhbdev.content import issue_restore as issue_render
 from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content_model import Refused
 
@@ -158,6 +158,6 @@ def test_render_refuses_a_directory_with_notes_and_a_missing_snapshot(
 
 def test_the_render_verb_reports_the_note_count(env: Path) -> None:
     parser = argparse.ArgumentParser()
-    issue_render.add_arguments(parser.add_subparsers().add_parser)
+    issue_render.add_render(parser.add_subparsers().add_parser)
     args = parser.parse_args(["render", "--repo", _REPOS[0], "--out", str(env / "v")])
     assert args.handler(args) == "Rendered 3 issue notes."
