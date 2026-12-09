@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from tbhbdev import cli
+from tbhbdev import cli, secret
 from tbhbdev.content import issue_client, issue_roll_up, issues
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json
@@ -94,6 +94,10 @@ def test_module_entry_point_runs_the_command(tmp_path: Path) -> None:
 def test_every_tool_resolves_to_a_callable() -> None:
     for name in cli.TOOLS:
         assert callable(cli.TOOLS[name])
+
+
+def test_the_secret_command_is_registered() -> None:
+    assert cli.TOOLS["secret"] is secret.main
 
 
 # Events from factory/cli/tests/unit/bazel/testdata/cached.jsonl.

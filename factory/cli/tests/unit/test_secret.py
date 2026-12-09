@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from tbhbdev import cli, secret, secrets
+from tbhbdev import secret, secrets
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,10 +40,6 @@ def run(argv: list[str], stdin: str = "") -> int:
         return secret.main(argv, PROG)
     finally:
         sys.stdin = sys.__stdin__
-
-
-def test_the_command_is_registered() -> None:
-    assert cli.TOOLS["secret"] is secret.main
 
 
 def test_read_prints_exactly_the_value(
