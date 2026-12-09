@@ -6,6 +6,7 @@
 package files
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -14,6 +15,9 @@ import (
 	"path/filepath"
 	"syscall"
 )
+
+// privateMode is the mode of the temporary file and of the lock file.
+const privateMode os.FileMode = 0o600
 
 var _ error = syscall.Errno(0)
 
@@ -34,27 +38,65 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 // writeAtomic runs the steps of WriteAtomic. When step is not nil it is called
 // before each named step and a non-nil result stops the write there.
 func writeAtomic(path string, data []byte, perm os.FileMode, step func(name string) error) error {
-	dir := filepath.Dir(path)
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return fmt.Errorf("open directory of %s: %w", path, err)
+	}
 
+	err = writeIn(root, filepath.Base(path), data, perm, step)
+
+	return errors.Join(err, root.Close())
+}
+
+// writeIn writes the file name in root through a temporary file.
+func writeIn(root *os.Root, name string, data []byte, perm os.FileMode, step func(name string) error) error {
 	err := runHook(step, "create")
 	if err != nil {
 		return err
 	}
 
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	tmpName := "." + name + ".tmp-" + rand.Text()
+
+	tmp, err := root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateMode)
 	if err != nil {
-		return fmt.Errorf("create temp file for %s: %w", path, err)
+		return fmt.Errorf("create temp file for %s: %w", name, err)
 	}
 
-	err = replace(tmp, path, data, perm, step)
-	if err != nil {
-		_ = tmp.Close()           //nolint:errcheck // best-effort cleanup; the write error is returned
-		_ = os.Remove(tmp.Name()) //nolint:errcheck,gosec // best-effort cleanup; the write error is returned
+	actions := []struct {
+		run  func() error
+		name string
+	}{
+		{name: "write", run: func() error {
+			_, writeErr := tmp.Write(data)
+			if writeErr != nil {
+				return fmt.Errorf("write data: %w", writeErr)
+			}
 
-		return err
+			return nil
+		}},
+		{name: "chmod", run: func() error { return tmp.Chmod(perm) }},
+		{name: "sync", run: tmp.Sync},
+		{name: "close", run: tmp.Close},
+		{name: "rename", run: func() error { return root.Rename(tmpName, name) }},
 	}
 
-	return syncDir(dir)
+	for _, action := range actions {
+		err = runHook(step, action.name)
+		if err == nil {
+			err = action.run()
+		}
+
+		if err != nil {
+			closeErr := tmp.Close()
+			if errors.Is(closeErr, os.ErrClosed) {
+				closeErr = nil
+			}
+
+			return errors.Join(fmt.Errorf("%s %s: %w", action.name, name, err), closeErr, root.Remove(tmpName))
+		}
+	}
+
+	return syncDir(root)
 }
 
 func runHook(step func(name string) error, name string) error {
@@ -65,53 +107,16 @@ func runHook(step func(name string) error, name string) error {
 	return step(name)
 }
 
-// replace fills tmp and renames it over path.
-func replace(tmp *os.File, path string, data []byte, perm os.FileMode, step func(name string) error) error {
-	actions := []struct {
-		run  func() error
-		name string
-	}{
-		{name: "write", run: func() error {
-			_, err := tmp.Write(data)
-			if err != nil {
-				return fmt.Errorf("write: %w", err)
-			}
-
-			return nil
-		}},
-		{name: "chmod", run: func() error { return tmp.Chmod(perm) }},
-		{name: "sync", run: tmp.Sync},
-		{name: "close", run: tmp.Close},
-		{name: "rename", run: func() error {
-			return os.Rename(tmp.Name(), path) //nolint:gosec // the caller names the path
-		}},
-	}
-
-	for _, action := range actions {
-		err := runHook(step, action.name)
-		if err != nil {
-			return err
-		}
-
-		err = action.run()
-		if err != nil {
-			return fmt.Errorf("%s %s: %w", action.name, path, err)
-		}
-	}
-
-	return nil
-}
-
-// syncDir makes a rename in dir durable.
-func syncDir(dir string) error {
-	handle, err := os.Open(dir) //nolint:gosec // the caller names the directory
+// syncDir makes a rename in root durable.
+func syncDir(root *os.Root) error {
+	handle, err := root.Open(".")
 	if err != nil {
-		return fmt.Errorf("open directory %s: %w", dir, err)
+		return fmt.Errorf("open directory %s: %w", root.Name(), err)
 	}
 
 	err = errors.Join(handle.Sync(), handle.Close())
 	if err != nil {
-		return fmt.Errorf("sync directory %s: %w", dir, err)
+		return fmt.Errorf("sync directory %s: %w", root.Name(), err)
 	}
 
 	return nil
@@ -127,7 +132,7 @@ type Lock struct {
 // another, until Release. Lock a file next to the data, not the data file
 // itself, because WriteAtomic replaces the data file.
 func Acquire(path string) (*Lock, error) {
-	handle, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // the caller names its lock file
+	handle, err := openLockFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("open lock file %s: %w", path, err)
 	}
@@ -146,6 +151,18 @@ func Acquire(path string) (*Lock, error) {
 	}
 
 	return &Lock{file: handle}, nil
+}
+
+// openLockFile opens, and creates if needed, the file at path.
+func openLockFile(path string) (*os.File, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("open directory: %w", err)
+	}
+
+	handle, err := root.OpenFile(filepath.Base(path), os.O_CREATE|os.O_RDWR, privateMode)
+
+	return handle, errors.Join(err, root.Close())
 }
 
 // Release drops the lock. Closing the file releases the flock.

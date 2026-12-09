@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package files //nolint:testpackage // the test stops writeAtomic at each step
+package files_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files"
 )
 
 const (
@@ -39,24 +41,25 @@ func TestMain(m *testing.M) {
 // runCounterWorker adds one to the counter file helperRounds times, each time
 // under the lock, so a lost update shows as a short final count.
 func runCounterWorker(dir string) int {
-	counter := filepath.Join(dir, "counter")
-
 	for range helperRounds {
-		lock, err := Acquire(filepath.Join(dir, "counter.lock"))
+		lock, err := files.Acquire(filepath.Join(dir, "counter.lock"))
 		if err != nil {
 			return 1
 		}
 
-		raw, _ := os.ReadFile(counter)        //nolint:gosec,errcheck // a missing counter starts at zero
-		count, _ := strconv.Atoi(string(raw)) //nolint:errcheck // an empty counter starts at zero
+		count := 0
 
-		err = WriteAtomic(counter, []byte(strconv.Itoa(count+1)), 0o600)
-		if err != nil {
+		raw, err := fs.ReadFile(os.DirFS(dir), "counter")
+		if err == nil {
+			count, err = strconv.Atoi(string(raw))
+		}
+
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return 1
 		}
 
-		err = lock.Release()
-		if err != nil {
+		err = files.WriteAtomic(filepath.Join(dir, "counter"), []byte(strconv.Itoa(count+1)), 0o600)
+		if err != nil || lock.Release() != nil {
 			return 1
 		}
 	}
@@ -70,10 +73,10 @@ type failer interface {
 	Fatal(args ...any)
 }
 
-func readFile(t failer, path string) string {
+func readFile(t failer, dir string) string {
 	t.Helper()
 
-	raw, err := os.ReadFile(path) //nolint:gosec // the test names its own path
+	raw, err := fs.ReadFile(os.DirFS(dir), "data")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,17 +105,17 @@ func TestWriteAtomicStoppedAtEachStep(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "data")
 
-			err := WriteAtomic(path, []byte("old"), 0o600)
+			err := files.WriteAtomic(path, []byte("old"), 0o600)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			err = writeAtomic(path, []byte("new"), 0o600, stopAt(name))
+			err = files.WriteAtomicSteps(path, []byte("new"), 0o600, stopAt(name))
 			if !errors.Is(err, errStopped) {
 				t.Fatalf("err = %v, want stopped", err)
 			}
 
-			if got := readFile(t, path); got != "old" {
+			if got := readFile(t, dir); got != "old" {
 				t.Fatalf("content = %q, want old", got)
 			}
 
@@ -127,20 +130,20 @@ func TestWriteAtomicStoppedAtEachStep(t *testing.T) {
 func TestWriteAtomicReplacesContentAndMode(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "data")
+	dir := t.TempDir()
 
 	for _, content := range []string{"first", "second, longer", ""} {
-		err := WriteAtomic(path, []byte(content), 0o640)
+		err := files.WriteAtomic(filepath.Join(dir, "data"), []byte(content), 0o640)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if got := readFile(t, path); got != content {
+		if got := readFile(t, dir); got != content {
 			t.Fatalf("content = %q, want %q", got, content)
 		}
 	}
 
-	info, err := os.Stat(path)
+	info, err := fs.Stat(os.DirFS(dir), "data")
 	if err != nil {
 		t.Errorf("stat: %v", err)
 
@@ -156,29 +159,35 @@ func TestLockedWritersDoNotInterleave(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	cmds := make([]*exec.Cmd, helperWorkers)
+	procs := make([]*os.Process, helperWorkers)
 
-	for index := range cmds {
-		cmds[index] = exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // re-runs this binary as a worker
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		cmds[index].Env = append(os.Environ(), helperEnv+"="+dir)
+	attr := new(os.ProcAttr)
 
-		err := cmds[index].Start()
+	attr.Env = append(os.Environ(), helperEnv+"="+dir)
+	attr.Files = []*os.File{os.Stdin, os.Stdout, os.Stderr}
+
+	for index := range procs {
+		procs[index], err = os.StartProcess(executable, []string{executable}, attr)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	for _, cmd := range cmds {
-		err := cmd.Wait()
-		if err != nil {
-			t.Fatalf("worker failed: %v", err)
+	for _, proc := range procs {
+		state, waitErr := proc.Wait()
+		if waitErr != nil || !state.Success() {
+			t.Fatalf("worker failed: %v %v", state, waitErr)
 		}
 	}
 
-	want := strconv.Itoa(helperRounds * helperWorkers)
-	if got := readFile(t, filepath.Join(dir, "counter")); got != want {
-		t.Fatalf("counter = %q, want %s: a locked update was lost", got, want)
+	raw, err := fs.ReadFile(os.DirFS(dir), "counter")
+	if want := strconv.Itoa(helperRounds * helperWorkers); err != nil || string(raw) != want {
+		t.Fatalf("counter = %q (err %v), want %s: a locked update was lost", raw, err, want)
 	}
 }
 
@@ -188,7 +197,7 @@ func TestDigestEqualForEqualBytesAndChangesWithOneByte(t *testing.T) {
 	rapid.Check(t, func(prop *rapid.T) {
 		data := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(prop, "data")
 
-		if got, again := Digest(data), Digest(append([]byte(nil), data...)); got != again {
+		if got, again := files.Digest(data), files.Digest(append([]byte(nil), data...)); got != again {
 			prop.Fatalf("equal bytes gave %s and %s", got, again)
 		}
 
@@ -196,7 +205,7 @@ func TestDigestEqualForEqualBytesAndChangesWithOneByte(t *testing.T) {
 		index := rapid.IntRange(0, len(data)-1).Draw(prop, "index")
 		edited[index] ^= rapid.Byte().Filter(func(b byte) bool { return b != 0 }).Draw(prop, "flip")
 
-		if Digest(data) == Digest(edited) {
+		if files.Digest(data) == files.Digest(edited) {
 			prop.Fatalf("editing byte %d did not change the digest", index)
 		}
 	})
@@ -213,20 +222,20 @@ func TestWriteAtomicLeavesOneOfTwoContents(t *testing.T) {
 		newData := rapid.SliceOf(rapid.Byte()).Draw(prop, "new")
 		stop := rapid.SampledFrom(append([]string{""}, allSteps()...)).Draw(prop, "stop")
 
-		err := WriteAtomic(path, oldData, 0o600)
+		err := files.WriteAtomic(path, oldData, 0o600)
 		if err != nil {
 			prop.Fatal(err)
 		}
 
-		_ = writeAtomic(path, newData, 0o600, stopAt(stop)) //nolint:errcheck // the stop is the point
-
+		err = files.WriteAtomicSteps(path, newData, 0o600, stopAt(stop))
 		want := newData
+
 		if stop != "" {
 			want = oldData
 		}
 
-		if got := readFile(prop, path); got != string(want) {
-			prop.Fatalf("stop at %q left %q, want %q", stop, got, want)
+		if (stop == "") != (err == nil) || readFile(prop, dir) != string(want) {
+			prop.Fatalf("stop at %q: err %v, left %q, want %q", stop, err, readFile(prop, dir), want)
 		}
 	})
 }

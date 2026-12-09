@@ -16,7 +16,10 @@ go_library(
 
 go_test(
     name = "files_test",
-    srcs = ["files_test.go"],
+    srcs = [
+        "export_test.go",
+        "files_test.go",
+    ],
     embed = [":files"],
     visibility = ["//factory/support:__pkg__"],
     deps = ["@net_pgregory_rapid//:rapid"],
