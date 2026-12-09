@@ -15,6 +15,7 @@ from tbhbdev.content.issue import relationships as ir
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 from tbhbdev.support.json import Json
+from tbhbdev.testing.files import read_jsonl
 
 pytestmark = pytest.mark.usefixtures("scans")
 
@@ -102,9 +103,7 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
 
 
 def audit(tmp_path: Path) -> list[Json]:
-    entries = [
-        json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()
-    ]
+    entries = read_jsonl(tmp_path / "audit.jsonl")
     for entry in entries:
         assert set(entry) == {"time", "verb", "repo", "number", "scan", "caller"}
         assert entry["repo"] == "example/demo"

@@ -44,6 +44,7 @@ from tbhbdev.testing.builders.merge_examples import (
     RENOVATE_BODY,
     SECTIONS,
 )
+from tbhbdev.testing.files import read_jsonl
 
 SRC = Path(command.__file__).parents[2]
 
@@ -672,7 +673,7 @@ def rows(name: str) -> list[dict[str, object]]:
     path = user_store() / name
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text().splitlines()]
+    return read_jsonl(path)
 
 
 def test_bypass_needs_an_expected_head(bypass: Bypass) -> None:

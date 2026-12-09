@@ -11,9 +11,12 @@ import subprocess
 import sys
 from pathlib import Path
 from subprocess import PIPE, Popen
+from typing import cast
 
 import pytest
 from fake_tool import pythonpath, write_fake
+
+from tbhbdev.testing.files import read_jsonl
 
 SRC = Path(__file__).resolve().parents[3] / "src"
 SHIM_MARK = "# tbhbdev gh-shim (tbhbdev install)"
@@ -71,8 +74,7 @@ def _run(
 
 
 def _calls(real: Path) -> list[list[str]]:
-    log = real / "gh.log"
-    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+    return cast("list[list[str]]", read_jsonl(real / "gh.log"))
 
 
 def _payload(
