@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# cspell:words fuzztime rescans
+# cspell:words benchstat fuzztime hyperfine rescans
 
 # Exercise the workflow's actual commands without a runner or mutation tools.
 set -euo pipefail
