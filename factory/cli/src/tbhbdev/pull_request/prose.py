@@ -46,13 +46,14 @@ LINTERS: tuple[tuple[str, tuple[str, ...], Callable[[str], list[Problem]]], ...]
 )
 
 
-def scan_secrets(text: str, what: str) -> None:
+def scan_secrets(text: str, what: str, *, gitleaks: str | None = None) -> None:
     """Scan posted text under the full private gitleaks config.
 
     Callers that post outside a pull request (reviews) do not know the target
-    repository's visibility, so the name rules always apply.
+    repository's visibility, so the name rules always apply. ``gitleaks`` is
+    a scanner the caller already found.
     """
-    publish.scan_secrets(text, what, visibility="")
+    publish.scan_secrets(text, what, visibility="", gitleaks=gitleaks)
 
 
 def lint(
