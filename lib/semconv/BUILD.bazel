@@ -81,7 +81,13 @@ py_test(
 py_test(
     name = "test_emit",
     srcs = ["tests/test_emit.py"],
+    args = ["lib/semconv/tests/test_emit.py"],
     data = ["model/tbhb/attributes/fault.yaml"],
     legacy_create_init = False,
-    deps = [":tbhb_semconv"],
+    main_module = "pytest",
+    deps = [
+        ":tbhb_semconv",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
 )

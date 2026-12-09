@@ -15,8 +15,9 @@ lazy from pathlib import Path
 import httpx2
 import pytest
 
-from tbhbdev.admin import policy, request
+from tbhbdev.admin import request
 from tbhbdev.admin.audit import GENESIS, Audit, RefusedError, record
+from tbhbdev.admin.policy import rules
 from tbhbdev.gh_app import runtime as gh_app_runtime
 
 
@@ -51,7 +52,7 @@ def test_log_flags_modes_and_fields(
     monkeypatch.setattr(os, "open", opened)
     monkeypatch.setattr(os, "fsync", syncs.append)
     body = b'{"description":"private request text"}'
-    decision = policy.check(
+    decision = rules.check(
         "PATCH", "/repos/tbhb-dev/widget", {"description": "example"}
     )
     entry = record("PATCH", decision, "maintenance", body, "/repos/tbhb-dev/widget")
@@ -482,7 +483,7 @@ def test_a_log_rotated_during_the_write_refuses_the_call(
 
 
 def test_record_keeps_the_path_it_is_given() -> None:
-    decision = policy.check("GET", "/repos/tbhb-dev/widget/contents/README.md")
+    decision = rules.check("GET", "/repos/tbhb-dev/widget/contents/README.md")
     entry = record(
         "GET", decision, "test", b"", "/repos/tbhb-dev/widget/contents/README.md"
     )

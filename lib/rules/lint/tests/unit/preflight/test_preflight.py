@@ -1359,7 +1359,10 @@ def test_agent_records_are_isolated_between_heads(
 
 
 def _drive_stage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[bool]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    outcomes: list[bool],
 ) -> tuple[preflight.Outcome, list[str]]:
     """Run the affected-tests stage; each False outcome is a timeout."""
     calls: list[str] = []
@@ -1372,7 +1375,7 @@ def _drive_stage(
 
     log = tmp_path / "run.log"
     monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
-    monkeypatch.setattr(preflight, "check", fake_check)
+    mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
     revisions = preflight.Revisions("base", "merge", "head", "origin/main")
     outcome = asyncio.run(
         preflight.stage("affected-tests", revisions, tmp_path, None, [])
@@ -1381,18 +1384,18 @@ def _drive_stage(
 
 
 def test_stage_that_times_out_once_is_retried_and_passes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, True])
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, mocker, [False, True])
 
     assert outcome is True
     assert calls == ["affected-tests", "affected-tests"]
 
 
 def test_stage_that_times_out_twice_records_stage_and_limit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, False])
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, mocker, [False, False])
 
     assert outcome is False
     assert calls == ["affected-tests", "affected-tests"]
@@ -1420,7 +1423,7 @@ def _append_selection(env: dict[str, str] | None, *, first: bool) -> None:
 
 
 def test_affected_tests_retry_clones_over_the_stale_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     commands: list[tuple[object, ...]] = []
     selects: list[bool] = []
@@ -1445,8 +1448,10 @@ def test_affected_tests_retry_clones_over_the_stale_checkout(
     async def fake_shutdown(_workspace: Path) -> None:
         return None
 
-    monkeypatch.setattr(preflight, "run", fake_run)
-    monkeypatch.setattr(preflight, "shutdown_bazel", fake_shutdown)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
+    mocker.patch.object(
+        preflight, "shutdown_bazel", autospec=True, side_effect=fake_shutdown
+    )
 
     with pytest.raises(TimeoutError):
         asyncio.run(preflight.affected_tests("base", "head", tmp_path))

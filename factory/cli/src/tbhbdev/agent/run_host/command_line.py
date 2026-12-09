@@ -146,6 +146,8 @@ def _agy(
         "--model",
         request.model,
         "--dangerously-skip-permissions",
+        "--output-format",
+        "stream-json",
     ]
     if review:
         argv += ["--mode", "plan"]
