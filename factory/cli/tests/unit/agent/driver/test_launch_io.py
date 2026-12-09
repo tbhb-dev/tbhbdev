@@ -7,14 +7,7 @@ from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_cli_example import run_agent
-from driver_scenarios import (
-    COMMIT,
-    CONFIG,
-    arguments,
-    command,
-    launch,
-)
+from agent_cli_example import command, launch, run_agent
 
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, metadata, model, transport
@@ -29,6 +22,7 @@ from tbhbdev.testing.builders.agent_driver import (
     Remote,
     setup,
 )
+from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 
 if TYPE_CHECKING:
     from pathlib import Path
