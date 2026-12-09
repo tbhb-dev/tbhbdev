@@ -149,6 +149,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:ruling",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
@@ -229,6 +230,7 @@ cli_py_library(
     srcs = ["issue_ids.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -236,7 +238,10 @@ cli_py_library(
     srcs = ["issue_rehearse.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":issue_undo"],
+    deps = [
+        ":issue_undo",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -244,6 +249,7 @@ cli_py_library(
     srcs = ["issue_undo.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(

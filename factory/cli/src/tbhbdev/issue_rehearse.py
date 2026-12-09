@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 
 from tbhbdev import issue_undo
+lazy from tbhbdev.support.json import JSON
 
 CANCEL_MINUTE = 25
 RESTORE_MINUTE = 30
@@ -17,7 +18,7 @@ RECEIPTS = frozenset({"adapter", "retirement"})
 class _Switch:
     """One writer epoch, its freeze, and what it accepted."""
 
-    inventory: dict[str, object]
+    inventory: JSON
     epoch: int = 1
     advanced: bool = False
     frozen_at: int | None = None
@@ -55,11 +56,11 @@ class _Switch:
             self.epoch += 1
             self.advanced = True
 
-    def accept(self, event: dict[str, object]) -> None:
+    def accept(self, event: JSON) -> None:
         label = f"{event['do']} {event['id']} epoch {event['epoch']}"
         (self.accepted if event["epoch"] == self.epoch else self.rejected).append(label)
 
-    def apply(self, event: dict[str, object]) -> None:
+    def apply(self, event: JSON) -> None:
         at = cast("int", event["at"])
         match event["do"]:
             case "stop_writer":
@@ -103,7 +104,7 @@ class _Switch:
             elif minute - start > limit:
                 self.blocks.append(f"{name} at minute {minute - start} > {limit}")
 
-    def report(self) -> dict[str, object]:
+    def report(self) -> JSON:
         for entry, receipt in sorted(self.inventory.items()):
             if receipt not in RECEIPTS:
                 self.blocks.append(f"{entry}: no adapter or retirement receipt")
@@ -134,11 +135,11 @@ def main(argv: list[str], prog: str) -> int:
     )
     parser.add_argument("scenario", type=Path, help="Inventory and timed events.")
     scenario = cast(
-        "dict[str, object]",
+        "JSON",
         json.loads(parser.parse_args(argv).scenario.read_text(encoding="utf-8")),
     )
-    switch = _Switch(cast("dict[str, object]", scenario["inventory"]))
-    events = cast("list[dict[str, object]]", scenario["events"])
+    switch = _Switch(cast("JSON", scenario["inventory"]))
+    events = cast("list[JSON]", scenario["events"])
     try:
         for event in sorted(events, key=lambda e: cast("int", e["at"])):
             switch.apply(event)
