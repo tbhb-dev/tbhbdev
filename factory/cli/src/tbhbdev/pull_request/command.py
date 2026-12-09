@@ -99,9 +99,9 @@ def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         argv = [GH, "pr", "create", "--title", checked.title, "--body-file", "-"]
         argv += gh_args(checked.meta, pr_repository.base_of(checked.meta))
         return pr_publish.create_pr(argv, body, root, dry_run=args.dry_run)
-    line, url = live_pr(args.pr)
+    line, note, url = live_pr(args.pr)
     target = target_of_pr(url)
-    body = description(checked, env, pr_trailers(args.pr, target), line)
+    body = description(checked, env, pr_trailers(args.pr, target), line, note)
     pr_publish.post_text(checked.title, body, repo_visibility(target))
     argv = [
         GH,

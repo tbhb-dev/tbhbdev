@@ -42,7 +42,7 @@ LENSES = {
 def _resource(name: str) -> str:
     return (
         files("tbhbdev.review")
-        .joinpath("review_prompt_data", f"{name}.txt")
+        .joinpath("prompt_data", f"{name}.txt")
         .read_text(encoding="utf-8")
     )
 
@@ -220,10 +220,10 @@ def test_archive_preserves_resource_names_and_encoding(
     package = files("tbhbdev.review")
     archive_path = tmp_path / "resources.zip"
     with zipfile.ZipFile(archive_path, "w") as archive:
-        for item in package.joinpath("review_prompt_data").iterdir():
-            archive.writestr(f"review_prompt_data/{item.name}", item.read_bytes())
+        for item in package.joinpath("prompt_data").iterdir():
+            archive.writestr(f"prompt_data/{item.name}", item.read_bytes())
         archive.writestr(
-            "review_data/PULL_REQUEST_REVIEW_CHECKLIST.md",
+            "data/PULL_REQUEST_REVIEW_CHECKLIST.md",
             "---\nescalate:\n  - id: FE9\n"
             "    reason: Check the release boundary.\n---\n",
         )
@@ -255,7 +255,7 @@ def test_archive_preserves_resource_names_and_encoding(
 
 
 def test_missing_packaged_lens(mocker: MockerFixture, tmp_path: Path) -> None:
-    resources = tmp_path / "review_prompt_data"
+    resources = tmp_path / "prompt_data"
     resources.mkdir()
     for name in ("common", "tier-1", "correctness"):
         (resources / f"{name}.txt").write_text(_resource(name), encoding="utf-8")

@@ -3,6 +3,7 @@
 """Read pull request attribution from Git, GitHub, and the session."""
 
 import sys
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.identity import attribution, models
@@ -20,6 +21,7 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.description import (
     OPENED_KEY,
     commit_messages,
+    note_line,
     opened_line,
     trailer_lines,
 )
@@ -134,10 +136,11 @@ def recorded_runs(values: Sequence[str]) -> dict[tuple[str, ...], str]:
     return runs
 
 
-def live_pr(number: int) -> tuple[str | None, object]:
-    """PR N's ``Opened-by`` line on GitHub, or None, and its ``url``.
+def live_pr(number: int) -> tuple[str | None, str | None, object]:
+    """PR N's ``Opened-by`` and ``Issue note`` lines on GitHub, and its ``url``.
 
-    The line is the one in the body's final paragraph. The URL is whatever gh
+    Each line is None when the body has none. ``Opened-by`` is the one in the
+    body's final paragraph. The URL is whatever gh
     reports, None when it reports none; ``target_of_pr`` takes it as it is.
 
     Raises:
@@ -150,8 +153,8 @@ def live_pr(number: int) -> tuple[str | None, object]:
         why = " ".join((done.stderr or done.stdout).split())
         message = f"cannot read the body of PR {number} to keep its Opened-by: {why}"
         raise SystemExit(message)
-    line = opened_line(str(data.get("body") or ""))  # pragma: no mutate -- no line
-    return line, data.get("url")
+    live = str(data.get("body") or "")  # pragma: no mutate -- no line
+    return opened_line(live), note_line(live), data.get("url")
 
 
 def opened_by(env: Mapping[str, str]) -> tuple[str | None, str | None]:
@@ -182,8 +185,15 @@ def description(
     env: Mapping[str, str],
     found: Sequence[tuple[str, str]],
     opened_by: str | None = None,
+    note: str | None = None,
 ) -> str:
-    """Render the description using the posting session's attribution."""
+    """Render the description using the posting session's attribution.
+
+    ``note``, when the description lacks it, is added as a paragraph of its own
+    before the trailers.
+    """
+    if note and note not in checked.rendered:
+        checked = replace(checked, rendered=[*checked.rendered, "", note])
     posting = posting_value(env)
     values = [value for _, value in found] + ([posting] if posting else [])
     runs = recorded_runs(values)

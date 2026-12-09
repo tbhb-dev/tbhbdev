@@ -121,7 +121,7 @@ cli_py_library(
 cli_py_library(
     name = "go_activation",
     srcs = ["go_activation.py"],
-    data = ["//factory/cli/src/tbhbdev/review:review_prompt_data"],
+    data = ["//factory/cli/src/tbhbdev/review:prompt_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [

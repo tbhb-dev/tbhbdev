@@ -1,6 +1,5 @@
 """Exercise coordinator startup through fake tools and run records."""
 
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -87,8 +86,7 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
     run = metadata.load(CONFIG, "sample")
     ticks = iter([0, 1, 1, 2])
     sleeps: list[float] = []
-    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
-    mocker.patch.object(startup, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: next(ticks), "sleep": sleeps.append}
     outcomes = iter([False, True])
     timeouts: list[float] = []
 
@@ -108,7 +106,7 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
         )
 
     mocker.patch.object(transport, "read", autospec=True, side_effect=read)
-    assert startup.poll_launch(CONFIG, run, 120) == 0
+    assert startup.poll_launch(CONFIG, run, 120, **clock) == 0
     assert timeouts == [120, 119]
     assert sleeps == [0.5]
 
@@ -123,8 +121,7 @@ def test_shims_extend_launch_poll_budget(
     run = metadata.load(CONFIG, "sample")
     ticks = iter([119, 120, 121, 720])
     sleeps: list[float] = []
-    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
-    mocker.patch.object(startup, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: next(ticks), "sleep": sleeps.append}
     phases = [
         transport.Reading("shims", None, launched=False, session=True, text=""),
         transport.Reading(
@@ -139,7 +136,7 @@ def test_shims_extend_launch_poll_budget(
     unconfirmed = mocker.patch.object(
         startup, "unconfirmed", autospec=True, return_value=1
     )
-    assert startup.poll_launch(CONFIG, run, 120) == (0 if launched else 1)
+    assert startup.poll_launch(CONFIG, run, 120, **clock) == (0 if launched else 1)
     assert [call.kwargs["timeout"] for call in read.call_args_list] == [1, 599]
     assert sleeps == [0.5]
     if launched:
@@ -161,6 +158,27 @@ def test_owner_lost_during_launch_poll(
     assert launch(remote) == 1
     assert "not owner" in capsys.readouterr().err
     assert not metadata.metadata_path("sample").exists()
+
+
+def test_unconfirmed_launch_stops_its_own_session(
+    remote: Remote,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    remote.configure(kill_rc="124\n")
+    mocker.patch.object(
+        transport,
+        "read",
+        autospec=True,
+        side_effect=[
+            ssh.TransportError("lost poll"),
+            transport.Reading("finished", 124, launched=False, session=False, text=""),
+        ],
+    )
+    assert launch(remote) == 1
+    assert "phase=unreachable" in capsys.readouterr().out
+    assert (remote.state / "sample.exit_code").read_text() == "124\n"
+    assert any("kill-session" in str(r) for r in remote.records("tmux"))
 
 
 def test_owner_lost_during_unconfirmed_shutdown(

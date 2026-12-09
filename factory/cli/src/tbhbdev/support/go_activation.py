@@ -17,7 +17,7 @@ from tbhbdev.support.base_dirs import load_base_dirs
 if TYPE_CHECKING:
     from pathlib import Path
 
-_PROMPTS = "review_prompt_data"
+_PROMPTS = "prompt_data"
 _STATE_NAME = "go-briefs.json"
 
 

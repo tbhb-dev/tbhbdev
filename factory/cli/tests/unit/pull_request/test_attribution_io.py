@@ -505,6 +505,17 @@ def test_a_session_with_a_record_is_a_run_and_one_without_is_not(
     )
 
 
+def test_description_adds_the_issue_note_once(world: World) -> None:
+    del world
+    note = "Issue note `Issues/demo/example-slug.md`"
+    got = pr_attribution.description(checked_for(), {}, [], note=note)
+    assert got.endswith(f"## Verification\n\nv\n\n{note}\n")
+    again = pr_attribution.description(
+        pr_draft_io.check_text(f"{BASE}\n{note}\n"), {}, [], note=note
+    )
+    assert again.count(note) == 1
+
+
 def test_a_session_with_no_record_is_not_a_run(world: World) -> None:
     del world
     value = f"LLM harness=codex;model=o:m;session={H}{'d' * 16}"
@@ -548,6 +559,18 @@ def test_edit_copies_the_live_opened_by_line(
         f"\nv\n\n{opened_by}Assisted-by: {built(POSTING)}\n"
     )
     assert not ledgers(world).exists()
+
+
+def test_edit_copies_the_live_issue_note_line(
+    world: World, agent: dict[str, str]
+) -> None:
+    note = "Issue note `Issues/demo/example-slug.md`"
+    world.fake("gh", cases={"pr view": live_body(f"## Why\n\nw\n\n{note}\n")})
+    write_draft(world)
+    assert run_main("edit", str(DRAFT), "--pr", "7", env=agent) == 0
+    edit = world.calls("gh")[2]
+    trailer = f"Assisted-by: {built(POSTING)}"
+    assert str(edit["stdin"]).endswith(f"\nv\n\n{note}\n\n{trailer}\n")
 
 
 @pytest.mark.parametrize(

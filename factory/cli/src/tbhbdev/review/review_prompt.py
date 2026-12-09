@@ -31,7 +31,7 @@ _TEMPLATE_FIELDS = _FIELDS | {"tier", "variant"}
 _UNFILLED = re.compile(r"\{[^{}\n]+\}|\$(?:\{|[A-Za-z_])")
 
 
-def _load(name: str, *, directory: str = "review_prompt_data") -> str:
+def _load(name: str, *, directory: str = "prompt_data") -> str:
     try:
         return (
             files("tbhbdev.review")
@@ -51,7 +51,7 @@ def _common() -> tuple[str, str]:
 
 
 def _escalation_rules() -> str:
-    metadata, _ = parse_frontmatter(_load(CHECKLIST.name, directory="review_data"))
+    metadata, _ = parse_frontmatter(_load(CHECKLIST.name, directory="data"))
     rules = cast("dict[str, list[dict[str, str]]]", metadata)["escalate"]
     return "".join(f"- {rule['id']} {rule['reason']}\n" for rule in rules)
 

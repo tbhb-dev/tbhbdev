@@ -14,6 +14,8 @@ from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
@@ -50,14 +52,23 @@ def finish(settings: Settings, run: Run, reading: transport.Reading) -> int:
     return reading.exit_code or 0
 
 
-def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
+def poll_launch(
+    settings: Settings,
+    run: Run,
+    deadline: float,
+    *,
+    monotonic: Callable[[], float] | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> int:
+    monotonic = monotonic or time.monotonic
+    sleep = sleep or time.sleep
     poll_deadline = deadline
     while True:
         reading = transport.read(
             settings,
             run.host,
             (run.name, run.owner),
-            timeout=poll_deadline - time.monotonic(),
+            timeout=poll_deadline - monotonic(),
         )
         poll_deadline = rules.launch_deadline(
             reading.phase, deadline, shims.SHIM_SECONDS
@@ -65,7 +76,7 @@ def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
         action = rules.launch(
             reading.exit_code,
             launched=reading.launched,
-            expired=time.monotonic() >= poll_deadline,
+            expired=monotonic() >= poll_deadline,
         )
         if action == "finished":
             return finish(settings, run, reading)
@@ -81,7 +92,7 @@ def poll_launch(settings: Settings, run: Run, deadline: float) -> int:
             return 0
         if action == "deadline":
             return unconfirmed(settings, run, reading.phase)
-        time.sleep(0.5)
+        sleep(0.5)
 
 
 def unconfirmed(settings: Settings, run: Run, phase: str) -> int:

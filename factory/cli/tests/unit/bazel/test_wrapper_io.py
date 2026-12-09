@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 FAKE = """#!/bin/sh
 for arg in "$@"; do
   case "$arg" in
@@ -39,13 +41,13 @@ def real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def sent(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+def sent(mocker: MockerFixture) -> list[str]:
     bodies: list[str] = []
 
     def send(_endpoint: str | None, _keys: Mapping[str, str], body: str) -> None:
         bodies.append(body)
 
-    monkeypatch.setattr(wrapper.records, "send", send)
+    mocker.patch.object(wrapper.records, "send", autospec=True, side_effect=send)
     return bodies
 
 
