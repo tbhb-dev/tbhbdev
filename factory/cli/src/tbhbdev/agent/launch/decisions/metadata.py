@@ -30,6 +30,9 @@ class Run:
         self.request = run
         self.started = started
         self.owner = owner
+        # Records from before run IDs have neither.
+        self.run_id: str | None = None
+        self.run_slug: str | None = None
         self.launched_by: tuple[str | None, str | None] = (None, None)
         self.ignore_limits = False
         self.cli_commit: str | None = None
@@ -47,6 +50,9 @@ def check_name(name: str) -> None:
 def record_fields(run: Run) -> JSON:
     fields: JSON = {
         **request.to_dict(run.request),
+        "run_id": run.run_id,
+        "run_name": run.name,
+        "run_slug": run.run_slug,
         "host": run.host.name,
         "started": run.started,
         "owner": run.owner,
@@ -104,6 +110,9 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     started = str(record.pop("started"))
     owner = str(record.pop("owner"))
     record.pop("cleaning")
+    run_id = _maybe_text(record.pop("run_id", None))
+    run_slug = _maybe_text(record.pop("run_slug", None))
+    record.pop("run_name", None)
     launched_by = (
         _maybe_text(record.pop("launcher", None)),
         _maybe_text(record.pop("launcher_session", None)),
@@ -118,6 +127,8 @@ def parse_record(settings: Settings, name: str, text: str) -> Run:
     exit_code = record.pop("exit_code", None)
     run = request.parse(record)
     result = Run(name, host, run, started, owner)
+    result.run_id = run_id
+    result.run_slug = run_slug
     result.launched_by = launched_by
     result.ignore_limits = bool(ignore_limits)
     result.cli_commit = cli_commit
