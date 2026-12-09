@@ -7,7 +7,11 @@
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from unit.identity.identity_examples import (
+
+from tbhbdev.identity import models, trailers
+from tbhbdev.identity.commit import grammar as commit_grammar
+from tbhbdev.identity.models import EFFORTS
+from tbhbdev.testing.builders.identity import (
     ASSIST_OTHER,
     CHILD,
     EARLY,
@@ -19,10 +23,6 @@ from unit.identity.identity_examples import (
     H,
     line_of,
 )
-
-from tbhbdev.identity import models, trailers
-from tbhbdev.identity.commit import grammar as commit_grammar
-from tbhbdev.identity.models import EFFORTS
 
 harnesses = st.sampled_from(sorted(models.SLUGS.values())).flatmap(
     lambda slug: st.one_of(

@@ -7,17 +7,6 @@ import dataclasses
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    CHILD,
-    EARLY,
-    GEN_SUB,
-    LATE,
-    LAUNCH,
-    OTHER,
-    ROOT,
-    line_of,
-    make_ident,
-)
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     init_repo,
@@ -33,6 +22,17 @@ from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import message as commit_message
 from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    EARLY,
+    GEN_SUB,
+    LATE,
+    LAUNCH,
+    OTHER,
+    ROOT,
+    line_of,
+    make_ident,
+)
 
 
 @pytest.mark.usefixtures("repo")

@@ -11,15 +11,6 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    CHILD,
-    OTHER,
-    ROOT,
-    SESSION_HASH,
-    H,
-    make_ident,
-    patch_call,
-)
 from unit.identity.identity_fixtures import (
     AGENT,
     CLAUDE_COMMIT_ENV,
@@ -47,6 +38,15 @@ from tbhbdev.identity.claude import commands as claude_commands
 from tbhbdev.identity.claude import matching as claude_matching
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.identity.commands import cmd_hashes
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    OTHER,
+    ROOT,
+    SESSION_HASH,
+    H,
+    make_ident,
+    patch_call,
+)
 lazy from tbhbdev.identity.records import Json
 
 

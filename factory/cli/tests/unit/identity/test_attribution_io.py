@@ -6,14 +6,6 @@
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    EARLIER,
-    EARLIER_TS,
-    HAIKU,
-    OPUS,
-    SESSION_HASH,
-    SONNET,
-)
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_HOOK_ENV,
@@ -26,6 +18,14 @@ from unit.identity.identity_fixtures import (
 
 from tbhbdev.identity import attribution, sessions, storage
 from tbhbdev.identity.claude import hooks as claude_hooks
+from tbhbdev.testing.builders.identity import (
+    EARLIER,
+    EARLIER_TS,
+    HAIKU,
+    OPUS,
+    SESSION_HASH,
+    SONNET,
+)
 
 
 def test_committer_identity_outside_harness() -> None:

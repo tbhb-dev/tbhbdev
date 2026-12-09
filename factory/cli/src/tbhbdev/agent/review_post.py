@@ -26,7 +26,7 @@ from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.review import review, review_doc
-from tbhbdev.support import github_tls
+from tbhbdev.support.github import tls as github_tls
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run

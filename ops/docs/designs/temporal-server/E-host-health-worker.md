@@ -18,9 +18,9 @@ The host-health worker is one of the workflow workers that connect to the fronte
 
 ## Sweep
 
-A schedule in the `workflows` namespace starts one sweep workflow every `<sweep-interval>`. The sweep reads the host list from `<host-list-path>` and checks each host once, with one activity per host and a timeout of `<check-timeout>`. A failed or timed-out check marks that host unhealthy for the sweep. The sweep then moves on. The schedule skips a start while the previous sweep still runs, so sweeps never overlap.
+A schedule in the `host-health` namespace starts one sweep workflow every `<sweep-interval>`. The sweep reads the host list from `<host-list-path>` and checks each host once, with one activity per host and a timeout of `<check-timeout>`. A failed or timed-out check marks that host unhealthy for the sweep. The sweep then moves on. The schedule skips a start while the previous sweep still runs, so sweeps never overlap.
 
-The worker polls the `host-health` task queue ([D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them)). When no worker polls it, the task backlog alert of [Appendix C](C-deployment.md#observability) fires.
+The worker polls the `host-health` task queue in that namespace ([D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them)). When no worker polls it, the task backlog alert of [Appendix C](C-deployment.md#observability) fires.
 
 ## Identity
 
