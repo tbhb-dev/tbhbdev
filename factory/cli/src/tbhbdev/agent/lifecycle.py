@@ -2,13 +2,14 @@
 
 import time
 from contextlib import suppress
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import process_group, runfiles, transport
 from tbhbdev.agent.decisions import remote_run, run_state
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
-from tbhbdev.agent.driver.decisions.lifecycle import answer_state, state
+from tbhbdev.agent.driver.decisions.lifecycle import LOST_EXIT_CODE, answer_state, state
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support import polling, ssh
 
@@ -143,6 +144,22 @@ def wait(
         sleep(30)
 
 
+def process_lost(settings: Settings, run: Run, reading: transport.Reading) -> bool:
+    """Whether the host lost RUN's process, leaving stub files and an idle log.
+
+    Raises:
+        ssh.TransportError: The log probe could not reach the host.
+    """
+    age = (datetime.now(UTC) - datetime.fromisoformat(run.started)).total_seconds()
+    return rules.lost(
+        reading.exit_code,
+        phase=reading.phase,
+        session=reading.session,
+        age=age,
+        deadline=settings.launch_wait_seconds,
+    ) and transport.log_idle(settings, run.host, (run.name, run.owner))
+
+
 def status(settings: Settings, run: Run) -> int:
     try:
         reading = transport.read(
@@ -151,6 +168,7 @@ def status(settings: Settings, run: Run) -> int:
             (run.name, run.owner),
             reason=True,
         )
+        dead = process_lost(settings, run, reading)
     except ssh.TransportError:
         # The host can't answer, so the run may still be live. Print the
         # local record and say the state is unknown instead of failing bare.
@@ -171,12 +189,14 @@ def status(settings: Settings, run: Run) -> int:
         )
         return 1
     rc = state(reading.exit_code, session=reading.session)
-    if reading.exit_code and reading.text:
+    if dead:
+        rc = str(LOST_EXIT_CODE)
+    elif reading.exit_code and reading.text:
         rc += f" ({reading.text.rstrip()})"
     print(
         output.status(
             run.name,
-            phase=reading.phase,
+            phase="dead" if dead else reading.phase,
             exit_code=rc,
             target=(
                 run.host.name,

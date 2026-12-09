@@ -321,6 +321,25 @@ def test_collision_is_not_a_transport_failure(monkeypatch: pytest.MonkeyPatch) -
     assert not isinstance(caught.value, ssh.TransportError)
 
 
+@pytest.mark.parametrize(("answer", "idle"), [("1\n", True), ("0\n", False)])
+def test_log_idle_reads_the_probe_answer(
+    monkeypatch: pytest.MonkeyPatch, answer: str, idle: bool
+) -> None:
+    def shell(
+        _config: model.Settings,
+        _host: model.Host,
+        script: str,
+        stdin: transport.Stdin | None,
+    ) -> str:
+        assert script == remote_run.log_idle("sample", 2)
+        assert stdin == transport.Stdin("example-owner")
+        return answer
+
+    monkeypatch.setattr(transport, "shell", shell)
+    target = ("sample", "example-owner")
+    assert transport.log_idle(settings(), LINUX, target) is idle
+
+
 @pytest.mark.parametrize("session", ["0", "1"])
 def test_read_absent_rc_and_default_view(
     monkeypatch: pytest.MonkeyPatch, session: str

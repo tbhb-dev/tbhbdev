@@ -90,6 +90,20 @@ fi
     return header + f"safe_file {log}\nif test -f {log}; then head -c 65536 {log}; fi\n"
 
 
+def log_idle(name: str, minutes: int) -> str:
+    """Print 1 when the run's log is absent or unwritten for MINUTES, else 0."""
+    log = f'"$d/{name}{files.LOG}"'
+    return (
+        owned(name)
+        + FILE_HELPERS
+        + f"""safe_file {log}
+if test -f {log} && test -n "$(find {log} -prune -mmin -{minutes})"; then
+    printf '0\\n'
+else printf '1\\n'; fi
+"""
+    )
+
+
 def answer_text(name: str) -> str:
     final, output = (f'"$d/{name}{suffix}"' for suffix in (files.FINAL, files.OUT))
     return f"""safe_file {final}

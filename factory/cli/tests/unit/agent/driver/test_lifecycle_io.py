@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -166,6 +167,23 @@ def test_status(
     started = json.loads(metadata.metadata_path("sample").read_text())["started"]
     assert output.out == (
         f"sample: phase=running exit_code={expected} host=example-linux "
+        f"account=agent started={started} launcher=tools\n"
+    )
+
+
+def test_status_reports_a_run_whose_host_lost_its_process_as_dead(
+    remote: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    path = metadata.metadata_path("sample")
+    record = json.loads(path.read_text())
+    started = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
+    path.write_text(json.dumps({**record, "started": started}))
+    remote.configure(session=False)
+    assert command("status") == 0
+    assert capsys.readouterr().out == (
+        f"sample: phase=dead exit_code=137 host=example-linux "
         f"account=agent started={started} launcher=tools\n"
     )
 

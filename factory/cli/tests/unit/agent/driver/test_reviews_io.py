@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
@@ -71,12 +72,45 @@ def test_an_unreachable_host_still_counts_the_first_run_as_live(
 
 
 def age_first_run(**request: object) -> None:
-    """Rewrite the recorded `sample` run as started in 2020."""
+    """Rewrite the recorded `sample` run as started in 2020, unless REQUEST says."""
     path = metadata.metadata_path("sample")
     record = json.loads(path.read_text())
     record["started"] = "2020-01-01T00:00:00+00:00"
     record.update(request)
     path.write_text(json.dumps(record))
+
+
+def lose_process(remote: Remote, *, session: bool = False) -> None:
+    """Leave `sample` started ten minutes ago, with stub files and no log."""
+    started = datetime.now(UTC) - timedelta(minutes=10)
+    age_first_run(started=started.isoformat())
+    remote.configure(session=session)
+
+
+def test_a_run_whose_host_lost_its_process_no_longer_blocks(remote: Remote) -> None:
+    second = recorded_review(remote)
+    lose_process(remote)
+    reviews.refuse_live_duplicate(CONFIG, second)
+
+
+def test_a_run_with_a_live_process_still_blocks_after_startup(remote: Remote) -> None:
+    second = recorded_review(remote)
+    lose_process(remote, session=True)
+    with pytest.raises(Invalid, match="hasn't ended"):
+        reviews.refuse_live_duplicate(CONFIG, second)
+
+
+def test_an_unreachable_host_refuses_and_names_the_probe_failure(
+    remote: Remote, mocker: MockerFixture
+) -> None:
+    second = recorded_review(remote)
+    lose_process(remote)
+    message = "example-linux: transport failed"
+    mocker.patch.object(
+        transport, "read", autospec=True, side_effect=ssh.TransportError(message)
+    )
+    with pytest.raises(Invalid, match=f"hasn't ended.*probe failed: {message}"):
+        reviews.refuse_live_duplicate(CONFIG, second)
 
 
 def test_a_first_run_past_its_time_limit_no_longer_blocks(
