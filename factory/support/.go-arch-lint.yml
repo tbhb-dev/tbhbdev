@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words processtest
 
 ---
 version: 3
@@ -14,6 +15,8 @@ components:
   support: {in: [".", "fixtures/*"]}
   files: {in: "files"}
   filestest: {in: "files/filestest"}
+  process: {in: "process"}
+  processtest: {in: "process/processtest"}
   testkit: {in: testkit}
   errs: {in: errs}
 
@@ -34,6 +37,8 @@ deps:
     mayDependOn: [files]
     canUse: [rapid]
   filestest: {mayDependOn: [filestest]}
+  process: {mayDependOn: [process]}
+  processtest: {mayDependOn: [process, processtest]}
   testkit:
     mayDependOn: [testkit]
     canUse: [cobra, pflag, testscript]

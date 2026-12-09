@@ -9,12 +9,16 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
-from agent_host_example import constant, host_settings, run_request
 from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 
 from tbhbdev.agent import credentials, push, runfiles
 from tbhbdev.agent.model import RunPaths
 from tbhbdev.agent.run_host import state
+from tbhbdev.testing.builders.agent_host_example import (
+    constant,
+    host_settings,
+    run_request,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

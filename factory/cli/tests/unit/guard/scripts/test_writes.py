@@ -24,6 +24,10 @@ type Json = dict[str, object]
 
 
 PYTHON_FIRST_LINE = "#!/usr/bin/env -S python3 -I"
+UV_FIRST_LINE = (
+    "#!/usr/bin/env -S uv run --no-sync --project ${HOME}/.local/libexec/tbhb"
+    " --python 3.15 python -I"
+)
 PYTHON_NEW = "2026-11-11-coord-foo.py"
 
 
@@ -633,5 +637,5 @@ def test_python_empty_patch_is_known(home: Path, libexec: Path) -> None:
         )
         assert (
             first_refusal(data, env_of(home))
-            == f"{path} must start with {PYTHON_FIRST_LINE}."
+            == f"{path} must start with {PYTHON_FIRST_LINE} or {UV_FIRST_LINE}."
         )

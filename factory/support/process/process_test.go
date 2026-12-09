@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/tbhbdev/factory/x/process"
+	"go.tbhb.dev/tbhbdev/factory/support/process"
 )
 
 var _ error = (*exec.ExitError)(nil)

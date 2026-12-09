@@ -24,7 +24,15 @@ Name each file `YYYY-MM-DD-<owner>-<slug>[.vN].sh` or `YYYY-MM-DD-<owner>-<slug>
 The guard refuses a write to an existing file.
 Give each revision a new name.
 Both suffixes and any content starting with `#!` count as scripts.
-When the hook can read the content, a new `.py` file there must start with exactly `#!/usr/bin/env -S python3 -I`.
+The directory also holds a `uv` project for loop scripts.
+It allows these names at its top level: `pyproject.toml`, `uv.lock` and `.python-version`.
+It allows any path under `.venv/`.
+The guard refuses an edit of an existing file there, except a write over `uv.lock`, which `uv` regenerates.
+When the hook can read the content, a new `.py` file there must start with exactly one of two lines:
+
+- `#!/usr/bin/env -S python3 -I`
+- `#!/usr/bin/env -S uv run --no-sync --project ${HOME}/.local/libexec/tbhb --python 3.15 python -I`
+
 Make it executable with `chmod 0755`.
 Known gaps include unknown content (such as `echo` output) and the executable bit, which the hook can't check at write time.
 Run logs go in `~/.local/state/tbhb/<same name>/`.

@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import pytest
-from agent_host_example import make_run
 from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent.decisions import repo
@@ -12,6 +11,7 @@ from tbhbdev.agent.model import (
 )
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import paths as host_paths
+from tbhbdev.testing.builders.agent_host_example import make_run
 
 __all__ = ["pytestmark"]
 

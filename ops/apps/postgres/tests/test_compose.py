@@ -126,6 +126,27 @@ def test_alloy_mounts_config(compose: dict[str, Any]) -> None:
     assert (APP / "config.alloy").is_file()
 
 
+def test_alloy_has_a_writable_volume_at_its_storage_path(
+    compose: dict[str, Any],
+) -> None:
+    alloy = compose["services"]["alloy"]
+    storage = next(
+        arg.split("=", 1)[1]
+        for arg in alloy["command"]
+        if arg.startswith("--storage.path=")
+    )
+    mounts = {
+        volume["target"]: volume
+        for volume in alloy["volumes"]
+        if isinstance(volume, dict)
+    }
+    assert storage in mounts
+    assert mounts[storage]["type"] == "volume"
+    assert not mounts[storage].get("read_only")
+    assert mounts[storage]["source"] in compose["volumes"]
+    assert alloy["cap_drop"] == ["ALL"]
+
+
 def test_ts_sidecar_forwards_pgbouncer(compose: dict[str, Any]) -> None:
     sidecar = compose["services"]["ts"]
     assert sidecar["environment"]["TS_SERVE_CONFIG"] == "/config/serve.json"

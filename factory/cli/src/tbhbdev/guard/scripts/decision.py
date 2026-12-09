@@ -27,7 +27,19 @@ NAME = re.compile(
 )
 
 
-PYTHON_SHEBANG = "#!/usr/bin/env -S python3 -I"
+UV_RUN = "#!/usr/bin/env -S uv run --no-sync --project"
+
+
+PYTHON_SHEBANGS = (
+    "#!/usr/bin/env -S python3 -I",
+    f"{UV_RUN} ${{HOME}}/.local/libexec/tbhb --python 3.15 python -I",
+)
+
+
+PROJECT_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
+
+
+REWRITABLE = {"uv.lock"}
 
 
 DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})-.*")
@@ -56,22 +68,35 @@ def libexec_refusal(
     path: str, libexec: str, first_line: str | None, *, exists: bool
 ) -> Refusal | None:
     """The deny message for a write under the libexec directory, or None."""
-    if exists:
+    name = posixpath.basename(path)
+    if exists and not (posixpath.dirname(path) == libexec and name in REWRITABLE):
         return Refusal(
             "script-exists",
             f"{path} already exists, and a handed-over script is never edited. "
             "Write the revision to a new file with a .vN suffix, such as "
             "YYYY-MM-DD-<owner>-<slug>.v2.sh or .v2.py.",
         )
-    if posixpath.dirname(path) != libexec or not valid_name(posixpath.basename(path)):
+    if under(path, f"{libexec}/.venv"):
+        return None
+    top = posixpath.dirname(path) == libexec
+    if not top or not (valid_name(name) or name in PROJECT_FILES):
         return Refusal(
             "script-name",
             f"{path} isn't a valid name for a script. Name it "
             "~/.local/libexec/tbhb/YYYY-MM-DD-<owner>-<slug>.sh or .py, with a real "
-            "date and no subdirectory. A revision is a new file with a .vN suffix.",
+            "date and no subdirectory. A revision is a new file with a .vN suffix. "
+            "The uv project there may also hold pyproject.toml, uv.lock, "
+            ".python-version and .venv/.",
         )
-    if path.endswith(".py") and first_line is not None and first_line != PYTHON_SHEBANG:
-        return Refusal("script-shebang", f"{path} must start with {PYTHON_SHEBANG}.")
+    if (
+        path.endswith(".py")
+        and first_line is not None
+        and first_line not in PYTHON_SHEBANGS
+    ):
+        return Refusal(
+            "script-shebang",
+            f"{path} must start with {PYTHON_SHEBANGS[0]} or {PYTHON_SHEBANGS[1]}.",
+        )
     return None
 
 

@@ -9,15 +9,6 @@ from unittest.mock import Mock
 lazy from types import ModuleType
 
 import pytest
-from agent_host_example import (
-    commit,
-    constant,
-    git,
-    preparation_failure,
-    pull_requests_app_settings,
-    repository,
-    run_request,
-)
 from fake_tool import pythonpath, write_fake
 
 from tbhbdev import secrets
@@ -36,6 +27,15 @@ from tbhbdev.agent import (
 from tbhbdev.agent.model import Invalid
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.guard import pre_push_guard
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    constant,
+    git,
+    preparation_failure,
+    pull_requests_app_settings,
+    repository,
+    run_request,
+)
 
 URL = "https://github.com/tbhb-dev/example-repo.git"
 

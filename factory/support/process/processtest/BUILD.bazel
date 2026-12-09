@@ -12,17 +12,17 @@ go_library(
     name = "processtest",
     testonly = True,
     srcs = ["processtest.go"],
-    importpath = "go.tbhb.dev/tbhbdev/factory/x/process/processtest",
+    importpath = "go.tbhb.dev/tbhbdev/factory/support/process/processtest",
     visibility = ["//factory:__subpackages__"],
-    deps = ["//factory/x/process"],
+    deps = ["//factory/support/process"],
 )
 
 go_test(
     name = "processtest_test",
     srcs = ["processtest_test.go"],
-    visibility = ["//factory/x:__pkg__"],
+    visibility = ["//factory/support:__pkg__"],
     deps = [
         ":processtest",
-        "//factory/x/process",
+        "//factory/support/process",
     ],
 )

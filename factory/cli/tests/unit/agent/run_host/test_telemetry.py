@@ -5,10 +5,10 @@
 import tomllib
 
 import pytest
-from agent_host_example import run_request
 
 from tbhbdev.agent.model import Harness
 from tbhbdev.agent.run_host import telemetry
+from tbhbdev.testing.builders.agent_host_example import run_request
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])
