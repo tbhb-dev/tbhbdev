@@ -18,7 +18,7 @@ FAILED_CONCLUSIONS = (
     "STARTUP_FAILURE",
 )
 FAILED_STATES = ("FAILURE", "ERROR")
-# gh pr view returns up to 100 commits and check contexts without page data.
+# gh pr view returns up to 100 commits without page data, but every check.
 VIEW_LIMIT = 100
 RENOVATE = "renovate"
 
@@ -82,10 +82,18 @@ def failing_checks(rollup: object) -> list[str]:
     return [name for entry in entries if (name := failed_name(entry))]
 
 
-def view_entries(value: object, field: str) -> list[object]:
-    """Read a gh pr view list only when it is known to be complete."""
+def view_entries(value: object) -> list[object]:
+    """Read gh pr view's commits only when they are known to be complete."""
     if not isinstance(value, list) or len(value) >= VIEW_LIMIT:
-        message = f"gh pr view returned no usable {field} or truncated it"
+        message = "gh pr view returned no usable commits or truncated them"
+        raise EvidenceError(message)
+    return cast("list[object]", value)
+
+
+def rollup_entries(value: object, total: int) -> list[object]:
+    """Read gh's statusCheckRollup only when it holds all `total` entries."""
+    if not isinstance(value, list) or len(value) != total:
+        message = "gh pr view returned no usable statusCheckRollup or cut it off"
         raise EvidenceError(message)
     return cast("list[object]", value)
 
@@ -178,8 +186,26 @@ def app_reviews(rows: list[object]) -> list[Review]:
     return reviews
 
 
-def review_snapshot(data: JSON, head: str) -> list[Review]:
-    """Decode the complete review list for the expected head."""
+def rollup_total(connection: JSON) -> int:
+    """How many checks GitHub counts in the rollup of the PR's last commit."""
+    nodes = (object_fields(connection.get("commits")) or {}).get("nodes")
+    if not isinstance(nodes, list) or len(nodes) != 1:
+        message = "gh review lookup returned no usable last commit"
+        raise EvidenceError(message)
+    node = object_fields(cast("list[object]", nodes)[0]) or {}
+    rollup = object_fields(
+        (object_fields(node.get("commit")) or {}).get("statusCheckRollup")
+    )
+    contexts = object_fields((rollup or {}).get("contexts")) or {}
+    total = contexts.get("totalCount")
+    if not isinstance(total, int):
+        message = "gh review lookup returned no usable check count"
+        raise EvidenceError(message)
+    return total
+
+
+def review_snapshot(data: JSON, head: str) -> tuple[list[Review], int]:
+    """Decode the complete review list and the check count for the expected head."""
     connection: JSON = data
     for key in ("repository", "pullRequest"):
         connection = object_fields(connection.get(key)) or {}
@@ -198,7 +224,7 @@ def review_snapshot(data: JSON, head: str) -> list[Review]:
     if info.get("hasNextPage") is not False or not isinstance(rows, list):
         message = "gh review lookup returned a missing or incomplete review list"
         raise EvidenceError(message)
-    return app_reviews(cast("list[object]", rows))
+    return app_reviews(cast("list[object]", rows)), rollup_total(connection)
 
 
 def approval_reasons(request: PullRequest, expected: str | None) -> list[str]:

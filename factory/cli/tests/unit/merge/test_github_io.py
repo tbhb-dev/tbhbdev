@@ -438,6 +438,22 @@ def test_the_ancestry_lookup_failure_is_reported(tools: Tools) -> None:
     assert run_main("12") == "gh commit ancestry lookup failed: no base"
 
 
+def test_a_pr_with_108_checks_passes_the_dry_run(tools: Tools) -> None:
+    skipped = {"name": "job", "status": "COMPLETED", "conclusion": "SKIPPED"}
+    passed = {"name": "conclusion", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    tools.view(statusCheckRollup=[passed, *[skipped] * 107])
+    assert run_main("12", "--dry-run") == 0
+
+
+def test_a_rollup_github_cut_off_refuses_the_merge(tools: Tools) -> None:
+    skipped = {"name": "job", "status": "COMPLETED", "conclusion": "SKIPPED"}
+    tools.view(statusCheckRollup=[skipped] * 100, rollup_total=108)
+    assert run_main("12", "--dry-run") == (
+        "not merging PR #12: gh pr view returned no usable statusCheckRollup "
+        "or cut it off"
+    )
+
+
 def many_commits(count: int) -> list[dict[str, object]]:
     """The view's first 100 commits, ending at a head the view can't hold."""
     return [commit(f"{index:040x}", "a@b.c") for index in range(count)]
