@@ -70,6 +70,17 @@
   no_log: true
   diff: false
 
+# The sidecar reads the key from this file, so it never reaches compose.yaml, .env or the environment.
+- name: render | Deliver the Tailscale auth key file
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.pipe', postgres_lookup_command + ' ' + (postgres_ts_authkey_ref | quote)) }}"
+    dest: "{{ postgres_root }}/.secrets/ts_authkey"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  diff: false
+
 - name: render | Write the Compose environment file
   ansible.builtin.copy:
     content: |

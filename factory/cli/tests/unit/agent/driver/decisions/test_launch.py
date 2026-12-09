@@ -56,6 +56,12 @@ def test_unknown_profile() -> None:
         launch.check(run, CONFIG, LINUX, existing_name=None, ref=None)
 
 
+def test_review_requires_a_ref() -> None:
+    run = dataclasses.replace(BUILD, profile=Profile.REVIEW)
+    with pytest.raises(Invalid, match="a review run needs --ref"):
+        launch.check(run, CONFIG, LINUX, existing_name=None, ref=None)
+
+
 def test_review_ref_allowed() -> None:
     run = dataclasses.replace(BUILD, profile=Profile.REVIEW, commit=COMMIT)
     assert launch.check(run, CONFIG, LINUX, existing_name=None, ref="topic") == run
