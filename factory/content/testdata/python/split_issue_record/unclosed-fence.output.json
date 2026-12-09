@@ -1,0 +1,4 @@
+{
+  "error": "ValueError",
+  "message": "Issue record fence must be closed"
+}

@@ -15,7 +15,7 @@ import pytest
 from tbhbdev.agent import admission
 from tbhbdev.agent import command as agent
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.testing.builders.agent_example import LINUX
+from tbhbdev.testing.builders.agent import LINUX
 
 if TYPE_CHECKING:
     from pathlib import Path

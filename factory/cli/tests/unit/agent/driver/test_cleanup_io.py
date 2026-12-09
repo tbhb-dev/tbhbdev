@@ -18,11 +18,11 @@ from tbhbdev.agent import cleanup, metadata, model, runfiles, transport
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_driver_example import (
+from tbhbdev.testing.builders.agent_driver import (
     Remote,
     git_in,
 )
-from tbhbdev.testing.builders.driver_run_example import BUILD
+from tbhbdev.testing.builders.driver_run import BUILD
 
 if TYPE_CHECKING:
     from pathlib import Path

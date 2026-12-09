@@ -65,23 +65,28 @@ cli_py_library(
     srcs = ["run_request.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-exports_files(
-    [
-        "agent_driver_example.py",
-        "agent_example.py",
-    ],
-    visibility = ["//factory/cli/tests:__pkg__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
-    name = "agent_driver_example",
-    srcs = ["agent_driver_example.py"],
+    name = "agent",
+    srcs = ["agent.py"],
+    imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/support:ssh",
+    ],
+)
+
+cli_py_library(
+    name = "agent_driver",
+    srcs = ["agent_driver.py"],
     imports = ["../../.."],
     pyi_deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+        "//factory/cli/src/tbhbdev/agent:model",
         "@cli_pip//pytest",
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
@@ -100,32 +105,20 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "agent_example",
-    srcs = ["agent_example.py"],
-    imports = ["../../.."],
-    pyi_deps = ["@cli_pip//pytest"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/support:ssh",
-    ],
-)
-
-cli_py_library(
-    name = "driver_run_example",
-    srcs = ["driver_run_example.py"],
+    name = "driver_run",
+    srcs = ["driver_run.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/agent:model"],
 )
 
 cli_py_library(
-    name = "remote_script_example",
-    srcs = ["remote_script_example.py"],
+    name = "remote_script",
+    srcs = ["remote_script.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":agent_driver_example",
-        ":agent_example",
+        ":agent",
+        ":agent_driver",
     ],
 )

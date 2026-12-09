@@ -13,6 +13,7 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.metadata import pr_view_args
 from tbhbdev.pull_request.run_results import failures, in_progress, job_is_stale
 from tbhbdev.pull_request.tools import GH
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,7 +32,7 @@ def pause(seconds: float, *, sleep: Callable[[float], None] = time.sleep) -> Non
     sleep(seconds)
 
 
-def run_view(run_id: object, field: str) -> dict[str, object]:
+def run_view(run_id: object, field: str) -> JSON:
     """A run's ``gh run view --json FIELD`` mapping.
 
     Raises:
@@ -45,7 +46,7 @@ def run_view(run_id: object, field: str) -> dict[str, object]:
         why = " ".join((done.stderr or done.stdout).split())
         message = f"cannot read run {run_id}: {why}"
         raise SystemExit(message)
-    return cast("dict[str, object]", data)  # pragma: no mutate
+    return cast("JSON", data)  # pragma: no mutate
 
 
 def stuck_job(run_id: object) -> bool:
@@ -136,7 +137,7 @@ def rerun_stuck(number: int) -> int:
         why = " ".join((done.stderr or done.stdout).split())
         message = f"cannot read PR {number}: {why}"
         raise SystemExit(message)
-    meta = cast("dict[str, object]", data)  # pragma: no mutate
+    meta = cast("JSON", data)  # pragma: no mutate
     if meta["isCrossRepository"]:
         print(f"PR {number} comes from a fork; rerun --stuck refuses", file=sys.stderr)
         return 1

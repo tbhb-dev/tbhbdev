@@ -25,9 +25,9 @@ from tbhbdev.agent.model import (
 from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import intake as host_intake
+from tbhbdev.testing.builders.agent import LINUX
+from tbhbdev.testing.builders.agent import settings as example_settings
 from tbhbdev.testing.builders.agent_config import EXAMPLE
-from tbhbdev.testing.builders.agent_example import LINUX
-from tbhbdev.testing.builders.agent_example import settings as example_settings
 from tbhbdev.testing.builders.run_request import BUILD, CLAUDE
 lazy from tbhbdev.agent.run_host import state
 

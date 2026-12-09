@@ -25,7 +25,7 @@ from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.launch import usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_driver_example import (
+from tbhbdev.testing.builders.agent_driver import (
     Remote,
     setup,
 )

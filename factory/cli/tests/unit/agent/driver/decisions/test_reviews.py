@@ -7,8 +7,8 @@ import pytest
 
 from tbhbdev.agent.driver.decisions.reviews import past_time_limit, review_key
 from tbhbdev.agent.launch.decisions.metadata import Run
-from tbhbdev.testing.builders.agent_example import LINUX, settings
-from tbhbdev.testing.builders.driver_run_example import BUILD
+from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.driver_run import BUILD
 
 
 @pytest.mark.parametrize(

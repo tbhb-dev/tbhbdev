@@ -11,7 +11,7 @@ from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import startup
 from tbhbdev.agent.launch import ship
-from tbhbdev.testing.builders.agent_example import LINUX, settings
+from tbhbdev.testing.builders.agent import LINUX, noop, settings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,10 +33,6 @@ def _record_spans(monkeypatch: pytest.MonkeyPatch) -> list[ReadableSpan]:
     monkeypatch.setenv("TBHB_TELEMETRY_ALLOW_HOSTS", "collector.example.test")
     monkeypatch.setattr(exporter, "export", capture)
     return exported
-
-
-def _noop(*_args: object, **_kwargs: object) -> str:
-    return ""
 
 
 def _scan_text(_reference: str, **_kwargs: object) -> str:
@@ -69,8 +65,8 @@ def test_launch_command_exports_span(
     monkeypatch.setattr(
         cli_bundle, "installed", lambda: (b"bundle", "0" * 40, "a" * 64)
     )
-    monkeypatch.setattr(ship, "send", _noop)
-    monkeypatch.setattr(transport, "call", _noop)
+    monkeypatch.setattr(ship, "send", noop)
+    monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(transport, "shell", _quiet)
     monkeypatch.setattr(startup, "poll_launch", poll)
 

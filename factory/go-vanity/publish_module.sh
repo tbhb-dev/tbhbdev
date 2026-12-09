@@ -5,9 +5,9 @@
 set -euo pipefail
 
 case ${1:-} in
-config | x) module="factory/$1" ;;
+config | support | x) module="factory/$1" ;;
 *)
-  echo 'Expected the config or x module.' >&2
+  echo 'Expected the config, support or x module.' >&2
   exit 1
   ;;
 esac

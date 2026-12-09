@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from tbhbdev.identity import storage
-from tbhbdev.identity.records import Json, as_str, hash_ok, hx, merge_records
+from tbhbdev.identity.records import as_str, hash_ok, hx, merge_records
 from tbhbdev.identity.storage import (
     locked,
     state_dir,
@@ -17,12 +17,13 @@ from tbhbdev.identity.storage import (
     write_private_json,
 )
 from tbhbdev.identity.trailers import start_ok, utc
+lazy from tbhbdev.support.json import JSON
 
 LAUNCH_FILE = "launch.json"
 
 
 def write_record(
-    sid_hash: str, updates: Json, cwd: Path | None = None, once: Json | None = None
+    sid_hash: str, updates: JSON, cwd: Path | None = None, once: JSON | None = None
 ) -> None:
     """Merge the non-empty ``updates`` into an agent's session record.
 
@@ -44,7 +45,7 @@ def write_record(
     write_user_record(sid_hash, known, first)
 
 
-def claim_launch(root: str, cwd: Path | None = None) -> Json:
+def claim_launch(root: str, cwd: Path | None = None) -> JSON:
     """Claim the worktree's launch file for a root session; its launch fields.
 
     The launcher writes ``launch`` and ``started_at`` there before the harness
@@ -58,7 +59,7 @@ def claim_launch(root: str, cwd: Path | None = None) -> Json:
     path = state / LAUNCH_FILE
     with locked(state):
         rec = storage.read_record(path)
-        fields: Json = {
+        fields: JSON = {
             "launch": hash_ok(rec.get("launch")),
             "started_at": start_ok(rec.get("started_at")),
         }
@@ -69,7 +70,7 @@ def claim_launch(root: str, cwd: Path | None = None) -> Json:
     return fields
 
 
-def start_fields(agent: str, root: str, cwd: Path | None = None) -> Json:
+def start_fields(agent: str, root: str, cwd: Path | None = None) -> JSON:
     """The set-once launch fields an agent's hook event gives its record.
 
     A root session takes them from the launch file it claims, or the time of
@@ -89,7 +90,7 @@ def start_fields(agent: str, root: str, cwd: Path | None = None) -> Json:
     return claim_launch(root, cwd) or {"started_at": now}
 
 
-def write_user_record(sid_hash: str, updates: Json, once: Json | None = None) -> None:
+def write_user_record(sid_hash: str, updates: JSON, once: JSON | None = None) -> None:
     """Merge ``updates`` into the user's store, a 0700 directory of 0600 files.
 
     A store the hook can't write, such as one outside a sandbox, is skipped,
@@ -137,7 +138,7 @@ def load_record(
     *,
     root: str | None = None,
     project: Path | None = None,
-) -> Json:
+) -> JSON:
     """An agent's session record, merged across worktrees; an empty dict if none.
 
     The record in the worktree containing ``cwd`` wins, field by field, and

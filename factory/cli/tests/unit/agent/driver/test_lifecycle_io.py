@@ -22,7 +22,7 @@ from tbhbdev.support import polling, ssh
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-    from tbhbdev.testing.builders.agent_driver_example import Remote
+    from tbhbdev.testing.builders.agent_driver import Remote
 
 
 @pytest.mark.parametrize("verb", ["status", "wait", "unreachable", "finished"])

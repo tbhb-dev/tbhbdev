@@ -7,7 +7,8 @@ import re
 from datetime import datetime
 from pathlib import PurePath
 
-from tbhbdev.identity.records import Json, as_dict, as_str, first_str, parse_line
+from tbhbdev.identity.records import as_dict, as_str, first_str, parse_line
+lazy from tbhbdev.support.json import JSON
 
 SESSION_RE = re.compile(r"[0-9A-Za-z_-]+")
 
@@ -37,7 +38,7 @@ def latest_model_entry(lines: list[str] | None) -> tuple[str, float] | None:
     return None
 
 
-def choose_main_model(rec: Json, found: tuple[str, float] | None) -> str | None:
+def choose_main_model(rec: JSON, found: tuple[str, float] | None) -> str | None:
     """Choose between a model switch, transcript entry and stored model."""
     switched, when = as_str(rec.get("switch_model")), rec.get("switch_at")
     if switched and isinstance(when, float) and not (found and found[1] >= when):
@@ -47,7 +48,7 @@ def choose_main_model(rec: Json, found: tuple[str, float] | None) -> str | None:
     return first_str(rec, "model", "payload_model")
 
 
-def child_transcript(data: Json) -> str | None:
+def child_transcript(data: JSON) -> str | None:
     """A Claude subagent's transcript path.
 
     The path derives from the main transcript:

@@ -18,7 +18,7 @@ import time
 from tbhbdev.agent import build_info, model, runfiles, worktree_git
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.run_host import state
-from tbhbdev.testing.builders.agent_example import settings
+from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.run_request import BUILD
 
 

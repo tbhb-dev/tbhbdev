@@ -10,7 +10,7 @@ import pytest
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import command_line, environment
-from tbhbdev.testing.builders.agent_example import LINUX, paths, settings
+from tbhbdev.testing.builders.agent import LINUX, paths, settings
 from tbhbdev.testing.builders.run_request import BUILD
 
 

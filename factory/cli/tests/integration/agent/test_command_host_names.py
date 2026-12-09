@@ -7,8 +7,8 @@ import pytest
 from agent_cli_example import run_agent
 
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.testing.builders.agent_driver_example import launch_arguments, setup
-from tbhbdev.testing.builders.agent_example import settings
+from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.builders.agent_driver import launch_arguments, setup
 
 if TYPE_CHECKING:
     from pathlib import Path

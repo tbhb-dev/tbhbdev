@@ -75,5 +75,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )

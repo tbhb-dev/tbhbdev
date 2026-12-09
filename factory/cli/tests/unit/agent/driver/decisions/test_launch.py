@@ -7,8 +7,8 @@ import pytest
 from tbhbdev.agent.launch.decisions import launch
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.identity.models import AGY_MODELS
-from tbhbdev.testing.builders.agent_example import LINUX, settings
-from tbhbdev.testing.builders.driver_run_example import BUILD
+from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.driver_run import BUILD
 
 CONFIG = settings()
 COMMIT = "0123456789abcdef0123456789abcdef01234567"

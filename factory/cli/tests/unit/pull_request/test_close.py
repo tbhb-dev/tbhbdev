@@ -18,7 +18,7 @@ from tbhbdev.content_model import Json, Refused
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
 from tbhbdev.support import tools
-from tbhbdev.testing.builders.agent_example import settings
+from tbhbdev.testing.builders.agent import settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

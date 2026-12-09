@@ -33,7 +33,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:command_line",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:run_request",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -51,7 +51,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/bundle:stamp",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:environment",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:run_request",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -162,7 +162,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/tests:conftest",
     ],
 )

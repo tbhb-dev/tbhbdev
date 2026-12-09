@@ -20,8 +20,8 @@ from tbhb_telemetry import exporter, instrumentation
 from tbhbdev import telemetry
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.launch import command as launch_command
-from tbhbdev.testing.builders.agent_driver_example import launch_arguments, setup
-from tbhbdev.testing.builders.agent_example import settings
+from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.builders.agent_driver import launch_arguments, setup
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

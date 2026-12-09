@@ -32,11 +32,13 @@ class Checked:
     problems: list[Problem]
     title: str = ""
     rendered: list[str] = field(default_factory=list)
-    meta: dict[str, object] = field(default_factory=dict)
+    meta: JSON = field(default_factory=dict)
 
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from tbhbdev.support.json import JSON
 
 CI_REPORT_MESSAGE = (
     "leave CI and preflight check results out of Verification; "
@@ -91,13 +93,11 @@ class DraftHead:
 
     title: str
     lines: list[Line]
-    meta: dict[str, object]
+    meta: JSON
     problems: list[Problem]
 
 
-def check_head(
-    text: str, data: object, body: str, schema: dict[str, object]
-) -> DraftHead | Checked:
+def check_head(text: str, data: object, body: str, schema: JSON) -> DraftHead | Checked:
     """Validate frontmatter and locate the draft's title."""
     offset = text.count("\n") - body.count("\n")
     problems = frontmatter.meta_problems(

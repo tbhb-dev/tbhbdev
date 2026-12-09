@@ -4,11 +4,13 @@
 
 from typing import cast
 
+lazy from tbhbdev.support.json import JSON
+
 GREEN_CONCLUSIONS = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})
 UNFINISHED = frozenset({"QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", "PENDING"})
 
 
-def check_kind(job: object) -> tuple[dict[str, object], str, str]:
+def check_kind(job: object) -> tuple[JSON, str, str]:
     """A rollup entry as a mapping, its kind (CheckRun or StatusContext) and name.
 
     Raises:
@@ -18,7 +20,7 @@ def check_kind(job: object) -> tuple[dict[str, object], str, str]:
     if not isinstance(job, dict):
         message = f"a check of the rollup isn't an object: {job!r}"
         raise SystemExit(message)
-    job = cast("dict[str, object]", job)  # pragma: no mutate
+    job = cast("JSON", job)  # pragma: no mutate
     kind = job.get("__typename")
     name = job.get("context" if kind == "StatusContext" else "name")
     if (
@@ -58,7 +60,7 @@ def check_outcome(job: object) -> tuple[str, str, str]:
     return name, label, "green" if green else "failed"
 
 
-def check_nodes(page: dict[str, object]) -> list[object]:
+def check_nodes(page: JSON) -> list[object]:
     """Read a page of commit checks; a null rollup means none have started.
 
     Raises:
@@ -76,7 +78,7 @@ def check_nodes(page: dict[str, object]) -> list[object]:
         if not isinstance(node, dict):
             message = "cannot read checks: malformed GraphQL response"
             raise SystemExit(message)
-        node = cast("dict[str, object]", node).get(key)  # pragma: no mutate
+        node = cast("JSON", node).get(key)  # pragma: no mutate
         if key == "statusCheckRollup" and node is None:
             return []
     if not isinstance(node, list):

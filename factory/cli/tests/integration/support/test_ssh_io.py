@@ -8,8 +8,8 @@ import pytest
 
 from tbhbdev.support import ssh
 from tbhbdev.support.model import Invalid
-from tbhbdev.testing.builders.agent_driver_example import write_standalone_fake
-from tbhbdev.testing.builders.agent_example import trusted_executables
+from tbhbdev.testing.builders.agent import trusted_executables
+from tbhbdev.testing.builders.agent_driver import write_standalone_fake
 
 pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
 

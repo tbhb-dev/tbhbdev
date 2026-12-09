@@ -12,7 +12,7 @@ from driver_scenarios import (
 
 from tbhbdev import telemetry
 from tbhbdev.agent import metadata
-from tbhbdev.testing.builders.agent_driver_example import (
+from tbhbdev.testing.builders.agent_driver import (
     BODY,
     Remote,
     write_standalone_fake,

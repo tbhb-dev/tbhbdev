@@ -17,15 +17,15 @@ from tbhbdev.agent.driver.inspection import inspect
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_driver_example import (
+from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.builders.agent_driver import (
     commit_in,
     git_in,
     launch_arguments,
     mirror_in,
     write_standalone_fake,
 )
-from tbhbdev.testing.builders.agent_example import settings
-from tbhbdev.testing.builders.remote_script_example import (
+from tbhbdev.testing.builders.remote_script import (
     clone_in,
     execute,
     execute_ssh,

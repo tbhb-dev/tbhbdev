@@ -9,7 +9,7 @@ from driver_scenarios import (
 )
 
 from tbhbdev.agent import metadata
-from tbhbdev.testing.builders.agent_driver_example import (
+from tbhbdev.testing.builders.agent_driver import (
     Remote,
     git_in,
     mirror_in,

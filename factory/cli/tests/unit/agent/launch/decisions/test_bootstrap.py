@@ -8,7 +8,7 @@ import pytest
 
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.testing.builders.agent_example import LINUX
+from tbhbdev.testing.builders.agent import LINUX
 
 SCAN_DIGEST = "5ca9" * 16
 

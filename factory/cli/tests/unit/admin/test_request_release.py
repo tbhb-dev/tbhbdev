@@ -42,7 +42,11 @@ def test_release_tag_bypass_uses_the_installed_release_app(
         "enforcement": "active",
         "conditions": {
             "ref_name": {
-                "include": ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"],
+                "include": [
+                    "refs/tags/factory/config/v*",
+                    "refs/tags/factory/support/v*",
+                    "refs/tags/factory/x/v*",
+                ],
                 "exclude": [],
             }
         },

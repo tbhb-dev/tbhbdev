@@ -15,8 +15,8 @@ from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.metadata import save
-from tbhbdev.testing.builders.agent_driver_example import launch_arguments
-from tbhbdev.testing.builders.agent_example import settings
+from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.builders.agent_driver import launch_arguments
 
 if TYPE_CHECKING:
     from pathlib import Path

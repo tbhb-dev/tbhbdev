@@ -35,6 +35,11 @@ MACOS = model.Host(  # noqa: S604 -- a config key, not a subprocess flag
 )
 
 
+def noop(*_args: object, **_kwargs: object) -> str:
+    """Stand in for a call whose result no test reads."""
+    return ""
+
+
 def settings(
     *,
     sandbox: model.Sandbox = SANDBOX,

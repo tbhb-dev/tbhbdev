@@ -23,8 +23,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/support:ssh",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
-        "//factory/cli/src/tbhbdev/testing/builders:driver_run_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
+        "//factory/cli/src/tbhbdev/testing/builders:driver_run",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_scenarios",
         "@cli_pip//pytest",
@@ -38,7 +38,7 @@ cli_py_test(
     pyi_deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "@cli_pip//pytest_mock",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
     ],
     deps = [
         ":conftest",
@@ -68,7 +68,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev/agent:metadata",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_scenarios",
@@ -83,7 +83,7 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:metadata",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_scenarios",
         "@cli_pip//pytest",
@@ -110,7 +110,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
         "//factory/cli/src/tbhbdev/agent/launch:usage",
         "//factory/cli/src/tbhbdev/support:ssh",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_scenarios",
@@ -129,8 +129,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent/launch:launcher",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -143,7 +143,7 @@ cli_py_test(
     imports = ["../../.."],
     pyi_deps = [
         "@cli_pip//pytest_mock",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
     ],
     deps = [
         ":conftest",
@@ -167,7 +167,7 @@ cli_py_test(
     imports = ["../../.."],
     pyi_deps = [
         "@cli_pip//pytest_mock",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
     ],
     deps = [
         ":conftest",
@@ -188,7 +188,7 @@ cli_py_test(
     pyi_deps = [
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "@cli_pip//pytest_mock",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
     ],
     deps = [
         ":conftest",
@@ -210,7 +210,7 @@ cli_py_test(
     imports = ["../../.."],
     pyi_deps = [
         "@cli_pip//pytest_mock",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
     ],
     deps = [
         ":conftest",
@@ -230,7 +230,7 @@ cli_py_test(
     name = "test_steering_io",
     srcs = ["test_steering_io.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/testing/builders:agent_driver_example"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/testing/builders:agent_driver"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:app_server",
@@ -256,7 +256,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:cli_build",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/src/tbhbdev/support:ssh",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -284,7 +284,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/tests:driver_scenarios",
         "@cli_pip//pytest",
     ],
@@ -328,8 +328,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/src/tbhbdev/support:ssh",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_scenarios",

@@ -13,9 +13,9 @@ from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_host
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_driver_example import write_standalone_fake
-from tbhbdev.testing.builders.agent_example import LINUX, settings
-from tbhbdev.testing.builders.remote_script_example import (
+from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.agent_driver import write_standalone_fake
+from tbhbdev.testing.builders.remote_script import (
     execute,
     execute_ssh,
     no_session,

@@ -23,7 +23,7 @@ from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_example import LINUX, settings
+from tbhbdev.testing.builders.agent import LINUX, noop, settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -69,10 +69,6 @@ def _patch(
 
 def forbid(*_args: object, **_kwargs: object) -> NoReturn:
     raise AssertionError
-
-
-def noop(*_args: object, **_kwargs: object) -> str:
-    return ""
 
 
 def zero(*_args: object, **_kwargs: object) -> int:

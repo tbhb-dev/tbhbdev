@@ -11,7 +11,7 @@ import pytest
 from tbhbdev.agent import model, transport
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_example import LINUX, settings, trusted_executables
+from tbhbdev.testing.builders.agent import LINUX, settings, trusted_executables
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable

@@ -478,6 +478,14 @@ def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return xdg / "tbhbdev" / "config.toml"
 
 
+@pytest.fixture
+def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Move the fixed operator stop switch into tmp and return its path, absent."""
+    switch = tmp_path / "operator" / "factory.stopped"
+    monkeypatch.setattr("tbhbdev.agent.driver.dispatch.SWITCH", switch, raising=True)
+    return switch
+
+
 STOP_CONFIGS = {
     "no config file": None,
     "no operator section": '[agent]\nname = "example"\n',
@@ -488,18 +496,10 @@ STOP_CONFIGS = {
 
 @pytest.fixture(params=list(STOP_CONFIGS))
 def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
-    """Write each user config the stop switch must hold under, or none."""
+    """Write each user config the stop switch must ignore."""
     text = STOP_CONFIGS[request.param]
     if text is not None:
         config_file.write_text(text)
-
-
-@pytest.fixture
-def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Move the fixed operator stop switch into tmp and return its path, absent."""
-    switch = tmp_path / "operator" / "factory.stopped"
-    monkeypatch.setattr("tbhbdev.agent.driver.dispatch.SWITCH", switch, raising=True)
-    return switch
 
 
 @pytest.fixture

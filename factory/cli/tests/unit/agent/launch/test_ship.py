@@ -16,7 +16,7 @@ from tbhbdev.agent.launch.decisions.metadata import Run
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.transport import Inputs
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_example import LINUX, settings
+from tbhbdev.testing.builders.agent import LINUX, settings
 from tbhbdev.testing.builders.run_request import BUILD
 
 if TYPE_CHECKING:

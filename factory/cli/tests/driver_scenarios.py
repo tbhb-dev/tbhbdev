@@ -13,15 +13,15 @@ from tbhbdev.agent.driver import hosts, startup, version_heal
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.support import polling
-from tbhbdev.testing.builders.agent_driver_example import launch_arguments
-from tbhbdev.testing.builders.agent_example import MARKER, settings
+from tbhbdev.testing.builders.agent import MARKER, settings
+from tbhbdev.testing.builders.agent_driver import launch_arguments
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
 
-    from tbhbdev.testing.builders.agent_driver_example import Remote
+    from tbhbdev.testing.builders.agent_driver import Remote
 
 
 CONFIG = settings(reference=f"{MARKER}/{MARKER}/{MARKER}")

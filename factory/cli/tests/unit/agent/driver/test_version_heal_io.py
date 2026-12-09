@@ -20,7 +20,7 @@ from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent_example import settings
+from tbhbdev.testing.builders.agent import settings
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

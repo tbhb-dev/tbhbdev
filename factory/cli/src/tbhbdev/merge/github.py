@@ -12,6 +12,7 @@ from tbhbdev.identity.models import SLUGS
 from tbhbdev.identity.records import HASH_RE
 from tbhbdev.identity.trailers import ATTR_PAIR, llm_trailers
 from tbhbdev.merge.evidence import (
+    VIEW_LIMIT,
     EvidenceError,
     PullRequest,
     approval_reasons,
@@ -33,10 +34,19 @@ from tbhbdev.merge.rules import (
 from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
 from tbhbdev.support.github.graphql import GraphQLError, graphql
 from tbhbdev.support.tools import gh
+lazy from tbhbdev.support.json import JSON
 
 VIEW_FIELDS = (
     "title,body,headRefOid,baseRefName,state,isDraft,mergeable,"
     "mergeStateStatus,statusCheckRollup,author,url,commits,reviewDecision"
+)
+# The pull request commits endpoint lists at most 250 commits.
+COMMITS_LIMIT = 250
+COMMITS_JQ = (
+    '.[] | (.commit.message | split("\\n")) as $lines | {oid: .sha, '
+    "messageHeadline: $lines[0], "
+    'messageBody: ($lines[1:] | join("\\n") | ltrimstr("\\n")), '
+    "authors: [{email: .commit.author.email}]}"
 )
 REVIEWS_APP = "tbhb-dev-agent-reviews"
 REVIEWS_QUERY = """\
@@ -119,6 +129,31 @@ def own_commits(target: str, base: str, head: str) -> frozenset[str]:
     return frozenset(done.stdout.split())
 
 
+def pull_commits(request: PullRequest, target: str, number: int) -> list[object]:
+    """The PR's commits: gh pr view's list, or every commit when gh cut it at 100.
+
+    Raises:
+        EvidenceError: The commits endpoint cannot list them all.
+        SystemExit: gh fails.
+    """
+    listed = request.commits
+    if not isinstance(listed, list) or len(listed) < VIEW_LIMIT:
+        return view_entries(listed, "commits")
+    endpoint = f"repos/{target}/pulls/{number}/commits"
+    done = gh(["api", "--paginate", endpoint, "--jq", COMMITS_JQ])
+    if done.returncode != 0:
+        error = f"gh commit list lookup failed: {' '.join(done.stderr.split())}"
+        raise SystemExit(error)
+    entries: list[object] = [json.loads(line) for line in done.stdout.splitlines()]
+    if len(entries) >= COMMITS_LIMIT:
+        message = (
+            f"the PR has at least {len(entries)} commits, and GitHub lists "
+            f"at most {COMMITS_LIMIT}"
+        )
+        raise EvidenceError(message)
+    return entries
+
+
 def verify_head(
     number: int, expected: str | None
 ) -> tuple[PullRequest, str, list[object]]:
@@ -138,7 +173,7 @@ def verify_head(
             check_entry(entry)
             for entry in view_entries(request.rollup, "statusCheckRollup")
         ]
-        entries = view_entries(request.commits, "commits")
+        entries = pull_commits(request, target, number)
         messages = commit_messages(entries, request.head)
         shas = [cast("dict[str, str]", entry)["oid"] for entry in entries]
         reviews = fetch_reviews(target, number, request.head)
@@ -180,7 +215,7 @@ def branch_rules(target: str, base: str) -> list[object]:
     return parse_branch_rules(done.stdout)
 
 
-def queue_state(target: str, number: int) -> dict[str, object]:
+def queue_state(target: str, number: int) -> JSON:
     """Read the PR's queue status."""
     owner, repo = target.split("/", 1)
     try:

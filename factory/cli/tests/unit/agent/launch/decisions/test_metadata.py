@@ -14,8 +14,8 @@ from tbhbdev.agent.launch.decisions.metadata import (
     record_fields,
 )
 from tbhbdev.agent.model import Invalid
-from tbhbdev.testing.builders.agent_example import LINUX, MACOS, settings
-from tbhbdev.testing.builders.driver_run_example import BUILD
+from tbhbdev.testing.builders.agent import LINUX, MACOS, settings
+from tbhbdev.testing.builders.driver_run import BUILD
 
 
 @pytest.mark.parametrize("name", ["sample", "1", "A-z_0", "a" * 64])

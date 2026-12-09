@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent.launch.decisions.metadata import Run
-    from tbhbdev.testing.builders.agent_driver_example import Remote
+    from tbhbdev.testing.builders.agent_driver import Remote
 
 
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"

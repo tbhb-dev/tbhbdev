@@ -15,7 +15,7 @@ from tbhbdev.identity.claude.matching import (
     agent_for_commands,
     rec_hashes,
 )
-from tbhbdev.identity.records import Json, hx, rec_ts, sha256_64
+from tbhbdev.identity.records import hx, rec_ts, sha256_64
 from tbhbdev.identity.sessions import session_stores
 from tbhbdev.identity.storage import (
     locked,
@@ -24,9 +24,10 @@ from tbhbdev.identity.storage import (
     write_json,
     write_private_json,
 )
+lazy from tbhbdev.support.json import JSON
 
 
-def command_records(store: Path, root: str) -> Iterator[tuple[Path, Json]]:
+def command_records(store: Path, root: str) -> Iterator[tuple[Path, JSON]]:
     """Pending (not done) command records for a root session in one store."""
     for path in (store / "cmds" / hx(root)).glob("*.json"):
         rec = storage.read_record(path)
@@ -42,7 +43,7 @@ def record_command(
         return
     state = state_dir(cwd)
     name = f"{uuid.uuid4().hex}.json"
-    rec: Json = {
+    rec: JSON = {
         "agent": agent,
         "cmd": shell_commands.cmd_hashes(cmd),
         "ts": time.time(),
@@ -88,7 +89,7 @@ def finish_command(
         return
     state = None if user_only else state_dir(cwd)
     hashes, done = set(shell_commands.cmd_hashes(cmd)), time.time()
-    stores: list[tuple[Path, Callable[[Path, Json], None]]] = [
+    stores: list[tuple[Path, Callable[[Path, JSON], None]]] = [
         (user_store(), write_private_json)
     ]
     if state:
@@ -111,7 +112,7 @@ def finish_command(
 
 def recent_commands(
     root: str, cwd: Path | None, now: float, *, project: Path | None = None
-) -> list[Json]:
+) -> list[JSON]:
     """Pending commands for this root that overlap the attribution window."""
     return [
         rec
