@@ -556,6 +556,16 @@ def test_a_queue_merge_refusal_preserves_the_gh_error(
     assert len(queued_tools.calls()) == 4
 
 
+def test_a_failed_body_edit_stops_before_the_queue_merge(
+    queued_tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    amend(queued_tools, edit_rc=1, edit_out="out\n", edit_err="no access\n")
+    assert run_main("12") == 1
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("out\n", "no access\n")
+    assert len(queued_tools.calls()) == 3
+
+
 def test_merge_queue_enqueues_with_the_matched_head(
     queued_tools: Tools, capsys: pytest.CaptureFixture[str]
 ) -> None:
