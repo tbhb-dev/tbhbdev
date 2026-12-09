@@ -29,3 +29,13 @@ cli_py_test(
     imports = ["../.."],
     deps = ["@cli_pip//pytest"],
 )
+
+cli_py_test(
+    name = "test_files",
+    srcs = ["test_files.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/testing:files",
+        "//factory/cli/tests:conftest",
+    ],
+)

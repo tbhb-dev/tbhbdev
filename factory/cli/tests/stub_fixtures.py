@@ -17,6 +17,7 @@ lazy from pytest_mock import MockerFixture
 
 from tbhbdev import secrets
 from tbhbdev.agent import host_tools
+from tbhbdev.testing.files import read_jsonl
 
 type Json = dict[str, object]
 
@@ -78,12 +79,7 @@ class Stubs:
         (self.dir / "state.json").write_text(json.dumps(state))
 
     def calls(self, tool: str | None = None) -> list[Json]:
-        path = self.dir / "calls.jsonl"
-        if not path.exists():
-            return []
-        entries = [
-            cast("Json", json.loads(line)) for line in path.read_text().splitlines()
-        ]
+        entries = read_jsonl(self.dir / "calls.jsonl")
         return [e for e in entries if tool is None or e["tool"] == tool]
 
     def argvs(self, tool: str) -> list[list[str]]:

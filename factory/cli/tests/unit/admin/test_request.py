@@ -23,6 +23,7 @@ from tbhbdev.admin.audit import Audit, RefusedError
 from tbhbdev.admin.policy import rules
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,10 +53,7 @@ class Fake:
 
 def assert_before_record(tmp_path: Path, req: httpx2.Request) -> None:
     # The durable before record must exist before even installation lookup.
-    entries = [
-        json.loads(line)
-        for line in (tmp_path / "audit/calls.jsonl").read_text().splitlines()
-    ]
+    entries = read_jsonl(tmp_path / "audit/calls.jsonl")
     # Each request has its own durable before record, even when a lookup
     # for the same call finished in between.
     assert any(
@@ -160,9 +158,8 @@ def test_no_io_on_refusal(
         request.call(fake.runtime, method, path, body, "test")
     assert fake.reads == []
     assert fake.requests == []
-    entries = (fake.runtime.audit.directory / "calls.jsonl").read_text().splitlines()
-    assert len(entries) == 1
-    assert json.loads(entries[0])["decision"] == "refuse"
+    (entry,) = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")
+    assert entry["decision"] == "refuse"
 
 
 @pytest.mark.parametrize(
@@ -238,7 +235,7 @@ def test_scope_and_real_mint(
     text = (fake.runtime.audit.directory / "calls.jsonl").read_text()
     assert TOKEN not in text
     assert fake.key not in text
-    entries = [json.loads(line) for line in text.splitlines()]
+    entries = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")
     assert [r["phase"] for r in entries] == ["before", "after", "before", "after"]
     assert entries[1]["status"] == 200
     assert entries[0]["status"] is None
@@ -286,7 +283,7 @@ def test_failures_are_safe(
     text = (fake.runtime.audit.directory / "calls.jsonl").read_text()
     assert TOKEN not in text
     assert fake.key not in text
-    entry = json.loads(text.splitlines()[-1])
+    entry = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")[-1]
     assert entry["code"] == code
     assert entry["phase"] == "after"
     assert entry["status"] is None
@@ -499,12 +496,7 @@ def test_environment_put_may_send_exactly_the_current_reviewers(fake: Fake) -> N
 def test_the_reviewer_lookup_carries_the_callers_reason(fake: Fake) -> None:
     fake.by_method["GET"] = environment_with(("User", 1), ("Team", 5))
     request.call(fake.runtime, "PUT", ENVIRONMENT, ENVIRONMENT_BODY, "why-env")
-    entries = [
-        json.loads(line)
-        for line in (fake.runtime.audit.directory / "calls.jsonl")
-        .read_text()
-        .splitlines()
-    ]
+    entries = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")
     assert {(e["method"], e["reason"]) for e in entries} == {
         ("GET", "why-env"),
         ("PUT", "why-env"),
@@ -755,12 +747,7 @@ def test_audit_logs_the_path_as_sent(fake: Fake) -> None:
     request.call(
         fake.runtime, "PUT", "/repos/tbhb-dev/widget/contents/README.md", {}, "test"
     )
-    entries = [
-        json.loads(line)
-        for line in (fake.runtime.audit.directory / "calls.jsonl")
-        .read_text()
-        .splitlines()
-    ]
+    entries = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")
     assert {e["path"] for e in entries} == {"/repos/tbhb-dev/widget/contents/README.md"}
 
 
@@ -774,12 +761,7 @@ def test_a_ruleset_create_logs_a_before_and_an_after_record(fake: Fake) -> None:
         "rules": [{"type": "deletion"}],
     }
     request.call(fake.runtime, "POST", path, body, "test")
-    entries = [
-        json.loads(line)
-        for line in (fake.runtime.audit.directory / "calls.jsonl")
-        .read_text()
-        .splitlines()
-    ]
+    entries = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")
     assert next(e["decision"] for e in entries) == "allow"
     assert {e["path"] for e in entries} == {path}
     assert len(entries) == 2
@@ -792,12 +774,7 @@ def test_key_is_not_read_without_the_marker(fake: Fake) -> None:
     with pytest.raises(RefusedError, match=r"^credential_unavailable$"):
         request.call(fake.runtime, "GET", "/repos/tbhb-dev/widget", None, "test")
     assert fake.reads == fake.requests == fake.stores == []
-    records = [
-        json.loads(line)
-        for line in (fake.runtime.audit.directory / "calls.jsonl")
-        .read_text()
-        .splitlines()
-    ]
+    records = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")
     assert [(e["phase"], e["decision"], e["code"]) for e in records] == [
         ("before", "allow", "allowed"),
         ("after", "allow", "credential_unavailable"),
@@ -832,12 +809,7 @@ def test_archive_request_audit_and_protected_refusal(fake: Fake) -> None:
         fake.runtime, "PATCH", "/repos/tbhb-dev/gadget", archive, "archive-decision"
     ) == (200, '{"ok":true}')
     assert fake.requests[-1].content == b'{"archived":true}'
-    entries = [
-        json.loads(line)
-        for line in (fake.runtime.audit.directory / "calls.jsonl")
-        .read_text()
-        .splitlines()
-    ]
+    entries = read_jsonl(fake.runtime.audit.directory / "calls.jsonl")
     assert [(e["phase"], e["decision"], e["reason"]) for e in entries] == [
         ("before", "allow", "archive-decision"),
         ("after", "allow", "archive-decision"),
@@ -879,10 +851,7 @@ def test_graphql_request_scope_and_audit(fake: Fake) -> None:
     )
     assert fake.requests[-1].url.path == "/graphql"
     log = fake.runtime.audit.directory / "calls.jsonl"
-    assert [
-        (e["phase"], e["decision"], e["reason"])
-        for e in map(json.loads, log.read_text().splitlines())
-    ] == [
+    assert [(e["phase"], e["decision"], e["reason"]) for e in read_jsonl(log)] == [
         ("before", "allow", "create-work"),
         ("after", "allow", "create-work"),
     ]

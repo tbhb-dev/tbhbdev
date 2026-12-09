@@ -21,6 +21,7 @@ from tbhbdev import userconfig
 from tbhbdev.agent import bazel_servers, process_group, runfiles
 from tbhbdev.agent.decisions import runfiles_names
 from tbhbdev.agent.run_host import bazel_cache
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -131,7 +132,7 @@ def test_end_index_rewrites_the_exit_code(env: _Env, key: str) -> None:
     result, _, _ = env.run()
 
     assert result == 0
-    row = json.loads(index.read_text().splitlines()[-1])
+    row = read_jsonl(index)[-1]
     assert row["exit_code"] == 0
     assert "rc" not in row
     assert (env.r / "stale.exit_code").read_text() == "0\n"
@@ -144,7 +145,7 @@ def test_end_row_is_stamped_with_the_current_layout_version(env: _Env) -> None:
     result, _, _ = env.run()
 
     assert result == 0
-    row = json.loads(index.read_text().splitlines()[-1])
+    row = read_jsonl(index)[-1]
     assert row["index_v"] == runfiles.INDEX_VERSION
     assert row["exit_code"] == 137
 

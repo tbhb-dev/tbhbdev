@@ -11,6 +11,7 @@ from tbhbdev import issue, issue_check
 from tbhbdev.content import issues, vet
 from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -720,7 +721,7 @@ def test_work_notes_recover_a_lost_reply_and_keep_attribution(
         vet_check.call_args.kwargs["variant_schema"].name
         == "issue-comment.work-note.cue"
     )
-    entries = list(map(json.loads, audit.read_text(encoding="utf-8").splitlines()))
+    entries = read_jsonl(audit)
     assert [(entry["verb"], entry["scan"]) for entry in entries] == [
         ("add_comment", "pass")
     ] * 2

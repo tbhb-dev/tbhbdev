@@ -14,6 +14,7 @@ lazy from unit.admin.test_request import Fake
 from tbhbdev.admin import command as admin
 from tbhbdev.admin.audit import RefusedError
 from tbhbdev.gh_app import args as gh_app_args
+from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.admin import request
 
 fake = admin_fake
@@ -44,7 +45,7 @@ def ruleset_update() -> tuple[dict[str, object], dict[str, object]]:
 
 def audit_entries(fake: Fake) -> list[dict[str, object]]:
     audit = fake.runtime.audit.directory / "calls.jsonl"
-    return [json.loads(line) for line in audit.read_text().splitlines()]
+    return read_jsonl(audit)
 
 
 def ruleset_writes(fake: Fake) -> list[dict[str, object]]:
@@ -292,10 +293,7 @@ def test_secret_repos_add(fake: Fake) -> None:
         ("GET", "/repos/tbhb-dev/other"),
         ("PUT", "/orgs/tbhb-dev/actions/secrets/build/repositories/9"),
     ]
-    entries = [
-        json.loads(line)
-        for line in (runtime.audit.directory / "calls.jsonl").read_text().splitlines()
-    ]
+    entries = read_jsonl(runtime.audit.directory / "calls.jsonl")
     assert len(entries) == 10
     assert all(
         entry["reason"] == "add repositories to selected secret" for entry in entries
