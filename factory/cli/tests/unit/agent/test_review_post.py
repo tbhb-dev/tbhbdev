@@ -19,7 +19,7 @@ from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
-from tbhbdev.review import doc, review
+from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings
@@ -509,7 +509,7 @@ def test_posts_from_a_fresh_worktree_without_synced_styles(
     workspace = tmp_path / "ws"
     (workspace / ".vale.ini").write_text("BasedOnStyles = Google\n")
     (workspace / ".vale" / "project").mkdir(parents=True)
-    monkeypatch.setattr(doc, "lint_post", forbidden)
+    monkeypatch.setattr(review_doc, "lint_post", forbidden)
     monkeypatch.setattr(credentials, "review_post_token", mint_token)
     api = Api(monkeypatch)
     assert review_post.posted(run, prepared)
@@ -554,9 +554,11 @@ def test_host_and_cli_prefer_the_same_draft(
         assert "comments" in payload
     assert payload["commit_id"] == HEAD
     assert not content_review.check_review(
-        payload["body"], metadata=doc.parse(text).metadata, posted=True
+        payload["body"], metadata=review_doc.parse(text).metadata, posted=True
     )
-    assert doc.parse_marker(payload["body"]) == doc.marker_id("o/r", 7, "r1")
+    assert review_doc.parse_marker(payload["body"]) == review_doc.marker_id(
+        "o/r", 7, "r1"
+    )
 
 
 @pytest.mark.parametrize(
@@ -590,7 +592,7 @@ def test_host_refuses_an_invalid_rendered_review(
     )
     api = Api(monkeypatch)
     run, _ = make(tmp_path, None)
-    with pytest.raises(doc.ReviewError, match="Write Verification"):
+    with pytest.raises(review_doc.ReviewError, match="Write Verification"):
         review_post.create(sub, MINTED, run)
     assert [(method, url) for method, url, _ in api.calls] == [("GET", BASE)]
 

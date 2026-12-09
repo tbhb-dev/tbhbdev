@@ -9,16 +9,15 @@ import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import content_review
-from tbhbdev.review import doc as review_doc
-from tbhbdev.review import prompt as review_prompt
-from tbhbdev.review.doc import ReviewError
+from tbhbdev.review import review_doc, review_prompt
+from tbhbdev.review.review_doc import ReviewError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from pytest_mock import MockerFixture
 
-    from tbhbdev.review.doc import Tier, Variant
+    from tbhbdev.review.review_doc import Tier, Variant
 
 HEAD = "192837465a" * 4
 BASE_REVIEWED = "b52a076891" * 4

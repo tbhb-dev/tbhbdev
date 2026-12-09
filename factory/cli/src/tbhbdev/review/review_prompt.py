@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING, TypedDict, Unpack, cast
 
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.review import review
-from tbhbdev.review.doc import ReviewError
-from tbhbdev.review.policy import CHECKLIST
+from tbhbdev.review.review_doc import ReviewError
+from tbhbdev.review.review_policy import CHECKLIST
 from tbhbdev.support import design_report as design_report_format
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from tbhbdev.review.doc import Tier, Variant
+    from tbhbdev.review.review_doc import Tier, Variant
 
 _PROMPTS = {
     (1, "a"): "tier-1.txt",

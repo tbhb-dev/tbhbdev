@@ -19,9 +19,7 @@ from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.review import doc as review_doc
-from tbhbdev.review import policy
-from tbhbdev.review import threads as review_threads
+from tbhbdev.review import review_doc, review_policy, threads
 from tbhbdev.support import tools
 from tbhbdev.support.files import AGENT_STATE
 
@@ -315,10 +313,10 @@ def thread_command(args: argparse.Namespace) -> int:
     try:
         target = (GhApi(), pr_repository.origin_repository(), args.number)
         if args.command == "threads":
-            for row in review_threads.list_rows(*target, unresolved=args.unresolved):
+            for row in threads.list_rows(*target, unresolved=args.unresolved):
                 print(row)
         else:
-            print(review_threads.update(*target, args.thread, args.command))
+            print(threads.update(*target, args.thread, args.command))
     except (OSError, SystemExit, review_doc.ReviewError) as exc:
         print(f"PR {args.number} {args.command}: {exc}", file=sys.stderr)
         return 1
@@ -328,7 +326,7 @@ def thread_command(args: argparse.Namespace) -> int:
 def main(argv: list[str], prog: str) -> int:
     """Run a review command."""
     if argv[:1] == ["policy"]:
-        return policy.main(argv[1:], f"{prog} policy")
+        return review_policy.main(argv[1:], f"{prog} policy")
     parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     create = sub.add_parser("draft")

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
-from integration.review.test_doc import FakeApi
+from integration.review.test_review_doc import FakeApi
 
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.review import review, threads

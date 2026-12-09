@@ -3,14 +3,14 @@
 import re
 from typing import TYPE_CHECKING, TypedDict, cast
 
-from tbhbdev.review.doc import ReviewError
+from tbhbdev.review.review_doc import ReviewError
 from tbhbdev.support.github_graphql import GraphQLError
 from tbhbdev.support.github_graphql import graphql as send_graphql
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from tbhbdev.review.doc import ReviewAPI
+    from tbhbdev.review.review_doc import ReviewAPI
 
 THREADS = """\
 query($owner: String!, $repo: String!, $pr: Int!, $after: String) {

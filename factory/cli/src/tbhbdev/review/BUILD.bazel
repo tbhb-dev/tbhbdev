@@ -29,8 +29,8 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":doc",
-        ":policy",
+        ":review_doc",
+        ":review_policy",
         ":threads",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
@@ -47,8 +47,8 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "doc",
-    srcs = ["doc.py"],
+    name = "review_doc",
+    srcs = ["review_doc.py"],
     data = [":review_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
@@ -72,8 +72,8 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "policy",
-    srcs = ["policy.py"],
+    name = "review_policy",
+    srcs = ["review_policy.py"],
     data = [":review_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
@@ -84,15 +84,15 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "prompt",
-    srcs = ["prompt.py"],
+    name = "review_prompt",
+    srcs = ["review_prompt.py"],
     data = [":review_prompt_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":doc",
-        ":policy",
         ":review",
+        ":review_doc",
+        ":review_policy",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/support:design_report",
     ],
@@ -104,7 +104,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":doc",
+        ":review_doc",
         "//factory/cli/src/tbhbdev/support:github_graphql",
     ],
 )

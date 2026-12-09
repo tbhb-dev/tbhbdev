@@ -17,7 +17,7 @@ from tbhbdev.pull_request import baseline as pr_baseline
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
-from tbhbdev.review import doc, review
+from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -436,7 +436,7 @@ def test_lint_uses_review_path_and_drops_only_missing_h1(world: World) -> None:
     ]
     for name in ("rumdl", "vale", "cspell"):
         (call,) = world.calls(name)
-        assert cast("list[str]", call["argv"])[-1] == str(doc.LINT_PATH)
+        assert cast("list[str]", call["argv"])[-1] == str(review_doc.LINT_PATH)
         # The existing fake records only the PR draft; the review file is separate.
         assert call["draft"] is None
 
@@ -513,7 +513,9 @@ def test_commit_is_exactly_40_hex_characters(value: str) -> None:
 def test_policy_dispatch_forwards_arguments_program_and_status(
     mocker: MockerFixture,
 ) -> None:
-    run = mocker.patch.object(review.policy, "main", autospec=True, return_value=3)
+    run = mocker.patch.object(
+        review.review_policy, "main", autospec=True, return_value=3
+    )
     assert review.main(["policy", "check"], "p") == 3
     run.assert_called_once_with(["check"], "p policy")
 
@@ -617,10 +619,10 @@ def test_empty_body_skips_external_linters(mocker: MockerFixture) -> None:
 def test_review_post_vale_ignores_only_vocabulary(world: World, check: str) -> None:
     alerts = {"draft": [{"Line": 3, "Check": check, "Message": "alert"}]}
     world.fake("vale", rc=1, stdout=json.dumps(alerts))
-    assert bool(doc.lint_post(BODY)) == (check == "Google.Passive")
+    assert bool(review_doc.lint_post(BODY)) == (check == "Google.Passive")
     assert "--minAlertLevel=error" in cast("list[str]", world.calls("vale")[0]["argv"])
 
 
 def test_review_post_vale_skips_missing_local_config(world: World) -> None:
     (world.root / ".vale.ini").unlink()
-    assert doc.lint_post(BODY) == []
+    assert review_doc.lint_post(BODY) == []

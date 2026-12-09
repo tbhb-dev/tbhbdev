@@ -118,7 +118,7 @@ ignore_imports = [
   "tbhbdev.agent.review_post -> tbhbdev.pull_request.frontmatter",
   "tbhbdev.agent.review_post -> tbhbdev.pull_request.size_gate",
   "tbhbdev.agent.review_post -> tbhbdev.review.review",
-  "tbhbdev.agent.review_post -> tbhbdev.review.doc",
+  "tbhbdev.agent.review_post -> tbhbdev.review.review_doc",
   "tbhbdev.agent.run_host.completion -> tbhbdev.bazel.build_events",
   "tbhbdev.agent.run_host.draft_pr -> tbhbdev.guard.secret_scan",
   "tbhbdev.agent.run_host.draft_pr -> tbhbdev.identity.commit.grammar",
@@ -264,12 +264,12 @@ ignore_imports = [
   "tbhbdev.review.review -> tbhbdev.pull_request.github",
   "tbhbdev.review.review -> tbhbdev.pull_request.prose",
   "tbhbdev.review.review -> tbhbdev.pull_request.repository",
-  "tbhbdev.review.doc -> tbhbdev.identity.commit.grammar",
-  "tbhbdev.review.doc -> tbhbdev.identity.trailers",
-  "tbhbdev.review.doc -> tbhbdev.pull_request.frontmatter",
-  "tbhbdev.review.doc -> tbhbdev.pull_request.prose",
-  "tbhbdev.review.policy -> tbhbdev.pull_request.frontmatter",
-  "tbhbdev.review.prompt -> tbhbdev.pull_request.frontmatter",
+  "tbhbdev.review.review_doc -> tbhbdev.identity.commit.grammar",
+  "tbhbdev.review.review_doc -> tbhbdev.identity.trailers",
+  "tbhbdev.review.review_doc -> tbhbdev.pull_request.frontmatter",
+  "tbhbdev.review.review_doc -> tbhbdev.pull_request.prose",
+  "tbhbdev.review.review_policy -> tbhbdev.pull_request.frontmatter",
+  "tbhbdev.review.review_prompt -> tbhbdev.pull_request.frontmatter",
   "tbhbdev.run_telemetry.tool_calls -> tbhbdev.identity.records",
   "tbhbdev.scan_config.source -> tbhbdev.guard.secret_scan",
   "tbhbdev.session_archive.fetch -> tbhbdev.agent.decisions.runfiles_names",
@@ -726,7 +726,7 @@ max-complexity = 15
 "tests/integration/guard/test_pre_push_guard.py" = ["TID251"]
 "tests/integration/pull_request/test_size_gate.py" = ["TID251"]
 "tests/integration/review/test_review.py" = ["TID251"]
-"tests/integration/review/test_doc.py" = ["TID251"]
+"tests/integration/review/test_review_doc.py" = ["TID251"]
 "tests/integration/support/test_ssh_io.py" = ["TID251"]
 "tests/test_tools.py" = ["TID251"]
 "tests/unit/admin/test_policy_ruleset_create.py" = ["TID251"]
@@ -764,8 +764,8 @@ max-complexity = 15
 "tests/unit/pull_request/test_close.py" = ["TID251"]
 "tests/unit/pull_request/test_close_issue.py" = ["TID251"]
 "tests/unit/read/test_github.py" = ["TID251"]
-"tests/unit/review/test_doc.py" = ["TID251"]
-"tests/unit/review/test_policy.py" = ["TID251"]
+"tests/unit/review/test_review_doc.py" = ["TID251"]
+"tests/unit/review/test_review_policy.py" = ["TID251"]
 "tests/unit/support/test_preflight_gate_io.py" = ["TID251"]
 "tests/unit/support/test_resolve.py" = ["TID251"]
 "tests/unit/support/test_ssh.py" = ["TID251"]

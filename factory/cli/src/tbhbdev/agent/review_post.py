@@ -25,8 +25,7 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
-from tbhbdev.review import doc as review_doc
-from tbhbdev.review import review
+from tbhbdev.review import review, review_doc
 from tbhbdev.support import github_tls
 
 if TYPE_CHECKING:
