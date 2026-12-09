@@ -48,23 +48,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "pickup",
-    srcs = ["pickup.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":client",
-        ":journal",
-        ":link_edges",
-        ":read",
-        ":read_snapshot",
-        ":snapshot",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/support:touches",
-    ],
-)
-
-cli_py_library(
     name = "relations",
     srcs = ["relations.py"],
     imports = ["../../.."],

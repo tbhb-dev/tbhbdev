@@ -7,6 +7,9 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 package(default_testonly = True)
 
+# Listed for the test double scan only: the test fails the type check or pylint, so package_files leaves it out.
+exports_files(["test_issue_decision.py"])
+
 repo_files(
     testonly = False,
     visibility = ["//factory/cli:__subpackages__"],
@@ -15,7 +18,10 @@ repo_files(
 filegroup(
     name = "package_files",
     testonly = False,
-    srcs = glob(["*.py"]),
+    srcs = glob(
+        ["*.py"],
+        exclude = ["test_issue_decision.py"],
+    ),
     visibility = ["//factory/cli/tests:__pkg__"],
 )
 
@@ -72,4 +78,18 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:snapshot",
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_test(
+    name = "test_issue_decision",
+    srcs = ["test_issue_decision.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content/issue:decision_validity"],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:issue",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
 )

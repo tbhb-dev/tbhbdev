@@ -143,10 +143,6 @@ class IssueJournal:
         state = self._load(self._key("issue", issue_id)) or {}
         return cast("str | None", state.get("origin"))
 
-    def has_pending_steps(self, issue: str) -> bool:
-        """Return whether an issue address has unfinished write steps."""
-        return bool((self._load(self._key("issue", issue)) or {}).get("pending_steps"))
-
     @contextmanager
     def request(
         self,
