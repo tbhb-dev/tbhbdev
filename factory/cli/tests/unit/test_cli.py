@@ -107,6 +107,10 @@ BAZEL_EVENTS = (
 )
 
 
+def test_secret_is_a_tool() -> None:
+    assert "secret" in cli.TOOLS
+
+
 def test_bazel_is_a_tool() -> None:
     assert "bazel" in cli.TOOLS
 
