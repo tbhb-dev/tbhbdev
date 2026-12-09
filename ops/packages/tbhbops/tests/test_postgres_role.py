@@ -318,15 +318,33 @@ def test_proof_playbook_checks_pg_up_databases_and_each_login() -> None:
         "temporal",
         "temporal_visibility",
     ]
-    logins = play["tasks"][-1]
-    assert logins["delegate_to"] == "localhost"
-    assert logins["no_log"] is True
-    argv = logins["ansible.builtin.command"]["argv"]
+    tasks = play["tasks"]
+    # Only the optional Tailscale login leaves the data host.
+    tailscale = tasks[-1]
+    assert [t["name"] for t in tasks if t.get("delegate_to") == "localhost"] == [
+        tailscale["name"]
+    ]
+    assert tailscale["when"] == "postgres_service_host is defined"
+    assert tailscale["no_log"] is True
+    argv = tailscale["ansible.builtin.command"]["argv"]
     assert argv[argv.index("-h") + 1] == "{{ postgres_service_host }}"
     assert "postgres_overlay_host" not in text
-    # The service name is required, and a bad value fails before container work.
-    first = play["tasks"][0]["ansible.builtin.assert"]
-    assert "postgres_service_host is defined" in first["that"]
+    # Each login pair runs SELECT 1 through psql in the postgres container,
+    # and the password reaches psql by name only, never in the command line.
+    login = tasks[-2]
+    assert login["loop"] == "{{ postgres_proof_logins }}"
+    argv = login["ansible.builtin.command"]["argv"]
+    assert argv[:7] == ["docker", "compose", "exec", "-T", "-e", "PGPASSWORD", "-e"]
+    assert argv[argv.index("postgres") :][:2] == ["postgres", "psql"]
+    assert argv[argv.index("-h") + 1] == "pgbouncer"
+    assert argv[-2:] == ["-Atc", "SELECT 1"]
+    assert login["no_log"] is True
+    assert "PGPASSWORD" in login["environment"]
+    assert not any("PGPASSWORD=" in arg for arg in argv)
+    # The service name is checked only when given, and a bad value fails early.
+    first = tasks[0]
+    assert first["when"] == "postgres_service_host is defined"
+    first = first["ansible.builtin.assert"]
     assert any(r"^[A-Za-z0-9.-]+\Z" in condition for condition in first["that"])
     assert "svc:postgres" in first["fail_msg"]
     # Every login role is one that provisioning creates.
