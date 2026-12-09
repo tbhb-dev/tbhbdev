@@ -17,6 +17,8 @@ from tbhbdev.pull_request import frontmatter
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from tbhbdev.support.json import JSON
+
 TOML = Path(".github") / "pull_request_review.toml"
 TEMPLATE = Path(".github") / "PULL_REQUEST_REVIEW_TEMPLATE.md"
 CHECKLIST = Path(".github") / "PULL_REQUEST_REVIEW_CHECKLIST.md"
@@ -160,10 +162,10 @@ def check_checklist(text: str) -> list[Finding]:
                 )
             )
         seen.add(item)
-    fields = cast("dict[str, object]", meta) if isinstance(meta, dict) else {}
+    fields = cast("JSON", meta) if isinstance(meta, dict) else {}
     entries = cast("list[object]", fields.get("escalate"))
     ids = [
-        cast("dict[str, object]", e).get("id")
+        cast("JSON", e).get("id")
         for e in (entries if isinstance(entries, list) else [])
         if isinstance(e, dict)
     ]
