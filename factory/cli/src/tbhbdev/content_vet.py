@@ -9,8 +9,7 @@ from typing import cast
 from tbhbdev import cue_runtime
 from tbhbdev.content_model import Refused, normalize
 from tbhbdev.support.process import Outcome, Result, run
-
-type Json = dict[str, object]
+lazy from tbhbdev.support.json import JSON
 
 SCHEMA_VERSION = 1
 _PACKAGE = Path(__file__).resolve().parent
@@ -111,27 +110,27 @@ def _cue_refusals(stderr: str, ci_pattern: str) -> tuple[Finding, ...]:
     return tuple(refusals) or (Finding("cue", "", "CUE validation failed."),)
 
 
-def _acceptance(blocks: dict[str, Json]) -> list[tuple[str, Json]]:
+def _acceptance(blocks: dict[str, JSON]) -> list[tuple[str, JSON]]:
     return [(key, block) for key, block in blocks.items() if _ACCEPTANCE.fullmatch(key)]
 
 
-def check_close(draft: Json) -> tuple[Finding, ...]:
+def check_close(draft: JSON) -> tuple[Finding, ...]:
     """Check acceptance checkboxes without needing CUE or a variant schema."""
-    blocks = cast("dict[str, Json]", draft["blocks"])
+    blocks = cast("dict[str, JSON]", draft["blocks"])
     return tuple(
         Finding(
             "unchecked-acceptance", f"blocks.{key}", "Acceptance boxes are unchecked."
         )
         for key, block in _acceptance(blocks)
-        if cast("Json", block["metrics"])["uncheckedItems"]
+        if cast("JSON", block["metrics"])["uncheckedItems"]
     )
 
 
 def _issue_warnings(
-    draft: Json, kind: str, patterns: dict[str, str]
+    draft: JSON, kind: str, patterns: dict[str, str]
 ) -> tuple[Finding, ...]:
     warnings = []
-    blocks = cast("dict[str, Json]", draft["blocks"])
+    blocks = cast("dict[str, JSON]", draft["blocks"])
     shape = "task" if kind == "chore" else kind
     if shape in {"epic", "feature", "task", "defect"}:
         title = cast("str", blocks["title"]["visible"])
@@ -143,8 +142,8 @@ def _issue_warnings(
                 )
             )
     for key, block in _acceptance(blocks):
-        for index, content in enumerate(cast("list[Json]", block["content"])):
-            for number, item in enumerate(cast("list[Json]", content.get("items", []))):
+        for index, content in enumerate(cast("list[JSON]", block["content"])):
+            for number, item in enumerate(cast("list[JSON]", content.get("items", []))):
                 if _JOINED_CHECKS.search(cast("str", item["visible"])):
                     path = f"blocks.{key}.content.{index}.items.{number}.visible"
                     warnings.append(
@@ -167,7 +166,7 @@ def _variant_files(schema: Path | None) -> list[str]:
 
 
 def _check_issue(
-    draft: Json, parent_type: str | None, rules: dict[str, str]
+    draft: JSON, parent_type: str | None, rules: dict[str, str]
 ) -> CheckResult:
     if draft["object"] != "issue":
         return CheckResult()
@@ -184,7 +183,7 @@ def _check_issue(
 
 
 def _unfit_variant(
-    metadata: Json, variant: str, variant_schema: Path | None
+    metadata: JSON, variant: str, variant_schema: Path | None
 ) -> Finding | None:
     kind = variant.casefold()
     if metadata.get("status") == "Unverified" and kind != "defect":
@@ -199,7 +198,7 @@ def _unfit_variant(
 
 
 def check(
-    draft: Json,
+    draft: JSON,
     schemas: Path,
     *,
     variant_schema: Path | None = None,
@@ -276,7 +275,7 @@ def lint(
     kind: str,
     schemas: Path = SCHEMAS,
     *,
-    metadata: Json | None = None,
+    metadata: JSON | None = None,
 ) -> CheckResult:
     """Check a rendered issue body and optional metadata against its type's schema.
 

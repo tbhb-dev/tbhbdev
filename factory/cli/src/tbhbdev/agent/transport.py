@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import worktree_errors
-from tbhbdev.agent.decisions import remote_run
 from tbhbdev.agent.decisions import runfiles_names as files
+from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
 from tbhbdev.support.terminal import terminal_text

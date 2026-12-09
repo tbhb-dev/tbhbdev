@@ -3,7 +3,8 @@
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import transport
-from tbhbdev.agent.decisions import remote_host, remote_shell
+from tbhbdev.agent.decisions import remote_host
+from tbhbdev.agent.decisions.remote import remote_shell
 from tbhbdev.agent.driver.decisions.steering import check_send
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support.terminal import terminal_text

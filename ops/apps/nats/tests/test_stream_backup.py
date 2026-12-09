@@ -198,6 +198,33 @@ def test_a_failed_snapshot_is_recorded_and_prunes_nothing(job: Job) -> None:
     assert json.loads(job.status.read_text())["result"].startswith("failed")
 
 
+def test_a_hung_subprocess_ends_the_job_at_the_timeout(
+    module: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "bin").mkdir()
+    hung = tmp_path / "bin/nats"
+    hung.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(60)\n")
+    hung.chmod(0o700)
+    status = tmp_path / "last.json"
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.setattr(module, "TIMEOUT", 1)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["stream-backup.py", "--account", "lab", "--bucket", "s3://b/nats"]
+        + ["--recipients", str(tmp_path / "r.txt"), "--status", str(status)],
+    )
+    started = time.monotonic()
+    assert module.main() == 1
+    assert time.monotonic() - started < 30
+    result = json.loads(status.read_text())["result"]
+    assert result.startswith("failed") and "timed out" in result
+    assert "timed out" in capsys.readouterr().err
+
+
 def test_retention_keeps_seven_days_and_four_weeks(module: ModuleType) -> None:
     names = [
         f"2026{month:02d}{day:02d}T030000Z.tar.age"

@@ -371,6 +371,16 @@ def test_proof_playbook_checks_pg_up_databases_and_each_login() -> None:
     )
 
 
+def test_proof_playbook_bounds_the_exporter_read_with_a_timeout() -> None:
+    (play,) = yaml.safe_load((ANSIBLE / "playbooks" / "postgres-proof.yml").read_text())
+    (read,) = [t for t in play["tasks"] if "pg_up" in t["name"]]
+    argv = read["ansible.builtin.command"]["argv"]
+    # A stalled exporter must fail the attempt so `retries` can start.
+    inner = argv.index("postgres") + 1
+    assert argv[inner : inner + 3] == ["timeout", "10", "bash"]
+    assert read["retries"] == 6
+
+
 def test_check_mode_skips_up_tasks() -> None:
     main = _tasks("main.yml")
     for name in ["up.yml", "provision.yml"]:

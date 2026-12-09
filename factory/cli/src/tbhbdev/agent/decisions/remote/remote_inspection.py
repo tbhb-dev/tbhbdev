@@ -5,8 +5,8 @@ from pathlib import PurePosixPath
 
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions import runfiles_names as files
-from tbhbdev.agent.decisions.remote_run import failed_log, run_exit_code
-from tbhbdev.agent.decisions.remote_shell import (
+from tbhbdev.agent.decisions.remote.remote_run import failed_log, run_exit_code
+from tbhbdev.agent.decisions.remote.remote_shell import (
     FILE_HELPERS,
     GIT,
     GIT_FLAGS,

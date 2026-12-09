@@ -4,7 +4,7 @@ import shlex
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import runfiles_names
-from tbhbdev.agent.decisions.remote_shell import (
+from tbhbdev.agent.decisions.remote.remote_shell import (
     ENSURE_RUN_DIR,
     PREFIX,
     ROOT,

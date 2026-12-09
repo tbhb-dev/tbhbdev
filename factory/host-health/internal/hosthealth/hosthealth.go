@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package hosthealth runs the worker that polls the host-health task queue.
+// Package hosthealth runs the worker that polls the shared and the per-host task queues.
 package hosthealth
 
 import (
@@ -23,7 +23,8 @@ import (
 const (
 	namespace = "host-health"
 	taskQueue = "host-health"
-	usage     = "usage: host-health [-address HOST:PORT] [-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
+	hostQueue = taskQueue + "-"
+	usage     = "usage: host-health -host NAME [-address HOST:PORT] [-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
 
 // Exit codes of the host-health process.
@@ -37,6 +38,7 @@ var errNoCertificate = errors.New("no certificate in file")
 
 type config struct {
 	address string
+	host    string
 	tlsCA   string
 	tlsCert string
 	tlsKey  string
@@ -50,12 +52,13 @@ func Run(ctx context.Context, args []string, stderr io.Writer) int {
 	// Flag parsing errors can quote argument values.
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
+	flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
 	flags.StringVar(&cfg.tlsCA, "tls-ca", "", "PEM file of the CA that signed the Temporal frontend")
 	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with -tls-key")
 	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with -tls-cert")
 
 	err := flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") {
+	if err != nil || flags.NArg() != 0 || cfg.host == "" || (cfg.tlsCert == "") != (cfg.tlsKey == "") {
 		_, _ = fmt.Fprintln(stderr, usage)
 
 		return exitUsage
@@ -111,7 +114,7 @@ func tlsConfig(cfg config) (*tls.Config, error) {
 	return conf, nil
 }
 
-// serve polls the shared queue until ctx ends.
+// serve polls the shared queue and the host queue until ctx ends.
 func serve(ctx context.Context, cfg config) error {
 	var options sdk.Options
 
@@ -142,6 +145,17 @@ func serve(ctx context.Context, cfg config) error {
 		return fmt.Errorf("start the shared queue worker: %w", err)
 	}
 	defer shared.Stop()
+
+	var hostOptions worker.Options
+
+	hostOptions.DisableWorkflowWorker = true
+	perHost := worker.New(rpc, hostQueue+cfg.host, hostOptions)
+
+	err = perHost.Start()
+	if err != nil {
+		return fmt.Errorf("start the host queue worker: %w", err)
+	}
+	defer perHost.Stop()
 
 	<-ctx.Done()
 
