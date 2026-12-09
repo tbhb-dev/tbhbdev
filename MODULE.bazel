@@ -145,6 +145,12 @@ go_sdk.nogo(
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_work = "//:go.work")
 
+# Temporal's server module ships generated Go beside its proto sources; use the Go.
+go_deps.gazelle_override(
+    directives = ["gazelle:proto disable_global"],
+    path = "go.temporal.io/server",
+)
+
 # Root nogo's analyzers and their dependencies are build tools.
 go_deps.module(
     path = "fillmore-labs.com/errortype",
@@ -174,7 +180,7 @@ use_repo(
     "com_github_coder_websocket",
     "com_github_creack_pty",
     "com_github_go_logr_logr",
-    "com_github_google_go_github_v90",
+    "com_github_google_go_github_v93",
     "com_github_modelcontextprotocol_go_sdk",
     "com_github_nats_io_nats_go",
     "com_github_nats_io_nats_server_v2",
@@ -200,7 +206,9 @@ use_repo(
     "io_opentelemetry_go_proto_otlp",
     "io_temporal_go_api",
     "io_temporal_go_sdk",
+    "io_temporal_go_server",
     "net_pgregory_rapid",
+    "org_golang_google_grpc",
     "org_golang_google_protobuf",
     "org_golang_x_sys",
     "org_golang_x_tools",
@@ -229,6 +237,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/config:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "content_go_mod_proxy",
+    go_sum = "//factory/content:go.sum",
+)
+go_mod_proxy.from_file(
     name = "x_go_mod_proxy",
     go_sum = "//factory/x:go.sum",
 )
@@ -237,6 +249,7 @@ use_repo(
     "agent_capacity_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
+    "content_go_mod_proxy",
     "event_gateway_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "x_go_mod_proxy",
@@ -466,6 +479,63 @@ http_archive(
     dev_dependency = True,
     sha256 = "5069cdb76569914305ed7c90e1c8406cd27bcb6c2a822fce201a488c34ab074f",
     urls = ["https://github.com/temporalio/cli/releases/download/v1.10.1/temporal_cli_1.10.1_windows_amd64.zip"],
+)
+
+# nats-server v2.15.3, the version the Go module pins. Pins come from the release's own checksum file.
+# https://github.com/nats-io/nats-server/releases/download/v2.15.3/SHA256SUMS
+http_archive(
+    name = "nats_server_linux_amd64",
+    build_file_content = 'exports_files(["nats-server"])',
+    dev_dependency = True,
+    sha256 = "32e18c1e78d7ef4f86e483070eef3abb2647c3d4d67e29668077c7ad81da0797",
+    strip_prefix = "nats-server-v2.15.3-linux-amd64",
+    urls = ["https://github.com/nats-io/nats-server/releases/download/v2.15.3/nats-server-v2.15.3-linux-amd64.tar.gz"],
+)
+
+http_archive(
+    name = "nats_server_linux_arm64",
+    build_file_content = 'exports_files(["nats-server"])',
+    dev_dependency = True,
+    sha256 = "4a2088b3ec7103bf79d6484f55e80ab5d10204811d9ae6f7a33e8544d98dd45d",
+    strip_prefix = "nats-server-v2.15.3-linux-arm64",
+    urls = ["https://github.com/nats-io/nats-server/releases/download/v2.15.3/nats-server-v2.15.3-linux-arm64.tar.gz"],
+)
+
+# nats CLI v0.5.2 and age v1.2.1, the tools of the stream backup job.
+http_archive(
+    name = "nats_cli_linux_amd64",
+    build_file_content = 'exports_files(["nats"])',
+    dev_dependency = True,
+    sha256 = "9dddf92072bba154c11a08165718fb6ee42af1f25ce4f1bb284d2fc141abcff2",
+    strip_prefix = "nats-0.5.2-linux-amd64",
+    urls = ["https://github.com/nats-io/natscli/releases/download/v0.5.2/nats-0.5.2-linux-amd64.zip"],
+)
+
+http_archive(
+    name = "nats_cli_linux_arm64",
+    build_file_content = 'exports_files(["nats"])',
+    dev_dependency = True,
+    sha256 = "7ecb342d66e67eb236d634cd8e9741ab69c53063dc0020e7e4cde05669533404",
+    strip_prefix = "nats-0.5.2-linux-arm64",
+    urls = ["https://github.com/nats-io/natscli/releases/download/v0.5.2/nats-0.5.2-linux-arm64.zip"],
+)
+
+http_archive(
+    name = "age_linux_amd64",
+    build_file_content = 'exports_files(["age", "age-keygen"])',
+    dev_dependency = True,
+    sha256 = "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd",
+    strip_prefix = "age",
+    urls = ["https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz"],
+)
+
+http_archive(
+    name = "age_linux_arm64",
+    build_file_content = 'exports_files(["age", "age-keygen"])',
+    dev_dependency = True,
+    sha256 = "2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436",
+    strip_prefix = "age",
+    urls = ["https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-arm64.tar.gz"],
 )
 
 cue_test_tool = use_repo_rule("//factory/cli/tests:cue_test_tool.bzl", "cue_test_tool")

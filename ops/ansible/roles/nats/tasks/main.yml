@@ -1,0 +1,120 @@
+---
+- name: Run the storage variant
+  ansible.builtin.include_tasks: storage.yml
+  when: nats_host_class == 'storage'
+
+- name: End the role on the storage host class
+  ansible.builtin.meta: end_role
+  when: nats_host_class == 'storage'
+
+- name: Create the service account
+  ansible.builtin.user:
+    name: "{{ nats_user }}"
+    system: true
+    shell: /usr/bin/false
+
+- name: Create the config, store and log directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ nats_user }}"
+    mode: "0750"
+  loop:
+    - {path: "{{ nats_config_dir }}", owner: root}
+    - {path: "{{ nats_store_dir }}", owner: "{{ nats_user }}"}
+    - {path: "{{ nats_log_dir }}", owner: "{{ nats_user }}"}
+
+- name: Download the pinned release
+  ansible.builtin.get_url:
+    url: https://github.com/nats-io/nats-server/releases/download/v{{ nats_version }}/{{ nats_archive }}.tar.gz
+    dest: /var/tmp/{{ nats_archive }}.tar.gz
+    checksum: "sha256:{{ nats_archive_sha256[nats_platform] }}"
+    mode: "0644"
+
+- name: Unpack the release
+  ansible.builtin.unarchive:
+    src: /var/tmp/{{ nats_archive }}.tar.gz
+    dest: /opt
+    remote_src: true
+    creates: /opt/{{ nats_archive }}/nats-server
+  when: not ansible_check_mode
+
+- name: Install the server binary
+  ansible.builtin.copy:
+    src: /opt/{{ nats_archive }}/nats-server
+    dest: "{{ nats_binary }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  when: not ansible_check_mode
+  notify: Restart NATS
+
+- name: Render the server config
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/nats/nats.conf.j2"
+    dest: "{{ nats_config }}"
+    owner: root
+    group: "{{ nats_user }}"
+    mode: "0640"
+    validate: "{{ nats_binary }} -t -c %s"
+  vars:
+    node_class: voter
+    server_name: "{{ inventory_hostname }}"
+    client_addr: "{{ nats_bind_addr }}"
+    client_port: "{{ nats_client_port }}"
+    cluster_name: "{{ nats_cluster_name }}"
+    cluster_addr: "{{ nats_bind_addr }}"
+    cluster_port: "{{ nats_cluster_port }}"
+    route_user: "{{ nats_route_user }}"
+    route_password: "{{ nats_route_password }}"
+    route_auth_timeout: "{{ nats_route_auth_timeout }}"
+    routes: "{{ nats_routes }}"
+    lame_duck_duration: "{{ nats_lame_duck_seconds }}s"
+    lame_duck_grace_period: "{{ nats_lame_duck_grace_seconds }}s"
+    log_file: "{{ nats_log_dir }}/nats.log"
+    log_size_limit: "{{ nats_log_size_limit }}"
+    log_max_num: "{{ nats_log_max_num }}"
+    store_dir: "{{ nats_store_dir }}"
+    operator_jwt: "{{ nats_operator_jwt }}"
+    system_account: "{{ nats_system_account }}"
+    accounts: "{{ nats_accounts }}"
+  no_log: true
+  when: not ansible_check_mode
+  notify: Restart NATS
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: nats.service.j2
+    dest: /etc/systemd/system/nats.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart NATS
+
+- name: Apply the pending restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the service
+  ansible.builtin.systemd_service:
+    name: nats.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Install the nightly stream snapshots
+  ansible.builtin.include_tasks: backup.yml
+  when: nats_backup_accounts | default([]) | length > 0
+
+- name: Send the server's metrics and logs to the collector
+  ansible.builtin.include_tasks: telemetry.yml
+  when: nats_otlp_endpoint | default('') | length > 0
+
+- name: Warn that the voter sends no telemetry
+  ansible.builtin.debug:
+    msg: >-
+      nats_otlp_endpoint is unset: the exporter and Alloy are not installed, so this voter's
+      metrics and logs do not reach the collector.
+  when: nats_otlp_endpoint | default('') | length == 0

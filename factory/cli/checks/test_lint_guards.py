@@ -1,4 +1,4 @@
-"""Check CLI import contracts, type names, and duplicate type definitions."""
+"""Check CLI import contracts, type names, duplicate types, and support rules."""
 
 import ast
 import re
@@ -17,6 +17,7 @@ SOURCE = CLI / "src/tbhbdev"
 ACRONYMS = {name.lower(): name for name in ("API", "GH", "JSON", "OS")}
 CAPWORDS_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
 GH_TYPE_NAMES = {"GhApi", "GhError", "GhResult", "GhTransport"}
+GUARDED_CALLS = {"os.replace", "fcntl.flock"}
 LEGACY_JSON_ALIASES = {
     ("agy.py", "Json"),
     ("content_model.py", "Json"),
@@ -98,6 +99,56 @@ def test_import_contract(
 
     shrunk = lint()
     assert shrunk.returncode == 0, shrunk.stdout + shrunk.stderr
+
+
+@pytest.mark.parametrize(
+    ("source", "banned"),
+    [
+        ("import unittest.mock\n", "unittest.mock"),
+        ("from unittest import mock\n", "unittest.mock"),
+        ("import mock\n", "mock"),
+        ("import freezegun\n", "freezegun"),
+        (
+            "import unittest\n\n\nclass T(unittest.TestCase):\n    pass\n",
+            "unittest.TestCase",
+        ),
+        ("from unittest import TestCase\n", "unittest.TestCase"),
+    ],
+)
+def test_ruff_bans_mock_freezegun_and_testcase(source: str, banned: str) -> None:
+    ruff = shutil.which("ruff")
+    assert ruff is not None
+    command = [ruff, "check", "--config", str(CONFIG), "--select", "TID251"]
+    result = subprocess.run(
+        [*command, "--stdin-filename", "planted.py", "-"],
+        input=source,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"`{banned}` is banned" in result.stdout
+
+
+def test_pyrefly_fails_a_mock_attribute_read(tmp_path: Path) -> None:
+    pyrefly = shutil.which("pyrefly")
+    assert pyrefly is not None
+    planted = tmp_path / "test_planted.py"
+    planted.write_text(
+        "from unittest.mock import Mock\n\n\n"
+        "def test_planted() -> None:\n"
+        "    value = Mock().anything\n"
+        "    assert value == 1\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [pyrefly, "check", "--config", str(CONFIG), str(planted)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "implicit `Any`" in result.stdout + result.stderr
 
 
 def test_every_top_level_package_is_in_one_layer() -> None:
@@ -230,6 +281,152 @@ def test_baseline_rejects_copy_in_new_module(
         AssertionError, match=r"tbhbdev\.first.*tbhbdev\.second.*tbhbdev\.third"
     ):
         test_unique_type_definitions()
+
+
+def imports(node: ast.AST) -> list[tuple[str, str]]:
+    """Return (qualified name, bound name) for each name an import statement binds."""
+    match node:
+        case ast.Import(names=names):
+            return [(a.name, a.asname or a.name.split(".")[0]) for a in names]
+        case ast.ImportFrom(module=str() as module, names=names):
+            return [(f"{module}.{a.name}", a.asname or a.name) for a in names]
+    return []
+
+
+def breaches(node: ast.AST, *, inside: bool) -> list[str]:
+    names = [qualified for qualified, _ in imports(node)]
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        names.append(f"{node.value.id}.{node.attr}")
+    if not inside:
+        return [name for name in names if name in GUARDED_CALLS]
+    foreign = any(
+        name.startswith("tbhbdev.") and not name.startswith("tbhbdev.support")
+        for name in names
+    )
+    return ["foreign-import"] if foreign else []
+
+
+def support_violations(
+    sources: dict[str, str], listed: set[str]
+) -> list[tuple[str, str, str]]:
+    """Return (kind, path, line) for each breach of the support rules."""
+    found: list[tuple[str, str, str]] = []
+    for path, source in sorted(sources.items()):
+        inside = path.startswith("support/")
+        if inside and path != "support/__init__.py" and path not in listed:
+            found.append(("unlisted", path, "line 1"))
+        support_names: set[str] = set()
+        exported: set[str] = set()
+        export_line = ""
+        for node in ast.walk(ast.parse(source, filename=path)):
+            if not isinstance(node, ast.stmt | ast.expr):
+                continue
+            where = f"line {node.lineno}"
+            found.extend((kind, path, where) for kind in breaches(node, inside=inside))
+            support_names.update(
+                bound
+                for qualified, bound in imports(node)
+                if qualified.startswith("tbhbdev.support.")
+            )
+            match node:
+                case ast.Assign(
+                    targets=[ast.Name(id="__all__")], value=ast.List(elts=elts)
+                ):
+                    exported = {e.value for e in elts if isinstance(e, ast.Constant)}
+                    export_line = where
+        if not inside and support_names & exported:
+            found.append(("re-export", path, export_line))
+    return found
+
+
+@pytest.mark.parametrize(
+    ("sources", "expected"),
+    [
+        (
+            {"agent/x.py": "import os\nos.replace(a, b)\n"},
+            [("os.replace", "agent/x.py", "line 2")],
+        ),
+        ({"support/a.py": "import os\nos.replace(a, b)\n"}, []),
+        (
+            {"agent/x.py": "import fcntl\nfcntl.flock(fd, 1)\n"},
+            [("fcntl.flock", "agent/x.py", "line 2")],
+        ),
+        (
+            {"agent/x.py": "from os import replace\n"},
+            [("os.replace", "agent/x.py", "line 1")],
+        ),
+        ({"support/a.py": "from os import replace\n"}, []),
+        ({"support/new.py": ""}, [("unlisted", "support/new.py", "line 1")]),
+        (
+            {"support/a.py": "from tbhbdev.agent import model\n"},
+            [("foreign-import", "support/a.py", "line 1")],
+        ),
+        (
+            {"support/a.py": "import tbhbdev.agent.model\n"},
+            [("foreign-import", "support/a.py", "line 1")],
+        ),
+        (
+            {"support/a.py": "from tbhbdev import agent\n"},
+            [("foreign-import", "support/a.py", "line 1")],
+        ),
+        (
+            {
+                "support/a.py": (
+                    "from tbhbdev import support\n"
+                    "from tbhbdev.support import b\n"
+                    "import tbhbdev.support.b\n"
+                )
+            },
+            [],
+        ),
+        (
+            {
+                "agent/x.py": (
+                    "from tbhbdev.support.json import Json\n"
+                    '__all__ = ["Json", "other"]\n'
+                )
+            },
+            [("re-export", "agent/x.py", "line 2")],
+        ),
+        (
+            {
+                "agent/x.py": (
+                    "from tbhbdev.support.json import Json\n"
+                    "from tbhbdev.agent import other\n"
+                    '__all__ = ["other"]\n'
+                )
+            },
+            [],
+        ),
+    ],
+)
+def test_support_rules_flag_violations(
+    sources: dict[str, str], expected: list[tuple[str, str, str]]
+) -> None:
+    assert support_violations(sources, {"support/a.py"}) == expected
+
+
+def test_support_stays_generic() -> None:
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))["tool"]["support-guard"]
+    sources = {
+        path.relative_to(SOURCE).as_posix(): path.read_text(encoding="utf-8")
+        for path in SOURCE.rglob("*.py")
+    }
+    found = support_violations(sources, set(config["modules"]))
+    baseline: dict[str, list[str]] = config["baseline"]
+    new = [
+        f"{kind}: {path}: {where}"
+        for kind, path, where in found
+        if path not in baseline.get(kind, [])
+    ]
+    present = {(kind, path) for kind, path, _ in found}
+    stale = [
+        f"{kind}: {path} is in the baseline but no longer violates"
+        for kind, paths in baseline.items()
+        for path in paths
+        if (kind, path) not in present
+    ]
+    assert not new + stale, "\n".join(new + stale)
 
 
 def acronym_violations(source: str, path: str) -> list[str]:

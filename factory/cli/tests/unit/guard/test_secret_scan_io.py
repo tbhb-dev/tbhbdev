@@ -165,6 +165,25 @@ def test_a_report_that_is_not_a_clean_scan_is_refused(
     )
 
 
+def test_gitleaks_running_past_its_limit_is_refused(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(secret_scan, "GITLEAKS_TIMEOUT", 0.2)
+    fake = tmp_path / "gitleaks"
+    write_fake(fake, "import time\ntime.sleep(30)\n")
+    assert refusal("clean\n", root, str(fake)) == (
+        "cannot scan the text for secrets: gitleaks timed out after 0.2 seconds"
+    )
+
+
+def test_a_missing_gitleaks_is_an_oserror_naming_the_program(
+    root: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(FileNotFoundError) as info:
+        scan("clean\n", root, str(tmp_path / "absent"))
+    assert info.value.filename == str(tmp_path / "absent")
+
+
 def test_gitleaks_runs_from_the_root_with_the_private_config(
     root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

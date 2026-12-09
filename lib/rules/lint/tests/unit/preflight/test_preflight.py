@@ -8,7 +8,7 @@ import signal
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock  # noqa: TID251
 
 import pytest
 
@@ -526,28 +526,29 @@ def test_affected_tests_filters_tags_and_reports_fallback(
         "//ops/ansible:lint_test\n//ops/ansible:syntax_test\n", encoding="utf-8"
     )
     reason = "target-determinator failed with exit status 1: cquery failed"
-    (tmp_path / "selection").write_text(
-        f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n",
-        encoding="utf-8",
-    )
+    selection = f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n"
     commands: list[tuple[object, ...]] = []
 
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
         commands.append(command)
+        if _is_select_command(command):
+            # affected_tests clears the selection before running select.sh.
+            (tmp_path / "selection").write_text(selection, encoding="utf-8")
         return b""
 
     monkeypatch.setattr(preflight, "run", fake_run)
 
     asyncio.run(preflight.affected_tests("base-sha", "head-sha", tmp_path))
 
-    assert commands[-1] == (
-        "bazelisk",
-        "test",
-        "--config=ci",
-        "--test_tag_filters=-slow-external,-ci-only,-rules-smoke",
-        "--build_tests_only",
-        f"--target_pattern_file={targets}",
-    )
+    command = commands[-1]
+    assert command[:3] == ("bazelisk", "test", "--config=ci")
+    assert command[-1] == f"--target_pattern_file={targets}"
+    # Agent preflight leaves the nested-Bazel rules-smoke tests to CI.
+    assert "--test_tag_filters=-slow-external,-ci-only,-rules-smoke" in command
+    # Host job limits come from the host bazelrc, so the stage must not set them.
+    assert not any(str(arg).startswith("--jobs") for arg in command)
+    assert "--local_test_jobs=4" in command
+    assert "--build_tests_only" in command
     warning = capsys.readouterr().err
     if fallback:
         assert "Warning: affected test selection fell back to all targets" in warning
@@ -943,9 +944,9 @@ def test_affected_tests_shuts_down_bazel_before_scratch_delete(
     shutdown_error = _outcome_error(shutdown_outcome)
     real_rmtree = shutil.rmtree
 
-    def tracked_rmtree(path: Path) -> None:
+    def tracked_rmtree(path: Path, *, ignore_errors: bool = False) -> None:
         events.append(("rmtree", (), Path(path), None))
-        real_rmtree(path)
+        real_rmtree(path, ignore_errors=ignore_errors)
 
     async def fake_run(
         *command: object,
@@ -1366,3 +1367,104 @@ def test_agent_records_are_isolated_between_heads(
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (
         f"tree {tree2}\nbase {BASE}\nresult pass\n"
     )
+
+
+def _drive_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[bool]
+) -> tuple[preflight.Outcome, list[str]]:
+    """Run the affected-tests stage; each False outcome is a timeout."""
+    calls: list[str] = []
+
+    async def fake_check(name: str, *_args: object, **_kwargs: object) -> None:
+        calls.append(name)
+        if not outcomes.pop(0):
+            message = "bazelisk timed out after 580 seconds"
+            raise TimeoutError(message)
+
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    monkeypatch.setattr(preflight, "check", fake_check)
+    revisions = preflight.Revisions("base", "merge", "head", "origin/main")
+    outcome = asyncio.run(
+        preflight.stage("affected-tests", revisions, tmp_path, None, [])
+    )
+    return outcome, calls
+
+
+def test_stage_that_times_out_once_is_retried_and_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, True])
+
+    assert outcome is True
+    assert calls == ["affected-tests", "affected-tests"]
+
+
+def test_stage_that_times_out_twice_records_stage_and_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, False])
+
+    assert outcome is False
+    assert calls == ["affected-tests", "affected-tests"]
+    log = (tmp_path / "run.log").read_text()
+    assert "affected-tests timed out twice: bazelisk timed out after 580 seconds" in log
+
+
+def _fake_clone(target: Path) -> None:
+    """Behave like git clone: refuse a non-empty destination."""
+    if target.exists() and any(target.iterdir()):
+        message = f"destination path '{target}' already exists"
+        raise OSError(message)
+    target.mkdir(parents=True)
+    (target / "HEAD").write_text("cloned", encoding="utf-8")
+
+
+def _append_selection(env: dict[str, str] | None, *, first: bool) -> None:
+    """Append to the shared output like select.sh; the first attempt is stale."""
+    assert env is not None
+    name, contents = ("stale", "//stale:test\n") if first else ("fresh", "")
+    targets = Path(env["RUNNER_TEMP"]) / f"{name}-targets.txt"
+    targets.write_text(contents, encoding="utf-8")
+    with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        output.write(f"file={targets}\nall=false\n")
+
+
+def test_affected_tests_retry_clones_over_the_stale_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[tuple[object, ...]] = []
+    selects: list[bool] = []
+
+    async def fake_run(
+        *command: object, env: dict[str, str] | None = None, **_kwargs: object
+    ) -> bytes:
+        commands.append(command)
+        if command[:2] == ("git", "clone"):
+            _fake_clone(Path(str(command[-1])))
+        elif _is_select_command(command):
+            selects.append(True)
+            _append_selection(env, first=len(selects) == 1)
+            if len(selects) == 1:
+                message = "select.sh timed out"
+                raise TimeoutError(message)
+        elif command[: len(preflight.BAZEL_TEST)] == preflight.BAZEL_TEST:
+            msg = "the retry ran the first attempt's stale targets"
+            raise AssertionError(msg)
+        return b""
+
+    async def fake_shutdown(_workspace: Path) -> None:
+        return None
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+    monkeypatch.setattr(preflight, "shutdown_bazel", fake_shutdown)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(preflight.affected_tests("base", "head", tmp_path))
+    assert (tmp_path / "checkout" / "HEAD").is_file()
+
+    asyncio.run(preflight.affected_tests("base", "head", tmp_path))
+
+    clones = [command for command in commands if command[:2] == ("git", "clone")]
+    assert len(clones) == 2
+    assert len(selects) == 2

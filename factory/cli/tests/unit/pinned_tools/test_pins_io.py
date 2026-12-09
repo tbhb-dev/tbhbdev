@@ -1,6 +1,5 @@
 """Compare the account's check tools with the pins at the run's checkout."""
 
-import subprocess
 import sys
 from typing import TYPE_CHECKING
 
@@ -164,8 +163,19 @@ def test_installed_check_tools_prepend_pinned_directories_to_probe_path(
 
 
 def test_tool_command_bounds_a_hung_program() -> None:
-    with pytest.raises(TimeoutError) as caught:
+    with pytest.raises(TimeoutError, match="did not finish within 0 seconds"):
         tool_pins.tool_command(
             [sys.executable, "-c", "import time; time.sleep(10)"], timeout=0
         )
-    assert isinstance(caught.value.__cause__, subprocess.TimeoutExpired)
+
+
+def test_tool_command_reports_a_missing_program(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="absent"):
+        tool_pins.tool_command([str(tmp_path / "absent")])
+
+
+def test_tool_command_returns_text_and_the_exit_status() -> None:
+    done = tool_pins.tool_command(
+        [sys.executable, "-c", "import sys; print('out'); sys.exit(3)"]
+    )
+    assert (done.returncode, done.stdout) == (3, "out\n")

@@ -1,13 +1,12 @@
-"""Tests for tbhbdev version-check, with a fake runner and no ssh."""
+"""Tests for version-check (fake runner, no ssh) and the release gate."""
 
 import hashlib
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
-from tbhbdev.install import go_asset, version_check
+from tbhbdev.install import go_asset, release_gate, version_check
 from tbhbdev.install.model import InstallError
 
 A = "a" * 40
@@ -311,42 +310,6 @@ def test_help_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
     assert "compare the installed build on each host." in out
 
 
-def test_run_returns_status_and_stdout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: dict[str, object] = {}
-
-    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        seen["argv"] = argv
-        seen["kwargs"] = kwargs
-        return subprocess.CompletedProcess(argv, 4, stdout="out", stderr="e")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    assert version_check.run(["x", "y"]) == (4, "out")
-    assert seen == {
-        "argv": ["x", "y"],
-        "kwargs": {
-            "capture_output": True,
-            "text": True,
-            "timeout": 30,
-            "check": False,
-        },
-    }
-
-
-@pytest.mark.parametrize(
-    "error", [FileNotFoundError("x"), subprocess.TimeoutExpired("x", 30)]
-)
-def test_run_reports_255_when_the_command_cannot_run(
-    error: Exception, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def fake_run(*_args: object, **_kwargs: object) -> None:
-        raise error
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    assert version_check.run(["x"]) == (255, "")
-
-
 def test_local_name_is_the_short_lowercase_hostname(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -467,3 +430,83 @@ def test_go_bytes_that_miss_the_manifest_are_not_cached(
         go_asset.stage(asset, data, tmp_path)
 
     assert not (tmp_path / go_asset.GO_RELEASE).exists()
+
+
+# The release gate: stale pins, mismatched commits, incomplete drafts.
+VERSION = "0.1.0"
+SIZES = dict.fromkeys(sorted(release_gate.ASSETS), 7)
+
+
+def rows(**changes: object) -> list[dict[str, object]]:
+    return [
+        {"name": n, "size": s, "state": "uploaded", **changes} for n, s in SIZES.items()
+    ]
+
+
+def draft(**changes: object) -> dict[str, object]:
+    return {"isDraft": True, "targetCommitish": A, "assets": rows(), **changes}
+
+
+def gate(
+    version: str = VERSION,
+    tag: str | None = None,
+    release: dict[str, object] | None = None,
+) -> str:
+    return release_gate.check(version, A, SIZES, tag, release)
+
+
+def test_a_stale_pin_fails() -> None:
+    with pytest.raises(InstallError, match="stale pin"):
+        gate(version="0.1.1")
+
+
+def test_a_tag_on_another_commit_fails() -> None:
+    with pytest.raises(InstallError, match="tag is on"):
+        gate(tag=B)
+
+
+def test_a_draft_for_another_commit_fails() -> None:
+    with pytest.raises(InstallError, match="targets"):
+        gate(release=draft(targetCommitish=B))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"assets": []},
+        {"assets": rows()[:-1]},
+        {"assets": rows(size=1)},
+        {"assets": rows(state="open")},
+    ],
+)
+def test_an_incomplete_draft_fails(change: dict[str, object]) -> None:
+    with pytest.raises(InstallError, match="incomplete"):
+        gate(release=draft(**change))
+
+
+@pytest.mark.parametrize(
+    ("tag", "release", "state"),
+    [
+        (None, None, "new"),
+        (A, draft(), "draft"),
+        (A, draft(isDraft=False), "published"),
+    ],
+)
+def test_a_retry_on_the_same_commit_passes(
+    tag: str | None, release: dict[str, object] | None, state: str
+) -> None:
+    assert gate(tag=tag, release=release) == state
+
+
+def test_main_reads_the_files_and_prints_the_state(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in SIZES:
+        (tmp_path / name).write_bytes(b"1234567")
+    (tmp_path / "release.json").write_text(json.dumps(draft()))
+    argv = [VERSION, A, str(tmp_path), "--release", str(tmp_path / "release.json")]
+
+    assert release_gate.main(argv) == 0
+    assert capsys.readouterr().out == "draft\n"
+    assert release_gate.main([*argv[:2], str(tmp_path / "missing")]) == 1
+    assert "release gate" in capsys.readouterr().err

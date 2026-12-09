@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 import httpx2
 
 from tbhbdev import runner
-from tbhbdev.adr_decision import read_rulings
+from tbhbdev.adr_decision import graph_rulings, lint_rulings, read_rulings
+from tbhbdev.adr_decision_trail import index_decisions
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
 from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from tbhbdev.content.issue_client import Client
     from tbhbdev.content_model import Json
 
+BACKLOG_SECONDS = 60
 _GITHUB_REMOTE = re.compile(
     r"(?:[a-z][a-z0-9+.-]*://(?:[^/@\s]+@)?(?:ssh\.)?github\.com(?::\d+)?/"
     r"|(?:[^@/:\s]+@)?github\.com:)",
@@ -143,6 +145,42 @@ def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
         after = last
 
 
+def behind_gateway(store: IssueSnapshotStore, url: str) -> str | None:
+    """Say why the snapshot may not be trusted, or None when it keeps up."""
+    page, events, _ = read_gateway_page(url, store.event_cursor())
+    if page.get("gap"):
+        return (
+            "event gateway retention gap; "
+            "rebuild with tbhbdev issue pickup without --snapshot"
+        )
+    stamps = [
+        datetime.fromisoformat(stamp)
+        for e in events
+        if isinstance(stamp := e.get("received_at"), str)
+    ]
+    if stamps and (datetime.now(UTC) - min(stamps)).total_seconds() > BACKLOG_SECONDS:
+        return "gateway backlog older than 60 seconds; run tbhbdev issue refresh"
+    return None
+
+
+def refresh_main(argv: list[str], prog: str) -> int:
+    """Apply gateway events to the snapshot; GitHub is only read."""
+    parser = argparse.ArgumentParser(prog=f"{prog} refresh")
+    parser.add_argument("--repo", action="append", required=True, metavar="OWNER/REPO")
+    parser.set_defaults(run=_refresh)
+    return runner.main(parser, argv, Refused)
+
+
+def _refresh(args: argparse.Namespace) -> int:
+    if not (gateway := os.environ.get("TBHBDEV_EVENT_GATEWAY")):
+        msg = "TBHBDEV_EVENT_GATEWAY must name the event gateway"
+        raise Refused(msg)
+    store = snapshot_store(args.repo)
+    _refresh_from_gateway(store, gateway)
+    print(json.dumps({"cursor": store.event_cursor()}))
+    return 0
+
+
 def _parse_github_repo(url: str) -> str | None:
     cleaned = url.strip()
     if (prefix := _GITHUB_REMOTE.match(cleaned)) and _NAME_WITH_OWNER.fullmatch(
@@ -253,6 +291,23 @@ def snapshot_store(repos: Sequence[str]) -> IssueSnapshotStore:
     return IssueSnapshotStore(db_path, SnapshotScope(credential, tuple(repos)))
 
 
+_INSPECT = {"graph": graph_rulings, "lint": lint_rulings}
+
+
+def _index(rows: list[Json], args: argparse.Namespace) -> int:
+    """Regenerate the index file, or with --check only report that it drifted."""
+    text, digests = index_decisions(rows)
+    drift = not args.file.exists() or args.file.read_text(encoding="utf-8") != text
+    if drift and not args.check:
+        args.file.write_text(text, encoding="utf-8")
+    print(
+        json.dumps(
+            {"drift": drift, "written": drift and not args.check} | {"months": digests}
+        )
+    )
+    return 1 if drift and args.check else 0
+
+
 def _read_decisions(args: argparse.Namespace) -> int:
     try:
         store = snapshot_store(args.repo)
@@ -262,6 +317,13 @@ def _read_decisions(args: argparse.Namespace) -> int:
             for row in snapshot.rows["issue"]
             if row.get("repo") in store.scope.access_set
         ]
+        if args.decision_verb == "index":
+            return _index(rows, args)
+        if args.decision_verb in _INSPECT:
+            report = _INSPECT[args.decision_verb](rows, args)
+            print(json.dumps(report, indent=None if args.json else 2))
+            found = cast("list[Json]", report.get("findings", []))
+            return int(any(f["severity"] == "error" for f in found))
         decisions = read_rulings(rows, args)
     except (OSError, sqlite3.Error) as exc:
         raise Refused(str(exc)) from exc
@@ -277,6 +339,13 @@ def _read_decisions(args: argparse.Namespace) -> int:
     return 0
 
 
+def _depth(raw: str) -> int:
+    if not raw.isdecimal():
+        msg = f"expected a whole number of links, got {raw!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return int(raw)
+
+
 def main(argv: list[str], prog: str) -> int:
     """Read Decision records from the authorized issue snapshot."""
     parser = argparse.ArgumentParser(prog=f"{prog} decision")
@@ -290,10 +359,24 @@ def main(argv: list[str], prog: str) -> int:
         "--history", action="store_true", help="Include issue comments."
     )
     common.add_argument("--json", action="store_true")
-    for verb in ("show", "view", "search", "list", "precedent"):
+    for verb in (
+        "show",
+        "view",
+        "search",
+        "list",
+        "precedent",
+        "graph",
+        "lint",
+        "index",
+    ):
         read = decisions.add_parser(verb, parents=[common])
-        if verb != "list":
+        if verb == "index":
+            read.add_argument("--file", type=Path, required=True)
+            read.add_argument("--check", action="store_true")
+        if verb not in {"list", "lint", "index"}:
             read.add_argument("term")
+        if verb == "graph":
+            read.add_argument("--depth", type=_depth, default=1)
         if verb == "precedent":
             read.add_argument("--scope", action="append", default=[])
     parser.set_defaults(run=_read_decisions)

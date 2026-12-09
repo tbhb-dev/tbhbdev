@@ -1,0 +1,47 @@
+{#- One nats-server config for both host classes: "voter" runs JetStream, "storage" does not. -#}
+{#- q() writes a string the way the nats config reader wants it: it knows no \u escape. -#}
+{%- macro q(value) -%}
+"{{ value | string | replace("\\", "\\\\") | replace('"', '\\"') }}"
+{%- endmacro -%}
+server_name: {{ q(server_name) }}
+host: {{ q(client_addr) }}
+port: {{ client_port }}
+
+lame_duck_duration: {{ q(lame_duck_duration) }}
+lame_duck_grace_period: {{ q(lame_duck_grace_period) }}
+
+{# Without log_file the server logs to stderr, which a container runtime captures. #}
+{% if log_file is defined %}
+log_file: {{ q(log_file) }}
+log_size_limit: {{ log_size_limit }}
+log_max_num: {{ log_max_num }}
+
+{% endif %}
+cluster {
+  name: {{ q(cluster_name) }}
+  host: {{ q(cluster_addr) }}
+  port: {{ cluster_port }}
+  authorization {
+    user: {{ q(route_user) }}
+    password: {{ q(route_password) }}
+    timeout: {{ route_auth_timeout }}
+  }
+  routes: [
+{% for route in routes %}
+    {{ q("nats-route://" ~ (route_user | urlencode) ~ ":" ~ (route_password | urlencode) ~ "@" ~ route) }}{{ "," if not loop.last else "" }}
+{% endfor %}
+  ]
+}
+{% if node_class == "voter" %}
+jetstream {
+  store_dir: {{ q(store_dir) }}
+}
+{% endif %}
+operator: {{ q(operator_jwt) }}
+system_account: {{ q(system_account) }}
+resolver: MEMORY
+resolver_preload: {
+{% for account, jwt in accounts.items() %}
+  {{ q(account) }}: {{ q(jwt) }}{{ "," if not loop.last else "" }}
+{% endfor %}
+}

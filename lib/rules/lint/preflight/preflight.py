@@ -144,10 +144,13 @@ async def run(
     )
     try:
         output, _ = await asyncio.wait_for(process.communicate(stdin), seconds)
-    except TimeoutError, asyncio.CancelledError:
+    except (TimeoutError, asyncio.CancelledError) as error:
         if process.returncode is None:
             os.killpg(process.pid, signal.SIGKILL)
             await process.communicate()
+        if isinstance(error, TimeoutError):
+            message = f"{shlex.join(map(str, command))} timed out after {seconds} s"
+            raise TimeoutError(message) from error
         raise
     if process.returncode:
         message = f"{shlex.join(map(str, command))} exited {process.returncode}"
@@ -344,6 +347,12 @@ async def affected_tests(
     except CheckError, TimeoutError:
         determinator = None
     checkout = scratch / "checkout"
+    # A retry reuses the scratch directory: drop the earlier attempt's clone
+    # (a --shared clone is not a registered worktree).
+    await asyncio.to_thread(shutil.rmtree, checkout, ignore_errors=True)
+    # select.sh appends to GITHUB_OUTPUT, so a retry would otherwise read the
+    # first attempt's file= entry ahead of its own.
+    await asyncio.to_thread(output.unlink, missing_ok=True)
     await run("git", "clone", "--quiet", "--shared", "--no-checkout", ".", checkout)
     await run("git", "checkout", "--quiet", "--detach", head, cwd=checkout)
     try:
@@ -387,6 +396,9 @@ async def affected_tests(
         targets = filtered
     await run(
         *BAZEL_TEST,
+        # Parallel actions are capped by the host's Bazel settings (~/.bazelrc);
+        # this flag caps parallel local tests.
+        "--local_test_jobs=4",
         "--test_tag_filters=-slow-external,-ci-only,-rules-smoke",
         "--build_tests_only",
         f"--target_pattern_file={targets}",
@@ -575,6 +587,13 @@ async def check(
             raise OSError(errno.EINVAL, "unknown check", name)
 
 
+def record_timeout(name: str, detail: str) -> None:
+    """Append the timed-out stage and its limit to the run log, when one is set."""
+    if path := os.environ.get("TBHBDEV_RUN_LOG"):
+        with Path(path).open("a", encoding="utf-8") as log:
+            log.write(f"preflight: {name} timed out twice: {detail}\n")
+
+
 def say(text: str) -> None:
     sys.stderr.write(f"{text}\n")
     sys.stderr.flush()
@@ -595,17 +614,27 @@ async def stage(
     say(f"Running {name}")
     began = clock()
     passed = True
-    try:
-        await check(
-            name,
-            revisions,
-            scratch,
-            coverage_paths=paths if explicit is None else None,
-            type_check_paths=paths if explicit is not None else None,
-        )
-    except (OSError, CheckError) as error:
-        say(str(error) or f"{name} timed out")
-        passed = False
+    # A stage that reaches its time limit runs once more before it fails.
+    for attempt in range(2):
+        try:
+            await check(
+                name,
+                revisions,
+                scratch,
+                coverage_paths=paths if explicit is None else None,
+                type_check_paths=paths if explicit is not None else None,
+            )
+        except TimeoutError as error:
+            say(str(error) or f"{name} timed out")
+            if attempt == 0:
+                say(f"Retrying {name} once")
+                continue
+            record_timeout(name, str(error))
+            passed = False
+        except (OSError, CheckError) as error:
+            say(str(error) or f"{name} failed")
+            passed = False
+        break
     say(f"Finished {name} in {clock() - began:.0f} s ({'PASS' if passed else 'FAIL'})")
     return passed
 

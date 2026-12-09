@@ -6,9 +6,9 @@
 import json
 import tomllib
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from repo.tests import check_required_files as checker
 
@@ -603,12 +603,12 @@ def test_symlink_inside_repo_is_present(manifest: Path, repo: Path) -> None:
 
 
 def test_symlink_helper_skips_when_unsupported(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     def refuse(*_args: object, **_kwargs: object) -> None:
         raise OSError
 
-    monkeypatch.setattr(Path, "symlink_to", refuse)
+    mocker.patch.object(Path, "symlink_to", autospec=True, side_effect=refuse)
     with pytest.raises(pytest.skip.Exception):
         symlink_or_skip(tmp_path / "link", tmp_path)
 
@@ -679,15 +679,18 @@ def test_unresolvable_schema_reference(
     manifest: Path,
     repo: Path,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     reference: str,
 ) -> None:
     declare(repo, "")
     schema = manifest.with_name("schema.json")
     data = json.loads(SCHEMA_TEXT)
     data["$ref"] = reference
-    retrieve = Mock(side_effect=AssertionError("network access"))
-    monkeypatch.setattr("urllib.request.urlopen", retrieve)
+    retrieve = mocker.patch(
+        "urllib.request.urlopen",
+        autospec=True,
+        side_effect=AssertionError("network access"),
+    )
     schema.write_text(json.dumps(data))
     assert_main_output(
         manifest, repo, capsys, f"{schema}: invalid schema: ", status=2, prefix=True
@@ -712,13 +715,13 @@ def test_unresolvable_reference_diagnostic(
     manifest: Path,
     repo: Path,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     declare(repo, "")
     error = checker.Unresolvable(ref="missing\nreference")
-    monkeypatch.setattr(checker.Draft202012Validator, "check_schema", Mock())
-    monkeypatch.setattr(
-        checker.Draft202012Validator, "iter_errors", Mock(side_effect=error)
+    mocker.patch.object(checker.Draft202012Validator, "check_schema", autospec=True)
+    mocker.patch.object(
+        checker.Draft202012Validator, "iter_errors", autospec=True, side_effect=error
     )
     schema = manifest.with_name("schema.json")
     assert_main_output(
@@ -852,7 +855,7 @@ def test_oserror_without_filename(
     manifest: Path,
     repo: Path,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     input_name: str,
 ) -> None:
     declare(repo, "")
@@ -864,7 +867,7 @@ def test_oserror_without_filename(
             raise OSError(msg)
         return original(path)
 
-    monkeypatch.setattr(Path, "read_bytes", refuse)
+    mocker.patch.object(Path, "read_bytes", autospec=True, side_effect=refuse)
     assert_main_output(manifest, repo, capsys, "cannot read:", status=2, prefix=True)
 
 

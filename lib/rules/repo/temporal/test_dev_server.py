@@ -10,9 +10,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from repo.temporal import dev_server
 
@@ -46,7 +46,7 @@ def _stopped(state: Path, count: int) -> set[tuple[str, str]]:
 
 
 def test_runs_command_after_frontend_becomes_reachable(
-    state: Path, monkeypatch: pytest.MonkeyPatch
+    state: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.setenv("FAKE_MODE", "probe")
     create_connection = socket.create_connection
@@ -58,7 +58,7 @@ def test_runs_command_after_frontend_becomes_reachable(
             (state / "probe-refused").touch()
             raise
 
-    monkeypatch.setattr(socket, "create_connection", connect)
+    mocker.patch.object(socket, "create_connection", autospec=True, side_effect=connect)
     assert dev_server.run(CLI, [sys.executable, "-c", CONNECT], None) == 0
     _stopped(state, 1)
 
@@ -94,7 +94,9 @@ while len(list(state.glob('command-*'))) < 2:
     assert len(ports) == len(directories) == 2
 
 
-def test_startup_deadline(state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_startup_deadline(
+    state: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
     monkeypatch.setenv("FAKE_MODE", "stall")
     real_monotonic = time.monotonic
     real_sleep = time.sleep
@@ -114,7 +116,7 @@ def test_startup_deadline(state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             return
         real_sleep(seconds)
 
-    monkeypatch.setattr(
+    mocker.patch.object(
         dev_server, "time", SimpleNamespace(monotonic=clock, sleep=sleep)
     )
     with pytest.raises(TimeoutError, match="did not become ready"):
@@ -132,10 +134,11 @@ def test_early_exit_reports_log(state: Path, monkeypatch: pytest.MonkeyPatch) ->
 def test_command_timeout_kills_unresponsive_server(
     state: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("FAKE_MODE", "ignore-term")
-    monkeypatch.setattr(dev_server, "STOP_TIMEOUT", 0.1)
+    mocker.patch.object(dev_server, "STOP_TIMEOUT", 0.1)
     real_monotonic = time.monotonic
     guard_deadline = real_monotonic() + 30
 
@@ -145,7 +148,7 @@ def test_command_timeout_kills_unresponsive_server(
         assert real_monotonic() < guard_deadline
         return 0.0
 
-    monkeypatch.setattr(
+    mocker.patch.object(
         dev_server, "time", SimpleNamespace(monotonic=clock, sleep=time.sleep)
     )
     command = [sys.executable, "-c", "import signal; signal.pause()"]
@@ -195,16 +198,15 @@ sys.exit(dev_server.run(sys.argv[2:], [], None))
     ],
 )
 def test_main(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     budget: str,
     result: int | Exception,
     expected_timeout: float | None,
     status: int,
 ) -> None:
-    run = Mock(side_effect=[result])
-    monkeypatch.setattr(signal, "signal", Mock())
-    monkeypatch.setattr(sys, "argv", ["dev_server.py", "cli", "test"])
-    monkeypatch.setenv("TEST_TIMEOUT", budget)
-    monkeypatch.setattr(dev_server, "run", run)
+    run = mocker.patch.object(dev_server, "run", autospec=True, side_effect=[result])
+    mocker.patch.object(signal, "signal", autospec=True)
+    mocker.patch.object(sys, "argv", ["dev_server.py", "cli", "test"])
+    mocker.patch.dict(os.environ, {"TEST_TIMEOUT": budget})
     assert dev_server.main() == status
     run.assert_called_once_with(["cli"], ["test"], expected_timeout)

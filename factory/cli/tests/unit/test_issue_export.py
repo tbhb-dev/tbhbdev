@@ -58,6 +58,7 @@ class ExportGitHub:
             "timelineItems": [{"__typename": "ClosedEvent", "createdAt": "2026-01-03"}],
         }
         self.hidden: str | None = None
+        self.uuids: dict[str, str] = {}
 
     def graphql(self, query: str, _variables: dict[str, object]) -> dict[str, object]:
         match = re.search(r"page: (\w+)\(", query)
@@ -68,6 +69,9 @@ class ExportGitHub:
         if field == self.hidden:
             return {"data": {root: None}}
         nodes = self.connections.get(field, [])
+        uuid = self.uuids.get(str(_variables.get("id")))
+        if field == "issueFieldValues" and uuid:
+            nodes = [{"text": uuid, "field": {"name": "ID"}}]
         page = {
             "nodes": nodes,
             "totalCount": len(nodes),
@@ -782,3 +786,140 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     assert seen == [9, 10]
     assert [r["title"] for r in store.list_rows("issue")] == ["newest"]
     assert store.event_cursor() == 10
+
+
+def test_v8_a_stale_backlog_stops_pickup_until_issue_refresh(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    store = _work_store(path, _world({1: "a"}, []))
+    reads.refresh_events(store, _world({1: "a"}, []), [], 2)
+    _gateway_env(monkeypatch, path)
+    world = _world({1: "edited"}, [])
+    monkeypatch.setattr(reads, "GitHubClient", lambda: world)
+    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: world)
+    plan = tmp_path / "plans.json"
+    plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
+    pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha", "--snapshot"]
+    event = _issue_event(3, "tbhb-dev/alpha", 1)
+
+    def problems(received_at: str | None) -> list[str]:
+        stamped = {**event, "received_at": received_at} if received_at else event
+        _pages(monkeypatch, {2: {"events": [stamped], "last_seq": 3}})
+        cli.main(pickup)
+        return json.loads(capsys.readouterr().out)["problems"]
+
+    assert problems("2999-01-01T00:00:00.123456789Z") == []
+    assert problems(None) == []
+    assert problems("2020-01-01T00:00:00Z") == [
+        "gateway backlog older than 60 seconds; run tbhbdev issue refresh"
+    ]
+    _pages(monkeypatch, {2: {"gap": {"from": 3, "to": 9}, "events": [], "last_seq": 9}})
+    cli.main(pickup)
+    assert "retention gap" in (g := json.loads(capsys.readouterr().out)["problems"][0])
+    assert "pickup without --snapshot" in g
+    assert "issue refresh" not in g
+    _pages(
+        monkeypatch,
+        {
+            2: {
+                "events": [{**event, "received_at": "2020-01-01T00:00:00Z"}],
+                "last_seq": 3,
+            }
+        },
+    )
+    assert cli.main(["issue", "refresh", "--repo", "tbhb-dev/alpha"]) == 0
+    assert (store.event_cursor(), store.list_rows("issue")[0]["title"]) == (3, "edited")
+    assert json.loads(capsys.readouterr().out) == {"cursor": 3}
+    _pages(monkeypatch, {})
+    assert problems(None) == []
+    monkeypatch.delenv("TBHBDEV_EVENT_GATEWAY")
+    assert cli.main(["issue", "refresh", "--repo", "tbhb-dev/alpha"]) == 1
+    assert "TBHBDEV_EVENT_GATEWAY" in capsys.readouterr().err
+
+
+def _ruling(number: int, key: str, **changes: object) -> dict[str, object]:
+    record = {
+        "type": "Decision",
+        "id": key,
+        "status": "active",
+        "decider": "Maintainer",
+        "decided_by": "@tbhb",
+        "duty": "Operator",
+        "reversible": True,
+        "dates": {"decided": "2026-01-01"},
+        "basis": ["issue:o/source#9"],
+        "undo": "Restore the earlier rule.",
+        "authority_basis": {"kind": "operator-direct", "evidence": "issue:o/source#9"},
+    } | changes
+    body = json.dumps({"version": 1, "values": record})
+    return {
+        "id": f"node-{number}",
+        "number": number,
+        "title": f"Ruling {number}",
+        "body": f"Text.\n\n```json tbhbdev-record\n{body}\n```\n",
+        "state": "OPEN",
+        "updatedAt": "2026-01-01T00:00:00Z",
+    }
+
+
+def test_decision_export_is_the_decision_subset_of_a_full_export(
+    github: ExportGitHub,
+    journal: issue_journal.IssueJournal,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _receipt(journal, _ADDRESS, "import:abc")
+    github.issues[:] = [
+        _ruling(7, "decision:1", links={"supersedes": ["decision:2"]}),
+        _ruling(
+            8,
+            "decision:2",
+            status="superseded",
+            links={"superseded_by": ["decision:1"]},
+        ),
+        _ruling(9, "decision:3"),
+        _ruling(10, "decision:4"),
+    ]
+    _, full = _export(capsys)
+    status, scoped = _export(capsys, "--decision", "decision:1")
+    assert status == 0
+    assert scoped["watermarks"] == full["watermarks"]
+    rows = cast("list[dict[str, object]]", full["issues"])
+    assert scoped["issues"] == [r for r in rows if r["address"] != "o/source#10"]
+    [first, _] = cast("list[dict[str, object]]", scoped["decisions"])
+    assert first["authority"] == "operator"
+    assert first["evidence"] == "issue:o/source#9"
+    assert first["links"] == {"supersedes": ["decision:2"]}
+    assert all(r["notes"] == github.connections["comments"] for r in rows)
+
+
+def test_decision_export_carries_an_issue_cited_by_uuid(
+    github: ExportGitHub,
+    journal: issue_journal.IssueJournal,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _receipt(journal, _ADDRESS, "import:abc")
+    cited, other = "aaaaaaaa-1234-4234-8234-123456789abc", _ID[::-1]
+    evidence = f"issue:{cited}"
+    github.uuids = {"node-11": cited, "node-12": other}
+    plain = {"title": "Plain", "body": "Body", "state": "OPEN"}
+    github.issues[:] = [
+        _ruling(
+            7,
+            "decision:1",
+            basis=[evidence],
+            authority_basis={"kind": "operator-direct", "evidence": evidence},
+        ),
+        {**plain, "id": "node-11", "number": 11, "updatedAt": "2026-01-01"},
+        {**plain, "id": "node-12", "number": 12, "updatedAt": "2026-01-01"},
+    ]
+    _, full = _export(capsys)
+    status, scoped = _export(capsys, "--decision", "decision:1")
+    assert status == 0
+    [decision] = cast("list[dict[str, object]]", scoped["decisions"])
+    assert decision["authority"] == "operator"
+    rows = cast("list[dict[str, object]]", full["issues"])
+    assert [r["address"] for r in scoped["issues"]] == ["o/source#7", "o/source#11"]
+    assert scoped["issues"] == [r for r in rows if r["address"] != "o/source#12"]

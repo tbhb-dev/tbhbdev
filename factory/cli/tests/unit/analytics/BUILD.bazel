@@ -69,6 +69,7 @@ cli_py_test(
         "//factory/cli/tests:analytics_fakes",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -83,6 +84,7 @@ cli_py_test(
         "//factory/cli/tests:analytics_fakes",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -116,6 +118,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "@cli_pip//hypothesis",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

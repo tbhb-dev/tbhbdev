@@ -41,8 +41,7 @@ def reclaim(run: Smoke) -> None:
     )
     paths = [run.destination + "/" + name for name in directories]
     paths.extend(
-        run.destination + "/secrets/" + n
-        for n in (*dict(run.sentinels.values), "s3.env")
+        run.destination + "/secrets/" + n for n in (*expected_values(run), "s3.env")
     )
     existing = [
         p
@@ -121,10 +120,16 @@ def sync_data(run: Smoke) -> None:
         )
 
 
+def expected_values(run: Smoke) -> dict[str, bytes]:
+    return dict(run.sentinels.values) | {
+        name: smoke.ALERT_PLACEHOLDERS[name] for name in init.GATEWAY_PLACEHOLDERS
+    }
+
+
 def values(run: Smoke) -> dict[str, bytes]:
     return {
         name: run.fs.read_bytes(run.host / "secrets" / name)
-        for name in dict(run.sentinels.values)
+        for name in expected_values(run)
     }
 
 
@@ -194,7 +199,7 @@ def check_layout(run: Smoke) -> None:
 
 
 def group1(run: Smoke) -> None:
-    expected_secrets = dict(run.sentinels.values)
+    expected_secrets = expected_values(run)
     for secret in init.SECRETS:
         seed(run, secret.name, expected_secrets[secret.name])
     initialize_and_sync(run)
@@ -202,8 +207,10 @@ def group1(run: Smoke) -> None:
     reclaim(run)
     placeholders = values(run)
     require(
-        placeholders[init.WEBHOOK] == init.PLACEHOLDER.encode()
-        and placeholders[init.SMTP] == b"",
+        all(
+            placeholders.get(name) == value
+            for name, value in smoke.ALERT_PLACEHOLDERS.items()
+        ),
         smoke.FAILURES["1_alert_placeholders_differ"],
     )
     for name in (init.WEBHOOK, init.SMTP):

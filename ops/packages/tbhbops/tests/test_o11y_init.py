@@ -7,11 +7,16 @@ from pathlib import Path
 lazy from types import ModuleType
 
 import pytest
-
 from tbhbops.o11y import init, render, validate
 
+GATEWAY_FILES = ("alert_gateway_url", "alert_gateway_secret")
 FRESH = init.Facts(
-    ("missing",) * 4, (False,) * 4, webhook_empty=True, smtp_exists=False, leftovers=()
+    ("missing",) * 4,
+    (False,) * 4,
+    webhook_empty=True,
+    smtp_exists=False,
+    leftovers=(),
+    gateway_missing=GATEWAY_FILES,
 )
 
 
@@ -107,7 +112,7 @@ def test_exact_fresh_plan_and_existing_placeholders() -> None:
     )
     tail += tuple(
         init.SetOwnerMode(f"secrets/{n}", 472, 472, 0o400)
-        for n in (init.WEBHOOK, init.SMTP)
+        for n in (init.WEBHOOK, init.SMTP, *GATEWAY_FILES)
     )
     assert init.plan(
         replace(FRESH, leftovers=("secrets/.tmp.old",)), (0, 0)
@@ -118,13 +123,33 @@ def test_exact_fresh_plan_and_existing_placeholders() -> None:
             *(init.GenerateSecret(s) for s in init.SECRETS),
             init.WritePlaceholder(init.WEBHOOK),
             init.WritePlaceholder(init.SMTP),
+            *(init.WritePlaceholder(name) for name in GATEWAY_FILES),
             init.WriteS3Env(0, 0),
             *tail,
         )
     )
-    result = init.plan(replace(FRESH, webhook_empty=False, smtp_exists=True), (0, 0))
+    result = init.plan(
+        replace(FRESH, webhook_empty=False, smtp_exists=True, gateway_missing=()),
+        (0, 0),
+    )
     assert isinstance(result, init.Plan)
     assert not any(isinstance(s, init.WritePlaceholder) for s in result.steps)
+
+
+@pytest.mark.parametrize("name", GATEWAY_FILES)
+def test_plan_adds_only_missing_gateway_files(name: str) -> None:
+    facts = replace(
+        FRESH,
+        statuses=("ok",) * 4,
+        webhook_empty=False,
+        smtp_exists=True,
+        gateway_missing=(name,),
+    )
+    result = init.plan(facts, (0, 0))
+    assert isinstance(result, init.Plan)
+    assert [s for s in result.steps if isinstance(s, init.WritePlaceholder)] == [
+        init.WritePlaceholder(name)
+    ]
 
 
 @pytest.mark.parametrize("secret", [s for s in init.SECRETS if s.guard is not None])

@@ -1,0 +1,18 @@
+---
+- name: Restart the voter
+  listen: Restart NATS
+  ansible.builtin.include_tasks: restart.yml
+  when: nats_host_class == 'voter' and not ansible_check_mode
+
+- name: Restart the storage server
+  listen: Restart NATS
+  ansible.builtin.include_tasks: restart_storage.yml
+  when: nats_host_class == 'storage' and not ansible_check_mode
+
+- name: Restart NATS telemetry
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    daemon_reload: true
+    state: restarted
+  loop: [nats-exporter.service, nats-alloy.service]
+  when: not ansible_check_mode

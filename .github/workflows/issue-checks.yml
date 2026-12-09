@@ -2,8 +2,8 @@
 # Copyright Tony Burns
 
 ---
-# Checks an issue when it changes: sets Readiness and keeps one validation
-# comment on a failed check. Actions cannot read the vault, so the job
+# Checks an open issue when it changes (not on close): sets Readiness and
+# keeps one validation comment on a failed check. Actions cannot read the vault, so the job
 # mints a short-lived issues app token from repository secrets
 # and passes it to the command in GH_TOKEN. The command's own writes are an
 # issue comment and a project field; neither raises an `issues` event, so
@@ -18,7 +18,6 @@ on:
     types:
       - opened
       - edited
-      - closed
       - reopened
       - labeled
       - unlabeled

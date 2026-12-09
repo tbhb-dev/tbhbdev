@@ -11,7 +11,7 @@ generated:
     at: "2026-12-07T00:00:00Z"
 ---
 
-# Glossary
+# 12. Glossary
 
 Each term below matches the command dispatch tests in `internal/cli/root_test.go` and the end-to-end script `internal/e2e/testdata/hook.txtar`.
 

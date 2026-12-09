@@ -1,0 +1,59 @@
+---
+nats_version: 2.15.3
+# From the release's SHA256SUMS file; a new version needs both.
+nats_archive_sha256:
+  linux-amd64: 32e18c1e78d7ef4f86e483070eef3abb2647c3d4d67e29668077c7ad81da0797
+  linux-arm64: 4a2088b3ec7103bf79d6484f55e80ab5d10204811d9ae6f7a33e8544d98dd45d
+nats_platform: "linux-{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_architecture] }}"
+nats_archive: nats-server-v{{ nats_version }}-{{ nats_platform }}
+nats_user: nats
+nats_binary: /usr/local/bin/nats-server
+nats_config_dir: /etc/nats
+nats_config: /etc/nats/nats.conf
+nats_store_dir: /var/lib/nats
+nats_log_dir: /var/log/nats
+# The design's ports, limits and timings.
+nats_client_port: 4222
+nats_cluster_port: 6222
+nats_monitor_port: 8222
+nats_route_user: route
+nats_route_auth_timeout: 2
+nats_lame_duck_seconds: 120
+nats_lame_duck_grace_seconds: 10
+nats_log_size_limit: 104857600
+nats_log_max_num: 7
+nats_memory_max: 4G
+nats_cpu_weight: 200
+nats_io_weight: 200
+# The nightly stream snapshot job.
+nats_backup_user: nats-backup
+nats_backup_dir: /var/lib/nats-backup
+nats_backup_script: /usr/local/lib/nats-stream-backup.py
+nats_backup_path: /usr/local/bin:/usr/bin:/bin
+# The storage host class runs the server in one container under Container Manager's Docker.
+nats_container_name: nats
+nats_container_id: 65532
+nats_container_pids: 256
+# Docker's own log for the container: the server logs to stderr, and Docker rotates it.
+nats_container_log_size: 100m
+nats_container_log_files: 7
+nats_boot_script: /usr/local/bin/nats-start-on-boot.sh
+nats_boot_wait_seconds: 300
+# The exporter and the Alloy that send the server's metrics and logs.
+nats_exporter_version: 0.20.3
+# From the release's checksums.txt; a new version needs both.
+nats_exporter_sha256:
+  linux-amd64: be2eab36ebc5f57fdd9ad1c61d4022f4fa436d6339336bea8d5b7587b879bb47
+  linux-arm64: 7d82dc00a7eb1b14ea7f18ab917dcc350a45dda60ff3af877264aee7b721db58
+# The exporter's release names the amd64 platform x86_64.
+nats_exporter_platform: "{{ {'linux-amd64': 'linux-x86_64', 'linux-arm64': 'linux-arm64'}[nats_platform] }}"
+nats_exporter_archive: prometheus-nats-exporter-v{{ nats_exporter_version }}-{{ nats_exporter_platform }}
+nats_exporter_binary: /usr/local/bin/prometheus-nats-exporter
+nats_exporter_port: 7777
+nats_scrape_interval: 30s
+nats_alloy_binary: /usr/bin/alloy
+nats_alloy_config: /etc/nats/alloy.alloy
+# The host's own Alloy holds the default address, 127.0.0.1:12345.
+nats_alloy_listen: 127.0.0.1:12346
+nats_alloy_state_name: nats-alloy
+nats_alloy_state_dir: /var/lib/nats-alloy

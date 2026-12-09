@@ -10,6 +10,7 @@ import pytest
 from analytics_fakes import FakeConnection, answer, packaged
 from hypothesis import given
 from hypothesis import strategies as st
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.analytics import database
 from tbhbdev.analytics.decisions import roles, scram
@@ -109,12 +110,13 @@ def test_roles_and_repeat(
     options: Settings,
     enabled: bool,
     existing_roles: bool,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(
+    mocker.patch.object(
         database,
         "files",
-        packaged(
+        autospec=True,
+        side_effect=packaged(
             files("tbhbdev.analytics").joinpath("data", "migrations"),
             "data",
             "migrations",
@@ -155,11 +157,12 @@ def test_roles_and_repeat(
 
 
 @pytest.fixture
-def packaged_migrations(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
+def packaged_migrations(mocker: MockerFixture) -> None:
+    mocker.patch.object(
         database,
         "files",
-        packaged(
+        autospec=True,
+        side_effect=packaged(
             files("tbhbdev.analytics").joinpath("data", "migrations"),
             "data",
             "migrations",
@@ -249,14 +252,14 @@ def test_dry_run(options: Settings, exists: bool) -> None:
 
 
 def test_transaction_rollback_and_unlock(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: Settings
+    mocker: MockerFixture, tmp_path: Path, options: Settings
 ) -> None:
     directory = tmp_path / "data" / "migrations"
     directory.mkdir(parents=True)
     (directory / "0001_ok.sql").write_text("first")
     (directory / "0002_bad.sql").write_text("bad")
     (directory / "ignored").mkdir()
-    monkeypatch.setattr(database, "files", answer(tmp_path))
+    mocker.patch.object(database, "files", autospec=True, side_effect=answer(tmp_path))
     fake = FakeConnection()
     fake.failure = "bad"
     with pytest.raises(ValueError, match="syntax error"):
@@ -282,13 +285,13 @@ def test_transaction_rollback_and_unlock(
     ],
 )
 def test_stray_names_are_ignored(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: Settings, name: str
+    mocker: MockerFixture, tmp_path: Path, options: Settings, name: str
 ) -> None:
     directory = tmp_path / "data" / "migrations"
     directory.mkdir(parents=True)
     (directory / "0001_ok.sql").write_text("first")
     (directory / name).write_text("stray")
-    monkeypatch.setattr(database, "files", answer(tmp_path))
+    mocker.patch.object(database, "files", autospec=True, side_effect=answer(tmp_path))
     fake = FakeConnection()
     assert database.migrate(fake, options, dry_run=True) == (
         Migration("0001_ok.sql", 1),
@@ -296,12 +299,12 @@ def test_stray_names_are_ignored(
 
 
 def test_matching_name_without_positive_version_raises(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: Settings
+    mocker: MockerFixture, tmp_path: Path, options: Settings
 ) -> None:
     directory = tmp_path / "data" / "migrations"
     directory.mkdir(parents=True)
     (directory / "0000_x.sql").write_text("zero")
-    monkeypatch.setattr(database, "files", answer(tmp_path))
+    mocker.patch.object(database, "files", autospec=True, side_effect=answer(tmp_path))
     with pytest.raises(ValueError, match="positive version"):
         database.migrate(FakeConnection(), options, dry_run=True)
 

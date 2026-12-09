@@ -11,7 +11,7 @@ generated:
     at: "2026-12-07T23:58:20Z"
 ---
 
-# Runtime view
+# 6. Runtime view
 
 ## Request and dispatch
 

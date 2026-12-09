@@ -1,0 +1,81 @@
+---
+argument_specs:
+  main:
+    short_description: Run a nats-server voter with JetStream as a service account
+    description:
+      - >-
+        Installs the pinned nats-server release, renders the shared server config for a voter, and
+        runs it under systemd as the nats account. A change restarts one server at a
+        time: lame duck mode, then a wait for the old process to exit, then a health check. The
+        role holds no value of any host, so the caller sets the addresses, routes and credentials.
+        Ports, limits and timings are the design's values, set in vars/main.yml.
+    options:
+      nats_host_class:
+        type: str
+        required: false
+        default: voter
+        choices: [voter, storage]
+        description: >-
+          voter runs JetStream under systemd. storage runs a routing server with JetStream off in a
+          container under Container Manager's Docker and ignores the backup variables.
+      nats_storage_image:
+        type: str
+        required: false
+        description: Server image pinned by digest. The storage host class needs it.
+      nats_bind_addr:
+        type: str
+        required: true
+        description: Address for the client, cluster and monitor listeners.
+      nats_cluster_name:
+        type: str
+        required: true
+        description: Cluster name shared by every server.
+      nats_routes:
+        type: list
+        elements: str
+        required: true
+        description: HOST:PORT of the other servers' cluster ports.
+      nats_route_password:
+        type: str
+        required: true
+        no_log: true
+        description: Password the servers authenticate to each other with.
+      nats_operator_jwt:
+        type: str
+        required: true
+        no_log: true
+        description: Operator JWT.
+      nats_system_account:
+        type: str
+        required: true
+        description: Public key of the system account.
+      nats_accounts:
+        type: dict
+        required: true
+        no_log: true
+        description: Account JWT by public key, preloaded into the memory resolver.
+      nats_otlp_endpoint:
+        type: str
+        required: false
+        description: >-
+          OTLP HTTP endpoint of the collector, without a path. A voter must set it for its metrics
+          and logs to reach the collector: its Alloy sends the exporter's metrics and the server
+          log there, and the host's own Alloy package must already be installed. When it is unset
+          or empty, the role skips the exporter and Alloy and prints a warning that names this
+          variable. The storage host class ignores it.
+      nats_backup_accounts:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: >-
+          Accounts whose streams are copied nightly, each with a NATS context of the same name
+          for the backup user. The job is not installed while the list is empty.
+      nats_backup_bucket:
+        type: str
+        required: false
+        description: Bucket and prefix of the snapshots, as s3://BUCKET/PREFIX.
+      nats_backup_recipients:
+        type: str
+        required: false
+        description: Public age recipient keys the snapshots are encrypted to. The host holds no identity.

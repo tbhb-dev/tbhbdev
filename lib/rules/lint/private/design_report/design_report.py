@@ -3,6 +3,7 @@
 # cspell:words apidiff gometrics rdeps
 
 import json
+import re
 import sys
 import tokenize
 from pathlib import Path
@@ -14,11 +15,14 @@ from dependencies import unjustified
 from drift import drift_section
 from metrics import Report, budget_failures, measure, median_test_reach
 
+Allowance = dict[str, dict[str, int | str]]
+
 GO_BUDGETS = (("lines", "code lines", 2000), ("public_names", "exports", 40))
 DEPENDENCY_BUDGETS = (
-    ("direct_dependencies", "direct dependencies", 20),
-    ("transitive_dependencies", "transitive dependencies", 150),
+    ("direct_dependencies", "direct dependencies", 20, "direct"),
+    ("transitive_dependencies", "transitive dependencies", 150, "transitive"),
 )
+MAJOR_VERSION = re.compile(r"/v\d+$")
 
 
 def read_tree(root: Path) -> dict[str, str]:
@@ -71,7 +75,7 @@ def require_dependencies(report: Report, path: str) -> None:
     # The collector counts dependencies, so a report without them is stale or
     # broken. An explicit zero is data; an absent count is not.
     totals = report["totals"]
-    missing = [m for m, _, _ in DEPENDENCY_BUDGETS if m not in totals]
+    missing = [m for m, _, _, _ in DEPENDENCY_BUDGETS if m not in totals]
     if "dependencies" not in report:
         missing.append("dependencies")
     if missing:
@@ -79,16 +83,43 @@ def require_dependencies(report: Report, path: str) -> None:
         raise ValueError(message)
 
 
-def dependency_failures(base: Report, head: Report, body: str | None) -> list[str]:
+def read_allowance(path: Path) -> Allowance:
+    """Read the reviewed config of per-module dependency allowances.
+
+    It maps a module to the `direct` and `transitive` dependencies that adding
+    the module may bring, and the `reason` it is worth them.
+    """
+    allowance: Allowance = json.loads(path.read_text(encoding="utf-8"))
+    for name, entry in allowance.items():
+        if not str(entry.get("reason", "")).strip():
+            message = f"{path} lists {name} without a reason"
+            raise ValueError(message)
+    return allowance
+
+
+def dependency_failures(
+    base: Report,
+    head: Report,
+    body: str | None,
+    allowance: Allowance,
+) -> list[str]:
+    added = sorted(
+        set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
+    )
     failures = []
-    for metric, unit, target in DEPENDENCY_BUDGETS:
-        ceiling = max(target, base["totals"][metric])
+    for metric, unit, target, key in DEPENDENCY_BUDGETS:
+        # A listed module that the head adds may bring its counts on top of
+        # the base; any other growth keeps the target or the base count.
+        extra = sum(int(allowance[name][key]) for name in added if name in allowance)
+        ceiling = max(target, base["totals"][metric] + extra)
         if (count := head["totals"][metric]) > ceiling:
             failures.append(f"{count} {unit} (ceiling {ceiling})")
     if body is not None:
-        added = sorted(
-            set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
-        )
+        # A new major-version path of a module already in the base is a bump,
+        # which Renovate makes without a body to hold a justification line.
+        known = {MAJOR_VERSION.sub("", name) for name in base.get("dependencies", ())}
+        new = set(head.get("dependencies", ())) - set(base.get("dependencies", ()))
+        added = sorted(n for n in new if MAJOR_VERSION.sub("", n) not in known)
         failures.extend(
             f"{name} is a new dependency without a justification line"
             for name in unjustified(added, body)
@@ -96,7 +127,7 @@ def dependency_failures(base: Report, head: Report, body: str | None) -> list[st
     return failures
 
 
-def go_report(go: list[str], body: str | None) -> int:
+def go_report(go: list[str], body: str | None, allowance: Allowance) -> int:
     go_base, go_head = (snapshot(Path(path)) for path in go)
     for path, report in zip(go, (go_base, go_head), strict=True):
         require_dependencies(report, path)
@@ -115,7 +146,7 @@ def go_report(go: list[str], body: str | None) -> int:
         sys.stdout.writelines(failures)
     violations = [
         *go_head.get("violations", []),
-        *dependency_failures(go_base, go_head, body),
+        *dependency_failures(go_base, go_head, body, allowance),
     ]
     sys.stderr.writelines(f"{violation}\n" for violation in violations)
     return int(bool(failures or violations))
@@ -179,6 +210,13 @@ def main(argv: list[str]) -> int:
         position = argv.index("--pr-body")
         body = Path(argv[position + 1]).read_text(encoding="utf-8")
         del argv[position : position + 2]
+    # A reviewed config in the base tree may allow a module more dependencies
+    # than the targets. It comes from the base, so a change never weakens its
+    # own control. A `.json` positional is a Go snapshot, not a tree.
+    allowance: Allowance = {}
+    config = Path(argv[0]) / "dependency_allowance.json"
+    if Path(argv[0]).is_dir() and config.is_file():
+        allowance = read_allowance(config)
     base, head = (snapshot(Path(path)) for path in argv)
     for name, report in (("base", base), ("head", head)):
         data = json.dumps(report, indent=2, sort_keys=True)
@@ -186,7 +224,7 @@ def main(argv: list[str]) -> int:
     sys.stdout.write(difference(base, head))
     sys.stdout.write(f"\nMedian test reach: {median_test_reach(head):g}\n")
     if go:
-        return go_report(go, body)
+        return go_report(go, body, allowance)
     return 0
 
 

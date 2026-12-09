@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import process_group, runfiles, transport
 from tbhbdev.agent.decisions import remote_cleanup, repo, request, runfiles_names
 from tbhbdev.agent.driver.decisions.lifecycle import clean as check_clean
-from tbhbdev.agent.driver.metadata import (
+from tbhbdev.agent.metadata import (
     archive_metadata,
     directory,
     load,
@@ -19,7 +19,7 @@ from tbhbdev.agent.driver.metadata import (
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 

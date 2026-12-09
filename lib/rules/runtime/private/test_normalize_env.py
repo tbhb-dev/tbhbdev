@@ -7,9 +7,9 @@ import hashlib
 import os
 import subprocess
 from typing import TYPE_CHECKING
-from unittest.mock import call
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from runtime.private import normalize_env
 
@@ -97,7 +97,7 @@ def test_rejects_paths_in_binary_inputs(tmp_path: Path, name: str) -> None:
 
 
 def test_normalizes_only_the_patched_dylib(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     (tmp_path / "venv/bin").mkdir(parents=True)
     install = tmp_path / "python/cpython"
@@ -107,18 +107,16 @@ def test_normalizes_only_the_patched_dylib(
     patched.write_bytes(b"\xff\x00" + os.fsencode(patched))
     clean = lib / "libpython3.dylib"
     clean.write_bytes(b"\xff\x00")
-    commands = []
 
-    def run(*args: object, **kwargs: object) -> None:
-        commands.append(call(*args, **kwargs))
+    def run(*_args: object, **_kwargs: object) -> None:
         patched.write_bytes(b"\xff\x00@rpath/libpython3.15.dylib")
 
-    monkeypatch.setattr(subprocess, "run", run)
+    runner = mocker.patch.object(subprocess, "run", autospec=True, side_effect=run)
 
     normalize_env.normalize(tmp_path, install, tmp_path / "site-packages")
 
-    assert commands == [
-        call(
+    assert runner.call_args_list == [
+        mocker.call(
             [
                 "/usr/bin/install_name_tool",
                 "-id",
@@ -127,7 +125,7 @@ def test_normalizes_only_the_patched_dylib(
             ],
             check=True,
         ),
-        call(
+        mocker.call(
             [
                 "/usr/bin/codesign",
                 "--force",

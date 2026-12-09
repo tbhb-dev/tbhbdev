@@ -7,6 +7,7 @@ load("@rules_python_gazelle_plugin//manifest:defs.bzl", "gazelle_python_manifest
 load("@rules_python_gazelle_plugin//modules_mapping:def.bzl", "modules_mapping")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//docs:defs.bzl", "arc42_docs")
 load("@tbhb_rules//lint:defs.bzl", "ast_grep_lint", "tombi_test", "tree_check_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
@@ -105,7 +106,6 @@ modules_mapping(
         "@cli_pip//pytest:whl",
         "@cli_pip//pytest_mock:whl",
         "@cli_pip//pyyaml:whl",
-        "@cli_pip//tbhb_telemetry:whl",
         "@cli_pip//time_machine:whl",
         "@cli_pip//tomlkit:whl",
     ],
@@ -189,6 +189,16 @@ filegroup(
     visibility = ["//factory/cli/tests/integration/config:__pkg__"],
 )
 
+# Only sections 01, 02, 06, 08, 09 and 12 are merged. Drop
+# `require_all_sections` once the other six land, so the layout check covers
+# all twelve.
+arc42_docs(
+    name = "arc42_docs_test",
+    srcs = glob(["docs/architecture/**"]),
+    require_all_sections = False,
+    strip_prefix = "factory/cli/docs/architecture",
+)
+
 filegroup(
     name = "schemas",
     srcs = glob(
@@ -240,12 +250,20 @@ ruff_test(
 # drive ssh and run on macOS and Linux only, so there is no win32 check.
 pyrefly_test(
     name = "pyrefly_test",
-    srcs = CLI_CHECK_INPUTS,
+    srcs = CLI_CHECK_INPUTS + [
+        "//lib/semconv:type_sources",
+        "//lib/telemetry/src/tbhb_telemetry:type_sources",
+    ],
     args = [
         "--config",
         "factory/cli/pyproject.toml",
         "--python-platform",
         "linux",
+    ],
+    # The libraries are type inputs; their own pyrefly_test targets check them.
+    exclude = [
+        "lib/semconv/*",
+        "lib/telemetry/*",
     ],
 )
 
@@ -275,7 +293,11 @@ tree_check_test(
         ":pyproject.toml",
         ":source_files",
     ],
-    path_tools = [":import_linter_test.tool"],
+    path_tools = [
+        ":import_linter_test.tool",
+        ":pyrefly",
+        ":ruff",
+    ],
     tool = ":lint_guards_test_tool",
 )
 
@@ -354,6 +376,16 @@ ast_grep_lint(
     rule_dirs = ["@tbhb_rules//lint/ast_grep:no_io_rules"],
 )
 
+# Test doubles need a spec, autospec, no monkeypatch.setattr, no patched filesystem
+# or clock, and no tmpdir. Files that still break a rule are listed in the baseline,
+# which may only shrink (see lib/rules/lint/check_lint_baselines.py).
+ast_grep_lint(
+    name = "ast_grep_test_doubles",
+    srcs = ["//factory/cli/tests:test_double_scan_files"],
+    baseline = "test_doubles_baseline.txt",
+    rule_dirs = ["@tbhb_rules//lint/ast_grep:test_doubles_rules"],
+)
+
 # A clean scan: no module under src or tests may import annotations from __future__.
 ast_grep_lint(
     name = "ast_grep_no_future_annotations",
@@ -420,6 +452,12 @@ pip_audit_test(
 python_tool(
     name = "ruff",
     tool = "ruff",
+)
+
+# pyrefly from the locked workspace environment, for the Any guard test.
+python_tool(
+    name = "pyrefly",
+    tool = "pyrefly",
 )
 
 # The nightly workflow selects this target explicitly.

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from tbhbdev import version
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_host, remote_shell
-from tbhbdev.agent.driver.decisions.hosts import select_host
+from tbhbdev.agent.launch.decisions.hosts import select_host
 from tbhbdev.agent.launch.decisions.launch import check_retry, same_version
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check

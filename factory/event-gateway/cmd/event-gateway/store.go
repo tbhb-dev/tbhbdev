@@ -21,6 +21,7 @@ import (
 const (
 	retention     = 7 * 24 * time.Hour
 	maxPayload    = 6 << 20
+	maxStreamSize = 5 << 30
 	natsReadyWait = 5 * time.Second
 	expiryRetry   = 100 * time.Millisecond
 	streamName    = "EVENTS"
@@ -136,9 +137,8 @@ func openStream(
 	stream, err := jet.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:       streamName,
 		Subjects:   []string{"events.>"},
-		Storage:    jetstream.FileStorage,
-		Replicas:   1,
 		MaxAge:     maxAge,
+		MaxBytes:   maxStreamSize,
 		Duplicates: maxAge,
 	})
 	if err != nil {

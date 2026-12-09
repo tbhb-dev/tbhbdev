@@ -1,0 +1,17 @@
+---
+# The server config has no JetStream block and routes to two voters, as the storage class needs.
+- name: Converge
+  hosts: all
+  gather_facts: true
+  vars:
+    nats_host_class: storage
+    nats_storage_image: nats:2.15.3-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    nats_bind_addr: 10.0.0.5
+    nats_cluster_name: tbhb
+    nats_routes: ["10.0.0.9:6222", "10.0.0.10:6222"]
+    nats_route_password: fixture-route-password
+    nats_operator_jwt: fixture-operator-jwt
+    nats_system_account: ASYSTEM
+    nats_accounts: {ASYSTEM: fixture-account-jwt}
+  roles:
+    - nats
