@@ -18,6 +18,7 @@ filegroup(
     name = "module_files",
     srcs = [
         ":repo_files",
+        "//factory/support/errs:repo_files",
         "//factory/support/fixtures/illegal:repo_files",
         "//factory/support/fixtures/legal:repo_files",
         "//factory/support/process:repo_files",
@@ -34,10 +35,12 @@ go_library(
 
 SUPPORT_GO_TARGETS = [
     ":support",
+    "//factory/support/errs",
     "//factory/support/process",
 ]
 
 SUPPORT_TEST_TARGETS = [
+    "//factory/support/errs:errs_test",
     "//factory/support/process:process_test",
     "//factory/support/process/processtest:processtest_test",
 ]
