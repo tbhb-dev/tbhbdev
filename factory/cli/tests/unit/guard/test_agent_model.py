@@ -6,16 +6,20 @@ import io
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 import tbhbdev.guard.agent_model as guard
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
 
 def run(
-    stdin: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    stdin: str, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, str, str]:
-    monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(stdin)})
     code = guard.main()
     captured = capsys.readouterr()
     return code, captured.out, captured.err
@@ -41,10 +45,10 @@ def payload(tool_name: str, tool_input: object) -> str:
 )
 def test_missing_model_is_refused(
     tool_input: object,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code, out, err = run(payload("Agent", tool_input), monkeypatch, capsys)
+    code, out, err = run(payload("Agent", tool_input), mocker, capsys)
     assert (code, out) == (2, "")
     assert err == guard.REASON_MODEL + "\n"
     assert "sonnet" in err
@@ -52,9 +56,9 @@ def test_missing_model_is_refused(
 
 
 def test_missing_tool_input_is_refused(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _, err = run('{"tool_name": "Agent"}', monkeypatch, capsys)
+    code, _, err = run('{"tool_name": "Agent"}', mocker, capsys)
     assert code == 2
     assert err == guard.REASON_MODEL + "\n"
 
@@ -86,22 +90,22 @@ def transcript(tmp_path: Path, *lines: str) -> Path:
 def test_fork_on_a_cheap_session_passes(
     model: str,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = transcript(tmp_path, entry("claude-opus-5-5"), entry(model))
-    assert run(fork_payload(path), monkeypatch, capsys) == (0, "", "")
+    assert run(fork_payload(path), mocker, capsys) == (0, "", "")
 
 
 @pytest.mark.parametrize("model", ["claude-opus-5-5", "claude-fable-5-2", "Opus"])
 def test_fork_on_a_costly_session_is_refused(
     model: str,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = transcript(tmp_path, entry("claude-sonnet-5-5"), entry(model))
-    code, out, err = run(fork_payload(path, model="sonnet"), monkeypatch, capsys)
+    code, out, err = run(fork_payload(path, model="sonnet"), mocker, capsys)
     assert (code, out) == (2, "")
     assert err == guard.reason_fork(model) + "\n"
     assert model in err
@@ -109,18 +113,18 @@ def test_fork_on_a_costly_session_is_refused(
 
 def test_synthetic_last_line_is_skipped(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = transcript(tmp_path, entry("claude-opus-5-5"), entry("<synthetic>"))
-    code, _, err = run(fork_payload(path), monkeypatch, capsys)
+    code, _, err = run(fork_payload(path), mocker, capsys)
     assert code == 2
     assert "claude-opus-5-5" in err
 
 
 def test_malformed_lines_are_skipped(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = transcript(
@@ -132,18 +136,18 @@ def test_malformed_lines_are_skipped(
         entry(None, "user"),
         entry(""),
     )
-    assert run(fork_payload(path), monkeypatch, capsys) == (0, "", "")
+    assert run(fork_payload(path), mocker, capsys) == (0, "", "")
 
 
 def test_only_the_file_tail_is_read(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     filler = entry(None, "user") + " " * 1000
     lines = [entry("claude-opus-5-5")] + [filler] * 300  # past the 256 KiB tail
     path = transcript(tmp_path, *lines)
-    code, _, err = run(fork_payload(path), monkeypatch, capsys)
+    code, _, err = run(fork_payload(path), mocker, capsys)
     assert (code, err) == (2, guard.reason_fork(None) + "\n")
 
 
@@ -153,7 +157,7 @@ def test_only_the_file_tail_is_read(
 def test_fork_with_an_unreadable_transcript_is_refused(
     kind: str,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     path: object = {
@@ -164,7 +168,7 @@ def test_fork_with_an_unreadable_transcript_is_refused(
         "dir": tmp_path,
         "nul": "a\0b",
     }[kind]
-    code, out, err = run(fork_payload(path), monkeypatch, capsys)
+    code, out, err = run(fork_payload(path), mocker, capsys)
     assert (code, out) == (2, "")
     assert err == guard.reason_fork(None) + "\n"
     assert "unknown" in err
@@ -172,11 +176,11 @@ def test_fork_with_an_unreadable_transcript_is_refused(
 
 def test_fork_with_no_model_line_is_refused(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = transcript(tmp_path, entry(None, "user"), entry("<synthetic>"))
-    code, _, err = run(fork_payload(path), monkeypatch, capsys)
+    code, _, err = run(fork_payload(path), mocker, capsys)
     assert (code, err) == (2, guard.reason_fork(None) + "\n")
 
 
@@ -185,13 +189,13 @@ def test_fork_with_no_model_line_is_refused(
 def test_launch_with_model_passes(
     model: str,
     subagent_type: str | None,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     tool_input = {"model": model}
     if subagent_type:
         tool_input["subagent_type"] = subagent_type
-    assert run(payload("Agent", tool_input), monkeypatch, capsys) == (0, "", "")
+    assert run(payload("Agent", tool_input), mocker, capsys) == (0, "", "")
 
 
 @pytest.mark.parametrize(
@@ -208,10 +212,10 @@ def test_launch_with_model_passes(
 )
 def test_other_tools_and_unreadable_input_pass(
     stdin: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert run(stdin, monkeypatch, capsys) == (0, "", "")
+    assert run(stdin, mocker, capsys) == (0, "", "")
 
 
 @pytest.mark.parametrize(
@@ -221,7 +225,7 @@ def test_other_tools_and_unreadable_input_pass(
 def test_each_refusal_names_its_rule(
     subagent_type: str,
     rule: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     sent: list[tuple[str, str, str]] = []
@@ -229,7 +233,7 @@ def test_each_refusal_names_its_rule(
     def stub(rule: str, tool: str, hook: str) -> None:
         sent.append((rule, tool, hook))
 
-    monkeypatch.setattr(guard, "send_refusal", stub)
+    mocker.patch.object(guard, "send_refusal", autospec=True, side_effect=stub)
     stdin = payload("Agent", {"subagent_type": subagent_type})
-    assert run(stdin, monkeypatch, capsys)[0] == 2
+    assert run(stdin, mocker, capsys)[0] == 2
     assert sent == [(rule, "Agent", "guard-agent-model")]

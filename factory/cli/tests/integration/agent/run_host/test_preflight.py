@@ -1,15 +1,14 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import os
 import shutil
 import stat
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import (
-    constant,
-    make_run,
-)
+from agent_host_example import make_run
 from run_host_fixtures import (
     HOST_FIXTURES,
     RESOLVE,
@@ -29,13 +28,18 @@ from tbhbdev.bazel import bazel_launchers
 
 __all__ = ["pytestmark"]
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture, MockType
+
 pytestmark = HOST_FIXTURES
 
 
 @pytest.fixture(autouse=True)
-def no_host_bazel(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_host_bazel(mocker: MockerFixture) -> MockType:
     """Keep the host's own Bazel out of the exact PATH assertions."""
-    monkeypatch.setattr(bazel_launchers, "find_real", constant(None))
+    return mocker.patch.object(
+        bazel_launchers, "find_real", autospec=True, return_value=None
+    )
 
 
 @pytest.mark.parametrize("missing", ["reviews_app_client_id", "reviews_app_pem"])
@@ -123,7 +127,10 @@ def test_preflight_run_path(
 
 @pytest.mark.parametrize("harness", ["codex", "claude"])
 def test_run_path_starts_with_the_bazel_launchers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    no_host_bazel: MockType,
+    harness: str,
 ) -> None:
     run = make_run(
         tmp_path,
@@ -136,7 +143,7 @@ def test_run_path_starts_with_the_bazel_launchers(
     real.write_text("#!/bin/sh\n", encoding="utf-8")
     real.chmod(0o755)
     monkeypatch.setenv("PATH", str(real.parent))
-    monkeypatch.setattr(bazel_launchers, "find_real", constant(str(real)))
+    no_host_bazel.return_value = str(real)
 
     value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
 
@@ -181,16 +188,23 @@ def test_unsandboxed_preflight_launches_every_harness(
 @pytest.mark.parametrize("missing", [False, True])
 @pytest.mark.parametrize("configured", [False, True])
 def test_unsandboxed_codex_uses_account_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: bool, configured: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    *,
+    missing: bool,
+    configured: bool,
 ) -> None:
-    monkeypatch.setattr(host_tools, "resolve", RESOLVE)
+    mocker.patch.object(host_tools, "resolve", autospec=True, side_effect=RESOLVE)
     run = make_run(tmp_path, unsandboxed=True, authorized_by="operator-chat-2026-11-15")
     account_dirs = tuple(
         path
         for path in host_tools.account_path(str(run.home))
         if Path(path).is_relative_to(run.home)
     )
-    monkeypatch.setattr(host_tools, "account_path", constant(account_dirs))
+    mocker.patch.object(
+        host_tools, "account_path", autospec=True, return_value=account_dirs
+    )
     directory = run.home / ".local/bin"
     directory.mkdir(parents=True)
     binary = directory / "codex"
@@ -233,12 +247,12 @@ def test_unsandboxed_codex_uses_account_path(
 )
 def test_full_access_finds_every_harness_in_the_run_accounts_directories(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     harness: Harness,
     profile: str,
     directory: str,
 ) -> None:
-    monkeypatch.setattr(host_tools, "resolve", RESOLVE)
+    mocker.patch.object(host_tools, "resolve", autospec=True, side_effect=RESOLVE)
     run = make_run(
         tmp_path,
         unsandboxed=True,
@@ -256,7 +270,7 @@ def test_full_access_finds_every_harness_in_the_run_accounts_directories(
     binary.write_bytes(b"binary")
     binary.chmod(0o755)
     inherited = str(tmp_path / "empty")
-    monkeypatch.setenv("PATH", inherited)
+    mocker.patch.dict(os.environ, {"PATH": inherited})
     value, executable = host_preflight.resolve_harness(
         run, host_paths.planned_paths(run)
     )
@@ -269,9 +283,12 @@ def test_full_access_finds_every_harness_in_the_run_accounts_directories(
 
 @pytest.mark.parametrize("harness", Harness)
 def test_full_access_keeps_the_mise_shim_refusal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: Harness
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    harness: Harness,
 ) -> None:
-    monkeypatch.setattr(host_tools, "resolve", RESOLVE)
+    mocker.patch.object(host_tools, "resolve", autospec=True, side_effect=RESOLVE)
     run = make_run(
         tmp_path,
         unsandboxed=True,

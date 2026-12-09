@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from agent_example import LINUX, settings
 
-from tbhbdev.agent.driver.decisions.hosts import passed_over, select_host
+from tbhbdev.agent.launch.decisions.hosts import passed_over, select_host
 from tbhbdev.agent.model import Invalid
 
 

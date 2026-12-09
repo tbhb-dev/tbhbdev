@@ -30,6 +30,7 @@ cli_py_test(
     name = "test_repair_io",
     srcs = ["test_repair_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/host:command",
         "//factory/cli/tests:conftest",

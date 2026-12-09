@@ -13,12 +13,14 @@ from tbhbdev.guard.ops_no_lazy_stop import main
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 
 def test_blocks_a_verification_qualifier(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     payload = {"last_assistant_message": "The deployment is Unverified."}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
 
     assert main() == 0
     assert json.loads(capsys.readouterr().out) == {
@@ -44,16 +46,16 @@ def test_blocks_a_verification_qualifier(
     ],
 )
 def test_allows_clean_replies_active_stop_hooks_and_bad_stdin(
-    stdin: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    stdin: str, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(stdin)})
 
     assert main() == 0
     assert capsys.readouterr().out == ""
 
 
 def test_uses_latest_assistant_message_from_transcript(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     transcript = tmp_path / "transcript.jsonl"
     entries = [
@@ -68,7 +70,7 @@ def test_uses_latest_assistant_message_from_transcript(
     ]
     transcript.write_text("\n".join(map(json.dumps, entries)), encoding="utf-8")
     payload = {"transcript_path": str(transcript)}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
 
     assert main() == 0
     output = json.loads(capsys.readouterr().out)
@@ -80,27 +82,29 @@ def test_uses_latest_assistant_message_from_transcript(
 def test_allows_a_transcript_without_a_readable_message(
     contents: str | None,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     transcript = tmp_path / "transcript.jsonl"
     if contents is not None:
         transcript.write_text(contents, encoding="utf-8")
     payload = {"transcript_path": str(transcript)}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
 
     assert main() == 0
     assert capsys.readouterr().out == ""
 
 
-def test_the_refusal_names_its_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_refusal_names_its_rule(mocker: MockerFixture) -> None:
     sent: list[tuple[str, str, str]] = []
 
     def stub(rule: str, tool: str, hook: str) -> None:
         sent.append((rule, tool, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.ops_no_lazy_stop.send_refusal", stub)
+    mocker.patch(
+        "tbhbdev.guard.ops_no_lazy_stop.send_refusal", autospec=True, side_effect=stub
+    )
     payload = {"last_assistant_message": "The deployment is Unverified."}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert main() == 0
     assert sent == [("stop-verification-qualifier", "Stop", "guard-ops-no-lazy-stop")]
