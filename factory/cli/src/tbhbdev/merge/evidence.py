@@ -189,15 +189,12 @@ def app_reviews(rows: list[object]) -> list[Review]:
 def rollup_total(connection: JSON) -> int:
     """How many checks GitHub counts in the rollup of the PR's last commit."""
     nodes = (object_fields(connection.get("commits")) or {}).get("nodes")
-    if not isinstance(nodes, list) or len(nodes) != 1:
-        message = "gh review lookup returned no usable last commit"
-        raise EvidenceError(message)
-    node = object_fields(cast("list[object]", nodes)[0]) or {}
-    rollup = object_fields(
-        (object_fields(node.get("commit")) or {}).get("statusCheckRollup")
+    last = (
+        cast("list[object]", nodes)[-1] if isinstance(nodes, list) and nodes else None
     )
-    contexts = object_fields((rollup or {}).get("contexts")) or {}
-    total = contexts.get("totalCount")
+    commit = object_fields((object_fields(last) or {}).get("commit")) or {}
+    rollup = object_fields(commit.get("statusCheckRollup")) or {}
+    total = (object_fields(rollup.get("contexts")) or {}).get("totalCount")
     if not isinstance(total, int):
         message = "gh review lookup returned no usable check count"
         raise EvidenceError(message)
