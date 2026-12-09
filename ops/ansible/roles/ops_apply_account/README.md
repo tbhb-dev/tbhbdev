@@ -1,20 +1,20 @@
 ---
 type: Readme
 title: The apply account role
-description: The ops_apply_account role gives the controller's apply account its session keys and play PATH, and clones the repositories with pushes off.
+description: This role gives the controller's apply account its session keys and play PATH, and clones the repositories with pushes off.
 tags: [ansible, ops, ssh, apply]
 status: draft
 ---
 
-`ops_apply_account` sets up the Linux account whose sessions run the controller's plays. The account must exist already, and git must be installed. `playbooks/ops-apply-account.yml` applies the role to the `lab` hosts.
+`ops_apply_account` sets up the Linux account whose sessions run the controller's plays. Create the account and install git first. `playbooks/ops-apply-account.yml` applies the role to the `lab` hosts.
 
-## What it does
+## Tasks
 
 - Adds each key in `ops_apply_account_session_keys` to the account's `authorized_keys`. Keys already there stay.
-- Writes `~/.ssh/environment` with `PATH` set to `ops_apply_account_path`. sshd reads that file only when `PermitUserEnvironment` allows it. The role doesn't change sshd.
-- Clones each entry of `ops_apply_account_repos` as the account and sets `remote.origin.pushurl` to `no_push` in the clone. A clone that exists is never updated, so a converged host reports no change.
+- Writes `~/.ssh/environment` with `PATH` set to `ops_apply_account_path`. The SSH daemon reads that file when `PermitUserEnvironment` allows it. The role leaves the daemon's configuration alone.
+- Clones each entry of `ops_apply_account_repos` as the account and sets `remote.origin.pushurl` to `no_push` in the clone. The role leaves an existing clone alone, which keeps a converged host unchanged.
 
-The role holds no key and no repository. The caller supplies both lists. Options are in `meta/argument_specs.yml`.
+The caller supplies both lists. Options are in `meta/argument_specs.yml`.
 
 ## Check run
 
