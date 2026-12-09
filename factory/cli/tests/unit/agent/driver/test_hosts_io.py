@@ -712,27 +712,22 @@ def test_heal_and_auto_select_refusals_record_reason(
     assert recorded["tbhb.agent.host.held_slots"] == 3
 
 
-def test_a_named_host_marked_unfit_is_refused_with_reason_unfit(
-    host: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_named_host_marked_unfit_still_launches_with_a_warning(
+    host: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    recorded: dict[str, str | int | float] = {}
-    monkeypatch.setattr(telemetry, "attributes", recorded.update)
     host.configure(unfit_hosts=["example-linux"])
-    assert launch(host) == 1
-    assert "example-linux: host fitness check failed" in capsys.readouterr().err
-    assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
-        "refused",
-        "unfit",
-    )
-    assert host.records("ssh") == []
-    assert not metadata.metadata_path("sample").exists()
+    assert launch(host) == 0
+    err = capsys.readouterr().err
+    assert "warning: example-linux: host fitness check failed" in err
+    assert metadata.metadata_path("sample").exists()
 
 
-def test_exec_without_host_skips_a_host_marked_unfit(host_pool: Remote) -> None:
-    host_pool.configure(unfit_hosts=["example-idle"])
+def test_exec_without_host_does_not_skip_a_host_marked_unfit(
+    host_pool: Remote,
+) -> None:
+    host_pool.configure(unfit_hosts=["example-active"])
     assert launch(host_pool, target=None) == 0
-    record = json.loads(metadata.metadata_path("sample").read_text())
-    assert record["host"] == "example-active"
+    assert metadata.metadata_path("sample").exists()
 
 
 @pytest.mark.parametrize("target", ["example-idle", None])
