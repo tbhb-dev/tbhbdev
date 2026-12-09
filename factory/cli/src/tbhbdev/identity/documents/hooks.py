@@ -24,9 +24,10 @@ from tbhbdev.identity.models import (
     make_ident,
 )
 from tbhbdev.identity.receipts import all_edits
-from tbhbdev.identity.records import Json, rec_ts
+from tbhbdev.identity.records import rec_ts
 from tbhbdev.identity.sessions import load_record
 from tbhbdev.identity.trailers import utc
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from tbhbdev.identity.documents.frontmatter import Entry
@@ -51,7 +52,7 @@ def delegating_root(
 
 
 def stamp_entries(
-    receipts: list[Json], committer: Committer | None, now: float, base: Path
+    receipts: list[JSON], committer: Committer | None, now: float, base: Path
 ) -> list[Entry]:
     """The contributors to stamp into one document, from its edit receipts.
 

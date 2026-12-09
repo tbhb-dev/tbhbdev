@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from tbhbdev.identity import payload, records
+from tbhbdev.identity import payload
 from tbhbdev.identity.antigravity import payload as agy_payload
 from tbhbdev.identity.codex import payload as codex_payload
 from tbhbdev.identity.models import ANTIGRAVITY, CODEX
@@ -15,6 +15,7 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support.git import in_tbhb_dev
 from tbhbdev.support.hook_input import hook_cwd, read_hook_stdin
+lazy from tbhbdev.support.json import JSON
 
 AGY_EDITS = agy_payload.AGY_EDIT_TOOLS
 
@@ -23,7 +24,7 @@ AGY_EDITS = agy_payload.AGY_EDIT_TOOLS
 HOOK_FEEDBACK = 2
 
 
-def touched_paths(harness: str, data: records.Json) -> list[str]:
+def touched_paths(harness: str, data: JSON) -> list[str]:
     """Files a harness's PostToolUse payload says the tool call wrote."""
     inputs = payload.tool_input_of(data)
     path: object

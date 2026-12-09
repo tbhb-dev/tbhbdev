@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import process_group, runfiles, transport
-from tbhbdev.agent.decisions import remote_cleanup, repo, request, runfiles_names
+from tbhbdev.agent.decisions import repo, request, runfiles_names
+from tbhbdev.agent.decisions.remote import remote_cleanup
 from tbhbdev.agent.driver.decisions.lifecycle import clean as check_clean
 from tbhbdev.agent.metadata import (
     archive_metadata,

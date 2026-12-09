@@ -3,15 +3,16 @@
 import argparse
 import json
 import os
+import subprocess  # nosec B404
 import sys
 from typing import cast
 from uuid import UUID, uuid4
 
 from tbhbdev import issue_check
-from tbhbdev.content import issue_client, issue_create, issue_journal, task_parent
 from tbhbdev.content import issues as content
+from tbhbdev.content import task_parent
 from tbhbdev.content.issue_client import GitHubClient, visibility
-from tbhbdev.content.issues import _outgoing_body
+from tbhbdev.content.issues import _outgoing_body, issue_create, issue_journal
 from tbhbdev.pull_request import close
 
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
@@ -141,7 +142,7 @@ def main(argv: list[str], prog: str) -> int:
             msg = f"{args.type} issues use a separate app"
             raise content.Refused(msg)
         _create_on_github(args, receipt)
-    except issue_client.CalledProcessError as exc:
+    except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         return exc.returncode
     except (
@@ -149,7 +150,7 @@ def main(argv: list[str], prog: str) -> int:
         RuntimeError,
         TypeError,
         ValueError,
-        issue_client.SubprocessError,
+        subprocess.SubprocessError,
     ) as exc:
         print(exc, file=sys.stderr)
         return 1

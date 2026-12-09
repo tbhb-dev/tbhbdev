@@ -70,6 +70,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -84,6 +85,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
@@ -314,6 +316,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
     ],
@@ -329,6 +332,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -382,6 +386,7 @@ cli_py_library(
         ":process_group",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -403,6 +408,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
@@ -450,8 +456,8 @@ cli_py_library(
     deps = [
         ":model",
         ":worktree_errors",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/src/tbhbdev/support:terminal",
     ],
@@ -495,10 +501,10 @@ cli_py_library(
         ":process_group",
         ":runfiles",
         ":transport",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_cleanup",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
     ],
 )
@@ -514,8 +520,8 @@ cli_py_library(
         ":process_group",
         ":runfiles",
         ":transport",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/support:polling",

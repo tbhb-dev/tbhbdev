@@ -5,6 +5,7 @@
 from typing import cast
 
 from tbhbdev.pull_request.metadata import PR_URL
+lazy from tbhbdev.support.json import JSON
 
 EDIT_DRAFT = "run `tbhbdev pr edit DRAFT --pr {number}` to apply the draft"
 
@@ -17,7 +18,7 @@ def existing_pr_problem(
         type(data.get(key)) is kind
         for key, kind in (("state", str), ("number", int), ("url", str))
     ):
-        data = cast("dict[str, object]", data)  # pragma: no mutate
+        data = cast("JSON", data)  # pragma: no mutate
         if data["state"] == "OPEN":
             return (
                 f"error: PR {data['number']} ({data['url']}) is already open; "

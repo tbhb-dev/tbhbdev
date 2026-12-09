@@ -8,10 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 from pwd import getpwuid
-from unittest.mock import Mock
+from typing import TYPE_CHECKING
 
 import pytest
-from agent_example import settings
 from agent_host_example import commit, git
 
 from tbhbdev.agent import transport
@@ -21,6 +20,10 @@ from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent import settings
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 CONFIG = settings()
 HOST = CONFIG.hosts[0]
@@ -80,13 +83,13 @@ def test_read_origin_ignores_git_url_rewrites(
 
 def test_read_origin_uses_fixed_url_and_clean_git_context(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     monkeypatch.setenv("GIT_DIR", "/example/.git")
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "credential.helper")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "example")
-    run = Mock(return_value=ORIGIN)
-    monkeypatch.setattr(subprocess, "run", run)
+    run = mocker.patch.object(subprocess, "run", autospec=True, return_value=ORIGIN)
 
     assert version_heal.read_origin(
         [GIT[0], "ls-remote", URL, REF], version_check.TIMEOUT
@@ -109,7 +112,7 @@ def test_read_origin_uses_fixed_url_and_clean_git_context(
 
 
 def test_heal_ignores_path_overrides_and_root_git_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     root, origin = tmp_path / "root", tmp_path / "origin"
     for repo in (root, origin):
@@ -136,18 +139,21 @@ def test_heal_ignores_path_overrides_and_root_git_config(
         binary.write_text("#!/bin/sh\nexit 99\n")
         binary.chmod(0o755)
     monkeypatch.setenv("PATH", str(shadow), prepend=os.pathsep)
-    monkeypatch.setattr(
-        version_check, "TOOL_PATH", f"{approved}:{version_check.TOOL_PATH}"
-    )
-    monkeypatch.setattr(version_check, "REPO_URL", url)
-    monkeypatch.setattr(version_heal, "_TEMP_ROOT", str(root))
+    tool_path = f"{approved}:{version_check.TOOL_PATH}"
+    mocker.patch.object(version_check, "TOOL_PATH", autospec=False, new=tool_path)
+    mocker.patch.object(version_check, "REPO_URL", autospec=False, new=url)
+    mocker.patch.object(version_heal, "_TEMP_ROOT", autospec=False, new=str(root))
     monkeypatch.chdir(root)
-    restart = Mock()
-    shell = Mock(return_value=f"tbhbdev 0 ({head})")
-    monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
-    monkeypatch.setattr(version_heal, "restart", restart)
-    monkeypatch.setattr(cli_build, "script", Mock(return_value="exec uv --version"))
-    monkeypatch.setattr(transport, "shell", shell)
+    mocker.patch.object(
+        version_heal.version, "line", autospec=True, return_value=OLD_LINE
+    )
+    restart = mocker.patch.object(version_heal, "restart", autospec=True)
+    mocker.patch.object(
+        cli_build, "script", autospec=True, return_value="exec uv --version"
+    )
+    shell = mocker.patch.object(
+        transport, "shell", autospec=True, return_value=f"tbhbdev 0 ({head})"
+    )
     assert version_heal.heal_hosts(CONFIG, [HOST.name]) == 0
     restart.assert_called_once()
     assert [c.args[2] for c in shell.call_args_list] == [
@@ -157,11 +163,14 @@ def test_heal_ignores_path_overrides_and_root_git_config(
 
 
 def test_expired_candidate_heal_preserves_the_mismatch(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    shell = Mock(return_value=OLD_LINE)
-    monkeypatch.setattr(transport, "shell", shell)
-    monkeypatch.setattr(version_heal.version, "line", lambda: NEW_LINE)
+    shell = mocker.patch.object(
+        transport, "shell", autospec=True, return_value=OLD_LINE
+    )
+    mocker.patch.object(
+        version_heal.version, "line", autospec=True, return_value=NEW_LINE
+    )
     mismatch = f"version mismatch: driver {NEW_LINE!r}; host {OLD_LINE!r}"
     assert version_heal.heal_candidate(CONFIG, HOST, 30, 0) == (
         mismatch,
@@ -170,11 +179,17 @@ def test_expired_candidate_heal_preserves_the_mismatch(
     shell.assert_called_once()
 
 
-def test_driver_install_cannot_restart_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_driver_install_cannot_restart_twice(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
     monkeypatch.setenv(RETRY, "original mismatch")
-    monkeypatch.setattr(version_check, "latest", Mock(return_value=HEAD))
-    run = Mock(side_effect=AssertionError("second install attempted"))
-    monkeypatch.setattr(subprocess, "run", run)
+    mocker.patch.object(version_check, "latest", autospec=True, return_value=HEAD)
+    run = mocker.patch.object(
+        subprocess,
+        "run",
+        autospec=True,
+        side_effect=AssertionError("second install attempted"),
+    )
     with pytest.raises(OSError, match="driver already restarted once"):
         version_heal.sync(CONFIG, HOST, UNSTAMPED_LINE, NEW_LINE)
     run.assert_not_called()
@@ -182,11 +197,17 @@ def test_driver_install_cannot_restart_twice(monkeypatch: pytest.MonkeyPatch) ->
 
 @pytest.mark.parametrize("heal_first", [False, True])
 def test_version_check_retries_a_successful_host_sync_only_once(
-    monkeypatch: pytest.MonkeyPatch, heal_first: bool
+    mocker: MockerFixture, heal_first: bool
 ) -> None:
-    shell = Mock(side_effect=[OLD_LINE, SUMMARY] if heal_first else [SUMMARY])
-    monkeypatch.setattr(transport, "shell", shell)
-    monkeypatch.setattr(version_heal.version, "line", lambda: NEW_LINE)
+    shell = mocker.patch.object(
+        transport,
+        "shell",
+        autospec=True,
+        side_effect=[OLD_LINE, SUMMARY] if heal_first else [SUMMARY],
+    )
+    mocker.patch.object(
+        version_heal.version, "line", autospec=True, return_value=NEW_LINE
+    )
     mismatch = f"version mismatch: driver {NEW_LINE!r}; host {OLD_LINE!r}"
     if heal_first:
         assert version_heal.heal_candidate(CONFIG, HOST, 30) is None
@@ -199,23 +220,28 @@ def test_version_check_retries_a_successful_host_sync_only_once(
         shell.assert_called_once()
 
 
-def test_versions_match_without_sync(monkeypatch: pytest.MonkeyPatch) -> None:
-    unexpected = Mock(side_effect=AssertionError("unexpected sync"))
-    monkeypatch.setattr(subprocess, "run", unexpected)
-    monkeypatch.setattr(transport, "shell", unexpected)
+def test_versions_match_without_sync(mocker: MockerFixture) -> None:
+    error = AssertionError("unexpected sync")
+    run = mocker.patch.object(subprocess, "run", autospec=True, side_effect=error)
+    shell = mocker.patch.object(transport, "shell", autospec=True, side_effect=error)
     assert version_heal.check(CONFIG, HOST, OLD_LINE, OLD_LINE) is None
-    unexpected.assert_not_called()
+    run.assert_not_called()
+    shell.assert_not_called()
 
 
 def test_sync_targets_driver_when_main_is_ahead(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    run = Mock(side_effect=[ORIGIN, INSTALLED])
-    shell = Mock(return_value=f"{HEAD} {OLD} ok 0.1s")
-    restart = Mock()
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr(version_heal, "restart", restart)
-    monkeypatch.setattr(version_heal.transport, "shell", shell)
+    run = mocker.patch.object(
+        subprocess, "run", autospec=True, side_effect=[ORIGIN, INSTALLED]
+    )
+    restart = mocker.patch.object(version_heal, "restart", autospec=True)
+    shell = mocker.patch.object(
+        version_heal.transport,
+        "shell",
+        autospec=True,
+        return_value=f"{HEAD} {OLD} ok 0.1s",
+    )
 
     version_heal.sync(CONFIG, HOST, OLD_LINE, NEW_LINE)
 
@@ -227,14 +253,23 @@ def test_sync_targets_driver_when_main_is_ahead(
 
 @pytest.mark.parametrize("after", [NEW_LINE, OLD_LINE])
 def test_heal_checks_main_when_driver_and_host_match(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], after: str
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    after: str,
 ) -> None:
-    shell = Mock(side_effect=[OLD_LINE, SUMMARY, after, ""])
-    monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
-    run = Mock(side_effect=[ORIGIN, INSTALLED])
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr(version_heal, "restart", Mock())
-    monkeypatch.setattr(version_heal.transport, "shell", shell)
+    mocker.patch.object(
+        version_heal.version, "line", autospec=True, return_value=OLD_LINE
+    )
+    mocker.patch.object(
+        subprocess, "run", autospec=True, side_effect=[ORIGIN, INSTALLED]
+    )
+    mocker.patch.object(version_heal, "restart", autospec=True)
+    shell = mocker.patch.object(
+        version_heal.transport,
+        "shell",
+        autospec=True,
+        side_effect=[OLD_LINE, SUMMARY, after, ""],
+    )
     status = version_heal.heal_hosts(CONFIG, [HOST.name])
     assert status == (0 if after == NEW_LINE else 1)
     assert HEAD in shell.call_args_list[1].args[2]
@@ -254,12 +289,19 @@ def test_heal_checks_main_when_driver_and_host_match(
 
 
 def test_heal_runs_host_repair_and_reports_repair_failure(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    shell = Mock(side_effect=[NEW_LINE, ssh.TransportError("repair failed")])
-    monkeypatch.setattr(version_heal.version, "line", lambda: NEW_LINE)
-    monkeypatch.setattr(subprocess, "run", Mock(return_value=ORIGIN))
-    monkeypatch.setattr(version_heal.transport, "shell", shell)
+    mocker.patch.object(
+        version_heal.version, "line", autospec=True, return_value=NEW_LINE
+    )
+    mocker.patch.object(subprocess, "run", autospec=True, return_value=ORIGIN)
+    shell = mocker.patch.object(
+        version_heal.transport,
+        "shell",
+        autospec=True,
+        side_effect=[NEW_LINE, ssh.TransportError("repair failed")],
+    )
     assert version_heal.heal_hosts(CONFIG, [HOST.name]) == 1
     assert [c.args[2] for c in shell.call_args_list] == [
         "# tbhbdev-heal-probe\n" + remote_host.installed(HOST),
@@ -272,14 +314,21 @@ def test_heal_runs_host_repair_and_reports_repair_failure(
 
 
 def test_heal_prints_the_original_version_before_a_driver_restart(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    shell = Mock(side_effect=[OLD_LINE, SUMMARY])
-    monkeypatch.setattr(version_heal.version, "line", lambda: OLD_LINE)
-    run = Mock(side_effect=[ORIGIN, INSTALLED])
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr(version_heal, "restart", Mock(side_effect=SystemExit(0)))
-    monkeypatch.setattr(version_heal.transport, "shell", shell)
+    mocker.patch.object(
+        version_heal.version, "line", autospec=True, return_value=OLD_LINE
+    )
+    mocker.patch.object(
+        subprocess, "run", autospec=True, side_effect=[ORIGIN, INSTALLED]
+    )
+    mocker.patch.object(
+        version_heal, "restart", autospec=True, side_effect=SystemExit(0)
+    )
+    mocker.patch.object(
+        version_heal.transport, "shell", autospec=True, side_effect=[OLD_LINE, SUMMARY]
+    )
     with pytest.raises(SystemExit):
         version_heal.heal_hosts(CONFIG, [HOST.name])
     assert capsys.readouterr().out == f"{HOST.name}: before {OLD_LINE}\n"
@@ -289,13 +338,12 @@ def test_heal_prints_the_original_version_before_a_driver_restart(
 def test_driver_sync_execs_the_same_argv_once(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     installed: str,
 ) -> None:
     argv = ["/example/bin/tbhbdev", "agent", "exec", "sample", "brief.md"]
     original = f"version mismatch: driver {UNSTAMPED_LINE!r}; host {installed!r}"
-    run = Mock(side_effect=[ORIGIN, INSTALLED])
-    shell = Mock(return_value=SUMMARY)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path))
     for key, value in NETWORK_ENV.items():
@@ -310,11 +358,14 @@ def test_driver_sync_execs_the_same_argv_once(
         assert str(caught.value) == f"{original} (after one sync)"
         raise SystemExit(1)
 
-    restart = Mock(side_effect=execv)
-    monkeypatch.setattr(sys, "argv", argv)
-    monkeypatch.setattr(os, "execv", restart)
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr(transport, "shell", shell)
+    mocker.patch.object(sys, "argv", autospec=False, new=argv)
+    restart = mocker.patch.object(
+        version_heal.os, "execv", autospec=True, side_effect=execv
+    )
+    run = mocker.patch.object(
+        subprocess, "run", autospec=True, side_effect=[ORIGIN, INSTALLED]
+    )
+    shell = mocker.patch.object(transport, "shell", autospec=True, return_value=SUMMARY)
     with pytest.raises(SystemExit):
         version_heal.check(CONFIG, HOST, UNSTAMPED_LINE, installed)
     restart.assert_called_once()
@@ -365,12 +416,18 @@ def test_empty_brief_is_refused_after_driver_restart(
 
 
 def test_module_restart_uses_switched_entry_point(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     args = ["agent", "exec"]
-    monkeypatch.setattr(sys, "argv", ["/example/tbhbdev/__main__.py", *args])
-    restart = Mock(side_effect=FileNotFoundError("Python missing"))
-    monkeypatch.setattr(os, "execv", restart)
+    mocker.patch.object(
+        sys, "argv", autospec=False, new=["/example/tbhbdev/__main__.py", *args]
+    )
+    restart = mocker.patch.object(
+        version_heal.os,
+        "execv",
+        autospec=True,
+        side_effect=FileNotFoundError("Python missing"),
+    )
     with pytest.raises(FileNotFoundError, match="Python missing"):
         version_heal.restart("original mismatch")
     restart.assert_called_once_with(LIVE, [str(LIVE), *args])
@@ -385,10 +442,13 @@ def test_module_restart_uses_switched_entry_point(
     ],
 )
 def test_sync_failure_preserves_the_mismatch(
-    monkeypatch: pytest.MonkeyPatch, local: str, installed: str, failure: OSError
+    mocker: MockerFixture,
+    local: str,
+    installed: str,
+    failure: OSError,
 ) -> None:
-    monkeypatch.setattr(subprocess, "run", Mock(side_effect=[ORIGIN, failure]))
-    monkeypatch.setattr(transport, "shell", Mock(side_effect=failure))
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=[ORIGIN, failure])
+    mocker.patch.object(transport, "shell", autospec=True, side_effect=failure)
     with pytest.raises(Invalid) as caught:
         version_heal.check(CONFIG, HOST, local, installed)
     assert str(caught.value) == (
@@ -406,11 +466,12 @@ def test_sync_failure_preserves_the_mismatch(
     ],
 )
 def test_local_install_failure_does_not_restart(
-    monkeypatch: pytest.MonkeyPatch, failure: object, message: str
+    mocker: MockerFixture,
+    failure: object,
+    message: str,
 ) -> None:
-    monkeypatch.setattr(subprocess, "run", Mock(side_effect=[ORIGIN, failure]))
-    restart = Mock()
-    monkeypatch.setattr(version_heal, "restart", restart)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=[ORIGIN, failure])
+    restart = mocker.patch.object(version_heal, "restart", autospec=True)
 
     with pytest.raises(Invalid, match=message):
         version_heal.check(CONFIG, HOST, UNSTAMPED_LINE, NEW_LINE)
@@ -428,12 +489,10 @@ def test_local_install_failure_does_not_restart(
     ],
 )
 def test_no_install_preserves_the_mismatch(
-    monkeypatch: pytest.MonkeyPatch, origin: object
+    mocker: MockerFixture, origin: object
 ) -> None:
-    run = Mock(side_effect=[origin])
-    shell = Mock()
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr(transport, "shell", shell)
+    run = mocker.patch.object(subprocess, "run", autospec=True, side_effect=[origin])
+    shell = mocker.patch.object(transport, "shell", autospec=True)
     with pytest.raises(Invalid) as caught:
         version_heal.check(CONFIG, HOST, UNSTAMPED_LINE, OLD_LINE)
     assert (
@@ -444,11 +503,12 @@ def test_no_install_preserves_the_mismatch(
     shell.assert_not_called()
 
 
-def test_failed_remote_build_reports_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_failed_remote_build_reports_summary(mocker: MockerFixture) -> None:
     summary = f"{OLD} {OLD} failed 0.1s"
-    shell = Mock(return_value=f"{summary}\ninstall failed\n")
-    monkeypatch.setattr(subprocess, "run", Mock(return_value=ORIGIN))
-    monkeypatch.setattr(transport, "shell", shell)
+    mocker.patch.object(subprocess, "run", autospec=True, return_value=ORIGIN)
+    mocker.patch.object(
+        transport, "shell", autospec=True, return_value=f"{summary}\ninstall failed\n"
+    )
 
     with pytest.raises(Invalid, match=summary):
         version_heal.check(CONFIG, HOST, NEW_LINE, OLD_LINE)

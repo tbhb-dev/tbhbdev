@@ -18,6 +18,7 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/install/statusline:command",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/install:conftest",
         "@cli_pip//pytest",

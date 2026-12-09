@@ -50,6 +50,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:repository",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
         "@cli_pip//httpx2",
     ],
@@ -60,7 +61,10 @@ cli_py_library(
     srcs = ["evidence.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":review_gate"],
+    deps = [
+        ":review_gate",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -78,6 +82,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support/github:graphql",
     ],
@@ -121,7 +126,10 @@ cli_py_library(
     srcs = ["queue.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":evidence"],
+    deps = [
+        ":evidence",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -137,7 +145,10 @@ cli_py_library(
     srcs = ["review_gate.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/identity:trailers"],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -156,6 +167,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/identity:storage",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
@@ -171,6 +183,7 @@ cli_py_library(
         ":rules",
         ":write",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
     ],
 )

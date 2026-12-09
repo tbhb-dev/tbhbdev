@@ -1,0 +1,240 @@
+"""Amend, replace, withdraw, or expire a Decision and keep the history readable.
+
+Every endpoint is read and checked before the first write. The writes then run
+as journaled steps, so a resumed request repeats none of them. While a request
+is unfinished, both records carry ``pending_steps``, which keeps the pair out
+of authoritative precedent until the last step clears it.
+"""
+
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import TYPE_CHECKING, cast
+
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import link_checks as issue_link_checks
+from tbhbdev.content.issue.work_notes import find_comment_by_marker
+from tbhbdev.content.issue_client import CheckText, Client, IssueRef
+from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue_client import visibility as _visibility
+from tbhbdev.content_model import Json, Refused, render_issue_body, split_issue_record
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+ACTIVE = frozenset({"decided", "active", "amended"})
+OPERATORS = frozenset({"tbhb", "@tbhb"})
+_LINKS = {
+    "supersede": ("supersedes", "superseded_by"),
+    "amend": ("amends", "amended_by"),
+}
+_ENDED = {"supersede": "superseded", "withdraw": "revoked", "expire": "deprecated"}
+_TYPED = re.compile(r"issue:(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>\d+)")
+
+
+@dataclass(frozen=True)
+class Change:
+    """A ruling, the decision that replaces or amends it, and why."""
+
+    verb: str
+    ruling: IssueRef
+    successor: IssueRef | None
+    effective: date
+    reason: str
+    request_id: str
+
+
+def _steps(change: Change) -> tuple[str, ...]:
+    sides = ("successor", "ruling") if change.successor else ("ruling",)
+    return (*(f"link_{s}" for s in sides), "note", *(f"finish_{s}" for s in sides))
+
+
+def _require(ok: object, message: str) -> None:
+    if not ok:
+        raise Refused(message)
+
+
+def _active(api: Client, ref: IssueRef, request_id: str) -> Json:
+    issue = api.rest("GET", ref.path)
+    _, values = split_issue_record(cast("str", issue.get("body") or ""))
+    status = (values or {}).get("status")
+    resumed = bool(values) and values.get("pending_steps") == [request_id]
+    live = issue.get("state") == "open" and status in ACTIVE
+    _require(resumed or live, f"{ref.issue_id} is not an active ruling")
+    return cast("Json", values)
+
+
+def _held(values: Json) -> list[str]:
+    links = cast("Json", values.get("links") or {})
+    return [
+        entry
+        for key in ("supersedes", "amends")
+        for entry in cast("list[str]", links.get(key, []))
+    ]
+
+
+def _reaches(apis: Callable[[str], Client], values: Json, goal: IssueRef) -> bool:
+    seen: set[str] = set()
+    pending = _held(values)
+    while pending:
+        entry = pending.pop()
+        found = _TYPED.fullmatch(entry)
+        if found is None or entry in seen:
+            continue
+        seen.add(entry)
+        ref = IssueRef(found["owner"], found["repo"], int(found["number"]))
+        if ref == goal:
+            return True
+        body = cast(
+            "str", apis(f"{ref.owner}/{ref.repo}").rest("GET", ref.path)["body"]
+        )
+        pending.extend(_held(split_issue_record(body)[1] or {}))
+    return False
+
+
+def _updated(change: Change, side: str, values: Json, *, final: bool) -> Json:
+    record = dict(values)
+    if change.successor is not None:
+        forward, inverse = _LINKS[change.verb]
+        key, other = (
+            (forward, change.ruling)
+            if side == "successor"
+            else (inverse, change.successor)
+        )
+        links = dict(cast("Json", record.get("links") or {}))
+        held = cast("list[str]", links.get(key, []))
+        entry = f"issue:{other.issue_id}"
+        links[key] = held if entry in held else [*held, entry]
+        record["links"] = links
+    if side == "ruling" and change.verb != "amend":
+        effective = change.effective.isoformat()
+        record["status"] = _ENDED[change.verb]
+        record["ended"] = {
+            "kind": change.verb,
+            "reason": change.reason,
+            "effective": effective,
+        }
+    if final:
+        record.pop("pending_steps", None)
+    else:
+        record["pending_steps"] = [change.request_id]
+    return record
+
+
+def _ref(change: Change, side: str) -> IssueRef:
+    return change.ruling if side == "ruling" else cast("IssueRef", change.successor)
+
+
+def _payload(api: Client, change: Change, side: str, *, final: bool) -> Json:
+    ref = _ref(change, side)
+    prose, values = split_issue_record(cast("str", api.rest("GET", ref.path)["body"]))
+    body = render_issue_body(prose, _updated(change, side, values or {}, final=final))
+    payload: Json = {"body": body}
+    if final and side == "ruling" and change.verb != "amend":
+        reason = "completed" if change.verb == "supersede" else "not_planned"
+        payload |= {"state": "closed", "state_reason": reason}
+    return payload
+
+
+def _note(change: Change) -> str:
+    by = f" by {change.successor.issue_id}" if change.successor else ""
+    return (
+        f"Decision change: {change.verb}{by}. Effective "
+        f"{change.effective.isoformat()}. Reason: {change.reason}\n\n"
+        f"<!-- tbhbdev-decision:{change.request_id} -->"
+    )
+
+
+def _validate(change: Change, apis: Callable[[str], Client], check: CheckText) -> None:
+    ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
+    ruling = _active(ruling_api, change.ruling, change.request_id)
+    decided = datetime.fromisoformat(
+        cast("str", cast("Json", ruling.get("dates") or {}).get("decided"))
+    ).date()
+    _require(
+        change.effective >= decided,
+        f"the effective date precedes the ruling date {decided.isoformat()}",
+    )
+    sides = [("ruling", ruling_api)]
+    if (successor := change.successor) is not None:
+        successor_api = apis(f"{successor.owner}/{successor.repo}")
+        _require(successor != change.ruling, "a ruling cannot replace itself")
+        replacement = _active(successor_api, successor, change.request_id)
+        _require(not _reaches(apis, ruling, successor), "the link would form a cycle")
+        _require(
+            change.verb != "supersede"
+            or ruling.get("decided_by") not in OPERATORS
+            or replacement.get("decided_by") in OPERATORS,
+            "only the operator can replace an operator ruling",
+        )
+        _require(
+            not issue_link_checks.exposes_private_target(
+                ruling_api, successor, change.ruling
+            ),
+            f"a public ruling cannot name a private one: {change.ruling.issue_id}",
+        )
+        sides.append(("successor", successor_api))
+    repo = f"{change.ruling.owner}/{change.ruling.repo}"
+    texts = [("issue comment", _note(change))]
+    for name, api in sides:
+        body = _payload(api, change, name, final=False)["body"]
+        texts.append((f"{name} body", cast("str", body)))
+    for what, text in texts:
+        check(ruling_api, text, what, _visibility(ruling_api, repo), repo=repo)
+
+
+def _write(
+    step: str, change: Change, apis: Callable[[str], Client], caller: str
+) -> dict[str, int]:
+    ruling_api = apis(f"{change.ruling.owner}/{change.ruling.repo}")
+    if step == "note":
+        body = _note(change)
+        found = find_comment_by_marker(ruling_api, change.ruling, body)
+        if found is None:
+            found = ruling_api.rest(
+                "POST", f"{change.ruling.path}/comments", {"body": body}
+            )
+        _audit(change.ruling, "decision_note", "pass", caller=caller)
+        return {"comment_id": cast("int", found["id"])}
+    phase, _, side = step.partition("_")
+    ref = _ref(change, side)
+    api = apis(f"{ref.owner}/{ref.repo}")
+    payload = _payload(api, change, side, final=phase == "finish")
+    api.rest("PATCH", ref.path, payload)
+    _audit(ref, step, caller=caller)
+    return {}
+
+
+def change_decision(
+    change: Change,
+    apis: Callable[[str], Client],
+    ops: tuple[CheckText, str],
+) -> Json:
+    """Validate every endpoint, then run the journaled steps once each.
+
+    Raises:
+        Refused: A target is inactive, a link would cycle or expose a private
+            ruling, the dates disagree, or the replacement lacks authority.
+    """
+    check, caller = ops
+    steps = _steps(change)
+    refs = (change.ruling, *([change.successor] if change.successor else []))
+
+    def validate(pending: Sequence[str]) -> None:
+        if len(pending) == len(steps):
+            _validate(change, apis, check)
+
+    journal = issue_journal.IssueJournal()
+    with (
+        journal.request(change.request_id),
+        issue_journal.write_request(
+            refs, change.verb, {"change": repr(change)}, steps, validate
+        ) as state,
+    ):
+        _, receipt = cast(
+            "tuple[issue_journal.IssueJournal, issue_journal.IssueReceipt]", state
+        )
+        for step in receipt.pending_steps:
+            data = _write(step, change, apis, caller)
+            receipt = journal.advance(receipt, step, change.ruling.issue_id, data=data)
+    return {"steps": list(steps), "request_id": change.request_id}

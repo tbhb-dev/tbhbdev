@@ -56,6 +56,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/claude:logs",
         "//factory/cli/src/tbhbdev/identity/codex:rollout",
         "//factory/cli/src/tbhbdev/identity/commit:inputs",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 

@@ -15,13 +15,14 @@ from driver_scenarios import (
 )
 
 from tbhbdev.agent import lifecycle, metadata, model, transport
-from tbhbdev.agent.decisions import remote_run
+from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.support import polling, ssh
 
 if TYPE_CHECKING:
-    from agent_driver_example import Remote
     from pytest_mock import MockerFixture
+
+    from tbhbdev.testing.builders.agent_driver import Remote
 
 
 @pytest.mark.parametrize("verb", ["status", "wait", "unreachable", "finished"])

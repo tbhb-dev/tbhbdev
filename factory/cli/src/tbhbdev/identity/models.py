@@ -8,8 +8,9 @@ from pathlib import PurePath
 from typing import Literal
 lazy from collections.abc import Mapping
 
-from tbhbdev.identity.records import Json, as_str
+from tbhbdev.identity.records import as_str
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
+lazy from tbhbdev.support.json import JSON
 
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 BAD_VALUE = re.compile(r"[\s;,]")
@@ -129,7 +130,7 @@ class Ident:
     started_at: str | None = None
 
     @classmethod
-    def from_receipt(cls, receipt: Json) -> Ident:
+    def from_receipt(cls, receipt: JSON) -> Ident:
         """Rebuild an identity from a stored edit receipt."""
         return cls(
             root=str(receipt["root"]),

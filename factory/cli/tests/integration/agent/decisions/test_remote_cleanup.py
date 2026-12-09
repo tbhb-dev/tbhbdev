@@ -5,11 +5,11 @@ import subprocess
 lazy from pathlib import Path
 
 import pytest
-from agent_driver_example import write_standalone_fake
-from agent_example import settings
-from remote_script_example import clone_in, execute, no_session
 
-from tbhbdev.agent.decisions import remote_cleanup
+from tbhbdev.agent.decisions.remote import remote_cleanup
+from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.builders.agent_driver import write_standalone_fake
+from tbhbdev.testing.builders.remote_script import clone_in, execute, no_session
 
 
 @pytest.mark.parametrize(

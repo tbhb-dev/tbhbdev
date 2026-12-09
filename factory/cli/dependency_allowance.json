@@ -1,7 +1,0 @@
-{
-  "go.temporal.io/server": {
-    "direct": 35,
-    "transitive": 399,
-    "reason": "The loops-as-Temporal-workflows design requires the Temporal server."
-  }
-}

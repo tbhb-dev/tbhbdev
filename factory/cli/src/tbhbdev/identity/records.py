@@ -10,10 +10,10 @@ from typing import cast
 lazy from collections.abc import Iterable, Mapping
 lazy from uuid import UUID
 
-from tbhbdev.support.json import Json, as_dict, as_str
+from tbhbdev.support.json import JSON, as_dict, as_str
 
 # Re-exported until the other modules import these from `tbhbdev.support.json`.
-__all__ = ["Json", "as_dict", "as_str"]
+__all__ = ["as_dict", "as_str"]
 
 HASH_RE = re.compile(r"sha-256-64:[0-9a-f]{16}")
 RUN_SLUG_NAME_LIMIT = 54  # A 63-character label reserves nine for "-" and the suffix.
@@ -56,7 +56,7 @@ def hx(hashed: str) -> str:
     return hashed.split(":")[1]
 
 
-def first_str(data: Json, *names: str) -> str | None:
+def first_str(data: JSON, *names: str) -> str | None:
     """The first of ``names`` whose value in ``data`` is a non-empty string."""
     for name in names:
         value = as_str(data.get(name))
@@ -70,7 +70,7 @@ def hash_ok(value: object) -> str | None:
     return value if isinstance(value, str) and HASH_RE.fullmatch(value) else None
 
 
-def parse_line(line: str) -> Json | None:
+def parse_line(line: str) -> JSON | None:
     """One JSON-lines record, or None if it is not a JSON object."""
     try:
         return as_dict(json.loads(line))
@@ -78,9 +78,9 @@ def parse_line(line: str) -> Json | None:
         return None
 
 
-def merge_records(records: list[Json]) -> Json:
+def merge_records(records: list[JSON]) -> JSON:
     """Prefer the later store for each field and the latest switch as a pair."""
-    merged: Json = {}
+    merged: JSON = {}
     for rec in records:
         merged.update(rec)
     switches = [
@@ -93,7 +93,7 @@ def merge_records(records: list[Json]) -> Json:
     return merged
 
 
-def rec_ts(rec: Json) -> float:
+def rec_ts(rec: JSON) -> float:
     """A stored record's timestamp (our own store: trusted to be a number)."""
     ts = rec.get("ts", 0)
     return cast("float", ts)  # pragma: no mutate -- a runtime no-op
@@ -103,6 +103,6 @@ class AttributionError(Exception):
     """A plausible child committer could not be identified safely."""
 
 
-def without(rec: Json, drop: Mapping[str, object]) -> Json:
+def without(rec: JSON, drop: Mapping[str, object]) -> JSON:
     """A record without the keys of ``drop``."""
     return {k: v for k, v in rec.items() if k not in drop}

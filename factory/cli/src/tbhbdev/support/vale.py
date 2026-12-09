@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import cast
 
 from tbhbdev.support import tools
+lazy from tbhbdev.support.json import JSON
 
 # Config Vale reads, mirrored into the temp tree by symlink.
 CONFIGS = (".vale.ini", ".vale")
@@ -95,7 +96,7 @@ def errors(text: str) -> list[tuple[int, str]]:
         argv = [tools.find_tool("vale"), "--output=JSON", "--minAlertLevel=error"]
         done = tools.run([*argv, str(PATH)], cwd=work)
     try:
-        alerts = cast("dict[str, list[dict[str, object]]]", json.loads(done.stdout))
+        alerts = cast("dict[str, list[JSON]]", json.loads(done.stdout))
         found = [
             (int(str(alert["Line"])), f"{alert['Check']}: {alert['Message']}")
             for rows in alerts.values()

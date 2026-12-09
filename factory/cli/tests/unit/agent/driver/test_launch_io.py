@@ -8,10 +8,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import (
-    Remote,
-    setup,
-)
 from driver_scenarios import (
     COMMIT,
     CONFIG,
@@ -29,6 +25,10 @@ from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.launch import usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_driver import (
+    Remote,
+    setup,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -398,7 +398,7 @@ def test_transfer_error_checks_owner_before_retaining_metadata(
 
 def test_lost_start_reply_keeps_unreachable_run_reachable(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     original = transport.call
@@ -418,9 +418,8 @@ def test_lost_start_reply_keeps_unreachable_run_reachable(
             raise ssh.TransportError(message)
         return reply
 
-    with monkeypatch.context() as patch:
-        patch.setattr(transport, "call", lost_reply)
-        result = launch(remote)
+    mocker.patch.object(transport, "call", autospec=True, side_effect=lost_reply)
+    result = launch(remote)
     assert metadata.metadata_path("sample").exists()
     assert result == 75
     assert capsys.readouterr() == (

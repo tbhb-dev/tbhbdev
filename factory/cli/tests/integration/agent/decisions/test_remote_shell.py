@@ -9,19 +9,19 @@ from shutil import which
 from tempfile import mkdtemp
 
 import pytest
-from agent_driver_example import write_standalone_fake
-from agent_example import LINUX, settings
-from remote_script_example import execute, no_session
 
-from tbhbdev.agent.decisions import (
+from tbhbdev.agent.decisions import remote_host
+from tbhbdev.agent.decisions.remote import (
     remote_cleanup,
-    remote_host,
     remote_inspection,
     remote_run,
     remote_shell,
 )
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.run_host import environment
+from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.agent_driver import write_standalone_fake
+from tbhbdev.testing.builders.remote_script import execute, no_session
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlsplit
 from tbhbdev.admin.policy import graphql, ruleset
 from tbhbdev.admin.policy.paths import PART as _PART
 from tbhbdev.admin.policy.paths import REPO as _REPO
+lazy from tbhbdev.support.json import JSON
 
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 OWNER = "tbhb-dev"
@@ -155,7 +156,7 @@ def normalize(  # Reject each ambiguous routing form.
 def fields(body: object) -> set[str]:
     """All nested field names, for rules that apply even inside objects."""
     if isinstance(body, dict):
-        mapping: dict[str, object] = body
+        mapping: JSON = body
         return {k.lower() for k in mapping} | set().union(
             *(fields(v) for v in mapping.values())
         )
@@ -165,7 +166,7 @@ def fields(body: object) -> set[str]:
     return set()
 
 
-def visibility_refusal(method: str, path: str, body: dict[str, object]) -> bool:
+def visibility_refusal(method: str, path: str, body: JSON) -> bool:
     """Public repositories are refused, and a new one must say it is private."""
     visibility = str(body.get("visibility")).lower()
     private = body.get("private")
@@ -180,7 +181,7 @@ def visibility_refusal(method: str, path: str, body: dict[str, object]) -> bool:
     return method == "POST" and bool(ORG_REPOS.fullmatch(path)) and not explicit
 
 
-def unsafe_setting(path: str, body: dict[str, object]) -> bool:
+def unsafe_setting(path: str, body: JSON) -> bool:
     """A new default branch or auto-merge would route around the merge flow."""
     return bool(REPO_SETTINGS.fullmatch(path)) and (
         "default_branch" in body
@@ -195,7 +196,7 @@ def unsafe_setting(path: str, body: dict[str, object]) -> bool:
 def repository_removal(
     method: str,
     path: str,
-    body: dict[str, object],
+    body: JSON,
     protected: frozenset[str] | None,
 ) -> bool:
     if re.fullmatch(rf"{_REPO}/transfer", path):
@@ -220,7 +221,7 @@ def repository_removal(
 def write_refusal(
     method: str,
     path: str,
-    body: dict[str, object],
+    body: JSON,
     protected: frozenset[str] | None,
     release_app_id: int | None,
 ) -> str:
@@ -251,7 +252,7 @@ def valid_reviewer(item: object) -> bool:
     """A reviewer is a User or Team with a positive integer id (not a bool)."""
     if not isinstance(item, dict):
         return False
-    reviewer: dict[str, object] = item
+    reviewer: JSON = item
     number = reviewer.get("id")
     return (
         reviewer.keys() == REVIEWER_KEYS
@@ -267,7 +268,7 @@ def safe_branch_policy(value: object, *, custom: bool = False) -> bool:
     """Compare by identity, because ``1 == True`` and ``0 == False`` in Python."""
     if not isinstance(value, dict):
         return False
-    mapping: dict[str, object] = value
+    mapping: JSON = value
     return (
         mapping.keys() == {"protected_branches", "custom_branch_policies"}
         and mapping["protected_branches"] is (not custom)
@@ -275,7 +276,7 @@ def safe_branch_policy(value: object, *, custom: bool = False) -> bool:
     )
 
 
-def weakens_environment(method: str, path: str, body: dict[str, object]) -> bool:
+def weakens_environment(method: str, path: str, body: JSON) -> bool:
     """Only a PUT that states every guard, safely, passes.
 
     Who the reviewers are can't be judged here, because the policy performs no
@@ -302,14 +303,14 @@ def weakens_environment(method: str, path: str, body: dict[str, object]) -> bool
     )
 
 
-def requested_reviewers(body: dict[str, object]) -> frozenset[tuple[str, int]]:
+def requested_reviewers(body: JSON) -> frozenset[tuple[str, int]]:
     """Reviewers of a body that weakens_environment already accepted."""
     # The cast string has no runtime effect, so mutating it changes nothing.
-    items = cast("list[dict[str, object]]", body["reviewers"])  # pragma: no mutate
+    items = cast("list[JSON]", body["reviewers"])  # pragma: no mutate
     return frozenset((str(item["type"]), int(str(item["id"]))) for item in items)
 
 
-def runner_group_broad(method: str, path: str, body: dict[str, object]) -> bool:
+def runner_group_broad(method: str, path: str, body: JSON) -> bool:
     """A new runner group defaults to every repository and every workflow."""
     created = method == "POST" and path.endswith("/runner-groups")
     return (
@@ -323,7 +324,7 @@ def runner_group_broad(method: str, path: str, body: dict[str, object]) -> bool:
     )
 
 
-def sharing_refusal(method: str, path: str, body: dict[str, object]) -> str:
+def sharing_refusal(method: str, path: str, body: JSON) -> str:
     """Refuse broad organization sharing of secrets, variables, and runners."""
     if not SHARED.fullmatch(path):
         return ""
@@ -337,7 +338,7 @@ def sharing_refusal(method: str, path: str, body: dict[str, object]) -> str:
     return ""
 
 
-def deployment_refusal(method: str, path: str, body: dict[str, object]) -> str:
+def deployment_refusal(method: str, path: str, body: JSON) -> str:
     """Refuse environment changes that drop protection and broad org sharing.
 
     Moving a runner between groups widens who can use it, so it is refused, and
@@ -360,7 +361,7 @@ def deployment_refusal(method: str, path: str, body: dict[str, object]) -> str:
 def explicit_refusal(
     method: str,
     path: str,
-    body: dict[str, object],
+    body: JSON,
     protected: frozenset[str] | None,
     release_app_id: int | None,
 ) -> str:
@@ -388,9 +389,7 @@ def permission_for(path: str) -> str:
     return ""
 
 
-def _graphql_decision(
-    method: str, canonical: str, payload: dict[str, object]
-) -> Decision:
+def _graphql_decision(method: str, canonical: str, payload: JSON) -> Decision:
     if method != "POST":
         return Decision(allowed=False, code="endpoint_denied", path=canonical)
     allowed, code = graphql.check(OWNER, payload)
@@ -421,7 +420,7 @@ def check(  # noqa: PLR0911  # Ordered default-deny decisions.
     owner = OWNED.match(canonical)
     if owner and owner[1] != OWNER:
         return Decision(allowed=False, code="foreign_owner", path=canonical)
-    payload: dict[str, object] = body or {}
+    payload: JSON = body or {}
     if canonical == "/graphql":
         return _graphql_decision(method, canonical, payload)
     code = explicit_refusal(method, canonical, payload, protected, release_app_id)

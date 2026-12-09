@@ -5,13 +5,13 @@
 """Tests for identity payload."""
 
 from tbhbdev.identity import payload
-lazy from tbhbdev.identity.records import Json
+lazy from tbhbdev.support.json import JSON
 
 
 def test_parse_stdin_fixtures() -> None:
-    main: Json = {"session_id": "session-raw", "effort": {"level": "high"}}
+    main: JSON = {"session_id": "session-raw", "effort": {"level": "high"}}
     assert payload.parse_stdin(main) == ("session-raw", None, "high")
-    codex: Json = {
+    codex: JSON = {
         "session_id": "01a19ebf-adec-7210-8ba8-550921c2b924",
         "model": "gpt-5.6-sol",
         "effort": "high",
@@ -21,7 +21,7 @@ def test_parse_stdin_fixtures() -> None:
         "gpt-5.6-sol",
         "high",
     )
-    agy: Json = {"conversationId": "conv-raw", "modelName": "gemini-3.8-flash-low"}
+    agy: JSON = {"conversationId": "conv-raw", "modelName": "gemini-3.8-flash-low"}
     assert payload.parse_stdin(agy) == ("conv-raw", "gemini-3.8-flash-low", None)
     assert payload.parse_stdin({"sessionId": "s", "to_model": "m"}) == ("s", "m", None)
     assert payload.parse_stdin({"conversation_id": "c"}) == ("c", None, None)

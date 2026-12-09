@@ -39,8 +39,8 @@ def workspace(
 def test_checks_for_changed_paths() -> None:
     always = preflight.checks_for([], has_draft=False)
     expected = (
-        "actionlint agent-capacity-images "
-        "agent-capacity-vulnerabilities design-report gazelle "
+        "actionlint agent-capacity-images agent-capacity-vulnerabilities "
+        "commit-subjects design-report gazelle "
         "github-metrics-vulnerabilities gitleaks-history lint-baselines "
         "module-tidy pr-size prose pyrefly-cli"
     )
@@ -1069,6 +1069,57 @@ def _record_commands(
     return commands
 
 
+def test_commit_subjects_rejects_bad_subject_in_range(
+    workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(workspace))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_TEMPLATE_DIR", "")
+    git = preflight.git
+    asyncio.run(git("init", "-q", "-b", "main"))
+    asyncio.run(git("config", "user.name", "Test User"))
+    asyncio.run(git("config", "user.email", "test@example.com"))
+    commit = ("commit", "--allow-empty", "-qm")
+    asyncio.run(git(*commit, "fixture base"))
+    merge_base = asyncio.run(git("rev-parse", "HEAD"))
+    asyncio.run(git(*commit, "chore: advance main"))
+    asyncio.run(git("switch", "-qc", "topic", merge_base))
+    asyncio.run(git(*commit, "fixup! adjust the fixture"))
+    bad = asyncio.run(git("rev-parse", "HEAD"))
+    asyncio.run(git(*commit, "fix: correct the fixture"))
+    head = asyncio.run(git("rev-parse", "HEAD"))
+
+    run = preflight.run
+    runfiles = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
+
+    async def run_checker(*command: str, capture: bool = False) -> bytes:
+        if command[0] == "git":
+            return await run(*command, capture=capture)
+        assert command == (
+            *preflight.BAZEL_RUN,
+            "@tbhb_rules//lint:commit_messages",
+            "--",
+            merge_base,
+            head,
+        )
+        return await run("commit_messages.sh", merge_base, head, cwd=runfiles)
+
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=run_checker)
+    mocker.patch.dict(
+        vars(sys), argv=["preflight", "--check", "commit-subjects", "main"]
+    )
+
+    assert asyncio.run(preflight.main()) == 1
+    output = capfd.readouterr()
+    assert "FAIL commit-subjects" in output.out
+    assert f"commit_messages: FAIL: {bad} fixup!" in output.err
+    assert "commit_messages: 1 of 2 commits failed." in output.err
+
+
 def test_module_tidy_runs_tidy_then_diffs_the_module_files(
     tmp_path: Path, mocker: MockerFixture
 ) -> None:
@@ -1246,7 +1297,13 @@ def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_b
     assert measured[-2:] == ("default-merge-base", "head-sha")
 
 
-def test_agent_four_commands_record_aggregate_only_after_all_pass(
+def test_agent_stage_set_includes_range_checks() -> None:
+    assert "pr-size" in preflight.AGENT_CHECKS
+    assert "commit-subjects" in preflight.AGENT_CHECKS
+    assert len(preflight.AGENT_CHECKS) == 6
+
+
+def test_agent_commands_record_aggregate_only_after_all_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
@@ -1254,13 +1311,13 @@ def test_agent_four_commands_record_aggregate_only_after_all_pass(
     monkeypatch.setenv(RUN_ENV, "1")
     agent_record = records / f"{HEAD}.agent"
 
-    for stage in ("affected-tests", "gazelle", "prose"):
+    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines", "pr-size"):
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
         assert not agent_record.exists()
         assert not (records / HEAD).exists()
 
-    _argv(mocker, "--check", "lint-baselines")
+    _argv(mocker, "--check", "commit-subjects")
     assert asyncio.run(preflight.main()) == 0
     assert agent_record.read_text(encoding="utf-8") == (
         f"tree {TREE}\nbase {BASE}\nresult pass\n"
@@ -1314,7 +1371,7 @@ def test_agent_failing_rerun_invalidates_prior_pass_and_preserves_full_fail(
     records.mkdir(parents=True)
     (records / HEAD).write_text(full_fail, encoding="utf-8")
 
-    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
+    for stage in preflight.AGENT_CHECKS:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     agent_record = records / f"{HEAD}.agent"
@@ -1335,7 +1392,7 @@ def test_agent_records_are_isolated_between_heads(
     records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
-    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
+    for stage in preflight.AGENT_CHECKS:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
 
@@ -1350,7 +1407,13 @@ def test_agent_records_are_isolated_between_heads(
     assert not (records / f"{head2}.agent").exists()
     assert (records / f"{HEAD}.agent").exists()
 
-    for stage in ("affected-tests", "prose", "lint-baselines"):
+    for stage in (
+        "affected-tests",
+        "prose",
+        "lint-baselines",
+        "pr-size",
+        "commit-subjects",
+    ):
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (
