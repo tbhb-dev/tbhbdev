@@ -45,6 +45,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_decision_record",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",

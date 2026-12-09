@@ -35,8 +35,8 @@ from tbhbdev.content_model import Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.support.git import git
-from tbhbdev.support.json import Json
 from tbhbdev.support.resolve import resolve
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -51,7 +51,6 @@ __all__ = [
     "EdgeKind",
     "GitHubClient",
     "IssueRef",
-    "Json",
     "ProjectFields",
     "Refused",
     "TransitionContext",

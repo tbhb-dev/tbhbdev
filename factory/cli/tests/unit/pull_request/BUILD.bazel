@@ -582,6 +582,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/content:test_issues_support",
         "@cli_pip//pytest",
