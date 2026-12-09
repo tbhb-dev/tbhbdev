@@ -11,11 +11,11 @@ For `-tls-ca`, use the certificate authority file for the frontend in Privacy-En
 Supply the client certificate and key together with `-tls-cert` and `-tls-key`.
 Each handshake reloads the certificate and key from disk. Renewed certificates take effect on reconnect.
 
-While the Temporal server is unreachable, the worker builds fresh workers every 5 seconds until it can poll.
+A retry builds fresh workers every 5 seconds until the Temporal server answers.
 `-health-address` sets the loopback address that serves `/healthz` and `/readyz`. It defaults to `127.0.0.1:8080`.
 `/healthz` answers 200 while the process runs. `/readyz` answers 200 only while both queue workers poll, and 503 otherwise.
 
-On a stop signal, the worker fails readiness, drains within 30 seconds, and exits with status 0.
+On a stop signal, the worker fails readiness and drains within 30 seconds. Then it exits with status 0.
 Exit status 1 indicates a failure, and status 2 indicates a usage error.
 
 Licensed under the [Apache License 2.0](../../LICENSE).

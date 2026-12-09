@@ -37,7 +37,7 @@ func freeAddress(t *testing.T) string {
 }
 
 // exitcode runs a command and fails unless it exits with the given code.
-func exitcode(ctx context.Context, script *testscript.TestScript, neg bool, args []string) {
+func exitcode(script *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) < 2 {
 		script.Fatalf("usage: exitcode CODE COMMAND [ARG...]")
 	}
@@ -45,7 +45,10 @@ func exitcode(ctx context.Context, script *testscript.TestScript, neg bool, args
 	want, err := strconv.Atoi(args[0])
 	script.Check(err)
 
-	err = exec.CommandContext(ctx, args[1], args[2:]...).Run() //nolint:gosec // The script names the binary under test.
+	var cmd exec.Cmd
+
+	cmd.Path, cmd.Args = args[1], args[1:]
+	err = cmd.Run()
 
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != want {
@@ -89,7 +92,7 @@ func TestScripts(t *testing.T) {
 	params.Dir = "testdata"
 	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
 		"exitcode": func(script *testscript.TestScript, neg bool, args []string) {
-			exitcode(t.Context(), script, neg, args)
+			exitcode(script, neg, args)
 		},
 		"httpstatus": func(script *testscript.TestScript, neg bool, args []string) {
 			httpstatus(t.Context(), script, neg, args)
