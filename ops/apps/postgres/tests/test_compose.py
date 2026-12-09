@@ -147,6 +147,16 @@ def test_alloy_has_a_writable_volume_at_its_storage_path(
     assert alloy["cap_drop"] == ["ALL"]
 
 
+def test_alloy_runs_as_the_image_owner_of_its_storage(
+    compose: dict[str, Any],
+) -> None:
+    # The image owns its storage directories as 473:473 with mode 0770, and
+    # root cannot override that mode once every capability is dropped.
+    alloy = compose["services"]["alloy"]
+    assert alloy["user"] == "473:473"
+    assert alloy["cap_drop"] == ["ALL"]
+
+
 def test_ts_sidecar_forwards_pgbouncer(compose: dict[str, Any]) -> None:
     sidecar = compose["services"]["ts"]
     assert sidecar["environment"]["TS_SERVE_CONFIG"] == "/config/serve.json"
