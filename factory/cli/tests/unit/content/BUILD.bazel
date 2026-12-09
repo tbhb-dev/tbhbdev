@@ -52,6 +52,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_render",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
