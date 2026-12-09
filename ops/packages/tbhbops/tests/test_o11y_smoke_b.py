@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pytest_mock import MockerFixture
 from tbhbops.o11y import smoke_access as a
 from tbhbops.o11y import smoke_export as e
 from tbhbops.o11y import smoke_filter as f
@@ -80,7 +81,7 @@ def test_checkpoint_non_mapping_meta(meta: object) -> None:
 
 
 def test_checkpoint_attribute_error_is_classified(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     original = a.decode
 
@@ -94,7 +95,7 @@ def test_checkpoint_attribute_error_is_classified(
             data["meta"] = Meta()
         return data
 
-    monkeypatch.setattr(a, "decode", decode)
+    mocker.patch.object(a, "decode", autospec=True, side_effect=decode)
     assert not a.dashboard_checkpoint(dashboards())
 
 
@@ -426,7 +427,7 @@ def test_filter_normalized_identities(service: str) -> None:
         f.span_id("invalid!")
 
 
-def test_filter_attribute_error_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_filter_attribute_error_is_classified(mocker: MockerFixture) -> None:
     class Span:
         def __getitem__(self, key: str) -> str:
             return {"spanId": "0000000000000001", "name": "root"}[key]
@@ -439,7 +440,7 @@ def test_filter_attribute_error_is_classified(monkeypatch: pytest.MonkeyPatch) -
     def decode(body: bytes) -> Document:
         return actual if body == b"response" else original(body)
 
-    monkeypatch.setattr(f, "decode", decode)
+    mocker.patch.object(f, "decode", autospec=True, side_effect=decode)
     assert not f.found(b"response", "control", payload)
 
 
