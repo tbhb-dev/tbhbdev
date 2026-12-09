@@ -3,7 +3,6 @@
 
 """Tests for decision record names, numbers, and replacement references."""
 
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -194,8 +193,7 @@ def test_main_defaults_to_current_directory_and_argv(
 ) -> None:
     write(tmp_path, ["bad.md"])
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["check_decisions.py"])
-    assert check_decisions.main() == 1
+    assert check_decisions.main([]) == 1
     assert capsys.readouterr().out == "docs/decisions/bad.md: expected NNNN-<slug>.md\n"
 
 

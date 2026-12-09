@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev import cli, version
+from tbhbdev import cli, testing, version
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -284,3 +284,7 @@ def test_line_leaves_the_stamp_alone_when_direct_url_names_the_build(
     monkeypatch.setattr(metadata, "distribution", distribution)
     monkeypatch.setattr(version, "build_module", broken)
     assert version.line() == f"tbhbdev 0 ({other})"
+
+
+def test_testing_package_has_docstring() -> None:
+    assert testing.__doc__

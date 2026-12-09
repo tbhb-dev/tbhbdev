@@ -57,18 +57,14 @@ def test_transcript_model_reads_the_last_real_model(tmp_path: Path) -> None:
     assert claude_logs.transcript_model(str(only)) is None
 
 
-def test_transcript_model_only_reads_the_tail(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = write_transcript(
-        tmp_path / "t.jsonl",
-        {"message": {"model": "old"}},
-        {"message": {"model": "new"}},
-    )
-    monkeypatch.setattr(claude_logs, "CLAUDE_TAIL", 40)
-    assert claude_logs.transcript_model(str(path)) == "new"
+def test_transcript_model_only_reads_the_tail(tmp_path: Path) -> None:
+    path = write_transcript(tmp_path / "t.jsonl", {"message": {"model": "old"}})
+    assert claude_logs.transcript_model(str(path)) == "old"
     path.write_text(
-        json.dumps({"message": {"model": "old"}}) + "\n" + "x" * 100 + "\n",
+        json.dumps({"message": {"model": "old"}})
+        + "\n"
+        + "x" * claude_logs.CLAUDE_TAIL
+        + "\n",
         encoding="utf-8",
     )
     assert claude_logs.transcript_model(str(path)) is None
