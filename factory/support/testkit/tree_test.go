@@ -19,7 +19,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/tbhbdev/factory/x/testkit"
+	"go.tbhb.dev/tbhbdev/factory/support/testkit"
 )
 
 const (

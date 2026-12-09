@@ -39,20 +39,33 @@ def test_record(older_record: bool, pressure: float | None) -> None:
         "today",
         "owner",
     )
+    expected.run_id = "01890a5d-ac96-774b-bcce-b302099a8057"
+    expected.run_slug = "sample-099a8057"
     expected.launched_by = ("tools", "session-1")
     expected.ignore_limits = True
     expected.admission = AdmissionReading(1.25, 8, 12_582_912, pressure, 1, 3)
     fields = record_fields(expected)
     assert fields["cleaning"] is False
+    assert fields["run_name"] == "sample"
     if older_record:
         fields["cleaning"] = True
-        for name in ("launcher", "launcher_session", "ignore_limits", "admission"):
+        for name in (
+            "run_id",
+            "run_name",
+            "run_slug",
+            "launcher",
+            "launcher_session",
+            "ignore_limits",
+            "admission",
+        ):
             del fields[name]
     saved = parse_record(settings(), "sample", json.dumps(fields))
     assert saved.host == expected.host
     assert saved.request == expected.request
     assert saved.started == expected.started
     assert saved.owner == expected.owner
+    assert saved.run_id == (None if older_record else expected.run_id)
+    assert saved.run_slug == (None if older_record else expected.run_slug)
     assert saved.launched_by == ((None, None) if older_record else expected.launched_by)
     assert saved.ignore_limits is (not older_record)
     assert saved.admission == (None if older_record else expected.admission)

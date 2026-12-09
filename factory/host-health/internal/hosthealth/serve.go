@@ -44,6 +44,10 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	}
 	defer rpc.Close()
 
+	if cfg.renewURL != "" {
+		go renewLoop(ctx, logger, cfg)
+	}
+
 	var listen net.ListenConfig
 
 	listener, err := listen.Listen(ctx, "tcp", cfg.health)

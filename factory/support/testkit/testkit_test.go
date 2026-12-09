@@ -10,7 +10,7 @@ import (
 
 	"github.com/rogpeppe/go-internal/testscript"
 
-	"go.tbhb.dev/tbhbdev/factory/x/testkit"
+	"go.tbhb.dev/tbhbdev/factory/support/testkit"
 )
 
 func TestIsolatedHome(t *testing.T) {

@@ -12,17 +12,8 @@ components:
   x: {in: "."}
   errs: {in: "errs"}
   output: {in: "output"}
-  testkit: {in: testkit}
-
-vendors:
-  cobra: {in: github.com/spf13/cobra}
-  pflag: {in: github.com/spf13/pflag}
-  testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   x: {mayDependOn: [x]}
   errs: {mayDependOn: [errs]}
   output: {mayDependOn: [errs, output]}
-  testkit:
-    mayDependOn: [testkit]
-    canUse: [cobra, pflag, testscript]

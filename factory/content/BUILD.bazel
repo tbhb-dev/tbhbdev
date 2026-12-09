@@ -13,6 +13,12 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+filegroup(
+    name = "testdata",
+    srcs = glob(["testdata/**"]),
+    visibility = ["//factory/content:__subpackages__"],
+)
+
 go_library(
     name = "content",
     srcs = ["doc.go"],
