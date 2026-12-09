@@ -135,7 +135,7 @@ def vale_clean(monkeypatch: pytest.MonkeyPatch) -> None:
     def clean(_text: str) -> list[tuple[int, str]]:
         return []
 
-    prose = sys.modules.get("tbhbdev.content.issue_text_checks")
+    prose = sys.modules.get("tbhbdev.content.issue_client")
     if prose is not None:
         monkeypatch.setattr(prose, "vale_errors", clean)
 

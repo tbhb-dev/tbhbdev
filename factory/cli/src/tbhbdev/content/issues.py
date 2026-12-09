@@ -17,11 +17,15 @@ from tbhbdev.content import (
     issue_projects,
     issue_relationships,
     issue_roll_up,
-    issue_text_checks,
     issue_transitions,
     issue_work_notes,
 )
-from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
+from tbhbdev.content.issue_client import (
+    Client,
+    GitHubClient,
+    IssueRef,
+    check_private_and_prose,
+)
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
@@ -131,7 +135,7 @@ def _check_text(
 ) -> None:
     _scan(text, what, visibility)
     decoded = unquote(unescape(text))
-    issue_text_checks.check(text, what, visibility)
+    check_private_and_prose(text, what, visibility)
     references = {match["repo"] for match in _REPO_REFERENCE.finditer(decoded)}
     for reference in sorted(references - {repo}):
         with suppress(Refused, OSError, ValueError, subprocess.CalledProcessError):
