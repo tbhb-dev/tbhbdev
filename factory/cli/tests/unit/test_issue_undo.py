@@ -47,7 +47,7 @@ def _run(
         ),
         "utf-8",
     )
-    assert cli.main(["issue", "undo", str(scenario)]) == status
+    assert cli.main(["issue", "rehearse", "undo", str(scenario)]) == status
     return json.loads(capsys.readouterr().out)
 
 

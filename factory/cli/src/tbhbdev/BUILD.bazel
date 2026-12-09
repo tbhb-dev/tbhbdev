@@ -176,7 +176,6 @@ cli_py_library(
         ":issue_rehearse",
         ":issue_status",
         ":issue_title",
-        ":issue_undo",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_plans",
@@ -271,6 +270,7 @@ cli_py_library(
     srcs = ["issue_rehearse.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":issue_undo"],
 )
 
 cli_py_library(
