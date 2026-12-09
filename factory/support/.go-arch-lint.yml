@@ -19,6 +19,7 @@ components:
   processtest: {in: "process/processtest"}
   testkit: {in: testkit}
   errs: {in: errs}
+  telemetry: {in: telemetry}
   github: {in: github}
 
 # The factory modules the support module must never import. No component
@@ -45,4 +46,5 @@ deps:
     mayDependOn: [testkit]
     canUse: [cobra, pflag, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}
+  telemetry: {mayDependOn: [telemetry]}
   github: {mayDependOn: [github], canUse: [gogithub]}
