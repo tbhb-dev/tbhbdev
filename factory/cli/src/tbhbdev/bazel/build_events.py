@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-type Event = dict[str, object]
+    from tbhbdev.support.json import JSON
+
+type Event = JSON
 
 # Number of residual arguments that are target patterns for each command.
 PATTERN_LIMITS: dict[str | None, int | None] = {
@@ -31,7 +33,7 @@ def _message(event: Event, field: str) -> Event:
     return cast("Event", event.get(field, {}))
 
 
-def _cache_counts(actions: Event) -> dict[str, object]:
+def _cache_counts(actions: Event) -> JSON:
     """Hits and misses; 0 for a field Bazel's proto JSON omits, null with no message."""
     if "actionCacheStatistics" not in actions:
         return {"hits": None, "misses": None}
@@ -121,7 +123,7 @@ def run_summary(
     return totals, first
 
 
-def summarize(lines: Iterable[str]) -> dict[str, object]:
+def summarize(lines: Iterable[str]) -> JSON:
     """Summarize the events available in a complete or interrupted build."""
     groups: defaultdict[str, list[Event]] = defaultdict(list)
     skipped_lines = 0

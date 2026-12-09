@@ -74,6 +74,7 @@ AGENT_CHECKS = (
     "prose",
     "lint-baselines",
     "pr-size",
+    "design-report",
     "commit-subjects",
 )
 ROOT_MODULE_FILES = frozenset({"MODULE.bazel", "MODULE.bazel.lock"})
@@ -96,13 +97,24 @@ def type_checks_for(paths: list[str]) -> tuple[str, ...]:
     )
 
 
+def cli_paths_changed(paths: list[str]) -> bool:
+    return any(path.startswith("factory/cli/") for path in paths)
+
+
 def agent_checks_for(paths: list[str]) -> tuple[str, ...]:
-    """The stages a run records before a push: module-tidy joins for module files."""
+    """The stages a run records before a push.
+
+    cli-coverage joins for a factory/cli change: CI's coverage job took a median
+    of 3 m 14 s over five recent factory/cli PR heads, under the 5 m limit.
+    module-tidy joins for module files.
+    """
     module_changed = any(
         path in ROOT_MODULE_FILES or path.rpartition("/")[2] == "go.mod"
         for path in paths
     )
-    return (*AGENT_CHECKS, "module-tidy") if module_changed else AGENT_CHECKS
+    coverage = ("cli-coverage",) if cli_paths_changed(paths) else ()
+    tidy = ("module-tidy",) if module_changed else ()
+    return (*AGENT_CHECKS, *coverage, *tidy)
 
 
 def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
@@ -628,7 +640,9 @@ async def stage(
     paths: list[str],
 ) -> Outcome:
     if name == "cli-coverage" and not (
-        explicit or await cli_tests_affected(scratch, paths)
+        cli_paths_changed(paths)
+        if explicit
+        else await cli_tests_affected(scratch, paths)
     ):
         say(f"Skipping {name}: no CLI test affected")
         return None

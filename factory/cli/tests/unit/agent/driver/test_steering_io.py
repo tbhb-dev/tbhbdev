@@ -4,13 +4,10 @@ import base64
 from typing import TYPE_CHECKING
 
 import pytest
-from driver_scenarios import (
-    CONFIG,
-    command,
-    launch,
-)
+from agent_cli_example import command, launch
 
 from tbhbdev.agent import app_server, metadata
+from tbhbdev.testing.builders.driver_scenarios import CONFIG
 
 if TYPE_CHECKING:
     from tbhbdev.testing.builders.agent_driver import Remote

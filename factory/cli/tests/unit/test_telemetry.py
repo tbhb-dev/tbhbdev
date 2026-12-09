@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 from contextlib import contextmanager, nullcontext
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, override
@@ -663,3 +664,93 @@ def test_admission_attributes_filter_unknown_and_work_before_materialize(
     assert "tbhb.agent.host.cpus" not in attributes
     assert "tbhb.agent.host.pressure" not in attributes
     assert "tbhb.agent.unknown" not in attributes
+
+
+@contextmanager
+def collector(status: int = 200) -> Generator[tuple[str, list[dict[str, str]]]]:
+    """A local OTLP endpoint that records each posted path and its log line."""
+    received: list[dict[str, str]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            record = body["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
+            line = {a["key"]: a["value"]["stringValue"] for a in record["attributes"]}
+            received.append({"path": self.path, "time": record["timeUnixNano"], **line})
+            self.send_response(status)
+            self.end_headers()
+
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}", received
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_call_line_has_path_parent_run_and_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TBHB_RUN_ID", "run-7")
+    with collector() as (url, received):
+        monkeypatch.setenv(ENDPOINT, url)
+        telemetry.call_line(["issue", "close", "--force", "secret-value"])
+        telemetry.call_line(["issue", "close", "--force", "secret-value"])
+    assert [entry["path"] for entry in received] == ["/v1/logs"] * 2
+    line = received[0]
+    assert line["tbhb.command.path"] == "tbhbdev issue close"
+    assert line["process.parent_pid"] == str(os.getppid())
+    assert line["process.parent_name"]
+    assert line["tbhb.run.id"] == "run-7"
+    assert int(line["time"]) > 0
+    assert "secret-value" not in json.dumps(received)
+
+
+def test_call_line_stops_the_path_at_a_non_word(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TBHB_RUN_ID", raising=False)
+    with collector() as (url, received):
+        monkeypatch.setenv(ENDPOINT, url)
+        telemetry.call_line(["adr", "../x"])
+    line = received[0]
+    assert line["tbhb.command.path"] == "tbhbdev adr"
+    assert "tbhb.run.id" not in line
+
+
+def test_call_line_sends_nothing_without_an_endpoint_or_when_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with collector() as (url, received):
+        telemetry.call_line(["adr"])
+        monkeypatch.setenv(ENDPOINT, url)
+        monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+        telemetry.call_line(["adr"])
+    assert received == []
+
+
+@pytest.mark.parametrize("failure", ["refused", "status", "bad-endpoint"])
+def test_failed_export_leaves_status_and_output_unchanged(
+    failure: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if failure == "bad-endpoint":
+        monkeypatch.setenv(ENDPOINT, "not a url")
+        telemetry.call_line(["version"])
+    elif failure == "status":
+        with collector(500) as (url, _):
+            monkeypatch.setenv(ENDPOINT, url)
+            telemetry.call_line(["version"])
+    else:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            monkeypatch.setenv(ENDPOINT, f"http://127.0.0.1:{probe.getsockname()[1]}")
+        telemetry.call_line(["version"])
+    assert capsys.readouterr() == ("", "")

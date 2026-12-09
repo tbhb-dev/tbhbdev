@@ -15,7 +15,7 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := hosthealth.Run(ctx, os.Args[1:], os.Stderr)
+	code := hosthealth.Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 
 	stop()
 	os.Exit(code)

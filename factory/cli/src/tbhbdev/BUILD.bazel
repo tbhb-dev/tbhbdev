@@ -63,6 +63,7 @@ cli_py_library(
         ":cue_runtime",
         ":issue",
         ":secret",
+        ":telemetry",
         ":version",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/agent/bundle:stamp",
