@@ -15,7 +15,7 @@ from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue.journal import IssueReceipt
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 _TRANSITIONS = (
     "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"

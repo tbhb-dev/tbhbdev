@@ -53,7 +53,12 @@ type config struct {
 
 // Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
 // The command "schedule apply" upserts the sweep Schedule instead and prints the hosts it removed to stdout.
+// The certificate status leaf runs instead when args start with its name.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if isCommand(args, "certificate", "status") {
+		return runStatus(args[2:], stdout, stderr)
+	}
+
 	var cfg config
 
 	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
@@ -64,7 +69,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with -tls-key")
 	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with -tls-cert")
 
-	applying := len(args) >= 2 && args[0] == scheduleCommand && args[1] == applyCommand
+	applying := isCommand(args, scheduleCommand, applyCommand)
 	if applying {
 		args = args[2:]
 
@@ -103,6 +108,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	return exitOK
+}
+
+// isCommand reports whether args start with the two command words.
+func isCommand(args []string, first, second string) bool {
+	return len(args) >= 2 && args[0] == first && args[1] == second
 }
 
 func apply(ctx context.Context, cfg config, stdout io.Writer) error {

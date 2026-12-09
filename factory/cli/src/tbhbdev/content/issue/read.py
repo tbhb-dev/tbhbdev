@@ -21,7 +21,7 @@ from tbhbdev.support import tools
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")

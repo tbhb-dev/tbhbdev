@@ -1300,7 +1300,8 @@ def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_b
 def test_agent_stage_set_includes_range_checks() -> None:
     assert "pr-size" in preflight.AGENT_CHECKS
     assert "commit-subjects" in preflight.AGENT_CHECKS
-    assert len(preflight.AGENT_CHECKS) == 6
+    assert "design-report" in preflight.AGENT_CHECKS
+    assert len(preflight.AGENT_CHECKS) == 7
 
 
 @pytest.mark.parametrize(
@@ -1354,7 +1355,7 @@ def test_agent_commands_record_aggregate_only_after_all_pass(
     monkeypatch.setenv(RUN_ENV, "1")
     agent_record = records / f"{HEAD}.agent"
 
-    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines", "pr-size"):
+    for stage in preflight.AGENT_CHECKS[:-1]:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
         assert not agent_record.exists()
@@ -1450,13 +1451,7 @@ def test_agent_records_are_isolated_between_heads(
     assert not (records / f"{head2}.agent").exists()
     assert (records / f"{HEAD}.agent").exists()
 
-    for stage in (
-        "affected-tests",
-        "prose",
-        "lint-baselines",
-        "pr-size",
-        "commit-subjects",
-    ):
+    for stage in set(preflight.AGENT_CHECKS) - {"gazelle"}:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (

@@ -27,4 +27,10 @@ The sweep completes with one outcome per host, including a host that doesn't ans
 The command prints each host that the previous Schedule listed and the new list leaves out.
 `-path` names the path whose disk each host reads. It defaults to `/`. The command takes the same `-address` and TLS flags as the worker.
 
+## Client certificate
+
+`host-health certificate status -host NAME -state-dir DIR -root FILE` reads `client.crt` and `client.key` in the state folder and exits 0 after it prints one word:
+`valid`, `missing`, `expired`, or `wrong`.
+`wrong` means a mismatched key, a chain that fails to verify against the root alone, or a leaf for the URI of another host.
+
 Licensed under the [Apache License 2.0](../../LICENSE).

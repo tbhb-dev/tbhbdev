@@ -127,12 +127,10 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 
-	done := make(chan int, 1)
+	args := []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}
 
-	go func() {
-		args := []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}
-		done <- Run(ctx, args, t.Output(), t.Output())
-	}()
+	done := make(chan int, 1)
+	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
 
 	require.Eventually(t, func() bool {
 		return status(ctx, "http://"+health+"/healthz") == http.StatusOK
@@ -209,6 +207,8 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "h", "-tls-key", "k"},
 		{scheduleCommand, applyCommand},
 		{scheduleCommand, applyCommand, "-hosts", "h", hostFlag, "h"},
+		{"certificate", "status"},
+		{"certificate", "status", "-nope"},
 	} {
 		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
 	}

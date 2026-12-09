@@ -443,6 +443,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
