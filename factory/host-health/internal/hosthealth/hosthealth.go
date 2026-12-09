@@ -7,13 +7,11 @@ package hosthealth
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 
 	"go.temporal.io/sdk/worker"
 
@@ -44,8 +42,27 @@ type config struct {
 	tlsKey  string
 }
 
-// Run serves until ctx ends and returns the process exit code.
-func Run(ctx context.Context, args []string, stderr io.Writer) int {
+// Run dispatches subcommands or serves until ctx ends and returns the process exit code.
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "enroll":
+			return runEnroll(ctx, args[1:], stderr)
+		case "certificate":
+			if len(args) > 1 && args[1] == "status" {
+				return runCertStatus(ctx, args[2:], stdout, stderr)
+			}
+
+			_, _ = fmt.Fprintln(stderr, certStatusUsage)
+
+			return exitUsage
+		}
+	}
+
+	return runServe(ctx, args, stderr)
+}
+
+func runServe(ctx context.Context, args []string, stderr io.Writer) int {
 	var cfg config
 
 	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
@@ -81,15 +98,12 @@ func tlsConfig(cfg config) (*tls.Config, error) {
 	conf.MinVersion = tls.VersionTLS12
 
 	if cfg.tlsCA != "" {
-		pem, err := os.ReadFile(cfg.tlsCA)
+		pool, err := loadRootPool(cfg.tlsCA)
 		if err != nil {
-			return nil, fmt.Errorf("read the Temporal CA: %w", err)
+			return nil, err
 		}
 
-		conf.RootCAs = x509.NewCertPool()
-		if !conf.RootCAs.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("%w: %s", errNoCertificate, cfg.tlsCA)
-		}
+		conf.RootCAs = pool
 	}
 
 	if cfg.tlsCert != "" {
