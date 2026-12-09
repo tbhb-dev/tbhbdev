@@ -1,6 +1,8 @@
 """The run request the agent tests start from."""
 
-BUILD: dict[str, object] = {
+lazy from tbhbdev.support.json import JSON
+
+BUILD: JSON = {
     "v": 2,
     "kind": "exec",
     "repo": "example-org/example-repo",
@@ -23,7 +25,7 @@ BUILD: dict[str, object] = {
     "max_concurrent_runs": None,
     "expect_commit": False,
 }
-CLAUDE: dict[str, object] = {
+CLAUDE: JSON = {
     **BUILD,
     "harness": "claude",
     "claude_profile": "primary",
