@@ -482,7 +482,7 @@ cli_py_library(
     srcs = ["cleanup.py"],
     imports = ["../.."],
     pyi_deps = [
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
     ],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
@@ -503,7 +503,7 @@ cli_py_library(
     name = "lifecycle",
     srcs = ["lifecycle.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
@@ -528,7 +528,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
