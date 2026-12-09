@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/cli:__pkg__"])
+
+go_library(
+    name = "budget",
+    srcs = ["budget.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/budget",
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+# The linked packages of the root binary and the hook fixture, one label per line.
+genquery(
+    name = "startup_deps",
+    testonly = True,
+    expression = "deps(//factory/cli/cmd/tbhbdev-next:tbhbdev-next_lib) + deps(//factory/cli/cmd/tbhbdev-next-e2e:tbhbdev-next-e2e_lib)",
+    scope = [
+        "//factory/cli/cmd/tbhbdev-next:tbhbdev-next_lib",
+        "//factory/cli/cmd/tbhbdev-next-e2e:tbhbdev-next-e2e_lib",
+    ],
+)
+
+go_test(
+    name = "budget_test",
+    srcs = ["budget_test.go"],
+    data = [
+        ":startup_deps",
+        "//factory/cli/cmd/tbhbdev-next",
+    ],
+    env = {
+        "STARTUP_DEPS": "$(rlocationpath :startup_deps)",
+        "TBHBDEV_NEXT_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next)",
+    },
+    deps = [
+        ":budget",
+        "//factory/cli/internal/cli",
+    ],
+)
+
+# Runs in the release job, where the four assets are built.
+go_test(
+    name = "size_test",
+    srcs = ["size_test.go"],
+    data = ["//factory:release_assets"],
+    env = {"RELEASE_ASSETS": "$(rlocationpaths //factory:release_assets)"},
+    tags = ["manual"],
+    deps = [":budget"],
+)

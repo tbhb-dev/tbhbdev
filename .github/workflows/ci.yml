@@ -545,6 +545,11 @@ jobs:
           done
           bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "$version"
 
+      - name: Gate the release bytes
+        run: |
+          bazelisk test --stamp --workspace_status_command=factory/release_status.sh \
+            --test_output=errors //factory/cli/internal/budget:size_test
+
       - name: Upload the release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
