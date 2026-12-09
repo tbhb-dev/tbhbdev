@@ -20,4 +20,10 @@ A retry builds fresh workers every 5 seconds until the Temporal server answers.
 On a stop signal, the worker fails readiness and drains within 30 seconds. Then it exits with status 0.
 Exit status 1 indicates a failure, and status 2 indicates a usage error.
 
+## Client certificate
+
+`host-health certificate status -host NAME -state-dir DIR -root FILE` reads `client.crt` and `client.key` in the state folder and exits 0 after it prints one word:
+`valid`, `missing`, `expired`, or `wrong`.
+`wrong` means a mismatched key, a chain that fails to verify against the root alone, or a leaf for the URI of another host.
+
 Licensed under the [Apache License 2.0](../../LICENSE).

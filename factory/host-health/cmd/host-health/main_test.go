@@ -5,10 +5,17 @@ package main_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,6 +91,73 @@ func httpstatus(ctx context.Context, script *testscript.TestScript, neg bool, ar
 	script.Fatalf("%s: want status %s, got %q", args[0], args[1], got)
 }
 
+// issued is a certificate with its key.
+type issued struct {
+	cert *x509.Certificate
+	key  *ecdsa.PrivateKey
+}
+
+// pki writes root.pem and, for the host h, three state folders: valid, expired
+// and wrong. The leaf of wrong is signed by a root that root.pem does not hold.
+func pki(script *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		script.Fatalf("usage: pki")
+	}
+
+	hour := time.Hour
+	root, other := issue(script, nil, hour), issue(script, nil, hour)
+
+	script.Check(os.WriteFile(script.MkAbs("root.pem"), pemOf("CERTIFICATE", root.cert.Raw), 0o600))
+
+	for name, leaf := range map[string]issued{
+		"valid":   issue(script, &root, hour),
+		"expired": issue(script, &root, -time.Minute),
+		"wrong":   issue(script, &other, hour),
+	} {
+		keyDER, err := x509.MarshalPKCS8PrivateKey(leaf.key)
+		script.Check(err)
+		script.Check(os.MkdirAll(script.MkAbs(name), 0o700))
+		script.Check(os.WriteFile(script.MkAbs(name+"/client.crt"), pemOf("CERTIFICATE", leaf.cert.Raw), 0o600))
+		script.Check(os.WriteFile(script.MkAbs(name+"/client.key"), pemOf("PRIVATE KEY", keyDER), 0o600))
+	}
+}
+
+// issue makes a certificate for the host h that ends after life, signed by the
+// parent, or self-signed without one.
+func issue(script *testscript.TestScript, parent *issued, life time.Duration) issued {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		script.Fatalf("make a key: %v", err)
+	}
+
+	var tmpl x509.Certificate
+
+	tmpl.SerialNumber, tmpl.NotBefore, tmpl.NotAfter = big.NewInt(1), time.Now().Add(-2*time.Hour), time.Now().Add(life)
+	tmpl.IsCA, tmpl.BasicConstraintsValid, tmpl.KeyUsage = parent == nil, true, x509.KeyUsageCertSign
+
+	var uri url.URL
+
+	uri.Scheme, uri.Host, uri.Path = "spiffe", "host-health", "/host/h"
+	tmpl.URIs = []*url.URL{&uri}
+	signer, signerKey := &tmpl, key
+
+	if parent != nil {
+		signer, signerKey = parent.cert, parent.key
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, signer, &key.PublicKey, signerKey)
+	script.Check(err)
+
+	cert, err := x509.ParseCertificate(der)
+	script.Check(err)
+
+	return issued{cert, key}
+}
+
+func pemOf(kind string, der []byte) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: der, Headers: nil})
+}
+
 func TestScripts(t *testing.T) {
 	t.Parallel()
 
@@ -91,6 +165,7 @@ func TestScripts(t *testing.T) {
 
 	params.Dir = "testdata"
 	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
+		"pki": pki,
 		"exitcode": func(script *testscript.TestScript, neg bool, args []string) {
 			exitcode(script, neg, args)
 		},
