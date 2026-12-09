@@ -14,11 +14,11 @@ from tbhbops_cli.o11y.smoke import (
     runtime,
     safety,
 )
-from test_o11y_cli import Fake
-from unit.o11y.smoke.metrics_fixture import HttpC
-from unit.o11y.smoke.runtime_fixture import OUT
-from unit.o11y.smoke.stack_fixture import SOURCE, EngineC, instance_c
-from unit.o11y.smoke.stage_contracts import (
+from tbhbops_cli.testing.metrics_fixture import HttpC
+from tbhbops_cli.testing.o11y_fixture import Fake
+from tbhbops_cli.testing.runtime_fixture import OUT
+from tbhbops_cli.testing.stack_fixture import SOURCE, EngineC, instance_c
+from tbhbops_cli.testing.stage_contracts import (
     check_http_failure,
     check_process_failure,
     check_stage_protocol,

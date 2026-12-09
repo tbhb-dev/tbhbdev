@@ -7,8 +7,7 @@ from pytest_mock import MockerFixture
 from tbhbops.deploy import daemon
 from tbhbops.deploy.command import Command
 from tbhbops.deploy.protocol import Json, RefusalError
-
-from ...deploy_fakes import FakeCommand
+from tbhbops.testing.deploy_fakes import FakeCommand
 
 SERVICE = "o11y"
 

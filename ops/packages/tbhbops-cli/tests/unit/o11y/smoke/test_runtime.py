@@ -16,8 +16,8 @@ from tbhbops_cli.o11y.smoke import (
     safety,
 )
 from tbhbops_cli.o11y.smoke import setup as setup_stage
-from test_o11y_cli import SOURCE
-from unit.o11y.smoke.runtime_fixture import HOST, OUT, make_system, prepared, run
+from tbhbops_cli.testing.o11y_fixture import SOURCE
+from tbhbops_cli.testing.runtime_fixture import HOST, OUT, make_system, prepared, run
 
 TESTDATA = Path(__file__).parents[3] / "testdata"
 

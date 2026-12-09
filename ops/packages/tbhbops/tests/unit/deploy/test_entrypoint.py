@@ -14,9 +14,8 @@ from tbhbops.deploy.protocol import (
     RefusalError,
     Request,
 )
+from tbhbops.testing.deploy_model import RELEASE
 lazy from tbhbops.deploy.config import Service
-
-from ...deploy_model import RELEASE
 
 
 def test_request_identity_and_version(

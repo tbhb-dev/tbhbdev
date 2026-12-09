@@ -64,6 +64,7 @@ printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 case "$*" in
 *"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
 "image inspect"*) [ -z "$FAKE_NO_IMAGE" ] || exit 1 ;;
+"network inspect"*) case " $FAKE_NETWORKS " in *" $3 "*) ;; *) exit 1 ;; esac ;;
 esac
 """
 FAKE_BUILD = """#!/bin/sh
@@ -72,6 +73,7 @@ printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json", "config.alloy"]
 BUILD_FILES = ["build.sh", "Dockerfile"]
 IMAGE = "shared-postgres:17"
+NETWORKS = ["backup", "temporal"]
 APP = ANSIBLE.parent / "apps" / "postgres"
 
 
@@ -378,7 +380,13 @@ def _lines(containers: list[dict]) -> str:
     return "\n".join(json.dumps(container) for container in containers)
 
 
-def _run_up(tmp_path: Path, ps: str | None = None, *, image: bool = True) -> Run:
+def _run_up(
+    tmp_path: Path,
+    ps: str | None = None,
+    *,
+    image: bool = True,
+    networks: tuple[str, ...] = (),
+) -> Run:
     if ps is None:
         ps = _lines([_container(service) for service in SERVICES])
     docker = tmp_path / "docker"
@@ -398,40 +406,56 @@ def _run_up(tmp_path: Path, ps: str | None = None, *, image: bool = True) -> Run
     for task in _tasks("up.yml"):
         if "ansible.builtin.command" not in task:
             continue
-        if not environment.compile_expression(task.get("when", "true"))(**variables):
-            continue
         command = task["ansible.builtin.command"]
         assert command["chdir"] == "{{ postgres_root }}"
-        argv = [
-            environment.from_string(arg).render(**variables) for arg in command["argv"]
-        ]
-        if argv[0] == "docker":
-            argv[0] = str(docker)
-        result = subprocess.run(
-            argv,
-            cwd=tmp_path,
-            check=False,
-            capture_output=True,
-            text=True,
-            env={
-                "FAKE_DOCKER_LOG": str(log),
-                "FAKE_PS": ps,
-                "FAKE_NO_IMAGE": "" if image else "1",
-            },
-        )
+        loop = task.get("loop")
+        if isinstance(loop, str):
+            # Only "{{ <registered>.results }}" loops occur in this role.
+            loop = variables[loop.strip("{ }").removesuffix(".results")]["results"]
+        results = []
+        for item in loop or [None]:
+            scope = variables | {"item": item}
+            if not environment.compile_expression(task.get("when", "true"))(**scope):
+                continue
+            argv = [
+                environment.from_string(arg).render(**scope) for arg in command["argv"]
+            ]
+            if argv[0] == "docker":
+                argv[0] = str(docker)
+            result = subprocess.run(
+                argv,
+                cwd=tmp_path,
+                check=False,
+                capture_output=True,
+                text=True,
+                env={
+                    "FAKE_DOCKER_LOG": str(log),
+                    "FAKE_PS": ps,
+                    "FAKE_NO_IMAGE": "" if image else "1",
+                    "FAKE_NETWORKS": " ".join(networks),
+                },
+            )
+            results.append(
+                {
+                    "item": item,
+                    "rc": result.returncode,
+                    "stdout": result.stdout,
+                    "stdout_lines": result.stdout.splitlines(),
+                }
+            )
         if "register" in task:
-            variables[task["register"]] = {
-                "rc": result.returncode,
-                "stdout": result.stdout,
-                "stdout_lines": result.stdout.splitlines(),
-            }
+            variables[task["register"]] = (
+                {"results": results} if loop else (results or [{"rc": 0}])[0]
+            )
         for name, expression in task.get("vars", {}).items():
             variables[name] = (
                 native.from_string(expression).render(**variables)
                 if isinstance(expression, str)
                 else expression
             )
-        failed = ("failed_when" not in task and result.returncode != 0) or not all(
+        failed = (
+            "failed_when" not in task and any(r["rc"] != 0 for r in results)
+        ) or not all(
             environment.compile_expression(condition)(**variables)
             for condition in task.get("until", [])
         )
@@ -446,10 +470,41 @@ def test_up_starts_compose_and_waits_for_all_services(tmp_path: Path) -> None:
     assert not run.failed
     assert run.commands == [
         f"image inspect {IMAGE}",
+        "network inspect backup",
+        "network inspect temporal",
+        "network create backup",
+        "network create temporal",
         "up -d --wait --remove-orphans",
         "ps --all --format json",
         "exec -T postgres pg_isready -U postgres -d postgres",
     ]
+
+
+def test_up_creates_a_missing_network_before_compose_starts(tmp_path: Path) -> None:
+    run = _run_up(tmp_path, networks=("backup",))
+    assert not run.failed
+    assert run.commands[1:5] == [
+        "network inspect backup",
+        "network inspect temporal",
+        "network create temporal",
+        "up -d --wait --remove-orphans",
+    ]
+
+
+def test_a_second_apply_creates_no_network(tmp_path: Path) -> None:
+    run = _run_up(tmp_path, networks=tuple(NETWORKS))
+    assert not run.failed
+    assert not [c for c in run.commands if c.startswith("network create")]
+    assert run.commands[1:4] == [
+        "network inspect backup",
+        "network inspect temporal",
+        "up -d --wait --remove-orphans",
+    ]
+
+
+def test_compose_keeps_both_networks_external() -> None:
+    networks = yaml.safe_load((APP / "compose.yaml").read_text())["networks"]
+    assert all(networks[name] == {"external": True} for name in NETWORKS)
 
 
 def test_up_builds_the_image_before_compose_when_it_is_missing(tmp_path: Path) -> None:
@@ -458,7 +513,7 @@ def test_up_builds_the_image_before_compose_when_it_is_missing(tmp_path: Path) -
     assert run.commands[:3] == [
         f"image inspect {IMAGE}",
         f"build.sh {IMAGE}",
-        "up -d --wait --remove-orphans",
+        "network inspect backup",
     ]
 
 

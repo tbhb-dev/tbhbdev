@@ -21,9 +21,6 @@ from tbhbops.deploy.protocol import Json, RefusalError
 from tbhbops.deploy.transaction import BusyError, Lock, Transaction
 lazy from tbhbops.deploy.config import Service
 
-from .test_deploy_config import deploy_service as deploy_service  # noqa: PLC0414  # pytest fixture registration
-from .test_deploy_filesystem import trusted_tree as trusted_tree  # noqa: PLC0414  # pytest fixture registration
-
 
 class FakeEngine(Engine):
     def __init__(self, service: Service) -> None:

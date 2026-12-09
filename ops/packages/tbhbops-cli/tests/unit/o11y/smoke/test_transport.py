@@ -4,7 +4,7 @@ from tbhbops_cli.o11y.http import BodyTooLargeError, TransportError
 from tbhbops_cli.o11y.smoke import (
     transport,
 )
-from unit.o11y.smoke.grafana_fixture import instance_b
+from tbhbops_cli.testing.grafana_fixture import instance_b
 
 
 def test_request_seam_contract() -> None:

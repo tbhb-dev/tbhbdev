@@ -3,9 +3,7 @@
 from pathlib import Path
 
 import pytest
-lazy from tbhbops.o11y.validate import Document
-
-from .test_o11y_capacity import (
+from tbhbops.testing.o11y_capacity import (
     AGE,
     GROUP,
     KEYS,
@@ -15,6 +13,7 @@ from .test_o11y_capacity import (
     check_promtool,
     series,
 )
+lazy from tbhbops.o11y.validate import Document
 
 
 def capacity_target_check(

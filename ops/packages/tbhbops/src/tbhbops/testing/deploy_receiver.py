@@ -7,6 +7,7 @@ from unittest.mock import patch
 lazy from pathlib import Path
 
 import pytest
+
 from tbhbops.deploy import compose, receiver_io, staging
 from tbhbops.deploy import filesystem as fs
 from tbhbops.deploy.command import CommandError
@@ -19,10 +20,9 @@ from tbhbops.deploy.protocol import (
     pack,
 )
 from tbhbops.deploy.receiver import Receiver
+from tbhbops.testing.deploy_fakes import FakeCommand
+from tbhbops.testing.deploy_model import RELEASE, minimal
 lazy from tbhbops.deploy.config import Service
-
-from .deploy_fakes import FakeCommand
-from .deploy_model import RELEASE, minimal
 
 PREVIOUS = "b" * 40
 

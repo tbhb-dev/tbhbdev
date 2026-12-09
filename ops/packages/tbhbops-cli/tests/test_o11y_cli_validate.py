@@ -17,7 +17,7 @@ from tbhbops_cli.o11y import filesystem
 from tbhbops_cli.o11y import render as command
 from tbhbops_cli.o11y import validate as validation
 from tbhbops_cli.o11y.runner import Result, SubprocessRunner
-from test_o11y_cli import SOURCE, Fake, world
+from tbhbops_cli.testing.o11y_fixture import SOURCE, Fake, world
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

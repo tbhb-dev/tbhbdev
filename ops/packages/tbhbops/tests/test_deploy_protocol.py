@@ -8,8 +8,7 @@ import tarfile
 import pytest
 from pytest_mock import MockerFixture
 from tbhbops.deploy import protocol as wire
-
-REQUEST = wire.Request("o11y", "a" * 40, "123")
+from tbhbops.testing.deploy_protocol import REQUEST, chained_pax
 
 
 def archive(members: list[tuple[str, bytes, bytes, dict[str, str]]]) -> bytes:
@@ -475,12 +474,6 @@ def test_two_complete_zero_blocks_are_required(removed: int) -> None:
     data = wire.pack(REQUEST, {}, {})[:-removed]
     with pytest.raises(wire.RefusalError, match=r"^tar end framing$"):
         wire.unpack(data, REQUEST, set(), len(data))
-
-
-def chained_pax() -> bytes:
-    header = tarfile.TarInfo("pax")
-    header.type = tarfile.XHDTYPE
-    return header.tobuf() * 400 + wire.pack(REQUEST, {"release/config": b"x"}, {})
 
 
 def test_chained_pax_headers_refuse_without_uncaught_recursion() -> None:
