@@ -108,18 +108,13 @@ def _client(
     return api
 
 
-def scan_secrets(text: str, what: str, visibility: str) -> None:
+def _scan(text: str, what: str, visibility: str) -> None:
     """Refuse text when the secret scan finds a match or cannot run."""
     try:
         code, top = git("rev-parse", "--show-toplevel")
         root = Path(top) if code == 0 else Path.cwd()
-        secret_scan.scan(
-            text,
-            what,
-            root=root,
-            gitleaks=resolve("gitleaks", root, unwrapped=True),
-            visibility=visibility,
-        )
+        tool = resolve("gitleaks", root, unwrapped=True)
+        secret_scan.scan(text, what, root=root, gitleaks=tool, visibility=visibility)
     except secret_scan.FindingRefusal as exc:
         raise Refused(str(exc)) from None
     except SystemExit, OSError, UnicodeError, subprocess.TimeoutExpired:
@@ -135,7 +130,7 @@ def _outgoing_body(text: str) -> str:
 def _check_text(
     api: Client, text: str, what: str, visibility: str, *, repo: str = ""
 ) -> None:
-    scan_secrets(text, what, visibility)
+    _scan(text, what, visibility)
     decoded = unquote(unescape(text))
     if visibility != "PRIVATE" and _PRIVATE_PATH.search(decoded):
         message = (
@@ -477,3 +472,4 @@ def repair_roll_up(
 
 check_text = _check_text
 resolve_client = _client
+scan_secrets = _scan
