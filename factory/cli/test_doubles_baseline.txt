@@ -123,7 +123,6 @@ factory/cli/tests/unit/monorepo/test_worktree_sweep.py
 factory/cli/tests/unit/pinned_tools/test_pins_io.py
 factory/cli/tests/unit/pull_request/test_close.py
 factory/cli/tests/unit/pull_request/test_close_issue.py
-factory/cli/tests/unit/read/test_github.py
 factory/cli/tests/unit/repo/test_bootstrap.py
 factory/cli/tests/unit/repo/test_bootstrap_gh.py
 factory/cli/tests/unit/repo/test_bootstrap_log.py

@@ -16,8 +16,8 @@ from driver_scenarios import (
 )
 
 from tbhbdev.agent import metadata
-from tbhbdev.agent.driver import arguments as agent_arguments
 from tbhbdev.agent.driver import launch as coordinator
+from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
@@ -52,7 +52,9 @@ def test_metadata_round_trip_and_exclusive_create(remote: Remote) -> None:
 
 @pytest.mark.parametrize("older_record", [False, True])
 def test_cli_identity_round_trip(remote: Remote, older_record: bool) -> None:
-    args = agent_arguments.parser("example agent").parse_args(arguments(remote))
+    args = launch_command.build_parser("example agent").parse_args(
+        arguments(remote)[1:]
+    )
     run = coordinator.prepare(CONFIG, args)
     run.cli_commit = COMMIT
     run.cli_sha256 = "a" * 64
@@ -85,7 +87,9 @@ def test_metadata_name_and_default_state(
 
 
 def test_metadata_permissions_under_an_open_mask(remote: Remote) -> None:
-    args = agent_arguments.parser("example agent").parse_args(arguments(remote))
+    args = launch_command.build_parser("example agent").parse_args(
+        arguments(remote)[1:]
+    )
     run = coordinator.prepare(CONFIG, args)
     previous = os.umask(0)
     try:
@@ -135,7 +139,9 @@ def test_load_hardens_existing_metadata_directory(remote: Remote) -> None:
 def test_metadata_directory_is_private_before_chmod(
     remote: Remote, mocker: MockerFixture
 ) -> None:
-    args = agent_arguments.parser("example agent").parse_args(arguments(remote))
+    args = launch_command.build_parser("example agent").parse_args(
+        arguments(remote)[1:]
+    )
     run = coordinator.prepare(CONFIG, args)
     directory = metadata.metadata_path("sample").parent
     original = type(directory).chmod

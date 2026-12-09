@@ -26,7 +26,6 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.arguments import build_parser
 from tbhbdev.pull_request.attribution import description, live_pr, pr_trailers
 from tbhbdev.pull_request.checks import checks
-from tbhbdev.pull_request.ci_triage import triage_pr
 from tbhbdev.pull_request.delete_branch import delete_pr_branch
 from tbhbdev.pull_request.delete_orphan_branch import delete_orphan_branch
 from tbhbdev.pull_request.hook import hook
@@ -141,8 +140,6 @@ def main(
         "rebase": rebase,
         "reopen": reopen,
     }
-    if args.command == "triage":
-        by_pr["triage"] = partial(triage_pr, reruns=args.reruns)
     if args.command == "retitle":
         by_pr["retitle"] = partial(retitle, title=args.title)
     if args.command in by_pr:
