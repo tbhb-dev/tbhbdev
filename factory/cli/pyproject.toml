@@ -83,12 +83,12 @@ type = "layers"
 unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli | tbhbdev.testing",
-  "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.issue | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check",
-  "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.read | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
+  "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.issue | tbhbdev.secret",
+  "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.adr_decision",
   "tbhbdev.config",
   "tbhbdev.runner | tbhbdev.userconfig | tbhbdev.secrets_connect | tbhbdev.telemetry | tbhbdev.gh_agent | tbhbdev.plugins | tbhbdev.content_decision_record | tbhbdev.content_review | tbhbdev.content_vet | tbhbdev.cue_runtime",
-  "tbhbdev.version | tbhbdev.issue_import | tbhbdev.pinned_tools | tbhbdev.run_end",
+  "tbhbdev.version | tbhbdev.issue_import | tbhbdev.pinned_tools",
   "tbhbdev.content_model",
   "tbhbdev.support",
 ]
@@ -97,7 +97,6 @@ ignore_imports = [
   "tbhbdev.agent.credentials -> tbhbdev.gh_app.runtime",
   "tbhbdev.agent.credentials -> tbhbdev.secrets",
   "tbhbdev.agent.decisions.request -> tbhbdev.identity.models",
-  "tbhbdev.agent.driver.arguments -> tbhbdev.identity.worker_identity",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.cli_build",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.version_check",
   "tbhbdev.agent.launch.command -> tbhbdev.identity.worker_identity",
@@ -254,7 +253,6 @@ ignore_imports = [
   "tbhbdev.pull_request.opened -> tbhbdev.identity.sessions",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.storage",
   "tbhbdev.pull_request.publish -> tbhbdev.guard.secret_scan",
-  "tbhbdev.read.github -> tbhbdev.gh_app.shim",
   "tbhbdev.repo.token -> tbhbdev.gh_app.api",
   "tbhbdev.repo.token -> tbhbdev.gh_app.runtime",
   "tbhbdev.repo.token -> tbhbdev.secrets",
@@ -447,6 +445,7 @@ modules = [
   "support/terminal.py",
   "support/tools.py",
   "support/touches.py",
+  "support/vale.py",
 ]
 
 [tool.support-guard.baseline]
@@ -762,7 +761,6 @@ max-complexity = 15
 "tests/unit/merge/test_github_io.py" = ["TID251"]
 "tests/unit/pull_request/test_close.py" = ["TID251"]
 "tests/unit/pull_request/test_close_issue.py" = ["TID251"]
-"tests/unit/read/test_github.py" = ["TID251"]
 "tests/unit/review/test_review_doc.py" = ["TID251"]
 "tests/unit/review/test_review_policy.py" = ["TID251"]
 "tests/unit/support/test_preflight_gate_io.py" = ["TID251"]

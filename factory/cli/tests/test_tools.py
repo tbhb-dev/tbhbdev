@@ -289,7 +289,7 @@ def test_config_check_refuses_write_paths_under_the_shell_config_directory(
 
 
 @pytest.mark.parametrize(
-    ("argv", "rc"), [(["--help"], 0), (["exec", "x"], 2), (["-x"], 2)]
+    ("argv", "rc"), [(["--help"], 0), (["bogus", "x"], 2), (["-x"], 2)]
 )
 def test_command_options(
     argv: list[str], capsys: pytest.CaptureFixture[str], rc: int

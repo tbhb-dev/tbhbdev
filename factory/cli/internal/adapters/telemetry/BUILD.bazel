@@ -11,14 +11,42 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_library(
     name = "telemetry",
-    srcs = ["settings.go"],
+    srcs = [
+        "export.go",
+        "settings.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry",
     visibility = ["//factory/cli/go_checks:__pkg__"],
+    deps = [
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel//codes",
+        "@io_opentelemetry_go_otel//propagation",
+        "@io_opentelemetry_go_otel_exporters_otlp_otlplog_otlploghttp//:otlploghttp",
+        "@io_opentelemetry_go_otel_exporters_otlp_otlptrace//:otlptrace",
+        "@io_opentelemetry_go_otel_log//:log",
+        "@io_opentelemetry_go_otel_sdk//resource",
+        "@io_opentelemetry_go_otel_sdk//trace",
+        "@io_opentelemetry_go_otel_sdk_log//:log",
+        "@io_opentelemetry_go_proto_otlp//collector/trace/v1:trace",
+        "@io_opentelemetry_go_proto_otlp//trace/v1:trace",
+        "@org_golang_google_protobuf//proto",
+    ],
 )
 
 go_test(
     name = "telemetry_test",
-    srcs = ["settings_test.go"],
+    srcs = [
+        "export_test.go",
+        "settings_test.go",
+    ],
     visibility = ["//factory/cli/go_checks:__pkg__"],
-    deps = [":telemetry"],
+    deps = [
+        ":telemetry",
+        "@io_opentelemetry_go_otel_trace//:trace",
+        "@io_opentelemetry_go_proto_otlp//collector/logs/v1:logs",
+        "@io_opentelemetry_go_proto_otlp//collector/trace/v1:trace",
+        "@io_opentelemetry_go_proto_otlp//common/v1:common",
+        "@org_golang_google_protobuf//proto",
+    ],
 )

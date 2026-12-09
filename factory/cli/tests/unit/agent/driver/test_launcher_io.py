@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import Remote, execution_arguments, setup
+from agent_driver_example import Remote, launch_arguments, setup
 from agent_example import settings
 
 from tbhbdev.agent import metadata
@@ -46,7 +46,7 @@ def test_a_named_session_can_launch_reviews_for_any_repo(
     remote: Remote, monkeypatch: pytest.MonkeyPatch, session: str, profile: str
 ) -> None:
     monkeypatch.setattr(launcher, "session", named(session, "s"))
-    arguments = execution_arguments(
+    arguments = launch_arguments(
         remote.prompt, *(("--role", "reviewer") if profile == "build" else ())
     )
     arguments[arguments.index("build")] = profile
@@ -66,7 +66,7 @@ def test_a_reviewer_launch_without_a_session_name_is_refused(
     profile: str,
 ) -> None:
     monkeypatch.setattr(launcher, "session", named(None, "s"))
-    arguments = execution_arguments(
+    arguments = launch_arguments(
         remote.prompt, *(("--role", "reviewer") if profile == "build" else ())
     )
     arguments[arguments.index("build")] = profile
@@ -83,7 +83,7 @@ def test_a_build_launch_without_a_session_name_records_unknown(
     remote: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(launcher, "session", named(None, None))
-    assert run_agent(execution_arguments(remote.prompt)) == 0
+    assert run_agent(launch_arguments(remote.prompt)) == 0
     assert run_agent(["status", "sample"]) == 0
     assert "launcher=unknown" in capsys.readouterr().out
     assert metadata.load(settings(), "sample").launched_by == (None, None)
@@ -215,7 +215,7 @@ def test_the_tmux_pane_keeps_priority_over_an_unmatched_worker_flag(
 
 
 def worker_arguments(remote: Remote, *options: str) -> list[str]:
-    arguments = execution_arguments(remote.prompt, *options)
+    arguments = launch_arguments(remote.prompt, *options)
     arguments[arguments.index("build")] = "review"
     arguments[-2:-2] = ["--ref", "a" * 40]
     return arguments
@@ -255,7 +255,7 @@ def test_a_review_flag_without_a_matched_worker_is_refused(
     arguments = worker_arguments(remote, "--worker-workflow", "run:7")
     assert run_agent(arguments) == 1
     assert capsys.readouterr().err == (
-        "tbhbdev agent: --worker-workflow needs the registered worker: "
+        "tbhbdev agent launch: --worker-workflow needs the registered worker: "
         "no ancestor process runs the worker\n"
     )
     assert not metadata.metadata_path("sample").exists()
@@ -278,10 +278,10 @@ def test_the_flag_is_refused_for_a_build_without_the_reviewer_role(
 ) -> None:
     asked = matched(monkeypatch, found=True)
     monkeypatch.setattr(launcher, "session", REAL_SESSION)
-    arguments = execution_arguments(remote.prompt, "--worker-workflow", "w1")
+    arguments = launch_arguments(remote.prompt, "--worker-workflow", "w1")
     assert run_agent(arguments) == 1
     assert capsys.readouterr().err == (
-        "tbhbdev agent: --worker-workflow applies to reviewer-role runs only\n"
+        "tbhbdev agent launch: --worker-workflow applies to reviewer-role runs only\n"
     )
     assert asked == []
 
@@ -292,17 +292,6 @@ def test_a_bad_workflow_id_is_a_usage_error(
     arguments = worker_arguments(remote, "--worker-workflow", "a b")
     assert run_agent(arguments) == 2
     assert "1 to 128 characters" in capsys.readouterr().err
-
-
-def test_exec_help_names_the_flag_and_the_table(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert run_agent(["exec", "--help"]) == 0
-    text = " ".join(capsys.readouterr().out.split())
-    assert (
-        "--worker-workflow ID launch as worker/ID: the caller must descend from "
-        "the executable in the config's [agent.worker] table (no tmux pane)"
-    ) in text
 
 
 def test_the_session_asks_tmux_for_the_pane_title(
