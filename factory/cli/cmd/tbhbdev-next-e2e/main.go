@@ -76,7 +76,7 @@ func runHook(_ context.Context, command cli.CommandInvocation) int {
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(telemetry.ParentFromEnv(context.Background(), nil), os.Interrupt, syscall.SIGTERM)
 	code := cli.Run(ctx, cli.Invocation{
 		Args:        os.Args[1:],
 		Stdin:       os.Stdin,

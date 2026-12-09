@@ -194,6 +194,31 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 	}
 }
 
+func TestParentFromEnvSetsExportedTraceID(t *testing.T) {
+	t.Parallel()
+
+	parentTrace, parentSpan := parentIDs()
+	env := map[string]string{"TRACEPARENT": fmt.Sprintf("00-%s-%s-01", parentTrace, parentSpan)}
+	ctx := telemetry.ParentFromEnv(t.Context(), func(key string) string { return env[key] })
+	recv := newReceiver(t, false)
+	exp := telemetry.Exporter{Settings: settings(recv.server.URL, false, true), FlushTimeout: 5 * time.Second}
+
+	exp.Observe(ctx, "hook", func(context.Context) int { return 0 })
+
+	var traces tracepb.ExportTraceServiceRequest
+
+	err := proto.Unmarshal(recv.body("/v1/traces"), &traces)
+	if err != nil {
+		t.Fatalf("decode traces: %v", err)
+	}
+
+	span := first(first(first(traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
+	if !bytes.Equal(span.GetTraceId(), parentTrace[:]) || !bytes.Equal(span.GetParentSpanId(), parentSpan[:]) {
+		t.Errorf("span trace %x parent %x, want trace %x parent %x",
+			span.GetTraceId(), span.GetParentSpanId(), parentTrace[:], parentSpan[:])
+	}
+}
+
 func TestObserveKeepsResultWithoutExport(t *testing.T) {
 	t.Parallel()
 

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	"google.golang.org/protobuf/proto"
 
@@ -53,6 +55,20 @@ func NewExporter() Exporter {
 	}
 
 	return Exporter{Settings: settings, FlushTimeout: flushTimeout}
+}
+
+// ParentFromEnv returns ctx carrying the remote parent that TRACEPARENT and
+// TRACESTATE name. Without a valid parent it returns ctx unchanged, so the run
+// starts its own trace. A nil getenv reads the process environment.
+func ParentFromEnv(ctx context.Context, getenv func(string) string) context.Context {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+
+	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{
+		"traceparent": getenv("TRACEPARENT"),
+		"tracestate":  getenv("TRACESTATE"),
+	})
 }
 
 // Observe runs the command and returns its exit status unchanged. When the
