@@ -21,9 +21,6 @@ from tbhbdev.agent import metadata
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
-
 
 def test_schema_and_prompt_refused_locally(remote: Remote) -> None:
     bad = remote.root / "bad.json"
