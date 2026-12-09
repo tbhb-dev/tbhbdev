@@ -303,7 +303,7 @@ def test_the_shim_uses_no_temporary_file_and_no_here_document() -> None:
     code = "\n".join(row for row in text.splitlines() if not row.startswith("#"))
     assert "<<" not in code
     assert "mktemp" not in code
-    assert "/tmp" not in code  # noqa: S108 - the shim must not name a scratch path
+    assert "/tmp" not in code
     assert text.startswith("#!/bin/sh\n")
 
 
