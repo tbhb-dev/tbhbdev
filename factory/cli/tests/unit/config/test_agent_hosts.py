@@ -4,10 +4,22 @@ import copy
 from typing import cast
 
 import pytest
-from unit.config.test_agent import GOOD, GOOD_ACCOUNT, PATHS, Table, edited, refused
 
 from tbhbdev.config import agent as config
 from tbhbdev.support.model import OS, Host, Invalid
+from tbhbdev.testing.builders.agent_table import (
+    GOOD,
+    GOOD_ACCOUNT,
+    PATHS,
+    edited,
+)
+lazy from tbhbdev.support.json import Json
+
+
+def refused(table: Json) -> str:
+    with pytest.raises(Invalid) as caught:
+        config.parse(table)
+    return str(caught.value)
 
 
 def test_credentials_is_not_a_host_key() -> None:
@@ -23,7 +35,7 @@ def test_host_must_be_a_non_empty_array_of_tables(value: object) -> None:
 
 
 def test_hosts_keep_their_order_and_refuse_a_repeated_name() -> None:
-    second = {**cast("Table", cast("list[object]", GOOD["host"])[0]), "name": "other"}
+    second = {**cast("Json", cast("list[object]", GOOD["host"])[0]), "name": "other"}
     first = cast("list[object]", GOOD["host"])[0]
     table = edited("host", value=[first, second])
     assert [h.name for h in config.parse(table).hosts] == ["example-linux", "other"]
@@ -32,7 +44,7 @@ def test_hosts_keep_their_order_and_refuse_a_repeated_name() -> None:
 
 
 def test_a_host_may_run_on_macos_with_a_dotted_name() -> None:
-    first = cast("Table", cast("list[object]", GOOD["host"])[0])
+    first = cast("Json", cast("list[object]", GOOD["host"])[0])
     table = edited(
         "host",
         value=[{**first, "name": "example.mac-1", "os": "macos", "shell": "zsh"}],
@@ -46,7 +58,7 @@ def test_a_host_may_run_on_macos_with_a_dotted_name() -> None:
 
 
 def test_name_limits() -> None:
-    first = cast("Table", cast("list[object]", GOOD["host"])[0])
+    first = cast("Json", cast("list[object]", GOOD["host"])[0])
     table = edited(
         "host",
         value=[
@@ -90,7 +102,7 @@ def test_a_host_may_list_accounts_that_have_credentials() -> None:
 
 
 def test_every_host_account_needs_credentials() -> None:
-    first = cast("Table", cast("list[object]", GOOD["host"])[0])
+    first = cast("Json", cast("list[object]", GOOD["host"])[0])
     second = {**first, "name": "other", "account": "ops", "accounts": ["ops", "more"]}
     table = edited("host", value=[first, second])
     assert refused(table) == (
@@ -121,7 +133,7 @@ def test_every_host_account_needs_credentials() -> None:
 )
 def test_host_and_network_options(key: str, value: object, valid: bool) -> None:
     data = copy.deepcopy(GOOD)
-    sandbox = cast("Table", data["sandbox"])
+    sandbox = cast("Json", data["sandbox"])
     sandbox[key] = value
     if valid:
         result = config.parse(data)
@@ -148,7 +160,7 @@ def test_execution_options_name_the_invalid_path(
     key: str, value: object, why: str
 ) -> None:
     data = copy.deepcopy(GOOD)
-    cast("Table", data["sandbox"])[key] = value
+    cast("Json", data["sandbox"])[key] = value
     with pytest.raises(Invalid) as caught:
         config.parse(data)
     assert str(caught.value) == f"[agent.sandbox] {key} {why}"
@@ -159,7 +171,7 @@ def test_execution_options_name_the_invalid_path(
 )
 def test_host_tbhbdev_path(program: str | None) -> None:
     value = copy.deepcopy(GOOD)
-    hosts = cast("list[Table]", value["host"])
+    hosts = cast("list[Json]", value["host"])
     if program is not None:
         hosts[0]["tbhbdev"] = program
     if program in (None, "/example/bin/tbhbdev"):
@@ -172,7 +184,7 @@ def test_host_tbhbdev_path(program: str | None) -> None:
 
 
 def limits_host(**changes: object) -> Host:
-    host = cast("list[Table]", GOOD["host"])[0]
+    host = cast("list[Json]", GOOD["host"])[0]
     return config.hosts({"host": [host | changes]})[0]
 
 
@@ -247,7 +259,7 @@ def test_host_limits_refuse_bad_values(key: str, value: object, why: str) -> Non
     ],
 )
 def test_profile_memory_reservations(
-    overrides: Table, expected: tuple[int, int]
+    overrides: Json, expected: tuple[int, int]
 ) -> None:
     settings = config.parse(GOOD | overrides)
     assert (settings.run_memory_mib, settings.review_memory_mib) == expected

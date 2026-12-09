@@ -13,7 +13,7 @@ from fake_tool import write_fake
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import TOOL_VERSIONS, World, pin_vale
 
-from tbhbdev.support import tools, vale
+from tbhbdev.support import gh_command, tools, vale
 
 draft_world = pr_test_support.draft_world
 host_names = pr_test_support.host_names
@@ -317,3 +317,25 @@ def test_errors_leaves_text_unchecked_when_the_sync_fails(
     with pytest.raises(vale.ValeError, match=r"missing from \.vale/: Google.*no net"):
         vale.errors("Clean.\n")
     assert [argv[1] for argv in seen] == ["query", "run"]
+
+
+def test_gh_command_raises_one_error_with_the_exit_code_and_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    argv = ["/example/bin/gh", "pr", "view", "1"]
+
+    def fail(
+        command: list[str], **options: object
+    ) -> subprocess.CompletedProcess[bytes]:
+        assert command == argv
+        assert options["text"] is False
+        return subprocess.CompletedProcess(argv, 4, b"reply\n", b"denied\n")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+
+    with pytest.raises(gh_command.GHCommandError, match="exit 4") as error:
+        gh_command.run(argv, stdin=b"")
+
+    assert error.value.returncode == 4
+    assert error.value.stdout == b"reply\n"
+    assert error.value.stderr == b"denied\n"

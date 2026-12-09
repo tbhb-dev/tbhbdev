@@ -10,9 +10,9 @@ from uuid import UUID
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from unit.identity.identity_examples import LAUNCH
 
 from tbhbdev.identity import records
+from tbhbdev.testing.builders.identity import LAUNCH
 lazy from tbhbdev.identity.records import Json
 
 

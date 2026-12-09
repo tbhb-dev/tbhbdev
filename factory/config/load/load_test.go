@@ -88,7 +88,7 @@ func TestLayers(t *testing.T) {
 	}
 }
 
-// TestSharedFixtures reads the analytics tables the CUE schema and the Python reader also read.
+// TestSharedFixtures validates the same analytics tables as the CUE schema.
 func TestSharedFixtures(t *testing.T) {
 	t.Parallel()
 

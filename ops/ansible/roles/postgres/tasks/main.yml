@@ -20,6 +20,7 @@
         postgres_role_password_refs.values()
         | reject('match', '^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z') | list | length == 0
       - postgres_pgbouncer_exporter_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - postgres_ts_authkey_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
     quiet: true
 
 - name: Render the environment and secret files

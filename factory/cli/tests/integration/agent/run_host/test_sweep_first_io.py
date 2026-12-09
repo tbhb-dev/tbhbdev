@@ -15,7 +15,7 @@ from tbhbdev.agent import admission, credentials, process_group, sweep
 from tbhbdev.agent.run_host import design_report as host_design_report
 from tbhbdev.agent.run_host import execution, sweep_first
 from tbhbdev.agent.run_host.state import RunInterruptedError
-from tbhbdev.support import github_rest
+from tbhbdev.support.github import rest as github_rest
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
@@ -293,3 +293,34 @@ def test_design_report_edge_cases(
     assert fetch({"/artifacts": {"artifacts": expired}}) is None
     monkeypatch.setattr(host_design_report, "_MAX_REPORT_BYTES", 1)
     assert fetch() is None
+
+
+@pytest.mark.parametrize(
+    ("payload", "headers", "error", "message"),
+    [
+        ({"message": "unexpected object"}, {}, TypeError, "not a JSON list"),
+        (
+            [1],
+            {"Link": '<https://example.test/items>; rel="next"'},
+            ValueError,
+            "not on GitHub",
+        ),
+    ],
+)
+def test_rest_pagination_refuses_invalid_pages(
+    payload: object, headers: dict[str, str], error: type[Exception], message: str
+) -> None:
+    seen = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.url)
+        return httpx2.Response(200, json=payload, headers=headers)
+
+    with (
+        github_rest.client(
+            github_rest.APP, "fake-read-value", transport=httpx2.MockTransport(respond)
+        ) as client,
+        pytest.raises(error, match=message),
+    ):
+        github_rest.paginate(client, "/items")
+    assert seen == [httpx2.URL(f"{github_rest.ROOT}/items?per_page=100")]

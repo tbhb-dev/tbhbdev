@@ -27,18 +27,17 @@ from tbhbops.deploy.protocol import (
 )
 from tbhbops.deploy.receiver import Receiver
 from tbhbops.deploy.transaction import Lock, Transaction
-lazy from tbhbops.deploy.config import Service
-
-from ...deploy_fakes import FakeCommand
-from ...deploy_model import RELEASE, minimal
-from ...deploy_receiver import (
+from tbhbops.testing.deploy_fakes import FakeCommand
+from tbhbops.testing.deploy_model import RELEASE, minimal
+from tbhbops.testing.deploy_protocol import chained_pax
+from tbhbops.testing.deploy_receiver import (
     PREVIOUS,
     ReceiveEngine,
     engine,
     result,
     seed_previous,
 )
-from ...test_deploy_protocol import chained_pax
+lazy from tbhbops.deploy.config import Service
 
 
 @pytest.fixture

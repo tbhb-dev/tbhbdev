@@ -101,7 +101,6 @@ modules_mapping(
         "@cli_pip//mdit_py_plugins:whl",
         "@cli_pip//onepasswordconnectsdk:whl",
         "@cli_pip//opentelemetry_sdk:whl",
-        "@cli_pip//psycopg:whl",
         "@cli_pip//pyfakefs:whl",
         "@cli_pip//pytest:whl",
         "@cli_pip//pytest_mock:whl",
@@ -150,8 +149,6 @@ filegroup(
         "//factory/cli/src/tbhbdev/agent/launch:package_files",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:package_files",
         "//factory/cli/src/tbhbdev/agent/run_host:package_files",
-        "//factory/cli/src/tbhbdev/analytics:package_files",
-        "//factory/cli/src/tbhbdev/analytics/decisions:package_files",
         "//factory/cli/src/tbhbdev/bazel:package_files",
         "//factory/cli/src/tbhbdev/build_launch:package_files",
         "//factory/cli/src/tbhbdev/config:package_files",
@@ -161,7 +158,6 @@ filegroup(
         "//factory/cli/src/tbhbdev/host:package_files",
         "//factory/cli/src/tbhbdev/identity:package_files",
         "//factory/cli/src/tbhbdev/install:package_files",
-        "//factory/cli/src/tbhbdev/loop_conform:package_files",
         "//factory/cli/src/tbhbdev/merge:package_files",
         "//factory/cli/src/tbhbdev/monorepo:package_files",
         "//factory/cli/src/tbhbdev/pinned_tools:package_files",
@@ -170,7 +166,6 @@ filegroup(
         "//factory/cli/src/tbhbdev/review:package_files",
         "//factory/cli/src/tbhbdev/run_telemetry:package_files",
         "//factory/cli/src/tbhbdev/scan_config:package_files",
-        "//factory/cli/src/tbhbdev/self_improve:package_files",
         "//factory/cli/src/tbhbdev/session_archive:package_files",
         "//factory/cli/src/tbhbdev/support:package_files",
         "//factory/cli/src/tbhbdev/testing:repo_files",
@@ -285,8 +280,8 @@ python_tool(
     tags = ["manual"],
 )
 
-# The import contracts, the acronym check and the test tree check inspect the CLI
-# source and test trees.
+# The import contracts and acronym check inspect the CLI sources. The test
+# tree guard also scans both ops test trees.
 tree_check_test(
     name = "lint_guards_test",
     srcs = [
@@ -294,6 +289,7 @@ tree_check_test(
         ":source_files",
         ":test_tree_imports_baseline.txt",
         "//factory/cli/tests:repo_files",
+        "//ops/packages:test_tree_inputs",
     ],
     path_tools = [
         ":import_linter_test.tool",
@@ -382,10 +378,29 @@ ast_grep_lint(
 # or clock, and no tmpdir. Files that still break a rule are listed in the baseline,
 # which may only shrink (see lib/rules/lint/check_lint_baselines.py).
 ast_grep_lint(
-    name = "ast_grep_test_doubles",
+    name = "ast_grep_test_doubles_scan",
     srcs = ["//factory/cli/tests:test_double_scan_files"],
     baseline = "test_doubles_baseline.txt",
     rule_dirs = ["@tbhb_rules//lint/ast_grep:test_doubles_rules"],
+)
+
+genrule(
+    name = "ast_grep_test_doubles_script",
+    outs = ["ast_grep_test_doubles.sh"],
+    cmd = "printf '#!/usr/bin/env bash\\nexec \"$$TEST_SRCDIR/$$SCAN_RLOCATIONPATH\"\\n' > $@",
+    executable = True,
+)
+
+sh_test(
+    name = "ast_grep_test_doubles",
+    srcs = [":ast_grep_test_doubles_script"],
+    data = [":ast_grep_test_doubles_scan"],
+    env = {"SCAN_RLOCATIONPATH": "$(rlocationpath :ast_grep_test_doubles_scan)"},
+    # Tech debt: validate the ast-grep and Git subprocesses on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 # A clean scan: no module under src or tests may import annotations from __future__.

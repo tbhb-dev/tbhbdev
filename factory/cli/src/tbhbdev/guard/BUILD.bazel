@@ -216,7 +216,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev/support:github_tls",
+        "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
     ],
 )

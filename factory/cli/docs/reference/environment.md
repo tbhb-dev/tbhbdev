@@ -1,9 +1,5 @@
 ---
 description: Environment variable bindings, defaults, owners, secret flags, and planned ports generated from the schema registry.
-generated:
-  - role: generated
-    harness: antigravity
-    at: "2026-12-08T01:10:19Z"
 status: stable
 tags: [config, environment]
 title: Environment reference
@@ -41,10 +37,10 @@ type: Reference
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `telemetry.endpoint` | `setting` | URL | run fallback, then managed/user discovery | agent, instrumented commands | `environment` | No | active |
 | `OTEL_RESOURCE_ATTRIBUTES` | `runtime.resource_attributes` | `runtime` | comma-separated key=value pairs | empty map | agent, Bazel wrapper | `environment` | No | active |
 | `OTEL_SDK_DISABLED` | `telemetry.disabled` | `setting` | boolean | false | instrumented commands | `environment` | No | active |
-| `PGDATABASE` | `analytics.database` | `setting` | text | analytics | analytics | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
-| `PGHOST` | `analytics.host` | `setting` | host | localhost | analytics | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
-| `PGPORT` | `analytics.port` | `setting` | integer | 5432 | analytics | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
-| `PGUSER` | `analytics.user` | `setting` | text | `analytics_owner` | analytics | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
+| `PGDATABASE` | `analytics.database` | `setting` | text | analytics | `factory/config/load` | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
+| `PGHOST` | `analytics.host` | `setting` | host | localhost | `factory/config/load` | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
+| `PGPORT` | `analytics.port` | `setting` | integer | 5432 | `factory/config/load` | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
+| `PGUSER` | `analytics.user` | `setting` | text | `analytics_owner` | `factory/config/load` | `defaults`, `system`, `user`, `local`, `worktree`, `environment` | No | active |
 | `TBHBDEV_AUDIT_LOG` | `issue.audit_log` | `setting` | path | ~/.local/state/tbhb/content-audit.jsonl | issue | `environment` | No | active |
 | `TBHBDEV_CONFIG` | `load.file` | `loader_control` | path | discover five files | `factory/config/load` | `environment` | No | active |
 | `TBHBDEV_EVENT_GATEWAY` | `issue.event_gateway` | `setting` | URL | no gateway refresh | issue | `environment` | No | active |
@@ -54,7 +50,7 @@ type: Reference
 | `TBHBDEV_ISSUE_SNAPSHOT` | `issue.snapshot` | `setting` | path | .tbhbdev/issue-snapshot.sqlite3 | issue | `environment` | No | active |
 | `TBHBDEV_ISSUE_STORE` | `issue.store` | `setting` | path | checkout-local defaults for snapshots and issue writes | issue | `environment` | No | active |
 | `TBHBDEV_ISSUE_WRITER` | `issue.writer` | `setting` | vault or GitHub | GitHub for qualified comments, otherwise command routing | issue | `environment` | No | active |
-| `TBHBDEV_LOKI_URL` | `loop.loki_url` | `setting` | URL | required to query | self-improve | `environment` | No | active |
+| `TBHBDEV_LOKI_URL` | `loop.loki_url` | `setting` | URL | required to query | session-archive | `environment` | No | active |
 | `TBHBDEV_NO_USER_CONFIG` | `load.no_user_config` | `loader_control` | boolean | false | `factory/config/load` | `environment`, `flags` | No | active |
 | `TBHBDEV_OUTPUT` | `output.format` | `setting` | enum human/plain/json | agent or terminal detection | result leaves | `environment`, `flags` | No | planned |
 | `TBHBDEV_SNAPSHOT_CREDENTIAL` | `issue.snapshot_credential` | `setting` | text | default | issue | `environment` | No | active |

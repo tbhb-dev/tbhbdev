@@ -19,7 +19,7 @@ from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.review import review_doc, review_policy, review_threads
+from tbhbdev.review import review_doc, review_policy, threads
 from tbhbdev.support import tools
 from tbhbdev.support.files import AGENT_STATE
 
@@ -43,7 +43,7 @@ H1_ALERT = "rumdl: [MD041] First line in file should be a level 1 heading"
 HEAD = re.compile(r"[0-9a-fA-F]{40}")
 TEMPLATE = (
     files("tbhbdev.review")
-    .joinpath("review_data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
+    .joinpath("data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
     .read_text(encoding="utf-8")
 )
 
@@ -228,6 +228,7 @@ def post_event_draft(text: str, number: int) -> int | None:
     commit = str(fields["commit_id"]).lower()
     if problems := review_doc.lint_post(body):
         raise review_doc.ReviewError("\n".join(problems))
+    review_doc.scan_post(body, "the review")
     repo = pr_repository.origin_repository()
     path = f"repos/{repo}/pulls/{number}"
     api = GhApi()
@@ -313,10 +314,10 @@ def thread_command(args: argparse.Namespace) -> int:
     try:
         target = (GhApi(), pr_repository.origin_repository(), args.number)
         if args.command == "threads":
-            for row in review_threads.list_rows(*target, unresolved=args.unresolved):
+            for row in threads.list_rows(*target, unresolved=args.unresolved):
                 print(row)
         else:
-            print(review_threads.update(*target, args.thread, args.command))
+            print(threads.update(*target, args.thread, args.command))
     except (OSError, SystemExit, review_doc.ReviewError) as exc:
         print(f"PR {args.number} {args.command}: {exc}", file=sys.stderr)
         return 1

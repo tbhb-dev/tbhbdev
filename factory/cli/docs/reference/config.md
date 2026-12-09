@@ -36,4 +36,6 @@ core_floor = 1000
 
 `[gh_budget]` sets the agent `gh` budget that [GitHub polling](agent-tools/github-polling.md) describes. Its values are whole numbers, and the ones shown are the defaults.
 
+The code that reads the file is `tbhbdev.userconfig`. The frozen values, their checks and the TOML rendering are in `tbhbdev.userconfig_model`, which does no file, path or environment access: its functions take the mapping or text to check. That module keeps paths as the text the config gave.
+
 The operator's host tooling outside this repository installs the config on each agent host. See [Agent hosts](agent-hosts.md) for the host requirements.

@@ -48,7 +48,6 @@ The root `shellcheck_test` and `shfmt_test` targets find scripts by name and by 
 - `ops/ansible/roles/actions_runner_pool/files/actions-runner-slot-lib.sh` runs nothing on its own. The scripts that source it set the strict mode.
 - `ops/ansible/roles/actions_runner_pool/files/actions-runner-slot-stop.sh` sets `-uo pipefail` without `-e`, because cleanup must continue past a failed step.
 - `factory/release_status.sh` (a `sh` script that runs three commands) and the stand-in subjects under `lib/rules/testing/tests/` and `lib/rules/lint/tests/` run one command or print one message, and `exit` sets their status.
-- `factory/cli/tests/unit/loop_conform/fixtures/expect_failure.sh` runs one command and exits on its result, and `stub_conform.sh` in the same folder replaces `tbhbdev` in the fixture targets. Both start with `#!/bin/bash`, so a test can run them without `env`.
 - `lib/rules/testing/private/expect_failure.sh.tpl` sets `-uo pipefail` without `-e`, because it must collect the exit status of the wrapped test and report it.
 - `lib/rules/diagrams/d2/tests/testdata/require_offline_d2.sh` is a subject that checks one argument and exits with a fixed status.
 - Scripts under a `testdata/` folder are fixtures for the checks in this standard. Some fail on purpose, and the pre-commit hooks skip them.

@@ -12,9 +12,9 @@ from tbhbops_cli.o11y.smoke import (
     safety,
     transport,
 )
-from unit.o11y.smoke.grafana_fixture import Admin, instance_b, packed
-from unit.o11y.smoke.runtime_fixture import HOST, OUT
-from unit.o11y.smoke.stage_contracts import check_export_protocol
+from tbhbops_cli.testing.grafana_fixture import Admin, instance_b, packed
+from tbhbops_cli.testing.runtime_fixture import HOST, OUT
+from tbhbops_cli.testing.stage_contracts import check_export_protocol
 
 
 def test_group4_password_and_proxy_contract() -> None:

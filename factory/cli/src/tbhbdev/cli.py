@@ -22,12 +22,9 @@ lazy from tbhbdev import (
 )
 lazy from tbhbdev.admin import command as admin_command
 lazy from tbhbdev.agent.bundle import stamp
-lazy from tbhbdev.analytics import command as analytics_command
 lazy from tbhbdev.bazel import command as bazel_command
 lazy from tbhbdev.bazel import wrapper as bazel_wrapper
-lazy from tbhbdev.loop_conform import command as loop_conform_command
 lazy from tbhbdev.run_telemetry import tool_calls
-lazy from tbhbdev.self_improve import command as self_improve_command
 lazy from tbhbdev.session_archive import fetch
 
 _RUN_LOG_ENV = "TBHBDEV_RUN_LOG"
@@ -36,23 +33,14 @@ _RUN_STAMP_DIR_ENV = "TBHBDEV_RUN_STAMP_DIR"
 Tool = Command
 
 
-def factory(argv: list[str], prog: str) -> int:
-    """Run `loop self-improve`, or `loop conform` for any other `factory` args."""
-    if argv[:2] == ["loop", "self-improve"]:
-        return self_improve_command.main(argv[2:], prog)
-    return loop_conform_command.main(argv, prog)
-
-
 TOOLS: MutableMapping[str, Tool] = CommandTable(
     {
         "admin": lambda: admin_command.main,
         "adr": lambda: adr.main,
-        "analytics": lambda: analytics_command.main,
         "bazel": lambda: bazel_command.main,
         "bazel-wrapper": lambda: bazel_wrapper.main,
         "cue": lambda: cue_runtime.main,
         "escalate": lambda: escalate.main,
-        "factory": lambda: factory,
         "issue": lambda: issue.main,
         "secret": lambda: secret.main,
         "session-archive": lambda: fetch.main,

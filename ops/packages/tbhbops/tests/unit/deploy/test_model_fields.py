@@ -3,9 +3,8 @@
 import pytest
 from tbhbops.deploy import model, model_fields
 from tbhbops.deploy.protocol import Json, RefusalError, mapping
+from tbhbops.testing.deploy_model import changed_kitchen, minimal
 lazy from tbhbops.deploy.config import Service
-
-from ...deploy_model import changed_kitchen, minimal
 
 
 def test_string_map_defaults_do_not_treat_options_as_labels() -> None:

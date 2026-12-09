@@ -1,6 +1,6 @@
 """Check the alert for runs that end at their time limit."""
 
-from unit.o11y.smoke.metrics_fixture import RULES
+from tbhbops_cli.testing.metrics_fixture import RULES
 
 
 def _rule() -> dict:

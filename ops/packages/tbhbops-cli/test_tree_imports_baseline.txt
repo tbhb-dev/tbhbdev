@@ -1,0 +1,4 @@
+ops/packages/tbhbops-cli/tests/test_o11y_cli_render_errors.py: from test_o11y_cli_render import OUTPUT, RENDER_ENV, RENDER_MAIL, render_run, targets
+ops/packages/tbhbops-cli/tests/test_o11y_cli_validate_engine.py: from test_o11y_cli_validate import ValidationRunner, validate_run, validation_fixture
+ops/packages/tbhbops-cli/tests/test_o11y_cli_validate_failures.py: from test_o11y_cli_validate import STABILITY_LOG, ValidationRunner, validate_run, validation_fixture
+ops/packages/tbhbops-cli/tests/unit/o11y/test_http.py: from test_o11y_admin_http import Response, connection
