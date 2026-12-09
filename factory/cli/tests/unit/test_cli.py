@@ -13,7 +13,7 @@ import pytest
 from tbhbdev import cli, secret
 from tbhbdev.content import issue_client, issue_roll_up, issues
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content_model import Json
+from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from pathlib import Path

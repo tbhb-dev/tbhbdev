@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from tbhbdev import secrets, secrets_connect
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.repo import token as rt
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -269,7 +270,7 @@ def test_read_app_rejects_invalid_fields(
     label: str,
     value: object,
 ) -> None:
-    def get(_self: secrets.Connect, _vault: str, _item: str) -> secrets.Json:
+    def get(_self: secrets.Connect, _vault: str, _item: str) -> JSON:
         fields: dict[str, object] = {"app_id": "123", "private_key": "key"}
         fields[label] = value
         return {"fields": [{"label": k, "value": v} for k, v in fields.items()]}
@@ -313,11 +314,11 @@ def test_missing_item(
 )
 def test_missing_fields(
     token_file: Path,
-    fields: list[secrets.Json],
+    fields: list[JSON],
     connect_transport: list[httpx.Request],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def get(_self: secrets.Connect, _vault: str, _item: str) -> secrets.Json:
+    def get(_self: secrets.Connect, _vault: str, _item: str) -> JSON:
         return {"fields": fields}
 
     monkeypatch.setattr(secrets.Connect, "item", get)
@@ -822,14 +823,14 @@ def test_cache_accepts_first_installation(token_file: Path) -> None:
 def test_explicit_backend_preserves_request_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    body: secrets.Json = {"title": "example"}
+    body: JSON = {"title": "example"}
 
     def send(
         _self: secrets.Connect,
         url: str,
         method: str,
         path: str,
-        received: secrets.Json | None,
+        received: JSON | None,
     ) -> tuple[httpx.Response, bool]:
         assert (url, method, path, received) == (URLS[0], "POST", "/v1/example", body)
         return httpx.Response(201, json={"created": True}), False

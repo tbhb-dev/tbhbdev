@@ -1,9 +1,9 @@
 """Select the issues in a plan from their per-plan positions."""
 
+lazy from tbhbdev.support.json import JSON
 
-def members(
-    issues: list[dict[str, object]], plan: str | None
-) -> list[dict[str, object]]:
+
+def members(issues: list[JSON], plan: str | None) -> list[JSON]:
     """Return the issues in a plan by rank, with all of their memberships kept.
 
     Without a plan, return the issues unchanged.
@@ -12,7 +12,7 @@ def members(
     """
     if plan is None:
         return issues
-    ranked: list[tuple[int, dict[str, object]]] = [
+    ranked: list[tuple[int, JSON]] = [
         (positions[plan], item)
         for item in issues
         if isinstance(positions := item.get("plan_positions"), dict)

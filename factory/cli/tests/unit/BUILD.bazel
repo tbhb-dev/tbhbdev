@@ -325,6 +325,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",

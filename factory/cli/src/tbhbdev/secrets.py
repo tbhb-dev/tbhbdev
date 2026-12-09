@@ -34,12 +34,12 @@ from tbhbdev import userconfig
 from tbhbdev.secrets_connect import (
     Connect,
     ConnectUnavailableError,
-    Json,
     SecretsError,
     _ExplicitConnect,
     _objects,
 )
 from tbhbdev.support.process import Outcome, Result, run
+lazy from tbhbdev.support.json import JSON
 lazy from tbhbdev.support.model import Invalid
 
 if TYPE_CHECKING:
@@ -204,15 +204,15 @@ class Backend(Protocol):
     of the item it doesn't touch.
     """
 
-    def vaults(self) -> list[Json]: ...
-    def items(self, vault_id: str) -> list[Json]: ...
-    def item(self, vault_id: str, item_id: str) -> Json: ...
-    def create(self, vault_id: str, item: Json) -> Json: ...
-    def update(self, vault_id: str, item_id: str, item: Json) -> Json: ...
+    def vaults(self) -> list[JSON]: ...
+    def items(self, vault_id: str) -> list[JSON]: ...
+    def item(self, vault_id: str, item_id: str) -> JSON: ...
+    def create(self, vault_id: str, item: JSON) -> JSON: ...
+    def update(self, vault_id: str, item_id: str, item: JSON) -> JSON: ...
     def delete(self, vault_id: str, item_id: str) -> None: ...
 
 
-def _text(value: Json, key: str) -> str:
+def _text(value: JSON, key: str) -> str:
     entry = value.get(key)
     return entry if isinstance(entry, str) else ""
 
@@ -285,12 +285,12 @@ def _openssh(value: str, label: str) -> str:
         raise SecretsError(message) from None
 
 
-def _fields(raw: Json) -> list[Json]:
+def _fields(raw: JSON) -> list[JSON]:
     entries = raw.get("fields")
     return _objects(entries) if entries is not None else []
 
 
-def _one(matches: list[Json], what: str) -> Json:
+def _one(matches: list[JSON], what: str) -> JSON:
     if not matches:
         message = f"no {what}"
         raise SecretsError(message)
@@ -300,7 +300,7 @@ def _one(matches: list[Json], what: str) -> Json:
     return matches[0]
 
 
-def _new_field(label: str, value: str) -> Json:
+def _new_field(label: str, value: str) -> JSON:
     return {"label": label, "value": value, "type": "CONCEALED"}
 
 
@@ -323,7 +323,7 @@ class Store:
         )
         return _text(match, "id"), _text(match, "name")
 
-    def _titled(self, vault_id: str, ref: str) -> list[Json]:
+    def _titled(self, vault_id: str, ref: str) -> list[JSON]:
         return [
             entry
             for entry in self._backend.items(vault_id)
@@ -339,7 +339,7 @@ class Store:
             message = f"vault {vault!r} already has an item titled {title!r}"
             raise SecretsError(message)
 
-    def _item(self, vault_id: str, vault: str, raw: Json) -> Item:
+    def _item(self, vault_id: str, vault: str, raw: JSON) -> Item:
         fields = tuple(
             Field(
                 _text(entry, "id"),
@@ -402,7 +402,7 @@ class Store:
         """A new secure note titled TITLE, with one concealed field per entry."""
         vault_id, name = self._vault(vault)
         self._absent(vault_id, name, title)
-        body: Json = {
+        body: JSON = {
             "title": title,
             "category": "SECURE_NOTE",
             "vault": {"id": vault_id},

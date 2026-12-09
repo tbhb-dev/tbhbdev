@@ -9,7 +9,8 @@ from tbhbdev.content import issue_journal, issue_work_notes
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content_model import Refused
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

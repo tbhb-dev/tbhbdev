@@ -19,8 +19,9 @@ from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content import org_fields as of
 from tbhbdev.content.issue_edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content_model import Refused
 from tbhbdev.content_vet import Finding
+lazy from tbhbdev.support.json import Json
 
 pytestmark = pytest.mark.usefixtures("private_issue_scans")
 

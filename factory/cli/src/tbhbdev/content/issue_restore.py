@@ -13,7 +13,7 @@ from tbhbdev.content import issue_export
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 JOURNAL = ".restore-journal.json"
 _PLACES = ("public", "private")

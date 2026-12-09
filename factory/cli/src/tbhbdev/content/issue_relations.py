@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 
 from tbhbdev import issue_import
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -27,7 +28,7 @@ def _fail(message: str) -> NoReturn:
     raise ValueError(message)
 
 
-def _string_list(entry: dict[str, object], key: str) -> tuple[str, ...]:
+def _string_list(entry: JSON, key: str) -> tuple[str, ...]:
     raw = entry.get(key, [])
     if not isinstance(raw, list):
         _fail(f"{key} must be a list")
@@ -43,7 +44,7 @@ def _string_list(entry: dict[str, object], key: str) -> tuple[str, ...]:
 def _parse_node(item: object, known: Mapping[str, _SnapshotNode]) -> _SnapshotNode:
     if not isinstance(item, dict):
         _fail("issue entry must be a JSON object")
-    entry = cast("dict[str, object]", item)
+    entry = cast("JSON", item)
     issue_id = entry.get("id")
     if not isinstance(issue_id, str) or not issue_id:
         _fail("issue id must be a non-empty string")
@@ -67,7 +68,7 @@ def _load_snapshot(path: Path) -> dict[str, _SnapshotNode]:
     raw: object = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         _fail("snapshot must be a JSON object")
-    data = cast("dict[str, object]", raw)
+    data = cast("JSON", raw)
     if data.get("incomplete") is True:
         _fail("snapshot is incomplete")
     raw_issues = data.get("issues")

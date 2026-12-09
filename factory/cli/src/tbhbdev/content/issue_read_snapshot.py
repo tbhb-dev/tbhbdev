@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 _GITHUB_REMOTE = re.compile(
     r"(?:[a-z][a-z0-9+.-]*://(?:[^/@\s]+@)?(?:ssh\.)?github\.com(?::\d+)?/"

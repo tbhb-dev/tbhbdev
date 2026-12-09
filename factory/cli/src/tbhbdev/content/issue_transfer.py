@@ -9,6 +9,7 @@ from tbhbdev.content import issue_read
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue_read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
 lazy from tbhbdev.pull_request import close
+lazy from tbhbdev.support.json import JSON
 
 
 def add_flags(
@@ -96,9 +97,7 @@ def _run_move(address: str, repository: str) -> str:
     return json.dumps(result | {"capability": "open-preflight-passed"})
 
 
-def _history(
-    reader: _GitHubReader, row: dict[str, object], body: str, milestone: object
-) -> str:
+def _history(reader: _GitHubReader, row: JSON, body: str, milestone: object) -> str:
     comments = reader.related(row, "comments", "id body")
     labels = reader.related(row, "labels", "name description")
     titles = reader.related(
@@ -122,7 +121,7 @@ def _history(
     ):
         msg = "cannot scan incomplete issue history"
         raise content.Refused(msg)
-    fields = cast("dict[str, object]", row["fields"])
+    fields = cast("JSON", row["fields"])
     history = [row["title"], body, *fields.values()]
     if isinstance(milestone, dict):
         history.extend(milestone.values())
