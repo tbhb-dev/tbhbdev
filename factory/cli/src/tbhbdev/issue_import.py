@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 
 from tbhbdev import issue_status
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -357,7 +358,7 @@ def _load_id_map(path: Path) -> dict[str, str]:
     return {str(k): _validate_uuid(str(v)) for k, v in items}
 
 
-def _digest(payload: dict[str, object]) -> str:
+def _digest(payload: JSON) -> str:
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -437,7 +438,7 @@ def freeze_inventory(
         "split": disp["split"],
     }
     sorted_map = dict(sorted(id_map.items()))
-    payload: dict[str, object] = {
+    payload: JSON = {
         "entries": [asdict(e) for e in entries],
         "archive_ids": list(archive_ids),
         "id_map": sorted_map,

@@ -51,6 +51,7 @@ import tomlkit
 
 from tbhbdev.guard import scan_config_path
 from tbhbdev.support.process import Options, Outcome, run
+lazy from tbhbdev.support.json import JSON
 
 GITLEAKS_EXTENDS = ".gitleaks.toml"
 GITLEAKS_CANARY = "tbhb-private-canary"
@@ -165,7 +166,7 @@ def findings(report: str) -> list[tuple[int, str]] | None:
     return sorted((int(entry["StartLine"]), str(entry["RuleID"])) for entry in entries)
 
 
-def is_name_rule(rule: dict[str, object], families: tuple[str, ...]) -> bool:
+def is_name_rule(rule: JSON, families: tuple[str, ...]) -> bool:
     """Whether a rule belongs to one of the FAMILIES."""
     return re.sub(r"-\d+$", "", str(rule.get("id"))) in families
 

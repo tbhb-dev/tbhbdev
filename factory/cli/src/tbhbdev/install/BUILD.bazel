@@ -44,6 +44,7 @@ py_binary(
     imports = ["../.."],
     legacy_create_init = False,
     main = "release_gate.py",
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":go_asset",

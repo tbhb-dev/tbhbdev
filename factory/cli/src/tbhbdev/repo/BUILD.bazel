@@ -26,6 +26,7 @@ cli_py_library(
     name = "bootstrap",
     srcs = ["bootstrap.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":settings",
@@ -48,6 +49,7 @@ cli_py_library(
     name = "token",
     srcs = ["token.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",

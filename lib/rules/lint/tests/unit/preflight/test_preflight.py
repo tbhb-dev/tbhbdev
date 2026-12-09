@@ -1303,6 +1303,49 @@ def test_agent_stage_set_includes_range_checks() -> None:
     assert len(preflight.AGENT_CHECKS) == 6
 
 
+@pytest.mark.parametrize(
+    ("paths", "tidy"),
+    [
+        (["MODULE.bazel"], True),
+        (["MODULE.bazel.lock"], True),
+        (["factory/cli/go.mod"], True),
+        (["go.mod"], True),
+        (["lib/rules/MODULE.bazel"], False),
+        (["factory/cli/main.go", "docs/go.mod.md", "lib/MODULE.bazel.bak"], False),
+        ([], False),
+    ],
+)
+def test_agent_stage_set_adds_module_tidy_when_a_module_file_changed(
+    paths: list[str], *, tidy: bool
+) -> None:
+    expected = (
+        (*preflight.AGENT_CHECKS, "module-tidy") if tidy else (preflight.AGENT_CHECKS)
+    )
+
+    assert preflight.agent_checks_for(paths) == expected
+
+
+def test_agent_record_waits_for_module_tidy_when_a_module_file_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
+        "factory/cli/go.mod\0"
+    )
+    _record_ran(mocker)
+    monkeypatch.setenv(RUN_ENV, "1")
+    agent_record = records / f"{HEAD}.agent"
+
+    for stage in preflight.AGENT_CHECKS:
+        _argv(mocker, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+    assert not agent_record.exists()
+
+    _argv(mocker, "--check", "module-tidy")
+    assert asyncio.run(preflight.main()) == 0
+    assert agent_record.exists()
+
+
 def test_agent_commands_record_aggregate_only_after_all_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
