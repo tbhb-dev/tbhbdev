@@ -24,7 +24,7 @@ cli_py_library(
     srcs = ["command.py"],
     extra_deps = [":__init__"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":ship",
@@ -39,7 +39,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/agent/driver:arguments",
         "//factory/cli/src/tbhbdev/agent/driver:dispatch",
         "//factory/cli/src/tbhbdev/agent/driver:hosts",
         "//factory/cli/src/tbhbdev/agent/driver:inputs",
@@ -49,6 +48,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
+        "//factory/cli/src/tbhbdev/config:agent",
         "//factory/cli/src/tbhbdev/config:host_names",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
         "//factory/cli/src/tbhbdev/scan_config:source",
@@ -61,7 +61,7 @@ cli_py_library(
     srcs = ["ship.py"],
     extra_deps = [":__init__"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",

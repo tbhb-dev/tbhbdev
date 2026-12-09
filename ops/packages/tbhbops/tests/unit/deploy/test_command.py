@@ -1,25 +1,31 @@
 """Test child command budgets and transient unit cleanup."""
 
+import io
+import selectors
 import signal
 import subprocess
 import sys
-from unittest.mock import Mock, call, patch
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops.deploy import command as command_module
 from tbhbops.deploy.command import Command, CommandError
 from tbhbops.deploy.protocol import RefusalError
 
 
-def test_command_default_budgets_and_remaining_wait() -> None:
-    with (
-        patch.object(command_module.time, "monotonic", return_value=100),
-        patch.object(command_module, "capture", return_value=b"result") as capture,
-        patch.object(subprocess, "Popen") as popen,
-    ):
-        child = popen.return_value.__enter__.return_value
-        child.returncode = 0
-        assert Command()(["/command"]) == b"result"
+def test_command_default_budgets_and_remaining_wait(
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(
+        command_module.time, "monotonic", return_value=100, autospec=True
+    )
+    capture = mocker.patch.object(
+        command_module, "capture", return_value=b"result", autospec=True
+    )
+    popen = mocker.patch.object(subprocess, "Popen", autospec=True)
+    child = popen.return_value.__enter__.return_value
+    child.returncode = 0
+    assert Command()(["/command"]) == b"result"
     assert capture.call_args.args == (child.stdout, child.stderr, 160, 1024**2, 1024**2)
     child.wait.assert_called_once_with(timeout=60)
     assert popen.call_args.kwargs["stdout"] == subprocess.PIPE
@@ -27,54 +33,61 @@ def test_command_default_budgets_and_remaining_wait() -> None:
     assert popen.call_args.kwargs["start_new_session"] is True
 
 
-def test_read_output_never_requests_more_than_remaining_cap_and_one_byte() -> None:
+def test_read_output_never_requests_more_than_remaining_cap_and_one_byte(
+    mocker: MockerFixture,
+) -> None:
     output = bytearray(b"ab")
-    with patch.object(command_module.os, "read", side_effect=[b"cd", b"e"]) as read:
-        assert command_module.read_output(11, output, 4, stdout=True)
-        assert output == b"abcd"
-        with pytest.raises(CommandError, match=r"^child stdout limit$"):
-            command_module.read_output(11, output, 4, stdout=True)
-    assert read.call_args_list == [call(11, 3), call(11, 1)]
+    read = mocker.patch.object(
+        command_module.os, "read", side_effect=[b"cd", b"e"], autospec=True
+    )
+    assert command_module.read_output(11, output, 4, stdout=True)
+    assert output == b"abcd"
+    with pytest.raises(CommandError, match=r"^child stdout limit$"):
+        command_module.read_output(11, output, 4, stdout=True)
+    assert read.call_args_list == [mocker.call(11, 3), mocker.call(11, 1)]
     assert output == b"abcd"
 
 
-def test_capture_refuses_at_deadline_even_if_output_is_ready() -> None:
-    stdout, stderr = Mock(), Mock()
+def test_capture_refuses_at_deadline_even_if_output_is_ready(
+    mocker: MockerFixture,
+) -> None:
+    stdout = mocker.Mock(spec=io.BufferedReader)
+    stderr = mocker.Mock(spec=io.BufferedReader)
     stdout.fileno.return_value, stderr.fileno.return_value = 11, 12
-    with (
-        patch.object(command_module.time, "monotonic", return_value=100),
-        patch.object(command_module.selectors, "DefaultSelector") as selector,
-    ):
-        selected = selector.return_value.__enter__.return_value
-        closed: dict[int, object] = {}
-        selected.get_map = Mock(side_effect=[{11: object()}, closed])
-        selected.select = Mock(
-            side_effect=AssertionError("expired deadline polled output")
-        )
-        with pytest.raises(CommandError, match=r"^child command timeout$"):
-            command_module.capture(stdout, stderr, 100, 10, 10)
+    mocker.patch.object(
+        command_module.time, "monotonic", return_value=100, autospec=True
+    )
+    selector = mocker.patch.object(
+        command_module.selectors, "DefaultSelector", autospec=True
+    )
+    selected = selector.return_value.__enter__.return_value
+    closed: dict[int, object] = {}
+    selected.get_map.side_effect = [{11: object()}, closed]
+    selected.select.side_effect = AssertionError("expired deadline polled output")
+    with pytest.raises(CommandError, match=r"^child command timeout$"):
+        command_module.capture(stdout, stderr, 100, 10, 10)
     selected.select.assert_not_called()
 
 
 @pytest.mark.parametrize("failure", [CommandError, OSError])
 def test_unit_stop_failure_blocks_compensation(
+    mocker: MockerFixture,
     failure: type[Exception],
 ) -> None:
-    child = Mock(pid=123)
+    child = mocker.Mock(spec=subprocess.Popen, pid=123)
     command = Command()
-    with (
-        patch.object(command_module.os, "killpg") as kill,
-        patch.object(Command, "__call__", side_effect=failure) as stop,
-        pytest.raises(
-            RefusalError,
-            match=r"^transient unit stop unconfirmed; compensation withheld$",
-        ),
+    kill = mocker.patch.object(command_module.os, "killpg", autospec=True)
+    stop = mocker.patch.object(Command, "__call__", side_effect=failure, autospec=True)
+    with pytest.raises(
+        RefusalError,
+        match=r"^transient unit stop unconfirmed; compensation withheld$",
     ):
         command.terminate(child, "tbhb-deploy-o11y")
     if sys.platform != "win32":
         kill.assert_called_once_with(123, signal.SIGKILL)
     child.wait.assert_called_once_with()
     stop.assert_called_once_with(
+        command,
         [
             "/usr/bin/systemctl",
             "show",
@@ -86,34 +99,46 @@ def test_unit_stop_failure_blocks_compensation(
     )
 
 
-def test_read_output_reports_eof_without_extending_output() -> None:
+def test_read_output_reports_eof_without_extending_output(
+    mocker: MockerFixture,
+) -> None:
     output = bytearray(b"before")
-    with patch.object(command_module.os, "read", return_value=b""):
-        assert command_module.read_output(11, output, 10, stdout=True) is False
+    mocker.patch.object(command_module.os, "read", return_value=b"", autospec=True)
+    assert command_module.read_output(11, output, 10, stdout=True) is False
     assert output == b"before"
 
 
-def test_command_wait_never_extends_an_expired_budget() -> None:
-    with (
-        patch.object(command_module.time, "monotonic", side_effect=[100, 161]),
-        patch.object(command_module, "capture", return_value=b"result"),
-        patch.object(subprocess, "Popen") as popen,
-    ):
-        child = popen.return_value.__enter__.return_value
-        child.returncode = 0
-        assert Command()(["/command"]) == b"result"
+def test_command_wait_never_extends_an_expired_budget(
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(
+        command_module.time, "monotonic", side_effect=[100, 161], autospec=True
+    )
+    mocker.patch.object(
+        command_module, "capture", return_value=b"result", autospec=True
+    )
+    popen = mocker.patch.object(subprocess, "Popen", autospec=True)
+    child = popen.return_value.__enter__.return_value
+    child.returncode = 0
+    assert Command()(["/command"]) == b"result"
     child.wait.assert_called_once_with(timeout=0)
 
 
-def test_terminate_still_stops_unit_when_the_child_has_exited() -> None:
-    child = Mock(pid=123)
-    with (
-        patch.object(command_module.os, "killpg", side_effect=ProcessLookupError),
-        patch.object(Command, "__call__", return_value=b"inactive\n") as stop,
-    ):
-        Command().terminate(child, "tbhb-deploy-o11y")
+def test_terminate_still_stops_unit_when_the_child_has_exited(
+    mocker: MockerFixture,
+) -> None:
+    child = mocker.Mock(spec=subprocess.Popen, pid=123)
+    mocker.patch.object(
+        command_module.os, "killpg", side_effect=ProcessLookupError, autospec=True
+    )
+    stop = mocker.patch.object(
+        Command, "__call__", return_value=b"inactive\n", autospec=True
+    )
+    command = Command()
+    command.terminate(child, "tbhb-deploy-o11y")
     child.wait.assert_called_once_with()
     stop.assert_called_once_with(
+        command,
         [
             "/usr/bin/systemctl",
             "show",
@@ -126,20 +151,27 @@ def test_terminate_still_stops_unit_when_the_child_has_exited() -> None:
 
 
 @pytest.mark.parametrize("open_stream", [False, True])
-def test_capture_unregisters_only_streams_that_reached_eof(open_stream: bool) -> None:
-    stdout, stderr = Mock(), Mock()
+def test_capture_unregisters_only_streams_that_reached_eof(
+    mocker: MockerFixture, open_stream: bool
+) -> None:
+    stdout = mocker.Mock(spec=io.BufferedReader)
+    stderr = mocker.Mock(spec=io.BufferedReader)
     stdout.fileno.return_value, stderr.fileno.return_value = 11, 12
-    key = Mock(fd=11)
-    with (
-        patch.object(command_module.time, "monotonic", return_value=100),
-        patch.object(command_module.selectors, "DefaultSelector") as selector,
-        patch.object(command_module, "read_output", return_value=open_stream),
-    ):
-        selected = selector.return_value.__enter__.return_value
-        closed: dict[int, object] = {}
-        selected.get_map = Mock(side_effect=[{11: object()}, closed])
-        selected.select.return_value = [(key, 1)]
-        assert command_module.capture(stdout, stderr, 101, 10, 10) == b""
+    key = mocker.Mock(spec=selectors.SelectorKey, fd=11)
+    mocker.patch.object(
+        command_module.time, "monotonic", return_value=100, autospec=True
+    )
+    selector = mocker.patch.object(
+        command_module.selectors, "DefaultSelector", autospec=True
+    )
+    mocker.patch.object(
+        command_module, "read_output", return_value=open_stream, autospec=True
+    )
+    selected = selector.return_value.__enter__.return_value
+    closed: dict[int, object] = {}
+    selected.get_map.side_effect = [{11: object()}, closed]
+    selected.select.return_value = [(key, 1)]
+    assert command_module.capture(stdout, stderr, 101, 10, 10) == b""
     if open_stream:
         selected.unregister.assert_not_called()
     else:
@@ -174,31 +206,37 @@ def test_capture_unregisters_only_streams_that_reached_eof(open_stream: bool) ->
     ],
 )
 def test_unit_stop_requires_confirmed_inactivity(
-    outputs: list[bytes | type[Exception]], reason: str
+    mocker: MockerFixture, outputs: list[bytes | type[Exception]], reason: str
 ) -> None:
-    with (
-        patch.object(Command, "__call__", side_effect=outputs),
-        pytest.raises(RefusalError) as caught,
-    ):
+    mocker.patch.object(Command, "__call__", side_effect=outputs, autospec=True)
+    with pytest.raises(RefusalError) as caught:
         Command().stop_unit("tbhb-deploy-o11y")
     assert str(caught.value) == reason
 
 
 @pytest.mark.parametrize("active", [False, True])
-def test_unit_stop_waits_with_bounded_commands(active: bool) -> None:
+def test_unit_stop_waits_with_bounded_commands(
+    mocker: MockerFixture, active: bool
+) -> None:
     unit = "tbhb-deploy-o11y"
-    query = call(
+    unit_command = Command()
+    query = mocker.call(
+        unit_command,
         ["/usr/bin/systemctl", "show", "--property=ActiveState", "--value", unit],
         timeout_s=10,
     )
     outputs = [b"active\n", b"", b"inactive\n"] if active else [b"inactive\n"]
-    with patch.object(Command, "__call__", side_effect=outputs) as command:
-        Command().stop_unit(unit)
+    command = mocker.patch.object(
+        Command, "__call__", side_effect=outputs, autospec=True
+    )
+    unit_command.stop_unit(unit)
     expected = [query]
     if active:
         expected.extend(
             [
-                call(["/usr/bin/systemctl", "stop", unit], timeout_s=10),
+                mocker.call(
+                    unit_command, ["/usr/bin/systemctl", "stop", unit], timeout_s=10
+                ),
                 query,
             ]
         )

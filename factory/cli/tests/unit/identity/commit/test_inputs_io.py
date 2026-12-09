@@ -9,7 +9,7 @@ lazy from pathlib import Path
 
 from unit.identity.identity_examples import OTHER, SESSION_HASH
 from unit.identity.identity_fixtures import AGENT, run_git, stage
-lazy import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import models, sessions
 from tbhbdev.identity.commit import inputs as commit_inputs
@@ -33,9 +33,7 @@ def test_staged_info(repo: Path, plain_checkout: Path) -> None:
     assert commit_inputs.staged_info(plain_checkout) == ([], {})
 
 
-def test_staged_info_skips_unmerged_entries(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_staged_info_skips_unmerged_entries(repo: Path, mocker: MockerFixture) -> None:
     outputs = {
         "diff": (0, "conflict.txt\x00ok.txt\x00"),
         "ls-files": (
@@ -47,7 +45,7 @@ def test_staged_info_skips_unmerged_entries(
     def fake(*args: str, **_kwargs: Path | None) -> tuple[int, str]:
         return outputs[args[0]]
 
-    monkeypatch.setattr(git_repo, "git", fake)
+    mocker.patch.object(git_repo, "git", autospec=True, side_effect=fake)
     assert commit_inputs.staged_info(repo) == (
         ["conflict.txt", "ok.txt"],
         {"ok.txt": "def"},

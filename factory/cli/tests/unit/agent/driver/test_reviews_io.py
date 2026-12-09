@@ -22,7 +22,7 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from agent_driver_example import Remote
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"

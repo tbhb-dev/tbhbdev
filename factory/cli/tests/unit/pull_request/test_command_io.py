@@ -6,12 +6,12 @@
 import json
 from subprocess import CompletedProcess
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from fake_tool import PR_ORIGIN, PRIVATE_CONFIG
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_draft_samples import replace_once
+lazy from pytest_mock import MockerFixture
 
 import tbhbdev
 from tbhbdev.pull_request import command as pr_command
@@ -212,11 +212,11 @@ def test_create_defaults(world: World) -> None:
 
 
 @pytest.fixture
-def shipped_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def shipped_config(tmp_path: Path, mocker: MockerFixture) -> Path:
     runs = tmp_path / "agent-runs"
     runs.mkdir()
     module = runs / "sample.cli" / "lib" / "tbhbdev" / "__init__.py"
-    monkeypatch.setattr(tbhbdev, "__file__", str(module))
+    mocker.patch.object(tbhbdev, "__file__", new=str(module), autospec=None)
     return runs / "sample.scan.toml"
 
 
@@ -270,7 +270,7 @@ def test_agent_create_refuses_when_hooks_are_disabled(
 def test_agent_create_refuses_before_contacting_github(
     world: World,
     agent: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     write_draft(world)
@@ -280,7 +280,7 @@ def test_agent_create_refuses_before_contacting_github(
     world.git("add", str(source))
     world.git("commit", "-qm", "Add preflight")
     sha = world.git("rev-parse", "HEAD").strip()
-    monkeypatch.setattr(pr_command.preflight_gate, "REFUSE", True)
+    mocker.patch.object(pr_command.preflight_gate, "REFUSE", new=True, autospec=None)
 
     assert run_main("create", env=agent) == 1
     assert world.calls("gh") == world.calls("gh.repo") == []
@@ -472,21 +472,24 @@ def test_help_lists_close(capsys: pytest.CaptureFixture[str]) -> None:
 def test_create_checks_the_branch_for_host_names(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     case: tuple[tuple[int, str], bytes, str],
 ) -> None:
     git_result, config_bytes, message = case
-    monkeypatch.setattr(socket, "gethostname", lambda: "examplehost01.example.test")
+    mocker.patch.object(
+        socket, "gethostname", autospec=True, return_value="examplehost01.example.test"
+    )
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     config = userconfig.path()
     config.parent.mkdir()
     config.write_bytes(config_bytes)
-    monkeypatch.setattr(pr_command, "require_git_hooks", Mock(return_value=True))
-    monkeypatch.setattr(support_tools, "find_tools", Mock(return_value={}))
-    git = Mock(return_value=git_result)
-    monkeypatch.setattr(pr_tools, "git", git)
-    read_checked = Mock()
-    monkeypatch.setattr(pr_draft_io, "read_checked", read_checked)
+    mocker.patch.object(
+        pr_command, "require_git_hooks", autospec=True, return_value=True
+    )
+    mocker.patch.object(support_tools, "find_tools", autospec=True, return_value={})
+    git = mocker.patch.object(pr_tools, "git", autospec=True, return_value=git_result)
+    read_checked = mocker.patch.object(pr_draft_io, "read_checked", autospec=True)
 
     assert pr_command.main(["create"], env={}) == 1
     assert capsys.readouterr().err == f"tbhbdev pr: {message}\n"
@@ -494,9 +497,14 @@ def test_create_checks_the_branch_for_host_names(
     read_checked.assert_not_called()
 
 
+def post_text_stub(action: str, text: str) -> None:
+    """Stand in for the posted action and its text."""
+    raise NotImplementedError(action, text)
+
+
 @pytest.mark.usefixtures("isolated_home", "pr_checkout")
 @pytest.mark.parametrize("verb", ["create", "edit"])
-def test_pr_keeps_earliest_start(verb: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pr_keeps_earliest_start(verb: str, mocker: MockerFixture) -> None:
     early = "LLM harness=codex;model=openai:m;started_at=2026-11-14T00:02:41Z"
     late = early.replace("00:02:41", "00:09:00")
     other = late.replace("openai:m", "openai:other")
@@ -511,7 +519,7 @@ def test_pr_keeps_earliest_start(verb: str, monkeypatch: pytest.MonkeyPatch) -> 
     remote = PR_ORIGIN.removeprefix("git@").removesuffix(".git").replace(":", "/")
     pages = [[{"commit": {"message": message}}] for message in messages]
     actual_run = pr_tools.run
-    posted = Mock()
+    posted = mocker.create_autospec(post_text_stub)
 
     def run(
         argv: Sequence[str], *, cwd: Path | None = None, stdin: str = ""
@@ -536,12 +544,12 @@ def test_pr_keeps_earliest_start(verb: str, monkeypatch: pytest.MonkeyPatch) -> 
     draft = pr_draft.Checked(
         [], "fix: x", ["# fix: x", "", "Example."], {"base": "main"}
     )
-    monkeypatch.setattr(pr_draft_io, "read_checked", Mock(return_value=draft))
-    monkeypatch.setattr(pr_sizing, "check_size", Mock())
-    monkeypatch.setattr(pr_publish, "post_text", Mock())
-    monkeypatch.setattr(support_tools, "find_tools", Mock(return_value={}))
-    monkeypatch.setattr(pr_tools, "find_tool", str)
-    monkeypatch.setattr(pr_tools, "run", run)
+    mocker.patch.object(pr_draft_io, "read_checked", autospec=True, return_value=draft)
+    mocker.patch.object(pr_sizing, "check_size", autospec=True)
+    mocker.patch.object(pr_publish, "post_text", autospec=True)
+    mocker.patch.object(support_tools, "find_tools", autospec=True, return_value={})
+    mocker.patch.object(pr_tools, "find_tool", autospec=True, side_effect=str)
+    mocker.patch.object(pr_tools, "run", autospec=True, side_effect=run)
     args = ["create"] if verb == "create" else ["edit", str(DRAFT), "--pr", "40"]
     assert pr_command.main(args, env={}) == 0
     posted.assert_called_once_with(

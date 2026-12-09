@@ -5,6 +5,7 @@ lazy from pathlib import Path
 
 import pytest
 from analytics_fakes import answer
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import userconfig
 from tbhbdev.analytics import settings
@@ -12,7 +13,9 @@ from tbhbdev.analytics.model import ConfigError, Settings
 
 
 @pytest.mark.parametrize("present", [False, True])
-def test_read_once(monkeypatch: pytest.MonkeyPatch, present: bool) -> None:
+def test_read_once(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, present: bool
+) -> None:
     calls: list[str] = []
 
     def table(key: str) -> dict[str, object] | None:
@@ -21,7 +24,7 @@ def test_read_once(monkeypatch: pytest.MonkeyPatch, present: bool) -> None:
 
     for variable in ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER"):
         monkeypatch.delenv(variable, raising=False)
-    monkeypatch.setattr(userconfig, "optional_table", table)
+    mocker.patch.object(userconfig, "optional_table", autospec=True, side_effect=table)
     assert settings.load() == Settings(loader_enabled=present)
     assert calls == ["analytics"]
 
@@ -61,9 +64,11 @@ def test_environment_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     ],
 )
 def test_refuse_other_user(
-    monkeypatch: pytest.MonkeyPatch, user: str, message: str
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, user: str, message: str
 ) -> None:
-    monkeypatch.setattr(userconfig, "optional_table", answer({}))
+    mocker.patch.object(
+        userconfig, "optional_table", autospec=True, side_effect=answer({})
+    )
     monkeypatch.setenv("PGUSER", user)
     with pytest.raises(ConfigError, match=r".") as caught:
         settings.load()
@@ -72,18 +77,22 @@ def test_refuse_other_user(
 
 @pytest.mark.parametrize("port", ["0", "65536"])
 def test_out_of_range_environment_port(
-    monkeypatch: pytest.MonkeyPatch, port: str
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, port: str
 ) -> None:
-    monkeypatch.setattr(userconfig, "optional_table", answer({}))
+    mocker.patch.object(
+        userconfig, "optional_table", autospec=True, side_effect=answer({})
+    )
     monkeypatch.setenv("PGPORT", port)
     with pytest.raises(ConfigError, match="port must be an integer"):
         settings.load()
 
 
 def test_unparsable_environment_port_stays_redacted(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    monkeypatch.setattr(userconfig, "optional_table", answer({}))
+    mocker.patch.object(
+        userconfig, "optional_table", autospec=True, side_effect=answer({})
+    )
     monkeypatch.setenv("PGPORT", "invalid")
     # int() puts the variable's value in its message, so this isn't a ConfigError.
     with pytest.raises(ValueError, match=r".") as caught:

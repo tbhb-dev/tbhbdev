@@ -9,6 +9,7 @@ import subprocess
 import pytest
 from unit.merge.examples import SECTIONS
 from unit.merge.fake_github import TARGET, Tools, amend, queue_data, run_main
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command, remove, write
@@ -101,9 +102,7 @@ def test_dry_run_shows_the_call_and_changes_nothing(
 
 
 @pytest.mark.usefixtures("listed")
-def test_both_verbs_write_through_the_shared_helper(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_both_verbs_write_through_the_shared_helper(mocker: MockerFixture) -> None:
     seen: list[tuple[str, str | None]] = []
 
     def spy(
@@ -112,7 +111,7 @@ def test_both_verbs_write_through_the_shared_helper(
         seen.append((name, kw.get("reason")))
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr(write, "gh_write", spy)
+    mocker.patch.object(write, "gh_write", autospec=True, side_effect=spy)
     verb("12", "--reason", REASON)
     run_main("12")
     assert [name for name, _ in seen] == ["merge-queue-remove", "merge"]
@@ -157,14 +156,14 @@ def test_refuses_what_gh_cannot_describe(
 
 def test_a_ledger_that_cannot_be_written_only_warns(
     listed: Tools,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def refuse(_entry: dict[str, object]) -> None:
         message = "read-only"
         raise OSError(message)
 
-    monkeypatch.setattr(write, "record", refuse)
+    mocker.patch.object(write, "record", autospec=True, side_effect=refuse)
     assert verb("12", "--reason", REASON) == 0
     assert "the write ledger was not updated: read-only" in capsys.readouterr().err
     assert len(dequeues(listed)) == 1
