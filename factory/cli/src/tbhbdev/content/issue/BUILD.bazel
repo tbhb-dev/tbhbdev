@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli:python.bzl", "cli_py_library")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "create",
+    srcs = ["create.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+    ],
+)
+
+cli_py_library(
+    name = "journal",
+    srcs = ["journal.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/support:locks",
+    ],
+)
+
+cli_py_library(
+    name = "relations",
+    srcs = ["relations.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:issue_import",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "relationships",
+    srcs = ["relationships.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        ":link_checks",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "link_checks",
+    srcs = ["link_checks.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "edit",
+    srcs = ["edit.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:content_vet",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/support:json",
+        "@cli_pip//markdown_it_py",
+    ],
+)
+
+cli_py_library(
+    name = "projects",
+    srcs = ["projects.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "ruling",
+    srcs = ["ruling.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":decision_validity",
+        ":read",
+        "//factory/cli/src/tbhbdev/content:issues",
+    ],
+)
+
+cli_py_library(
+    name = "decision_validity",
+    srcs = ["decision_validity.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        ":link_checks",
+        ":work_notes",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "work_notes",
+    srcs = ["work_notes.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:content_vet",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "transitions",
+    srcs = ["transitions.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        ":work_notes",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "read",
+    srcs = ["read.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":read_snapshot",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:tools",
+    ],
+)
+
+cli_py_library(
+    name = "roll_up",
+    srcs = ["roll_up.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":link_checks",
+        ":transitions",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "export",
+    srcs = ["export.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        ":read",
+        ":transfer",
+        "//factory/cli/src/tbhbdev:adr_decision_trail",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "restore",
+    srcs = ["restore.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":export",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "transfer",
+    srcs = ["transfer.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":read",
+        ":read_snapshot",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "snapshot_source",
+    srcs = ["snapshot_source.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev:content_model"],
+)
+
+cli_py_library(
+    name = "snapshot",
+    srcs = ["snapshot.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":snapshot_source",
+        "//factory/cli/src/tbhbdev:content_model",
+    ],
+)
+
+cli_py_library(
+    name = "link_edges",
+    srcs = ["link_edges.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":link_checks",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "read_snapshot",
+    srcs = ["read_snapshot.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":snapshot",
+        ":snapshot_source",
+        "//factory/cli/src/tbhbdev:adr_decision",
+        "//factory/cli/src/tbhbdev:adr_decision_trail",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:runner",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:git",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
+    name = "plans",
+    srcs = ["plans.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
+)

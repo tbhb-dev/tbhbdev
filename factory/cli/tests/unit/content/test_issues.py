@@ -10,8 +10,8 @@ lazy from pathlib import Path
 import pytest
 from unit.content.issue_create_cases import RECOVERY_CASES, RecoveryClient
 
-from tbhbdev.content import issue_relationships as ir
 from tbhbdev.content import issues as cw
+from tbhbdev.content.issue import relationships as ir
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 from tbhbdev.support.json import Json
@@ -513,8 +513,7 @@ def test_issue_relationship(
 
 @pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])
 def test_issue_relationship_rejects_bad_refs(
-    ref: str,
-    capsys: pytest.CaptureFixture[str],
+    ref: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exc:
         close_main(["issue", "link-sub", ref, "#9"], prog="tbhbdev issue")

@@ -1,0 +1,8 @@
+{
+  "markdown": "# Title\n\nBody text.\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"a\": 1}}\n```\n",
+  "object": "issue",
+  "variant": "default",
+  "metadata": {
+    "n": 1
+  }
+}

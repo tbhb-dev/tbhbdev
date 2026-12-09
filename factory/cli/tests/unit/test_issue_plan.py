@@ -53,7 +53,7 @@ def test_list_plan_rejects_github_and_sqlite_routes(
         pytest.fail("backend read attempted")
 
     for name in ("_repositories", "_read_github_issues", "run_snapshot_read"):
-        monkeypatch.setattr(f"tbhbdev.content.issue_read.{name}", _no_read)
+        monkeypatch.setattr(f"tbhbdev.content.issue.read.{name}", _no_read)
 
     code = issue.main(["list", "--plan", "a", *argv], "tbhbdev issue")
 

@@ -11,9 +11,9 @@
   ansible.builtin.template:
     src: "{{ role_path }}/../../../apps/nats/nats.conf.j2"
     dest: "{{ nats_config }}"
-    owner: root
+    owner: "{{ nats_container_id }}"
     group: "{{ nats_container_id }}"
-    mode: "0640"
+    mode: "0600"
   vars:
     node_class: storage
     server_name: "{{ inventory_hostname }}"

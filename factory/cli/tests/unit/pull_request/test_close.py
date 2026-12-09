@@ -13,7 +13,7 @@ import pytest
 from agent_example import settings
 
 from tbhbdev import userconfig
-from tbhbdev.content import issue_link_edges as edges
+from tbhbdev.content.issue import link_edges as edges
 from tbhbdev.content.issue_client import IssueRef
 from tbhbdev.content_model import Refused
 from tbhbdev.identity import trailers as identity_trailers
@@ -989,7 +989,7 @@ def test_dependency_flags_write_the_same_edge(
         return answers[url] if method == "GET" else writes(method, url, *args)
 
     monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", lambda: Mock(rest=rest))
-    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue.relationships.audit", Mock())
     first, second = "example/demo#7", "example/demo#9"
     link = ["link", first, "--blocked-by", second]
     for argv in (

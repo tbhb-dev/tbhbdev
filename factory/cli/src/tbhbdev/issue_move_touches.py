@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from tbhbdev.content import issue_journal
 from tbhbdev.content import issues as content
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility

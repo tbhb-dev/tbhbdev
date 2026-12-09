@@ -14,17 +14,14 @@ import (
 	"io"
 	"log/slog"
 	"os"
-
-	"go.temporal.io/sdk/worker"
-
-	sdk "go.temporal.io/sdk/client"
 )
 
 const (
 	namespace = "host-health"
 	taskQueue = "host-health"
 	hostQueue = taskQueue + "-"
-	usage     = "usage: host-health -host NAME [-address HOST:PORT] [-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
+	usage     = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
+		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
 
 // Exit codes of the host-health process.
@@ -38,13 +35,14 @@ var errNoCertificate = errors.New("no certificate in file")
 
 type config struct {
 	address string
+	health  string
 	host    string
 	tlsCA   string
 	tlsCert string
 	tlsKey  string
 }
 
-// Run serves until ctx ends and returns the process exit code.
+// Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
 func Run(ctx context.Context, args []string, stderr io.Writer) int {
 	var cfg config
 
@@ -52,6 +50,12 @@ func Run(ctx context.Context, args []string, stderr io.Writer) int {
 	// Flag parsing errors can quote argument values.
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
+	flags.StringVar(
+		&cfg.health,
+		"health-address",
+		"127.0.0.1:8080",
+		"loopback address that serves /healthz and /readyz",
+	)
 	flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
 	flags.StringVar(&cfg.tlsCA, "tls-ca", "", "PEM file of the CA that signed the Temporal frontend")
 	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with -tls-key")
@@ -64,9 +68,11 @@ func Run(ctx context.Context, args []string, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	err = serve(ctx, cfg)
+	logger := slog.New(slog.NewJSONHandler(stderr, nil))
+
+	err = serve(ctx, logger, cfg)
 	if err != nil {
-		slog.New(slog.NewJSONHandler(stderr, nil)).ErrorContext(ctx, "serve failed", "error", err)
+		logger.ErrorContext(ctx, "serve failed", "error", err)
 
 		return exitFailure
 	}
@@ -112,52 +118,4 @@ func tlsConfig(cfg config) (*tls.Config, error) {
 	}
 
 	return conf, nil
-}
-
-// serve polls the shared queue and the host queue until ctx ends.
-func serve(ctx context.Context, cfg config) error {
-	var options sdk.Options
-
-	options.HostPort, options.Namespace = cfg.address, namespace
-
-	if cfg.tlsCA != "" || cfg.tlsCert != "" {
-		conf, err := tlsConfig(cfg)
-		if err != nil {
-			return fmt.Errorf("configure TLS: %w", err)
-		}
-
-		options.ConnectionOptions.TLS = conf
-	}
-
-	rpc, err := sdk.DialContext(ctx, options)
-	if err != nil {
-		return fmt.Errorf("connect to Temporal: %w", err)
-	}
-	defer rpc.Close()
-
-	var workerOptions worker.Options
-
-	workerOptions.LocalActivityWorkerOnly = true
-	shared := worker.New(rpc, taskQueue, workerOptions)
-
-	err = shared.Start()
-	if err != nil {
-		return fmt.Errorf("start the shared queue worker: %w", err)
-	}
-	defer shared.Stop()
-
-	var hostOptions worker.Options
-
-	hostOptions.DisableWorkflowWorker = true
-	perHost := worker.New(rpc, hostQueue+cfg.host, hostOptions)
-
-	err = perHost.Start()
-	if err != nil {
-		return fmt.Errorf("start the host queue worker: %w", err)
-	}
-	defer perHost.Stop()
-
-	<-ctx.Done()
-
-	return nil
 }

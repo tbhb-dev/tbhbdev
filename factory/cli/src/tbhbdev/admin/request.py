@@ -21,6 +21,7 @@ from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.support.base_dirs import load_base_dirs
 from tbhbdev.support.github import tls as github_tls
+lazy from tbhbdev.support.json import JSON
 
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
@@ -263,7 +264,7 @@ def verified_release_app_id(
 ) -> int | None:
     """Match a candidate bypass actor against GitHub's installation list."""
     # The caller already checked that the body is an object or absent.
-    payload = cast("dict[str, object]", body or {})
+    payload = cast("JSON", body or {})
     app_id = ruleset.release_creation_actor(path, payload)
     if app_id is None:
         return None
@@ -286,7 +287,7 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
     """Preserve existing guards and report whether to add the release branch."""
     # The cast string has no runtime effect, so mutating it changes nothing.
     wanted = rules.requested_reviewers(
-        cast("dict[str, object]", body)  # pragma: no mutate
+        cast("JSON", body)  # pragma: no mutate
     )
     release = rules.normalize(path) == rules.RELEASE_ENVIRONMENT and not wanted
     current = existing_environment(runtime, path, reason)

@@ -14,9 +14,9 @@ import httpx2
 from tbhbdev import runner
 from tbhbdev.adr_decision import graph_rulings, lint_rulings, read_rulings
 from tbhbdev.adr_decision_trail import index_decisions
+from tbhbdev.content.issue.snapshot import IssueSnapshotStore, SnapshotScope
+from tbhbdev.content.issue.snapshot_source import fetch_issue, fetch_work_item
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
-from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
-from tbhbdev.content.issue_snapshot_source import fetch_issue, fetch_work_item
 from tbhbdev.content_model import Refused
 from tbhbdev.support.git import git
 
@@ -34,6 +34,14 @@ _GITHUB_REMOTE = re.compile(
 _NAME_WITH_OWNER = re.compile(
     r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.+(?:/|\Z))[A-Za-z0-9_.-]+"
 )
+
+
+def issue_repository(text: str) -> str:
+    """Return ``text`` when it names a repository as ``owner/repo``."""
+    if not _NAME_WITH_OWNER.fullmatch(text):
+        message = "expected owner/repo"
+        raise argparse.ArgumentTypeError(message)
+    return text
 
 
 class SnapshotReadOps(NamedTuple):

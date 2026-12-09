@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content import issue_link_checks
+from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content_model import Refused
 lazy from tbhbdev.support.json import Json
 

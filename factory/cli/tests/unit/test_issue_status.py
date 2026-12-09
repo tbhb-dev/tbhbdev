@@ -10,7 +10,7 @@ import pytest
 
 from tbhbdev import cli, issue_status
 from tbhbdev.content import issue_client, issues
-from tbhbdev.content import issue_link_checks as checks
+from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content_model import Refused
 lazy from tbhbdev.support.json import Json
 
@@ -258,7 +258,7 @@ def test_live_issue_reads(
         def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:
             return SimpleNamespace(returncode=0, stdout=repo)
 
-        monkeypatch.setattr("tbhbdev.pull_request.close.gh", gh)
+        monkeypatch.setattr("tbhbdev.support.tools.gh", gh)
         responses = iter(requests)
         assert cli.main(["issue", *argv]) == status, argv
         output = capsys.readouterr()
@@ -550,7 +550,7 @@ def link_api(monkeypatch: pytest.MonkeyPatch) -> Mock:
     api.rest.side_effect = rest
     monkeypatch.setattr(issues, "GitHubClient", lambda: api)
     monkeypatch.setattr("tbhbdev.content.issues._audit", Mock())
-    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue.relationships.audit", Mock())
     return api
 
 
@@ -632,7 +632,7 @@ def test_issue_unblock_accepts_githubs_empty_delete_response(
         assert (method, path) == ("DELETE", f"{LINK_ISSUE}/dependencies/blocked_by/123")
         return subprocess.CompletedProcess(argv, 0, stdout="")
 
-    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue.relationships.audit", Mock())
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GH_TOKEN", "test-token")
     monkeypatch.setattr(subprocess, "run", run)

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
-from tbhbdev.content import issue_journal
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 WORK_NOTE_KINDS = ("update", "evidence", "handoff", "blocker", "decision", "answer")
 
-_WORK_NOTE = Path(__file__).resolve().parents[1] / "pm"
+_WORK_NOTE = Path(__file__).resolve().parents[2] / "pm"
 
 
 @dataclass(frozen=True)
