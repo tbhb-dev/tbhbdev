@@ -55,7 +55,6 @@ cli_py_library(
     deps = [
         ":review_inline",
         "//factory/cli/src/tbhbdev:content_review",
-        "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",

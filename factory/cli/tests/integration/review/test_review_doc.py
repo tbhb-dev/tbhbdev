@@ -6,9 +6,11 @@ from typing import TYPE_CHECKING
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
+from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
+from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.prose import lint as lint_review_prose
 from tbhbdev.review import review as cli
 from tbhbdev.review import review_doc as review
@@ -72,7 +74,7 @@ def stub_vale(mocker: MockerFixture) -> MockType:
 
 
 def flag_secret(scan: MockType) -> None:
-    scan.side_effect = review.secret_scan.FindingRefusal("text", [(3, "canary")])
+    scan.side_effect = secret_scan.FindingRefusal("text", [(3, "canary")])
 
 
 @pytest.fixture
@@ -698,9 +700,7 @@ def test_scan_post_refuses_when_the_scanner_fails(
 
 
 def test_scan_post_refuses_when_the_scanner_is_missing(mocker: MockerFixture) -> None:
-    mocker.patch.object(
-        review.tools, "find_tool", side_effect=SystemExit("no gitleaks")
-    )
+    mocker.patch.object(pr_tools, "find_tool", side_effect=SystemExit("no gitleaks"))
     api = FakeApi({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match="no gitleaks"):
         review.reply(api, REPO, DOC.pr, 942, "Retested.")

@@ -264,7 +264,6 @@ ignore_imports = [
   "tbhbdev.review.review -> tbhbdev.pull_request.github",
   "tbhbdev.review.review -> tbhbdev.pull_request.prose",
   "tbhbdev.review.review -> tbhbdev.pull_request.repository",
-  "tbhbdev.review.review_doc -> tbhbdev.guard.secret_scan",
   "tbhbdev.review.review_doc -> tbhbdev.identity.commit.grammar",
   "tbhbdev.review.review_doc -> tbhbdev.identity.trailers",
   "tbhbdev.review.review_doc -> tbhbdev.pull_request.frontmatter",
