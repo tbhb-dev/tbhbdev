@@ -16,6 +16,7 @@ exports_files([
     "test_issue.py",
     "test_issue_check.py",
     "test_issue_decision.py",
+    "test_issue_edit.py",
     "test_issue_export.py",
     "test_issue_move_touches.py",
     "test_issue_plan.py",
@@ -421,6 +422,19 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_edit",
+    srcs = ["test_issue_edit.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

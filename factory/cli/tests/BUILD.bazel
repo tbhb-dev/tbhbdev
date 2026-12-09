@@ -364,6 +364,7 @@ filegroup(
         "//factory/cli/tests/integration/support:package_files",
         "//factory/cli/tests/unit:test_issue_check.py",
         "//factory/cli/tests/unit:test_issue_decision.py",
+        "//factory/cli/tests/unit:test_issue_edit.py",
         "//factory/cli/tests/unit:test_issue_export.py",
         "//factory/cli/tests/unit:test_issue_move_touches.py",
         "//factory/cli/tests/unit:test_issue_plan.py",
