@@ -19,6 +19,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     host_settings,
     run_request,
 )
+from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -96,28 +97,6 @@ def local_run(tmp_path: Path) -> LocalRun:
     )
 
     return run, prepared, target
-
-
-def git(directory: Path, *args: str, data: bytes | None = None) -> str:
-    return (
-        subprocess.check_output(
-            ["git", "-c", "core.hooksPath=/dev/null", "-C", str(directory), *args],
-            cwd=directory,
-            env={
-                "PATH": os.environ["PATH"],
-                "HOME": str(Path.home()),
-                "XDG_CONFIG_HOME": str(Path.home() / ".config"),
-                "XDG_STATE_HOME": str(Path.home() / ".local/state"),
-                "XDG_CACHE_HOME": str(Path.home() / ".cache"),
-                "XDG_DATA_HOME": str(Path.home() / ".local/share"),
-                "GIT_CONFIG_NOSYSTEM": "1",
-                "GIT_CONFIG_GLOBAL": "/dev/null",
-            },
-            input=data,
-        )
-        .decode()
-        .strip()
-    )
 
 
 def commit(directory: Path, text: str) -> None:

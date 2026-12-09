@@ -454,6 +454,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:preflight",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
         "//factory/cli/src/tbhbdev/agent/run_host:workspace",
+        "//factory/cli/src/tbhbdev/testing:git",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
