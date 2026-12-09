@@ -24,6 +24,8 @@ printf '%s\\n' "$*" >> "$LOG"
 [ -n "$file" ] && [ -z "${NO_EVENTS:-}" ] && printf '%s\\n' \
   '{"started":{"command":"build"}}' \
   '{"id":{"pattern":{"pattern":["//a:b"]}},"expanded":{}}' \
+  "$STARTUP_EVENT" \
+  '{"buildMetrics":{"timingMetrics":{"analysisPhaseTimeInMs":"40"}}}' \
   '{"finished":{"exitCode":{"name":"SUCCESS"}}}' > "$file"
 exit "${EXIT:-0}"
 """
@@ -37,6 +39,22 @@ def real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     log = tmp_path / "calls.log"
     monkeypatch.setenv("TBHBDEV_BAZEL_REAL", str(binary))
     monkeypatch.setenv("LOG", str(log))
+    options = [
+        {"optionName": "startup_time", "optionValue": "125"},
+        {"optionName": "restart_reason", "optionValue": "no_daemon"},
+    ]
+    command_line = {
+        "commandLineLabel": "original",
+        "sections": [
+            {
+                "sectionLabel": "command options",
+                "optionList": {"option": options},
+            },
+        ],
+    }
+    monkeypatch.setenv(
+        "STARTUP_EVENT", json.dumps({"structuredCommandLine": command_line})
+    )
     return log
 
 
@@ -140,14 +158,20 @@ def test_counts_are_appended_to_the_run_file(
     monkeypatch.setenv("TBHBDEV_BAZEL_COUNTS", str(counts))
 
     wrapper.main(["build", "//a:b"], "tbhbdev bazel-wrapper")
-    wrapper.main(["test", "//a:b"], "tbhbdev bazel-wrapper")
+    wrapper.main(["info"], "tbhbdev bazel-wrapper")
 
     lines = counts.read_text().splitlines()
     assert len(lines) == 2
-    assert set(json.loads(lines[0])) == {
-        "remote_hits",
-        "disk_hits",
-        "executed",
-        "cacheable",
+    first = json.loads(lines[0])
+    assert isinstance(first["started_ns"], int)
+    assert first["wall_seconds"] > 0
+    assert first["server_start_seconds"] == 0.125
+    assert first["analysis_seconds"] == 0.04
+    assert {key: first[key] for key in wrapper.build_events.COUNT_KEYS} == {
+        "remote_hits": None,
+        "disk_hits": None,
+        "executed": None,
+        "cacheable": None,
     }
-    assert len(sent) == 2
+    assert json.loads(lines[1])["server_start_seconds"] is None
+    assert len(sent) == 1

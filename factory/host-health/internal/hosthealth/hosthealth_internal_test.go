@@ -208,6 +208,9 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{scheduleCommand, applyCommand},
 		{scheduleCommand, applyCommand, "-hosts", "h", hostFlag, "h"},
 		{"certificate", "status"},
+		{hostFlag, "h", "-renew-url", "u"},
+		{hostFlag, "h", "-renew-root", "r"},
+		{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
 		{"certificate", "status", "-nope"},
 	} {
 		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)

@@ -10,15 +10,6 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import (
-    INDENTED_REBASE_BODY,
-    INDENTED_REBASE_LINE,
-    INDENTED_TICKED_REBASE_LINE,
-    REBASE_BODY,
-    REBASE_LINE,
-    TICKED_REBASE_BODY,
-    TICKED_REBASE_LINE,
-)
 from unit.pull_request.pr_test_support import (
     World,
     pr_page,
@@ -29,6 +20,15 @@ from unit.pull_request.pr_test_support import (
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.testing.builders.pr_draft_samples import (
+    INDENTED_REBASE_BODY,
+    INDENTED_REBASE_LINE,
+    INDENTED_TICKED_REBASE_LINE,
+    REBASE_BODY,
+    REBASE_LINE,
+    TICKED_REBASE_BODY,
+    TICKED_REBASE_LINE,
+)
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture, MockType

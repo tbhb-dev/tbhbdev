@@ -99,6 +99,7 @@ ansible_syntax_check_test(
         "playbooks/nats.yml",
         "playbooks/o11y-rollback.yml",
         "playbooks/o11y.yml",
+        "playbooks/ops-apply-account.yml",
         "playbooks/ops-tbhbdev.yml",
         "playbooks/postgres-proof.yml",
         "playbooks/postgres.yml",

@@ -26,7 +26,7 @@ const (
 	scheduleCommand = "schedule"
 	applyCommand    = "apply"
 	usage           = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
-		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]\n" +
+		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE [-renew-url URL -renew-root FILE]]\n" +
 		"       host-health schedule apply -hosts NAME,NAME... [-path DIR] [-address HOST:PORT] " +
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
@@ -49,6 +49,9 @@ type config struct {
 	tlsCA   string
 	tlsCert string
 	tlsKey  string
+
+	renewURL  string
+	renewRoot string
 }
 
 // Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
@@ -83,11 +86,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			"loopback address that serves /healthz and /readyz",
 		)
 		flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
+		flags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with -renew-root and -tls-cert")
+		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
 	}
 
 	err := flags.Parse(args)
 	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
-		(applying && cfg.hosts == "") || (!applying && cfg.host == "") {
+		(applying && cfg.hosts == "") || (!applying && cfg.host == "") ||
+		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
 		_, _ = fmt.Fprintln(stderr, usage)
 
 		return exitUsage
