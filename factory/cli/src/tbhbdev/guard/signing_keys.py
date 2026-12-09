@@ -6,6 +6,7 @@ from typing import cast
 import httpx2
 
 from tbhbdev.support.github import tls as github_tls
+lazy from tbhbdev.support.json import JSON
 
 KEYS_URL = "https://api.github.com/users/tbhb-agent/ssh_signing_keys?per_page=100"
 MAX_KEYS_BYTES = 1024 * 1024
@@ -48,7 +49,7 @@ def public_keys(
         message = "expected a GitHub signing key list"
         raise TypeError(message)
     keys: list[str] = []
-    for entry in cast("list[dict[str, object]]", entries):
+    for entry in cast("list[JSON]", entries):
         key = entry["key"]
         if not isinstance(key, str):
             message = "expected an OpenSSH public key string"

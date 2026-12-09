@@ -54,6 +54,10 @@ def test_usage_lists_every_tool() -> None:
         assert f"  {name}\n" in USAGE
 
 
+def test_secret_command_is_registered() -> None:
+    assert cli.TOOLS["secret"] is secret.main
+
+
 @pytest.mark.parametrize("name", ["nope", "unknown-tool", "agy"])
 def test_unknown_tool_fails_with_usage(
     name: str, capsys: pytest.CaptureFixture[str]

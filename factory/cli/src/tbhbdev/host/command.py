@@ -33,6 +33,8 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from tbhbdev.support.json import JSON
+
 # Each limit is one constant; change it here.
 MAX_COMMITS_BEHIND = 50
 MAX_HOURS_BEHIND = 6
@@ -205,7 +207,7 @@ def _all_checks(
     ]
 
 
-def write(path: Path, data: dict[str, object]) -> None:
+def write(path: Path, data: JSON) -> None:
     """Replace PATH with DATA as JSON, so a reader never sees half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=".host-fitness-")
@@ -271,8 +273,8 @@ def _print_repair(
 _FITNESS_FILE = ".local/state/tbhbdev/host-fitness.json"
 
 
-def _write_fitness(home: Path, checks: list[Check], start: float) -> dict[str, object]:
-    report: dict[str, object] = {
+def _write_fitness(home: Path, checks: list[Check], start: float) -> JSON:
+    report: JSON = {
         "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "revision": revision(),
         "fit": all(check.ok for check in checks),

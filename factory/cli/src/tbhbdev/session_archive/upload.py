@@ -21,6 +21,7 @@ from pathlib import Path
 import httpx2
 
 from tbhbdev.support.base_dirs import load_base_dirs
+lazy from tbhbdev.support.json import JSON
 
 GUARD_KEY = "_guard/repeat-put-probe"
 LOKI_URL_ENV = "TBHBDEV_LOKI_URL"
@@ -124,7 +125,7 @@ def _session_id_for(filename: str) -> str:
     raise _UploadError
 
 
-def _send_loki(client: httpx2.Client, loki_url: str, entry: dict[str, object]) -> None:
+def _send_loki(client: httpx2.Client, loki_url: str, entry: JSON) -> None:
     if not loki_url:
         return
     values = [[str(time.time_ns()), json.dumps(entry)]]
@@ -138,7 +139,7 @@ def _put_json(
     config: Config,
     creds: tuple[str, str] | None,
     key: str,
-    doc: dict[str, object],
+    doc: JSON,
 ) -> str:
     return _put_create_only(client, config, creds, key, json.dumps(doc).encode())
 
@@ -159,7 +160,7 @@ def _upload_run(
     launch_hash = _hash_id(f"{run_name}\n{digests}")
     counts = {"created": 0, "refused_repeat": 0}
     keys: list[str] = []
-    by_session: dict[str, list[dict[str, object]]] = {}
+    by_session: dict[str, list[JSON]] = {}
 
     for item in files:
         name = str(item["name"])
@@ -174,7 +175,7 @@ def _upload_run(
 
     for s_hash, s_files in sorted(by_session.items()):
         key = f"index/session/{harness}/{s_hash}.json"
-        doc: dict[str, object] = {
+        doc: JSON = {
             "harness": harness,
             "session_hash": s_hash,
             "run": run_name,
@@ -185,7 +186,7 @@ def _upload_run(
         keys.append(key)
 
     launch_key = f"index/launch/{launch_hash}.json"
-    launch_doc: dict[str, object] = {
+    launch_doc: JSON = {
         "run": run_name,
         "launch_hash": launch_hash,
         "harness": harness,

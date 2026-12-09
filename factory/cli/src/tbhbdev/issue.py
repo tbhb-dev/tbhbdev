@@ -41,7 +41,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 
 EXIT_STALE = 75
 
-READ_VERBS = frozenset({"list", "show"})
+READ_VERBS = frozenset({"list", "show", "render"})
 NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
 
 
