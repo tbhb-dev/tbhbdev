@@ -6,11 +6,6 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_driver_example import (
-    Remote,
-    git_in,
-)
-from driver_run_example import BUILD
 from driver_scenarios import (
     CONFIG,
     PREPARE,
@@ -23,6 +18,11 @@ from tbhbdev.agent import cleanup, metadata, model, runfiles, transport
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_driver_example import (
+    Remote,
+    git_in,
+)
+from tbhbdev.testing.builders.driver_run_example import BUILD
 
 if TYPE_CHECKING:
     from pathlib import Path

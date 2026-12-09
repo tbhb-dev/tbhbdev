@@ -13,7 +13,7 @@ from driver_scenarios import (
 from tbhbdev.agent import app_server, metadata
 
 if TYPE_CHECKING:
-    from agent_driver_example import Remote
+    from tbhbdev.testing.builders.agent_driver_example import Remote
 
 
 @pytest.mark.parametrize(

@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import launch_arguments
-from agent_example import settings
 
 from tbhbdev.agent import app_server, host_tools, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.metadata import save
+from tbhbdev.testing.builders.agent_driver_example import launch_arguments
+from tbhbdev.testing.builders.agent_example import settings
 
 if TYPE_CHECKING:
     from pathlib import Path

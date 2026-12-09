@@ -13,7 +13,6 @@ from importlib import metadata as pkg
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
-from agent_example import LINUX, settings
 
 from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import cli_bundle, metadata, transport
@@ -24,6 +23,7 @@ from tbhbdev.agent.launch import command, ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_example import LINUX, settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -558,20 +558,6 @@ def test_disabled_host_refuses_without_probing(
     with pytest.raises(Invalid, match="max_concurrent_runs is 0"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
-
-
-STOP_CONFIGS = {
-    "no config file": None,
-    "no operator section": '[agent]\nname = "example"\n',
-    "operator section": '[operator]\nstate_dir = "/var/lib/example/state"\n',
-}
-
-
-@pytest.fixture(params=list(STOP_CONFIGS))
-def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
-    text = STOP_CONFIGS[request.param]
-    if text is not None:
-        config_file.write_text(text)
 
 
 @pytest.mark.usefixtures("stop_config")

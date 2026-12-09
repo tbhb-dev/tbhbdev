@@ -5,10 +5,10 @@ import shlex
 from dataclasses import replace
 
 import pytest
-from agent_example import LINUX
 
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.testing.builders.agent_example import LINUX
 
 SCAN_DIGEST = "5ca9" * 16
 

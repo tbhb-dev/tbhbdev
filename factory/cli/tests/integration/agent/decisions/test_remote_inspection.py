@@ -9,15 +9,6 @@ lazy from pathlib import Path
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import (
-    commit_in,
-    git_in,
-    launch_arguments,
-    mirror_in,
-    write_standalone_fake,
-)
-from agent_example import settings
-from remote_script_example import clone_in, execute, execute_ssh, no_session
 
 from tbhbdev.agent import metadata
 from tbhbdev.agent import settings as agent_settings
@@ -26,6 +17,20 @@ from tbhbdev.agent.driver.inspection import inspect
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_driver_example import (
+    commit_in,
+    git_in,
+    launch_arguments,
+    mirror_in,
+    write_standalone_fake,
+)
+from tbhbdev.testing.builders.agent_example import settings
+from tbhbdev.testing.builders.remote_script_example import (
+    clone_in,
+    execute,
+    execute_ssh,
+    no_session,
+)
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

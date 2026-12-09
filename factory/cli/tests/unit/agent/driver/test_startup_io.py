@@ -16,8 +16,9 @@ from tbhbdev.support import ssh
 lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
-    from agent_driver_example import Remote
     from pytest_mock import MockerFixture
+
+    from tbhbdev.testing.builders.agent_driver_example import Remote
 
 
 @pytest.mark.parametrize("reason", ["policy refused", "host tainted"])

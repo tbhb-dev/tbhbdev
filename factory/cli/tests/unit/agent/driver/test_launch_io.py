@@ -8,10 +8,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import (
-    Remote,
-    setup,
-)
 from driver_scenarios import (
     COMMIT,
     CONFIG,
@@ -29,6 +25,10 @@ from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.launch import usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_driver_example import (
+    Remote,
+    setup,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

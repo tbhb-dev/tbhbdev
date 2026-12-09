@@ -2,10 +2,9 @@
 
 import sys
 
-from agent_example import paths
-
 from tbhbdev.agent.credentials import Delivery
 from tbhbdev.agent.run_host.state import Prepared
+from tbhbdev.testing.builders.agent_example import paths
 
 
 def test_prepared_auth_is_omitted_from_the_representation() -> None:
