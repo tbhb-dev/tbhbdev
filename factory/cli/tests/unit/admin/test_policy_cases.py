@@ -5,7 +5,7 @@
 import pytest
 from conftest import SAFE_ENVIRONMENT
 
-from tbhbdev.admin import policy, policy_ruleset
+from tbhbdev.admin.policy import rules, ruleset
 
 ENVIRONMENT_PATH = "/repos/tbhb-dev/widget/environments/test"
 
@@ -485,9 +485,9 @@ REFUSALS: list[tuple[str, str, str, object]] = [
 
 @pytest.mark.parametrize(("code", "method", "path", "body"), REFUSALS)
 def test_refusal_table(code: str, method: str, path: str, body: object) -> None:
-    decision = policy.check(method, path, body)
-    assert decision == policy.Decision(
-        allowed=False, code=code, path=policy.normalize(path)
+    decision = rules.check(method, path, body)
+    assert decision == rules.Decision(
+        allowed=False, code=code, path=rules.normalize(path)
     )
 
 
@@ -513,14 +513,14 @@ def test_refusal_table(code: str, method: str, path: str, body: object) -> None:
     ],
 )
 def test_ambiguous_paths(path: str) -> None:
-    assert policy.check("GET", path) == policy.Decision(
+    assert rules.check("GET", path) == rules.Decision(
         allowed=False, code="ambiguous_path", path=""
     )
 
 
 @pytest.mark.parametrize("method", ["HEAD", "OPTIONS", "CONNECT", "TRACE", "get", ""])
 def test_invalid_methods(method: str) -> None:
-    assert policy.check(method, "/repos/tbhb-dev/widget") == policy.Decision(
+    assert rules.check(method, "/repos/tbhb-dev/widget") == rules.Decision(
         allowed=False, code="invalid_method", path="/repos/tbhb-dev/widget"
     )
 
@@ -535,24 +535,24 @@ def test_invalid_methods(method: str) -> None:
     ],
 )
 def test_default_deny(path: str) -> None:
-    assert policy.check("POST", path) == policy.Decision(
+    assert rules.check("POST", path) == rules.Decision(
         allowed=False, code="endpoint_denied", path=path
     )
 
 
 @pytest.mark.parametrize("body", [[], [1], "text", 7, False])
 def test_body_must_be_object(body: object) -> None:
-    assert policy.check("PATCH", "/repos/tbhb-dev/widget", body) == policy.Decision(
+    assert rules.check("PATCH", "/repos/tbhb-dev/widget", body) == rules.Decision(
         allowed=False, code="invalid_body", path="/repos/tbhb-dev/widget"
     )
 
 
 @pytest.mark.parametrize("path", ["/repos/tbhb-dev/widget", "/orgs/tbhb-dev"])
 def test_unknown_settings(path: str) -> None:
-    assert policy.check("PATCH", path, {"unknown": True}) == policy.Decision(
+    assert rules.check("PATCH", path, {"unknown": True}) == rules.Decision(
         allowed=False, code="unknown_setting", path=path
     )
-    assert policy.check("PATCH", path, {"description": "example"}).allowed
+    assert rules.check("PATCH", path, {"description": "example"}).allowed
 
 
 @pytest.mark.parametrize(
@@ -736,47 +736,47 @@ def test_unknown_settings(path: str) -> None:
 def test_allowed_neighbors(
     method: str, path: str, body: object, permission: str
 ) -> None:
-    assert policy.check(method, path, body) == policy.Decision(
+    assert rules.check(method, path, body) == rules.Decision(
         allowed=True, code="allowed", path=path, permission=permission
     )
 
 
 def test_owner_check_ignores_paths_outside_repos_and_orgs() -> None:
-    assert policy.check("GET", "/user").code == "endpoint_denied"
-    assert policy.check("GET", "/repos/tbhb-dev").code == "endpoint_denied"
-    assert policy.check("GET", "/orgs/tbhb-dev").allowed is True
+    assert rules.check("GET", "/user").code == "endpoint_denied"
+    assert rules.check("GET", "/repos/tbhb-dev").code == "endpoint_denied"
+    assert rules.check("GET", "/orgs/tbhb-dev").allowed is True
 
 
 def test_a_repository_named_merge_or_reviews_is_not_a_refusal() -> None:
-    assert policy.check("GET", "/repos/tbhb-dev/merge").allowed is True
-    assert policy.check("PATCH", "/repos/tbhb-dev/reviews", {}).allowed is True
+    assert rules.check("GET", "/repos/tbhb-dev/merge").allowed is True
+    assert rules.check("PATCH", "/repos/tbhb-dev/reviews", {}).allowed is True
 
 
 def test_fold_false_keeps_case_and_still_refuses_non_ascii_fold() -> None:
-    assert policy.normalize("/Repos/Acme/README.md?x=1", fold=False) == (
+    assert rules.normalize("/Repos/Acme/README.md?x=1", fold=False) == (
         "/Repos/Acme/README.md"
     )
-    assert policy.normalize("/REPOS/ACME/README.MD") == "/repos/acme/readme.md"
-    assert policy.normalize(f"/repos/{chr(0x212A)}acme/x") == ""
-    assert policy.normalize(f"/repos/{chr(0x212A)}acme/x", fold=False) == ""
+    assert rules.normalize("/REPOS/ACME/README.MD") == "/repos/acme/readme.md"
+    assert rules.normalize(f"/repos/{chr(0x212A)}acme/x") == ""
+    assert rules.normalize(f"/repos/{chr(0x212A)}acme/x", fold=False) == ""
 
 
 def test_normalization_and_nested_fields() -> None:
     assert (
-        policy.normalize("/REPOS/TBHB-DEV/%77idget/?page=2") == "/repos/tbhb-dev/widget"
+        rules.normalize("/REPOS/TBHB-DEV/%77idget/?page=2") == "/repos/tbhb-dev/widget"
     )
-    assert policy.fields({"Outer": [{"Role": "admin"}], "empty": []}) == {
+    assert rules.fields({"Outer": [{"Role": "admin"}], "empty": []}) == {
         "outer",
         "role",
         "empty",
     }
-    assert not policy_ruleset.protection(
+    assert not ruleset.protection(
         "PUT", "/repos/tbhb-dev/widget/branches/main/protection", {}
     )
-    assert not policy_ruleset.protection(
+    assert not ruleset.protection(
         "POST", "/repos/tbhb-dev/widget/rulesets", {"enforcement": "active"}
     )
-    assert not policy_ruleset.protection(
+    assert not ruleset.protection(
         "POST",
         "/repos/tbhb-dev/widget/branches/main/protection/required_signatures",
         {"unknown": True},
@@ -785,54 +785,54 @@ def test_normalization_and_nested_fields() -> None:
 
 @pytest.mark.parametrize("field", ["role", "permission", "permissions", "team_id"])
 def test_role_fields_without_membership_path(field: str) -> None:
-    assert policy.check(
+    assert rules.check(
         "POST", "/orgs/tbhb-dev/hooks", {"config": {field: "admin"}}
-    ) == policy.Decision(
+    ) == rules.Decision(
         allowed=False, code="membership_change", path="/orgs/tbhb-dev/hooks"
     )
 
 
 @pytest.mark.parametrize("field", ["spending_limit", "use_static_ip"])
 def test_paid_fields(field: str) -> None:
-    assert policy.check("PATCH", "/orgs/tbhb-dev", {field: 100}) == policy.Decision(
+    assert rules.check("PATCH", "/orgs/tbhb-dev", {field: 100}) == rules.Decision(
         allowed=False, code="paid_feature", path="/orgs/tbhb-dev"
     )
 
 
 @pytest.mark.parametrize("path", ["/repos/tbhb-dev/widget", "/orgs/tbhb-dev"])
 def test_get_settings_has_no_write_field_restriction(path: str) -> None:
-    assert policy.check("GET", path, {"unknown": True}).allowed is True
+    assert rules.check("GET", path, {"unknown": True}).allowed is True
 
 
 def test_complete_setting_lists() -> None:
-    repository: dict[str, object] = dict.fromkeys(policy.SETTINGS - {"archived"}, True)
+    repository: dict[str, object] = dict.fromkeys(rules.SETTINGS - {"archived"}, True)
     repository.update(allow_auto_merge=False, private=True, visibility="private")
-    assert policy.check("PATCH", "/repos/tbhb-dev/widget", repository).allowed is True
+    assert rules.check("PATCH", "/repos/tbhb-dev/widget", repository).allowed is True
     organization = dict.fromkeys(
         ["name", "description", "company", "blog", "email", "location"], "example"
     )
-    assert policy.check("PATCH", "/orgs/tbhb-dev", organization).allowed is True
+    assert rules.check("PATCH", "/orgs/tbhb-dev", organization).allowed is True
 
 
 @pytest.mark.parametrize(
     "path", ["/./repos/tbhb-dev/widget", "/repos/tbhb-dev/widget//"]
 )
 def test_first_and_last_empty_or_dot_segments(path: str) -> None:
-    assert policy.normalize(path) == ""
+    assert rules.normalize(path) == ""
 
 
 def test_requested_reviewers_lists_each_user_and_team() -> None:
     body: dict[str, object] = {
         "reviewers": [{"type": "User", "id": 1}, {"type": "Team", "id": 2}]
     }
-    assert policy.requested_reviewers(body) == {("User", 1), ("Team", 2)}
+    assert rules.requested_reviewers(body) == {("User", 1), ("Team", 2)}
 
 
 @pytest.mark.parametrize("value", ["public", "PUBLIC", "Public"])
 def test_public_visibility_is_refused_on_any_path(value: str) -> None:
-    assert policy.visibility_refusal(
+    assert rules.visibility_refusal(
         "PATCH", "/orgs/tbhb-dev/other", {"visibility": value}
     )
-    assert not policy.visibility_refusal(
+    assert not rules.visibility_refusal(
         "PATCH", "/orgs/tbhb-dev/other", {"visibility": "private"}
     )
