@@ -57,8 +57,8 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:threads",
         "//factory/cli/src/tbhbdev/support/github:graphql",
+        "//factory/cli/src/tbhbdev/testing/fakes:review_api",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/integration/review:test_review_doc_support",
         "@cli_pip//pytest",
     ],
 )
