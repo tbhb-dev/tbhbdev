@@ -1,0 +1,10 @@
+---
+host_health_worker_account: temporal-health
+host_health_worker_binary: /usr/local/bin/host-health
+host_health_worker_state_dir: /var/lib/temporal-health
+host_health_worker_health_address: 127.0.0.1:8080
+# Both empty leaves renewal off.
+host_health_worker_renew_url: ""
+host_health_worker_renew_root: ""
+host_health_worker_repo: "{{ role_path }}/../../../.."
+host_health_worker_run: true

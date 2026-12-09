@@ -233,6 +233,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/host-health:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "mcp_go_mod_proxy",
+    go_sum = "//factory/mcp:go.sum",
+)
+go_mod_proxy.from_file(
     name = "cli_go_mod_proxy",
     go_sum = "//factory/cli:go.sum",
 )
@@ -261,6 +265,7 @@ use_repo(
     "event_gateway_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
+    "mcp_go_mod_proxy",
     "support_go_mod_proxy",
     "x_go_mod_proxy",
 )
