@@ -78,24 +78,18 @@ def test_refused_auth_is_moved_whole_to_private_recovery(tmp_path: Path) -> None
     assert len(list((run.home / ".codex-recovery").glob("*/auth.json"))) == 2
     names = {p.name for p in (run.home / ".codex-recovery").iterdir()}
     assert len(names) == 2
-    assert all(re.fullmatch(r"example-\d{8}T\d{6}\.\d{6}Z", n) for n in names)
+    assert all(re.fullmatch(r"example-\d{8}T\d{6}\.\d{6}Z", name) for name in names)
     assert source.read_text() == prepared.auth_before
     assert "fixture-live-token" not in run.files.path("log").read_text()
 
 
-def test_recovery_directory_collision_advances_one_microsecond(tmp_path: Path) -> None:
-    run = make_run(tmp_path)
+def test_recovery_dir_steps_past_a_taken_stamp(tmp_path: Path) -> None:
     instant = datetime(2026, 1, 1, tzinfo=UTC)
-    recovered = []
-    for _ in range(2):
-        source = run.home / "auth.json"
-        runfiles.atomic(source, "{}")
-        recovered.append(host_auth.recover_auth(run, source, instant))
-    assert [p.parent.name for p in recovered] == [
-        "example-20260101T000000.000000Z",
-        "example-20260101T000000.000001Z",
-    ]
-    assert stat.S_IMODE(recovered[0].parent.stat().st_mode) == 0o700
+    first = host_auth.claim_recovery_dir(tmp_path, "example", instant)
+    second = host_auth.claim_recovery_dir(tmp_path, "example", instant)
+    assert first.name == "example-20260101T000000.000000Z"
+    assert second.name == "example-20260101T000000.000001Z"
+    assert stat.S_IMODE(second.stat().st_mode) == 0o700
 
 
 @pytest.mark.parametrize("failure", [False, True])

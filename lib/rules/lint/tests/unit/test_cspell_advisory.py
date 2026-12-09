@@ -4,9 +4,9 @@
 import subprocess
 import sys
 from runpy import run_path
-from unittest.mock import Mock  # noqa: TID251
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint import cspell_advisory
 
@@ -38,18 +38,16 @@ def test_cspell_result(
     status: int,
     output: tuple[bytes, bytes],
     expected: tuple[int, bytes],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsysbinary: pytest.CaptureFixture[bytes],
 ) -> None:
     stdout, stderr = output
     expected_status, warning = expected
     args = ["--no-progress", "--", "path with spaces.md"]
     command = ["cspell", *args]
-    run = Mock(
-        return_value=subprocess.CompletedProcess(command, status, stdout, stderr)
-    )
-    monkeypatch.setattr(sys, "argv", ["cspell_advisory.py", *args])
-    monkeypatch.setattr(subprocess, "run", run)
+    mocker.patch.dict(vars(sys), argv=["cspell_advisory.py", *args])
+    completed = subprocess.CompletedProcess(command, status, stdout, stderr)
+    run = mocker.patch.object(subprocess, "run", autospec=True, return_value=completed)
 
     with pytest.raises(SystemExit) as exited:
         run_path(cspell_advisory.__file__, run_name="__main__")

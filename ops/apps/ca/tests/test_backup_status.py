@@ -2,13 +2,14 @@ import io
 import json
 import os
 import sys
+import time
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
-from unittest.mock import Mock
-from urllib.request import Request
+from urllib.request import OpenerDirector, Request
 lazy from types import ModuleType
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 SCRIPT = Path(__file__).resolve().parents[1] / "backup/status.py"
 
@@ -24,23 +25,28 @@ def status() -> ModuleType:
 
 
 def test_record_preserves_last_success(
-    status: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    status: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     baseline = tmp_path / "monitor-start"
     baseline.touch()
     os.utime(baseline, (10, 10))
-    monkeypatch.setattr(sys, "argv", ["status", "record", "--state", str(tmp_path)])
+    mocker.patch.dict(vars(sys), argv=["status", "record", "--state", str(tmp_path)])
     assert status.read_status(tmp_path) == (0, 10)
     monkeypatch.setenv("SERVICE_RESULT", "exit-code")
     status.main()
     assert status.read_status(tmp_path) == (1, 10)
     monkeypatch.setenv("SERVICE_RESULT", "success")
-    monkeypatch.setattr(status.time, "time", Mock(return_value=100))
+    before = int(time.time())
     status.main()
-    assert status.read_status(tmp_path) == (0, 100)
+    failed, last_success = status.read_status(tmp_path)
+    assert failed == 0
+    assert before <= last_success <= int(time.time())
     monkeypatch.setenv("SERVICE_RESULT", "timeout")
     status.main()
-    assert status.read_status(tmp_path) == (1, 100)
+    assert status.read_status(tmp_path) == (1, last_success)
     assert not (tmp_path / "status.pending").exists()
 
 
@@ -48,19 +54,16 @@ def test_record_preserves_last_success(
     "reply", [b"{}", b'{"partialSuccess": {"rejectedDataPoints": "2"}}']
 )
 def test_publish(
-    status: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reply: bytes
+    status: ModuleType, tmp_path: Path, mocker: MockerFixture, reply: bytes
 ) -> None:
     (tmp_path / "status.json").write_text("[1, 100]")
     endpoint = "http://otlp.example.test:4318/v1/metrics"
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["status", "publish", "--state", str(tmp_path), "--endpoint", endpoint],
-    )
-    monkeypatch.setattr(status.time, "time_ns", Mock(return_value=101_000_000_000))
-    opener = Mock()
+    argv = ["status", "publish", "--state", str(tmp_path), "--endpoint", endpoint]
+    mocker.patch.dict(vars(sys), argv=argv)
+    opener = mocker.create_autospec(OpenerDirector, instance=True)
     opener.open.return_value = io.BytesIO(reply)
-    monkeypatch.setattr(status, "build_opener", Mock(return_value=opener))
+    mocker.patch.object(status, "build_opener", autospec=True, return_value=opener)
+    before = time.time_ns()
     if reply == b"{}":
         status.main()
     else:
@@ -78,8 +81,9 @@ def test_publish(
     ]
     points = [metric["gauge"]["dataPoints"][0] for metric in scope["metrics"]]
     assert [point["asInt"] for point in points] == ["1", "100"]
+    assert len({point["timeUnixNano"] for point in points}) == 1
     for point in points:
-        assert point["timeUnixNano"] == "101000000000"
+        assert before <= int(point["timeUnixNano"]) <= time.time_ns()
         assert point["attributes"] == [
             {"key": "host", "value": {"stringValue": "nas-a"}}
         ]

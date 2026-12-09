@@ -4,7 +4,6 @@
 """Tests for ruleset contexts and CI conclusion dependencies."""
 
 import json
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -251,12 +250,10 @@ def test_read_and_parse_errors_are_one_line_with_path(
 def test_main_prints_each_failure(
     files: tuple[Path, Path],
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ruleset, _ = files
     contexts(ruleset, ["first", "second"])
-    monkeypatch.setattr(sys, "argv", ["check_status_checks.py", *map(str, files)])
-    assert checker.main() == 1
+    assert checker.main([*map(str, files)]) == 1
     assert capsys.readouterr().out == (
         f"{ruleset.as_posix()}: required context 'first' has no matching CI job\n"
         f"{ruleset.as_posix()}: required context 'second' has no matching CI job\n"

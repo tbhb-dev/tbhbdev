@@ -3,10 +3,12 @@
 
 import io
 import subprocess
+import sys
 from importlib import metadata
 
-import pytest
 from clipkg import layout
+lazy import pytest
+lazy from pytest_mock import MockerFixture
 
 
 def test_the_member_is_installed() -> None:
@@ -20,9 +22,7 @@ def test_its_console_script_runs() -> None:
     assert done.stdout == "2\n"
 
 
-def test_main(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO("x\n\ny\nz\n"))
+def test_main(capsys: pytest.CaptureFixture[str], mocker: MockerFixture) -> None:
+    mocker.patch.dict(vars(sys), stdin=io.StringIO("x\n\ny\nz\n"))
     layout.main()
     assert capsys.readouterr().out == "3\n"

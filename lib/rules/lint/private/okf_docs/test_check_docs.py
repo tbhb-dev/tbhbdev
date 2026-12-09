@@ -5,7 +5,6 @@
 
 import json
 import shutil
-import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -607,8 +606,7 @@ def test_main_defaults_to_the_current_directory_and_argv(
 ) -> None:
     project(tmp_path, {"docs/index.md": ROOT_INDEX})
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["check_docs.py"])
-    assert check_docs.main() == 0
+    assert check_docs.main([]) == 0
     assert capsys.readouterr().out.startswith("OK: ")
 
 

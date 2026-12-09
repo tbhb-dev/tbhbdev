@@ -11,6 +11,8 @@ valid:
   - clock.advance(5)
   - import time
   - "def test_it(clock, fs_port): ..."
+  - mocker.patch.object(host_auth, "stop_agent", autospec=True)
+  - mocker.patch.object(process_group, "stop_started", autospec=True)
 invalid:
   - import freezegun
   - from freezegun import freeze_time
@@ -25,3 +27,7 @@ invalid:
   - mocker.patch.object(cleanup, "datetime", autospec=True)
   - patch.object(mod, "os", autospec=True)
   - "def test_it(fs): ..."
+  - mocker.patch.object(host_auth, "datetime", autospec=True)
+  - mocker.patch.object(mod, "time", autospec=True)
+  - patch.object(mod, "sleep", autospec=True)
+  - mocker.patch.object(Path, "mkdir", autospec=True)

@@ -16,17 +16,22 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
-def recover_auth(run: Run, destination: Path, instant: datetime | None = None) -> Path:
-    parent = runfiles.private_dir(run.home / ".codex-recovery")
-    instant = instant or datetime.now(UTC)
+def claim_recovery_dir(parent: Path, name: str, instant: datetime) -> Path:
+    """Create a private directory under PARENT stamped at INSTANT or later."""
     while True:
         stamp = instant.strftime("%Y%m%dT%H%M%S.%fZ")
-        directory = parent / f"{run.files.name}-{stamp}"
+        directory = parent / f"{name}-{stamp}"
         try:
             directory.mkdir(mode=0o700)
-            break
         except FileExistsError:
             instant += timedelta(microseconds=1)
+        else:
+            return directory
+
+
+def recover_auth(run: Run, destination: Path) -> Path:
+    parent = runfiles.private_dir(run.home / ".codex-recovery")
+    directory = claim_recovery_dir(parent, run.files.name, datetime.now(UTC))
     recovered = directory / "auth.json"
     destination.replace(recovered)
     return recovered
