@@ -64,6 +64,7 @@ __all__ = [
     "reopen_issue",
     "repair_roll_up",
     "roll_up_ancestors",
+    "scan_secrets",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -106,16 +107,12 @@ def _client(
 
 
 def _scan(text: str, what: str, visibility: str) -> None:
+    """Refuse text when the secret scan finds a match or cannot run."""
     try:
         code, top = git("rev-parse", "--show-toplevel")
         root = Path(top) if code == 0 else Path.cwd()
-        secret_scan.scan(
-            text,
-            what,
-            root=root,
-            gitleaks=resolve("gitleaks", root, unwrapped=True),
-            visibility=visibility,
-        )
+        tool = resolve("gitleaks", root, unwrapped=True)
+        secret_scan.scan(text, what, root=root, gitleaks=tool, visibility=visibility)
     except secret_scan.FindingRefusal as exc:
         raise Refused(str(exc)) from None
     except SystemExit, OSError, UnicodeError, subprocess.TimeoutExpired:
@@ -469,3 +466,4 @@ def repair_roll_up(
 
 check_text = _check_text
 resolve_client = _client
+scan_secrets = _scan

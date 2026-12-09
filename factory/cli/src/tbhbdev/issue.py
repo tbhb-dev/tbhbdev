@@ -30,9 +30,8 @@ from tbhbdev import (
 )
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import client, read, relations, restore
-from tbhbdev.content.issue.client import GitHubClient, SubprocessError
+from tbhbdev.content.issue.client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.content.issue.plans import members
-from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
@@ -185,7 +184,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         args.request_id = args.request_id or uuid4().hex
         original = (args.original_author, args.original_time)
         request = (args.request_id, args.if_version)
-        note = WorkNote(args.body, args.kind, args.corrects, original, request)
+        note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
     issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
@@ -245,18 +244,20 @@ def _fields(args: argparse.Namespace, state: object) -> dict[str, str]:
 
 
 def _run_vault(args: argparse.Namespace, vault: Path) -> str:
-    filename = args.id if args.id.endswith(".md") else f"{args.id}.md"
-    note = (vault / filename).resolve()
+    note = (vault / f"{args.id.removesuffix('.md')}.md").resolve()
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
     with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
-        raw = note.read_bytes()
-        if args.if_sha != sha256(raw).hexdigest():
+        if args.if_sha != sha256(raw := note.read_bytes()).hexdigest():
             msg = "vault note changed or --if-sha was omitted"
             raise _StaleNote(msg)
         edited = _edit_note(args, raw.decode())
+        issue_title.refuse_vale(getattr(args, "title", None))
+        for field in ("title", "body"):
+            if text := getattr(args, field, None):
+                content.scan_secrets(text, f"issue {field}", "PUBLIC")
         if not args.dry_run:
             with TemporaryDirectory(dir=note.parent) as directory:
                 temporary = Path(directory) / note.name
@@ -303,9 +304,8 @@ def _run_snapshot_write(args: argparse.Namespace) -> str:
     _check_version(args, version)
     updated = item | _fields(args, item.get("state"))
     if args.verb == "comment":
-        comments = cast("list[object]", updated.get("comments", []))
         note = {"body": args.body, "request_id": args.request_id}
-        updated["comments"] = [*comments, note]
+        updated["comments"] = [*cast("list[object]", updated.get("comments", [])), note]
     updated["version"] = cast("int", version) + 1
     if args.request_id is not None:
         updated["last_request_id"] = args.request_id

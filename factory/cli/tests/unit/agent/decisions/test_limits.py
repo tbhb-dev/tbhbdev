@@ -202,15 +202,15 @@ def test_split_unfit_takes_only_a_last_unfit_line() -> None:
     assert limits.split_unfit(f"{row}\n3 1\n") == (f"{row}\n3 1\n", False)
 
 
-def test_an_unfit_host_is_refused_even_when_its_numbers_are_fine() -> None:
+def test_an_unfit_host_only_adds_a_warning() -> None:
     fine = limits.judge(LINUX, FINE, 0, recent=0, ignore=False)
-    decision = limits.refuse_unfit(LINUX, fine, ignore=False)
-    assert decision.refuse is True
-    assert decision.reason == "unfit"
-    assert decision.message.startswith("example-linux: host fitness check failed")
-    ignored = limits.refuse_unfit(LINUX, fine, ignore=True)
-    assert (ignored.refuse, ignored.reason) == (False, None)
-    assert ignored.message == "warning: example-linux: host fitness check failed"
+    decision = limits.warn_unfit(LINUX, fine)
+    assert (decision.refuse, decision.reason) == (False, None)
+    assert decision.message == "warning: example-linux: host fitness check failed"
+    busy = limits.Decision(refuse=True, message="busy", reason="load")
+    kept = limits.warn_unfit(LINUX, busy)
+    assert (kept.refuse, kept.reason) == (True, "load")
+    assert kept.message.startswith("busy\nwarning:")
 
 
 def test_decide_charges_only_recent_runs_in_the_memory_reservation() -> None:
