@@ -55,6 +55,17 @@ def shipped_scan(name: str = "example", mode: int = 0o600) -> Path:
     return path
 
 
+def _patch(
+    mocker: MockerFixture, target: object, name: str, **behavior: object
+) -> None:
+    """Double `target.name` with its signature, or reuse the fixture's double."""
+    double = getattr(target, name)
+    if not hasattr(double, "reset_mock"):
+        double = mocker.patch.object(target, name, autospec=True)
+    for key, value in {"side_effect": None, **behavior}.items():
+        setattr(double, key, value)
+
+
 @pytest.fixture
 def dispatched(
     mocker: MockerFixture,
@@ -72,14 +83,10 @@ def dispatched(
         calls.append((loaded[-1], active.files.path("build").exists()))
         return 7
 
-    mocker.patch.object(run.dispatcher.intake, "load", autospec=True, side_effect=load)
-    mocker.patch.object(
-        run.dispatcher.build_info, "line", autospec=True, side_effect=lambda: "tbhbdev"
-    )
-    mocker.patch.object(
-        run.dispatcher.execution, "execute", autospec=False, new=execute
-    )
-    mocker.patch.object(metadata, "distribution", autospec=False, new=installed)
+    _patch(mocker, run.dispatcher.intake, "load", side_effect=load)
+    _patch(mocker, run.dispatcher.build_info, "line", return_value="tbhbdev")
+    _patch(mocker, run.dispatcher.execution, "execute", side_effect=execute)
+    _patch(mocker, metadata, "distribution", side_effect=installed)
     return calls
 
 
@@ -92,10 +99,7 @@ def started(
     for name in ("example", "other"):
         shipped_scan(name)
 
-    def matches(_lib: Path, _sha256: str) -> bool:
-        return True
-
-    mocker.patch.object(run.cli_bundle, "matches", autospec=True, side_effect=matches)
+    _patch(mocker, run.cli_bundle, "matches", return_value=True)
     return dispatched
 
 
@@ -135,9 +139,7 @@ def test_removes_the_shipped_cli_only_after_a_result(
             active.files.write("exit_code", "7\n")
         return 7
 
-    mocker.patch.object(
-        run.dispatcher.execution, "execute", autospec=True, side_effect=finish
-    )
+    _patch(mocker, run.dispatcher.execution, "execute", side_effect=finish)
 
     assert (
         run.main(
@@ -232,13 +234,8 @@ def test_uses_the_stamp_when_nothing_is_installed(
     started: list[tuple[argparse.Namespace, bool]],
     mocker: MockerFixture,
 ) -> None:
-    def missing(_name: str) -> Dist:
-        raise metadata.PackageNotFoundError
-
-    mocker.patch.object(metadata, "distribution", autospec=True, side_effect=missing)
-    mocker.patch.object(
-        version, "build_module", autospec=True, side_effect=lambda: None
-    )
+    _patch(mocker, metadata, "distribution", side_effect=metadata.PackageNotFoundError)
+    _patch(mocker, version, "build_module", return_value=None)
 
     assert run.main(["example", "--cli-sha256", DIGEST, *SCAN_ARGS], PROG) == 7
 
@@ -296,7 +293,8 @@ def test_a_bundle_that_differs_from_its_digest_starts_nothing(
     _, digest = pack(
         {"tbhbdev/cli.py": b"# CLI\n"}, {}, identity=COMMIT, distributions={}
     )
-    mocker.patch.object(run.cli_bundle, "PACKAGE", autospec=False, new=source.parent)
+    package = mocker.patch.object(run.cli_bundle, "PACKAGE", autospec=True)
+    package.parent = tmp_path
     (tmp_path / "requirements.txt").write_bytes(b"")
     source.write_bytes(b"# edited\n")
 
@@ -322,9 +320,7 @@ def test_removes_the_scan_config_only_after_a_result(
             active.files.write("exit_code", "7\n")
         return 7
 
-    mocker.patch.object(
-        run.dispatcher.execution, "execute", autospec=True, side_effect=finish
-    )
+    _patch(mocker, run.dispatcher.execution, "execute", side_effect=finish)
 
     assert run.main(["example", "--cli-sha256", DIGEST, *SCAN_ARGS], PROG) == 7
     assert scan.exists() is (not finished)

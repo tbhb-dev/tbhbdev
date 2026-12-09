@@ -53,6 +53,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -66,6 +67,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:hooks",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -137,6 +139,7 @@ cli_py_test(
     name = "test_plugins",
     srcs = ["test_plugins.py"],
     imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:plugins",
         "//factory/cli/tests:conftest",
@@ -148,6 +151,7 @@ cli_py_test(
     name = "test_prose_check",
     srcs = ["test_prose_check.py"],
     imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:prose_check",
         "//factory/cli/src/tbhbdev/pull_request:draft",
@@ -169,6 +173,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -191,6 +196,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -205,6 +211,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -217,6 +224,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:issue_import",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -247,6 +255,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -285,6 +294,7 @@ cli_py_test(
     name = "test_secrets",
     srcs = ["test_secrets.py"],
     imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
@@ -369,6 +379,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -378,6 +389,7 @@ cli_py_test(
     data = ["//factory/cli/src/tbhbdev:module_entrypoint"],
     extra_deps = ["//factory/cli/src/tbhbdev/identity:dispatcher"],
     imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
@@ -422,6 +434,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

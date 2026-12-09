@@ -29,6 +29,12 @@ def _installed(_name: str) -> FakeDistribution:
     return FakeDistribution()
 
 
+def _distribution(mocker: MockerFixture, side_effect: object) -> None:
+    mocker.patch.object(
+        metadata, "distribution", autospec=True, side_effect=side_effect
+    )
+
+
 def _expected_line(kind: str, commit: str = COMMIT) -> str:
     return f"hook-build: kind={kind} commit={commit} module={tbhbdev.__file__}"
 
@@ -46,7 +52,7 @@ def test_first_call_writes_once_and_distinct_kinds_write_separately(
     markers = tmp_path / "stamps"
     monkeypatch.setenv(stamp.LOG_ENV, str(log))
     monkeypatch.setenv(stamp.DIR_ENV, str(markers))
-    mocker.patch.object(metadata, "distribution", autospec=True, side_effect=_installed)
+    _distribution(mocker, _installed)
 
     stamp.record(["identity", "trailer", "COMMIT_EDITMSG"])
     first = _expected_line("identity trailer")
@@ -75,16 +81,16 @@ def test_first_call_writes_once_and_distinct_kinds_write_separately(
     ],
 )
 def test_kind_is_derived_from_command_words(
+    mocker: MockerFixture,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
     argv: list[str],
     expected: str,
 ) -> None:
     log = tmp_path / "run.log"
     monkeypatch.setenv(stamp.LOG_ENV, str(log))
     monkeypatch.setenv(stamp.DIR_ENV, str(tmp_path / "stamps"))
-    mocker.patch.object(metadata, "distribution", autospec=True, side_effect=_installed)
+    _distribution(mocker, _installed)
 
     stamp.record(argv)
 
@@ -141,21 +147,18 @@ def test_unset_or_empty_variables_write_nothing(
     ],
 )
 def test_uses_build_stamp_when_package_is_not_installed(
+    mocker: MockerFixture,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
     build_module: object,
     expected: str,
 ) -> None:
-    def missing(_name: str) -> FakeDistribution:
-        raise metadata.PackageNotFoundError
-
     log = tmp_path / "run.log"
     monkeypatch.setenv(stamp.LOG_ENV, str(log))
     monkeypatch.setenv(stamp.DIR_ENV, str(tmp_path / "stamps"))
-    mocker.patch.object(metadata, "distribution", autospec=True, side_effect=missing)
+    _distribution(mocker, metadata.PackageNotFoundError)
     mocker.patch.object(
-        version, "build_module", autospec=True, side_effect=lambda: build_module
+        version, "build_module", autospec=True, return_value=build_module
     )
 
     stamp.record(["run-stop-hook", "codex"])
@@ -173,7 +176,7 @@ def test_unwritable_log_path_raises_nothing(
     unwritable.mkdir()
     monkeypatch.setenv(stamp.LOG_ENV, str(unwritable))
     monkeypatch.setenv(stamp.DIR_ENV, str(tmp_path / "stamps"))
-    mocker.patch.object(metadata, "distribution", autospec=True, side_effect=_installed)
+    _distribution(mocker, _installed)
 
     stamp.record(["identity", "trailer"])
 

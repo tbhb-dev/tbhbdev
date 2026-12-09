@@ -6,12 +6,15 @@ import subprocess
 import sys
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint.private.review_policy import check_review_policy as checker
 
 
 @pytest.mark.parametrize("status", [0, 1, 2])
-def test_verdict(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+def test_verdict(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, status: int
+) -> None:
     calls: list[tuple[list[str], dict[str, str], bool]] = []
 
     def run(
@@ -21,7 +24,7 @@ def test_verdict(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
         return subprocess.CompletedProcess(command, status)
 
     monkeypatch.setenv("PYTHONPATH", "boot")
-    monkeypatch.setattr(subprocess, "run", run)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=run)
 
     assert checker.main(["src", "tree"]) == status
     assert calls[0][0] == [
@@ -37,7 +40,9 @@ def test_verdict(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
     assert calls[0][2] is False
 
 
-def test_python_path_without_inherited_one(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_python_path_without_inherited_one(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
     seen: list[str] = []
     checks: list[bool] = []
 
@@ -49,7 +54,7 @@ def test_python_path_without_inherited_one(monkeypatch: pytest.MonkeyPatch) -> N
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.delenv("PYTHONPATH", raising=False)
-    monkeypatch.setattr(subprocess, "run", run)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=run)
 
     assert checker.main(["src", "tree"]) == 0
     assert seen == ["src"]

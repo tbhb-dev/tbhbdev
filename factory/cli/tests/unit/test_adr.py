@@ -5,9 +5,9 @@
 from datetime import date
 from pathlib import Path
 from subprocess import CalledProcessError
-from unittest.mock import Mock
 
 import pytest
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import adr, cli
 from tbhbdev.adr_decision import DECIDER_FIELD, REVERSIBILITY_FIELD, Decision
@@ -30,8 +30,30 @@ SLUG = "cafe-store-notes-together"
 
 
 class Drafts:
-    def __init__(self, root: Path, capture: pytest.CaptureFixture[str]) -> None:
+    def __init__(
+        self,
+        root: Path,
+        capture: pytest.CaptureFixture[str],
+        mocker: MockerFixture,
+    ) -> None:
         self.root, self.capture = root, capture
+        unexpected = AssertionError("unexpected real GitHub access")
+        self.github: MockType = mocker.patch.object(
+            adr, "GitHubClient", autospec=True, side_effect=unexpected
+        )
+        self.origin: MockType = mocker.patch.object(
+            adr, "origin_repository", autospec=True, side_effect=unexpected
+        )
+        self.checkout: MockType = mocker.patch.object(
+            adr, "git", autospec=True, return_value=(0, str(root.parent))
+        )
+        self.scan: MockType = mocker.patch.object(
+            adr.secret_scan, "scan", autospec=True, return_value=None
+        )
+        self.lint: MockType = mocker.patch.object(
+            adr.prose, "lint", autospec=True, return_value=[]
+        )
+        mocker.patch.object(adr, "resolve", autospec=True, return_value="gitleaks")
         self.repo = "example/records"
         self.issue: Json = {
             "type": {"name": "Decision"},
@@ -61,18 +83,11 @@ class Drafts:
 
 @pytest.fixture
 def drafts(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> Drafts:
-    unexpected = Mock(side_effect=AssertionError("unexpected real GitHub access"))
-    monkeypatch.setattr(adr, "GitHubClient", unexpected)
-    monkeypatch.setattr(adr, "origin_repository", unexpected)
-    monkeypatch.setattr(adr, "git", Mock(return_value=(0, str(tmp_path))))
-    monkeypatch.setattr(adr, "resolve", Mock(return_value="gitleaks"))
-    monkeypatch.setattr(adr.secret_scan, "scan", Mock(return_value=None))
-    monkeypatch.setattr(adr.prose, "lint", Mock(return_value=[]))
     root = tmp_path / "records"
     root.mkdir()
-    return Drafts(root, capsys)
+    return Drafts(root, capsys, mocker)
 
 
 @pytest.mark.parametrize(("old", "number"), [((), 1), ((2, 9998), 9999)])
@@ -156,42 +171,38 @@ def test_refuses_invalid_prior(drafts: Drafts, prior: str) -> None:
     assert list(drafts.root.iterdir()) == [old]
 
 
-def test_missing_prior_and_rollback(
-    drafts: Drafts, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_missing_prior_and_rollback(drafts: Drafts, mocker: MockerFixture) -> None:
     drafts.refuse("expected one record numbered 0007, found 0", "--supersedes", "7")
     old = drafts.root / "0007-prior.md"
     old.write_bytes((PRIOR + END).encode())
-    monkeypatch.setattr(Path, "replace", Mock(side_effect=OSError("replace failed")))
+    mocker.patch.object(
+        adr, "_replace", autospec=True, side_effect=OSError("replace failed")
+    )
     drafts.refuse("replace failed", "--supersedes", "7")
     assert list(drafts.root.iterdir()) == [old]
     assert old.read_bytes() == (PRIOR + END).encode()
 
 
-def test_refuses_secret_and_prose_before_writing(
-    drafts: Drafts, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_refuses_secret_and_prose_before_writing(drafts: Drafts) -> None:
     old = drafts.root / "0007-prior.md"
     old.write_bytes((PRIOR + END).encode())
     finding = adr.secret_scan.FindingRefusal("the decision record", [(3, "rule-1")])
-    scan = Mock(side_effect=finding)
-    monkeypatch.setattr(adr.secret_scan, "scan", scan)
+    drafts.scan.side_effect = finding
     drafts.issue["body"] = BODY.replace("Move", "ghp_" + "a1b2c3" * 6 + " Move")
     drafts.refuse(str(finding), "--supersedes", "7")
-    assert scan.call_args.kwargs["visibility"] == "PUBLIC"
-    assert "ghp_" in scan.call_args.args[0]
-    monkeypatch.setattr(adr.secret_scan, "scan", Mock(return_value=None))
-    lint = Mock(return_value=[(9, "Vale.Terms")])
-    monkeypatch.setattr(adr.prose, "lint", lint)
+    assert drafts.scan.call_args.kwargs["visibility"] == "PUBLIC"
+    scanned = drafts.scan.call_args.args[0]
+    assert "ghp_" in scanned
+    drafts.scan.side_effect = None
+    drafts.lint.return_value = [(9, "Vale.Terms")]
     drafts.refuse("the decision record\nline 9: Vale.Terms", "--supersedes", "7")
-    assert lint.call_args.kwargs == {
+    assert drafts.lint.call_args.kwargs == {
         "path": Path("records") / f"0008-{SLUG}.md",
         "drop": frozenset(),
         "vale_only": True,
     }
-    assert lint.call_args.args[0] == scan.call_args.args[0].splitlines()
-    broken = Mock(side_effect=FileNotFoundError(2, "No such file"))
-    monkeypatch.setattr(adr.prose, "lint", broken)
+    assert drafts.lint.call_args.args[0] == scanned.splitlines()
+    drafts.lint.side_effect = FileNotFoundError(2, "No such file")
     drafts.refuse(
         "cannot check the decision record: a tool cannot run (No such file)",
         "--supersedes",
@@ -201,29 +212,23 @@ def test_refuses_secret_and_prose_before_writing(
     assert old.read_bytes() == (PRIOR + END).encode()
 
 
-def test_lint_path_in_and_outside_checkout(
-    drafts: Drafts, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    lint = Mock(return_value=[])
-    monkeypatch.setattr(adr.prose, "lint", lint)
+def test_lint_path_in_and_outside_checkout(drafts: Drafts, tmp_path: Path) -> None:
     assert drafts.run() == 0
-    assert lint.call_args.kwargs["path"] == Path("records") / f"0001-{SLUG}.md"
+    assert drafts.lint.call_args.kwargs["path"] == Path("records") / f"0001-{SLUG}.md"
     outside = tmp_path / "elsewhere"
     outside.mkdir()
-    monkeypatch.setattr(adr, "git", Mock(return_value=(0, str(drafts.root))))
+    drafts.checkout.return_value = (0, str(drafts.root))
     assert drafts.run() == 0
-    assert lint.call_args.kwargs["path"] == Path(f"0002-{SLUG}.md")
-    monkeypatch.setattr(adr, "git", Mock(return_value=(0, str(outside))))
+    assert drafts.lint.call_args.kwargs["path"] == Path(f"0002-{SLUG}.md")
+    drafts.checkout.return_value = (0, str(outside))
     assert drafts.run() == 0
-    path = lint.call_args.kwargs["path"]
+    path = drafts.lint.call_args.kwargs["path"]
     assert path == Path(f"0003-{SLUG}.md")
     assert ".." not in path.parts
     assert not path.is_absolute()
 
 
-def test_refuses_heading_title_case_with_supersedes(
-    drafts: Drafts, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_refuses_heading_title_case_with_supersedes(drafts: Drafts) -> None:
     old = drafts.root / "0007-prior.md"
     old.write_bytes((PRIOR + END).encode())
     seen: list[tuple[Path, frozenset[tuple[int, str]]]] = []
@@ -240,7 +245,7 @@ def test_refuses_heading_title_case_with_supersedes(
         seen.append((path, drop))
         return [(first + 8, "project.HeadingTitleCase")]
 
-    monkeypatch.setattr(adr.prose, "lint", lint)
+    drafts.lint.side_effect = lint
     drafts.refuse(
         "the decision record\nline 9: project.HeadingTitleCase", "--supersedes", "7"
     )
@@ -266,8 +271,8 @@ def test_cli_defaults_and_check_findings(
     monkeypatch.chdir(drafts.root)
     drafts.issue["title"] = "Search?"
     drafts.repo = "example/other"
-    monkeypatch.setattr(adr, "origin_repository", lambda: drafts.repo)
-    monkeypatch.setattr(adr, "GitHubClient", lambda: drafts)
+    drafts.origin.side_effect = lambda: drafts.repo
+    drafts.github.side_effect = lambda: drafts
     assert cli.TOOLS["adr"] is adr.main
     assert cli.main(["adr", *NEW]) == 0
     out, err = drafts.capture.readouterr()
@@ -275,14 +280,12 @@ def test_cli_defaults_and_check_findings(
     assert err.startswith("Draft needs editing. Title needs at least 4 words\n")
 
 
-def test_read_errors(drafts: Drafts, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        adr, "origin_repository", Mock(side_effect=SystemExit("bad origin"))
-    )
+def test_read_errors(drafts: Drafts, mocker: MockerFixture) -> None:
+    drafts.origin.side_effect = SystemExit("bad origin")
     assert adr.main(NEW, PROG, client=drafts) == 1
     assert "Supply --repo OWNER/REPO" in drafts.capture.readouterr().err
-    monkeypatch.setattr(
-        drafts, "rest", Mock(side_effect=CalledProcessError(1, ["read"]))
+    mocker.patch.object(
+        drafts, "rest", autospec=True, side_effect=CalledProcessError(1, ["read"])
     )
     drafts.refuse("cannot read Decision issue from GitHub")
 

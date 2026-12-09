@@ -11,7 +11,6 @@ import socket
 import subprocess
 import traceback
 from typing import TYPE_CHECKING, override
-from unittest.mock import Mock
 lazy from pathlib import Path
 
 import httpx
@@ -30,6 +29,7 @@ if TYPE_CHECKING:
 
     from conftest import FakeConnect, Installed, Json
     from onepasswordconnectsdk.config import ClientConfig
+    from pytest_mock import MockerFixture
 
 VALUE = "plain-value-never-shown"
 # A tailnet suffix, which no URL may carry into a message.
@@ -173,7 +173,7 @@ FIRST = f"https://nas-a.{SUFFIX}"
 POSTED = ("POST", "/v1/vaults/v1/items")
 
 
-def fail_at(monkeypatch: pytest.MonkeyPatch, error: type[Exception]) -> None:
+def fail_at(mocker: MockerFixture, error: type[Exception]) -> None:
     """Make every request to FIRST raise `error`."""
 
     class Failing(Client):
@@ -186,14 +186,16 @@ def fail_at(monkeypatch: pytest.MonkeyPatch, error: type[Exception]) -> None:
                 raise error(message)
             return super().build_request(method, path, body)
 
-    monkeypatch.setattr(secrets_connect.connect_client, "Client", Failing)
+    mocker.patch.object(
+        secrets_connect.connect_client, "Client", autospec=True, side_effect=Failing
+    )
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
 def test_a_post_moves_on_when_it_cant_connect(
-    monkeypatch: pytest.MonkeyPatch, fake: FakeConnect, error: type[Exception]
+    mocker: MockerFixture, fake: FakeConnect, error: type[Exception]
 ) -> None:
-    fail_at(monkeypatch, error)
+    fail_at(mocker, error)
     backend = secrets.Connect(fake.token, [FIRST, fake.url])
     assert backend.create("v1", {"title": "x"})["title"] == "x"
     assert fake.requests == [POSTED]
@@ -210,11 +212,11 @@ def test_a_post_moves_on_when_it_cant_connect(
     ],
 )
 def test_a_post_an_endpoint_may_have_done_is_final(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     fake: FakeConnect,
     error: type[Exception],
 ) -> None:
-    fail_at(monkeypatch, error)
+    fail_at(mocker, error)
     backend = secrets.Connect(fake.token, [FIRST, fake.url])
     with pytest.raises(secrets.SecretsError) as caught:
         backend.create("v1", {"title": "x"})
@@ -238,11 +240,11 @@ def test_a_post_with_a_5xx_is_final(
 
 
 def first_fails(
-    how: str, monkeypatch: pytest.MonkeyPatch, connect: Callable[[], FakeConnect]
+    how: str, mocker: MockerFixture, connect: Callable[[], FakeConnect]
 ) -> str:
     """The URL of an endpoint that times out reading or answers HTTP 503."""
     if how == "timeout":
-        fail_at(monkeypatch, httpx.ReadTimeout)
+        fail_at(mocker, httpx.ReadTimeout)
         return FIRST
     broken = connect()
     broken.status = 503
@@ -251,12 +253,12 @@ def first_fails(
 
 @pytest.mark.parametrize("how", ["timeout", "5xx"])
 def test_a_put_or_delete_moves_on_when_an_endpoint_may_have_done_it(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     connect: Callable[[], FakeConnect],
     fake: FakeConnect,
     how: str,
 ) -> None:
-    first = first_fails(how, monkeypatch, connect)
+    first = first_fails(how, mocker, connect)
     backend = secrets.Connect(fake.token, [first, fake.url])
     assert backend.update("v1", "i1", {"title": "x"})["title"] == "x"
     backend.delete("v1", "i1")
@@ -269,12 +271,12 @@ def test_a_put_or_delete_moves_on_when_an_endpoint_may_have_done_it(
 
 @pytest.mark.parametrize("how", ["timeout", "5xx"])
 def test_a_delete_that_finds_nothing_after_moving_on_has_succeeded(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     connect: Callable[[], FakeConnect],
     fake: FakeConnect,
     how: str,
 ) -> None:
-    first = first_fails(how, monkeypatch, connect)
+    first = first_fails(how, mocker, connect)
     backend = secrets.Connect(fake.token, [first, fake.url])
     backend.delete("v1", "i9")
     assert fake.requests == [("DELETE", "/v1/vaults/v1/items/i9")]
@@ -386,9 +388,7 @@ def test_an_unexpected_answer_fails(
     assert str(caught.value) == error
 
 
-def test_each_client_has_the_timeout(
-    fake: FakeConnect, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_each_client_has_the_timeout(fake: FakeConnect, mocker: MockerFixture) -> None:
     made: list[Client] = []
 
     class Recording(Client):
@@ -398,7 +398,9 @@ def test_each_client_has_the_timeout(
             super().__init__(url, token, config)
             made.append(self)
 
-    monkeypatch.setattr(secrets_connect.connect_client, "Client", Recording)
+    mocker.patch.object(
+        secrets_connect.connect_client, "Client", autospec=True, side_effect=Recording
+    )
     secrets.Connect(fake.token, [fake.url]).vaults()
     assert [client.session.timeout for client in made] == [secrets_connect.TIMEOUT]
 
@@ -449,7 +451,7 @@ def test_a_url_that_cant_be_sent_stays_out_of_the_error(
 )
 def test_any_other_httpx_error_is_final_and_hides_the_url(
     capfd: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     error: type[Exception],
 ) -> None:
     class Failing(Client):
@@ -461,7 +463,9 @@ def test_any_other_httpx_error_is_final_and_hides_the_url(
             message = f"cannot reach {self.url}"
             raise error(message)
 
-    monkeypatch.setattr(secrets_connect.connect_client, "Client", Failing)
+    mocker.patch.object(
+        secrets_connect.connect_client, "Client", autospec=True, side_effect=Failing
+    )
     backend = secrets.Connect("a-token", [f"https://nas-a.{SUFFIX}"])
     with pytest.raises(secrets.SecretsError) as caught:
         backend.item("v1", "i1")
@@ -842,12 +846,12 @@ def test_converted_key_reaches_only_ssh_add_stdin(
     fake: FakeConnect,
     signing_pem: bytes,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     def fake_connect(**_kwargs: object) -> secrets.Connect:
         return secrets.Connect(fake.token, [fake.url])
 
-    monkeypatch.setattr(secrets, "connect", fake_connect)
+    mocker.patch.object(secrets, "connect", autospec=True, side_effect=fake_connect)
     settings = build_settings()
     refs = dataclasses.replace(
         settings.credentials[0],
@@ -860,11 +864,15 @@ def test_converted_key_reaches_only_ssh_add_stdin(
     assert delivery.signing is not None
     assert delivery.signing.startswith("-----BEGIN " + "OPENSSH PRIVATE KEY-----\n")
     assert delivery.signing not in repr(delivery)
-    agent = Mock(spec=subprocess.Popen)
-    monkeypatch.setattr(subprocess, "Popen", Mock(return_value=agent))
-    monkeypatch.setattr(credentials, "agent_ready", Mock())
-    add = Mock(return_value=subprocess.CompletedProcess([], 0))
-    monkeypatch.setattr(subprocess, "run", add)
+    popen = mocker.patch.object(subprocess, "Popen", autospec=True)
+    agent = popen.return_value
+    mocker.patch.object(credentials, "agent_ready", autospec=True)
+    add = mocker.patch.object(
+        subprocess,
+        "run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0),
+    )
     assert credentials.signing_agent(delivery.signing, tmp_path, 10) is agent
     assert add.call_args.args == ([credentials.host_tools.resolve("ssh-add"), "-"],)
     assert add.call_args.kwargs["input"] == delivery.signing.encode()
@@ -876,13 +884,15 @@ def test_converted_key_reaches_only_ssh_add_stdin(
 
 
 def test_read_hides_unsupported_algorithm_errors(
-    fake: FakeConnect, signing_pem: bytes, monkeypatch: pytest.MonkeyPatch
+    fake: FakeConnect, signing_pem: bytes, mocker: MockerFixture
 ) -> None:
     def fail(_data: bytes, password: bytes | None) -> None:
         assert password is None
         raise UnsupportedAlgorithm(signing_pem.decode())
 
-    monkeypatch.setattr(serialization, "load_pem_private_key", fail)
+    mocker.patch.object(
+        serialization, "load_pem_private_key", autospec=True, side_effect=fail
+    )
     with pytest.raises(secrets.SecretsError) as caught:
         store(fake).read("ops/signing/private key?ssh-format=openssh")
     assert (
