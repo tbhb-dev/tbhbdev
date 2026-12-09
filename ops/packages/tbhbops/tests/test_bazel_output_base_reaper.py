@@ -7,17 +7,18 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops import bazel_output_base_reaper as reaper
 
 
 @pytest.fixture
-def output_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def output_root(tmp_path: Path, mocker: MockerFixture) -> Path:
     def getpwnam(name: str) -> SimpleNamespace:
         assert name == "agent"
         return SimpleNamespace(pw_dir=str(tmp_path))
 
-    monkeypatch.setattr(reaper.pwd, "getpwnam", getpwnam)
-    monkeypatch.setattr(sys, "platform", "linux")
+    mocker.patch.object(reaper.pwd, "getpwnam", autospec=True, side_effect=getpwnam)
+    mocker.patch.multiple(sys, platform="linux")
     root = tmp_path / ".cache" / "bazel" / "_bazel_agent"
     root.mkdir(parents=True)
     return root
@@ -75,7 +76,7 @@ def test_running_server_keeps_base(output_root: Path) -> None:
 
 
 def test_dead_server_does_not_keep_base(
-    output_root: Path, monkeypatch: pytest.MonkeyPatch
+    output_root: Path, mocker: MockerFixture
 ) -> None:
     base = output_root / "stale"
     server = base / "server"
@@ -87,7 +88,7 @@ def test_dead_server_does_not_keep_base(
         assert (pid, signal) == (42, 0)
         raise ProcessLookupError
 
-    monkeypatch.setattr(reaper.os, "kill", kill)
+    mocker.patch.object(reaper.os, "kill", autospec=True, side_effect=kill)
     assert reaper.main(["--live"]) == 0
     assert not base.exists()
 
@@ -136,7 +137,7 @@ def test_read_only_external_repository(output_root: Path, tmp_path: Path) -> Non
 
 def test_removal_failure_continues(
     output_root: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     blocked = output_root / "blocked"
@@ -152,7 +153,7 @@ def test_removal_failure_continues(
             raise PermissionError(msg)
         rmtree(path)
 
-    monkeypatch.setattr(reaper.shutil, "rmtree", remove)
+    mocker.patch.object(reaper.shutil, "rmtree", autospec=True, side_effect=remove)
 
     assert reaper.main(["--live"]) == 1
     assert blocked.exists()
