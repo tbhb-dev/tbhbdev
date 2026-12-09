@@ -168,9 +168,10 @@ def attributes(**values: AttributeValue) -> None:
 
 
 def _parent_name(pid: int) -> str:
+    name = ""
     with suppress(OSError):
-        return Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip()
-    return ""
+        name = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip()
+    return name
 
 
 def _call_path(argv: Sequence[str]) -> str:
