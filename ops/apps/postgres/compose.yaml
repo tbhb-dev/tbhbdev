@@ -1,7 +1,10 @@
 ---
 name: postgres
 
+# The data host's default runtime is runsc, a sandbox that cannot use Docker's
+# embedded resolver at 127.0.0.11, so no service resolves another by name.
 x-hardening: &hardening
+  runtime: runc
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
 
@@ -116,6 +119,9 @@ services:
     <<: *hardening
     # yamllint disable-line rule:line-length
     image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    # The image owns its storage directories as 473:473 with mode 0770; root
+    # cannot override that mode once every capability is dropped.
+    user: "473:473"
     mem_limit: 256m
     restart: unless-stopped
     depends_on:
@@ -137,6 +143,7 @@ services:
         target: /var/lib/alloy/data
 
   ts:
+    runtime: runc
     # yamllint disable-line rule:line-length
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
     mem_limit: 256m

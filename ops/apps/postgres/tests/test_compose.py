@@ -37,6 +37,9 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
         assert "ports" not in service
         assert service["mem_limit"]
+        # The data host defaults to runsc, whose sandbox cannot use Docker's
+        # embedded resolver, so every service must pick runc explicitly.
+        assert service["runtime"] == "runc", name
         if name != "ts":
             assert service["cap_drop"] == ["ALL"]
             assert "no-new-privileges:true" in service["security_opt"]
@@ -144,6 +147,16 @@ def test_alloy_has_a_writable_volume_at_its_storage_path(
     assert mounts[storage]["type"] == "volume"
     assert not mounts[storage].get("read_only")
     assert mounts[storage]["source"] in compose["volumes"]
+    assert alloy["cap_drop"] == ["ALL"]
+
+
+def test_alloy_runs_as_the_image_owner_of_its_storage(
+    compose: dict[str, Any],
+) -> None:
+    # The image owns its storage directories as 473:473 with mode 0770, and
+    # root cannot override that mode once every capability is dropped.
+    alloy = compose["services"]["alloy"]
+    assert alloy["user"] == "473:473"
     assert alloy["cap_drop"] == ["ALL"]
 
 
