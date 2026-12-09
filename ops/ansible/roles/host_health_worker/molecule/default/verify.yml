@@ -1,0 +1,48 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Read the account and its password state
+      ansible.builtin.command:
+        argv: [passwd, --status, temporal-health]
+      register: host_health_worker_passwd
+      changed_when: false
+
+    - name: Read the account IDs
+      ansible.builtin.command:
+        argv: [id, temporal-health]
+      register: host_health_worker_id
+      changed_when: false
+
+    - name: Stat the state folder
+      ansible.builtin.stat:
+        path: /var/lib/host-health
+      register: host_health_worker_state
+
+    - name: Read the systemd unit
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/host-health-worker.service
+      register: host_health_worker_unit_raw
+
+    - name: Run host-health with no flags
+      ansible.builtin.command:
+        argv: [/usr/local/bin/host-health]
+      register: host_health_worker_usage
+      changed_when: false
+      failed_when: host_health_worker_usage.rc != 2
+
+    - name: Check the account, the state folder, and the unit
+      vars:
+        unit: "{{ host_health_worker_unit_raw.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - host_health_worker_passwd.stdout is match('^temporal-health L ')
+          - host_health_worker_id.stdout is search('uid=24400\(temporal-health\) gid=24400\(temporal-health\)')
+          - host_health_worker_state.stat.isdir
+          - host_health_worker_state.stat.pw_name == 'temporal-health'
+          - host_health_worker_state.stat.mode == '0700'
+          - "'User=temporal-health' in unit.splitlines()"
+          - "'ProtectHome=yes' in unit.splitlines()"
+          - "'MemoryMax=64M' in unit.splitlines()"
+        quiet: true

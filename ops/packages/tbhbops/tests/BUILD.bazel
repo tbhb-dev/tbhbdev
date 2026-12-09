@@ -185,6 +185,7 @@ OBSERVABILITY_TESTS = glob([
     "test_o11y*.py",
 ]) + [
     "test_agent_capacity.py",
+    "test_host_health_worker.py",
     "test_host_telemetry.py",
     "test_host_telemetry_recorder_block.py",
     "test_host_telemetry_run_log_block.py",

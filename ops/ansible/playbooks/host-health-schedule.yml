@@ -1,0 +1,29 @@
+---
+# Create or update the sweep Schedule from one worker host, which has the binary and the
+# client certificate. The play changes no worker.
+#   mise run playbook -- playbooks/host-health-schedule.yml
+- name: Apply the host-health sweep Schedule
+  hosts: host_health_workers[0]
+  gather_facts: false
+  become: true
+  become_user: "{{ host_health_worker_user | default('temporal-health') }}"
+  tasks:
+    - name: Apply the Schedule for every worker host
+      ansible.builtin.command:
+        argv:
+          - "{{ host_health_worker_binary | default('/usr/local/bin/host-health') }}"
+          - schedule
+          - apply
+          - -hosts
+          - "{{ groups['host_health_workers'] | map('extract', hostvars, 'inventory_hostname_short') | join(',') }}"
+          - -address
+          - "{{ host_health_worker_address }}"
+          - -tls-ca
+          - "{{ host_health_worker_tls_ca | default(state_dir ~ '/ca.crt') }}"
+          - -tls-cert
+          - "{{ state_dir }}/client.crt"
+          - -tls-key
+          - "{{ state_dir }}/client.key"
+      vars:
+        state_dir: "{{ host_health_worker_state_dir | default('/var/lib/host-health') }}"
+      changed_when: true

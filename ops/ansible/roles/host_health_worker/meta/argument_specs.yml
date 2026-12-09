@@ -1,0 +1,60 @@
+---
+argument_specs:
+  main:
+    short_description: Run the host-health worker under its own account on Linux and macOS
+    description:
+      - >-
+        Builds the host-health worker from factory/host-health in the monorepo, creates the
+        temporal-health account and its state folder, and installs the systemd unit on Linux
+        or the LaunchDaemon property list on macOS. Every setting is a flag of the worker.
+    options:
+      host_health_worker_uid:
+        type: int
+        required: true
+        description: >-
+          Numeric ID of the account. The inventory sets it and the role refuses an ID that another
+          account holds.
+      host_health_worker_gid:
+        type: int
+        required: true
+        description: Numeric ID of the account's primary group. The role refuses an ID that another group holds.
+      host_health_worker_user:
+        type: str
+        default: temporal-health
+        description: Name of the account and its primary group.
+      host_health_worker_host:
+        type: str
+        default: the short inventory host name
+        description: Host name for the worker's -host flag.
+      host_health_worker_address:
+        type: str
+        required: true
+        description: Temporal frontend address for -address.
+      host_health_worker_renew_url:
+        type: str
+        required: true
+        description: Renew endpoint of the certificate authority for -renew-url.
+      host_health_worker_binary:
+        type: str
+        default: /usr/local/bin/host-health
+        description: Destination path of the worker binary.
+      host_health_worker_state_dir:
+        type: str
+        default: ""
+        description: State folder. Empty uses /var/lib/host-health on Linux and /var/db/host-health on macOS.
+      host_health_worker_tls_ca:
+        type: str
+        default: ""
+        description: Frontend certificate authority file for -tls-ca. Empty uses ca.crt in the state folder.
+      host_health_worker_renew_root:
+        type: str
+        default: ""
+        description: Root file for -renew-root. Empty uses root.crt in the state folder.
+      host_health_worker_health_address:
+        type: str
+        default: 127.0.0.1:8080
+        description: Loopback address for -health-address.
+      host_health_worker_run:
+        type: bool
+        default: true
+        description: Enable and start the service. False only where systemd or launchd is not running.

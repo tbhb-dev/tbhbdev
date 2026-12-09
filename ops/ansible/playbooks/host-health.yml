@@ -1,0 +1,11 @@
+---
+# Run the host-health worker, one host at a time. The inventory sets host_health_worker_uid
+# and host_health_worker_gid for each host.
+#   mise run playbook -- playbooks/host-health.yml --limit HOST --check --diff
+- name: Run the host-health worker
+  hosts: host_health_workers
+  serial: 1
+  gather_facts: true
+  become: true
+  roles:
+    - host_health_worker

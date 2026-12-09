@@ -1,0 +1,38 @@
+---
+# The agent_capacity build tasks name its binary and variables, so this role builds its own.
+- name: build | Build host-health from factory/host-health on the controller
+  delegate_to: localhost
+  run_once: true
+  check_mode: false
+  become: false
+  block:
+    - name: build | Collect unique target platforms in this play
+      ansible.builtin.set_fact:
+        host_health_worker_targets: >-
+          {{ ansible_play_batch | map('extract', hostvars)
+          | map(attribute='host_health_worker_target') | unique | list }}
+
+    - name: build | Create a temporary build directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: host-health-
+      register: host_health_worker_workdir
+      changed_when: false
+
+    - name: build | Build static host-health binaries
+      ansible.builtin.command:
+        argv:
+          - go
+          - build
+          - -trimpath
+          - -o
+          - "{{ host_health_worker_workdir.path }}/host-health-{{ item }}"
+          - ./cmd/host-health
+        chdir: "{{ host_health_worker_repo }}/factory/host-health"
+      environment:
+        CGO_ENABLED: "0"
+        GOOS: "{{ item.split('-')[0] }}"
+        GOARCH: "{{ item.split('-')[1] }}"
+        PATH: "{{ lookup('env', 'HOME') }}/.local/share/mise/shims:{{ lookup('env', 'PATH') }}"
+      loop: "{{ host_health_worker_targets }}"
+      changed_when: false

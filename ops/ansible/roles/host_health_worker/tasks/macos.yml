@@ -1,0 +1,39 @@
+---
+# Every assertion precedes the mutations, so an ID clash leaves the host alone.
+- name: macos | Look up the group and user IDs
+  ansible.builtin.command:
+    argv: [dscl, '.', -list, "{{ item.record }}", "{{ item.attribute }}"]
+  loop:
+    - {record: /Groups, attribute: PrimaryGroupID}
+    - {record: /Users, attribute: UniqueID}
+  register: host_health_worker_ids
+  check_mode: false
+  changed_when: false
+
+- name: macos | Check that the IDs are free
+  ansible.builtin.assert:
+    that:
+      - >-
+        host_health_worker_ids.results[0].stdout_lines | select('search', '\s' ~ host_health_worker_gid ~ '\s*$')
+        | reject('match', '^' ~ host_health_worker_user ~ '\s') | list | length == 0
+      - >-
+        host_health_worker_ids.results[1].stdout_lines | select('search', '\s' ~ host_health_worker_uid ~ '\s*$')
+        | reject('match', '^' ~ host_health_worker_user ~ '\s') | list | length == 0
+    fail_msg: The inventory ID of {{ host_health_worker_user }} belongs to another account
+    quiet: true
+
+- name: macos | Create the worker group
+  ansible.builtin.group:
+    name: "{{ host_health_worker_user }}"
+    gid: "{{ host_health_worker_gid }}"
+
+# A new macOS user gets the password '*', which never matches. The user module sets no password here.
+- name: macos | Create the hidden worker account
+  ansible.builtin.user:
+    name: "{{ host_health_worker_user }}"
+    uid: "{{ host_health_worker_uid }}"
+    group: "{{ host_health_worker_gid }}"
+    home: "{{ host_health_worker_effective_state_dir }}"
+    create_home: false
+    shell: /usr/bin/false
+    hidden: true

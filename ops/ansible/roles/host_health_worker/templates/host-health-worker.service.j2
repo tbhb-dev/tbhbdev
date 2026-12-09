@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Host health worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User={{ host_health_worker_user }}
+ExecStart={{ host_health_worker_binary }} -host {{ host_health_worker_host }} -address {{ host_health_worker_address }} -tls-ca {{ host_health_worker_effective_tls_ca }} -tls-cert {{ host_health_worker_effective_state_dir }}/client.crt -tls-key {{ host_health_worker_effective_state_dir }}/client.key -renew-url {{ host_health_worker_renew_url }} -renew-root {{ host_health_worker_effective_renew_root }} -health-address {{ host_health_worker_health_address }}
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths={{ host_health_worker_effective_state_dir }}
+PrivateTmp=yes
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

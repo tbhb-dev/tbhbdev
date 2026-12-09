@@ -1,0 +1,10 @@
+---
+- name: Restart host-health-worker
+  ansible.builtin.systemd_service:
+    name: host-health-worker.service
+    daemon_reload: true
+    state: restarted
+  when:
+    - ansible_facts.system == 'Linux'
+    - host_health_worker_run
+    - not ansible_check_mode

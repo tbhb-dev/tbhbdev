@@ -1,0 +1,88 @@
+---
+- name: Check the platform and the worker inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system in ['Linux', 'Darwin']
+      - ansible_facts.architecture in ['x86_64', 'aarch64', 'arm64']
+      - host_health_worker_user is match('^[a-z_][a-z0-9_-]{0,31}$')
+      - host_health_worker_uid | int > 0
+      - host_health_worker_gid | int > 0
+      - host_health_worker_host is match('^[a-z0-9][a-z0-9-]*$')
+      - host_health_worker_address is match('^[^\s"]+:[0-9]+$')
+      - host_health_worker_renew_url is match('^https://[^\s"]+$')
+    quiet: true
+
+- name: Set the state folder, the certificate paths, and the target platform
+  vars:
+    goos_map:
+      Linux: linux
+      Darwin: darwin
+    goarch_map:
+      x86_64: amd64
+      aarch64: arm64
+      arm64: arm64
+    state_dir: >-
+      {{ host_health_worker_state_dir if host_health_worker_state_dir | length > 0
+      else ('/var/lib/host-health' if ansible_facts.system == 'Linux' else '/var/db/host-health') }}
+  ansible.builtin.set_fact:
+    host_health_worker_effective_state_dir: "{{ state_dir }}"
+    host_health_worker_effective_tls_ca: >-
+      {{ host_health_worker_tls_ca if host_health_worker_tls_ca | length > 0 else state_dir ~ '/ca.crt' }}
+    host_health_worker_effective_renew_root: >-
+      {{ host_health_worker_renew_root if host_health_worker_renew_root | length > 0 else state_dir ~ '/root.crt' }}
+    host_health_worker_target: "{{ goos_map[ansible_facts.system] }}-{{ goarch_map[ansible_facts.architecture] }}"
+
+- name: Create the worker account on Linux
+  ansible.builtin.include_tasks: linux.yml
+  when: ansible_facts.system == 'Linux'
+
+- name: Create the worker account on macOS
+  ansible.builtin.include_tasks: macos.yml
+  when: ansible_facts.system == 'Darwin'
+
+# Only the account reads the key or writes the folder, where renewal replaces the certificate.
+- name: Create the state folder
+  ansible.builtin.file:
+    path: "{{ host_health_worker_effective_state_dir }}"
+    state: directory
+    owner: "{{ host_health_worker_uid }}"
+    group: "{{ host_health_worker_gid }}"
+    mode: '0700'
+
+- name: Look for the client key
+  ansible.builtin.stat:
+    path: "{{ host_health_worker_effective_state_dir }}/client.key"
+  register: host_health_worker_key
+
+- name: Restrict the client key to the account
+  ansible.builtin.file:
+    path: "{{ host_health_worker_effective_state_dir }}/client.key"
+    state: file
+    owner: "{{ host_health_worker_uid }}"
+    group: "{{ host_health_worker_gid }}"
+    mode: '0600'
+  when: host_health_worker_key.stat.exists
+
+- name: Build and install the worker and its launch file
+  block:
+    - name: Build the worker on the controller
+      ansible.builtin.include_tasks: build.yml
+
+    - name: Install the Linux binary and systemd unit
+      ansible.builtin.include_tasks: install-linux.yml
+      when: ansible_facts.system == 'Linux'
+
+    - name: Install the macOS binary and launch daemon
+      ansible.builtin.include_tasks: install-macos.yml
+      when: ansible_facts.system == 'Darwin'
+  always:
+    - name: Remove the controller build directory
+      ansible.builtin.file:
+        path: "{{ host_health_worker_workdir.path }}"
+        state: absent
+      delegate_to: localhost
+      run_once: true
+      check_mode: false
+      become: false
+      changed_when: false
+      when: host_health_worker_workdir is defined

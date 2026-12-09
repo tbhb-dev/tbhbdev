@@ -1,0 +1,34 @@
+---
+- name: install-macos | Ensure the binary directory exists
+  ansible.builtin.file:
+    path: "{{ host_health_worker_binary | dirname }}"
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0755"
+
+- name: install-macos | Install the host-health binary
+  ansible.builtin.copy:
+    src: "{{ host_health_worker_workdir.path }}/host-health-{{ host_health_worker_target }}"
+    dest: "{{ host_health_worker_binary }}"
+    owner: root
+    group: wheel
+    mode: "0755"
+  register: host_health_worker_macos_binary
+
+- name: install-macos | Install the host-health launch daemon
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
+  vars:
+    launch_daemon_label: dev.tbhb.host-health-worker
+    launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.host-health-worker.plist.j2"
+  when: host_health_worker_run
+
+- name: install-macos | Restart the launch daemon when the binary changed
+  ansible.builtin.command:
+    argv: [/bin/launchctl, kickstart, -k, system/dev.tbhb.host-health-worker]
+  changed_when: true
+  when:
+    - host_health_worker_run
+    - not ansible_check_mode
+    - host_health_worker_macos_binary is changed
+    - not (launch_daemon_plist is changed)

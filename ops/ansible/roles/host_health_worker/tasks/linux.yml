@@ -1,0 +1,38 @@
+---
+# Every assertion precedes the mutations, so an ID clash leaves the host alone.
+- name: linux | Look up the group and user IDs
+  ansible.builtin.getent:
+    database: "{{ item.database }}"
+    key: "{{ item.key }}"
+    fail_key: false
+  loop:
+    - {database: group, key: "{{ host_health_worker_gid }}"}
+    - {database: passwd, key: "{{ host_health_worker_uid }}"}
+  register: host_health_worker_ids
+
+- name: linux | Check that the IDs are free
+  ansible.builtin.assert:
+    that:
+      - >-
+        host_health_worker_ids.results[0].ansible_facts.getent_group.keys() | list
+        | difference([host_health_worker_gid | string, host_health_worker_user]) | length == 0
+      - >-
+        host_health_worker_ids.results[1].ansible_facts.getent_passwd.keys() | list
+        | difference([host_health_worker_uid | string, host_health_worker_user]) | length == 0
+    fail_msg: The inventory ID of {{ host_health_worker_user }} belongs to another account
+    quiet: true
+
+- name: linux | Create the worker group
+  ansible.builtin.group:
+    name: "{{ host_health_worker_user }}"
+    gid: "{{ host_health_worker_gid }}"
+
+- name: linux | Create the worker account
+  ansible.builtin.user:
+    name: "{{ host_health_worker_user }}"
+    uid: "{{ host_health_worker_uid }}"
+    group: "{{ host_health_worker_user }}"
+    home: "{{ host_health_worker_effective_state_dir }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+    password_lock: true

@@ -1,0 +1,28 @@
+---
+- name: install-linux | Install the host-health binary
+  ansible.builtin.copy:
+    src: "{{ host_health_worker_workdir.path }}/host-health-{{ host_health_worker_target }}"
+    dest: "{{ host_health_worker_binary }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart host-health-worker
+
+- name: install-linux | Install the host-health systemd unit
+  ansible.builtin.template:
+    src: host-health-worker.service.j2
+    dest: /etc/systemd/system/host-health-worker.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart host-health-worker
+
+- name: install-linux | Enable and start host-health-worker
+  ansible.builtin.systemd_service:
+    name: host-health-worker.service
+    daemon_reload: true
+    enabled: true
+    state: started
+  when:
+    - host_health_worker_run
+    - not ansible_check_mode
