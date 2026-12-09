@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-import os
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+lazy from pytest_mock import MockerFixture, MockType
 
 from runtime.private import launch
 
@@ -17,10 +17,15 @@ class Executed(Exception):  # noqa: N818 - a sentinel, not an error.
 
 
 @pytest.fixture(autouse=True)
-def no_real_exec(monkeypatch: pytest.MonkeyPatch) -> None:
+def execv(mocker: MockerFixture) -> MockType:
     # A test that reaches os.execv by mistake fails instead of replacing the
     # test process (which, under mutmut, can exit 0 and pass a mutant).
-    monkeypatch.setattr(launch.os, "execv", None)
+    return mocker.patch.object(
+        launch.os,
+        "execv",
+        autospec=True,
+        side_effect=AssertionError("a test reached os.execv"),
+    )
 
 
 def refuse_entry_points(**kwargs: str) -> list[SimpleNamespace]:
@@ -29,22 +34,24 @@ def refuse_entry_points(**kwargs: str) -> list[SimpleNamespace]:
 
 
 @pytest.fixture(autouse=True)
-def no_real_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def entry_points(mocker: MockerFixture) -> MockType:
     # Likewise for console scripts: a test whose arguments a mutant misreads
     # must fail, not load the real tool. `pytest` there runs this whole suite
     # again inside the test, which mutmut then times out.
-    monkeypatch.setattr(launch, "entry_points", refuse_entry_points)
+    return mocker.patch.object(
+        launch, "entry_points", autospec=True, side_effect=refuse_entry_points
+    )
 
 
 @pytest.fixture
-def executed(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+def executed(mocker: MockerFixture) -> list[list[str]]:
     calls: list[list[str]] = []
 
     def fake(argv: list[str]) -> None:
         calls.append(argv)
         raise Executed
 
-    monkeypatch.setattr(launch, "execute", fake)
+    mocker.patch.object(launch, "execute", autospec=True, side_effect=fake)
     return calls
 
 
@@ -155,22 +162,23 @@ def test_parse_rejects_bad_usage(argv: list[str], message: str) -> None:
         launch.parse(argv)
 
 
-def test_execute_replaces_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_execute_replaces_the_process(execv: MockType, mocker: MockerFixture) -> None:
     calls: list[tuple[str, list[str]]] = []
 
     def fake_execv(path: str, argv: list[str]) -> None:
         calls.append((path, argv))
         raise Executed
 
-    monkeypatch.setattr(os, "execv", fake_execv)
-    monkeypatch.setattr(launch, "WINDOWS", False)
+    mocker.stop(execv)
+    mocker.patch.object(launch.os, "execv", autospec=True, side_effect=fake_execv)
+    mocker.patch.object(launch, "WINDOWS", new=False)
     with pytest.raises(Executed):
         launch.execute(["/bin/tool", "a"])
     assert calls == [("/bin/tool", ["/bin/tool", "a"])]
 
 
 def test_execute_on_windows_waits_and_passes_the_status_on(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     calls: list[list[str]] = []
 
@@ -179,8 +187,8 @@ def test_execute_on_windows_waits_and_passes_the_status_on(
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 3)
 
-    monkeypatch.setattr(launch, "WINDOWS", True)
-    monkeypatch.setattr(launch.subprocess, "run", fake_run)
+    mocker.patch.object(launch, "WINDOWS", new=True)
+    mocker.patch.object(launch.subprocess, "run", autospec=True, side_effect=fake_run)
     with pytest.raises(SystemExit) as exited:
         launch.execute(["C:/env/tool.exe", "a"])
     assert exited.value.code == 3
@@ -216,7 +224,8 @@ def entry_point(result: object, seen: list[list[str]]) -> SimpleNamespace:
     [(None, 0), (0, 0), (3, 3), ("failed", 1)],
 )
 def test_run_calls_a_console_script(
-    monkeypatch: pytest.MonkeyPatch,
+    entry_points: MockType,
+    mocker: MockerFixture,
     result: object,
     status: int,
 ) -> None:
@@ -227,8 +236,12 @@ def test_run_calls_a_console_script(
         groups.append((group, name))
         return [entry_point(result, seen)]
 
-    monkeypatch.setattr(launch, "entry_points", fake_entry_points)
-    monkeypatch.setattr(sys, "argv", ["launch.py"])
+    mocker.stop(entry_points)
+
+    mocker.patch.object(
+        launch, "entry_points", autospec=True, side_effect=fake_entry_points
+    )
+    mocker.patch.object(sys, "argv", ["launch.py"])
     assert launch.run("pytest", ["-q"]) == status
     assert seen == [["pytest", "-q"]]
     assert groups == [("console_scripts", "pytest")]
@@ -237,9 +250,14 @@ def test_run_calls_a_console_script(
 def test_run_execs_a_binary_from_the_environment(
     executed: list[list[str]],
     monkeypatch: pytest.MonkeyPatch,
+    entry_points: MockType,
     tmp_path: Path,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(launch, "entry_points", no_entry_points)
+    mocker.stop(entry_points)
+    mocker.patch.object(
+        launch, "entry_points", autospec=True, side_effect=no_entry_points
+    )
     monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
     write(tmp_path / "ruff", "")
     with pytest.raises(Executed):
@@ -247,21 +265,30 @@ def test_run_execs_a_binary_from_the_environment(
     assert executed == [[str(tmp_path / "ruff"), "check"]]
 
 
+@pytest.fixture
+def python_bin(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
+    return tmp_path
+
+
 @pytest.mark.parametrize("windows", [True, False])
 def test_run_finds_an_exe_only_on_windows(
     executed: list[list[str]],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+    entry_points: MockType,
+    mocker: MockerFixture,
+    python_bin: Path,
     windows: bool,
 ) -> None:
-    monkeypatch.setattr(launch, "entry_points", no_entry_points)
-    monkeypatch.setattr(launch, "WINDOWS", windows)
-    monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
-    write(tmp_path / "ruff.exe", "")
+    mocker.stop(entry_points)
+    mocker.patch.object(
+        launch, "entry_points", autospec=True, side_effect=no_entry_points
+    )
+    mocker.patch.object(launch, "WINDOWS", windows)
+    write(python_bin / "ruff.exe", "")
     if windows:
         with pytest.raises(Executed):
             launch.run("ruff", ["check"])
-        assert executed == [[str(tmp_path / "ruff.exe"), "check"]]
+        assert executed == [[str(python_bin / "ruff.exe"), "check"]]
     else:
         with pytest.raises(launch.UsageError):
             launch.run("ruff", ["check"])
@@ -269,9 +296,14 @@ def test_run_finds_an_exe_only_on_windows(
 
 def test_run_rejects_an_unknown_tool(
     monkeypatch: pytest.MonkeyPatch,
+    entry_points: MockType,
     tmp_path: Path,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(launch, "entry_points", no_entry_points)
+    mocker.stop(entry_points)
+    mocker.patch.object(
+        launch, "entry_points", autospec=True, side_effect=no_entry_points
+    )
     monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
     (tmp_path / "dir").mkdir()
     for tool in ("missing", "dir"):
@@ -281,14 +313,14 @@ def test_run_rejects_an_unknown_tool(
 
 
 @pytest.fixture
-def recorded(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[str], str]]:
+def recorded(mocker: MockerFixture) -> list[tuple[str, list[str], str]]:
     calls: list[tuple[str, list[str], str]] = []
 
     def fake_run(tool: str, args: list[str]) -> int:
         calls.append((tool, args, Path.cwd().name))
         return 7
 
-    monkeypatch.setattr(launch, "run", fake_run)
+    mocker.patch.object(launch, "run", autospec=True, side_effect=fake_run)
     return calls
 
 
@@ -385,10 +417,15 @@ def test_main_filtering_to_nothing(
 
 def test_main_reports_an_unknown_tool(
     monkeypatch: pytest.MonkeyPatch,
+    entry_points: MockType,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(launch, "entry_points", no_entry_points)
+    mocker.stop(entry_points)
+    mocker.patch.object(
+        launch, "entry_points", autospec=True, side_effect=no_entry_points
+    )
     monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
     assert launch.main(["--", "nope"]) == 2
     assert capsys.readouterr().err == (

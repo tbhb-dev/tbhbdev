@@ -11,7 +11,6 @@ _TEST_ROOT = "factory/cli/tests"
 IO_PACKAGES = [
     _TEST_ROOT + "/unit",
     _TEST_ROOT + "/unit/agent",
-    _TEST_ROOT + "/unit/agent/run_host",
     _TEST_ROOT + "/unit/gh_app",
     _TEST_ROOT + "/unit/pull_request",
 ]

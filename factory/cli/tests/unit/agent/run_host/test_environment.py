@@ -2,7 +2,6 @@
 
 import dataclasses
 from typing import TYPE_CHECKING
-lazy from pathlib import Path
 
 import pytest
 from agent_example import LINUX, MACOS, paths, settings
@@ -22,6 +21,8 @@ from tbhbdev.agent.model import (
 from tbhbdev.agent.run_host import environment
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_mock import MockerFixture
 
 
@@ -62,7 +63,7 @@ def test_claude_hooks_use_the_supplied_command(
             home,
             "module_file",
             autospec=True,
-            side_effect=lambda: str(bundle / "lib/tbhbdev/__init__.py"),
+            return_value=str(bundle / "lib/tbhbdev/__init__.py"),
         )
         program = f"{bundle}/bin/tbhbdev"
     value = request.parse(

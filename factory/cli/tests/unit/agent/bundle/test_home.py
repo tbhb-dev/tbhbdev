@@ -24,7 +24,9 @@ def test_bundled_paths(mocker: MockerFixture) -> None:
     assert home.program() == str(bundle / "bin" / "tbhbdev")
 
 
-def test_bundled_paths_with_dots_and_nested_lib(mocker: MockerFixture) -> None:
+def test_bundled_paths_with_dots_and_nested_lib(
+    mocker: MockerFixture,
+) -> None:
     mocker.patch.object(
         home,
         "module_file",

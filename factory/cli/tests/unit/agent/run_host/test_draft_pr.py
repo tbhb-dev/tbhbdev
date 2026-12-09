@@ -38,6 +38,25 @@ def test_title_uses_the_first_valid_work_subject(
     assert draft_pr.title([SAVE], tmp_path) is None
 
 
+def test_title_shortens_subjects_that_are_all_too_long(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def problems(title: str, *, cwd: Path) -> list[str]:
+        assert cwd == tmp_path
+        return ["too long"] if len(title) > draft_pr.pr_title.MAX_TITLE else []
+
+    monkeypatch.setattr(draft_pr.pr_title, "title_problems", problems)
+    newest = "feat(cli): " + "describe the rescue draft title in much detail " * 2
+    older = "fix(cli): " + "older subject that is also far too long " * 2
+
+    shortened = draft_pr.title([SAVE, newest.strip(), older.strip()], tmp_path)
+
+    assert shortened is not None
+    assert len(shortened) <= draft_pr.pr_title.MAX_TITLE
+    assert shortened.startswith("feat(cli): describe the rescue")
+    assert shortened.endswith("...")
+
+
 def test_body() -> None:
     saved = draft_pr.body(124, ["gazelle", "lint"], saved=True).lower()
     unfinished = "the last commit is an automatic save of unfinished work"

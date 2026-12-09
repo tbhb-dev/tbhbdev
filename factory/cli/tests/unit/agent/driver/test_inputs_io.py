@@ -16,9 +16,10 @@ from driver_scenarios import (
 )
 
 from tbhbdev import telemetry
-from tbhbdev.agent.driver import (
-    metadata,
-)
+from tbhbdev.agent import metadata
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

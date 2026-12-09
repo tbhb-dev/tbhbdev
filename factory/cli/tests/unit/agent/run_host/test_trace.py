@@ -26,11 +26,9 @@ def spans(
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-
-    def get_tracer(*_args: object) -> otel.Tracer:
-        return provider.get_tracer("t")
-
-    mocker.patch.object(otel, "get_tracer", autospec=True, side_effect=get_tracer)
+    mocker.patch.object(
+        otel, "get_tracer", autospec=True, return_value=provider.get_tracer("t")
+    )
     return exporter
 
 

@@ -6,11 +6,17 @@
 import datetime as dt
 import json
 from typing import cast
-from unittest.mock import Mock
 
 import pytest
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_test_support import World, gh_list, gh_object, run_main
+from unit.pull_request.pr_test_support import (
+    World,
+    as_mock,
+    gh_list,
+    gh_object,
+    run_main,
+)
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import rerun as pr_rerun
@@ -161,7 +167,7 @@ HEAD = "a" * 40
 class Stuck:
     """A stuck-run scenario: gh's pr view and run list, plus the run helpers."""
 
-    def __init__(self, world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(self, world: World, mocker: MockerFixture) -> None:
         self.world = world
         self.statuses = ["in_progress", "completed"]
         self.conclusion = "cancelled"
@@ -176,11 +182,15 @@ class Stuck:
             "isCrossRepository": False,
         }
         self.runs: list[dict[str, object]] = []
-        monkeypatch.setattr(pr_rerun, "utcnow", Mock(return_value=NOW))
-        monkeypatch.setattr(pr_rerun, "run_view", self.view)
-        monkeypatch.setattr(pr_github, "head_of", self.head)
-        monkeypatch.setattr(pr_github, "invoke_gh", self.invoke)
-        monkeypatch.setattr(pr_rerun, "pause", self.pauses.append)
+        mocker.patch.object(pr_rerun, "utcnow", autospec=True, return_value=NOW)
+        mocker.patch.object(pr_rerun, "run_view", autospec=True, side_effect=self.view)
+        mocker.patch.object(pr_github, "head_of", autospec=True, side_effect=self.head)
+        mocker.patch.object(
+            pr_github, "invoke_gh", autospec=True, side_effect=self.invoke
+        )
+        mocker.patch.object(
+            pr_rerun, "pause", autospec=True, side_effect=self.pauses.append
+        )
 
     def head(self, _number: int) -> str:
         return self.new_head
@@ -224,9 +234,9 @@ def a_run(run_id: int = 7, **fields: object) -> dict[str, object]:
 
 
 def test_rerun_stuck_cancels_waits_and_reruns(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, mocker: MockerFixture
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.runs = [a_run()]
     scene.jobs = [old_job(61)]
     scene.statuses = ["in_progress", "in_progress", "completed"]
@@ -258,12 +268,12 @@ def test_rerun_stuck_cancels_waits_and_reruns(
 )
 def test_rerun_stuck_leaves_a_run_that_is_not_stuck(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     runs: list[dict[str, object]],
     jobs: list[dict[str, str]],
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.runs = runs
     scene.jobs = jobs
     scene.start()
@@ -274,10 +284,10 @@ def test_rerun_stuck_leaves_a_run_that_is_not_stuck(
 
 def test_rerun_stuck_ignores_a_run_of_another_pull_request(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.numbers = [46]
     scene.runs = [a_run()]
     scene.jobs = [old_job(300)]
@@ -289,10 +299,10 @@ def test_rerun_stuck_ignores_a_run_of_another_pull_request(
 
 def test_rerun_stuck_skips_a_run_shared_with_another_pull_request(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.numbers = [46, 45]
     scene.runs = [a_run()]
     scene.jobs = [old_job(300)]
@@ -307,10 +317,10 @@ def test_rerun_stuck_skips_a_run_shared_with_another_pull_request(
 
 def test_rerun_stuck_does_not_rerun_a_run_that_completed_normally(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.runs = [a_run()]
     scene.jobs = [old_job(300)]
     scene.conclusion = "success"
@@ -321,9 +331,9 @@ def test_rerun_stuck_does_not_rerun_a_run_that_completed_normally(
 
 
 def test_rerun_stuck_skips_a_young_run_to_reach_a_stuck_one(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, mocker: MockerFixture
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.runs = [a_run(9), a_run(7)]
     ages = {9: 5, 7: 90}
 
@@ -332,7 +342,7 @@ def test_rerun_stuck_skips_a_young_run_to_reach_a_stuck_one(
             return {"jobs": [old_job(ages[int(str(run_id))])]}
         return {"status": "completed", "conclusion": "cancelled"}
 
-    monkeypatch.setattr(pr_rerun, "run_view", view)
+    as_mock(pr_rerun.run_view).side_effect = view
     scene.start()
     assert run_main("rerun", "45", "--stuck") == 0
     assert scene.invoked == [["run", "cancel", "7"], ["run", "rerun", "7"]]
@@ -340,10 +350,10 @@ def test_rerun_stuck_skips_a_young_run_to_reach_a_stuck_one(
 
 def test_rerun_stuck_refuses_a_fork(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.meta["isCrossRepository"] = True
     scene.start()
     assert run_main("rerun", "45", "--stuck") == 1
@@ -353,10 +363,10 @@ def test_rerun_stuck_refuses_a_fork(
 
 def test_rerun_stuck_refuses_when_the_head_moved(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.runs = [a_run()]
     scene.jobs = [old_job(300)]
     scene.new_head = "c" * 40
@@ -367,9 +377,9 @@ def test_rerun_stuck_refuses_when_the_head_moved(
 
 
 def test_rerun_stuck_stops_when_the_cancel_fails(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, mocker: MockerFixture
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.runs = [a_run()]
     scene.jobs = [old_job(300)]
     scene.cancel_fails = True
@@ -380,10 +390,10 @@ def test_rerun_stuck_stops_when_the_cancel_fails(
 
 def test_rerun_stuck_refuses_when_the_cancel_never_completes(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    scene = Stuck(world, monkeypatch)
+    scene = Stuck(world, mocker)
     scene.runs = [a_run()]
     scene.jobs = [old_job(300)]
     scene.statuses = ["in_progress"] * pr_rerun.CANCEL_POLLS
@@ -411,11 +421,10 @@ def test_run_view_returns_the_mapping_gh_prints(world: World) -> None:
     assert pr_rerun.run_view(7, "jobs") == {"jobs": []}
 
 
-def test_pause_sleeps(monkeypatch: pytest.MonkeyPatch) -> None:
-    slept = Mock()
-    monkeypatch.setattr(pr_rerun.time, "sleep", slept)
-    pr_rerun.pause(2.5)
-    slept.assert_called_once_with(2.5)
+def test_pause_sleeps() -> None:
+    slept: list[float] = []
+    pr_rerun.pause(2.5, sleep=slept.append)
+    assert slept == [2.5]
 
 
 def test_utcnow_is_timezone_aware() -> None:

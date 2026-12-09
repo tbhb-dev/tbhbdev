@@ -8,9 +8,9 @@ import subprocess
 import sys
 import time
 from typing import BinaryIO, TypedDict, Unpack, override
-from unittest.mock import patch
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops.deploy.command import Command, CommandError
 
 
@@ -23,7 +23,9 @@ class ChildOptions(TypedDict, total=False, closed=True):
 
 
 @pytest.fixture(autouse=True)
-def real_command_children_have_private_groups(monkeypatch: pytest.MonkeyPatch) -> None:
+def real_command_children_have_private_groups(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
     original = subprocess.Popen
 
     def spawn(
@@ -45,16 +47,20 @@ def real_command_children_have_private_groups(monkeypatch: pytest.MonkeyPatch) -
                     pytest.fail("command child has no private process group")
         return child
 
-    monkeypatch.setattr(subprocess, "Popen", spawn)
+    mocker.patch.object(subprocess, "Popen", spawn)
 
 
-def test_command_empty_environment() -> None:
+def test_command_empty_environment(
+    mocker: MockerFixture,
+) -> None:
     script = "import os,sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
-    with patch.object(subprocess, "Popen", wraps=subprocess.Popen) as popen:
-        assert (
-            Command()([sys.executable, "-S", "-c", script], b"input", timeout_s=1)
-            == b"input"
-        )
+    popen = mocker.patch.object(
+        subprocess, "Popen", wraps=subprocess.Popen, autospec=True
+    )
+    assert (
+        Command()([sys.executable, "-S", "-c", script], b"input", timeout_s=1)
+        == b"input"
+    )
     assert popen.call_args.kwargs["env"] == {}
     assert popen.call_args.kwargs["start_new_session"] is True
     assert Command()(["/usr/bin/env"], timeout_s=1) == b""

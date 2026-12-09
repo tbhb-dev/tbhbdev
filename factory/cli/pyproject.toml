@@ -22,7 +22,7 @@ dependencies = [
   "opentelemetry-api>=1.45.2",
   "psycopg[binary]>=3.3.4",
   "pyyaml>=6.0.3",
-  "tbhb-telemetry @ https://github.com/tbhb-dev/telemetry/releases/download/sha-c25867db1d26/tbhb_telemetry-0-py3-none-any.whl",
+  "tbhb-telemetry",
   # tbhbdev install edits Codex's config.toml in place, so the comments
   # and order of everything it doesn't own survive.
   "tomlkit>=0.15.2",
@@ -61,6 +61,9 @@ dev = [
   "types-pyyaml>=6.0.12.20261030",
   "vulture>=2.16",
 ]
+
+[tool.uv.sources]
+tbhb-telemetry = { workspace = true }
 
 [tool.complexipy]
 paths = ["src"]
@@ -414,10 +417,60 @@ ignore-docstrings = true
   "tbhbdev.support.json",
 ]
 
+# Support holds generic helpers only. A new module there is added to this list
+# on purpose; the baseline names the existing violations and may only shrink.
+[tool.support-guard]
+modules = [
+  "support/base_dirs.py",
+  "support/design_report.py",
+  "support/exit_codes.py",
+  "support/fence.py",
+  "support/files.py",
+  "support/gh_command.py",
+  "support/git.py",
+  "support/github.py",
+  "support/github_auth.py",
+  "support/github_graphql.py",
+  "support/github_refresh.py",
+  "support/github_rest.py",
+  "support/github_tls.py",
+  "support/hook_input.py",
+  "support/json.py",
+  "support/locks.py",
+  "support/model.py",
+  "support/polling.py",
+  "support/pr_title.py",
+  "support/preflight_gate.py",
+  "support/preflight_policy.py",
+  "support/process.py",
+  "support/resolve.py",
+  "support/ssh.py",
+  "support/terminal.py",
+  "support/tools.py",
+  "support/touches.py",
+]
+
+[tool.support-guard.baseline]
+"os.replace" = [
+  "agent/gh_refresh.py",
+  "repo/token.py",
+]
+"fcntl.flock" = [
+  "admin/audit_receiver.py",
+]
+re-export = [
+  "build_launch/overlap.py",
+  "config/loader.py",
+  "identity/records.py",
+  "pull_request/tools.py",
+]
+
 [tool.pyrefly]
 project-includes = ["src", "tests"]
-# Tests name the fakes in tests/conftest.py in their annotations.
-search-path = ["tests"]
+# Tests name the fakes in tests/conftest.py in their annotations. The telemetry
+# and semconv workspace libraries sit outside this check tree; their sources
+# are inputs so the imports are checked against the real types.
+search-path = ["tests", "../../lib/telemetry/src", "../../lib/semconv/python"]
 # The strict preset, with every error kind below pinned to error on top.
 preset = "strict"
 
@@ -710,19 +763,8 @@ max-complexity = 15
 "tests/unit/install/git/test_hooks_io.py" = ["TID251"]
 "tests/unit/install/git/test_lock_io.py" = ["TID251"]
 "tests/unit/merge/test_github_io.py" = ["TID251"]
-"tests/unit/pull_request/pr_test_support.py" = ["TID251"]
-"tests/unit/pull_request/test_attribution_io.py" = ["TID251"]
-"tests/unit/pull_request/test_ci_triage.py" = ["TID251"]
 "tests/unit/pull_request/test_close.py" = ["TID251"]
 "tests/unit/pull_request/test_close_issue.py" = ["TID251"]
-"tests/unit/pull_request/test_command_io.py" = ["TID251"]
-"tests/unit/pull_request/test_delete_orphan_branch_io.py" = ["TID251"]
-"tests/unit/pull_request/test_publish_io.py" = ["TID251"]
-"tests/unit/pull_request/test_rebase_io.py" = ["TID251"]
-"tests/unit/pull_request/test_repository_io.py" = ["TID251"]
-"tests/unit/pull_request/test_rerun_io.py" = ["TID251"]
-"tests/unit/pull_request/test_size_gate.py" = ["TID251"]
-"tests/unit/pull_request/test_sizing_io.py" = ["TID251"]
 "tests/unit/read/test_github.py" = ["TID251"]
 "tests/unit/review/test_review_doc.py" = ["TID251"]
 "tests/unit/review/test_review_policy.py" = ["TID251"]
