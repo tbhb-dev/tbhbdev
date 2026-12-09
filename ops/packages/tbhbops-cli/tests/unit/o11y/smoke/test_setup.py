@@ -16,7 +16,7 @@ from tbhbops_cli.o11y.smoke import (
     safety,
 )
 from tbhbops_cli.o11y.smoke import setup as setup_stage
-from unit.o11y.smoke.runtime_fixture import (
+from tbhbops_cli.testing.runtime_fixture import (
     HOST,
     OUT,
     make_system,

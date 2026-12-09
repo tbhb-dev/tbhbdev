@@ -33,6 +33,8 @@ SAVE = "rescue: save failed run work"
 NO_TITLE = "no run commit has a valid pull request title"
 TIME_LIMIT = 124
 IO_SECONDS = 5
+# The launch passes the path of the issue note the run fixes under this key.
+NOTE_ATTRIBUTE = "tbhb.run.issue_note"
 
 
 class DraftTitleError(ValueError):
@@ -61,8 +63,10 @@ def title(subjects: Sequence[str], directory: Path) -> str | None:
     )
 
 
-def body(rc: int, checks: Sequence[str], *, saved: bool) -> str:
-    """Describe the fault, checks and review status in that order."""
+def body(
+    rc: int, checks: Sequence[str], *, saved: bool, note: str | None = None
+) -> str:
+    """Describe the fault, checks and review status, then the issue note path."""
     fault = "hit the time limit" if rc == TIME_LIMIT else "ended"
     checked = (
         f"Recorded passing pre-push checks were {', '.join(checks)}."
@@ -70,10 +74,11 @@ def body(rc: int, checks: Sequence[str], *, saved: bool) -> str:
         else "There is no record of a pre-push check."
     )
     save = "The last commit is an automatic save of unfinished work. " if saved else ""
-    return (
+    text = (
         f"{UNFINISHED_MARK}\n\nThe run {fault} (exit_code={rc}).\n\n{checked}\n\n"
         f"{save}The branch has not passed review."
     )
+    return f"{text}\n\nIssue note `{note}`" if note else text
 
 
 def open_draft(run: Run, workspace: Path, rc: int, publication: str) -> None:
@@ -152,7 +157,9 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
             f"^{default_tip[1]}",
             *_fetched_exclusions(run),
         )
-        subject, text = _draft_content(workspace, directory, base, records, rc)
+        note = dict(run.request.attributes).get(NOTE_ATTRIBUTE)
+        subject, checks, saved = _draft_content(workspace, directory, base, records)
+        text = body(rc, checks, saved=saved, note=note)
         base_tree, tip_tree = git(
             "rev-parse", f"{default_tip[1]}^{{tree}}", f"{tip}^{{tree}}"
         ).splitlines()
@@ -192,14 +199,14 @@ def _fetched_exclusions(run: Run) -> list[str]:
 
 
 def _draft_content(
-    workspace: Path, directory: Path, base: str, records: str, rc: int
-) -> tuple[str, str]:
+    workspace: Path, directory: Path, base: str, records: str
+) -> tuple[str, list[str], bool]:
     subjects, checks = _history(workspace, records)
     for config in ("mise.toml", "cog.toml"):
         _copy_policy(directory, base, config)
     if (subject := title(subjects, directory)) is None:
         raise DraftTitleError(NO_TITLE)
-    return subject, body(rc, checks, saved=SAVE in subjects)
+    return subject, checks, SAVE in subjects
 
 
 def _record(run: Run, reply: httpx2.Response, target: str, root: str | None) -> str:
@@ -232,7 +239,7 @@ def _history(workspace: Path, records: str) -> tuple[list[str], list[str]]:
 def _scan(directory: Path, base: str, subject: str, text: str) -> None:
     """Use the starting tree's policy and the full scan for unknown visibility."""
     _copy_policy(directory, base, secret_scan.GITLEAKS_EXTENDS)
-    gitleaks = host_tools.resolve("gitleaks")
+    gitleaks = host_tools.account_tool("gitleaks")
     scanner = partial(secret_scan.scan, root=directory, gitleaks=gitleaks)
     publish.post_text(subject, text, "", scan=scanner)
 

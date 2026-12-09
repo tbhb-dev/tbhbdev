@@ -55,6 +55,7 @@ cli_py_test(
     name = "test_codex",
     srcs = ["test_codex.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         ":expectations",

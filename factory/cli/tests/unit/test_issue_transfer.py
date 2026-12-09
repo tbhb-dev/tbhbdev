@@ -673,3 +673,30 @@ def test_decision_index_is_stable_and_check_never_rewrites(
     assert index.read_text(encoding="utf-8") == drifted
     assert cli.main([*args, str(index)]) == 0
     assert index.read_text(encoding="utf-8") == text
+
+
+def test_graph_links_are_hydrated_across_nested_pages(tmp_path: Path) -> None:
+    def link(num: int) -> dict[str, object]:
+        return {"number": num, "repository": {"nameWithOwner": "tbhb-dev/Alpha"}}
+
+    issue = sc.snap_issue(1, "a") | {
+        "parent": link(9),
+        "subIssues": sc.sp([link(3)]),
+        "blockedBy": sc.sp([link(5)], "B1"),
+    }
+
+    def respond(query: str, _vars: dict[str, object]) -> dict[str, object]:
+        if "repository(" in query:
+            return sc.snap_repo([issue])
+        return {"data": {"node": {"blockedBy": sc.sp([link(4)])}}}
+
+    store = snap.IssueSnapshotStore(
+        tmp_path / "s.sqlite3", snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
+    )
+    store.bootstrap(sc.SnapClient(respond))
+    graph = store.list_rows("issue")[0]["graph"]
+    assert graph == {
+        "parent": "tbhb-dev/alpha#9",
+        "sub_issues": ["tbhb-dev/alpha#3"],
+        "blocked_by": ["tbhb-dev/alpha#4", "tbhb-dev/alpha#5"],
+    }

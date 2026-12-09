@@ -66,7 +66,6 @@ factory/cli/tests/unit/agent/test_shims.py
 factory/cli/tests/unit/agent/test_ssh_serve.py
 factory/cli/tests/unit/agent/test_sweep_io.py
 factory/cli/tests/unit/agent/test_transport.py
-factory/cli/tests/unit/bazel/test_wrapper_io.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
 factory/cli/tests/unit/gh_app/test_shim.py
@@ -107,7 +106,6 @@ factory/cli/tests/unit/install/git/test_lock_io.py
 factory/cli/tests/unit/install/git/test_shims_io.py
 factory/cli/tests/unit/install/statusline/test_pin.py
 factory/cli/tests/unit/install/test_check_tools_io.py
-factory/cli/tests/unit/install/test_codex.py
 factory/cli/tests/unit/install/test_command_io.py
 factory/cli/tests/unit/install/test_files.py
 factory/cli/tests/unit/install/test_session_io.py
@@ -115,18 +113,15 @@ factory/cli/tests/unit/install/test_version_check.py
 factory/cli/tests/unit/merge/test_command_io.py
 factory/cli/tests/unit/merge/test_github_io.py
 factory/cli/tests/unit/monorepo/test_worktree_sweep.py
-factory/cli/tests/unit/pinned_tools/test_pins_io.py
 factory/cli/tests/unit/pull_request/test_close.py
 factory/cli/tests/unit/pull_request/test_close_issue.py
 factory/cli/tests/unit/repo/test_bootstrap.py
 factory/cli/tests/unit/repo/test_bootstrap_gh.py
 factory/cli/tests/unit/repo/test_bootstrap_log.py
 factory/cli/tests/unit/repo/test_token_io.py
-factory/cli/tests/unit/run_telemetry/test_records.py
 factory/cli/tests/unit/run_telemetry/test_refusals.py
 factory/cli/tests/unit/run_telemetry/test_tool_calls.py
 factory/cli/tests/unit/session_archive/test_fetch.py
-factory/cli/tests/unit/support/test_git_io.py
 factory/cli/tests/unit/support/test_preflight_gate_io.py
 factory/cli/tests/unit/support/test_resolve.py
 factory/cli/tests/unit/support/test_tools_io.py

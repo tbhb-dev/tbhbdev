@@ -9,15 +9,16 @@ lazy from collections.abc import Callable
 
 import yaml
 from tbhbops.o11y import smoke_capacity as capacity
+
 from tbhbops_cli.o11y.smoke import (
     queries,
     runtime,
     transport,
 )
-from unit.o11y.smoke.grafana_fixture import Http, packed
+from tbhbops_cli.testing.grafana_fixture import Http, packed
 
 if TYPE_CHECKING:
-    from unit.o11y.smoke.stack_fixture import EngineC
+    from tbhbops_cli.testing.stack_fixture import EngineC
 
 ROOT = next(p for p in Path(__file__).parents if (p / "o11y/compose.yaml").exists())
 CONFIG = ROOT / "o11y/config"

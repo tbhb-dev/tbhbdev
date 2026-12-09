@@ -30,7 +30,7 @@ Out of scope are spans for reviews, which appendix A plans alongside the other t
 | Eligibility gates | `recorder.go:586-612` | A milestone counts when under 24 hours old and later than the store's creation time. The recorder skips it otherwise. Repairs also respect the repair floor |
 | Body reading | `recorder.go:639-660` | `cycleStart` reads a PR body for trailer fields and keeps nothing else, a precedent for parsing a review body in memory |
 | Reconciliation walk | `internal/reconcile/list.go:251-326`, `run.go:238-296` | A walk in order of update time per repository. `absorb` drops items without a close time (`list.go:318`), and `FirstEnd` reads issue events per PR (`events.go:45-80`) |
-| Review template | `factory/cli/src/tbhbdev/review/review_data/PULL_REQUEST_REVIEW_TEMPLATE.md` | Guidance for reviewers |
+| Review template | `factory/cli/src/tbhbdev/review/data/PULL_REQUEST_REVIEW_TEMPLATE.md` | Guidance for reviewers |
 | Review grammar | `factory/cli/schemas/review.cue:15`, `:85-87`, `:107-110`, `:136-139`, `:160-163`, `:183-189` | The schema that `tbhbdev` checks every posted review against, and the source of truth for the finding line |
 | Soft dismissal | `factory/cli/src/tbhbdev/review/review_doc.py` | `tbhbdev review dismiss` edits a body to start with `SUPERSEDED:` and never calls GitHub's dismissal |
 | Main branch rules | `lib/rules/repo/baseline/files/.github/rulesets/main.json:28-36` | A push dismisses stale approvals, the last push needs approval, and each review thread must resolve before merge |

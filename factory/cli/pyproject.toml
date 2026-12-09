@@ -427,6 +427,8 @@ modules = [
   "support/github/refresh.py",
   "support/github/rest.py",
   "support/github/tls.py",
+  "support/go_activation.py",
+  "support/go_brief_sections.py",
   "support/hook_input.py",
   "support/json.py",
   "support/locks.py",

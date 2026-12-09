@@ -82,7 +82,6 @@ tbhbops = { workspace = true }
 wheel-exclude = ["tbhbops_cli/testing/**"]
 
 [tool.pytest]
-pythonpath = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 
 [build-system]

@@ -105,17 +105,18 @@ def lint_post(body: str) -> list[str]:
     ]
 
 
-def scan_post(text: str, what: str) -> None:
+def scan_post(text: str, what: str, *, gitleaks: str | None = None) -> None:
     """Refuse text that gitleaks flags, or that a missing scanner cannot clear.
 
     The scan runs under the full private config: the visibility of the
-    repository the review goes to is not known here.
+    repository the review goes to is not known here. ``gitleaks`` is a scanner
+    the caller already found, such as run-host's, whose PATH can be reduced.
 
     Raises:
         ReviewError: gitleaks flags the text, or the scan cannot run.
     """
     try:
-        pr_prose.scan_secrets(text, what)
+        pr_prose.scan_secrets(text, what, gitleaks=gitleaks)
     except SystemExit as exc:
         raise ReviewError(str(exc)) from None
     except OSError, UnicodeError, subprocess.TimeoutExpired:

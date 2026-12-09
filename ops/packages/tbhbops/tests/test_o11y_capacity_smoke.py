@@ -5,9 +5,7 @@ from pathlib import Path
 
 import pytest
 from tbhbops.o11y import smoke_capacity
-lazy from tbhbops.o11y.validate import Document
-
-from .test_o11y_capacity import (
+from tbhbops.testing.o11y_capacity import (
     AGE,
     GROUP,
     PANELS,
@@ -19,6 +17,7 @@ from .test_o11y_capacity import (
     series,
     translate,
 )
+lazy from tbhbops.o11y.validate import Document
 
 
 def smoke_points(metric: Document) -> dict[tuple[tuple[str, str], ...], list[str]]:
