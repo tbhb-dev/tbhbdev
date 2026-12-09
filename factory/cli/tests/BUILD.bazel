@@ -319,6 +319,7 @@ filegroup(
         "//factory/cli/tests/unit/run_telemetry:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
+        "//factory/cli/tests/unit/testing:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
