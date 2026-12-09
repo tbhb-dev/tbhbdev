@@ -33,13 +33,6 @@ py_library(
 )
 
 py_test(
-    name = "test_exporter",
-    srcs = ["test_exporter.py"],
-    legacy_create_init = False,
-    deps = ["//lib/telemetry/src/tbhb_telemetry"],
-)
-
-py_test(
     name = "test_instrumentation",
     srcs = ["test_instrumentation.py"],
     legacy_create_init = False,

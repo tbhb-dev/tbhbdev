@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 FAKE = r"""
 import os
@@ -272,10 +273,8 @@ def test_config_and_hidden_changes(scratch: Scratch) -> None:
     assert values["reason"] == "MODULE.bazel changed"
 
 
-def test_download_unavailable(
-    scratch: Scratch, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+def test_download_unavailable(scratch: Scratch, mocker: MockerFixture) -> None:
+    mocker.patch.object(platform, "system", autospec=True, return_value="Darwin")
     del scratch.env["TD"]
     values, _ = result(scratch)
     assert values["reason"] == "target-determinator is unavailable on this runner"
