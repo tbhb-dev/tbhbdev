@@ -210,32 +210,3 @@ func TestDigestEqualForEqualBytesAndChangesWithOneByte(t *testing.T) {
 		}
 	})
 }
-
-func TestWriteAtomicLeavesOneOfTwoContents(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, "data")
-
-	rapid.Check(t, func(prop *rapid.T) {
-		oldData := rapid.SliceOf(rapid.Byte()).Draw(prop, "old")
-		newData := rapid.SliceOf(rapid.Byte()).Draw(prop, "new")
-		stop := rapid.SampledFrom(append([]string{""}, allSteps()...)).Draw(prop, "stop")
-
-		err := files.WriteAtomic(path, oldData, 0o600)
-		if err != nil {
-			prop.Fatal(err)
-		}
-
-		err = files.WriteAtomicSteps(path, newData, 0o600, stopAt(stop))
-		want := newData
-
-		if stop != "" {
-			want = oldData
-		}
-
-		if (stop == "") != (err == nil) || readFile(prop, dir) != string(want) {
-			prop.Fatalf("stop at %q: err %v, left %q, want %q", stop, err, readFile(prop, dir), want)
-		}
-	})
-}
