@@ -1,5 +1,7 @@
 # Model context protocol server
 
+<!-- cspell:words toolset toolsets -->
+
 The module builds `tbhbdev-mcp`, a stdio server for the Model Context Protocol (MCP) that sends channel notifications to Claude Code.
 Its `internal/channel` package holds the channel core. The binary and its `--toolset` option follow in a later change.
 Run the tests with `bazelisk test --config=ci //factory/mcp/...`.
