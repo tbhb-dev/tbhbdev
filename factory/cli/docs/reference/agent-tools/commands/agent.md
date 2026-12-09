@@ -2,9 +2,10 @@
 description: Run coordination, host checks, fetch refs, and build run expectations.
 generated:
   - role: generated
-    harness: antigravity
-    model: google:gemini-4-neon-high
-    at: "2026-11-28T22:18:30Z"
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    session: sha-256-64:28d6f7b812f9fdd2
+    at: "2026-12-09T03:08:54Z"
 status: stable
 tags: [agent-tools]
 title: Agent

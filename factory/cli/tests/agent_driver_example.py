@@ -8,10 +8,9 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from agent_example import settings
-
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, transport
+from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import remote_run
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
@@ -230,7 +229,7 @@ def start_run(
     *,
     steer: bool = False,
 ) -> tuple[str, ...]:
-    host = next(item for item in settings().hosts if item.name == host_name)
+    host = next(item for item in agent_settings.load().hosts if item.name == host_name)
     return remote_run.start(name, sockets_dir, host, steer=steer)
 
 

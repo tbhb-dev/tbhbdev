@@ -362,6 +362,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/testing:__init__",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
