@@ -35,7 +35,6 @@ factory/cli/tests/integration/review/test_review_doc.py
 factory/cli/tests/integration/review/test_review_prompt.py
 factory/cli/tests/integration/test_content_review.py
 factory/cli/tests/test_admin.py
-factory/cli/tests/test_bazel_test_setup_io.py
 factory/cli/tests/test_conftest.py
 factory/cli/tests/unit/admin/test_policy_cases.py
 factory/cli/tests/unit/admin/test_request.py

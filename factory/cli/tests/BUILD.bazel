@@ -175,16 +175,6 @@ cli_py_test(
     ],
 )
 
-cli_py_test(
-    name = "test_bazel_test_setup_io",
-    srcs = ["test_bazel_test_setup_io.py"],
-    deps = [
-        ":bazel_test_io",
-        ":conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
 copy_file(
     name = "cspell_advisory_fixture",
     src = "@tbhb_rules//lint:cspell_advisory.py",
@@ -264,6 +254,7 @@ filegroup(
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
         "//factory/cli/tests/unit/testing:package_files",
+        "//factory/cli/tests/unit/testing/plugins:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
@@ -292,25 +283,6 @@ filegroup(
         "//factory/cli/tests/unit/scripts:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
-)
-
-cli_py_library(
-    name = "bazel_test_io",
-    srcs = ["bazel_test_io.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["@cli_pip//pytest"],
-)
-
-cli_py_library(
-    name = "bazel_test_setup",
-    srcs = ["bazel_test_setup.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "@cli_pip//pyfakefs",  # keep
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",  # keep
-        "@cli_pip//time_machine",  # keep
-    ],
 )
 
 cli_py_library(

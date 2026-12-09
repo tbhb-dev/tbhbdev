@@ -85,7 +85,7 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
             "-p",
             "no:cacheprovider",
             "-p",
-            "bazel_test_setup",
+            "tbhbdev.testing.plugins.bazel_test_setup",
             "-o",
             "faulthandler_timeout=45",
             "-o",
@@ -97,11 +97,11 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
             "--cov-branch",
             "--cov-report=",
             "--cov-fail-under=0",
-        ] + ([] if io_test else ["-p", "bazel_test_io"]) + [
+        ] + ([] if io_test else ["-p", "tbhbdev.testing.plugins.bazel_test_io"]) + [
             package + "/" + filename,
         ],
         data = data + tools + ["//factory/cli:pyproject.toml"],
-        deps = deps + ["//" + _TEST_ROOT + ":bazel_test_setup", "//" + _TEST_ROOT + ":sitecustomize", "@cli_pip//pytest_cov"] + ([] if io_test else ["//" + _TEST_ROOT + ":bazel_test_io"]),
+        deps = deps + ["//factory/cli/src/tbhbdev/testing/plugins:bazel_test_setup", "//" + _TEST_ROOT + ":sitecustomize", "@cli_pip//pytest_cov"] + ([] if io_test else ["//factory/cli/src/tbhbdev/testing/plugins:bazel_test_io"]),
         env = env,
         imports = imports,
         legacy_create_init = False,
