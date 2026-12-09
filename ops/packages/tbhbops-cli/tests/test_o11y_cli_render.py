@@ -488,8 +488,8 @@ def test_render_opt_in_network(tmp_path: Path, hostname: str, fixed: str) -> Non
             ),
         }
         assert (
-            sidecar["image"] == "tailscale/tailscale:v1.106.3@sha256:"
-            "c5566a976f36ba480daa74c8cb059eba6004e902c9998c08ab876a643ce050b4"
+            sidecar["image"] == "tailscale/tailscale:v1.106.4@sha256:"
+            "f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c"
         )
         assert sidecar["mem_limit"] == "256m"
         assert "ports" not in sidecar

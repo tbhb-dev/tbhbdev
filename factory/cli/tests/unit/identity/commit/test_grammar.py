@@ -7,7 +7,11 @@
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from unit.identity.identity_examples import (
+
+from tbhbdev.identity import trailers
+from tbhbdev.identity.commit import grammar as commit_grammar
+from tbhbdev.identity.models import EFFORTS
+from tbhbdev.testing.builders.identity import (
     CHILD,
     CODEX_TRAILER_ATTRS,
     EARLY,
@@ -16,10 +20,6 @@ from unit.identity.identity_examples import (
     ROOT,
     SESSION_HASH,
 )
-
-from tbhbdev.identity import trailers
-from tbhbdev.identity.commit import grammar as commit_grammar
-from tbhbdev.identity.models import EFFORTS
 
 # Expected results from the rules trailer grammar at 4b48e96.
 TRAILER_VALUE_CASES = [

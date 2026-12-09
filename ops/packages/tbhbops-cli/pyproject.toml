@@ -78,6 +78,9 @@ pytest_add_cli_args_test_selection = ["tests"]
 [tool.uv.sources]
 tbhbops = { workspace = true }
 
+[tool.uv.build-backend]
+wheel-exclude = ["tbhbops_cli/testing/**"]
+
 [tool.pytest]
 pythonpath = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]

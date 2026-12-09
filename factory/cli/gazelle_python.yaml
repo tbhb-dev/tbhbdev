@@ -54,8 +54,6 @@ manifest:
     opentelemetry.version: opentelemetry_api
     packaging: packaging
     pluggy: pluggy
-    psycopg: psycopg
-    psycopg_binary: psycopg_binary
     py: pytest
     pycparser: pycparser
     pyfakefs: pyfakefs
@@ -78,4 +76,4 @@ manifest:
     yaml: pyyaml
   pip_repository:
     name: cli_pip
-integrity: 6ef85384a974fd4f97d399aba38bd0f7ebca3f2bca50333ffd9fe8d2e94c544b
+integrity: ef39bbbff85b08870082d3bc44c67c1937201aa84a40ac06753589951990f365

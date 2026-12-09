@@ -92,7 +92,7 @@ import_linter_test(
 # The Python files of this package, for //:format_test.
 filegroup(
     name = "python_files",
-    srcs = glob(["**/*.py"]),
+    srcs = glob(["**/*.py"]) + ["//ops/packages/tbhbops/src/tbhbops/testing:python_files"],
     visibility = ["//:__pkg__"],
 )
 

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.review import review, review_threads
+from tbhbdev.review import review, threads
 from tbhbdev.support.github import graphql as github_graphql
 from tbhbdev.testing.fakes.review_api import FakeAPI
 
@@ -45,7 +45,7 @@ OUTDATED = OPEN | {
     "isResolved": True,
     "comments": {"nodes": [{"fullDatabaseId": None, "author": None, "body": ""}]},
 }
-NO_COMMENTS: list[review_threads.Comment] = []
+NO_COMMENTS: list[threads.Comment] = []
 FILE = OPEN | {
     "id": "PRRT_file", "line": None, "originalLine": None,
     "comments": {"nodes": NO_COMMENTS},
@@ -79,7 +79,7 @@ def graphql_call(query: str, **variables: object) -> tuple[str, str, dict[str, o
 
 def read_page(after: str | None = None) -> tuple[str, str, dict[str, object]]:
     return graphql_call(
-        review_threads.THREADS, owner="tbhb-dev", repo="tbhbdev", pr=NUMBER, after=after
+        threads.THREADS, owner="tbhb-dev", repo="tbhbdev", pr=NUMBER, after=after
     )
 
 
@@ -125,7 +125,7 @@ def test_set_thread_state(
     assert review.main([command, "7", THREAD], "review") == 0
     assert capsys.readouterr() == (f"{command}d {THREAD}\n", "")
     assert api.calls == [
-        graphql_call(review_threads.THREAD_TARGET, id=THREAD),
+        graphql_call(threads.THREAD_TARGET, id=THREAD),
         mutate(command),
     ]
 
@@ -185,10 +185,10 @@ def test_refusals_stop_before_mutation(
 def test_invalid_thread_pages(bad_pages: list[object]) -> None:
     api = FakeAPI(*bad_pages)
     with pytest.raises(
-        review_threads.ReviewError,
+        threads.ReviewError,
         match=r"^GitHub returned no usable review thread page$",
     ):
-        list(review_threads.list_rows(api, REPO, NUMBER, unresolved=False))
+        list(threads.list_rows(api, REPO, NUMBER, unresolved=False))
 
 
 @pytest.mark.parametrize(
@@ -198,9 +198,9 @@ def test_invalid_thread_pages(bad_pages: list[object]) -> None:
 def test_mutation_must_confirm_the_requested_state(changed: object) -> None:
     api = FakeAPI(reply(node=NODE), reply(resolveReviewThread={"thread": changed}))
     with pytest.raises(
-        review_threads.ReviewError, match=f"did not confirm resolve for thread {THREAD}"
+        threads.ReviewError, match=f"did not confirm resolve for thread {THREAD}"
     ):
-        review_threads.update(api, REPO, NUMBER, THREAD, "resolve")
+        threads.update(api, REPO, NUMBER, THREAD, "resolve")
 
 
 class FakeRest:

@@ -4,11 +4,6 @@ title: Architecture decisions
 description: Why configuration validation uses Go methods at runtime and keeps the CUE schema in parity tests.
 tags: [architecture, go, validation]
 status: draft
-generated:
-  - role: generated
-    harness: antigravity
-    model: unknown
-    at: "2026-12-08T00:52:00Z"
 ---
 
 # 9. Architecture decisions
@@ -17,7 +12,7 @@ generated:
 
 ## Configuration validation
 
-Runtime configuration validation in `factory/config` uses typed Go methods and a closed key registry instead of embedding a CUE evaluator or a reflection-based validation library. The CUE schema remains in tests to verify parity between the Go loader and the Python reader.
+Runtime configuration validation in `factory/config` uses typed Go methods and a closed key registry instead of embedding a CUE evaluator or a reflection-based validation library. The tests check that the Go loader and the CUE schema agree.
 
 ### Decision and rationale
 
@@ -35,10 +30,9 @@ Using typed Go methods also gives direct control over key-specific error paths, 
 
 ### Parity proof
 
-Maintaining validation in Go alongside CUE requires keeping both in sync. Every constraint change must include a shared fixture that exercises the rule across all three implementations:
+Every constraint change must include a shared fixture that exercises the rule in Go and CUE.
 
 - **CUE schema**: [`analytics.cue`](../../schemas/analytics.cue) defines `#Analytics` with the key types, bounds, non-blank string rule, and distinct-role constraint.
 - **Shared fixtures**: [`testdata/analytics-settings`](../../schemas/testdata/analytics-settings/valid_empty.toml) holds `valid_*.toml` and `invalid_*.toml` tables under `factory/cli/schemas/testdata/analytics-settings/`.
 - **Go loader test**: `TestSharedFixtures` in [`load_test.go`](../../../config/load/load_test.go) loads each fixture through `factory/config/load` and checks that `valid_*` fixtures succeed and `invalid_*` fixtures fail.
-- **Python reader test**: `test_reader_matches_shared_fixture` in [`test_config.py`](../../tests/unit/analytics/test_config.py) parses each fixture through `tbhbdev.analytics.decisions.config.parse`.
 - **CUE schema test**: `test_analytics_schema_matches_shared_fixture` in [`test_content_review.py`](../../tests/integration/test_content_review.py) runs `cue vet` against `#Analytics` for each fixture.

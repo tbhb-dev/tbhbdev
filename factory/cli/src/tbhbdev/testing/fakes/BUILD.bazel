@@ -19,13 +19,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "analytics",
-    srcs = ["analytics.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-cli_py_library(
     name = "review_api",
     srcs = ["review_api.py"],
     imports = ["../../.."],

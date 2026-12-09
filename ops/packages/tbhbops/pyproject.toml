@@ -90,6 +90,9 @@ source_paths = ["src"]
 also_copy = ["src"]
 pytest_add_cli_args_test_selection = ["tests"]
 
+[tool.uv.build-backend]
+wheel-exclude = ["tbhbops/testing/**"]
+
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14"]
 build-backend = "uv_build"
