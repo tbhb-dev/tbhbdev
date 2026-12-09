@@ -83,9 +83,7 @@ type = "layers"
 unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli",
-  "tbhbdev.issue",
-  "tbhbdev.issue_vet",
-  "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.agy | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check | tbhbdev.loop_conform | tbhbdev.self_improve",
+  "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.agy | tbhbdev.issue | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check | tbhbdev.loop_conform | tbhbdev.self_improve",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.read | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.adr_decision",
   "tbhbdev.config",
@@ -720,7 +718,6 @@ max-complexity = 15
 "tests/integration/agent/run_host/test_completion_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_execution_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_publication_io.py" = ["TID251"]
-"tests/integration/agent/run_host/test_republish_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_workspace_io.py" = ["TID251"]
 "tests/integration/agent/test_rescue_io.py" = ["TID251"]
 "tests/integration/agent/test_sweep.py" = ["TID251"]
@@ -761,23 +758,11 @@ max-complexity = 15
 "tests/unit/guard/test_pre_push_guard_hooks_io.py" = ["TID251"]
 "tests/unit/guard/test_pre_push_guard_host_names.py" = ["TID251"]
 "tests/unit/host/test_command_io.py" = ["TID251"]
-"tests/unit/host/test_repair_io.py" = ["TID251"]
 "tests/unit/install/git/test_hooks_io.py" = ["TID251"]
 "tests/unit/install/git/test_lock_io.py" = ["TID251"]
 "tests/unit/merge/test_github_io.py" = ["TID251"]
-"tests/unit/pull_request/pr_test_support.py" = ["TID251"]
-"tests/unit/pull_request/test_attribution_io.py" = ["TID251"]
-"tests/unit/pull_request/test_ci_triage.py" = ["TID251"]
 "tests/unit/pull_request/test_close.py" = ["TID251"]
 "tests/unit/pull_request/test_close_issue.py" = ["TID251"]
-"tests/unit/pull_request/test_command_io.py" = ["TID251"]
-"tests/unit/pull_request/test_delete_orphan_branch_io.py" = ["TID251"]
-"tests/unit/pull_request/test_publish_io.py" = ["TID251"]
-"tests/unit/pull_request/test_rebase_io.py" = ["TID251"]
-"tests/unit/pull_request/test_repository_io.py" = ["TID251"]
-"tests/unit/pull_request/test_rerun_io.py" = ["TID251"]
-"tests/unit/pull_request/test_size_gate.py" = ["TID251"]
-"tests/unit/pull_request/test_sizing_io.py" = ["TID251"]
 "tests/unit/read/test_github.py" = ["TID251"]
 "tests/unit/review/test_review_doc.py" = ["TID251"]
 "tests/unit/review/test_review_policy.py" = ["TID251"]

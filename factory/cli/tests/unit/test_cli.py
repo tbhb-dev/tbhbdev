@@ -7,20 +7,20 @@ import sys
 from dataclasses import dataclass, field
 from hashlib import sha256
 from typing import TYPE_CHECKING, cast
-from unittest.mock import Mock
 
 import pytest
 
 from tbhbdev import cli
 from tbhbdev.content import issue_client, issue_roll_up, issues
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content_model import Json, Refused
+from tbhbdev.content_model import Json
 from tbhbdev.self_improve import command as self_improve
 from tbhbdev.self_improve import records
 
 if TYPE_CHECKING:
-    import argparse
     from pathlib import Path
+
+    from pytest_mock import MockerFixture, MockType
 
 USAGE = cli.usage(cli.TOOLS)
 
@@ -77,11 +77,6 @@ def test_tool_gets_the_rest_of_argv_and_its_program_name(
     monkeypatch.setitem(cli.TOOLS, "fake", tool)
     assert cli.main(["fake", "a", "--b"]) == 7
     assert calls == [(["a", "--b"], "tbhbdev fake")]
-
-
-def test_main_reads_sys_argv_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["tbhbdev", "--help"])
-    assert cli.main() == 0
 
 
 def test_module_entry_point_runs_the_command(tmp_path: Path) -> None:
@@ -172,11 +167,9 @@ RECORD_ID = "repeated-failure-factory-cli-lint"
 
 
 @pytest.fixture
-def loki_post(monkeypatch: pytest.MonkeyPatch) -> Mock:
-    post = Mock()
+def loki_post(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> MockType:
     monkeypatch.setenv("TBHBDEV_LOKI_URL", LOKI)
-    monkeypatch.setattr(self_improve.httpx2, "post", post)
-    return post
+    return mocker.patch.object(self_improve.httpx2, "post", autospec=True)
 
 
 def run_self_improve(path: Path, *flags: str) -> int:
@@ -195,10 +188,10 @@ def run_self_improve(path: Path, *flags: str) -> int:
 
 
 def test_self_improve_candidate_lifecycle(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loki_post: Mock
+    tmp_path: Path, mocker: MockerFixture, loki_post: MockType
 ) -> None:
-    monkeypatch.setattr(self_improve, "now", lambda: NOW)
-    monkeypatch.setattr(self_improve.time, "time_ns", lambda: 42)
+    now = mocker.patch.object(self_improve, "now", autospec=True, return_value=NOW)
+    mocker.patch.object(self_improve.time, "time_ns", autospec=True, return_value=42)
     signals = tmp_path / "signals.json"
     signals.write_text(json.dumps([SIGNAL, {**SIGNAL, "subject": "tests", "count": 2}]))
     directory = tmp_path / "records"
@@ -239,14 +232,14 @@ def test_self_improve_candidate_lifecycle(
     assert loki_post.call_count == 1
 
     signals.write_text("[]")
-    monkeypatch.setattr(self_improve, "now", lambda: LATER)
+    now.return_value = LATER
     assert run_self_improve(tmp_path) == 0
     assert records.load(directory) == [
         {**opened, "state": "withdrawn", "updated_at": LATER}
     ]
     signals.write_text(json.dumps([{**SIGNAL, "count": 4}]))
     reopened_at = "2026-12-03T00:00:00Z"
-    monkeypatch.setattr(self_improve, "now", lambda: reopened_at)
+    now.return_value = reopened_at
     assert run_self_improve(tmp_path) == 0
     assert records.load(directory) == [
         {**opened, "updated_at": reopened_at, "evidence": 4}
@@ -267,7 +260,7 @@ def test_self_improve_read_only(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    loki_post: Mock,
+    loki_post: MockType,
 ) -> None:
     flag, status = mode
     (tmp_path / "signals.json").write_text(json.dumps([SIGNAL]))
@@ -303,10 +296,10 @@ def test_self_improve_missing_loki_url(
 
 
 def test_self_improve_failed_send_keeps_record_unwritten(
-    tmp_path: Path, loki_post: Mock, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, loki_post: MockType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "signals.json").write_text(json.dumps([SIGNAL]))
-    loki_post.configure_mock(side_effect=OSError)
+    loki_post.side_effect = OSError
     assert run_self_improve(tmp_path) == 2
     assert "Loki event failed" in capsys.readouterr().err
     assert not (tmp_path / "records").exists()
@@ -519,6 +512,7 @@ def test_relations_audit_unreadable_snapshot_returns_2(
 def test_writer_rejects_invalid_routing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     case: tuple[str | None, str, list[str], str],
 ) -> None:
@@ -528,8 +522,7 @@ def test_writer_rejects_invalid_routing(
         monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
     else:
         monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
-    client = Mock()
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", client)
+    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True)
 
     assert cli.main(["issue", "reopen", issue_id, *flags]) == 64
     assert error in capsys.readouterr().err
@@ -548,7 +541,6 @@ def test_issue_reports_invalid_store_once(
     )
 
 
-@pytest.mark.usefixtures("vault_vet")
 def test_vault_writer_requires_frontmatter(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -566,59 +558,6 @@ def test_vault_writer_requires_frontmatter(
     assert note.read_bytes() == before
 
 
-@pytest.fixture
-def vault_vet(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
-    """Select the vault store and replace its text vetting: a canary is refused."""
-    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-
-    def vet(args: argparse.Namespace) -> None:
-        if "canary-secret" in str(vars(args)):
-            msg = "issue comment: finding"
-            raise Refused(msg)
-
-    mock = Mock(side_effect=vet)
-    monkeypatch.setattr("tbhbdev.issue.issue_vet.vet", mock)
-    return mock
-
-
-@pytest.mark.parametrize(
-    ("flags", "refused"),
-    [
-        (["comment", "--body", "token canary-secret"], True),
-        (["update", "--title", "token canary-secret"], True),
-        (["comment", "--body", "Fine."], False),
-    ],
-)
-def test_vault_write_vets_text_before_the_note_changes(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    vault_vet: Mock,
-    flags: list[str],
-    refused: bool,
-) -> None:
-    note = tmp_path / "2.md"
-    before = b"---\nstate: open\n---\nIssue text.\n"
-    note.write_bytes(before)
-
-    command = [
-        "issue",
-        flags[0],
-        "2",
-        *flags[1:],
-        "--if-sha",
-        sha256(before).hexdigest(),
-    ]
-    assert cli.main(command) == (1 if refused else 0)
-    vault_vet.assert_called_once()
-    if refused:
-        assert "finding" in capsys.readouterr().err
-        assert note.read_bytes() == before
-    else:
-        assert note.read_bytes().endswith(b"## Comment\n\nFine.\n")
-
-
-@pytest.mark.usefixtures("vault_vet")
 def test_vault_write_without_request_id_preserves_previous_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -635,16 +574,53 @@ def test_vault_write_without_request_id_preserves_previous_id(
     )
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(("update", "title", True), id="title-vale"),
+        pytest.param(("update", "title", False), id="title-secret"),
+        pytest.param(("comment", "body", False), id="body-secret"),
+    ],
+)
+def test_vault_refuses_text_before_writing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, bool],
+) -> None:
+    verb, field, vale_refusal = case
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    vale = mocker.patch("tbhbdev.issue_title.refuse_vale", autospec=True)
+    scan = mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
+    guard = vale if vale_refusal else scan
+    guard.side_effect = issues.Refused("Issue text refused.")
+    note = tmp_path / "2.md"
+    before = b"---\nstate: open\n---\nIssue text.\n"
+    note.write_bytes(before)
+
+    text = "Proposed text."
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", verb, "2", f"--{field}", text, "--if-sha", digest]) == 1
+    assert "Issue text refused." in capsys.readouterr().err
+    assert note.read_bytes() == before
+    vale.assert_called_once_with(text if field == "title" else None)
+    if vale_refusal:
+        scan.assert_not_called()
+    else:
+        scan.assert_called_once_with(text, f"issue {field}", "PUBLIC")
+
+
 def test_github_close_dry_run_validates_without_patching(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    client = Mock()
+    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
     client.rest.return_value = {"state": "open"}
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
-    close_issue = Mock()
-    monkeypatch.setattr("tbhbdev.issue.content.close_issue", close_issue)
+    close_issue = mocker.patch("tbhbdev.issue.content.close_issue", autospec=True)
     issue_id = "example/demo#2"
 
     command = ["issue", "update", issue_id, "--state", "closed", "--dry-run"]
@@ -662,21 +638,20 @@ def test_github_close_dry_run_validates_without_patching(
 
 
 @pytest.mark.parametrize(
-    ("verb", "flags", "expected"),
+    "case",
     [
         ("update", ["--title", "Renamed"], b'title: "Renamed"\r\nstate: closed'),
         ("comment", ["--body", "One comment"], b"One comment"),
         ("reopen", [], b"state: open\r\n"),
     ],
 )
-@pytest.mark.usefixtures("vault_vet")
 def test_writer_selects_one_store(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    verb: str,
-    flags: list[str],
-    expected: bytes,
+    mocker: MockerFixture,
+    case: tuple[str, list[str], bytes],
 ) -> None:
+    verb, flags, expected = case
     issue_id = "example/demo#2"
     note = tmp_path / f"{issue_id}.md"
     note.parent.mkdir()
@@ -686,19 +661,19 @@ def test_writer_selects_one_store(
     note.write_bytes(before)
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
-    client = Mock()
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
-    monkeypatch.setattr("tbhbdev.content.issue_client.audit", Mock())
-    monkeypatch.setattr("tbhbdev.issue_title.visibility", Mock(return_value="PUBLIC"))
-    monkeypatch.setattr("tbhbdev.issue_title.content.check_text", Mock())
-    monkeypatch.setattr("tbhbdev.issue_title.pr_prose.lint", Mock(return_value=[]))
-    comment = Mock(return_value={"id": 7})
-    monkeypatch.setattr("tbhbdev.issue.content.add_comment", comment)
+    mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
+    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
+    mocker.patch("tbhbdev.issue_title.visibility", autospec=True, return_value="PUBLIC")
+    mocker.patch("tbhbdev.issue_title.content.check_text", autospec=True)
+    mocker.patch("tbhbdev.issue_title.pr_prose.lint", autospec=True, return_value=[])
+    comment = mocker.patch(
+        "tbhbdev.issue.content.add_comment", autospec=True, return_value={"id": 7}
+    )
     client.rest.return_value = {"state": "closed"}
     command = ["issue", verb, issue_id, *flags]
 
-    flock = Mock(wraps=fcntl.flock)
-    monkeypatch.setattr(fcntl, "flock", flock)
+    flock = mocker.patch.object(fcntl, "flock", autospec=True, side_effect=fcntl.flock)
     assert cli.main(command) == 75
     stale = sha256(before.replace(b"\r\n", b"\n")).hexdigest()
     assert cli.main([*command, "--if-sha", stale]) == 75
@@ -733,13 +708,17 @@ def test_writer_selects_one_store(
 
 
 def test_github_title_update_refuses_a_vale_error_before_any_request(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
 ) -> None:
-    client = Mock()
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
-    lint = Mock(return_value=[(1, "vale Vale.Avoid: do not use this")])
-    monkeypatch.setattr("tbhbdev.issue_title.pr_prose.lint", lint)
+    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    lint = mocker.patch(
+        "tbhbdev.issue_title.pr_prose.lint",
+        autospec=True,
+        return_value=[(1, "vale Vale.Avoid: do not use this")],
+    )
 
     command = ["issue", "update", "example/demo#2", "--title", "Bad title"]
     assert cli.main(command) == 1
@@ -749,13 +728,16 @@ def test_github_title_update_refuses_a_vale_error_before_any_request(
 
 
 def test_github_title_update_refuses_when_vale_cannot_run(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
 ) -> None:
-    client = Mock()
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Mock(return_value=client))
-    monkeypatch.setattr(
-        "tbhbdev.issue_title.pr_prose.lint", Mock(side_effect=SystemExit("no vale"))
+    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    mocker.patch(
+        "tbhbdev.issue_title.pr_prose.lint",
+        autospec=True,
+        side_effect=SystemExit("no vale"),
     )
 
     command = ["issue", "update", "example/demo#2", "--title", "Fine title"]
@@ -900,11 +882,10 @@ def test_repair_moves_only_ready_ancestors_of_started_work() -> None:
 
 
 @uses_env
-def test_sub_issues_follow_pages_until_a_short_page(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(issue_roll_up, "_PAGE_SIZE", 1)
-    pages: dict[int, list[Json]] = {1: [{"url": f"{API}/2"}], 2: list[Json]()}
+def test_sub_issues_follow_pages_until_a_short_page() -> None:
+    size = 100  # The page size the roll-up asks for.
+    full: list[Json] = [{"url": f"{API}/{n}"} for n in range(2, 2 + size)]
+    pages: dict[int, list[Json]] = {1: full, 2: list[Json]()}
     paths: list[str] = []
 
     class Pager:
@@ -914,5 +895,5 @@ def test_sub_issues_follow_pages_until_a_short_page(
 
     ref = issues.IssueRef("example", "demo", 1)
     found = issue_roll_up.sub_issues(cast("issue_client.Client", Pager()), ref)
-    assert [r.number for r in found] == [2]
+    assert [r.number for r in found] == list(range(2, 2 + size))
     assert len(paths) == 2

@@ -280,7 +280,7 @@ def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
+    monkeypatch.setattr("tbhbdev.content.issues.scan_secrets", Mock())
     return [
         "issue",
         "create",

@@ -20,7 +20,7 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 

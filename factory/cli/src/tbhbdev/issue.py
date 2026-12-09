@@ -17,6 +17,7 @@ from uuid import uuid4
 from tbhbdev import (
     content_vet,
     issue_check,
+    issue_edit,
     issue_help,
     issue_ids,
     issue_import,
@@ -24,14 +25,12 @@ from tbhbdev import (
     issue_record_audit,
     issue_status,
     issue_title,
-    issue_vet,
     userconfig,
 )
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, SubprocessError
+from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.content.issue_plans import members
-from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
 lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
@@ -184,7 +183,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         args.request_id = args.request_id or uuid4().hex
         original = (args.original_author, args.original_time)
         request = (args.request_id, args.if_version)
-        note = WorkNote(args.body, args.kind, args.corrects, original, request)
+        note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
     issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
@@ -248,14 +247,16 @@ def _run_vault(args: argparse.Namespace, vault: Path) -> str:
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
-    issue_vet.vet(args)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
     with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
-        raw = note.read_bytes()
-        if args.if_sha != sha256(raw).hexdigest():
+        if args.if_sha != sha256(raw := note.read_bytes()).hexdigest():
             msg = "vault note changed or --if-sha was omitted"
             raise _StaleNote(msg)
         edited = _edit_note(args, raw.decode())
+        issue_title.refuse_vale(getattr(args, "title", None))
+        for field in ("title", "body"):
+            if text := getattr(args, field, None):
+                content.scan_secrets(text, f"issue {field}", "PUBLIC")
         if not args.dry_run:
             with TemporaryDirectory(dir=note.parent) as directory:
                 temporary = Path(directory) / note.name
@@ -400,7 +401,9 @@ def _run_staged(argv: list[str], prog: str) -> int:
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
-    code = _skip_other_type(args.source, prog) if args.skip_other_types else None
+    code = None
+    if args.skip_other_types:
+        code = issue_check.skip_other_type(args.source, prog)
     if code is not None:
         return code
     return issue_check.run(
@@ -408,23 +411,6 @@ def _run_check(args: argparse.Namespace, prog: str) -> int:
         json_output=args.json,
         **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
     )
-
-
-def _skip_other_type(source: str, prog: str) -> int | None:
-    """Return an exit code when the issue is not a type the check handles."""
-    if (ref := issue_read.qualified_ref(source)) is None:
-        print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
-        return 2
-    try:
-        found = GitHubClient().rest("GET", ref.path)
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
-        return 2
-    type_name = issue_check.issue_type_name(found)
-    if type_name in issue_check.APP_TYPES:
-        return None
-    print(f"skipped: {type_name or 'untyped'} issues are not checked")
-    return 0
 
 
 def _run_import(file: Path, prog: str) -> int:
@@ -497,8 +483,9 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
-    if argv[:1] == ["refresh"]:
-        return issue_read_snapshot.refresh_main(argv[1:], prog)
+    if argv[:1] in (["edit"], ["refresh"]):
+        run = issue_edit.main if argv[0] == "edit" else issue_read_snapshot.refresh_main
+        return run(argv[1:], prog)
     if argv[:1] in (["pickup"], ["replay"]):
         return issue_pickup.main(argv, prog)
     if argv and argv[0] in issue_help.STAGED:

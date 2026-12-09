@@ -699,7 +699,7 @@ def test_work_notes_recover_a_lost_reply_and_keep_attribution(
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(audit))
     api = SimpleNamespace(rest=rest, graphql=Mock(return_value=VIEWER))
     monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
-    monkeypatch.setattr("tbhbdev.content.issues._scan", scan)
+    monkeypatch.setattr("tbhbdev.content.issues.scan_secrets", scan)
     vet = Mock(return_value=content_vet.CheckResult())
     monkeypatch.setattr("tbhbdev.content.issues.check", vet)
 
@@ -740,7 +740,7 @@ def note_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
-    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
+    monkeypatch.setattr("tbhbdev.content.issues.scan_secrets", Mock())
     monkeypatch.setattr(
         "tbhbdev.content.issues.check", Mock(return_value=content_vet.CheckResult())
     )
@@ -839,7 +839,7 @@ def _skip_run(
                 raise outcome
             return outcome
 
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     return paths
 
 

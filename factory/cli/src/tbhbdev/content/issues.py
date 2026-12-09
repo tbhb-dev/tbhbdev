@@ -61,6 +61,7 @@ __all__ = [
     "reopen_issue",
     "repair_roll_up",
     "roll_up_ancestors",
+    "scan_secrets",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -107,7 +108,8 @@ def _client(
     return api
 
 
-def _scan(text: str, what: str, visibility: str) -> None:
+def scan_secrets(text: str, what: str, visibility: str) -> None:
+    """Refuse text when the secret scan finds a match or cannot run."""
     try:
         code, top = git("rev-parse", "--show-toplevel")
         root = Path(top) if code == 0 else Path.cwd()
@@ -133,7 +135,7 @@ def _outgoing_body(text: str) -> str:
 def _check_text(
     api: Client, text: str, what: str, visibility: str, *, repo: str = ""
 ) -> None:
-    _scan(text, what, visibility)
+    scan_secrets(text, what, visibility)
     decoded = unquote(unescape(text))
     if visibility != "PRIVATE" and _PRIVATE_PATH.search(decoded):
         message = (
@@ -150,6 +152,15 @@ def _check_text(
             "is public. Keep the draft for its private destination."
         )
         raise Refused(message)
+
+
+def check_outgoing(api: Client, text: str, what: str, repo: str) -> None:
+    """Run the outgoing-text guard on text bound for REPO, as an issue comment is.
+
+    Raises:
+        Refused: The scan or a visibility check refuses the text.
+    """
+    _check_text(api, text, what, _visibility(api, repo), repo=repo)
 
 
 def create_issue(  # noqa: PLR0913 -- Public plugin interface.
@@ -235,7 +246,7 @@ def update_comment(
     path = f"/repos/{repo}/issues/comments/{comment_id}"
 
     def validate(_pending: Sequence[str]) -> None:
-        _check_text(api, body, "issue comment", _visibility(api, repo), repo=repo)
+        check_outgoing(api, body, "issue comment", repo)
 
     inputs = {"comment_id": comment_id, "body": body}
     with issue_journal.write_request(
@@ -300,10 +311,7 @@ def _write_text(
         if state_reason == "completed" and len(pending) == len(writes):
             _check_completed_close(api, ref)
         if comment is not None and "add_comment" in pending:
-            repo = f"{ref.owner}/{ref.repo}"
-            _check_text(
-                api, comment, "issue comment", _visibility(api, repo), repo=repo
-            )
+            check_outgoing(api, comment, "issue comment", f"{ref.owner}/{ref.repo}")
 
     if dry_run:
         validate(tuple(writes))

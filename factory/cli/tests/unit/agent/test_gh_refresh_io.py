@@ -15,6 +15,8 @@ from tbhbdev.support import github_refresh as refresh_client
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 
 def fill(clone: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -25,7 +27,7 @@ def fill(clone: Path) -> subprocess.CompletedProcess[str]:
 
 
 def test_credential_helper_refresh_symlink_safety_and_refusal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     mirror, clone, tools = tmp_path / "m", tmp_path / "c", tmp_path / "bin"
     gh_dir, outside, hy = tmp_path / "gh", tmp_path / "out", credentials.hosts_yaml
@@ -54,7 +56,9 @@ def test_credential_helper_refresh_symlink_safety_and_refusal(
         minted.append((repo, perms))
         return f"fresh-{len(minted)}"
 
-    monkeypatch.setattr(credentials, "pull_requests_token", mint)
+    mocker.patch.object(
+        credentials, "pull_requests_token", autospec=True, side_effect=mint
+    )
     req, refs = ex.run_request(), ex.pull_requests_app_settings().credentials[0]
     tok = credentials.StoredToken("old", 1000.0)
     with gh_refresh.serve(gh_dir, req, refs, tok, clock=lambda: now[0]):
@@ -81,10 +85,12 @@ def test_credential_helper_refresh_symlink_safety_and_refusal(
     assert not (moved / refresh_client.SOCKET_NAME).exists()
 
 
-def test_proactive_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_proactive_refresh(tmp_path: Path, mocker: MockerFixture) -> None:
     hosts, want = tmp_path / "hosts.yml", credentials.hosts_yaml("github.com", "pro")
     hosts.write_text(credentials.hosts_yaml("github.com", "old"))
-    monkeypatch.setattr(credentials, "pull_requests_token", ex.constant("pro"))
+    mocker.patch.object(
+        credentials, "pull_requests_token", autospec=True, return_value="pro"
+    )
     req, refs = ex.run_request(), ex.pull_requests_app_settings().credentials[0]
     tok = credentials.StoredToken("old", 1000.0)
     with gh_refresh.serve(tmp_path, req, refs, tok, clock=lambda: 8200.0):
