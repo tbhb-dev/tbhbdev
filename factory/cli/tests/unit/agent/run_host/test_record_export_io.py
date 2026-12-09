@@ -11,9 +11,9 @@ from socketserver import StreamRequestHandler
 from typing import TYPE_CHECKING, override
 
 import pytest
-from agent_host_example import make_run
 
 from tbhbdev.agent.run_host import record_export
+from tbhbdev.testing.builders.agent_host_example import make_run
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

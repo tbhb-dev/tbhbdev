@@ -11,13 +11,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from agent_host_example import (
-    constant,
-    local_mirror_fetches,
-    make_run,
-    preparation_failure,
-    repository,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     preparation,
@@ -42,6 +35,13 @@ from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
+from tbhbdev.testing.builders.agent_host_example import (
+    constant,
+    local_mirror_fetches,
+    make_run,
+    preparation_failure,
+    repository,
+)
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:

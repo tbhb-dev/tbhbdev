@@ -702,6 +702,8 @@ max-complexity = 15
 # The tools are command-line programs: they print, and they run ssh, git and
 # the other tools by bare name from PATH.
 "src/tbhbdev/**/*.py" = ["T201", "S603", "S607"]
+# The testing package holds test code: its fakes check calls with asserts.
+"src/tbhbdev/testing/**/*.py" = ["S101"]
 
 # Baseline: these files still import unittest.mock or subclass TestCase. Remove
 # an entry when its file moves to pytest-mock and pytest functions; do not add one.

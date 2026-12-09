@@ -7,13 +7,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import commit, git, make_run, repository
 from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import HOST_FIXTURES, preparation
 
 from tbhbdev.agent import credentials, host_tools, process_group, push, rescue
 from tbhbdev.agent.run_host import execution, harness, preflight, publication
 from tbhbdev.guard import pre_push_guard as guard
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    git,
+    make_run,
+    repository,
+)
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

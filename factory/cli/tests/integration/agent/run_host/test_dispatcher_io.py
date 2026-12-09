@@ -12,12 +12,6 @@ from pathlib import Path
 lazy from collections.abc import Generator
 
 import pytest
-from agent_host_example import (
-    build_provenance,
-    constant,
-    make_run,
-    run_request,
-)
 from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent import build_info, host_tools, process_group, runfiles
@@ -32,6 +26,12 @@ from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import state
 from tbhbdev.testing.builders.agent_config import EXAMPLE
+from tbhbdev.testing.builders.agent_host_example import (
+    build_provenance,
+    constant,
+    make_run,
+    run_request,
+)
 
 __all__ = ["pytestmark"]
 
@@ -119,7 +119,7 @@ def test_hangup_stops_harness_group_writes_auth_and_rc(
     script = r'''
 import dataclasses, os, signal, subprocess, sys
 from pathlib import Path
-from agent_host_example import make_run
+from tbhbdev.testing.builders.agent_host_example import make_run
 from run_host_fixtures import harness_without_push, preparation
 from tbhbdev.agent import admission, host_tools, process_group, push, runfiles
 from tbhbdev.agent.run_host import dispatcher, intake, sweep_first

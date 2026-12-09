@@ -10,13 +10,6 @@ from unittest.mock import ANY, Mock, call
 
 import httpx2
 import pytest
-from agent_host_example import (
-    commit,
-    constant,
-    git,
-    make_run,
-    repository,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     PUSH_RUN,
@@ -46,6 +39,13 @@ from tbhbdev.agent.run_host import state
 from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.identity import records as identity_records
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    constant,
+    git,
+    make_run,
+    repository,
+)
 
 __all__ = ["pytestmark"]
 

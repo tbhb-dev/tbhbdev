@@ -19,14 +19,6 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
-from agent_host_example import (
-    commit,
-    constant,
-    git,
-    local_mirror_fetches,
-    make_run,
-    repository,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     Child,
@@ -58,6 +50,14 @@ from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    constant,
+    git,
+    local_mirror_fetches,
+    make_run,
+    repository,
+)
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:

@@ -5,7 +5,6 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import run_request
 
 from tbhbdev.agent import worktree_checkout, worktree_mirror
 from tbhbdev.agent.decisions import request
@@ -14,6 +13,7 @@ from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
 from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.agent_driver import launch_arguments
+from tbhbdev.testing.builders.agent_host_example import run_request
 from tbhbdev.testing.builders.run_request import BUILD
 
 if TYPE_CHECKING:

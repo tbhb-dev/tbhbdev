@@ -8,7 +8,6 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from agent_host_example import constant, make_run
 from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent import admission, credentials, process_group, sweep
@@ -16,6 +15,7 @@ from tbhbdev.agent.run_host import design_report as host_design_report
 from tbhbdev.agent.run_host import execution, sweep_first
 from tbhbdev.agent.run_host.state import RunInterruptedError
 from tbhbdev.support.github import rest as github_rest
+from tbhbdev.testing.builders.agent_host_example import constant, make_run
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping

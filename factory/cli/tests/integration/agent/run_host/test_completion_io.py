@@ -11,12 +11,6 @@ from unittest.mock import Mock
 lazy import subprocess
 
 import pytest
-from agent_host_example import (
-    constant,
-    git,
-    make_run,
-    repository,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     PUSH_RUN,
@@ -35,6 +29,12 @@ from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import publication as host_publication
+from tbhbdev.testing.builders.agent_host_example import (
+    constant,
+    git,
+    make_run,
+    repository,
+)
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]

@@ -5,12 +5,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from agent_host_example import (
-    commit,
-    git,
-    repository,
-    run_request,
-)
 
 from tbhbdev.agent import (
     worktree_checkout,
@@ -19,6 +13,12 @@ from tbhbdev.agent import (
     worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    git,
+    repository,
+    run_request,
+)
 
 
 def test_copying_clone_has_no_shared_object_inode(tmp_path: Path) -> None:

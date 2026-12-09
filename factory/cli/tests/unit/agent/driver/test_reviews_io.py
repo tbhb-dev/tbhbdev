@@ -5,18 +5,13 @@ import json
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
-from agent_cli_example import run_agent
-from driver_scenarios import (
-    COMMIT,
-    CONFIG,
-    arguments,
-    launch,
-)
+from agent_cli_example import launch, run_agent
 
 from tbhbdev.agent import metadata, transport
 from tbhbdev.agent.driver import reviews
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

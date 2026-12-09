@@ -8,13 +8,6 @@ from unittest.mock import Mock
 import httpx2
 import pytest
 import yaml
-from agent_host_example import (
-    build_settings,
-    git,
-    host_settings,
-    repository,
-    run_request,
-)
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -22,6 +15,13 @@ from tbhbdev import secrets
 from tbhbdev.agent import credentials
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api, runtime, signing
+from tbhbdev.testing.builders.agent_host_example import (
+    build_settings,
+    git,
+    host_settings,
+    repository,
+    run_request,
+)
 from tbhbdev.testing.builders.credential_values import VALUES, reader
 
 if TYPE_CHECKING:

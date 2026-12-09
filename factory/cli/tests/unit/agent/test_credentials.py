@@ -5,7 +5,6 @@ import subprocess
 from typing import TYPE_CHECKING, override
 from unittest.mock import Mock
 
-import agent_host_example as ex
 import pytest
 
 from tbhbdev import secrets
@@ -14,6 +13,7 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.content import issue_client, issues
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.testing.builders import agent_host_example as ex
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
