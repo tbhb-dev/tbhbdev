@@ -11,7 +11,7 @@ allow:
 components:
   # The fixtures under fixtures/ are checked as part of support: the legal one
   # passes and the illegal one fails on the vendors below.
-  support: {in: [".", "fixtures/*"]}
+  support: {in: [".", "fixtures/*", "telemetry"]}
 
 # The factory modules the support module must never import. No component
 # lists them in canUse.

@@ -20,6 +20,7 @@ filegroup(
         ":repo_files",
         "//factory/support/fixtures/illegal:repo_files",
         "//factory/support/fixtures/legal:repo_files",
+        "//factory/support/telemetry:repo_files",
     ],
 )
 
@@ -30,7 +31,11 @@ go_library(
     visibility = ["//factory:__subpackages__"],
 )
 
-SUPPORT_GO_TARGETS = [":support"]
+SUPPORT_GO_TARGETS = [
+    ":support",
+    "//factory/support/telemetry",
+    "//factory/support/telemetry:telemetry_test",
+]
 
 # The module passes, with a package that imports only what it allows.
 go_arch_lint_test(
