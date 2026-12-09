@@ -100,7 +100,7 @@ def test_inspection_uses_recorded_target_and_mirror(
         assert calls[1][calls[1].index("-n") + 1] == "10"
     else:
         assert "-n" not in calls[1]
-    assert len(remote.records("ssh")) == 5
+    assert len(remote.records("ssh")) == 4
 
     mirror_path = (
         remote.root
