@@ -17,8 +17,8 @@ Each handshake reloads the certificate and key from disk. Renewed certificates t
 The worker computes the renewal time at two-thirds of the leaf lifetime from the loaded leaf, and renews at once when it starts past that time.
 It posts to the renew endpoint with the current leaf as its client certificate, and the endpoint returns the leaf and then the intermediate in PEM format.
 The worker verifies the chain against the `-renew-root` file alone and checks the leaf URI and key.
-Then it replaces the `-tls-cert` file in one rename. A chain that fails a check is discarded, the old file stays, and a failed renewal retries every 10 minutes.
-The log carries the leaf expiry time and never carries key material.
+Then it replaces the `-tls-cert` file in one rename. When a check fails, the worker drops the chain, keeps the old file, and retries every 10 minutes.
+The log shows the leaf expiry time and never shows key material.
 
 A retry builds fresh workers every 5 seconds until the Temporal server answers.
 `-health-address` sets the loopback address that serves `/healthz` and `/readyz`. It defaults to `127.0.0.1:8080`.
