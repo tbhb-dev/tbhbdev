@@ -105,9 +105,15 @@ func leafState(cfg certConfig, roots *x509.CertPool, now time.Time) (string, err
 		return "", fmt.Errorf("read the key and leaf: %w", err)
 	}
 
-	_, err = tls.X509KeyPair(leafPEM, keyPEM)
+	return pairState(cfg, roots, leafPEM, keyPEM, now), nil
+}
+
+// pairState names the state of a leaf and key that both exist. Anything that
+// stops the pair from verifying, except the end of its life, is wrong.
+func pairState(cfg certConfig, roots *x509.CertPool, leafPEM, keyPEM []byte, now time.Time) string {
+	_, err := tls.X509KeyPair(leafPEM, keyPEM)
 	if err != nil {
-		return stateWrong, nil //nolint:nilerr // an unusable pair is a state, not a failure
+		return stateWrong
 	}
 
 	chain, err := parseChain(leafPEM)
@@ -119,11 +125,11 @@ func leafState(cfg certConfig, roots *x509.CertPool, now time.Time) (string, err
 
 	switch {
 	case err == nil:
-		return stateValid, nil
+		return stateValid
 	case errors.As(err, &invalid) && invalid.Reason == x509.Expired:
-		return stateExpired, nil
+		return stateExpired
 	default:
-		return stateWrong, nil
+		return stateWrong
 	}
 }
 
