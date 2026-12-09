@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.run_host import publication
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Run
@@ -43,7 +44,7 @@ def _rc_class(rc: int) -> str:
     return "publication" if rc in _PUBLICATION else "failed"
 
 
-def attributes(run: Run, entry: dict[str, object]) -> dict[str, str | bool | float]:
+def attributes(run: Run, entry: JSON) -> dict[str, str | bool | float]:
     """The attributes of RUN's end record, from its own request and ENTRY.
 
     A run with no role of its own is named for its profile, which is a role.
