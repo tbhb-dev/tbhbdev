@@ -186,6 +186,7 @@ ignore_imports = [
   "tbhbdev.host.command -> tbhbdev.agent.bundle.home",
   "tbhbdev.host.command -> tbhbdev.agent.credentials",
   "tbhbdev.host.command -> tbhbdev.agent.decisions.limits",
+  "tbhbdev.host.command -> tbhbdev.agent.decisions.remote.remote_host",
   "tbhbdev.host.command -> tbhbdev.agent.decisions.repo",
   "tbhbdev.host.command -> tbhbdev.agent.host_tools",
   "tbhbdev.host.command -> tbhbdev.agent.model",
