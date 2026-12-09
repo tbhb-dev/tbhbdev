@@ -20,6 +20,7 @@ cli_py_library(
     name = "command",
     srcs = ["command.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":repair",
@@ -36,7 +37,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
-        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
