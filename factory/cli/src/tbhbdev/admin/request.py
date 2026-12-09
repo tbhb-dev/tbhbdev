@@ -19,8 +19,8 @@ from tbhbdev.admin.audit import Audit, RefusedError, record
 from tbhbdev.admin.policy import paths, rules, ruleset
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
-from tbhbdev.support import github_tls
 from tbhbdev.support.base_dirs import load_base_dirs
+from tbhbdev.support.github import tls as github_tls
 
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
@@ -29,7 +29,7 @@ RELEASE_BRANCH_POLICIES = rules.Decision(
     allowed=True,
     code="allowed",
     path=f"{rules.RELEASE_ENVIRONMENT}/deployment-branch-policies",
-    permission="environments",
+    permission="administration",
 )
 APP_INSTALLATIONS = rules.Decision(
     allowed=True,

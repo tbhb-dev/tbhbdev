@@ -6,7 +6,8 @@ lazy from pathlib import Path
 
 import pytest
 from agent_driver_example import write_standalone_fake
-from remote_script_example import cleanup, clone_in, execute, no_session
+from agent_example import settings
+from remote_script_example import clone_in, execute, no_session
 
 from tbhbdev.agent.decisions.remote import remote_cleanup
 
@@ -61,6 +62,16 @@ def test_clean_refuses_unsafe_run_clone(host: Path, kind: str, component: str) -
     reason = "is not a directory" if kind == "file" else "is a symlink"
     assert result.stderr == f"clean refused: {tree} {reason}\n".encode()
     assert next((host / "saved-clone").rglob("agent-file")).read_text() == "preserve"
+
+
+def cleanup(*, force: bool = False) -> str:
+    return remote_cleanup.clean(
+        "example-org/example-repo",
+        "sample",
+        "stamp",
+        settings().sockets_dir,
+        force=force,
+    )
 
 
 def test_clean_preserves_an_ownerless_detached_group(host: Path) -> None:

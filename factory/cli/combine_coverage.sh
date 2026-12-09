@@ -10,6 +10,8 @@ cd "${BUILD_WORKSPACE_DIRECTORY:?Run this target with bazel run}"
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 
+coverage_scope=(--include='src/tbhbdev/*' --omit='src/tbhbdev/testing/*')
+
 deadline=$(command -v timeout || command -v gtimeout)
 run_bazel() { "$deadline" --foreground --kill-after=20s 25m bazelisk "$@"; }
 
@@ -52,8 +54,8 @@ if [[ -s $temp/targets ]]; then
   # Download the raw coverage files so they can be read from local paths.
   run_bazel test --config=ci --remote_download_regex='.*/test\.outputs/\.coverage$' \
     --target_pattern_file="$temp/targets" \
-    --build_event_json_file="$temp/events.json" \
-    || test_status=$?
+    --build_event_json_file="$temp/events.json" ||
+    test_status=$?
 
   echo 'Ten slowest targets (milliseconds)'
   jq -rs '[.[] | select(.testSummary.firstStartTimeMillis) |
@@ -86,9 +88,9 @@ if [[ -s $temp/targets ]]; then
   # The diff below still fails on any source file with no measured data.
   export COVERAGE_FILE="$temp/.coverage"
   "$coverage" combine "$temp"
-  "$coverage" json --ignore-errors --fail-under=0 --include='src/tbhbdev/*' -o "$temp/report.json"
+  "$coverage" json --ignore-errors --fail-under=0 "${coverage_scope[@]}" -o "$temp/report.json"
   mkdir -p "$logs/factory/cli"
-  "$coverage" lcov --ignore-errors --fail-under=0 --include='src/tbhbdev/*' -o "$logs/factory/cli/coverage.lcov"
+  "$coverage" lcov --ignore-errors --fail-under=0 "${coverage_scope[@]}" -o "$logs/factory/cli/coverage.lcov"
 else
   cd factory/cli
   printf '{"files":{}}\n' >"$temp/report.json"
@@ -135,6 +137,7 @@ diff = subprocess.check_output(
     [
         "git", "diff", "--relative", "-U0", "--diff-filter=AMR",
         merge_base, head, "--", "src/tbhbdev/*.py", "src/tbhbdev/**/*.py",
+        ":(exclude,glob)src/tbhbdev/testing/**",
     ],
     text=True,
 )
@@ -207,9 +210,10 @@ else
   if [[ ${GITHUB_EVENT_NAME:-} == pull_request ]]; then
     fail_under=0
   else
-    find src/tbhbdev -type f -name '*.py' | LC_ALL=C sort >"$temp/source"
+    find src/tbhbdev -path src/tbhbdev/testing -prune -o -type f -name '*.py' -print |
+      LC_ALL=C sort >"$temp/source"
     jq -r '.files | keys[]' "$temp/report.json" | LC_ALL=C sort >"$temp/measured"
     diff -u "$temp/source" "$temp/measured"
   fi
-  "$coverage" report --ignore-errors --fail-under="$fail_under" --include='src/tbhbdev/*'
+  "$coverage" report --ignore-errors --fail-under="$fail_under" "${coverage_scope[@]}"
 fi

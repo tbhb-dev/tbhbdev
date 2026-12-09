@@ -406,6 +406,36 @@ def test_ended_run_stops_bazel_by_process_and_removes_output(env: _Env) -> None:
     env.check(out, (0, 1, 1, 0), ko=1)
 
 
+def test_server_without_a_live_run_is_reclaimed_with_its_processes(env: _Env) -> None:
+    live, live_base = env.mk("live-run")
+    process_group.record(runfiles.RunFiles(env.r, "live-run"), os.getpid())
+    lost = env.h / "Code/github.com/example/repo/.worktrees/agent-lost-run"
+    lost.mkdir(parents=True)
+    own = env.h / "Code/github.com/example/repo"
+    base = bazel_cache.bazel_bases(env.h, str(lost))[0]
+    manual = bazel_cache.bazel_bases(env.h, str(own))[0]
+    sleeper = [sys.executable, "-c", "import time; time.sleep(300)"]
+    with subprocess.Popen(sleeper) as srv, subprocess.Popen(sleeper) as child:
+        try:
+            rows = [
+                _srv(base, lost, srv.pid),
+                f"{os.getuid()} {child.pid} {srv.pid} {child.pid} test-simulator",
+                _srv(live_base, live, 999_999_997),
+                _srv(manual, own, 999_999_996),
+            ]
+            env.srvs(*rows)
+            rc, out, _ = env.run()
+            assert srv.wait(timeout=5) == -signal.SIGKILL
+            assert child.wait(timeout=5) == -signal.SIGTERM
+        finally:
+            srv.kill()
+            child.kill()
+    assert (rc, base.exists(), live_base.is_dir(), manual.is_dir()) == (
+        0, False, True, True,
+    )  # fmt: skip
+    assert "stop bazel server" in out
+
+
 def test_hung_server_stop_does_not_stop_sweep(env: _Env) -> None:
     wt_h, b_h = env.mk("hung-run", "ended")
     wt_ok, b_ok = env.mk("ok-run", "ended")

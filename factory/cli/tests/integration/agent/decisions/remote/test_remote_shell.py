@@ -11,7 +11,7 @@ from tempfile import mkdtemp
 import pytest
 from agent_driver_example import write_standalone_fake
 from agent_example import LINUX, settings
-from remote_script_example import cleanup, execute, no_session
+from remote_script_example import execute, no_session
 
 from tbhbdev.agent.decisions.remote import (
     remote_cleanup,
@@ -213,12 +213,15 @@ def test_owner_check_precedes_every_effect(
         owner.write_text("another-owner\n")
     elif owner_kind == "symlink":
         owner.symlink_to(host / "saved-owner")
+    sockets_dir = settings().sockets_dir
     scripts = {
         "read": remote_run.read("sample", settings().sockets_dir),
         "fallback": remote_run.fallback("sample", settings().sockets_dir),
         "session": remote_run.session("sample", "kill-session", settings().sockets_dir),
         "keep": remote_cleanup.keep("sample"),
-        "clean": cleanup(),
+        "clean": remote_cleanup.clean(
+            "example-org/example-repo", "sample", "stamp", sockets_dir, force=False
+        ),
         "log": remote_inspection.inspect(
             "example-org/example-repo", "sample", limit=10
         ),

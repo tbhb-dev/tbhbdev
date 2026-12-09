@@ -21,16 +21,6 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     again = sub.add_parser("rerun")
     again.add_argument("pr", type=int)
     again.add_argument("--stuck", action="store_true")
-    triage = sub.add_parser("triage", help="classify CI failures at the current head")
-    triage.add_argument("pr", type=int)
-    triage.add_argument(
-        "--reruns",
-        type=int,
-        default=0,
-        metavar="K",
-        help="reruns already spent (default: 0). "
-        "The loop passes the count it recorded for the current head.",
-    )
     retitle = sub.add_parser("retitle", help="retitle N TITLE: change only the title")
     retitle.add_argument("pr", type=int)
     retitle.add_argument("title")

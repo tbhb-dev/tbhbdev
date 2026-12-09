@@ -8,8 +8,6 @@ lazy from pathlib import Path
 from agent_driver_example import write_standalone_fake
 from agent_example import settings
 
-from tbhbdev.agent.decisions.remote import remote_cleanup
-
 
 def with_test_paths(script: str) -> str:
     return (
@@ -49,13 +47,3 @@ def clone_in(host: Path) -> Path:
     (tree / ".git").mkdir(parents=True)
     (tree / "agent-file").write_text("preserve")
     return clone
-
-
-def cleanup(*, force: bool = False) -> str:
-    return remote_cleanup.clean(
-        "example-org/example-repo",
-        "sample",
-        "stamp",
-        settings().sockets_dir,
-        force=force,
-    )

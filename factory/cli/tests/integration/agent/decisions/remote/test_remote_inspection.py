@@ -17,11 +17,11 @@ from agent_driver_example import (
     write_standalone_fake,
 )
 from agent_example import settings
-from remote_script_example import cleanup, clone_in, execute, execute_ssh, no_session
+from remote_script_example import clone_in, execute, execute_ssh, no_session
 
 from tbhbdev.agent import metadata
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions.remote import remote_inspection
+from tbhbdev.agent.decisions.remote import remote_cleanup, remote_inspection
 from tbhbdev.agent.driver.inspection import inspect
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
@@ -339,7 +339,13 @@ def test_run_clone_config_never_executes(host: Path, verb: str) -> None:
     )
     no_session(host)
     script = (
-        cleanup()
+        remote_cleanup.clean(
+            "example-org/example-repo",
+            "sample",
+            "stamp",
+            settings().sockets_dir,
+            force=False,
+        )
         if verb == "clean"
         else remote_inspection.inspect(
             "example-org/example-repo",

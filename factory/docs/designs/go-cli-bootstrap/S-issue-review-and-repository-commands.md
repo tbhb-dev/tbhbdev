@@ -45,7 +45,6 @@ Paths omit the executable. [Source revision, agent commands, hooks, and guards](
 | `pr ready`                | `pr mark-ready`         |
 | `pr rebase`               | `pr rebase`             |
 | `pr rerun`                | `pr check rerun`        |
-| `pr triage`               | `pr check triage`       |
 | `pr retitle`              | `pr title edit`         |
 | `pr delete-branch`        | `pr branch delete`      |
 | `pr delete-orphan-branch` | `branch delete`         |

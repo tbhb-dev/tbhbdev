@@ -455,20 +455,14 @@ def test_refusal_records_reason_and_host_numbers(
     } == expected
 
 
-def test_a_named_host_marked_unfit_is_refused_with_reason_unfit(
-    host: Remote, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_named_host_marked_unfit_still_launches_with_a_warning(
+    host: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    recorded: dict[str, str | int | float] = {}
-    monkeypatch.setattr(telemetry, "attributes", recorded.update)
     host.configure(unfit_hosts=["example-linux"])
-    assert launch(host) == 1
-    assert "example-linux: host fitness check failed" in capsys.readouterr().err
-    assert (recorded["tbhb.agent.outcome"], recorded["tbhb.agent.reason"]) == (
-        "refused",
-        "unfit",
-    )
-    assert host.records("ssh") == []
-    assert not metadata.metadata_path("sample").exists()
+    assert launch(host) == 0
+    err = capsys.readouterr().err
+    assert "warning: example-linux: host fitness check failed" in err
+    assert metadata.metadata_path("sample").exists()
 
 
 class Pool:

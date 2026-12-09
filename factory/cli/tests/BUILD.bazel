@@ -138,12 +138,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "origin_urls",
-    srcs = ["origin_urls.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-cli_py_library(
     name = "stubtool",
     srcs = ["stubtool.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
@@ -314,14 +308,9 @@ filegroup(
         "//factory/cli/tests/unit:test_content_vet.py",
         "//factory/cli/tests/unit:test_cue_runtime.py",
         "//factory/cli/tests/unit:test_escalate.py",
-        "//factory/cli/tests/unit:test_gitleaks_check.py",
-        "//factory/cli/tests/unit:test_host_tokens.py",
         "//factory/cli/tests/unit:test_issue.py",
         "//factory/cli/tests/unit:test_plugins.py",
-        "//factory/cli/tests/unit:test_pr_loop_behind.py",
-        "//factory/cli/tests/unit:test_pr_loop_refusals.py",
         "//factory/cli/tests/unit:test_pr_loop_review_brief.py",
-        "//factory/cli/tests/unit:test_prose_check.py",
         "//factory/cli/tests/unit:test_runner.py",
         "//factory/cli/tests/unit:test_secret.py",
         "//factory/cli/tests/unit:test_secrets.py",
@@ -347,15 +336,12 @@ filegroup(
         "//factory/cli/tests/unit/host:package_files",
         "//factory/cli/tests/unit/identity:package_files",
         "//factory/cli/tests/unit/install:package_files",
-        "//factory/cli/tests/unit/loop_conform:package_files",
         "//factory/cli/tests/unit/merge:package_files",
         "//factory/cli/tests/unit/monorepo:package_files",
         "//factory/cli/tests/unit/pinned_tools:package_files",
         "//factory/cli/tests/unit/pull_request:package_files",
-        "//factory/cli/tests/unit/read:package_files",
         "//factory/cli/tests/unit/repo:package_files",
         "//factory/cli/tests/unit/review:package_files",
-        "//factory/cli/tests/unit/run_end:package_files",
         "//factory/cli/tests/unit/run_telemetry:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
@@ -377,6 +363,7 @@ filegroup(
         "//factory/cli/tests/unit:test_issue_export.py",
         "//factory/cli/tests/unit:test_issue_move_touches.py",
         "//factory/cli/tests/unit:test_issue_plan.py",
+        "//factory/cli/tests/unit:test_issue_rehearse.py",
         "//factory/cli/tests/unit:test_issue_status.py",
         "//factory/cli/tests/unit:test_issue_transfer.py",
         "//factory/cli/tests/unit/content:test_issue_decision.py",
@@ -512,7 +499,6 @@ cli_py_library(
     deps = [
         ":agent_driver_example",
         ":agent_example",
-        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_cleanup",
     ],
 )
 
