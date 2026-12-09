@@ -7,7 +7,8 @@ import sys
 import time
 
 import pytest
-from bazel_test_io import block_io
+
+from tbhbdev.testing.plugins.bazel_test_io import block_io
 
 
 def test_allows_connect() -> None:

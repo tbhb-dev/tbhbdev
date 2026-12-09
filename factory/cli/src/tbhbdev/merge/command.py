@@ -15,7 +15,7 @@ from tbhbdev.gh_app.runtime import GitHubAppError, default_env
 from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
 from tbhbdev.merge.compose import build_message, require_final_body
-from tbhbdev.merge.evidence import commit_messages, view_entries
+from tbhbdev.merge.evidence import commit_messages, rollup_entries
 from tbhbdev.merge.github import (
     ATTRIBUTION,
     REVIEWS_APP,
@@ -90,7 +90,7 @@ def bypass_merge(
     The token lives in this process only. The intent row is written before the
     first call that needs the token, and a failed write stops the merge.
     """
-    reviews = fetch_reviews(target, number, request.head)
+    reviews, total = fetch_reviews(target, number, request.head)
     review, review_launch = approving_review(
         REVIEWS_APP, request.head, reviews, ATTRIBUTION
     )
@@ -100,7 +100,7 @@ def bypass_merge(
         "head": request.head,
         "review": review,
         "review_launch": review_launch,
-        "check_runs": check_run_ids(view_entries(request.rollup, "statusCheckRollup")),
+        "check_runs": check_run_ids(rollup_entries(request.rollup, total)),
         "caller_launch": caller["run"],
         "result": "intent",
     }
