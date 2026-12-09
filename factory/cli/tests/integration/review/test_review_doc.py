@@ -590,7 +590,7 @@ def test_dismiss_refuses_a_vale_error_before_the_write(mocker: MockerFixture) ->
 
 
 def test_dismiss_lints_only_the_added_line_not_the_trailer(
-    tmp_path: Path, mocker: MockerFixture
+    tmp_path: Path, mocker: MockerFixture, stub_vale: MockType
 ) -> None:
     (tmp_path / pr_prose.VALE_INI).touch()
     mocker.patch.object(review.tools, "root", autospec=True, return_value=tmp_path)
@@ -604,7 +604,7 @@ def test_dismiss_lints_only_the_added_line_not_the_trailer(
             if ";" in line
         ]
 
-    mocker.patch.object(pr_prose, "lint", side_effect=semicolon_rule)
+    stub_vale.side_effect = semicolon_rule
     body = f"{BODY}\n{TRAILER}\n{MARKER}\n"
     api = FakeApi(ROW | {"body": body}, {})
     review.dismiss(api, REPO, DOC.pr, 942, "stale")
