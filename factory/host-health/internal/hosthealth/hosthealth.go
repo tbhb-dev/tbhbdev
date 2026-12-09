@@ -87,7 +87,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		)
 		flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
 		flags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with -renew-root and -tls-cert")
-		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root that a renewed chain verifies against")
+		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
 	}
 
 	err := flags.Parse(args)

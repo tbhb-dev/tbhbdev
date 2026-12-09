@@ -22,6 +22,8 @@ const (
 	renewRetry = 10 * time.Minute
 	// renewTimeout bounds one call to the renew endpoint.
 	renewTimeout = time.Minute
+	// renewFraction is the share of the lifetime of a leaf that passes before it renews.
+	renewFraction = 2.0 / 3
 	// maxChain bounds the renewed chain that the worker reads.
 	maxChain = 64 << 10
 )
@@ -30,7 +32,7 @@ var errRenewStatus = errors.New("the renew endpoint refused the request")
 
 // renewalTime is the point at two-thirds of the lifetime of the leaf.
 func renewalTime(leaf *x509.Certificate) time.Time {
-	return leaf.NotBefore.Add(leaf.NotAfter.Sub(leaf.NotBefore) * 2 / 3)
+	return leaf.NotBefore.Add(time.Duration(float64(leaf.NotAfter.Sub(leaf.NotBefore)) * renewFraction))
 }
 
 // renewLoop renews the leaf at two-thirds of its lifetime until ctx ends. A
@@ -87,12 +89,17 @@ func renewDelay(ctx context.Context, logger *slog.Logger, cfg config) time.Durat
 // current leaf. It writes the chain over the leaf file only when the chain
 // verifies against the root alone and matches the key.
 func renewOnce(ctx context.Context, logger *slog.Logger, cfg config, now time.Time) error {
-	roots, err := loadRoots(certConfig{root: cfg.renewRoot})
+	roots, err := loadRoots(cfg.renewRoot)
 	if err != nil {
 		return err
 	}
 
-	pair, err := tls.LoadX509KeyPair(cfg.tlsCert, cfg.tlsKey)
+	leafPEM, leafErr := os.ReadFile(cfg.tlsCert)
+	keyPEM, keyErr := os.ReadFile(cfg.tlsKey)
+
+	pair, pairErr := tls.X509KeyPair(leafPEM, keyPEM)
+
+	err = errors.Join(leafErr, keyErr, pairErr)
 	if err != nil {
 		return fmt.Errorf("load the client key pair: %w", err)
 	}
@@ -107,11 +114,10 @@ func renewOnce(ctx context.Context, logger *slog.Logger, cfg config, now time.Ti
 		err = verifyChain(chain, roots, cfg.host, now)
 	}
 
-	if err != nil {
-		return fmt.Errorf("discard the renewed chain: %w", err)
+	if err == nil {
+		_, err = tls.X509KeyPair(body, keyPEM)
 	}
 
-	err = matchKey(body, cfg.tlsKey)
 	if err != nil {
 		return fmt.Errorf("discard the renewed chain: %w", err)
 	}
@@ -137,20 +143,23 @@ func requestChain(ctx context.Context, endpoint string, roots *x509.CertPool, pa
 		return nil, fmt.Errorf("build the renew request: %w", err)
 	}
 
-	transport := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // The default is a *http.Transport.
-	transport.TLSClientConfig = &tls.Config{
-		MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{pair},
-	}
+	conf := new(tls.Config)
+	conf.MinVersion, conf.RootCAs, conf.Certificates = tls.VersionTLS12, roots, []tls.Certificate{pair}
+
+	transport := new(http.Transport)
+	transport.TLSClientConfig = conf
 
 	defer transport.CloseIdleConnections()
 
-	client := http.Client{Transport: transport}
+	var client http.Client
+
+	client.Transport = transport
 
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("call the renew endpoint: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%w: status %d", errRenewStatus, resp.StatusCode)
@@ -162,21 +171,6 @@ func requestChain(ctx context.Context, endpoint string, roots *x509.CertPool, pa
 	}
 
 	return body, nil
-}
-
-// matchKey checks that the chain belongs to the key in keyFile.
-func matchKey(chainPEM []byte, keyPath string) error {
-	keyPEM, err := os.ReadFile(keyPath)
-	if err != nil {
-		return fmt.Errorf("read the client key: %w", err)
-	}
-
-	_, err = tls.X509KeyPair(chainPEM, keyPEM)
-	if err != nil {
-		return fmt.Errorf("match the client key: %w", err)
-	}
-
-	return nil
 }
 
 // replaceFile swaps the content of path in one rename, so a reader sees the old file or the new one.

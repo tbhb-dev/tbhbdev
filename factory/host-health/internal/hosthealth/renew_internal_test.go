@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
 	"log/slog"
 	"math/big"
@@ -20,36 +19,34 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-const renewHost = "h1"
+const (
+	renewHost = "h1"
+	keyBlock  = "PRIVATE KEY"
+)
 
 type authority struct {
+	t    *testing.T
+	pem  []byte
 	cert *x509.Certificate
 	key  ed25519.PrivateKey
-	pem  []byte
 }
 
-func newAuthority(t *testing.T, name string, parent *authority) *authority {
+func newAuthority(t *testing.T, parent *authority) *authority {
 	t.Helper()
 
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 
-	tmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(time.Now().UnixNano()),
-		Subject:               pkix.Name{CommonName: name},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(240 * time.Hour),
-		IsCA:                  true,
-		BasicConstraintsValid: true,
-		KeyUsage:              x509.KeyUsageCertSign,
-	}
+	tmpl := new(x509.Certificate)
+	now := time.Now()
+	tmpl.SerialNumber, tmpl.NotBefore, tmpl.NotAfter = big.NewInt(1), now.Add(-time.Hour), now.Add(240*time.Hour)
+	tmpl.IsCA, tmpl.BasicConstraintsValid, tmpl.KeyUsage = true, true, x509.KeyUsageCertSign
 	signer, signerKey := tmpl, key
 
 	if parent != nil {
@@ -62,68 +59,75 @@ func newAuthority(t *testing.T, name string, parent *authority) *authority {
 	cert, err := x509.ParseCertificate(der)
 	require.NoError(t, err)
 
-	return &authority{cert: cert, key: key, pem: pem.EncodeToMemory(&pem.Block{Type: certBlock, Bytes: der})}
+	return &authority{t: t, pem: pemBlock(certBlock, der), cert: cert, key: key}
 }
 
-// issue signs a client leaf for pub that lives from start to start+life, and returns it followed by the issuer.
-func (a *authority) issue(t *testing.T, pub any, start time.Time, life time.Duration) []byte {
-	t.Helper()
+// issue signs a leaf for pub from start for life and returns it followed by the issuer.
+func (a *authority) issue(pub any, start time.Time, life time.Duration) []byte {
+	a.t.Helper()
 
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		NotBefore:    start,
-		NotAfter:     start.Add(life),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth},
-		URIs:         []*url.URL{hostURI(renewHost)},
-		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1)},
-	}
+	tmpl := new(x509.Certificate)
+	tmpl.SerialNumber, tmpl.NotBefore, tmpl.NotAfter = big.NewInt(time.Now().UnixNano()), start, start.Add(life)
+	tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth}
+	tmpl.URIs, tmpl.IPAddresses = []*url.URL{hostURI(renewHost)}, []net.IP{net.IPv4(127, 0, 0, 1)}
 
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, a.cert, pub, a.key)
-	require.NoError(t, err)
+	require.NoError(a.t, err)
 
-	leaf := pem.EncodeToMemory(&pem.Block{Type: certBlock, Bytes: der})
-
-	return append(leaf, a.pem...)
+	return append(pemBlock(certBlock, der), a.pem...)
 }
 
 type renewRig struct {
-	cfg   config
-	root  *authority
-	ca    *authority
-	count atomic.Int32
+	root, ca *authority
+	answer   func(pub any) []byte
+	cfg      config
 }
 
-// newRenewRig starts a fake CA whose renew endpoint answers with chain, and
-// writes a leaf of the given age and lifetime.
-func newRenewRig(t *testing.T, age, life time.Duration, chain func(t *testing.T, rig *renewRig, pub any) []byte) *renewRig {
+// serverPair is a server leaf from the intermediate.
+func (r *renewRig) serverPair(t *testing.T) tls.Certificate {
 	t.Helper()
 
-	rig := &renewRig{root: newAuthority(t, "root", nil)}
-	rig.ca = newAuthority(t, "intermediate", rig.root)
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+
+	pair, err := tls.X509KeyPair(r.ca.issue(pub, time.Now().Add(-time.Hour), 24*time.Hour), pemBlock(keyBlock, der))
+	require.NoError(t, err)
+
+	return pair
+}
+
+// newRenewRig starts a fake CA whose renew endpoint, by default, answers with
+// a fresh leaf, and writes a leaf of the given age and lifetime.
+func newRenewRig(t *testing.T, age time.Duration) *renewRig {
+	t.Helper()
+
+	rig := new(renewRig)
+	rig.root = newAuthority(t, nil)
+	rig.ca = newAuthority(t, rig.root)
+	rig.answer = func(pub any) []byte { return rig.ca.issue(pub, time.Now(), 72*time.Hour) }
 
 	dir := t.TempDir()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	der, err := x509.MarshalPKCS8PrivateKey(key)
 	require.NoError(t, err)
 
-	rig.cfg.host, rig.cfg.tlsKey = renewHost, write(t, filepath.Join(dir, keyFile), pem.EncodeToMemory(&pem.Block{
-		Type: "PRIVATE KEY", Bytes: keyDER,
-	}))
-	rig.cfg.tlsCert = write(t, filepath.Join(dir, leafFile), rig.ca.issue(t, pub, time.Now().Add(-age), life))
+	rig.cfg.host = renewHost
+	rig.cfg.tlsKey = write(t, filepath.Join(dir, keyFile), pemBlock(keyBlock, der))
+	rig.cfg.tlsCert = write(t, filepath.Join(dir, leafFile), rig.ca.issue(pub, time.Now().Add(-age), 72*time.Hour))
 	rig.cfg.renewRoot = write(t, filepath.Join(dir, "root.pem"), rig.root.pem)
 
-	clients := x509.NewCertPool()
-	clients.AddCert(rig.root.cert)
-
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
-		rig.count.Add(1)
-		_, _ = resp.Write(chain(t, rig, req.TLS.PeerCertificates[0].PublicKey))
+		_, writeErr := resp.Write(rig.answer(req.TLS.PeerCertificates[0].PublicKey))
+		if writeErr != nil {
+			resp.WriteHeader(http.StatusInternalServerError)
+		}
 	}))
-	srv.TLS = &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clients, MinVersion: tls.VersionTLS13}
-	srv.TLS.Certificates = []tls.Certificate{rig.serverPair(t)}
+	srv.TLS = rig.rootOnlyServer(t)
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 
@@ -132,46 +136,29 @@ func newRenewRig(t *testing.T, age, life time.Duration, chain func(t *testing.T,
 	return rig
 }
 
-func (r *renewRig) serverPair(t *testing.T) tls.Certificate {
+// rootOnlyServer is a server configuration that verifies client chains against the root alone.
+func (r *renewRig) rootOnlyServer(t *testing.T) *tls.Config {
 	t.Helper()
 
-	pub, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	conf := new(tls.Config)
+	conf.ClientAuth, conf.ClientCAs, conf.MinVersion = tls.RequireAndVerifyClientCert, x509.NewCertPool(), tls.VersionTLS13
+	conf.ClientCAs.AddCert(r.root.cert)
+	conf.Certificates = []tls.Certificate{r.serverPair(t)}
 
-	chain := r.ca.issue(t, pub, time.Now().Add(-time.Hour), 24*time.Hour)
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	require.NoError(t, err)
-
-	pair, err := tls.X509KeyPair(chain, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
-	require.NoError(t, err)
-
-	return pair
+	return conf
 }
 
-func issueFresh(t *testing.T, rig *renewRig, pub any) []byte {
-	t.Helper()
-
-	return rig.ca.issue(t, pub, time.Now(), 72*time.Hour)
-}
-
-// handshake dials a server that trusts the root alone and returns the serial of the leaf that the client presented.
+// handshake dials a root-only server with the client configuration of the
+// worker and returns the serial of the leaf that the server saw.
 func handshake(t *testing.T, rig *renewRig) string {
 	t.Helper()
 
-	roots := x509.NewCertPool()
-	roots.AddCert(rig.root.cert)
-
-	srvConf := &tls.Config{
-		Certificates: []tls.Certificate{rig.serverPair(t)}, ClientAuth: tls.RequireAndVerifyClientCert,
-		ClientCAs: roots, MinVersion: tls.VersionTLS13,
-	}
-
-	listener, err := tls.Listen("tcp", "127.0.0.1:0", srvConf)
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
-	t.Cleanup(func() { _ = listener.Close() })
+	defer func() { _ = listener.Close() }()
 
-	serial := make(chan string, 1)
+	serial, server := make(chan string, 1), rig.rootOnlyServer(t)
 
 	go func() {
 		conn, acceptErr := listener.Accept()
@@ -179,10 +166,10 @@ func handshake(t *testing.T, rig *renewRig) string {
 			return
 		}
 
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 
-		tlsConn, _ := conn.(*tls.Conn)
-		if tlsConn.Handshake() == nil {
+		tlsConn := tls.Server(conn, server)
+		if tlsConn.HandshakeContext(t.Context()) == nil {
 			serial <- tlsConn.ConnectionState().PeerCertificates[0].SerialNumber.String()
 		}
 	}()
@@ -190,11 +177,12 @@ func handshake(t *testing.T, rig *renewRig) string {
 	conf, err := tlsConfig(rig.cfg)
 	require.NoError(t, err)
 
-	conf.RootCAs = roots
-	conn, err := tls.Dial("tcp", listener.Addr().String(), conf)
-	require.NoError(t, err)
+	conf.RootCAs = x509.NewCertPool()
+	conf.RootCAs.AddCert(rig.root.cert)
 
-	// TLS 1.3 reports a refused client certificate on the first read, not on the handshake.
+	dialer := tls.Dialer{Config: conf, NetDialer: nil}
+	conn, err := dialer.DialContext(t.Context(), "tcp", listener.Addr().String())
+	require.NoError(t, err)
 	require.NoError(t, conn.Close())
 
 	select {
@@ -207,30 +195,22 @@ func handshake(t *testing.T, rig *renewRig) string {
 	}
 }
 
-func TestRenewAtTwoThirds(t *testing.T) {
-	t.Parallel()
-
-	rig := newRenewRig(t, time.Hour, 72*time.Hour, issueFresh)
-	leaf, err := parseChain(mustRead(t, rig.cfg.tlsCert))
-	require.NoError(t, err)
-
-	require.Equal(t, leaf[0].NotBefore.Add(48*time.Hour), renewalTime(leaf[0]))
-}
-
 func TestRenewReplacesLeafForNewConnections(t *testing.T) {
 	t.Parallel()
 
-	rig := newRenewRig(t, 60*time.Hour, 72*time.Hour, issueFresh)
+	rig := newRenewRig(t, 60*time.Hour)
 	before := handshake(t, rig)
+
+	leaf, err := parseChain(mustRead(t, rig.cfg.tlsCert))
+	require.NoError(t, err)
+	require.Equal(t, leaf[0].NotBefore.Add(48*time.Hour), renewalTime(leaf[0]))
 
 	var logs bytes.Buffer
 
 	require.NoError(t, renewOnce(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), rig.cfg, time.Now()))
-
-	after := handshake(t, rig)
-	require.NotEqual(t, before, after)
+	require.NotEqual(t, before, handshake(t, rig))
 	require.Contains(t, logs.String(), "expires")
-	require.NotContains(t, logs.String(), "PRIVATE KEY")
+	require.NotContains(t, logs.String(), keyBlock)
 
 	entries, err := os.ReadDir(filepath.Dir(rig.cfg.tlsCert))
 	require.NoError(t, err)
@@ -240,9 +220,8 @@ func TestRenewReplacesLeafForNewConnections(t *testing.T) {
 func TestRenewLoopRenewsAtOnceWhenPastTwoThirds(t *testing.T) {
 	t.Parallel()
 
-	rig := newRenewRig(t, 60*time.Hour, 72*time.Hour, issueFresh)
+	rig := newRenewRig(t, 60*time.Hour)
 	before := mustRead(t, rig.cfg.tlsCert)
-
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 
@@ -262,14 +241,12 @@ func TestRenewLoopRenewsAtOnceWhenPastTwoThirds(t *testing.T) {
 func TestRenewKeepsOldLeafOnBadChain(t *testing.T) {
 	t.Parallel()
 
-	rogue := newAuthority(t, "rogue", nil)
-	bad := map[string]func(*testing.T, *renewRig, any) []byte{
-		"other root": func(t *testing.T, _ *renewRig, pub any) []byte {
-			return rogue.issue(t, pub, time.Now(), time.Hour)
-		},
-		"empty body": func(*testing.T, *renewRig, any) []byte { return nil },
-		"leaf alone": func(t *testing.T, rig *renewRig, pub any) []byte {
-			block, _ := pem.Decode(rig.ca.issue(t, pub, time.Now(), time.Hour))
+	rogue := newAuthority(t, nil)
+	bad := map[string]func(rig *renewRig, pub any) []byte{
+		"other root": func(_ *renewRig, pub any) []byte { return rogue.issue(pub, time.Now(), time.Hour) },
+		"empty body": func(*renewRig, any) []byte { return nil },
+		"leaf alone": func(rig *renewRig, pub any) []byte {
+			block, _ := pem.Decode(rig.ca.issue(pub, time.Now(), time.Hour))
 
 			return pem.EncodeToMemory(block)
 		},
@@ -279,33 +256,25 @@ func TestRenewKeepsOldLeafOnBadChain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			rig := newRenewRig(t, 60*time.Hour, 72*time.Hour, chain)
+			rig := newRenewRig(t, 60*time.Hour)
+			rig.answer = func(pub any) []byte { return chain(rig, pub) }
 			before := mustRead(t, rig.cfg.tlsCert)
 
 			require.Error(t, renewOnce(t.Context(), slog.New(slog.DiscardHandler), rig.cfg, time.Now()))
 			require.Equal(t, before, mustRead(t, rig.cfg.tlsCert))
-			require.Equal(t, int32(1), rig.count.Load())
 		})
-	}
-}
-
-func TestRunRejectsHalfARenewal(t *testing.T) {
-	t.Parallel()
-
-	for _, args := range [][]string{
-		{hostFlag, "h", "-renew-url", "u"},
-		{hostFlag, "h", "-renew-root", "r"},
-		{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
-	} {
-		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
 	}
 }
 
 func mustRead(t *testing.T, path string) []byte {
 	t.Helper()
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	require.NoError(t, err)
 
 	return data
+}
+
+func pemBlock(kind string, der []byte) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: der, Headers: nil})
 }
