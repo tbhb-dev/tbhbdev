@@ -772,6 +772,8 @@ convention = "google"
 paths = ["src", "tests"]
 # pytest calls fixtures by name, which vulture cannot see.
 ignore_decorators = ["@pytest.fixture"]
+# http.server calls the call-line collector's handler methods by name.
+ignore_names = ["do_POST", "log_message"]
 
 [tool.deptry.per_rule_ignores]
 # The Markdown parser is imported by the next change in this stack; drop this

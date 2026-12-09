@@ -25,6 +25,7 @@ filegroup(
         "//factory/github-metrics:repo_files",
         "//factory/go-vanity:repo_files",
         "//factory/host-health:repo_files",
+        "//factory/support:repo_files",
         "//factory/x:repo_files",
         "//factory/x/errs:repo_files",
         "//factory/x/output:repo_files",

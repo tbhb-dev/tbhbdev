@@ -1,0 +1,3 @@
+# Shared Go packages for factory tools that have no domain concept.
+# Depends on the Go standard library and lib/rules/go.
+@tbhb
