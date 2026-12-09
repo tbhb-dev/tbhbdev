@@ -336,7 +336,6 @@ filegroup(
         "//factory/cli/tests/unit/host:package_files",
         "//factory/cli/tests/unit/identity:package_files",
         "//factory/cli/tests/unit/install:package_files",
-        "//factory/cli/tests/unit/loop_conform:package_files",
         "//factory/cli/tests/unit/merge:package_files",
         "//factory/cli/tests/unit/monorepo:package_files",
         "//factory/cli/tests/unit/pinned_tools:package_files",
