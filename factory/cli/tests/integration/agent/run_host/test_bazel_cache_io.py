@@ -6,16 +6,16 @@ import shutil
 from pathlib import Path
 
 import pytest
-
-from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
-from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
-from tbhbdev.testing.builders.run_host_fixtures import (
+from run_host_fixtures import (
     HOST_FIXTURES,
     bazel_base,
     bazel_run,
     make_base,
     stop_and_clean,
 )
+
+from tbhbdev.agent.run_host import bazel_cache as host_bazel_cache
+from tbhbdev.agent.run_host import bazel_shutdown as host_bazel_shutdown
 
 __all__ = ["pytestmark"]
 

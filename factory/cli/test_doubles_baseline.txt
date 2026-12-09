@@ -31,6 +31,7 @@ factory/cli/tests/integration/monorepo/test_monorepo.py
 factory/cli/tests/integration/pull_request/test_size_gate.py
 factory/cli/tests/integration/support/test_ssh_io.py
 factory/cli/tests/integration/test_content_review.py
+factory/cli/tests/run_host_fixtures.py
 factory/cli/tests/test_admin.py
 factory/cli/tests/test_admin_audit.py
 factory/cli/tests/test_admin_audit_receiver.py

@@ -10,6 +10,12 @@ from unittest.mock import ANY, Mock, call
 
 import httpx2
 import pytest
+from run_host_fixtures import (
+    HOST_FIXTURES,
+    PUSH_RUN,
+    HostRuntime,
+    preparation,
+)
 
 from tbhbdev.agent import (
     credentials,
@@ -39,12 +45,6 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     make_run,
     repository,
-)
-from tbhbdev.testing.builders.run_host_fixtures import (
-    HOST_FIXTURES,
-    PUSH_RUN,
-    HostRuntime,
-    preparation,
 )
 
 __all__ = ["pytestmark"]

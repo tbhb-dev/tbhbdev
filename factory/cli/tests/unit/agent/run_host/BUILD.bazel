@@ -6,7 +6,7 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 # gazelle:resolve py agent_host_example //factory/cli/src/tbhbdev/testing/builders:agent_host_example
 # gazelle:resolve py fake_tool //factory/cli/tests:fake_tool
-# gazelle:resolve py run_host_fixtures //factory/cli/src/tbhbdev/testing/builders:run_host_fixtures
+# gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
 # gazelle:resolve py runfile_fixtures //factory/cli/tests:runfile_fixtures
 
 package(default_testonly = True)
