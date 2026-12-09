@@ -4,7 +4,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
-load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 
 # gazelle:python_root
 # gazelle:python_resolve_sibling_imports true
@@ -20,6 +19,14 @@ exports_files(
         "//factory/cli/tests/integration:__pkg__",
         "//factory/cli/tests/integration/ci:__pkg__",
     ],
+)
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "io_test_baseline.txt",
+    ],
+    visibility = ["//factory/cli/tests/unit/testing:__pkg__"],
 )
 
 repo_files(
@@ -135,126 +142,11 @@ cli_py_library(
     ],
 )
 
-cli_py_test(
-    name = "test_admin",
-    srcs = ["test_admin.py"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:audit",
-        "//factory/cli/src/tbhbdev/admin:command",
-        "//factory/cli/src/tbhbdev/admin:request",
-        "//factory/cli/src/tbhbdev/gh_app:args",
-        "//factory/cli/tests/unit/admin:test_request_support",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_admin_audit",
-    srcs = ["test_admin_audit.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:audit",
-        "//factory/cli/src/tbhbdev/admin:request",
-        "//factory/cli/src/tbhbdev/admin/policy:rules",
-        "//factory/cli/src/tbhbdev/gh_app:runtime",
-        "@cli_pip//httpx2",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_admin_audit_receiver",
-    srcs = ["test_admin_audit_receiver.py"],
-    extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/admin:audit_receiver",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_tools",
-    srcs = ["test_tools.py"],
-    extra_deps = [
-        "//factory/cli/src/tbhbdev/agent:session_context",
-        "//factory/cli/src/tbhbdev/guard:state",
-    ],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:command",
-        "//factory/cli/src/tbhbdev/agent:command",
-        "//factory/cli/src/tbhbdev/agent:run_stop_hook",
-        "//factory/cli/src/tbhbdev/agent:ssh_serve",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-        "//factory/cli/src/tbhbdev/build_launch:brief",
-        "//factory/cli/src/tbhbdev/gh_app:command",
-        "//factory/cli/src/tbhbdev/guard:agent_model",
-        "//factory/cli/src/tbhbdev/guard:gh_config_dir",
-        "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
-        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
-        "//factory/cli/src/tbhbdev/guard/gh_poll:command",
-        "//factory/cli/src/tbhbdev/guard/gh_pr:command",
-        "//factory/cli/src/tbhbdev/guard/op:command",
-        "//factory/cli/src/tbhbdev/guard/scripts:command",
-        "//factory/cli/src/tbhbdev/identity:dispatcher",
-        "//factory/cli/src/tbhbdev/identity:verify_range",
-        "//factory/cli/src/tbhbdev/install:command",
-        "//factory/cli/src/tbhbdev/install:version_check",
-        "//factory/cli/src/tbhbdev/merge:command",
-        "//factory/cli/src/tbhbdev/monorepo:command",
-        "//factory/cli/src/tbhbdev/pull_request:close",
-        "//factory/cli/src/tbhbdev/pull_request:command",
-        "//factory/cli/src/tbhbdev/pull_request:rerun",
-        "//factory/cli/src/tbhbdev/repo:bootstrap",
-        "//factory/cli/src/tbhbdev/review",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_config",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_bazel_test_setup",
-    srcs = ["test_bazel_test_setup.py"],
-    data = [
-        "BUILD.bazel",
-        "io_test_baseline.txt",
-    ] + ["//%s:io_build_file" % package for package in IO_PACKAGES],
-    env = {"IO_PACKAGES": " ".join(IO_PACKAGES)},
-    deps = ["@cli_pip//pytest"],
-)
-
-cli_py_test(
-    name = "test_bazel_test_setup_io",
-    srcs = ["test_bazel_test_setup_io.py"],
-    deps = [
-        ":bazel_test_io",
-        ":conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
 copy_file(
     name = "cspell_advisory_fixture",
     src = "@tbhb_rules//lint:cspell_advisory.py",
     out = "cspell_advisory_fixture.py",
     visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-cli_py_test(
-    name = "test_conftest",
-    srcs = ["test_conftest.py"],
-    pyi_deps = ["@cli_pip//pytest"],
-    tags = ["io"],
-    deps = [
-        ":conftest",
-        ":stub_fixtures",
-    ],
 )
 
 filegroup(
@@ -322,6 +214,8 @@ filegroup(
         "//factory/cli/tests/unit/run_telemetry:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
+        "//factory/cli/tests/unit/testing:package_files",
+        "//factory/cli/tests/unit/tools:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )

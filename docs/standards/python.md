@@ -51,7 +51,7 @@ Reviewers check the rules that cite pull request review. When a check refuses a 
 
 ## Exceptions
 
-- `python-011`: the test files directly under `factory/cli/tests/` (such as `test_admin.py`) predate the mirrored layout. Move each one with the module it covers when that module moves or splits. Don't block a pull request on untouched files.
+- `python-011`: put each test file in the directory that mirrors the module it covers, under `factory/cli/tests/unit/` or `factory/cli/tests/integration/`; no test files sit directly under `factory/cli/tests/`.
 - `python-013`: modules that call `subprocess.run` directly instead of `tbhbdev.support.process.run` predate the helper. Route a call through the helper when you next change it.
 - `python-014`: source modules already over 400 code lines may not grow. The `lint-baselines` stage compares each with its merge-base size.
 

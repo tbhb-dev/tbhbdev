@@ -36,11 +36,9 @@ factory/cli/tests/integration/pull_request/test_size_gate.py
 factory/cli/tests/integration/support/test_ssh_io.py
 factory/cli/tests/integration/test_content_review.py
 factory/cli/tests/run_host_fixtures.py
-factory/cli/tests/test_admin.py
-factory/cli/tests/test_admin_audit.py
-factory/cli/tests/test_admin_audit_receiver.py
-factory/cli/tests/test_conftest.py
-factory/cli/tests/test_tools.py
+factory/cli/tests/unit/admin/test_audit.py
+factory/cli/tests/unit/admin/test_audit_receiver.py
+factory/cli/tests/unit/admin/test_command.py
 factory/cli/tests/unit/admin/test_policy_ruleset_create.py
 factory/cli/tests/unit/admin/test_request.py
 factory/cli/tests/unit/agent/driver/test_hosts_io.py
@@ -134,3 +132,5 @@ factory/cli/tests/unit/test_issue_transfer.py
 factory/cli/tests/unit/test_secrets_token.py
 factory/cli/tests/unit/test_telemetry.py
 factory/cli/tests/unit/test_version.py
+factory/cli/tests/unit/testing/test_conftest.py
+factory/cli/tests/unit/tools/test_tools.py

@@ -727,7 +727,6 @@ max-complexity = 15
 "tests/integration/review/test_review.py" = ["TID251"]
 "tests/integration/review/test_review_doc.py" = ["TID251"]
 "tests/integration/support/test_ssh_io.py" = ["TID251"]
-"tests/test_tools.py" = ["TID251"]
 "tests/unit/admin/test_policy_ruleset_create.py" = ["TID251"]
 "tests/unit/agent/driver/test_dispatch_io.py" = ["TID251"]
 "tests/unit/agent/driver/test_hosts_io.py" = ["TID251"]
@@ -777,6 +776,7 @@ max-complexity = 15
 "tests/unit/test_issue_transfer.py" = ["TID251"]
 "tests/unit/test_secrets.py" = ["TID251"]
 "tests/unit/test_telemetry.py" = ["TID251"]
+"tests/unit/tools/test_tools.py" = ["TID251"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["tbhbdev"]

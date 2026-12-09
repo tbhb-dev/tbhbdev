@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "IO_PACKAGES", "cli_py_test")
+
+package(default_testonly = True)
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_bazel_test_setup",
+    srcs = ["test_bazel_test_setup.py"],
+    data = [
+        "//factory/cli/tests:BUILD.bazel",
+        "//factory/cli/tests:io_test_baseline.txt",
+    ] + ["//%s:io_build_file" % package for package in IO_PACKAGES],
+    env = {"IO_PACKAGES": " ".join(IO_PACKAGES)},
+    imports = ["../.."],
+    deps = ["@cli_pip//pytest"],
+)
+
+cli_py_test(
+    name = "test_bazel_test_setup_io",
+    srcs = ["test_bazel_test_setup_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/tests:bazel_test_io",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_conftest",
+    srcs = ["test_conftest.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    tags = ["io"],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:stub_fixtures",
+    ],
+)
