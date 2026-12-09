@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TextIO, cast
 lazy from collections.abc import Callable
 
+import httpx2
 import pytest
 from agent_host_example import (
     constant,
@@ -754,7 +755,7 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
     ("timeout", "max_run_minutes", "expected"),
     [(1800, None, 1800), (1800, 10, 600), (300, 10, 300)],
 )
-def test_agy_project_file_uses_run_timeout(
+def test_agy_launch_uses_run_timeout_and_survives_export_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     timeout: int,
@@ -762,34 +763,33 @@ def test_agy_project_file_uses_run_timeout(
     expected: int,
 ) -> None:
     run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
-    run = dataclasses.replace(
-        run,
-        settings=dataclasses.replace(run.settings, max_run_minutes=max_run_minutes),
+    run.settings = dataclasses.replace(
+        run.settings, max_run_minutes=max_run_minutes, otel_endpoint="http://collector"
     )
-    prepared = preparation(run)
-    run.files.write("prompt", render.brief("example task"))
+    run.files.write("prompt", "example task")
     child = Child()
-    seen: list[object] = []
+    sent: list[str] = []
 
     def launch(spec: process_group.Launch, **kwargs: object) -> Child:
         project = Path(spec.command[spec.command.index("--project") + 1])
-        seen.append(json.loads(project.read_text())["timeout"])
+        assert json.loads(project.read_text())["timeout"] == expected
+        stdout = cast("TextIO", spec.streams[1])
+        stdout.write('{"event":"result","result":{"response":"ready"}}\n')
         cast("Callable[[Child], None]", kwargs["started"])(child)
         return child
 
-    def record(_files: runfiles.RunFiles, _pid: int) -> None:
-        return None
-
-    def stop(_pid: int, _grace: float, *_args: object) -> None:
-        return None
+    def reject(url: str, **_kwargs: object) -> httpx2.Response:
+        sent.append(url.rsplit("/", 1)[-1])
+        raise httpx2.ConnectError(url)
 
     monkeypatch.setattr(process_group, "launch_owned", launch)
-    monkeypatch.setattr(process_group, "record", record)
-    monkeypatch.setattr(process_group, "stop_started", stop)
-    monkeypatch.setattr(sys, "stdin", sys.__stdin__)
+    monkeypatch.setattr(process_group, "record", constant(None))
+    monkeypatch.setattr(process_group, "stop_started", constant(value=True))
+    monkeypatch.setattr(httpx2, "post", reject)
     with ExitStack() as stack:
-        host_harness.run_harness(run, prepared, stack)
-    assert seen == [expected]
+        assert host_harness.run_harness(run, preparation(run), stack) == 7
+    assert sent == ["traces", "metrics"]
+    assert run.files.path("out").read_text() == "ready\n"
 
 
 def check_launch_contract(
@@ -814,7 +814,7 @@ def check_launch_contract(
     assert "example-claude" not in repr(spec.command)
     stdin, stdout, stderr = cast("tuple[TextIO, TextIO, TextIO]", spec.streams)
     assert stdin.read() == render.brief("example task")
-    assert stdout.name == str(run.files.path("out"))
+    assert Path(stdout.name) in (run.files.path("out"), run.tmpdir / "agy-output.jsonl")
     assert stderr.name == str(run.files.path("log"))
     if run.request.harness is Harness.AGY:
         project = json.loads((run.tmpdir / "agy-project.json").read_text())

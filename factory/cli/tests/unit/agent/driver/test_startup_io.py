@@ -2,7 +2,6 @@
 
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from driver_scenarios import (
@@ -20,6 +19,7 @@ lazy from tbhbdev.agent import model
 
 if TYPE_CHECKING:
     from agent_driver_example import Remote
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.parametrize("reason", ["policy refused", "host tainted"])
@@ -27,12 +27,12 @@ if TYPE_CHECKING:
 def test_refused_launch_leaves_no_metadata(
     remote: Remote,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     reason: str,
     full_access: bool,
 ) -> None:
     if full_access:
-        monkeypatch.setattr(coordinator, "prepare", PREPARE)
+        mocker.patch.object(coordinator, "prepare", autospec=True, side_effect=PREPARE)
     remote.configure(launch={"exit_code": "1\n", "log": reason + "\n"})
     assert launch(remote) == 1
     assert capsys.readouterr() == (f"sample: exit_code=1\n{reason}\n", "")
@@ -98,18 +98,13 @@ def test_launch_polls_then_acknowledges(remote: Remote) -> None:
     assert len(remote.records("ssh")) == 5
 
 
-def test_launch_poll_interval_and_budget(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) -> None:
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
     ticks = iter([0, 1, 1, 2])
     sleeps: list[float] = []
-    monkeypatch.setattr(
-        startup,
-        "time",
-        SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append),
-    )
+    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
+    mocker.patch.object(startup, "time", autospec=False, new=clock)
     outcomes = iter([False, True])
     timeouts: list[float] = []
 
@@ -128,7 +123,7 @@ def test_launch_poll_interval_and_budget(
             "running", None, launched=next(outcomes), session=True, text=""
         )
 
-    monkeypatch.setattr(transport, "read", read)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=read)
     assert startup.poll_launch(CONFIG, run, 120) == 0
     assert timeouts == [120, 119]
     assert sleeps == [0.5]
@@ -136,17 +131,16 @@ def test_launch_poll_interval_and_budget(
 
 @pytest.mark.parametrize("launched", [True, False])
 def test_shims_extend_launch_poll_budget(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch, launched: bool
+    remote: Remote,
+    mocker: MockerFixture,
+    launched: bool,
 ) -> None:
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
     ticks = iter([119, 120, 121, 720])
     sleeps: list[float] = []
-    monkeypatch.setattr(
-        startup,
-        "time",
-        SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append),
-    )
+    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
+    mocker.patch.object(startup, "time", autospec=False, new=clock)
     phases = [
         transport.Reading("shims", None, launched=False, session=True, text=""),
         transport.Reading(
@@ -157,10 +151,10 @@ def test_shims_extend_launch_poll_budget(
             text="",
         ),
     ]
-    read = Mock(side_effect=phases)
-    unconfirmed = Mock(return_value=1)
-    monkeypatch.setattr(transport, "read", read)
-    monkeypatch.setattr(startup, "unconfirmed", unconfirmed)
+    read = mocker.patch.object(transport, "read", autospec=True, side_effect=phases)
+    unconfirmed = mocker.patch.object(
+        startup, "unconfirmed", autospec=True, return_value=1
+    )
     assert startup.poll_launch(CONFIG, run, 120) == (0 if launched else 1)
     assert [call.kwargs["timeout"] for call in read.call_args_list] == [1, 599]
     assert sleeps == [0.5]
@@ -183,14 +177,14 @@ def test_poll_transport_failure_only_kills_created_session(
 
 def test_owner_lost_during_launch_poll(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def read(*_args: object, **_kwargs: object) -> transport.Reading:
         message = "owner lost"
         raise transport.CollisionError(message)
 
-    monkeypatch.setattr(transport, "read", read)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=read)
     assert launch(remote) == 1
     assert "not owner" in capsys.readouterr().err
     assert not metadata.metadata_path("sample").exists()
@@ -198,7 +192,7 @@ def test_owner_lost_during_launch_poll(
 
 def test_owner_lost_during_unconfirmed_shutdown(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def fail(*_args: object, **_kwargs: object) -> transport.Reading:
@@ -206,7 +200,7 @@ def test_owner_lost_during_unconfirmed_shutdown(
         message = "lost poll reply"
         raise ssh.TransportError(message)
 
-    monkeypatch.setattr(transport, "read", fail)
+    mocker.patch.object(transport, "read", autospec=True, side_effect=fail)
     assert launch(remote) == 1
     assert "not owner" in capsys.readouterr().err
     assert not metadata.metadata_path("sample").exists()
@@ -217,6 +211,7 @@ def test_owner_lost_during_unconfirmed_shutdown(
 def test_unsandboxed_unconfirmed_reports_sandbox(
     remote: Remote,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     failure: str,
 ) -> None:
@@ -237,7 +232,7 @@ def test_unsandboxed_unconfirmed_reports_sandbox(
                 raise ssh.TransportError(message)
             return reply
 
-        monkeypatch.setattr(transport, "call", lost_reply)
+        mocker.patch.object(transport, "call", autospec=True, side_effect=lost_reply)
     else:
         ticks = iter([0, 0, 0, 0, 0, 0, 0, 120, 120, 120, 134, 134, 134])
         set_clock(monkeypatch, lambda: next(ticks))

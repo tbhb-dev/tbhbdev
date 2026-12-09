@@ -43,17 +43,9 @@ factory/cli/tests/test_conftest.py
 factory/cli/tests/test_tools.py
 factory/cli/tests/unit/admin/test_policy_ruleset_create.py
 factory/cli/tests/unit/admin/test_request.py
-factory/cli/tests/unit/agent/driver/conftest.py
-factory/cli/tests/unit/agent/driver/test_cleanup_io.py
-factory/cli/tests/unit/agent/driver/test_dispatch_io.py
 factory/cli/tests/unit/agent/driver/test_hosts_io.py
-factory/cli/tests/unit/agent/driver/test_launch_io.py
 factory/cli/tests/unit/agent/driver/test_launcher_io.py
-factory/cli/tests/unit/agent/driver/test_lifecycle_io.py
-factory/cli/tests/unit/agent/driver/test_reviews_io.py
-factory/cli/tests/unit/agent/driver/test_startup_io.py
 factory/cli/tests/unit/agent/driver/test_version_heal_io.py
-factory/cli/tests/unit/agent/test_account_paths.py
 factory/cli/tests/unit/agent/test_admission.py
 factory/cli/tests/unit/agent/test_agent_credentials.py
 factory/cli/tests/unit/agent/test_app_server_io.py
