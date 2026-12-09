@@ -2,16 +2,21 @@
 
 import json
 import os
+import re
 import subprocess  # nosec B404
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from html import unescape
 from pathlib import Path
 from typing import Protocol, cast
+from urllib.parse import unquote
 
 from tbhbdev.agent import credentials as agent_credentials
 from tbhbdev.agent.model import Invalid
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.support import gh_command
+from tbhbdev.support.vale import ValeError
+from tbhbdev.support.vale import errors as vale_errors
 
 CalledProcessError = subprocess.CalledProcessError
 SubprocessError = subprocess.SubprocessError
@@ -175,3 +180,35 @@ def audit(
     }
     with path.open("a") as stream:
         stream.write(json.dumps(entry) + "\n")
+
+
+# Free text that readers see; titles, labels and field values are short names.
+_PROSE_TEXTS = frozenset({"issue body", "issue comment"})
+_PRIVATE_PATH = re.compile(
+    r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
+    r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
+    r"|state[\\/](?:tbhbdev|tbhb)))(?![\w.-]))"
+)
+
+
+def check_private_and_prose(text: str, what: str, visibility: str) -> None:
+    """Raise Refused for a private path outside a private repository or a Vale error.
+
+    The message names the line and rule of each finding, never the text.
+    """
+    if visibility != "PRIVATE" and _PRIVATE_PATH.search(unquote(unescape(text))):
+        message = (
+            f"refusing {what}: private path. Keep the draft for a private destination."
+        )
+        raise Refused(message)
+    if what not in _PROSE_TEXTS:
+        return
+    try:
+        findings = vale_errors(text)
+    except ValeError, OSError:
+        message = f"cannot check {what} for prose"
+        raise Refused(message) from None
+    if findings:
+        lines = "".join(f"\nline {line}: vale {rule}" for line, rule in findings)
+        message = f"refusing {what}: Vale errors{lines}"
+        raise Refused(message)

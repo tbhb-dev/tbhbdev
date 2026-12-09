@@ -15,13 +15,13 @@ from unittest.mock import Mock
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import execution_arguments, setup
+from agent_driver_example import launch_arguments, setup
 from agent_example import settings
 from tbhb_telemetry import exporter, instrumentation
 
 from tbhbdev import telemetry
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.driver import dispatch as coordinator
+from tbhbdev.agent.launch import command as launch_command
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -358,7 +358,7 @@ def flow(root: Path, monkeypatch: pytest.MonkeyPatch, outcome: str) -> list[str]
         remote.configure(launch={"rc": "7", "out.final": "private-ssh-output"})
     elif outcome == "exception":
         remote.prompt.unlink()
-    return execution_arguments(remote.prompt)
+    return launch_arguments(remote.prompt)
 
 
 def broken(*_args: object, **_kwargs: object) -> None:
@@ -538,80 +538,10 @@ def test_resolver_failure_preserves_launch(
 
     monkeypatch.setattr(telemetry, "_resolve_settings", broken)
     monkeypatch.setattr(agent_settings, "load", settings)
-    monkeypatch.setattr(coordinator, "dispatch", launch)
-    assert run_agent(execution_arguments(tmp_path / "prompt")) == outcome
+    monkeypatch.setattr(launch_command, "_execute", launch)
+    assert run_agent(launch_arguments(tmp_path / "prompt")) == outcome
     assert capsys.readouterr() == ("launch\n", "")
     assert local_export == {ENDPOINT: None, ALLOW_HOSTS: None}
-
-
-@pytest.mark.parametrize("outcome", ["ok", "failed", "refused", "exception"])
-def test_launch_span_contains_only_allowed_data(
-    tmp_path: Path,
-    telemetry_files: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    outcome: str,
-) -> None:
-    args = flow(tmp_path / "run", monkeypatch, outcome)
-    spans: list[ReadableSpan] = []
-
-    def export(batch: list[ReadableSpan], endpoint: str) -> None:
-        assert endpoint == URL
-        spans.extend(batch)
-
-    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
-    _managed, user = telemetry_files
-    user.write_text(
-        json.dumps({"env": {ENDPOINT: URL, ALLOW_HOSTS: COLLECTOR}}), encoding="utf-8"
-    )
-    monkeypatch.setattr(exporter, "export", export)
-    assert (
-        run_agent(args) == {"ok": 0, "failed": 7, "refused": 1, "exception": 1}[outcome]
-    )
-    assert capsys.readouterr().err.startswith(diagnostic("user", "user"))
-    assert len(spans) == 1
-    span = spans[0]
-    assert span.name == "tbhbdev agent exec"
-    assert span.end_time is not None
-    assert span.start_time is not None
-    assert span.end_time > span.start_time
-    attributes = dict(span.attributes or {})
-    expected: dict[str, str | int | float] = {
-        "tbhb.agent.host": "example-linux",
-        "tbhb.agent.harness": "codex",
-        "tbhb.agent.model": "example-model",
-        "tbhb.agent.profile": "build",
-        "tbhb.run.id": "sample",
-        "tbhb.agent.outcome": "failed" if outcome == "exception" else outcome,
-    }
-    if outcome == "refused":
-        expected.update(
-            {
-                "tbhb.agent.reason": "load",
-                "tbhb.agent.host.load": 1000.0,
-                "tbhb.agent.host.cpus": 4,
-                "tbhb.agent.host.memory_available_kib": 900,
-                "tbhb.agent.host.recent_admitted": 0,
-                "tbhb.agent.host.held_slots": 0,
-            }
-        )
-    assert {k: v for k, v in attributes.items() if k in expected} == expected
-    assert set(attributes) == set(expected) | {
-        "process.executable.name",
-        "service.name",
-        "service.version",
-        "tbhb.cli.command",
-        "tbhb.export.dropped",
-        "process.exit.code",
-    } | ({"error.type"} if outcome != "ok" else set())
-    assert not span.events
-    assert span.resource.attributes == {
-        "service.name": "tbhbdev",
-        "service.version": "0",
-    }
-    assert attributes["process.exit.code"] == (
-        0 if outcome == "ok" else 7 if outcome == "failed" else 1
-    )
 
 
 @pytest.mark.parametrize("method", ["resolve", "materialize"])

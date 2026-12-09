@@ -12,7 +12,6 @@ from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host import configuration, dispatcher
-from tbhbdev.config import host_names
 
 if TYPE_CHECKING:
     import argparse
@@ -50,8 +49,6 @@ def main(argv: list[str], prog: str) -> int:
         args = arguments.parser(prog).parse_args(argv) if argv else None
     except SystemExit as exc:
         return int(exc.code or 0)
-    if args is not None and args.verb == "exec":
-        return telemetry.command(lambda: dispatch(args, prog))
     return dispatch(args, prog)
 
 
@@ -65,20 +62,6 @@ def dispatch(args: argparse.Namespace | None, prog: str) -> int:
             configuration.check_config(loaded)
             print(f"{prog}: configuration valid")
             return 0
-        if args.verb == "exec" and host_names.contains_host_name(
-            args.name, settings.known_host_names(loaded)
-        ):
-            print(f"{prog}: run name contains a host name", file=sys.stderr)
-            return 1
-        if (
-            args.verb == "exec"
-            and args.start_ref
-            and host_names.contains_host_name(
-                args.start_ref, settings.known_host_names(loaded)
-            )
-        ):
-            print(f"{prog}: start ref contains a host name", file=sys.stderr)
-            return 1
         return coordinator.dispatch(loaded, args)
     except (userconfig.ConfigError, OSError, ValueError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)

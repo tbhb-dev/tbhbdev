@@ -299,7 +299,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev/agent:settings",
-        "//factory/cli/src/tbhbdev/agent/driver:dispatch",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
@@ -425,6 +425,8 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

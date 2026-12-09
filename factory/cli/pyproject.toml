@@ -97,7 +97,6 @@ ignore_imports = [
   "tbhbdev.agent.credentials -> tbhbdev.gh_app.runtime",
   "tbhbdev.agent.credentials -> tbhbdev.secrets",
   "tbhbdev.agent.decisions.request -> tbhbdev.identity.models",
-  "tbhbdev.agent.driver.arguments -> tbhbdev.identity.worker_identity",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.cli_build",
   "tbhbdev.agent.driver.version_heal -> tbhbdev.install.version_check",
   "tbhbdev.agent.launch.command -> tbhbdev.identity.worker_identity",
@@ -447,6 +446,7 @@ modules = [
   "support/terminal.py",
   "support/tools.py",
   "support/touches.py",
+  "support/vale.py",
 ]
 
 [tool.support-guard.baseline]
