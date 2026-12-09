@@ -14,6 +14,7 @@ go_library(
         "certificate.go",
         "check.go",
         "hosthealth.go",
+        "renew.go",
         "schedule.go",
         "serve.go",
         "sweep.go",
@@ -52,6 +53,7 @@ go_test(
     srcs = [
         "check_internal_test.go",
         "hosthealth_internal_test.go",
+        "renew_internal_test.go",
         "schedule_internal_test.go",
         "sweep_internal_test.go",
     ],
