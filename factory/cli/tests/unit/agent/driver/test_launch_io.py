@@ -5,7 +5,6 @@ import subprocess
 import time
 from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from agent_cli_example import run_agent
@@ -34,12 +33,16 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 
 def test_default_launch_sends_unsandboxed_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     remote = setup(tmp_path, monkeypatch)
-    monkeypatch.setattr(agent_settings, "load", lambda: CONFIG)
+    mocker.patch.object(
+        agent_settings, "load", autospec=True, side_effect=lambda: CONFIG
+    )
     assert launch(remote) == 0
     wire = json.loads((remote.state / "sample.request.json").read_text())
     assert wire["unsandboxed"] is True
@@ -48,7 +51,7 @@ def test_default_launch_sends_unsandboxed_request(
 
 def fake_installation(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     build: str,
 ) -> tuple[str | None, str | None]:
     package = remote.root / "tbhbdev"
@@ -77,12 +80,15 @@ def fake_installation(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
     installed = PathDistribution(dist_info)
-    monkeypatch.setattr(cli_bundle, "PACKAGE", package)
-    monkeypatch.setattr(version.metadata, "distribution", Mock(return_value=installed))
-    monkeypatch.setattr(
+    mocker.patch.object(cli_bundle, "PACKAGE", autospec=False, new=package)
+    mocker.patch.object(
+        version.metadata, "distribution", autospec=True, return_value=installed
+    )
+    mocker.patch.object(
         version.metadata,
         "distributions",
-        lambda: [installed, PathDistribution(other_info)],
+        autospec=True,
+        side_effect=lambda: [installed, PathDistribution(other_info)],
     )
     remote.configure(version=version.line())
     if build != "commit":
@@ -93,13 +99,13 @@ def fake_installation(
 
 
 def test_an_unexpected_pack_error_is_not_suppressed(
-    remote: Remote, monkeypatch: pytest.MonkeyPatch
+    remote: Remote, mocker: MockerFixture
 ) -> None:
     def broken() -> tuple[bytes, str, str]:
         message = "unexpected"
         raise RuntimeError(message)
 
-    monkeypatch.setattr(cli_bundle, "installed", broken)
+    mocker.patch.object(cli_bundle, "installed", autospec=True, side_effect=broken)
     with pytest.raises(RuntimeError, match="unexpected"):
         launch(remote)
 
@@ -159,10 +165,13 @@ def test_reused_name(remote: Remote, capsys: pytest.CaptureFixture[str]) -> None
 
 
 def test_refuse_live_duplicate_build(
-    remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    remote: Remote,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
-    fake_installation(remote, monkeypatch, "commit")
+    fake_installation(remote, mocker, "commit")
     userconfig.path().parent.mkdir(parents=True, exist_ok=True)
     userconfig.path().write_text('[scan]\nconfig = "vault/item/scan"\n')
     scan = '[[rules]]\nid = "tbhb-private-canary"\n'
@@ -170,7 +179,7 @@ def test_refuse_live_duplicate_build(
     def read(_ref: str, **_kwargs: object) -> str:
         return scan
 
-    monkeypatch.setattr(secrets, "read", read)
+    mocker.patch.object(secrets, "read", autospec=True, side_effect=read)
     args = ["launch", *arguments(remote)[1:]]
     run_agent(args)
     assert metadata.metadata_path("sample").exists()
@@ -241,13 +250,15 @@ def test_agy_review_uses_the_review_timeout(remote: Remote) -> None:
 
 
 def test_exec_refuses_agy_at_the_account_quota_limit(
-    remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
     now = time.time()
     reset = now + 1800
     expected_reset = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(reset))
-    read = Mock(return_value=(usage.AgyWindow("5h", "gemini", 0.97, reset, now),))
-    monkeypatch.setattr(usage, "read_agy_usage", read)
+    window = usage.AgyWindow("5h", "gemini", 0.97, reset, now)
+    read = mocker.patch.object(
+        usage, "read_agy_usage", autospec=True, return_value=(window,)
+    )
 
     options = ("--harness", "agy", "--model", "gemini-example", "--account", "ops")
     assert launch(remote, *options) == 1
@@ -289,15 +300,20 @@ def test_explicit_codex_harness(remote: Remote) -> None:
 
 
 def test_exec_launches_when_driver_is_one_commit_behind_main(
-    remote: Remote, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    remote: Remote,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
 ) -> None:
     driver, main = "a" * 40, "b" * 40
     version_line = f"tbhbdev 0 ({driver})"
-    monkeypatch.setattr(version, "line", lambda: version_line)
-    monkeypatch.setattr(
+    mocker.patch.object(
+        version, "line", autospec=True, side_effect=lambda: version_line
+    )
+    mocker.patch.object(
         version_heal,
         "read_origin",
-        Mock(return_value=(0, f"{main}\trefs/heads/main\n")),
+        autospec=True,
+        return_value=(0, f"{main}\trefs/heads/main\n"),
     )
     remote.configure(version=f"tbhbdev 0 ({main})")
     original = transport.shell
@@ -317,9 +333,12 @@ def test_exec_launches_when_driver_is_one_commit_behind_main(
             return f"{main} {driver} ok 0.1s\n"
         return original(config, host, script, stdin, timeout=timeout)
 
-    monkeypatch.setattr(transport, "shell", shell)
-    monkeypatch.setattr(
-        version_heal, "_run_isolated", Mock(side_effect=AssertionError("local install"))
+    mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
+    mocker.patch.object(
+        version_heal,
+        "_run_isolated",
+        autospec=True,
+        side_effect=AssertionError("local install"),
     )
 
     assert launch(remote) == 0
@@ -346,7 +365,7 @@ def test_remote_name_collision_preserves_other_run(
 @pytest.mark.parametrize("transferred", [True, False])
 def test_transfer_error_checks_owner_before_retaining_metadata(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     transferred: bool,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -367,7 +386,7 @@ def test_transfer_error_checks_owner_before_retaining_metadata(
         message = "lost transfer reply"
         raise ssh.TransportError(message)
 
-    monkeypatch.setattr(transport, "stream", fail)
+    mocker.patch.object(transport, "stream", autospec=True, side_effect=fail)
     assert launch(remote) == 75
     assert metadata.metadata_path("sample").exists()
     assert capsys.readouterr() == (
@@ -430,7 +449,7 @@ printf '%s\\trefs/pull/2/head\\n' "$(cat "$0.commit")"
 
 
 @pytest.fixture
-def lookup_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def lookup_git(tmp_path: Path, mocker: MockerFixture) -> Path:
     tool = tmp_path / "git"
     tool.write_text(LOOKUP_SCRIPT)
     tool.chmod(0o755)
@@ -439,7 +458,7 @@ def lookup_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     def executable(_name: str) -> str:
         return str(tool)
 
-    monkeypatch.setattr(ssh, "executable", executable)
+    mocker.patch.object(ssh, "executable", autospec=True, side_effect=executable)
     return tool
 
 
@@ -472,12 +491,12 @@ def test_a_failed_lookup_shows_the_stderr(lookup_git: Path) -> None:
     assert "Repository not found." in message
 
 
-def test_a_slow_lookup_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_slow_lookup_times_out(mocker: MockerFixture) -> None:
     def hang(*_args: object, **_kwargs: object) -> None:
         command = "git"
         raise subprocess.TimeoutExpired(command, 30)
 
-    monkeypatch.setattr(subprocess, "run", hang)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=hang)
     with pytest.raises(Invalid, match="ref lookup timed out after 30 seconds"):
         coordinator.listing("example-org/example-repo", "refs/pull/2/head")
 

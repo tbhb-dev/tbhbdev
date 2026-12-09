@@ -3,7 +3,7 @@
 import re
 from typing import cast
 
-from tbhbdev.admin import policy_paths
+from tbhbdev.admin.policy import paths
 
 RULESET_KEYS = {"name", "target", "enforcement", "conditions", "bypass_actors", "rules"}
 RULESET_PLAIN_RULES = {
@@ -176,7 +176,7 @@ def protection(
     method: str, path: str, body: dict[str, object], release_app_id: int | None = None
 ) -> bool:
     """Only operations that can be classified without previous state pass."""
-    if method == "POST" and re.fullmatch(rf"{policy_paths.REPO}/rulesets", path):
+    if method == "POST" and re.fullmatch(rf"{paths.REPO}/rulesets", path):
         if path == RELEASE_RULESET_PATH and release_tags(body):
             if body.get("bypass_actors") == []:
                 return body.get("rules") in (IMMUTABLE_TAGS, IMMUTABLE_TAGS[::-1])

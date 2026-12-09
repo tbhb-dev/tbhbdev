@@ -181,8 +181,8 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/admin:audit",
-        "//factory/cli/src/tbhbdev/admin:policy",
         "//factory/cli/src/tbhbdev/admin:request",
+        "//factory/cli/src/tbhbdev/admin/policy:rules",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
