@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import subprocess  # nosec B404 - fixed argv commands, no shell
+import sys
 import tarfile
 import tempfile
 from datetime import UTC, datetime
@@ -13,12 +14,18 @@ from pathlib import Path
 DAILY = 7
 WEEKLY = 4
 STAMP = "%Y%m%dT%H%M%SZ"
+# Seconds any one nats, age or aws command may run before the job fails.
+TIMEOUT = 3600
 
 
 def run(argv: list[str]) -> str:
-    done = subprocess.run(  # nosec B603
-        argv, check=False, capture_output=True, text=True
-    )
+    try:
+        done = subprocess.run(  # nosec B603
+            argv, check=False, capture_output=True, text=True, timeout=TIMEOUT
+        )
+    except subprocess.TimeoutExpired as error:
+        message = f"{Path(argv[0]).name} {argv[1]}: timed out after {TIMEOUT}s"
+        raise ValueError(message) from error
     if done.returncode:
         message = f"{Path(argv[0]).name} {argv[1]}: {done.stderr.strip()}"
         raise ValueError(message)
@@ -80,6 +87,7 @@ def main() -> int:
         result = backup(args)
     except (OSError, ValueError) as error:
         result = f"failed: {error}"
+        print(result, file=sys.stderr)
     ended = datetime.now(UTC).isoformat(timespec="seconds")
     pending = args.status.with_suffix(".pending")
     pending.write_text(json.dumps({"result": result, "ended": ended}))

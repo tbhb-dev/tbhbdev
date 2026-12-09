@@ -7,9 +7,9 @@ from datetime import date
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from tbhbdev.content import issue_read
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_decision_validity import Change
+from tbhbdev.content.issue import read as issue_read
+from tbhbdev.content.issue.decision_validity import Change
 
 if TYPE_CHECKING:
     from collections.abc import Callable

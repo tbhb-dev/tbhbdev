@@ -222,6 +222,22 @@ def test_a_tool_trailer_without_a_command_still_needs_a_harness() -> None:
     ]
 
 
+def test_a_trailer_value_on_the_line_after_its_key_names_its_harness() -> None:
+    wrapped = (
+        "x\n\nOpened-by: LLM\nharness=claude-code:2.1.330;session=s\n"
+        "Generated-by: LLM\neffort=high;harness=claude-code:2.1.330;"
+        f"launch={LAUNCH};part=build\n"
+    )
+    assert evaluate(messages=[wrapped]) == []
+
+
+def test_a_wrapped_opened_by_line_still_names_the_caller() -> None:
+    wrapped = "Opened-by: LLM\nharness=codex;session=s;launch=" + LAUNCH
+    assert gate.caller_refusal([wrapped], {"launch": LAUNCH}, ATTRIBUTION) == (
+        "the caller's own run wrote this PR"
+    )
+
+
 def test_an_assisting_run_may_approve() -> None:
     reviewer = review(body=stamp("codex", launch=LAUNCH))
     assert evaluate([reviewer], messages=[trailer("Assisted-by", "codex")]) == []

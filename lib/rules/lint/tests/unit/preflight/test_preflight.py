@@ -1246,7 +1246,12 @@ def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_b
     assert measured[-2:] == ("default-merge-base", "head-sha")
 
 
-def test_agent_four_commands_record_aggregate_only_after_all_pass(
+def test_agent_stage_set_includes_pr_size() -> None:
+    assert "pr-size" in preflight.AGENT_CHECKS
+    assert len(preflight.AGENT_CHECKS) == 5
+
+
+def test_agent_five_commands_record_aggregate_only_after_all_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
@@ -1261,6 +1266,10 @@ def test_agent_four_commands_record_aggregate_only_after_all_pass(
         assert not (records / HEAD).exists()
 
     _argv(mocker, "--check", "lint-baselines")
+    assert asyncio.run(preflight.main()) == 0
+    assert not agent_record.exists()
+
+    _argv(mocker, "--check", "pr-size")
     assert asyncio.run(preflight.main()) == 0
     assert agent_record.read_text(encoding="utf-8") == (
         f"tree {TREE}\nbase {BASE}\nresult pass\n"
@@ -1314,7 +1323,7 @@ def test_agent_failing_rerun_invalidates_prior_pass_and_preserves_full_fail(
     records.mkdir(parents=True)
     (records / HEAD).write_text(full_fail, encoding="utf-8")
 
-    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
+    for stage in preflight.AGENT_CHECKS:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     agent_record = records / f"{HEAD}.agent"
@@ -1335,7 +1344,7 @@ def test_agent_records_are_isolated_between_heads(
     records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
-    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
+    for stage in preflight.AGENT_CHECKS:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
 
@@ -1350,7 +1359,7 @@ def test_agent_records_are_isolated_between_heads(
     assert not (records / f"{head2}.agent").exists()
     assert (records / f"{HEAD}.agent").exists()
 
-    for stage in ("affected-tests", "prose", "lint-baselines"):
+    for stage in ("affected-tests", "prose", "lint-baselines", "pr-size"):
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (

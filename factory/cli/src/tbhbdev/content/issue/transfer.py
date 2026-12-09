@@ -5,10 +5,10 @@ import json
 from typing import cast
 lazy from collections.abc import Callable
 
-from tbhbdev.content import issue_read
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
-lazy from tbhbdev.pull_request import close
+from tbhbdev.content.issue import read as issue_read
+from tbhbdev.content.issue.read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
+from tbhbdev.content.issue.read_snapshot import issue_repository
 
 
 def add_flags(
@@ -60,8 +60,8 @@ def _run_move(address: str, repository: str) -> str:
     if ref is None:
         msg = "expected a qualified address of the form owner/repo#N"
         raise argparse.ArgumentTypeError(msg)
-    source = close.issue_repository(f"{ref.owner}/{ref.repo}")
-    target = close.issue_repository(repository).casefold()
+    source = issue_repository(f"{ref.owner}/{ref.repo}")
+    target = issue_repository(repository).casefold()
     if source == target or ref.owner != target.split("/", 1)[0]:
         msg = "transfer requires a different repository in the same organization"
         raise content.Refused(msg)
