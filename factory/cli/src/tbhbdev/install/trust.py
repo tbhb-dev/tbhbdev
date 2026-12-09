@@ -37,7 +37,7 @@ from tomlkit.exceptions import TOMLKitError
 from tomlkit.items import Table
 
 from tbhbdev.install.hooks import ours
-from tbhbdev.support.json import Json, as_dict
+from tbhbdev.support.json import JSON, as_dict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -67,7 +67,7 @@ def hook_hash(label: str, matcher: object, command: object, timeout: object) -> 
     live check after merge confirms it, and if Codex hashes `"matcher": null`
     or `""` instead, those two hooks show as untrusted again.
     """
-    hashed: Json = {
+    hashed: JSON = {
         "event_name": label,
         "hooks": [
             {"type": "command", "command": command, "timeout": timeout, "async": False}
@@ -84,7 +84,7 @@ def as_list(value: object) -> list[object] | None:
     return list[object](value) if isinstance(value, list) else None
 
 
-def groups_of(config: Mapping[str, object]) -> Iterator[tuple[str, int, Json]]:
+def groups_of(config: Mapping[str, object]) -> Iterator[tuple[str, int, JSON]]:
     """Each group of the `hooks.json` CONFIG: its event label, position and object.
 
     Positions count every group of an event. A group that isn't an object has
@@ -121,7 +121,7 @@ def our_hashes(
     return found
 
 
-def user_hook_keys(path: PurePath, config: Json) -> Iterator[str]:
+def user_hook_keys(path: PurePath, config: JSON) -> Iterator[str]:
     """The positional keys of user handlers in their original order."""
     for label, at, group in groups_of(config):
         for number, item in enumerate(as_list(group.get("hooks")) or []):

@@ -9,10 +9,11 @@ import uuid
 from pathlib import Path
 
 from tbhbdev.identity import storage
-from tbhbdev.identity.records import Json, hx
+from tbhbdev.identity.records import hx
 from tbhbdev.identity.storage import Repo, write_json
 from tbhbdev.support import git as git_repo
 lazy from tbhbdev.identity.models import Ident
+lazy from tbhbdev.support.json import JSON
 
 EDITS = "edits"
 
@@ -62,7 +63,7 @@ def write_edit(
     if not found:
         return
     rel, repo = found
-    receipt: Json = {
+    receipt: JSON = {
         "root": ident.root,
         "subagent": ident.subagent,
         "harness": ident.harness,
@@ -79,7 +80,7 @@ def write_edit(
     )
 
 
-def load_edits(repo: Repo, root: str) -> list[tuple[Path, Json]]:
+def load_edits(repo: Repo, root: str) -> list[tuple[Path, JSON]]:
     """Unconsumed edit receipts for a root session."""
     out = []
     for path in (repo.state / EDITS / hx(root)).glob("*.json"):
@@ -89,7 +90,7 @@ def load_edits(repo: Repo, root: str) -> list[tuple[Path, Json]]:
     return out
 
 
-def all_edits(repo: Repo) -> list[Json]:
+def all_edits(repo: Repo) -> list[JSON]:
     """Every unconsumed edit receipt in the repository, whatever the root session."""
     receipts = (storage.read_record(p) for p in (repo.state / EDITS).glob("*/*.json"))
     return [rec for rec in receipts if rec and not rec.get("consumed")]

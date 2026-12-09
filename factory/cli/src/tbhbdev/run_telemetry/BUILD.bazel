@@ -44,5 +44,6 @@ cli_py_library(
         ":records",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )

@@ -4,7 +4,7 @@ import shlex
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
 MARK = "# tbhbdev install"
@@ -22,7 +22,7 @@ def ours(entry: object) -> bool:
     """Whether a hook handler is one this command wrote."""
     if not isinstance(entry, dict):
         return False
-    fields = cast("Json", entry)  # pragma: no mutate
+    fields = cast("JSON", entry)  # pragma: no mutate
     text = fields.get("command")
     return isinstance(text, str) and text.endswith(f" {MARK}")
 
@@ -32,22 +32,22 @@ def command(args: str, *, program: str = "tbhbdev") -> str:
     return f"{shlex.quote(program)} {args} {MARK}"
 
 
-def handler(args: str, timeout: int | None = None, *, program: str = "tbhbdev") -> Json:
+def handler(args: str, timeout: int | None = None, *, program: str = "tbhbdev") -> JSON:
     """One command hook handler."""
-    entry: Json = {"type": "command", "command": command(args, program=program)}
+    entry: JSON = {"type": "command", "command": command(args, program=program)}
     if timeout is not None:
         entry["timeout"] = timeout
     return entry
 
 
-def group(matcher: str | None, *handlers: Json) -> Json:
+def group(matcher: str | None, *handlers: JSON) -> JSON:
     """A matcher group of handlers, for every tool when `matcher` is None."""
-    entry: Json = {} if matcher is None else {"matcher": matcher}
+    entry: JSON = {} if matcher is None else {"matcher": matcher}
     entry["hooks"] = list(handlers)
     return entry
 
 
-def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json]]:
+def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]]:
     """The Stop event shared by the user and private run configurations."""
     timeout = {
         "claude": HARNESS_TIMEOUT,
@@ -58,7 +58,7 @@ def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json
     return {"Stop": [stop if harness == "antigravity" else group(None, stop)]}
 
 
-def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json]]:
+def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]]:
     """A run's private session, Stop and git hook guard registrations.
 
     The user's own configuration is not loaded in a run, so the guard that
@@ -79,7 +79,7 @@ def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[Json]
     }
 
 
-def claude_hooks() -> dict[str, list[Json]]:
+def claude_hooks() -> dict[str, list[JSON]]:
     """Claude Code's hooks, the ones the tbhb-dev repositories used to carry."""
     record = handler("identity record claude")
     guard = handler("state-guard", HARNESS_TIMEOUT)
@@ -116,7 +116,7 @@ def claude_hooks() -> dict[str, list[Json]]:
     }
 
 
-def codex_hooks() -> dict[str, list[Json]]:
+def codex_hooks() -> dict[str, list[JSON]]:
     """Codex's hooks, the ones the tbhb-dev repositories used to carry."""
     record = handler("identity record codex", CODEX_TIMEOUT)
     return {
@@ -139,7 +139,7 @@ def codex_hooks() -> dict[str, list[Json]]:
     }
 
 
-def agy_hooks() -> Json:
+def agy_hooks() -> JSON:
     """Antigravity's named hook groups, the ones the repositories used to carry."""
     record = handler("identity record antigravity", AGY_TIMEOUT)
     return {

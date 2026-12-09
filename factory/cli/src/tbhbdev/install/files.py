@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import IO
 
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
 def read_text(path: Path) -> str | None:
@@ -27,7 +27,7 @@ def read_text(path: Path) -> str | None:
         raise InstallError(message) from exc
 
 
-def read_config(path: Path) -> tuple[str | None, Json]:
+def read_config(path: Path) -> tuple[str | None, JSON]:
     """Read a JSON config, keeping its original text for backups and diffs."""
     text = read_text(path)
     return text, parse_config(text)

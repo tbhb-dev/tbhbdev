@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from tbhbdev.support.json import JSON
+
 type _Kind = Literal["done", "wait", "needs_model", "requeue"]
 type _Event = dict[str, str | int]
-type _Json = dict[str, object]
 
 
 class Recorded(TypedDict, total=False):
@@ -35,7 +36,7 @@ def _iso(now: datetime) -> str:
     return now.isoformat(timespec="seconds")
 
 
-def queue_step(view: _Json | None, recorded: Recorded, now: datetime) -> QueueStep:
+def queue_step(view: JSON | None, recorded: Recorded, now: datetime) -> QueueStep:
     """Read the merge queue state of a queued pull request."""
     if view is None:
         head = recorded.get("head", "")[:8]
