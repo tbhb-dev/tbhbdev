@@ -455,8 +455,8 @@ def test_offline_read_refuses_after_the_credential_is_revoked(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     db = _seed(tmp_path, monkeypatch, ["First", "Second"])
-    scope = snap.SnapshotScope("default", ("tbhb-dev/alpha",))
-    snap.IssueSnapshotStore(db, scope).revoke_credential()
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("INSERT INTO snapshot_revoked VALUES ('default')")
     assert cli.main(["issue", "view", "tbhb-dev/alpha#1", "--offline", "--json"]) != 0
     captured = capsys.readouterr()
     assert captured.out == ""

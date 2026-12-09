@@ -217,7 +217,6 @@ cli_py_test(
     imports = [".."],
     tags = ["io"],
     deps = [
-        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:secret",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/tests:conftest",
@@ -330,6 +329,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:secret",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_roll_up",
         "//factory/cli/src/tbhbdev/content:issues",
