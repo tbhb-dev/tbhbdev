@@ -161,3 +161,14 @@ def test_host_paths_are_required_and_file_mounts_are_read_only(
         for volume in service.get("volumes", []):
             if isinstance(volume, str):
                 assert volume.endswith(":ro")
+
+
+def test_proof_reads_the_exporter_by_a_name_postgres_resolves(
+    compose: dict[str, Any],
+) -> None:
+    playbook = APP.parents[1] / "ansible" / "playbooks" / "postgres-proof.yml"
+    match = re.search(r"/dev/tcp/([^/\s]+)/9187", playbook.read_text(encoding="utf-8"))
+    assert match, "the proof must read the exporter over /dev/tcp"
+    exporter_networks = compose["services"]["postgres-exporter"]["networks"]
+    assert set(exporter_networks) <= set(compose["services"]["postgres"]["networks"])
+    assert match.group(1) in exporter_networks["default"]["aliases"]

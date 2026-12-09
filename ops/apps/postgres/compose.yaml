@@ -95,6 +95,11 @@ services:
       postgres:
         condition: service_healthy
     env_file: ./.secrets/postgres-exporter.env
+    # The proof dials this alias from the postgres container, so the name is
+    # declared on the network the two share instead of left to the service name.
+    networks:
+      default:
+        aliases: [pg-exporter]
 
   pgbouncer-exporter:
     <<: *hardening
