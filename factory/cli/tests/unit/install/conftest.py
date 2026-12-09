@@ -1,22 +1,19 @@
 """Temporary repositories and process fixtures for installer tests."""
 
-import json
 import os
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 from fake_tool import link_git, write_fake
 
+from tbhbdev.testing.builders.install_world import World, make_repo
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
-
-
-ORIGIN = "git@github.com:tbhb-dev/example.git"
 
 
 FAKE_PREK = """import json, os, subprocess, sys
@@ -57,45 +54,6 @@ for i, arg in enumerate(args):
     os.chmod(hook, 0o755)
     print("prek installed " + args[i + 1])
 """
-
-
-@dataclass
-class World:
-    """A temp HOME, a bin of fakes on PATH, and a tbhb-dev repository."""
-
-    home: Path
-    bin: Path
-    repo: Path
-
-    def prek_calls(self) -> list[list[str]]:
-        log = self.bin / "prek.log"
-        if not log.exists():
-            return []
-        return [json.loads(line) for line in log.read_text().splitlines()]
-
-    def prek_cwds(self) -> set[str]:
-        return set((self.bin / "prek.cwd").read_text().splitlines())
-
-    def stages(self, *names: str) -> None:
-        (self.bin / "prek.stages").write_text(" ".join(names))
-
-    @property
-    def hooks(self) -> Path:
-        return self.repo / ".git" / "hooks"
-
-
-def git(cwd: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
-    ).stdout.strip()
-
-
-def make_repo(path: Path, origin: str | None = ORIGIN) -> Path:
-    path.mkdir(parents=True)
-    git(path, "init", "-q")
-    if origin:
-        git(path, "remote", "add", "origin", origin)
-    return path.resolve()
 
 
 @pytest.fixture
