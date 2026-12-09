@@ -125,6 +125,11 @@ services:
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
       - ${POSTGRES_LOG_DIR:?Set the Postgres log directory}:/var/log/postgresql:ro
+      # Alloy's storage path: a named volume, so the container can create it
+      # without any capability.
+      - type: volume
+        source: alloy-data
+        target: /var/lib/alloy/data
 
   ts:
     # yamllint disable-line rule:line-length
@@ -147,6 +152,9 @@ services:
         target: /var/lib/tailscale
       - ./serve.json:/config/serve.json:ro
       - ./.secrets/ts_authkey:/run/secrets/ts_authkey:ro
+
+volumes:
+  alloy-data:
 
 networks:
   default: {}
