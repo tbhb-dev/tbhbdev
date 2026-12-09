@@ -4,7 +4,7 @@ from tbhbdev.testing.fakes.snapshot_graphql import snap_issue, snap_repo, sp
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue.snapshot import DeliveryEvent, IssueSnapshotStore
-    from tbhbdev.content.model import Json
+    from tbhbdev.support.json import Json
 
 
 def v1(store: IssueSnapshotStore, ev: type[DeliveryEvent], q: str, v: Json) -> Json:

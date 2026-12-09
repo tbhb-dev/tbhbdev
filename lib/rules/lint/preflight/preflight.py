@@ -74,6 +74,7 @@ AGENT_CHECKS = (
     "prose",
     "lint-baselines",
     "pr-size",
+    "design-report",
     "commit-subjects",
 )
 ROOT_MODULE_FILES = frozenset({"MODULE.bazel", "MODULE.bazel.lock"})

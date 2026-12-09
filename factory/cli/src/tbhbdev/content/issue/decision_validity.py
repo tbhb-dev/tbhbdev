@@ -17,7 +17,8 @@ from tbhbdev.content.issue.work_notes import find_comment_by_marker
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content.model import Json, Refused, render_issue_body, split_issue_record
+from tbhbdev.content.model import Refused, render_issue_body, split_issue_record
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

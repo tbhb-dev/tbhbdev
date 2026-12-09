@@ -8,6 +8,7 @@ from tbhbdev.agent.runfiles import INDEX_VERSION
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import RunRequest
+    from tbhbdev.support.json import JSON
 
 
 @dataclass(frozen=True)
@@ -21,9 +22,7 @@ class IndexRun:
     trace_id: str | None = None
 
 
-def index_entry(
-    run: IndexRun, rc: int | None, *, ended: float | None
-) -> dict[str, object]:
+def index_entry(run: IndexRun, rc: int | None, *, ended: float | None) -> JSON:
     fields = request.to_dict(run.request)
     return {
         key: fields[key]

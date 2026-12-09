@@ -43,7 +43,12 @@ type config struct {
 }
 
 // Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
-func Run(ctx context.Context, args []string, stderr io.Writer) int {
+// The certificate status leaf runs instead when args start with its name.
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 1 && args[0] == "certificate" && args[1] == "status" {
+		return runStatus(args[2:], stdout, stderr)
+	}
+
 	var cfg config
 
 	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)

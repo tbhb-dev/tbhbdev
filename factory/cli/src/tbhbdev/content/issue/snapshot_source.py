@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content.model import Json
+    from tbhbdev.support.json import Json
 
 _F_VALS = """... on IssueFieldTextValue { text: value field {
 ... on IssueFieldText { name } } } ... on IssueFieldNumberValue { number: value

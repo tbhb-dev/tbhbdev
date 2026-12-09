@@ -20,9 +20,10 @@ from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content.model import Json, Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.content.vet import Finding
 from tbhbdev.testing.fakes.snapshot_graphql import SnapClient
+lazy from tbhbdev.support.json import Json
 
 pytestmark = pytest.mark.usefixtures("private_issue_scans")
 
@@ -269,10 +270,7 @@ def test_incident_has_no_work_type() -> None:
         of.set_org_fields(REF, COMPLETE_VALUES, create=True, client=task)
 
 
-@pytest.mark.parametrize(
-    "values",
-    [{"Nope": "x"}, {"Priority": "Urgent"}],
-)
+@pytest.mark.parametrize("values", [{"Nope": "x"}, {"Priority": "Urgent"}])
 def test_unknown_field_or_option_is_refused(values: dict[str, str]) -> None:
     client = OrgClient()
     with pytest.raises(Refused):

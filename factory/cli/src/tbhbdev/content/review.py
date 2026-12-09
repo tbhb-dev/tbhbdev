@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev import cue_runtime
 from tbhbdev.content.model import normalize
 from tbhbdev.support.process import Outcome, run
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,7 +35,7 @@ def _review_section_order_refusal(order: list[str]) -> str:
     return "Use Summary, optional Findings and Suggestions, then Verification"
 
 
-def _review_refusal(stderr: str, draft: dict[str, object], *, posted: bool) -> str:
+def _review_refusal(stderr: str, draft: JSON, *, posted: bool) -> str:
     first = stderr.strip().partition("\n")[0]
     path, _, detail = first.partition(":")
     field, _, rest = path.partition(".")
@@ -63,7 +64,7 @@ def _review_refusal(stderr: str, draft: dict[str, object], *, posted: bool) -> s
 def check_review(
     markdown: str,
     *,
-    metadata: dict[str, object] | None = None,
+    metadata: JSON | None = None,
     event: str = "",
     posted: bool = False,
     root: Path | None = None,

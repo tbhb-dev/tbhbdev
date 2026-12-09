@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content.model import Json
+    from tbhbdev.support.json import Json
 
 BACKLOG_SECONDS = 60
 _GITHUB_REMOTE = re.compile(

@@ -4,7 +4,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
-load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
+load(":pytest.bzl", "cli_py_test")
 
 # gazelle:python_root
 # gazelle:python_resolve_sibling_imports true
@@ -20,6 +20,14 @@ exports_files(
         "//factory/cli/tests/integration:__pkg__",
         "//factory/cli/tests/integration/ci:__pkg__",
     ],
+)
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "io_test_baseline.txt",
+    ],
+    visibility = ["//factory/cli/tests/unit/testing:__pkg__"],
 )
 
 repo_files(
@@ -183,17 +191,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_bazel_test_setup",
-    srcs = ["test_bazel_test_setup.py"],
-    data = [
-        "BUILD.bazel",
-        "io_test_baseline.txt",
-    ] + ["//%s:io_build_file" % package for package in IO_PACKAGES],
-    env = {"IO_PACKAGES": " ".join(IO_PACKAGES)},
-    deps = ["@cli_pip//pytest"],
-)
-
-cli_py_test(
     name = "test_bazel_test_setup_io",
     srcs = ["test_bazel_test_setup_io.py"],
     deps = [
@@ -281,6 +278,7 @@ filegroup(
         "//factory/cli/tests/unit/run_telemetry:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
+        "//factory/cli/tests/unit/testing:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
@@ -375,28 +373,11 @@ cli_py_library(
     name = "agent_cli_example",
     srcs = ["agent_cli_example.py"],
     extra_deps = ["//factory/cli/src/tbhbdev/agent:command"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:cli"],
-)
-
-cli_py_library(
-    name = "driver_scenarios",
-    srcs = ["driver_scenarios.py"],
-    pyi_deps = ["@cli_pip//pytest"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/testing/builders:agent_driver"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":agent_cli_example",
-        "//factory/cli/src/tbhbdev/agent:lifecycle",
-        "//factory/cli/src/tbhbdev/agent:metadata",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/driver:hosts",
-        "//factory/cli/src/tbhbdev/agent/driver:launch",
-        "//factory/cli/src/tbhbdev/agent/driver:startup",
-        "//factory/cli/src/tbhbdev/agent/driver:version_heal",
-        "//factory/cli/src/tbhbdev/agent/launch:command",
-        "//factory/cli/src/tbhbdev/support:polling",
-        "//factory/cli/src/tbhbdev/testing/builders:agent",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/testing/builders:driver_scenarios",
     ],
 )
 

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-003-go
+valid:
+  - |
+      package example
+
+      func wait() {
+          time.Sleep(time.Second)
+      }
+  - |
+      package example
+
+      func each(items []int) {
+          for _, item := range items {
+              handle(item)
+          }
+      }
+invalid:
+  - |
+      package example
+
+      func each(items []int) {
+          for _, item := range items {
+              handle(item)
+              time.Sleep(time.Second)
+          }
+      }

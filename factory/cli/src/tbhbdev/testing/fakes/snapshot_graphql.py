@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 lazy from collections.abc import Callable
 
 if TYPE_CHECKING:
-    from tbhbdev.content.model import Json
+    from tbhbdev.support.json import Json
 
 
 class SnapClient:

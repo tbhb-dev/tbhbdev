@@ -3,9 +3,12 @@
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import TypedDict, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from tbhbdev.content.model import normalize
+
+if TYPE_CHECKING:
+    from tbhbdev.support.json import JSON
 
 _HUNK = re.compile(r"^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@")
 _BULLET = re.compile(r"^([ \t]*[-+*][ \t]+)(.*?)(\r\n?|\n)?$")
@@ -29,10 +32,10 @@ class Finding:
 def findings(body: str) -> list[Finding]:
     """Read the Findings bullets from a validated draft."""
     draft = normalize(body, object="pr-review", variant="review", metadata={})
-    blocks = cast("dict[str, dict[str, list[dict[str, object]]]]", draft["blocks"])
+    blocks = cast("dict[str, dict[str, list[JSON]]]", draft["blocks"])
     found = []
     for block in blocks.get("findings", {}).get("content", []):
-        for item in cast("list[dict[str, object]]", block.get("items", [])):
+        for item in cast("list[JSON]", block.get("items", [])):
             paragraph: _Paragraph = cast("list[_Paragraph]", item["blocks"])[0]
             found.append(
                 Finding(
@@ -62,10 +65,10 @@ def split_findings(
 ) -> tuple[list[Finding], list[Finding]]:
     """Keep citations to right-side diff lines inline and other findings in the body."""
     lines: dict[str, set[int]] = {}
-    match cast("dict[str, object] | None", diff):
+    match cast("JSON | None", diff):
         case {"files": list(files)}:
             for file in cast("list[object]", files):
-                match cast("dict[str, object] | None", file):
+                match cast("JSON | None", file):
                     case {"filename": str(path), "patch": str(patch)}:
                         lines[path] = _right_lines(patch)
                     case _:

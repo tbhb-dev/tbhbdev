@@ -6,16 +6,18 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
+lazy from tbhbdev.support.json import JSON
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
 
-def _object(value: object, label: str) -> dict[str, object]:
+def _object(value: object, label: str) -> JSON:
     if not isinstance(value, dict):
         message = f"{label} must be a JSON object"
         raise TypeError(message)
-    return cast("dict[str, object]", value)
+    return cast("JSON", value)
 
 
 def _array(value: object, label: str) -> list[object]:
@@ -52,11 +54,11 @@ def _sources(rows: set[int], names: list[str]) -> str:
 
 
 def report_aliases(
-    entries: list[dict[str, object]],
+    entries: list[JSON],
     names: list[str],
     parsed: list[UUID | None],
     ids: dict[UUID, set[int]],
-    id_map: dict[str, object],
+    id_map: JSON,
 ) -> tuple[list[str], list[str]]:
     """Resolve historical and declared aliases against the same records."""
     aliases = _index(
@@ -95,7 +97,7 @@ def report_aliases(
     return report, findings
 
 
-def check_ids(entries: list[dict[str, object]], id_map: dict[str, object]) -> int:
+def check_ids(entries: list[JSON], id_map: JSON) -> int:
     """Report identities and aliases in one inventory of all record sources."""
     names = [_text(entry.get("name"), "record name") for entry in entries]
     values = [

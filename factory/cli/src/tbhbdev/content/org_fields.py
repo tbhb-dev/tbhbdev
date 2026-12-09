@@ -12,7 +12,8 @@ from tbhbdev.content.issues import (
     _check_text,
     _client,
 )
-from tbhbdev.content.model import Json, Refused
+from tbhbdev.content.model import Refused
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

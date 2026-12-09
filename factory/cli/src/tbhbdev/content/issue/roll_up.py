@@ -10,7 +10,7 @@ from tbhbdev.content.issue.transitions import (
     _read_field_values,
 )
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
-lazy from tbhbdev.content.model import Json
+lazy from tbhbdev.support.json import Json
 
 type Target = tuple[Client, CheckText, str]
 

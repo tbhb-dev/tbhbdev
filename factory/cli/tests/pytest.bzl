@@ -14,6 +14,7 @@ IO_PACKAGES = [
     _TEST_ROOT + "/unit/content",
     _TEST_ROOT + "/unit/gh_app",
     _TEST_ROOT + "/unit/pull_request",
+    _TEST_ROOT + "/unit/testing",
 ]
 
 # Tag a target "io" while it still fails with the I/O guard on; the tagged labels
@@ -46,7 +47,10 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
         native.filegroup(
             name = "io_build_file",
             srcs = ["BUILD.bazel"],
-            visibility = ["//" + _TEST_ROOT + ":__pkg__"],
+            visibility = [
+                "//" + _TEST_ROOT + ":__pkg__",
+                "//" + _TEST_ROOT + "/unit/testing:__pkg__",
+            ],
         )
     io_test = (
         (package + "/").startswith(_TEST_ROOT + "/integration/") or

@@ -122,3 +122,24 @@ cli_py_library(
         ":agent_driver",
     ],
 )
+
+cli_py_library(
+    name = "driver_scenarios",
+    srcs = ["driver_scenarios.py"],
+    imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent",
+        ":agent_driver",
+        "//factory/cli/src/tbhbdev/agent:lifecycle",
+        "//factory/cli/src/tbhbdev/agent:metadata",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/driver:hosts",
+        "//factory/cli/src/tbhbdev/agent/driver:launch",
+        "//factory/cli/src/tbhbdev/agent/driver:startup",
+        "//factory/cli/src/tbhbdev/agent/driver:version_heal",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
+        "//factory/cli/src/tbhbdev/support:polling",
+    ],
+)

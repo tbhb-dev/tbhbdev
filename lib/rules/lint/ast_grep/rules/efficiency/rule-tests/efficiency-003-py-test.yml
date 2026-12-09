@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-003-py
+valid:
+  - |
+      time.sleep(1)
+  - |
+      for item in items:
+          handle(item)
+  - |
+      for item in items:
+          def wait():
+              time.sleep(1)
+  - |
+      for item in items:
+          clock.advance(1)
+invalid:
+  - |
+      for item in items:
+          handle(item)
+          time.sleep(1)
+  - |
+      for item in items:
+          if item.ready:
+              await asyncio.sleep(0.5)

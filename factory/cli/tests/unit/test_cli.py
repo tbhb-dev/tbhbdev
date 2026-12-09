@@ -10,13 +10,14 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from tbhbdev import cli, secret
+from tbhbdev import cli, secret, telemetry
 from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import roll_up as issue_roll_up
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content.model import Json
+from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from pytest_mock import MockerFixture
@@ -206,6 +207,24 @@ def test_main_records_build_stamp_without_changing_tool_outcome(
     lines = log.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     assert lines[0].startswith("hook-build: kind=fake commit=")
+
+
+def test_main_sends_a_call_line_before_the_tool_runs(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    events: list[str] = []
+
+    def call_line(argv: Sequence[str]) -> None:
+        events.append(f"line {list(argv)}")
+
+    mocker.patch.object(telemetry, "call_line", autospec=True, side_effect=call_line)
+    monkeypatch.setitem(
+        cli.TOOLS, "fake", lambda _argv, _prog: events.append("tool") or 0
+    )
+
+    assert cli.main(["fake", "arg"]) == 0
+    assert cli.main(["fake", "arg"]) == 0
+    assert events == ["line ['fake', 'arg']", "tool"] * 2
 
 
 def test_relations_audit_resolves_closed_and_archived_endpoints(

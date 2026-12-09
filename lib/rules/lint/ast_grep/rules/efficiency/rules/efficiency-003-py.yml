@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-003-py
+language: Python
+severity: error
+message: Do not sleep inside a loop over items; wait on an event or batch the work.
+rule:
+  any:
+    - pattern: time.sleep($$$ARGS)
+    - pattern: asyncio.sleep($$$ARGS)
+  inside:
+    kind: for_statement
+    stopBy:
+      kind: function_definition

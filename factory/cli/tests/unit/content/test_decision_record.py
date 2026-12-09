@@ -19,6 +19,7 @@ from tbhbdev.content.decision_record import (
     write_decision_record,
 )
 from tbhbdev.content.model import render_issue_body
+lazy from tbhbdev.support.json import Json
 
 RECORD = """\
 # Use a shared decision log
@@ -395,8 +396,8 @@ ELSEWHERE = cw.IssueRef("example", "other", 3)
 DAY = date(2026, 12, 1)
 
 
-def record(status: str = "active", by: str = "tbhb", **extra: object) -> cw.Json:
-    values: cw.Json = {
+def record(status: str = "active", by: str = "tbhb", **extra: object) -> Json:
+    values: Json = {
         "status": status,
         "decided_by": by,
         "dates": {"decided": "2026-11-01"},
@@ -406,20 +407,20 @@ def record(status: str = "active", by: str = "tbhb", **extra: object) -> cw.Json
 
 @dataclass
 class DecisionClient:
-    issues: dict[str, cw.Json]
+    issues: dict[str, Json]
     visibility: dict[str, str] = field(
         default_factory=lambda: {"demo": "private", "other": "private"}
     )
-    comments: list[cw.Json] = field(default_factory=list)
+    comments: list[Json] = field(default_factory=list)
     writes: list[tuple[str, str]] = field(default_factory=list)
     fail_on: int | None = None
 
-    def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         repo = path.split("/")[3]
         if path.count("/") == 3:
             return {"visibility": self.visibility[repo], "full_name": f"example/{repo}"}
         if method == "GET" and "/comments" in path:
-            return cast("cw.Json", cast("object", list(self.comments)))
+            return cast("Json", cast("object", list(self.comments)))
         if method == "GET":
             return self.issues[path]
         self.writes.append((method, path))
@@ -432,12 +433,12 @@ class DecisionClient:
             raise OSError(msg)
         return self.comments[-1] if method == "POST" else {}
 
-    def graphql(self, query: str, variables: cw.Json) -> cw.Json:
+    def graphql(self, query: str, variables: Json) -> Json:
         raise AssertionError(query, variables)
 
 
-def values(api: DecisionClient, ref: cw.IssueRef) -> cw.Json:
-    return cast("cw.Json", cw.split_issue_record(str(api.issues[ref.path]["body"]))[1])
+def values(api: DecisionClient, ref: cw.IssueRef) -> Json:
+    return cast("Json", cw.split_issue_record(str(api.issues[ref.path]["body"]))[1])
 
 
 def change(
@@ -565,8 +566,8 @@ def test_decision_changes_write_with_the_requests_app(mocker: MockerFixture) -> 
     api = DecisionClient(issues, {"demo": "public", "other": "public"})
 
     def rest(
-        _self: object, method: str, path: str, payload: cw.Json | None = None
-    ) -> cw.Json:
+        _self: object, method: str, path: str, payload: Json | None = None
+    ) -> Json:
         return api.rest(method, path, payload)
 
     configure = mocker.patch.object(cw.GitHubClient, "configure", autospec=True)
@@ -580,7 +581,7 @@ def test_decision_changes_write_with_the_requests_app(mocker: MockerFixture) -> 
     assert values(api, ELSEWHERE)["links"] == {"supersedes": ["issue:example/demo#7"]}
 
 
-def _mid_change(verb: str, status: str, pending: list[str] | None) -> cw.Json:
+def _mid_change(verb: str, status: str, pending: list[str] | None) -> Json:
     ended = {"kind": verb, "reason": "clearer", "effective": "2026-12-01"}
     if pending is None:
         return record(status, ended=ended)

@@ -6,7 +6,6 @@ load("//factory/cli:python.bzl", "cli_py_library")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 # gazelle:resolve py host_launch_fixtures //factory/cli/tests:host_launch_fixtures
-# gazelle:resolve py agent_example //factory/cli/tests:agent_example
 # gazelle:resolve py agent_host_example //factory/cli/tests:agent_host_example
 # gazelle:resolve py fake_tool //factory/cli/tests:fake_tool
 # gazelle:resolve py host_fixtures //factory/cli/tests:host_fixtures

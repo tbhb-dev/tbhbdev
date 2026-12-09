@@ -257,3 +257,32 @@ ast_grep_test(
     name = "test_doubles_rule_test",
     rule_dir = ":test_doubles_rules",
 )
+
+filegroup(
+    name = "efficiency_rules",
+    srcs = glob(["rules/efficiency/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+ast_grep_test(
+    name = "efficiency_rule_test",
+    rule_dir = ":efficiency_rules",
+)
+
+ast_grep_lint(
+    name = "efficiency_planted",
+    srcs = glob(["rules/efficiency/testdata/*"]),
+    rule_dirs = [":efficiency_rules"],
+)
+
+sh_test(
+    name = "efficiency_planted_test",
+    srcs = ["rules/efficiency/planted_test.sh"],
+    data = [":efficiency_planted"],
+    env = {"SCAN_RLOCATIONPATH": "$(rlocationpath :efficiency_planted)"},
+    # Tech debt: validate the ast-grep subprocess on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)

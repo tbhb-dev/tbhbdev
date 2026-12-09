@@ -15,6 +15,7 @@ from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.review import inline
 from tbhbdev.support import tools, vale
+from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,8 +23,8 @@ if TYPE_CHECKING:
 type Tier = Literal[0, 1, 2]
 type Verdict = Literal["GO", "NO-GO"]
 type Variant = Literal["a", "b"]
-type _ReviewRow = dict[str, dict[str, object] | str | int] | None
-type _Pull = dict[str, dict[str, object]] | None
+type _ReviewRow = dict[str, JSON | str | int] | None
+type _Pull = dict[str, JSON] | None
 
 _HEAD = re.compile(r"[0-9a-f]{40}")
 _MARKER_V2 = re.compile(r"^<!-- tbhb-review v2 ([0-9a-f]{64}) -->$", re.MULTILINE)
@@ -44,7 +45,7 @@ class ReviewDoc:
     run: str
     verdict: Verdict
     body: str
-    metadata: dict[str, object]
+    metadata: JSON
 
 
 @dataclass(frozen=True)
@@ -72,12 +73,12 @@ class ReviewSubmission:
     commit: str
     body: str
     event: str
-    metadata: dict[str, object] | None = None
+    metadata: JSON | None = None
 
 
 class ReviewAPI(Protocol):
     def request(
-        self, method: str, path: str, payload: dict[str, object] | None = None
+        self, method: str, path: str, payload: JSON | None = None
     ) -> object: ...
 
 
@@ -146,7 +147,7 @@ def parse(text: str) -> ReviewDoc:
                 run,
                 verdict,
                 body,
-                cast("dict[str, object]", fields),
+                cast("JSON", fields),
             )
         case _:
             message = "expected repo, integer pr, head_sha, run name, and GO or NO-GO"
@@ -264,7 +265,7 @@ def send_review(api: ReviewAPI, review: ReviewSubmission) -> int | None:
 
 
 def submit_review(
-    request: Callable[[str, str, dict[str, object] | None], object],
+    request: Callable[[str, str, JSON | None], object],
     review: ReviewSubmission,
     *,
     compare: Callable[[str], object],
@@ -287,7 +288,7 @@ def submit_review(
         body, metadata=review.metadata, event=review.event, posted=True
     ):
         raise ReviewError("\n".join(problems))
-    payload: dict[str, object] = {
+    payload: JSON = {
         "commit_id": review.commit,
         "body": body,
         "event": review.event,
@@ -295,7 +296,7 @@ def submit_review(
     if comments:
         payload["comments"] = comments
     result = request("POST", f"{review.path}/reviews", payload)
-    match cast("dict[str, object] | None", result):  # pragma: no mutate -- cast
+    match cast("JSON | None", result):  # pragma: no mutate -- cast
         case {"id": int(review_id)}:
             return review_id
         case _:
@@ -364,7 +365,7 @@ def dismiss(
     scan_post(reason, "the dismissal reason")
     path = f"repos/{repo}/pulls/{pr}/reviews/{review_id}"
     response = api.request("GET", path)
-    match cast("dict[str, object] | None", response):  # pragma: no mutate -- cast
+    match cast("JSON | None", response):  # pragma: no mutate -- cast
         case {
             "body": str(body),
             "state": (
@@ -402,7 +403,7 @@ def reply(
         raise ReviewError(message)
     scan_post(text, "the reply")
     review = api.request("GET", f"repos/{repo}/pulls/{pr}/reviews/{review_id}")
-    match cast("dict[str, object] | None", review):  # pragma: no mutate -- cast
+    match cast("JSON | None", review):  # pragma: no mutate -- cast
         case {"commit_id": str(head)} if _HEAD.fullmatch(head):
             body = f"Re review {review_id} (head {head[:8]}): {text}\n"
         case _:
@@ -412,7 +413,7 @@ def reply(
         raise ReviewError("\n".join(problems))
     body += f"<!-- tbhb-reply v1 review={review_id} -->"
     response = api.request("POST", f"repos/{repo}/issues/{pr}/comments", {"body": body})
-    match cast("dict[str, object] | None", response):  # pragma: no mutate -- cast
+    match cast("JSON | None", response):  # pragma: no mutate -- cast
         case {"id": int(comment_id)}:
             return comment_id
         case _:
