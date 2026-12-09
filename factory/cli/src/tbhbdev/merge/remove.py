@@ -13,6 +13,7 @@ from tbhbdev.merge.github import branch_rules, queue_state
 from tbhbdev.merge.rules import has_merge_queue
 from tbhbdev.pull_request.metadata import target_of_pr
 from tbhbdev.support.tools import GH, find_tool, run
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -37,7 +38,7 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     return parser
 
 
-def read_pull_request(number: int) -> dict[str, object]:
+def read_pull_request(number: int) -> JSON:
     """The PR's node ID, state, base branch and URL."""
     done = run([
         find_tool(GH), "pr", "view", str(number), "--json", "id,state,baseRefName,url",
