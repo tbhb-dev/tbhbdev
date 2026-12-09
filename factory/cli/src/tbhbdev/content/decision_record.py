@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Self, cast
 
-from tbhbdev.content_model import Refused, normalize
+from tbhbdev.content.model import Refused, normalize
 lazy from tbhbdev.support.json import JSON
 
 __all__ = [

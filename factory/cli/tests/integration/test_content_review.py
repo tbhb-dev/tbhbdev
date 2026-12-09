@@ -7,7 +7,7 @@ import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import cue_runtime
-from tbhbdev.content_review import check_review
+from tbhbdev.content.review import check_review
 
 _RESOLVE = cue_runtime.resolve
 

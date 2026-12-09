@@ -12,7 +12,7 @@ from tbhbdev.content.issue_client import GitHubClient, SubprocessError
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issues import IssueRef
-from tbhbdev.content_model import render_issue_body, split_issue_record
+from tbhbdev.content.model import render_issue_body, split_issue_record
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.body import fence_flags
 from tbhbdev.support.exit_codes import EXIT_ERROR, EXIT_FAILURE, EXIT_OK, EXIT_USAGE

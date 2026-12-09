@@ -3,7 +3,7 @@
 from subprocess import SubprocessError  # nosec B404
 from typing import TYPE_CHECKING, NoReturn, cast
 
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from collections.abc import Callable

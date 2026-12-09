@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
-from tbhbdev.content_review import check_review
+from tbhbdev.content.review import check_review
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import frontmatter

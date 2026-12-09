@@ -67,7 +67,7 @@ cli_py_test(
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
-        "//factory/cli/src/tbhbdev:content_review",
+        "//factory/cli/src/tbhbdev/content:review",
         "//factory/cli/src/tbhbdev/review:review_doc",
         "//factory/cli/src/tbhbdev/review:review_prompt",
         "//factory/cli/tests:conftest",

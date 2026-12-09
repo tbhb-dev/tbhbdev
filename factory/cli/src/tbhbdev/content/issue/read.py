@@ -15,7 +15,7 @@ from tbhbdev.content.issue.read_snapshot import (
     run_snapshot_read,
 )
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
-from tbhbdev.content_model import Refused, split_issue_record
+from tbhbdev.content.model import Refused, split_issue_record
 from tbhbdev.support import tools
 
 if TYPE_CHECKING:

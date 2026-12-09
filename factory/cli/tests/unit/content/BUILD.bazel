@@ -56,12 +56,12 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":snapshot_cases",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:content_vet",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/content:vet",
         "//factory/cli/src/tbhbdev/content/issue:edit",
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/content/issue:snapshot",
@@ -104,12 +104,62 @@ cli_py_test(
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
-        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/content/issue:restore",
         "//factory/cli/src/tbhbdev/content/issue:snapshot",
         "//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql",
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_decision_record",
+    srcs = ["test_decision_record.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:decision_record",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_test(
+    name = "test_model",
+    srcs = ["test_model.py"],
+    data = ["//factory/cli:schemas"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//markdown_it_py",
+        "@cli_pip//mdit_py_plugins",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_vet",
+    srcs = ["test_vet.py"],
+    data = [
+        "//factory/cli:schemas",
+        "//factory/cli/src/tbhbdev/pm:schema_testdata",
+    ],
+    imports = ["../.."],
+    tags = ["io"],
+    deps = [
+        "//factory/cli/src/tbhbdev:cue_runtime",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content:vet",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )

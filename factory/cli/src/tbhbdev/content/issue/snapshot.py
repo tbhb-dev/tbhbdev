@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NoReturn, cast
 
 from tbhbdev.content.issue.snapshot_source import page_repo, page_work_items
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -28,7 +28,7 @@ Import issue and project writes from `tbhbdev.content.issues`.
 
 ## Review validation
 
-`tbhbdev.content_review.check_review(markdown, *, metadata=None, event="", posted=False)` validates a pull request review with `CUE`. It returns an empty list on success and a diagnostic on refusal. The `cue` version is pinned in `mise.toml`; `mise install` provides it. Set `event` to check the findings against the GitHub review event. Pass `metadata` for a schema 2 review document, whose verdict maps to a GitHub event. Set `posted=True` when checking a body with its generated footer.
+`tbhbdev.content.review.check_review(markdown, *, metadata=None, event="", posted=False)` validates a pull request review with `CUE`. It returns an empty list on success and a diagnostic on refusal. The `cue` version is pinned in `mise.toml`; `mise install` provides it. Set `event` to check the findings against the GitHub review event. Pass `metadata` for a schema 2 review document, whose verdict maps to a GitHub event. Set `posted=True` when checking a body with its generated footer.
 
 The body starts with Summary and ends with Verification. Findings and Suggestions are optional, in that order. GitHub records the reviewed commit in `commit_id`. Keep the commit and run details out of the review prose.
 
@@ -75,7 +75,7 @@ Set `dry_run=True` for a preview. The library scans text and returns the propose
 
 ## Decision records
 
-`tbhbdev.content_decision_record` provides this validator.
+`tbhbdev.content.decision_record` provides this validator.
 
 ```python
 check_decision_record(markdown: str) -> list[str]
@@ -89,7 +89,7 @@ Write each paragraph on one source line, including paragraphs within bullets. Av
 
 ## Draft validation
 
-In `tbhbdev.content_vet`, `check(draft, schemas, *, variant_schema=None, definition="#Draft", parent_type=None)` takes a normalized draft and the path to the shared `schemas` directory. It runs `cue vet --all-errors` against `#Draft` and the selected definition. A caller can supply one `CUE` file with its variant definition. The `cue` version is pinned in `mise.toml`; `mise install` provides it. [Markdown normalization](content-model.md)
+In `tbhbdev.content.vet`, `check(draft, schemas, *, variant_schema=None, definition="#Draft", parent_type=None)` takes a normalized draft and the path to the shared `schemas` directory. It runs `cue vet --all-errors` against `#Draft` and the selected definition. A caller can supply one `CUE` file with its variant definition. The `cue` version is pinned in `mise.toml`; `mise install` provides it. [Markdown normalization](content-model.md)
 
 The result has `refusals` and `warnings` tuples.
 

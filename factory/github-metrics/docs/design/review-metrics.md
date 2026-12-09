@@ -67,7 +67,7 @@ A malformed bullet in `Findings`, a malformed inline count, or a missing require
 The schema in `review.cue` defines the grammar. The parser and the schema share one set of example bodies, and tests on both sides read the same files. Neither side can change alone.
 
 - A new folder of review bodies under `factory/cli/schemas/testdata/review-bodies/` keeps valid and invalid examples, each with a small expected-result file beside it. The existing `schemas` file group has visibility limited to `factory/cli` (`factory/cli/BUILD.bazel:104-111`). A new file group for the folder opens it to `//factory/github-metrics/internal/review`.
-- A Python test in `factory/cli` runs `tbhbdev.content_review.check_review` on each body and checks that valid examples pass and invalid ones fail.
+- A Python test in `factory/cli` runs `tbhbdev.content.review.check_review` on each body and checks that valid examples pass and invalid ones fail.
 - A Go test parses each body and compares the result with the expected file.
 
 Changing `#FindingPrefix` or the section list breaks the Python test until someone updates the examples. Updated examples then break the Go test until someone updates the parser. In production, a rising `findings="unparsed"` rate on `github.pr.reviews` signals drift that the examples missed.

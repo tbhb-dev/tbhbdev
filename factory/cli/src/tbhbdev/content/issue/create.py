@@ -9,7 +9,7 @@ from tbhbdev.content.issue_client import (
     SubprocessError,
     audit,
 )
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

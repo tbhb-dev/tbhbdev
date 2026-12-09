@@ -20,8 +20,8 @@ from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content_model import Refused
-from tbhbdev.content_vet import Finding
+from tbhbdev.content.model import Refused
+from tbhbdev.content.vet import Finding
 from tbhbdev.testing.fakes.snapshot_graphql import SnapClient
 lazy from tbhbdev.support.json import Json
 

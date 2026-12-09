@@ -7,8 +7,8 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 
-from tbhbdev import content_vet, issue, issue_check
-from tbhbdev.content import issues
+from tbhbdev import issue, issue_check
+from tbhbdev.content import issues, vet
 from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
 
@@ -33,7 +33,7 @@ def _run(
     responses: IssueMap | Exception,
     expected_code: int,
     *,
-    lint_result: content_vet.CheckResult | None = None,
+    lint_result: vet.CheckResult | None = None,
 ) -> dict[str, Any]:
     class Client:
         def rest(self, method: str, path: str) -> dict[str, object]:
@@ -46,11 +46,11 @@ def _run(
 
     monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
 
-    def lint(text: str, *_a: object, **_kw: object) -> content_vet.CheckResult:
+    def lint(text: str, *_a: object, **_kw: object) -> vet.CheckResult:
         assert "Assisted-by" not in text
-        return lint_result or content_vet.CheckResult()
+        return lint_result or vet.CheckResult()
 
-    monkeypatch.setattr("tbhbdev.issue_check.content_vet.lint", lint)
+    monkeypatch.setattr("tbhbdev.issue_check.vet.lint", lint)
     assert issue_check.run("o/r#1", json_output=True) == expected_code
     out = capsys.readouterr().out
     if expected_code == 2:
@@ -85,8 +85,8 @@ def test_check_issue_pass_and_lint_findings(
     ok = _run(monkeypatch, capsys, _payload(kind, parent_type), 0)
     assert ok == {"schema_version": 1, "outcome": "pass", "findings": []}
 
-    warn = content_vet.CheckResult(
-        warnings=(content_vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
+    warn = vet.CheckResult(
+        warnings=(vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
     )
     warned = _run(monkeypatch, capsys, _payload(kind, parent_type), 0, lint_result=warn)
     assert warned["outcome"] == "pass"
@@ -97,9 +97,7 @@ def test_check_issue_pass_and_lint_findings(
         "message": "Warn",
     }
 
-    bad = content_vet.CheckResult(
-        refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing"),)
-    )
+    bad = vet.CheckResult(refusals=(vet.Finding("cue", "blocks.outcome", "Missing"),))
     failed = _run(monkeypatch, capsys, _payload(kind, parent_type), 1, lint_result=bad)
     assert failed["outcome"] == "fail"
     assert failed["findings"][0]["rule"] == "cue"
@@ -242,14 +240,14 @@ def test_check_text_output(
 
     monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint",
-        lambda *_a, **_kw: content_vet.CheckResult(
-            warnings=(content_vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
+        "tbhbdev.issue_check.vet.lint",
+        lambda *_a, **_kw: vet.CheckResult(
+            warnings=(vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
         ),
     )
     assert issue_check.run("o/r#1", json_output=False) == 0
     out = capsys.readouterr().out
-    assert f"schema: version {content_vet.SCHEMA_VERSION}" in out
+    assert f"schema: version {vet.SCHEMA_VERSION}" in out
     assert "warning ci-restatement [ac] Warn" in out
     assert "outcome: pass" in out
 
@@ -285,13 +283,11 @@ def _readiness_run(
         writes.append(values)
         state.update(values)
 
-    result = content_vet.CheckResult(
-        refusals=(content_vet.Finding("shape", "blocks.ac", "Bad"),) if refused else ()
+    result = vet.CheckResult(
+        refusals=(vet.Finding("shape", "blocks.ac", "Bad"),) if refused else ()
     )
     monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint", lambda *_a, **_k: result
-    )
+    monkeypatch.setattr("tbhbdev.issue_check.vet.lint", lambda *_a, **_k: result)
     monkeypatch.setattr("tbhbdev.issue_check.org_fields.read_org_fields", read)
     monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", write)
     code = issue.main(["check", "o/r#1", "--json", *argv], "tbhbdev")
@@ -389,11 +385,9 @@ def test_set_readiness_refuses_types_outside_the_issues_app(
     assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "issue-type"
 
 
-def _stub_lint(monkeypatch: pytest.MonkeyPatch, *refusals: content_vet.Finding) -> None:
-    result = content_vet.CheckResult(refusals=refusals)
-    monkeypatch.setattr(
-        "tbhbdev.issue_check.content_vet.lint", lambda *_a, **_k: result
-    )
+def _stub_lint(monkeypatch: pytest.MonkeyPatch, *refusals: vet.Finding) -> None:
+    result = vet.CheckResult(refusals=refusals)
+    monkeypatch.setattr("tbhbdev.issue_check.vet.lint", lambda *_a, **_k: result)
 
 
 def _comment_client(
@@ -455,16 +449,16 @@ def test_comment_lifecycle_v1_and_v2(
         monkeypatch, tmp_path, _payload("task"), comments
     )
 
-    def run_with(lint_result: content_vet.CheckResult) -> int:
+    def run_with(lint_result: vet.CheckResult) -> int:
         monkeypatch.setattr(
-            "tbhbdev.issue_check.content_vet.lint", lambda *_a, **_k: lint_result
+            "tbhbdev.issue_check.vet.lint", lambda *_a, **_k: lint_result
         )
         code = issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev")
         capsys.readouterr()
         return code
 
-    fail1 = content_vet.CheckResult(
-        refusals=(content_vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
+    fail1 = vet.CheckResult(
+        refusals=(vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
     )
     assert run_with(fail1) == 1
     assert len(comments) == 2
@@ -482,7 +476,7 @@ def test_comment_lifecycle_v1_and_v2(
     assert len(writes) == 1
 
     # V1: fix -> edits existing comment to resolved, count stays 1 check comment.
-    passed = content_vet.CheckResult()
+    passed = vet.CheckResult()
     assert run_with(passed) == 0
     assert len(comments) == 2
     assert len(writes) == 2
@@ -497,9 +491,7 @@ def test_comment_lifecycle_v1_and_v2(
     assert len(writes) == 2
 
     # V1: fail-again -> edits the same comment with new findings.
-    fail2 = content_vet.CheckResult(
-        refusals=(content_vet.Finding("shape", "blocks.ac", "Missing AC"),)
-    )
+    fail2 = vet.CheckResult(refusals=(vet.Finding("shape", "blocks.ac", "Missing AC"),))
     assert run_with(fail2) == 1
     assert len(comments) == 2
     assert len(writes) == 3
@@ -529,16 +521,16 @@ def test_comment_scans_under_the_staged_config(
         lambda _text, _what, config, **_k: scanned.append(config),
     )
 
-    def run_with(refusals: tuple[content_vet.Finding, ...]) -> int:
+    def run_with(refusals: tuple[vet.Finding, ...]) -> int:
         monkeypatch.setattr(
-            "tbhbdev.issue_check.content_vet.lint",
-            lambda *_a, **_k: content_vet.CheckResult(refusals=refusals),
+            "tbhbdev.issue_check.vet.lint",
+            lambda *_a, **_k: vet.CheckResult(refusals=refusals),
         )
         code = issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev")
         capsys.readouterr()
         return code
 
-    invalid = (content_vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
+    invalid = (vet.Finding("cue", "blocks.outcome", "Missing outcome"),)
     assert run_with(invalid) == 2
     assert writes == []
     assert scanned == []
@@ -580,7 +572,7 @@ def test_comment_skips_closed_error_and_vale_outcomes(
     closed_payload = _payload("task")
     closed_payload["/repos/o/r/issues/1"]["state"] = "closed"
     writes, _ = _comment_client(monkeypatch, tmp_path, closed_payload, comments)
-    _stub_lint(monkeypatch, content_vet.Finding("cue", "blocks.outcome", "Missing"))
+    _stub_lint(monkeypatch, vet.Finding("cue", "blocks.outcome", "Missing"))
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
     capsys.readouterr()
     assert writes == []
@@ -601,7 +593,7 @@ def test_vale_refusal_precedes_every_write(
     tmp_path: Path,
 ) -> None:
     writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), [])
-    _stub_lint(monkeypatch, content_vet.Finding("cue", "blocks.verification", "No"))
+    _stub_lint(monkeypatch, vet.Finding("cue", "blocks.verification", "No"))
     ready = {"Readiness": SimpleNamespace(value="Ready", readable=True)}
     field_writes = Mock()
     monkeypatch.setattr(
@@ -636,9 +628,7 @@ def test_comment_uses_outgoing_text_guard(
 ) -> None:
     comments: list[dict[str, object]] = []
     writes, _ = _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
-    _stub_lint(
-        monkeypatch, content_vet.Finding("cue", "blocks.outcome", "See Plans/secret.md")
-    )
+    _stub_lint(monkeypatch, vet.Finding("cue", "blocks.outcome", "See Plans/secret.md"))
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
     assert writes == []
     assert json.loads(capsys.readouterr().out)["outcome"] == "error"
@@ -654,7 +644,7 @@ def test_comment_posting_trailer_and_invalid_comments_payload(
     monkeypatch.setattr(
         "tbhbdev.issue_check.pr_attribution.posting_value", lambda _env: "agent=codex"
     )
-    _stub_lint(monkeypatch, content_vet.Finding("cue", "blocks.outcome", "Missing"))
+    _stub_lint(monkeypatch, vet.Finding("cue", "blocks.outcome", "Missing"))
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
     capsys.readouterr()
     assert "Generated-by: agent=codex" in str(comments[0]["body"])
@@ -700,8 +690,8 @@ def test_work_notes_recover_a_lost_reply_and_keep_attribution(
     api = SimpleNamespace(rest=rest, graphql=Mock(return_value=VIEWER))
     monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
     monkeypatch.setattr("tbhbdev.content.issues._scan", scan)
-    vet = Mock(return_value=content_vet.CheckResult())
-    monkeypatch.setattr("tbhbdev.content.issues.check", vet)
+    vet_check = Mock(return_value=vet.CheckResult())
+    monkeypatch.setattr("tbhbdev.content.issues.check", vet_check)
 
     command = ["comment", "example/demo#7", "--request-id"]
     evidence = shlex.split("verify-7 --kind evidence --body 'Read the `report`.'")
@@ -726,7 +716,10 @@ def test_work_notes_recover_a_lost_reply_and_keep_attribution(
     assert "Original author: <code>Riley</code>" in body
     assert "Original time: <code>2026-12-05T12:00:00Z</code>" in body
     assert "Authenticated duty: `build-duty[bot]`" in body
-    assert vet.call_args.kwargs["variant_schema"].name == "issue-comment.work-note.cue"
+    assert (
+        vet_check.call_args.kwargs["variant_schema"].name
+        == "issue-comment.work-note.cue"
+    )
     entries = list(map(json.loads, audit.read_text(encoding="utf-8").splitlines()))
     assert [(entry["verb"], entry["scan"]) for entry in entries] == [
         ("add_comment", "pass")
@@ -742,7 +735,7 @@ def note_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
     monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
     monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
     monkeypatch.setattr(
-        "tbhbdev.content.issues.check", Mock(return_value=content_vet.CheckResult())
+        "tbhbdev.content.issues.check", Mock(return_value=vet.CheckResult())
     )
     return api
 
@@ -764,10 +757,10 @@ def test_invalid_note_refused_before_contacting_github(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    refusal = content_vet.Finding("work-note", "", "Invalid work note")
+    refusal = vet.Finding("work-note", "", "Invalid work note")
     monkeypatch.setattr(
         "tbhbdev.content.issues.check",
-        Mock(return_value=content_vet.CheckResult((refusal,))),
+        Mock(return_value=vet.CheckResult((refusal,))),
     )
     assert _run_comment(COMMENT) == 1
     assert "Invalid work note" in capsys.readouterr().err
@@ -873,7 +866,7 @@ def test_skip_other_types_checks_the_issues_app_types(
     check.assert_called_once_with(
         "o/r#1",
         json_output=False,
-        schemas=content_vet.SCHEMAS,
+        schemas=vet.SCHEMAS,
         set_readiness=True,
         comment=True,
     )
