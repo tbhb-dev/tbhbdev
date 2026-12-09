@@ -204,7 +204,6 @@ cli_py_library(
         ":issue_title",
         ":userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_pickup",
         "//factory/cli/src/tbhbdev/content:issue_plans",
         "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
