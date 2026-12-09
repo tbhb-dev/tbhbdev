@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import secrets
 from tbhbdev.agent import host_tools
@@ -113,7 +114,9 @@ def write_stub(launcher: Path, tool: str) -> None:
 
 
 @pytest.fixture
-def stubs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Stubs:
+def stubs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> Stubs:
     """Stub tools alone on PATH, HOME in tmp_path, and no token override."""
     stub_dir = tmp_path / "stub"
     bin_dir = stub_dir / "bin"
@@ -127,7 +130,7 @@ def stubs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Stubs:
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("PATH", str(bin_dir))
-    monkeypatch.setattr(host_tools, "search", lambda: str(bin_dir))
+    mocker.patch.object(host_tools, "search", autospec=True, return_value=str(bin_dir))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("STUB_DIR", str(stub_dir))
     monkeypatch.delenv(secrets.TEST_TOKEN_ENV, raising=False)

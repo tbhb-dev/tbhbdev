@@ -20,7 +20,10 @@ package(default_testonly = True)
 
 exports_files(
     ["pytest.bzl"],
-    visibility = ["//factory/cli/tests/integration:__pkg__"],
+    visibility = [
+        "//factory/cli/tests/integration:__pkg__",
+        "//factory/cli/tests/integration/ci:__pkg__",
+    ],
 )
 
 repo_files(
@@ -169,8 +172,8 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/admin:audit",
-        "//factory/cli/src/tbhbdev/admin:policy",
         "//factory/cli/src/tbhbdev/admin:request",
+        "//factory/cli/src/tbhbdev/admin/policy:rules",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
@@ -276,15 +279,13 @@ filegroup(
         ["**"],
         exclude = ["BUILD.bazel"],
     ) + [
-        "//factory/cli/tests/integration:test_ci_workflow_io.py",
-        "//factory/cli/tests/integration:test_combine_coverage_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
         "//factory/cli/tests/integration:test_issue.py",
-        "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
         "//factory/cli/tests/integration/bazel:package_files",
+        "//factory/cli/tests/integration/ci:package_files",
         "//factory/cli/tests/integration/config:package_files",
         "//factory/cli/tests/integration/gh_app:package_files",
         "//factory/cli/tests/integration/guard:package_files",
@@ -293,7 +294,6 @@ filegroup(
         "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
         "//factory/cli/tests/unit:test_adr.py",
-        "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_cli.py",
         "//factory/cli/tests/unit:test_command.py",
         "//factory/cli/tests/unit:test_command_table.py",
@@ -351,6 +351,29 @@ filegroup(
     visibility = ["//factory/cli:__pkg__"],
 )
 
+# The ast-grep test double scan reads the package files plus the unit issue tests and the scan_config and
+# support tests. Those tests fail the type check or pylint or raise the test reach
+# budget, so they stay out of package_files, which feeds those checks, until fixed.
+filegroup(
+    name = "test_double_scan_files",
+    testonly = False,
+    srcs = [
+        ":package_files",
+        "//factory/cli/tests/integration/support:package_files",
+        "//factory/cli/tests/unit:test_issue_check.py",
+        "//factory/cli/tests/unit:test_issue_edit.py",
+        "//factory/cli/tests/unit:test_issue_export.py",
+        "//factory/cli/tests/unit:test_issue_move_touches.py",
+        "//factory/cli/tests/unit:test_issue_plan.py",
+        "//factory/cli/tests/unit:test_issue_status.py",
+        "//factory/cli/tests/unit:test_issue_transfer.py",
+        "//factory/cli/tests/unit:test_testing.py",
+        "//factory/cli/tests/unit/content:test_issue_decision.py",
+        "//factory/cli/tests/unit/scan_config:package_files",
+    ],
+    visibility = ["//factory/cli:__pkg__"],
+)
+
 cli_py_library(
     name = "bazel_test_io",
     srcs = ["bazel_test_io.py"],
@@ -386,6 +409,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/agent:host_tools",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -410,7 +434,7 @@ filegroup(
 filegroup(
     name = "agy_testdata",
     srcs = glob(["data/agy/**"]),
-    visibility = ["//factory/cli/tests/unit:__pkg__"],
+    visibility = ["//factory/cli/tests/integration/agent/run_host:__pkg__"],
 )
 
 cli_py_library(
@@ -430,6 +454,7 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

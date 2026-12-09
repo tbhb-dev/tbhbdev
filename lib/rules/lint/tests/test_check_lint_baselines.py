@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+import os
 import subprocess
 import sys
 lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint.check_lint_baselines import (
     check,
@@ -401,7 +403,7 @@ def test_pr_draft_already_in_base_is_not_new(repo: Path) -> None:
 
 
 def run_queue(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, event: str, listing: str
+    repo: Path, mocker: MockerFixture, event: str, listing: str
 ) -> tuple[int, list[list[str]]]:
     """Run main() over a module that grew to 403 lines; return the `gh` calls."""
     configure(repo, "a -> b")
@@ -422,25 +424,26 @@ def run_queue(
         gh_calls.append(args)
         return subprocess.CompletedProcess(args, 0, listing, "")
 
-    monkeypatch.setattr("lint.check_lint_baselines.subprocess.run", fake_run)
-    monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
-    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
-    monkeypatch.setattr(sys, "argv", ["lint_baselines", base, head])
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fake_run)
+    mocker.patch.dict(
+        os.environ, BUILD_WORKSPACE_DIRECTORY=str(repo), GITHUB_EVENT_NAME=event
+    )
+    mocker.patch.dict(vars(sys), argv=["lint_baselines", base, head])
     return main(), gh_calls
 
 
 def test_pull_request_over_ceiling_fails_without_filing(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
-    status, gh_calls = run_queue(repo, monkeypatch, "pull_request", "[]")
+    status, gh_calls = run_queue(repo, mocker, "pull_request", "[]")
     assert status == 1
     assert gh_calls == []
 
 
 def test_queue_over_ceiling_passes_and_files_once(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
-    status, gh_calls = run_queue(repo, monkeypatch, "merge_group", "[]")
+    status, gh_calls = run_queue(repo, mocker, "merge_group", "[]")
     assert status == 0
     created = [call for call in gh_calls if "create" in call]
     assert len(created) == 1
@@ -451,23 +454,23 @@ def test_queue_over_ceiling_passes_and_files_once(
 
 
 def test_queue_over_ceiling_skips_an_open_issue(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, mocker: MockerFixture
 ) -> None:
     listing = '[{"title": "chore: split factory/cli/src/issue.py"}]'
-    status, gh_calls = run_queue(repo, monkeypatch, "merge_group", listing)
+    status, gh_calls = run_queue(repo, mocker, "merge_group", listing)
     assert status == 0
     assert not any("create" in call for call in gh_calls)
 
 
 def test_queue_still_fails_on_other_growth(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     configure(repo, "a -> b")
     base = commit(repo)
     configure(repo, "a -> c")
     monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
-    monkeypatch.setattr(sys, "argv", ["lint_baselines", base, commit(repo)])
+    mocker.patch.dict(vars(sys), argv=["lint_baselines", base, commit(repo)])
     assert main() == 1
 
 

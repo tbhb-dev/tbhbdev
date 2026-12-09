@@ -61,9 +61,7 @@ factory/cli/tests/unit/admin/test_policy_cases.py
 factory/cli/tests/unit/admin/test_request.py
 factory/cli/tests/unit/admin/test_request_release.py
 factory/cli/tests/unit/agent/driver/conftest.py
-factory/cli/tests/unit/agent/driver/decisions/test_hosts.py
 factory/cli/tests/unit/agent/driver/decisions/test_launch.py
-factory/cli/tests/unit/agent/driver/decisions/test_metadata.py
 factory/cli/tests/unit/agent/driver/decisions/test_reviews.py
 factory/cli/tests/unit/agent/driver/test_cleanup_io.py
 factory/cli/tests/unit/agent/driver/test_dispatch_io.py
@@ -79,6 +77,8 @@ factory/cli/tests/unit/agent/driver/test_startup_io.py
 factory/cli/tests/unit/agent/driver/test_steering_io.py
 factory/cli/tests/unit/agent/driver/test_version_heal_io.py
 factory/cli/tests/unit/agent/launch/decisions/test_bootstrap.py
+factory/cli/tests/unit/agent/launch/decisions/test_hosts.py
+factory/cli/tests/unit/agent/launch/decisions/test_metadata.py
 factory/cli/tests/unit/agent/launch/test_command.py
 factory/cli/tests/unit/agent/launch/test_ship.py
 factory/cli/tests/unit/agent/run_host/test_command_line.py

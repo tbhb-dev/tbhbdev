@@ -10,23 +10,19 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import Mock  # noqa: TID251
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 if TYPE_CHECKING:
     from types import ModuleType
 
 
-def _load(name: str, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    root = str(Path.cwd() / ".github/actions/affected-targets")
-    monkeypatch.setattr(sys, "path", [root, *sys.path])
-    return importlib.import_module(f"affected_targets.{name}")
-
-
 @pytest.fixture
 def edge(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    return _load("edge", monkeypatch)
+    root = str(Path.cwd() / ".github/actions/affected-targets")
+    monkeypatch.syspath_prepend(root)
+    return importlib.import_module("affected_targets.edge")
 
 
 def _parse_output(path: Path) -> dict[str, str]:
@@ -105,7 +101,7 @@ def test_env_and_deadline_exits(edge: ModuleType, tmp_path: Path) -> None:
 
 
 def test_deadline_timeout_group_kill_and_reap(
-    edge: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    edge: ModuleType, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     mark = tmp_path / "straggler"
     child = "import pathlib,sys,time;time.sleep(0.5);pathlib.Path(sys.argv[1]).touch()"
@@ -119,13 +115,12 @@ def test_deadline_timeout_group_kill_and_reap(
     assert not mark.exists()
     stubborn = "import signal as s,time;s.signal(s.SIGTERM,s.SIG_IGN);time.sleep(10)"
     assert edge.deadline([sys.executable, "-c", stubborn], 0.1, grace=0.1) == (124, b"")
-    monkeypatch.setattr(edge.os, "killpg", Mock(return_value=None))
-    monkeypatch.setattr(edge.time, "sleep", Mock(return_value=None))
+    mocker.patch.object(edge, "_killpg", autospec=True, return_value=True)
     assert edge.deadline([sys.executable, "-c", "pass"], 5, reap_polls=1) == (0, b"")
 
 
 def test_download_pins_retries_hash_and_cleanup(
-    edge: ModuleType, tmp_path: Path
+    edge: ModuleType, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     dest = tmp_path / "bin" / "td"
     assert edge.download(dest, system="Darwin", machine="arm64") is None
@@ -157,16 +152,18 @@ def test_download_pins_retries_hash_and_cleanup(
     try:
         assert (fetch(flaky), calls, dest.read_bytes()) == (dest, 3, payload)
         assert stat.S_IMODE(dest.stat().st_mode) == 0o755
-        assert fetch(Mock(return_value=io.BytesIO(b"wrong"))) is None
+        wrong = mocker.create_autospec(flaky, return_value=io.BytesIO(b"wrong"))
+        assert fetch(wrong) is None
         assert not dest.exists()
-        assert fetch(Mock(side_effect=OSError), retries=2) is None
+        unavailable = mocker.create_autospec(flaky, side_effect=OSError)
+        assert fetch(unavailable, retries=2) is None
         assert not dest.exists()
     finally:
         edge.TD_RELEASES[("Linux", "x86_64")] = orig
 
 
 def test_clean_and_ensure_head(
-    edge: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    edge: ModuleType, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     repo, env, base, head = _init_repo(tmp_path)
     err = io.StringIO()
@@ -195,28 +192,25 @@ def test_clean_and_ensure_head(
     _assert_stopped(err.getvalue())
 
     orig_git = edge.git
+    failed_command = "ls-files"
 
-    def fail_on(cmd: str) -> object:
-        def wrapper(*args: str, **kw: object) -> object:
-            if args[0] == cmd:
-                return subprocess.CompletedProcess(args, 1, b"##[notice]err\n", b"")
-            return orig_git(*args, **kw)
+    def git(*args: str, **kw: object) -> object:
+        if args[0] == failed_command:
+            return subprocess.CompletedProcess(args, 1, b"##[notice]err\n", b"")
+        return orig_git(*args, **kw)
 
-        return wrapper
-
-    monkeypatch.setattr(edge, "git", fail_on("ls-files"))
+    mocker.patch.object(edge, "git", autospec=True, side_effect=git)
     assert not edge.clean(repo, env)
     _git(repo, env, "checkout", "-q", base)
-    monkeypatch.setattr(edge, "git", fail_on("submodule"))
+    failed_command = "submodule"
     sub_err = io.StringIO()
     assert not edge.ensure_head(head, ran=True, cwd=repo, env=env, stderr=sub_err)
     _assert_stopped(sub_err.getvalue())
 
 
 def test_finish_outputs_summary_and_restore_failure(
-    edge: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    edge: ModuleType, tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    decide = _load("decide", monkeypatch)
     repo, env, _base, head = _init_repo(tmp_path)
     out_file, sum_file, targets = (
         tmp_path / "output",
@@ -252,9 +246,9 @@ def test_finish_outputs_summary_and_restore_failure(
     got = _parse_output(out_file)
     assert (got["all"], got["count"]) == ("true", "all")
     assert got["reason"] == "the checkout changed while the tools ran"
-    assert got["targets"] == decide.fallback().rstrip("\n")
+    assert got["targets"] == edge.decide.fallback().rstrip("\n")
     assert "### Affected Bazel targets" in sum_file.read_text(encoding="utf-8")
 
-    monkeypatch.setattr(edge, "ensure_head", Mock(return_value=False))
+    mocker.patch.object(edge, "ensure_head", autospec=True, return_value=False)
     with pytest.raises(edge.FatalError, match="can't restore"):
         run_finish("all", ran=False)

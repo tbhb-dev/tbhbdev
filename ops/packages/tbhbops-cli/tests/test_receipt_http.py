@@ -14,6 +14,7 @@ from urllib.request import Request
 lazy from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops_cli import cli
 from tbhbops_cli.o11y.http import (
     MAX_BODY,
@@ -119,13 +120,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @pytest.fixture(autouse=True)
-def no_proxy_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_proxy_discovery(mocker: MockerFixture) -> None:
     def forbid() -> Never:
         msg = "proxy discovery must not run"
         raise AssertionError(msg)
 
     # Prevent accidental macOS system-proxy discovery in forked mutation workers.
-    monkeypatch.setattr("urllib.request.getproxies", forbid)
+    mocker.patch("urllib.request.getproxies", autospec=True, side_effect=forbid)
 
 
 @pytest.fixture
@@ -259,18 +260,16 @@ def test_exact_limit(server: tuple[Server, str]) -> None:
         InvalidURL("sensitive"),
     ],
 )
-def test_transport_class_only(
-    monkeypatch: pytest.MonkeyPatch, error: Exception
-) -> None:
+def test_transport_class_only(mocker: MockerFixture, error: Exception) -> None:
     def fail(*_args: object, **_kwargs: object) -> Never:
         raise error
 
-    monkeypatch.setattr("urllib.request.OpenerDirector.open", fail)
+    mocker.patch("urllib.request.OpenerDirector.open", autospec=True, side_effect=fail)
     with pytest.raises(TransportError, match=f"^{type(error).__name__}$"):
         LocalHttp().request("GET", "http://localhost:1", None, {}, URL_TIMEOUT)
 
 
-def test_request_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_request_contract(mocker: MockerFixture) -> None:
     reads: list[int | None] = []
 
     class Response(io.BytesIO):
@@ -292,7 +291,9 @@ def test_request_contract(monkeypatch: pytest.MonkeyPatch) -> None:
         assert timeout == 15
         return response
 
-    monkeypatch.setattr("urllib.request.OpenerDirector.open", open_request)
+    mocker.patch(
+        "urllib.request.OpenerDirector.open", autospec=True, side_effect=open_request
+    )
     assert LocalHttp().request(
         "PUT",
         "http://localhost:123/path?q=?",

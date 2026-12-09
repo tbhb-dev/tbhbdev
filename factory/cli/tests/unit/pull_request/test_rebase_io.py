@@ -6,8 +6,7 @@
 import json
 import re
 import subprocess
-from typing import cast
-from unittest.mock import Mock
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from unit.pull_request import pr_test_support
@@ -31,6 +30,9 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import tools as pr_tools
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture, MockType
+
 host_names = pr_test_support.host_names
 world = pr_test_support.world
 
@@ -43,32 +45,37 @@ def rebase_view(**fields: object) -> subprocess.CompletedProcess[bytes]:
 
 
 def fake_rebase_gh(
-    monkeypatch: pytest.MonkeyPatch, *responses: subprocess.CompletedProcess[bytes]
-) -> tuple[Mock, Mock]:
-    read = Mock(side_effect=responses)
-    write = Mock(return_value=(0, ""))
-    monkeypatch.setattr(
-        pr_repository, "origin_repository", Mock(return_value="tbhb-dev/example")
+    mocker: MockerFixture, *responses: subprocess.CompletedProcess[bytes]
+) -> tuple[MockType, MockType]:
+    mocker.patch.object(
+        pr_repository,
+        "origin_repository",
+        autospec=True,
+        return_value="tbhb-dev/example",
     )
-    monkeypatch.setattr(
-        pr_tools, "find_tool", Mock(side_effect={"gh": "/bin/gh"}.__getitem__)
+    mocker.patch.object(
+        pr_tools, "find_tool", autospec=True, side_effect={"gh": "/bin/gh"}.__getitem__
     )
-    monkeypatch.setattr(pr_tools, "run_bytes", read)
-    monkeypatch.setattr(pr_github, "invoke_gh", write)
+    read = mocker.patch.object(
+        pr_tools, "run_bytes", autospec=True, side_effect=responses
+    )
+    write = mocker.patch.object(
+        pr_github, "invoke_gh", autospec=True, return_value=(0, "")
+    )
     return read, write
 
 
 @pytest.mark.parametrize("ending", ["\n", "\r\n"])
 @pytest.mark.parametrize("trailing", [True, False])
 def test_rebase_ticks_only_the_renovate_checkbox(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     ending: str,
     trailing: bool,
 ) -> None:
     body = (REBASE_BODY if trailing else REBASE_BODY.rstrip("\n")).replace("\n", ending)
     expected = body.replace(REBASE_LINE, TICKED_REBASE_LINE)
-    read, write = fake_rebase_gh(monkeypatch, rebase_view(body=body))
+    read, write = fake_rebase_gh(mocker, rebase_view(body=body))
     assert run_main("rebase", "8") == 0
     target = ["8", "--repo", "github.com/tbhb-dev/example"]
     read.assert_called_once_with(
@@ -84,10 +91,10 @@ def test_rebase_ticks_only_the_renovate_checkbox(
 
 
 def test_rebase_ticks_the_line_with_renovates_leading_space(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     assert INDENTED_REBASE_LINE.startswith(" - [ ] <!-- rebase-check -->")
-    _, write = fake_rebase_gh(monkeypatch, rebase_view(body=INDENTED_REBASE_BODY))
+    _, write = fake_rebase_gh(mocker, rebase_view(body=INDENTED_REBASE_BODY))
     assert run_main("rebase", "8") == 0
     expected = INDENTED_REBASE_BODY.replace(
         INDENTED_REBASE_LINE, INDENTED_TICKED_REBASE_LINE
@@ -103,10 +110,10 @@ def test_rebase_ticks_the_line_with_renovates_leading_space(
 
 
 def test_rebase_leaves_other_checkboxes_on_the_marker_line(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     body = REBASE_LINE + " (from `- [ ]`)"
-    _, write = fake_rebase_gh(monkeypatch, rebase_view(body=body))
+    _, write = fake_rebase_gh(mocker, rebase_view(body=body))
     assert run_main("rebase", "8") == 0
     assert write.call_args.args[1] == body.replace("- [ ]", "- [x]", 1)
 
@@ -131,18 +138,18 @@ def test_rebase_leaves_other_checkboxes_on_the_marker_line(
     ],
 )
 def test_rebase_refuses_an_ineligible_pull_request(
-    monkeypatch: pytest.MonkeyPatch, fields: dict[str, object], why: str
+    mocker: MockerFixture, fields: dict[str, object], why: str
 ) -> None:
-    read, write = fake_rebase_gh(monkeypatch, rebase_view(**fields))
+    read, write = fake_rebase_gh(mocker, rebase_view(**fields))
     with pytest.raises(SystemExit, match=f"^PR 8: {re.escape(why)}$"):
         run_main("rebase", "8", "9")
     assert read.call_count == 1
     write.assert_not_called()
 
 
-def test_rebase_refuses_when_pr_view_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_rebase_refuses_when_pr_view_fails(mocker: MockerFixture) -> None:
     response = subprocess.CompletedProcess([], 1, rebase_view().stdout, b"failed")
-    _, write = fake_rebase_gh(monkeypatch, response)
+    _, write = fake_rebase_gh(mocker, response)
     with pytest.raises(SystemExit, match=r"^PR 8: cannot read pull request on origin$"):
         run_main("rebase", "8")
     write.assert_not_called()
@@ -153,11 +160,11 @@ def test_rebase_refuses_when_pr_view_fails(monkeypatch: pytest.MonkeyPatch) -> N
     [(0, REBASE_LOGIN, True), (1, REBASE_LOGIN, False), (0, "other[bot]", False)],
 )
 def test_rebase_verifies_the_app_login(
-    monkeypatch: pytest.MonkeyPatch, code: int, login: str, accepted: bool
+    mocker: MockerFixture, code: int, login: str, accepted: bool
 ) -> None:
     view = rebase_view(author={"login": "app/tbhb-dev-renovate"})
     canonical = subprocess.CompletedProcess([], code, f"{login}\n".encode(), b"")
-    read, write = fake_rebase_gh(monkeypatch, view, canonical)
+    read, write = fake_rebase_gh(mocker, view, canonical)
     if accepted:
         assert run_main("rebase", "8") == 0
         assert write.call_count == 1
@@ -182,10 +189,10 @@ def test_rebase_verifies_the_app_login(
 
 
 def test_rebase_already_ticked_writes_nothing(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ticked = rebase_view(body=TICKED_REBASE_BODY)
-    _, write = fake_rebase_gh(monkeypatch, ticked, ticked)
+    _, write = fake_rebase_gh(mocker, ticked, ticked)
     assert run_main("rebase", "8", "9") == 0
     write.assert_not_called()
     assert capsys.readouterr() == (
@@ -198,12 +205,12 @@ def test_rebase_already_ticked_writes_nothing(
 
 
 def test_rebase_already_ticked_with_leading_space_writes_nothing(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     body = INDENTED_REBASE_BODY.replace(
         INDENTED_REBASE_LINE, INDENTED_TICKED_REBASE_LINE
     )
-    _, write = fake_rebase_gh(monkeypatch, rebase_view(body=body))
+    _, write = fake_rebase_gh(mocker, rebase_view(body=body))
     assert run_main("rebase", "8") == 0
     write.assert_not_called()
     assert capsys.readouterr() == (
@@ -213,11 +220,10 @@ def test_rebase_already_ticked_with_leading_space_writes_nothing(
 
 
 def test_rebase_stops_at_the_first_failed_write(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    read, _ = fake_rebase_gh(monkeypatch, rebase_view(), rebase_view())
-    write = Mock(side_effect=[(0, ""), (3, "")])
-    monkeypatch.setattr(pr_github, "invoke_gh", write)
+    read, write = fake_rebase_gh(mocker, rebase_view(), rebase_view())
+    write.side_effect = [(0, ""), (3, "")]
     assert run_main("rebase", "8", "9", "10") == 3
     assert [call.args[0][3] for call in write.call_args_list] == ["8", "9"]
     assert [call.args[0][3] for call in read.call_args_list] == ["8", "9"]

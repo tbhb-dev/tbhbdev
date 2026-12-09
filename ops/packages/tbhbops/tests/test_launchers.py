@@ -15,10 +15,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 import uv
+from pytest_mock import MockerFixture
 from tbhbops import op_connect
 
 ROOT = next(
@@ -154,7 +154,7 @@ def test_the_launcher_sees_a_module_added_after_its_first_run(
     ],
 )
 def test_step_ca_root_pin(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, defaults_text: str, message: str
+    repo: Path, mocker: MockerFixture, defaults_text: str, message: str
 ) -> None:
     root = repo / CA_ROOT
     root.parent.mkdir(parents=True, exist_ok=True)
@@ -163,16 +163,15 @@ def test_step_ca_root_pin(
     defaults = repo / "ansible/roles/ca_client_trust/defaults/main.yml"
     defaults.parent.mkdir(parents=True)
     defaults.write_text(defaults_text.format(fingerprint=fingerprint), encoding="utf-8")
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(
+    mocker.patch.multiple(sys, platform="darwin")
+    mocker.patch.object(
         op_connect,
         "run_subprocess",
-        Mock(
-            side_effect=[
-                f"SHA256 Fingerprint={fingerprint}\n".encode(),
-                OSError("test stopped at keychain lookup"),
-            ],
-        ),
+        autospec=True,
+        side_effect=[
+            f"SHA256 Fingerprint={fingerprint}\n".encode(),
+            OSError("test stopped at keychain lookup"),
+        ],
     )
     with pytest.raises(SystemExit, match=rf"^{re.escape(message)}$"):
         runpy.run_path(str(repo / "tools/install-step-ca-root"), run_name="__main__")

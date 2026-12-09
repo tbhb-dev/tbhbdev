@@ -681,7 +681,7 @@ def prose_repo(tmp_path: Path) -> tuple[str, dict[str, str]]:
     wrapper = Path("lib/rules/lint/cspell_advisory.py")
     source = WORKSPACE / wrapper
     if not source.is_file():
-        source = Path(__file__).parent.parent / "cspell_advisory_fixture.py"
+        source = Path(__file__).parents[2] / "cspell_advisory_fixture.py"
     (tmp_path / wrapper).parent.mkdir(parents=True)
     (tmp_path / wrapper).write_bytes(source.read_bytes())
     skip_list.write_text(f"# Example import\n\n{imported_copy}\n")

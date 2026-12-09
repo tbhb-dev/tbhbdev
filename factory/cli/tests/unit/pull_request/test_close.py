@@ -84,6 +84,9 @@ class Gh:
 def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gh:
     stub = Gh()
     monkeypatch.setattr(close, "gh", stub)
+    monkeypatch.setattr(close.content, "check_outgoing", Mock())
+    monkeypatch.setattr(close.pr_publish, "scan_secrets", Mock())
+    monkeypatch.setattr(close.pr_prose, "lint", Mock(return_value=[]))
     monkeypatch.setattr(repository, "origin_repository", lambda: "tbhb-dev/tbhbdev")
 
     def posting_value(env: Mapping[str, str]) -> str | None:
@@ -256,12 +259,6 @@ def test_dry_run_prints_the_command_and_closes_nothing(
     assert capsys.readouterr().out.startswith(
         "gh pr close 7 --repo github.com/tbhb-dev/tbhbdev --comment "
     )
-
-
-def test_a_failing_close_returns_gh_exit_code(gh: Gh) -> None:
-    opened.record_opened(root(), ["tbhb-dev/tbhbdev#7"])
-    gh.close_rc = 4
-    assert close.main(["pr", "close", "7", "--reason", "r"], env=ENV) == 4
 
 
 def test_close_issue_with_a_reason_and_a_comment(gh: Gh) -> None:

@@ -47,11 +47,6 @@ GitHub requires the same repository owner for the parent and child when adding a
 With `--dry-run`, parent and blocker operations print the numeric ID payload as JSON, and duplicate operations print the relationship they would change.
 This mode skips the write and audit entry.
 
-Use `tbhbdev issue pickup CONTEXT --repo OWNER/REPO` to select eligible issues in plan order.
-The JSON context supplies an ID map, ordered plans with slot limits, and watcher history.
-The command reports the selected IDs, each issue's plan memberships, and any reasons it could not be selected.
-Pass `--snapshot` to read a cached snapshot up to five minutes old, and use `--plan`, `--parent`, or `--blocker` to filter the report.
-
 ## Seal a recovery bundle
 
 `tbhbdev issue export --repo OWNER/REPO --recovery DIR` writes a private JSON bundle to standard output.

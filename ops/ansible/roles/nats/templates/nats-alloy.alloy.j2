@@ -1,0 +1,84 @@
+// {{ ansible_managed }}
+// Sends the exporter's metrics and the server log to {{ nats_otlp_endpoint }}.
+
+prometheus.scrape "nats" {
+	targets         = [{"__address__" = "127.0.0.1:{{ nats_exporter_port }}"}]
+	job_name        = "nats"
+	scrape_interval = "{{ nats_scrape_interval }}"
+	forward_to      = [otelcol.receiver.prometheus.default.receiver]
+}
+
+otelcol.receiver.prometheus "default" {
+	output {
+		metrics = [otelcol.processor.transform.default.input]
+	}
+}
+
+loki.source.file "server" {
+	targets    = [{__path__ = "{{ nats_log_dir }}/nats.log"}]
+	forward_to = [loki.process.server.receiver]
+}
+
+// A server line reads `[PID] 2026/12/08 10:00:00.123456 [INF] message`.
+loki.process "server" {
+	stage.regex {
+		expression = `^\[\d+\] (?P<time>\S+ \S+) \[(?P<level>[A-Z]+)\] (?P<message>.*)$`
+	}
+
+	stage.timestamp {
+		source = "time"
+		format = "2006/01/02 15:04:05.000000"
+	}
+
+	stage.output {
+		source = "message"
+	}
+
+	stage.structured_metadata {
+		values = {level = ""}
+	}
+
+	forward_to = [otelcol.receiver.loki.default.receiver]
+}
+
+otelcol.receiver.loki "default" {
+	output {
+		logs = [otelcol.processor.transform.default.input]
+	}
+}
+
+otelcol.processor.transform "default" {
+	metric_statements {
+		context    = "resource"
+		statements = [
+			`set(resource.attributes["service.name"], "nats")`,
+			`set(resource.attributes["host.name"], "{{ inventory_hostname }}")`,
+		]
+	}
+
+	log_statements {
+		context    = "resource"
+		statements = [
+			`set(resource.attributes["service.name"], "nats")`,
+			`set(resource.attributes["host.name"], "{{ inventory_hostname }}")`,
+		]
+	}
+
+	output {
+		metrics = [otelcol.processor.batch.default.input]
+		logs    = [otelcol.processor.batch.default.input]
+	}
+}
+
+otelcol.processor.batch "default" {
+	output {
+		metrics = [otelcol.exporter.otlphttp.default.input]
+		logs    = [otelcol.exporter.otlphttp.default.input]
+	}
+}
+
+otelcol.exporter.otlphttp "default" {
+	client {
+		endpoint = "{{ nats_otlp_endpoint }}"
+	}
+}

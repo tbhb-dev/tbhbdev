@@ -38,7 +38,7 @@ cli_py_library(
     name = "hosts",
     srcs = ["hosts.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":version_heal",
@@ -48,7 +48,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:hosts",
         "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
@@ -70,7 +70,7 @@ cli_py_library(
     name = "inspection",
     srcs = ["inspection.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
@@ -104,12 +104,12 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
         "//factory/cli/src/tbhbdev/agent/launch:launcher",
         "//factory/cli/src/tbhbdev/agent/launch:usage",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:hosts",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launcher",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/src/tbhbdev/support:ssh",
         "@cli_pip//opentelemetry_api",
@@ -120,7 +120,7 @@ cli_py_library(
     name = "reviews",
     srcs = ["reviews.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:metadata",
@@ -136,8 +136,8 @@ cli_py_library(
     srcs = ["startup.py"],
     imports = ["../../.."],
     pyi_deps = [
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
     ],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
@@ -158,7 +158,7 @@ cli_py_library(
     name = "steering",
     srcs = ["steering.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/driver/decisions:metadata"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
@@ -181,7 +181,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_shell",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:hosts",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
         "//factory/cli/src/tbhbdev/install:cli_build",
         "//factory/cli/src/tbhbdev/install:version_check",
@@ -202,7 +202,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/identity:worker_identity",
     ],
 )

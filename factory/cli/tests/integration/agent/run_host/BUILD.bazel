@@ -37,6 +37,22 @@ cli_py_library(
 )
 
 cli_py_test(
+    name = "test_agy_io",
+    srcs = ["test_agy_io.py"],
+    data = ["//factory/cli/tests:agy_testdata"],
+    imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:agy",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_bazel_cache_io",
     srcs = ["test_bazel_cache_io.py"],
     imports = ["../../.."],
@@ -141,7 +157,10 @@ cli_py_test(
     srcs = ["test_republish_io.py"],
     imports = ["../../.."],
     path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -197,7 +216,10 @@ cli_py_test(
     name = "test_auth_io",
     srcs = ["test_auth_io.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -323,6 +345,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )
@@ -350,6 +373,7 @@ cli_py_test(
     name = "test_intake_io",
     srcs = ["test_intake_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -375,6 +399,7 @@ cli_py_test(
     name = "test_preflight",
     srcs = ["test_preflight.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:host_tools",

@@ -5,7 +5,6 @@
 
 import json
 import re
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -228,12 +227,10 @@ def test_missing_files_and_directories(tmp_path: pathlib.Path, index: int) -> No
 
 def test_main_success_and_argv(
     tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     paths = write_configs(tmp_path, valid_settings(), {"mcpServers": {"demo": {}}})
-    monkeypatch.setattr(sys, "argv", ["check_claude_settings.py", *map(str, paths)])
-    assert checker.main() == 0
+    assert checker.main([*map(str, paths)]) == 0
     assert capsys.readouterr().out == ""
 
 

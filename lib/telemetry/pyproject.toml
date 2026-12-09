@@ -22,7 +22,7 @@ search-path = ["src", "tests/unit"]
 replace-imports-with-any = ["tbhb_semconv.*"]
 
 [tool.vulture]
-ignore_decorators = ["@override"]
+ignore_decorators = ["@override", "@pytest.fixture"]
 paths = ["src", "tests/unit"]
 
 [tool.ruff.lint]
@@ -31,3 +31,6 @@ external = ["V"]
 [tool.complexipy]
 paths = ["src", "tests/unit"]
 max-complexity-allowed = 15
+
+[tool.uv.sources]
+tbhb-semconv = { workspace = true }

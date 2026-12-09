@@ -4,9 +4,9 @@ import json
 import re
 import shlex
 from importlib import import_module
-from unittest.mock import Mock
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import command, command_modules
 from tbhbdev.install import hooks
@@ -54,9 +54,10 @@ def test_command_table() -> None:
     assert resolved == modules
 
 
-def test_dispatch_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    run = Mock(return_value=7)
-    monkeypatch.setattr(command_modules.guard_gh_pr, "main", run)
+def test_dispatch_guard(mocker: MockerFixture) -> None:
+    run = mocker.patch.object(
+        command_modules.guard_gh_pr, "main", autospec=True, return_value=7
+    )
     assert dispatch(["guard-gh-pr", "--help"], "p") == 7
     run.assert_called_once_with()
 
@@ -88,9 +89,11 @@ def test_missing_command_module(
     assert capsys.readouterr() == ("", "p agent: cannot load module 'missing_module'\n")
 
 
-def test_missing_dependency_still_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_dependency_still_raises(mocker: MockerFixture) -> None:
     error = ModuleNotFoundError(name="missing_dependency")
-    monkeypatch.setattr(command.importlib, "import_module", Mock(side_effect=error))
+    mocker.patch.object(
+        command.importlib, "import_module", autospec=True, side_effect=error
+    )
     with pytest.raises(ModuleNotFoundError) as exc:
         dispatch(["agent", "--help"], "p")
     assert exc.value is error

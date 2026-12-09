@@ -1,12 +1,13 @@
-import io
 import json
 import re
 import shlex
+import sys
 import uuid
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cli, issue_import
 
@@ -19,9 +20,9 @@ def test_issue_help_lists_every_dispatched_command(
     flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     expected = (
-        "amend block check close comment create decision expire export ids import "
-        "link link-sub list lint move move-touches pickup record-audit "
-        "refresh relations-audit reopen replay restore show supersede unblock "
+        "amend block check close comment create decision edit expire export ids import "
+        "link link-sub list lint move move-touches record-audit "
+        "refresh relations-audit reopen restore show supersede unblock "
         "unlink-sub update view withdraw"
     )
     with pytest.raises(SystemExit) as exc:
@@ -530,7 +531,7 @@ def finding(code: str, path: str) -> SimpleNamespace:
 
 
 def fake_lint(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     refusals: tuple[object, ...] = (),
     warnings: tuple[object, ...] = (),
 ) -> list[tuple[str, str, object, object]]:
@@ -542,17 +543,17 @@ def fake_lint(
         calls.append((body, kind, schemas, metadata))
         return SimpleNamespace(refusals=refusals, warnings=warnings)
 
-    monkeypatch.setattr("tbhbdev.content_vet.lint", lint)
+    mocker.patch("tbhbdev.content_vet.lint", autospec=True, side_effect=lint)
     return calls
 
 
 def test_lint_reports_findings_by_severity(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     draft = tmp_path / "draft.md"
     draft.write_text("# Title\n", encoding="utf-8")
     calls = fake_lint(
-        monkeypatch,
+        mocker,
         (finding("cue", "blocks.outcome.metrics"),),
         (finding("task-title", "blocks.title.visible"),),
     )
@@ -567,19 +568,19 @@ def test_lint_reports_findings_by_severity(
 
 
 def test_lint_passes_with_warnings_only(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_lint(monkeypatch, (), (finding("joined-checks", "blocks.verification"),))
-    monkeypatch.setattr("sys.stdin", io.StringIO("# Title\n"))
+    fake_lint(mocker, (), (finding("joined-checks", "blocks.verification"),))
+    mocker.patch.object(sys.stdin, "read", autospec=True, return_value="# Title\n")
     assert cli.main(["issue", "lint", "-", "--type", "feature"]) == 0
     assert "warning joined-checks [verification]" in capsys.readouterr().out
 
 
 def test_lint_records_the_selected_schemas(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    calls = fake_lint(monkeypatch)
-    monkeypatch.setattr("sys.stdin", io.StringIO("# Title\n"))
+    calls = fake_lint(mocker)
+    mocker.patch.object(sys.stdin, "read", autospec=True, return_value="# Title\n")
     argv = ["issue", "lint", "-", "--type", "chore", "--schemas", str(tmp_path)]
     assert cli.main(argv) == 0
     assert capsys.readouterr().out.startswith(f"schema: {tmp_path}\n")
@@ -587,7 +588,7 @@ def test_lint_records_the_selected_schemas(
 
 
 def test_lint_reads_a_reference_without_the_vault(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     class Client:
         def rest(self, method: str, path: str) -> dict[str, object]:
@@ -598,8 +599,8 @@ def test_lint_reads_a_reference_without_the_vault(
                 "type": {"name": "Feature"},
             }
 
-    calls = fake_lint(monkeypatch)
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Client)
+    calls = fake_lint(mocker)
+    mocker.patch("tbhbdev.issue.GitHubClient", autospec=True, side_effect=Client)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["issue", "lint", "o/r#7"]) == 0
@@ -607,9 +608,9 @@ def test_lint_reads_a_reference_without_the_vault(
 
 
 def test_lint_needs_a_type_and_a_readable_source(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    calls = fake_lint(monkeypatch)
+    calls = fake_lint(mocker)
     draft = tmp_path / "draft.md"
     draft.write_text("# Title\n", encoding="utf-8")
     assert cli.main(["issue", "lint", str(draft)]) == 2
@@ -634,11 +635,11 @@ def test_lint_needs_a_type_and_a_readable_source(
 def test_lint_refuses_unreadable_frontmatter(
     text: str,
     message: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    calls = fake_lint(monkeypatch)
-    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    calls = fake_lint(mocker)
+    mocker.patch.object(sys.stdin, "read", autospec=True, return_value=text)
     assert cli.main(["issue", "lint", "-", "--type", "task"]) == 1
     assert calls == []
     assert f"error draft [draft] {message}" in capsys.readouterr().out
@@ -789,23 +790,22 @@ def test_write_dry_run_leaves_issue_untouched(
 def test_write_to_an_unwritable_store_is_unavailable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     store = tmp_path / "issues.json"
     _write_issue_store(store)
     before = store.read_text(encoding="utf-8")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(store))
-    monkeypatch.setattr(store.__class__, "write_text", _refuse_write)
+    mocker.patch.object(
+        type(store), "write_text", autospec=True, side_effect=PermissionError
+    )
 
     assert cli.main(["issue", "reopen", "2"]) == 2
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("tbhbdev")
     assert store.read_text(encoding="utf-8") == before
-
-
-def _refuse_write(*_args: object, **_kwargs: object) -> int:
-    raise PermissionError
 
 
 def test_read_pagination_and_json_output(

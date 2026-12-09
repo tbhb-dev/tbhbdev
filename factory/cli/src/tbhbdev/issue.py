@@ -17,6 +17,7 @@ from uuid import uuid4
 from tbhbdev import (
     content_vet,
     issue_check,
+    issue_edit,
     issue_help,
     issue_ids,
     issue_import,
@@ -33,7 +34,7 @@ from tbhbdev.content.issue_plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
+lazy from tbhbdev.content import issue_read_snapshot, issue_ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -400,7 +401,9 @@ def _run_staged(argv: list[str], prog: str) -> int:
 
 
 def _run_check(args: argparse.Namespace, prog: str) -> int:
-    code = _skip_other_type(args.source, prog) if args.skip_other_types else None
+    code = None
+    if args.skip_other_types:
+        code = issue_check.skip_other_type(args.source, prog)
     if code is not None:
         return code
     return issue_check.run(
@@ -408,23 +411,6 @@ def _run_check(args: argparse.Namespace, prog: str) -> int:
         json_output=args.json,
         **{k: getattr(args, k) for k in ("schemas", "set_readiness", "comment")},
     )
-
-
-def _skip_other_type(source: str, prog: str) -> int | None:
-    """Return an exit code when the issue is not a type the check handles."""
-    if (ref := issue_read.qualified_ref(source)) is None:
-        print(f"{prog}: expected owner/repo#N, got {source!r}", file=sys.stderr)
-        return 2
-    try:
-        found = GitHubClient().rest("GET", ref.path)
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        print(f"{prog}: cannot read the issue type: {exc}", file=sys.stderr)
-        return 2
-    type_name = issue_check.issue_type_name(found)
-    if type_name in issue_check.APP_TYPES:
-        return None
-    print(f"skipped: {type_name or 'untyped'} issues are not checked")
-    return 0
 
 
 def _run_import(file: Path, prog: str) -> int:
@@ -497,10 +483,9 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
-    if argv[:1] == ["refresh"]:
-        return issue_read_snapshot.refresh_main(argv[1:], prog)
-    if argv[:1] in (["pickup"], ["replay"]):
-        return issue_pickup.main(argv, prog)
+    if argv[:1] in (["edit"], ["refresh"]):
+        run = issue_edit.main if argv[0] == "edit" else issue_read_snapshot.refresh_main
+        return run(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:

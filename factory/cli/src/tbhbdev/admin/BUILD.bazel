@@ -20,7 +20,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":policy",
+        "//factory/cli/src/tbhbdev/admin/policy:rules",
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
@@ -34,25 +34,6 @@ py_binary(
 )
 
 cli_py_library(
-    name = "policy",
-    srcs = ["policy.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":policy_graphql",
-        ":policy_paths",
-        ":policy_ruleset",
-    ],
-)
-
-cli_py_library(
-    name = "policy_graphql",
-    srcs = ["policy_graphql.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "request",
     srcs = ["request.py"],
     data = ["approved_changes.toml"],
@@ -61,10 +42,10 @@ cli_py_library(
     deps = [
         ":approvals",
         ":audit",
-        ":policy",
-        ":policy_paths",
-        ":policy_ruleset",
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/admin/policy:paths",
+        "//factory/cli/src/tbhbdev/admin/policy:rules",
+        "//factory/cli/src/tbhbdev/admin/policy:ruleset",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/support:base_dirs",
@@ -78,7 +59,7 @@ filegroup(
     srcs = glob(
         ["**"],
         exclude = ["BUILD.bazel"],
-    ),
+    ) + ["//factory/cli/src/tbhbdev/admin/policy:package_files"],
     visibility = ["//factory/cli:__pkg__"],
 )
 
@@ -100,20 +81,5 @@ cli_py_library(
     srcs = ["approvals.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":policy_ruleset"],
-)
-
-cli_py_library(
-    name = "policy_paths",
-    srcs = ["policy_paths.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "policy_ruleset",
-    srcs = ["policy_ruleset.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [":policy_paths"],
+    deps = ["//factory/cli/src/tbhbdev/admin/policy:ruleset"],
 )

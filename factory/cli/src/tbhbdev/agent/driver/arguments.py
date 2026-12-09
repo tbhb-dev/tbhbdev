@@ -2,17 +2,9 @@
 
 import argparse
 
+from tbhbdev.agent.launch.command import duration
 from tbhbdev.agent.model import OS
-from tbhbdev.config import agent as config
 from tbhbdev.identity import worker_identity
-
-
-def duration(text: str) -> int:
-    value = config.parse_duration(text)
-    if value is None:
-        message = "must be bare seconds or a number ending in s, m or h, up to 7 days"
-        raise argparse.ArgumentTypeError(message)
-    return value
 
 
 def parser(prog: str) -> argparse.ArgumentParser:
