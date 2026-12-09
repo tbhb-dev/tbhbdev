@@ -71,6 +71,7 @@ __all__ = [
     "update_comment",
 ]
 
+visibility = _visibility
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 Edge = issue_link_edges.Edge

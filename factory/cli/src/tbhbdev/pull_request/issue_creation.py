@@ -12,7 +12,6 @@ from tbhbdev import issue_check
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
 from tbhbdev.content.issues import GitHubClient, _outgoing_body
-from tbhbdev.content.issues import _visibility as visibility
 from tbhbdev.pull_request import close
 
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
@@ -60,7 +59,7 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
         "labels": args.label,
     }
     api = GitHubClient()
-    visibility_name = visibility(api, _PUBLIC_REPO)
+    visibility_name = content.visibility(api, _PUBLIC_REPO)
     for text, what in (
         (args.title, "issue title"),
         (body, "issue body"),
