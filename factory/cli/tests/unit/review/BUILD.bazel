@@ -4,6 +4,8 @@
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
+# gazelle:resolve py integration.review.test_review_doc //factory/cli/tests/integration/review:test_review_doc_support
+
 package(default_testonly = True)
 
 repo_files(
@@ -40,7 +42,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_threads",
-        "//factory/cli/src/tbhbdev/support:github_graphql",
+        "//factory/cli/src/tbhbdev/support/github:graphql",
         "//factory/cli/src/tbhbdev/testing/fakes:review_api",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

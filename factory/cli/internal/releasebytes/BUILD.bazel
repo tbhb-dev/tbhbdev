@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/cli:__pkg__"])
+
+# Runs in the release job, where the four assets are built.
+go_test(
+    name = "releasebytes_test",
+    srcs = ["releasebytes_test.go"],
+    data = ["//factory:release_assets"],
+    env = {"RELEASE_ASSETS": "$(rlocationpaths //factory:release_assets)"},
+    tags = ["manual"],
+    deps = ["//factory/cli/internal/budget"],
+)

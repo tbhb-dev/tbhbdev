@@ -4,12 +4,15 @@ conftest.py points XDG_CONFIG_HOME at the test's scratch directory, so no
 test reads the real user config.
 """
 
+import ast
+import inspect
 import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev import cli, userconfig
+from tbhbdev import userconfig_model as model
 from tbhbdev.config.loader import BaseDirs, load_base_dirs
 
 if TYPE_CHECKING:
@@ -28,7 +31,7 @@ def test_issue_config_parses_writer_and_store(
     config = userconfig.load_issue()
 
     assert config.writer == "vault"
-    assert config.store == tmp_path
+    assert config.store == str(tmp_path)
 
 
 def test_issue_config_rejects_an_unknown_writer(
@@ -357,3 +360,111 @@ def test_the_optional_readers_reject_a_bad_value_and_a_bad_table(
     config_file.write_text("harness = 'x'\n")
     with pytest.raises(userconfig.ConfigError, match="harness must be a table"):
         userconfig.optional_string("harness", "rule")
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "valid"),
+    [
+        ("https://collector.example:4318", True),
+        ("ftp://collector.example", False),
+        ("http://", False),
+        ("http://collector.example:0", False),
+        ("http://collector.example:99999", False),
+        ("http://collector .example", False),
+    ],
+)
+def test_telemetry_endpoint_must_be_an_http_url(
+    monkeypatch: pytest.MonkeyPatch, endpoint: str, valid: bool
+) -> None:
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", endpoint)
+
+    if valid:
+        assert userconfig.load_telemetry().endpoint_override == endpoint
+    else:
+        with pytest.raises(userconfig.ConfigError, match="must be an HTTP"):
+            userconfig.load_telemetry()
+
+
+def test_the_model_imports_nothing_that_does_io() -> None:
+    tree = ast.parse(inspect.getsource(model))
+    imported = {
+        alias.name.split(".")[0]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    } | {
+        (node.module or "").split(".")[0]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+    }
+
+    assert not imported & {"os", "pathlib", "tomllib"}
+
+
+def test_issue_settings_come_from_the_given_environment() -> None:
+    config = model.parse_issue({"TBHBDEV_ISSUE_WRITER": "github"})
+
+    assert config == model.IssueConfig("github", None)
+
+
+@pytest.mark.parametrize(
+    ("env", "message"),
+    [
+        (
+            {"TBHBDEV_ISSUE_WRITER": "unknown"},
+            "TBHBDEV_ISSUE_WRITER must be vault or github",
+        ),
+        (
+            {"TBHBDEV_ISSUE_STORE": " "},
+            "TBHBDEV_ISSUE_STORE must be a non-blank path",
+        ),
+    ],
+)
+def test_issue_settings_refuse_bad_values(env: dict[str, str], message: str) -> None:
+    with pytest.raises(model.ConfigError, match=message):
+        model.parse_issue(env)
+
+
+def test_telemetry_prefers_the_endpoint_and_names_its_source() -> None:
+    env = {"OTEL_EXPORTER_OTLP_ENDPOINT": URL, "CLAUDE_CONFIG_DIR": "/claude"}
+
+    config = model.parse_telemetry(env, lambda _: True)
+
+    assert config.endpoint_override is None
+    assert config.sources == {"OTEL_EXPORTER_OTLP_ENDPOINT": "environment"}
+    assert not config.disabled
+    assert config.claude_config_dir == "/claude"
+
+
+def test_telemetry_refuses_an_endpoint_that_is_not_http() -> None:
+    with pytest.raises(model.ConfigError, match="TBHB_TELEMETRY_ENDPOINT must be"):
+        model.parse_telemetry(
+            {"TBHB_TELEMETRY_ENDPOINT": "ftp://example"}, lambda _: False
+        )
+
+
+def test_a_string_must_be_non_empty() -> None:
+    with pytest.raises(model.ConfigError) as caught:
+        model.check_string("", "f.toml", "op", "account")
+
+    assert str(caught.value) == "f.toml: [op] account must be a non-empty string"
+
+
+def test_strings_must_be_a_non_empty_list_of_strings() -> None:
+    assert model.check_strings([URL], "f.toml", "connect", "endpoints") == [URL]
+    with pytest.raises(model.ConfigError, match="must be a non-empty list"):
+        model.check_strings([URL, ""], "f.toml", "connect", "endpoints")
+
+
+def test_render_sets_the_key_and_keeps_the_other_tables() -> None:
+    data: dict[str, object] = {"op": {"account": "a"}}
+
+    text = model.render_toml(data, "connect", "endpoints", [URL], "f.toml")
+
+    assert text == f'[op]\naccount = "a"\n\n[connect]\nendpoints = ["{URL}"]\n'
+
+
+def test_render_names_the_file_for_a_value_outside_a_table() -> None:
+    with pytest.raises(model.ConfigError, match=r"f\.toml: stray must be a table"):
+        model.render_toml({"stray": "x"}, "connect", "endpoints", [URL], "f.toml")

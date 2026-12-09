@@ -8,7 +8,7 @@ import pytest
 
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.review import review, review_threads
-from tbhbdev.support import github_graphql
+from tbhbdev.support.github import graphql as github_graphql
 from tbhbdev.testing.fakes.review_api import FakeAPI
 
 if TYPE_CHECKING:

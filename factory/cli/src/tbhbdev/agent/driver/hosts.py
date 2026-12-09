@@ -94,7 +94,7 @@ def probe_limits(
     )
     decision = limits.judge(host, found, memory_mib, recent=recent, ignore=ignore)
     if unfit:
-        decision = limits.refuse_unfit(host, decision, ignore=ignore)
+        decision = limits.warn_unfit(host, decision)
     reading = (
         limits.AdmissionReading(
             found.load,
