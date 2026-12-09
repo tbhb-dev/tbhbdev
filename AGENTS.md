@@ -79,6 +79,7 @@ Before the first push, commit the work: every stage selects from the branch head
 - `bazelisk build //...` and `bazelisk test //...` run all builds and repository checks, and agent runs use the preflight command and leave whole-repository runs to CI.
 - `bazelisk run //:gazelle` updates generated `BUILD.bazel` files, and `bazelisk run //:gazelle -- -mode=diff` (or `bazelisk test //:gazelle_test`) fails when generated `BUILD.bazel` files are stale.
 - Use Conventional Commits without sign-off trailers, and use `tbhbdev pr create` for pull requests.
+- For any procedural question, read `docs/runbooks/` in this repository and the private companion's runbook folder first. When no runbook answers, file an issue for one.
 
 ## Tier 2 paths
 
