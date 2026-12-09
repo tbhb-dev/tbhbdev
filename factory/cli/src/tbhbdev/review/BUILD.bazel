@@ -70,11 +70,7 @@ cli_py_library(
     data = [":review_prompt_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/support:base_dirs",
-        "//factory/cli/src/tbhbdev/support:files",
-        "//factory/cli/src/tbhbdev/support:go_brief_sections",
-    ],
+    deps = ["//factory/cli/src/tbhbdev/support:go_activation"],
 )
 
 cli_py_library(

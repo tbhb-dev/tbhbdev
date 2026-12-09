@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tbhbdev.review import review_eval
-from tbhbdev.support import go_brief_sections
+from tbhbdev.support import go_activation, go_brief_sections
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,7 +45,7 @@ def _compare(
     go: tuple[int, int, int],
     *,
     worse: tuple[str, ...] = (),
-) -> review_eval.Comparison:
+) -> go_activation.Comparison:
     return review_eval.compare(FROZEN, DIGEST, _runs(generic, go, worse=worse))
 
 
@@ -56,10 +56,10 @@ def test_sections_come_from_the_go_lens() -> None:
 def test_comparison_scores_both_arms_and_each_ablation() -> None:
     result = _compare((4, 6, 1000), (1, 4, 1400), worse=("G2", "G5"))
     assert result.frozen == FROZEN
-    assert result.generic == review_eval.Totals(8, 12, 2000)
-    assert result.go == review_eval.Totals(2, 8, 2800)
+    assert result.generic == go_activation.Totals(8, 12, 2000)
+    assert result.go == go_activation.Totals(2, 8, 2800)
     assert set(result.ablations) == set(SECTIONS)
-    assert result.ablations["G2"] == review_eval.Totals(4, 8, 2800)
+    assert result.ablations["G2"] == go_activation.Totals(4, 8, 2800)
     assert result.ablations["G1"] == result.go
     assert result.cuttable == ("G1", "G3", "G4", "G6")
     assert result.passed
@@ -95,15 +95,15 @@ def test_unmatched_or_incomplete_runs_are_refused() -> None:
 
 def test_activation_needs_a_passing_comparison(tmp_path: Path) -> None:
     state = tmp_path / "go-briefs.json"
-    assert not review_eval.is_active(state, DIGEST)
+    assert not go_activation.is_active(state, DIGEST)
     review_eval.save(state, _compare((2, 6, 1000), (3, 6, 1000)))
     with pytest.raises(review_eval.EvalError, match="did not pass"):
         review_eval.activate(state, DIGEST)
-    assert not review_eval.is_active(state, DIGEST)
+    assert not go_activation.is_active(state, DIGEST)
     review_eval.save(state, _compare((2, 6, 1000), (2, 6, 1000)))
-    assert not review_eval.is_active(state, DIGEST)
+    assert not go_activation.is_active(state, DIGEST)
     review_eval.activate(state, DIGEST)
-    assert review_eval.is_active(state, DIGEST)
+    assert go_activation.is_active(state, DIGEST)
 
 
 def test_activation_needs_a_comparison(tmp_path: Path) -> None:
@@ -115,37 +115,37 @@ def test_a_changed_standard_or_template_turns_the_switch_off(tmp_path: Path) -> 
     state = tmp_path / "go-briefs.json"
     review_eval.save(state, _compare((2, 6, 1000), (2, 6, 1000)))
     review_eval.activate(state, DIGEST)
-    assert not review_eval.is_active(state, "other")
+    assert not go_activation.is_active(state, "other")
     with pytest.raises(review_eval.EvalError, match="Rerun"):
         review_eval.activate(state, "other")
 
 
 def test_fingerprint_follows_templates_and_standards() -> None:
-    base = review_eval.fingerprint("standard")
-    assert base == review_eval.fingerprint("standard")
-    assert base != review_eval.fingerprint("standard", "more")
-    assert base != review_eval.fingerprint("changed")
+    base = go_activation.fingerprint("standard")
+    assert base == go_activation.fingerprint("standard")
+    assert base != go_activation.fingerprint("standard", "more")
+    assert base != go_activation.fingerprint("changed")
 
 
 def test_fingerprint_follows_the_go_build_sections(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    base = review_eval.fingerprint("standard")
+    base = go_activation.fingerprint("standard")
     sections = dict(go_brief_sections.SECTIONS)
     sections["build"] = ("Go build", "changed")
     monkeypatch.setattr(go_brief_sections, "SECTIONS", sections)
-    assert review_eval.fingerprint("standard") != base
+    assert go_activation.fingerprint("standard") != base
 
 
 def test_live_reads_the_standards_of_the_checkout(tmp_path: Path) -> None:
     standards = tmp_path / "root" / "docs" / "standards"
     standards.mkdir(parents=True)
     state = tmp_path / "go-briefs.json"
-    assert not review_eval.live(tmp_path / "root", state)
+    assert not go_activation.live(tmp_path / "root", state)
     texts = (standards / n for n in go_brief_sections.STANDARDS)
     for page in texts:
         page.write_text("rules\n", encoding="utf-8")
-    digest = review_eval.fingerprint(
+    digest = go_activation.fingerprint(
         *(
             (standards / n).read_text("utf-8") if (standards / n).exists() else ""
             for n in go_brief_sections.STANDARDS + go_brief_sections.CLI_STANDARDS
@@ -155,6 +155,6 @@ def test_live_reads_the_standards_of_the_checkout(tmp_path: Path) -> None:
         state, review_eval.compare(FROZEN, digest, _runs((2, 6, 9), (2, 6, 9)))
     )
     review_eval.activate(state, digest)
-    assert review_eval.live(tmp_path / "root", state)
+    assert go_activation.live(tmp_path / "root", state)
     (standards / "go.md").write_text("changed\n", encoding="utf-8")
-    assert not review_eval.live(tmp_path / "root", state)
+    assert not go_activation.live(tmp_path / "root", state)

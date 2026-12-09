@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.review import review_eval
+from tbhbdev.support import go_activation
 from tbhbdev.support.go_brief_sections import CLI_STANDARDS, SECTIONS, STANDARDS
 
 if TYPE_CHECKING:
@@ -65,7 +65,7 @@ def _checkout_paths(names: list[str]) -> set[PurePosixPath]:
 
 def live(workspace: Path) -> bool:
     """Report whether a passing comparison switched the Go briefs on."""
-    return review_eval.live(workspace)
+    return go_activation.live(workspace)
 
 
 def evaluation(
