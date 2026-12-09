@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings
     from tbhbdev.agent.run_host import state
 
-pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107
+pytestmark = pytest.mark.usefixtures("review_cue", "stub_gitleaks")  # noqa: V107
 
 HEAD = "a" * 40
 MINTED = "minted"
