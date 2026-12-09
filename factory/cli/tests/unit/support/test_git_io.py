@@ -4,12 +4,16 @@ import io
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from origin_urls import OTHER_URLS, TBHB_DEV_URLS
 
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import hook_input
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.parametrize("url", TBHB_DEV_URLS)
@@ -128,7 +132,7 @@ def test_hook_cwd(data: dict[str, object], expected: Path | None) -> None:
     ],
 )
 def test_read_hook_stdin(
-    monkeypatch: pytest.MonkeyPatch, text: str, expected: dict[str, object]
+    mocker: MockerFixture, text: str, expected: dict[str, object]
 ) -> None:
-    monkeypatch.setattr(sys, "stdin", io.StringIO(text))
+    mocker.patch.object(sys, "stdin", autospec=False, new=io.StringIO(text))
     assert hook_input.read_hook_stdin() == expected

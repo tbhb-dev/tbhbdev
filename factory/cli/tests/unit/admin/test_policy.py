@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from tbhbdev.admin import policy
+from tbhbdev.admin.policy import rules
 
 ARCHIVE: dict[str, object] = {"archived": True}
 
 
 def test_archive_only_patch_is_allowed() -> None:
-    assert policy.check("PATCH", "/repos/tbhb-dev/widget", ARCHIVE) == policy.Decision(
+    assert rules.check("PATCH", "/repos/tbhb-dev/widget", ARCHIVE) == rules.Decision(
         allowed=True,
         code="allowed",
         path="/repos/tbhb-dev/widget",
@@ -38,8 +38,8 @@ def test_archive_only_patch_is_allowed() -> None:
 def test_repository_removal_variants_are_refused(
     method: str, path: str, body: object
 ) -> None:
-    assert policy.check(method, path, body) == policy.Decision(
-        allowed=False, code="repository_removal", path=policy.normalize(path)
+    assert rules.check(method, path, body) == rules.Decision(
+        allowed=False, code="repository_removal", path=rules.normalize(path)
     )
 
 
@@ -52,7 +52,7 @@ def test_repository_removal_variants_are_refused(
     ],
 )
 def test_self_repository_cannot_be_archived(path: str) -> None:
-    assert policy.check("PATCH", path, ARCHIVE) == policy.Decision(
+    assert rules.check("PATCH", path, ARCHIVE) == rules.Decision(
         allowed=False, code="repository_removal", path="/repos/tbhb-dev/tbhbdev"
     )
 
@@ -67,15 +67,15 @@ def test_self_repository_cannot_be_archived(path: str) -> None:
 )
 def test_protected_repository_cannot_be_archived(path: str) -> None:
     protected = frozenset({"tbhb-dev/gadget"})
-    assert policy.check("PATCH", path, ARCHIVE, protected=protected) == policy.Decision(
+    assert rules.check("PATCH", path, ARCHIVE, protected=protected) == rules.Decision(
         allowed=False, code="repository_removal", path="/repos/tbhb-dev/gadget"
     )
 
 
 def test_unprotected_repository_may_be_archived_when_protected_is_empty() -> None:
-    assert policy.check(
+    assert rules.check(
         "PATCH", "/repos/tbhb-dev/gadget", ARCHIVE, protected=frozenset()
-    ) == policy.Decision(
+    ) == rules.Decision(
         allowed=True,
         code="allowed",
         path="/repos/tbhb-dev/gadget",
@@ -84,26 +84,24 @@ def test_unprotected_repository_may_be_archived_when_protected_is_empty() -> Non
 
 
 def test_malformed_protected_list_refuses_archive_only() -> None:
-    assert policy.check(
+    assert rules.check(
         "PATCH", "/repos/tbhb-dev/widget", ARCHIVE, protected=None
-    ) == policy.Decision(
+    ) == rules.Decision(
         allowed=False, code="repository_removal", path="/repos/tbhb-dev/widget"
     )
-    assert policy.check(
+    assert rules.check(
         "PATCH", "/repos/tbhb-dev/widget", {"description": "x"}, protected=None
     ).allowed
 
 
 def test_foreign_owner_archive_is_refused_as_foreign_owner() -> None:
-    assert policy.check("PATCH", "/repos/other-org/widget", ARCHIVE) == policy.Decision(
+    assert rules.check("PATCH", "/repos/other-org/widget", ARCHIVE) == rules.Decision(
         allowed=False, code="foreign_owner", path="/repos/other-org/widget"
     )
 
 
 def test_non_archive_write_to_self_repository_still_passes() -> None:
-    assert policy.check(
-        "PATCH", "/repos/tbhb-dev/tbhbdev", {"description": "x"}
-    ).allowed
+    assert rules.check("PATCH", "/repos/tbhb-dev/tbhbdev", {"description": "x"}).allowed
 
 
 @pytest.mark.parametrize(
@@ -129,8 +127,8 @@ def test_non_archive_write_to_self_repository_still_passes() -> None:
 def test_org_issue_definitions(
     method: str, path: str, code: str, permission: str
 ) -> None:
-    assert policy.check(method, path, {} if method != "GET" else None) == (
-        policy.Decision(
+    assert rules.check(method, path, {} if method != "GET" else None) == (
+        rules.Decision(
             allowed=code == "allowed", code=code, path=path, permission=permission
         )
     )
@@ -171,7 +169,7 @@ def test_approved_org_issue_descriptions() -> None:
     for family, entries in descriptions.items():
         endpoint = f"/orgs/tbhb-dev/{family}/42"
         for description in entries.values():
-            assert policy.check("PATCH", endpoint, {"description": description}).allowed
+            assert rules.check("PATCH", endpoint, {"description": description}).allowed
 
 
 @pytest.mark.parametrize(
@@ -192,7 +190,7 @@ def test_approved_org_issue_descriptions() -> None:
     ],
 )
 def test_graphql_project_operations_allowed(query: str) -> None:
-    assert policy.check("POST", "/graphql", {"query": query}) == policy.Decision(
+    assert rules.check("POST", "/graphql", {"query": query}) == rules.Decision(
         allowed=True,
         code="allowed",
         path="/graphql",
@@ -205,7 +203,7 @@ def test_graphql_org_query_with_variable_allowed() -> None:
         "query": "query Q($l: String!) { organization(login: $l) { id } }",
         "variables": {"l": "tbhb-dev"},
     }
-    assert policy.check("POST", "/graphql", body) == policy.Decision(
+    assert rules.check("POST", "/graphql", body) == rules.Decision(
         allowed=True,
         code="allowed",
         path="/graphql",
@@ -242,31 +240,31 @@ def test_graphql_org_query_with_variable_allowed() -> None:
     ],
 )
 def test_graphql_project_operations_refused(query: str, code: str) -> None:
-    assert policy.check("POST", "/graphql", {"query": query}) == policy.Decision(
+    assert rules.check("POST", "/graphql", {"query": query}) == rules.Decision(
         allowed=False, code=code, path="/graphql"
     )
 
 
 def test_graphql_foreign_var_and_mismatched_operation_name() -> None:
-    assert policy.check(
+    assert rules.check(
         "POST",
         "/graphql",
         {
             "query": "query F($l: String!) { organization(login: $l) { id } }",
             "variables": {"l": "other"},
         },
-    ) == policy.Decision(allowed=False, code="foreign_owner", path="/graphql")
-    assert policy.check(
+    ) == rules.Decision(allowed=False, code="foreign_owner", path="/graphql")
+    assert rules.check(
         "POST",
         "/graphql",
         {
             "query": "mutation C { createProjectV2(input: {}) { id } }",
             "operationName": "Other",
         },
-    ) == policy.Decision(allowed=False, code="endpoint_denied", path="/graphql")
-    assert policy.check(
+    ) == rules.Decision(allowed=False, code="endpoint_denied", path="/graphql")
+    assert rules.check(
         "POST", "/graphql", {"query": "query Q { id }", "variables": []}
-    ) == policy.Decision(allowed=False, code="invalid_body", path="/graphql")
-    assert policy.check("POST", "/graphql", {"query": ""}) == policy.Decision(
+    ) == rules.Decision(allowed=False, code="invalid_body", path="/graphql")
+    assert rules.check("POST", "/graphql", {"query": ""}) == rules.Decision(
         allowed=False, code="endpoint_denied", path="/graphql"
     )

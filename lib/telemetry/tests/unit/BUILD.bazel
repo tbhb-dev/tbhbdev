@@ -7,6 +7,8 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 # gazelle:python_root
 # gazelle:python_generation_mode file
 # gazelle:python_resolve_sibling_imports true
+# gazelle:resolve py pytest @cli_pip//pytest
+# gazelle:resolve py pytest_mock @cli_pip//pytest_mock
 
 package(default_testonly = True)
 
@@ -35,11 +37,15 @@ py_library(
 py_test(
     name = "test_instrumentation",
     srcs = ["test_instrumentation.py"],
+    args = ["lib/telemetry/tests/unit/test_instrumentation.py"],
     legacy_create_init = False,
+    main_module = "pytest",
     deps = [
         ":receiver",
         "//lib/telemetry/src/tbhb_telemetry",
         "@cli_pip//opentelemetry_api",
         "@cli_pip//opentelemetry_sdk",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
