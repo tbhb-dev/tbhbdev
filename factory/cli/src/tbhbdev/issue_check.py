@@ -20,6 +20,7 @@ from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
+lazy from tbhbdev.support.json import JSON
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 LINT_PATH = Path(".github") / "ISSUE_CHECK_COMMENT.md"
@@ -85,7 +86,7 @@ def _emit(
     return {"pass": EXIT_PASS, "fail": EXIT_FAIL}.get(outcome, EXIT_ERROR)
 
 
-def issue_type_name(issue: dict[str, object]) -> str | None:
+def issue_type_name(issue: JSON) -> str | None:
     issue_type = issue.get("type")
     name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return name if isinstance(name, str) else None
@@ -113,9 +114,7 @@ def _check_area_label(labels: object) -> list[CheckFinding]:
     return []
 
 
-def _check_parent(
-    client: GitHubClient, issue: dict[str, object], kind: str
-) -> list[CheckFinding]:
+def _check_parent(client: GitHubClient, issue: JSON, kind: str) -> list[CheckFinding]:
     expected = _PARENT_TYPES.get(kind)
     if expected is None:
         return []
@@ -140,7 +139,7 @@ def _check_parent(
 
 
 def _plan_readiness(
-    ref: IssueRef, client: GitHubClient, issue: dict[str, object], *, passed: bool
+    ref: IssueRef, client: GitHubClient, issue: JSON, *, passed: bool
 ) -> tuple[list[CheckFinding], str | None]:
     """Return the readiness warning and the target to write, without writing."""
     target = "Ready" if passed else "Draft"
@@ -221,7 +220,7 @@ def _vet_prose(body: str) -> None:
 def _prepare_comment(
     ref: IssueRef,
     client: GitHubClient,
-    issue: dict[str, object],
+    issue: JSON,
     findings: list[CheckFinding],
     *,
     passed: bool,

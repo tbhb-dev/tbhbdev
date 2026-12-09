@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+lazy from tbhbdev.support.json import JSON
+
 
 @dataclass(frozen=True)
 class LegacyNote:
@@ -83,7 +85,7 @@ def proposed_decisions(notes: Sequence[LegacyNote]) -> list[str]:
     return [n.id for n in notes if n.type == "Decision" and n.status == "Proposed"]
 
 
-def report(checked: int, notes: Sequence[LegacyNote]) -> dict[str, object]:
+def report(checked: int, notes: Sequence[LegacyNote]) -> JSON:
     """Build the import check report for blocks that carry a legacy status."""
     mapped, receipt = map_statuses(notes)
     return {
