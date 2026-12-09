@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict, cast
 
 from tbhbdev.identity.trailers import KEY_GEN, WRAPPED_VALUE
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -201,7 +202,7 @@ def approving_review(
 def check_run_ids(rollup: Iterable[object]) -> list[int]:
     """The check run ids the rollup's detail links name, in order."""
     found = (
-        CHECK_RUN_URL.search(str(cast("dict[str, object]", entry).get("detailsUrl")))
+        CHECK_RUN_URL.search(str(cast("JSON", entry).get("detailsUrl")))
         for entry in rollup
     )
     return [int(match[1]) for match in found if match]

@@ -63,12 +63,14 @@ elif sys.argv[1:3] == ["api", "graphql"] and "dequeuePullRequest" in " ".join(sy
     kind = "dequeue"
 elif sys.argv[1] == "api" and "/compare/" in sys.argv[-3]:
     kind = "compare"
+elif sys.argv[1] == "api" and sys.argv[-3].endswith("/commits"):
+    kind = "commits"
 elif sys.argv[1] == "api":
     kind = "rules" if sys.argv[2] != "graphql" else "queue"
 else:
     kind = sys.argv[2] if sys.argv[1] == "pr" else "?"
 # The rules and repo reads have their own logs.
-own_logs = ("settings", "repo", "rules", "reviews", "compare")
+own_logs = ("settings", "repo", "rules", "reviews", "compare", "commits")
 logname = f"gh.{{kind}}.log" if kind in own_logs else (
     "gh.repo.log" if repo else "gh.log"
 )
@@ -144,6 +146,9 @@ class Tools:
             "compare_rc": 0,
             "compare_out": "",
             "compare_err": "",
+            "commits_rc": 0,
+            "commits_out": "",
+            "commits_err": "",
             "reviews_rc": 0,
             "reviews_out": "",
             "reviews_err": "",

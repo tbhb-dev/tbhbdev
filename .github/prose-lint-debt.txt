@@ -9,7 +9,6 @@ docs/README.md
 factory/cli/docs/AGENTS.md
 factory/cli/docs/index.md
 factory/cli/docs/reference/admin.md
-factory/cli/docs/reference/adr.md
 factory/cli/docs/reference/agent-hosts.md
 factory/cli/docs/reference/agent-tools/agent-configuration.md
 factory/cli/docs/reference/agent-tools/agent-isolation-limits.md
