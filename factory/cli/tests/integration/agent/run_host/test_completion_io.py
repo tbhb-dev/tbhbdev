@@ -11,14 +11,6 @@ from unittest.mock import Mock
 lazy import subprocess
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    PUSH_RUN,
-    Child,
-    bazel_run,
-    make_base,
-    preparation,
-)
 
 from tbhbdev.agent import credentials, process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Invalid, Profile
@@ -34,6 +26,14 @@ from tbhbdev.testing.builders.agent_host_example import (
     git,
     make_run,
     repository,
+)
+from tbhbdev.testing.builders.run_host_fixtures import (
+    HOST_FIXTURES,
+    PUSH_RUN,
+    Child,
+    bazel_run,
+    make_base,
+    preparation,
 )
 lazy from tbhbdev.agent.run_host import state
 

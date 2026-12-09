@@ -161,3 +161,37 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/run_host:state",
     ],
 )
+
+cli_py_library(
+    name = "run_host_fixtures",
+    srcs = ["run_host_fixtures.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent_host_example",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:process_group",
+        "//factory/cli/src/tbhbdev/agent:push",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/bundle:home",
+        "//factory/cli/src/tbhbdev/agent/run_host:auth",
+        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
+        "//factory/cli/src/tbhbdev/agent/run_host:bazel_shutdown",
+        "//factory/cli/src/tbhbdev/agent/run_host:harness",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_library(
+    name = "fixed_tools",
+    srcs = ["fixed_tools.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent",
+        "@cli_pip//pytest",
+    ],
+)

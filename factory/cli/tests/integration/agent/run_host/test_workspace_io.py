@@ -11,11 +11,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    preparation,
-    shipped_bundle,
-)
 
 from tbhbdev.agent import (
     credentials,
@@ -41,6 +36,11 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     preparation_failure,
     repository,
+)
+from tbhbdev.testing.builders.run_host_fixtures import (
+    HOST_FIXTURES,
+    preparation,
+    shipped_bundle,
 )
 lazy from tbhbdev.agent.run_host import state
 

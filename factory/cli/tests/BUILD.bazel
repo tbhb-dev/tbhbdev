@@ -88,6 +88,7 @@ cli_py_library(
     deps = [
         ":fake_tool",
         "//factory/cli/src/tbhbdev:plugins",
+        "//factory/cli/src/tbhbdev/testing/builders:fixed_tools",
         "@cli_pip//pytest",
     ],
 )
@@ -368,35 +369,12 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "run_host_fixtures",
-    srcs = ["run_host_fixtures.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:credentials",
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:process_group",
-        "//factory/cli/src/tbhbdev/agent:push",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/bundle:home",
-        "//factory/cli/src/tbhbdev/agent/run_host:auth",
-        "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
-        "//factory/cli/src/tbhbdev/agent/run_host:bazel_shutdown",
-        "//factory/cli/src/tbhbdev/agent/run_host:harness",
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_library(
     name = "host_fixtures",
     testonly = True,
     srcs = ["host_fixtures.py"],
     imports = ["."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":run_host_fixtures",
         ":runfile_fixtures",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/agent:admission",
@@ -408,6 +386,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/src/tbhbdev/testing/builders:credential_values",
+        "//factory/cli/src/tbhbdev/testing/builders:run_host_fixtures",
         "@cli_pip//pytest",
     ],
 )

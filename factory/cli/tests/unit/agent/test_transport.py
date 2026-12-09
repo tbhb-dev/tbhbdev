@@ -11,21 +11,16 @@ import pytest
 from tbhbdev.agent import model, transport
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.support import ssh
-from tbhbdev.testing.builders.agent import LINUX, settings, trusted_executables
+from tbhbdev.testing.builders.agent import LINUX, settings
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
 
-pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
+pytestmark = pytest.mark.usefixtures("isolated_home", "fixed_tools")  # noqa: V107
 
 
 class ReadTimeout(TypedDict, total=False, closed=True):
     timeout: float
-
-
-@pytest.fixture(autouse=True)
-def fixed_tools(monkeypatch: pytest.MonkeyPatch) -> None:
-    trusted_executables(monkeypatch)
 
 
 def fixed_reading(monkeypatch: pytest.MonkeyPatch, payload: str) -> None:

@@ -23,6 +23,7 @@ import pytest
 from fake_tool import pr_git_baseline as pr_git_baseline  # noqa: PLC0414
 
 from tbhbdev import plugins
+from tbhbdev.testing.builders.fixed_tools import fixed_tools as fixed_tools  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

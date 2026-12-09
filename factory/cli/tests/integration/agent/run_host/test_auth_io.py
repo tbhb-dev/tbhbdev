@@ -10,17 +10,17 @@ lazy import subprocess
 lazy from collections.abc import Callable
 
 import pytest
-from run_host_fixtures import (
-    HOST_FIXTURES,
-    Child,
-    preparation,
-)
 
 from tbhbdev.agent import credentials, process_group, push, runfiles, worktree_checkout
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.agent.run_host import workspace as host_workspace
 from tbhbdev.testing.builders.agent_host_example import make_run
+from tbhbdev.testing.builders.run_host_fixtures import (
+    HOST_FIXTURES,
+    Child,
+    preparation,
+)
 
 __all__ = ["pytestmark"]
 

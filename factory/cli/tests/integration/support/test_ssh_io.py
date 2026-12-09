@@ -8,15 +8,9 @@ import pytest
 
 from tbhbdev.support import ssh
 from tbhbdev.support.model import Invalid
-from tbhbdev.testing.builders.agent import trusted_executables
 from tbhbdev.testing.builders.agent_driver import write_standalone_fake
 
-pytestmark = pytest.mark.usefixtures("isolated_home")  # noqa: V107
-
-
-@pytest.fixture(autouse=True)
-def fixed_tools(monkeypatch: pytest.MonkeyPatch) -> None:
-    trusted_executables(monkeypatch)
+pytestmark = pytest.mark.usefixtures("isolated_home", "fixed_tools")  # noqa: V107
 
 
 @pytest.mark.parametrize("hostname", ["example-local", "example-local.example.com"])
