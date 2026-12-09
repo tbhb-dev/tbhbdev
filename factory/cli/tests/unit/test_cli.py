@@ -55,7 +55,7 @@ def test_usage_lists_every_tool() -> None:
         assert f"  {name}\n" in USAGE
 
 
-@pytest.mark.parametrize("name", ["nope", "unknown-tool"])
+@pytest.mark.parametrize("name", ["nope", "unknown-tool", "agy"])
 def test_unknown_tool_fails_with_usage(
     name: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -346,7 +346,7 @@ def test_help_does_not_import_any_tool_modules(tmp_path: Path) -> None:
     forbidden = (
         "tbhbdev.admin",
         "tbhbdev.adr",
-        "tbhbdev.agy",
+        "tbhbdev.agent.run_host.agy",
         "tbhbdev.analytics",
         "tbhbdev.bazel",
         "tbhbdev.cue_runtime",

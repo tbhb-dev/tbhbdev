@@ -20,7 +20,10 @@ package(default_testonly = True)
 
 exports_files(
     ["pytest.bzl"],
-    visibility = ["//factory/cli/tests/integration:__pkg__"],
+    visibility = [
+        "//factory/cli/tests/integration:__pkg__",
+        "//factory/cli/tests/integration/ci:__pkg__",
+    ],
 )
 
 repo_files(
@@ -276,17 +279,13 @@ filegroup(
         ["**"],
         exclude = ["BUILD.bazel"],
     ) + [
-        "//factory/cli/tests/integration:test_ast_grep_scan_inputs_io.py",
-        "//factory/cli/tests/integration:test_ci_workflow_io.py",
-        "//factory/cli/tests/integration:test_combine_coverage_io.py",
         "//factory/cli/tests/integration:test_content_review.py",
         "//factory/cli/tests/integration:test_issue.py",
-        "//factory/cli/tests/integration:test_issue_checks_workflow_io.py",
-        "//factory/cli/tests/integration:test_release_publish_workflow_io.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
         "//factory/cli/tests/integration/bazel:package_files",
+        "//factory/cli/tests/integration/ci:package_files",
         "//factory/cli/tests/integration/config:package_files",
         "//factory/cli/tests/integration/gh_app:package_files",
         "//factory/cli/tests/integration/guard:package_files",
@@ -295,7 +294,6 @@ filegroup(
         "//factory/cli/tests/integration/pull_request:package_files",
         "//factory/cli/tests/integration/review:package_files",
         "//factory/cli/tests/unit:test_adr.py",
-        "//factory/cli/tests/unit:test_agy.py",
         "//factory/cli/tests/unit:test_cli.py",
         "//factory/cli/tests/unit:test_command.py",
         "//factory/cli/tests/unit:test_command_table.py",
@@ -356,14 +354,13 @@ filegroup(
         ":package_files",
         "//factory/cli/tests/integration/support:package_files",
         "//factory/cli/tests/unit:test_issue_check.py",
-        "//factory/cli/tests/unit:test_issue_decision.py",
         "//factory/cli/tests/unit:test_issue_edit.py",
         "//factory/cli/tests/unit:test_issue_export.py",
         "//factory/cli/tests/unit:test_issue_move_touches.py",
         "//factory/cli/tests/unit:test_issue_plan.py",
-        "//factory/cli/tests/unit:test_issue_replay.py",
         "//factory/cli/tests/unit:test_issue_status.py",
         "//factory/cli/tests/unit:test_issue_transfer.py",
+        "//factory/cli/tests/unit/content:test_issue_decision.py",
         "//factory/cli/tests/unit/scan_config:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
@@ -429,7 +426,7 @@ filegroup(
 filegroup(
     name = "agy_testdata",
     srcs = glob(["data/agy/**"]),
-    visibility = ["//factory/cli/tests/unit:__pkg__"],
+    visibility = ["//factory/cli/tests/integration/agent/run_host:__pkg__"],
 )
 
 cli_py_library(

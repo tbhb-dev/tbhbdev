@@ -118,6 +118,7 @@ def test_agy_build_text_names_the_worktree_and_forbids_background_waits() -> Non
         agy_project="/example/project",
         agy_brief="the brief",
     )
+    assert command[command.index("--output-format") + 1] == "stream-json"
     text = command[command.index("--print") + 1]
     assert text.startswith(
         f"Run shell commands in {files.worktree} unless the task names another"
