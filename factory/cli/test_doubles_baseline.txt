@@ -66,7 +66,6 @@ factory/cli/tests/unit/agent/test_shims.py
 factory/cli/tests/unit/agent/test_ssh_serve.py
 factory/cli/tests/unit/agent/test_sweep_io.py
 factory/cli/tests/unit/agent/test_transport.py
-factory/cli/tests/unit/bazel/test_wrapper_io.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
 factory/cli/tests/unit/gh_app/test_shim.py
