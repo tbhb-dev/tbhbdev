@@ -265,6 +265,14 @@ cli_py_library(
     srcs = ["issue_rehearse.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":issue_undo"],
+)
+
+cli_py_library(
+    name = "issue_undo",
+    srcs = ["issue_undo.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(

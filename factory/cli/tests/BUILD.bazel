@@ -366,6 +366,7 @@ filegroup(
         "//factory/cli/tests/unit:test_issue_rehearse.py",
         "//factory/cli/tests/unit:test_issue_status.py",
         "//factory/cli/tests/unit:test_issue_transfer.py",
+        "//factory/cli/tests/unit:test_issue_undo.py",
         "//factory/cli/tests/unit/content:test_issue_decision.py",
         "//factory/cli/tests/unit/scan_config:package_files",
     ],

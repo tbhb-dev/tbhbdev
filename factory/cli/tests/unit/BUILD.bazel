@@ -21,6 +21,7 @@ exports_files([
     "test_issue_rehearse.py",
     "test_issue_status.py",
     "test_issue_transfer.py",
+    "test_issue_undo.py",
     "test_secret.py",
     "test_secrets.py",
     "test_secrets_token.py",
@@ -406,6 +407,17 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:issue",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_undo",
+    srcs = ["test_issue_undo.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
