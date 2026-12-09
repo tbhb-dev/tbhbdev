@@ -28,18 +28,20 @@ from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
     from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 
 def inspect_output(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     limit: int | None,
     *,
     unsandboxed: bool = False,
 ) -> str:
-    monkeypatch.setattr(ssh, "execute", execute_ssh)
+    mocker.patch.object(ssh, "execute", execute_ssh)
     args = agent_arguments.parser("example").parse_args(
         execution_arguments("example.md")
     )
@@ -260,7 +262,7 @@ def test_inspection_holds_mirror_lock_and_hardens_git(
 @pytest.mark.parametrize("limit", [None, 1, 10])
 def test_inspection_reads_pushed_history(
     host: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     limit: int | None,
 ) -> None:
@@ -289,7 +291,7 @@ def test_inspection_reads_pushed_history(
     raw = git_in(source, "show", "--format=raw", "agent/sample")
     assert "second change \x1b[31m" in raw
     assert "Example \x1b[32m" in raw
-    output = inspect_output(monkeypatch, capsys, limit)
+    output = inspect_output(mocker, capsys, limit)
     assert "second" in output
     assert "default branch advanced" not in output
     assert "default-only" not in output
@@ -427,7 +429,7 @@ def assert_refused() -> None:
 @pytest.mark.parametrize("commits", [0, 2])
 def test_diff_returns_unpublished_commits(
     host: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     unsandboxed: bool,
     commits: int,
@@ -448,7 +450,7 @@ def test_diff_returns_unpublished_commits(
     git_in(source, "push", str(host / "origin.git"), "main")
     # The mirror still has the old pushed agent branch; it must not be used.
     before = git_in(tree, "status", "--porcelain")
-    output = inspect_output(monkeypatch, capsys, None, unsandboxed=unsandboxed)
+    output = inspect_output(mocker, capsys, None, unsandboxed=unsandboxed)
     assert "\x1b" not in output
     assert "upstream-only" not in output
     assert "pushed change" not in output
@@ -705,8 +707,8 @@ def reset_then_add(tree: Path, content: bytes) -> str:
     return base
 
 
-def mock_agent_run_for_diff(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ssh, "execute", execute_ssh)
+def mock_agent_run_for_diff(mocker: MockerFixture) -> None:
+    mocker.patch.object(ssh, "execute", execute_ssh)
     config = settings()
     request_args = agent_arguments.parser("example").parse_args(
         execution_arguments("example.md")
@@ -717,8 +719,8 @@ def mock_agent_run_for_diff(monkeypatch: pytest.MonkeyPatch) -> None:
     def load(_settings: Settings, _name: str) -> Run:
         return run
 
-    monkeypatch.setattr(agent_settings, "load", lambda: config)
-    monkeypatch.setattr(metadata, "load", load)
+    mocker.patch.object(agent_settings, "load", return_value=config)
+    mocker.patch.object(metadata, "load", load)
 
 
 def test_patch_export_refuses_unconfirmed_shutdown(host: Path) -> None:
@@ -743,7 +745,7 @@ def test_patch_export_refuses_unconfirmed_shutdown(host: Path) -> None:
 )
 def test_finished_build_exports_complete_patch_offline(
     host: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsysbinary: pytest.CaptureFixture[bytes],
     history: str,
 ) -> None:
@@ -771,7 +773,7 @@ def test_finished_build_exports_complete_patch_offline(
     (state / "sample.head").write_text(tip)
     (state.parent / "agent-mirrors").rename(host / "offline")
 
-    mock_agent_run_for_diff(monkeypatch)
+    mock_agent_run_for_diff(mocker)
     args = ["diff", "sample", "--patch"]
     (state / "sample.phase").write_text("ended")
     assert run_agent(args) == 1

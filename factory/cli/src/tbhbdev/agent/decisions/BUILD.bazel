@@ -34,7 +34,10 @@ cli_py_library(
     srcs = ["limits.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:model"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_host",
+    ],
 )
 
 cli_py_library(

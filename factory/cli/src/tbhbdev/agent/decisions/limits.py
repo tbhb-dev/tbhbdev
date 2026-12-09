@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from tbhbdev.agent.decisions.remote import remote_host
 from tbhbdev.agent.model import OS
 
 if TYPE_CHECKING:
@@ -264,3 +265,8 @@ def refuse_unfit(host: Host, decision: Decision, *, ignore: bool) -> Decision:
         message=f"{message}; pass --ignore-limits to launch anyway",
         reason="unfit",
     )
+
+
+def probe_script(host: Host | None = None) -> str:
+    """The script that prints the host numbers `parse_probe` reads."""
+    return remote_host.limits(host)
