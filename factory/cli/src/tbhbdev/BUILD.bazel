@@ -86,6 +86,7 @@ cli_py_library(
         ":escalate",
         ":issue",
         ":secret",
+        ":telemetry",
         ":version",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/agent/bundle:stamp",

@@ -3,8 +3,11 @@
 import json
 import math
 import os
+import re
 import stat
 import sys
+import time
+import urllib.request
 from contextlib import suppress
 from importlib.metadata import version
 from pathlib import Path
@@ -15,7 +18,7 @@ from tbhbdev import userconfig
 from tbhbdev.userconfig_model import TELEMETRY_EXPORT_KEYS, ConfigError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from tbhbdev.userconfig_model import TelemetryConfig
 
@@ -53,6 +56,9 @@ _MANAGED_SETTINGS = {
 }
 _SETTINGS_READ_LIMIT = 64 * 1024 + 1  # The extra byte detects oversize files.
 _REPORTED = Lock()
+_CALL_TIMEOUT = 1.0  # Seconds; a down endpoint must not hold the command.
+_PATH_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+_PATH_WORDS = 3
 
 
 def _apply_settings(path: Path, source: str, sources: dict[str, str]) -> None:
@@ -158,6 +164,73 @@ def attributes(**values: AttributeValue) -> None:
                 state.attributes[key] = value
                 if state.root is not None:
                     state.root.set_attribute(key, value)
+
+
+def _parent_name(pid: int) -> str:
+    with suppress(OSError):
+        return Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip()
+    return ""
+
+
+def _call_path(argv: Sequence[str]) -> str:
+    words: list[str] = []
+    for word in argv[:_PATH_WORDS]:
+        if not _PATH_WORD.fullmatch(word):
+            break
+        words.append(word)
+    return " ".join(("tbhbdev", *words))
+
+
+def call_line(argv: Sequence[str]) -> None:
+    """Send one log line for the call ARGV to the OTLP endpoint, if one is set.
+
+    The line has the command path, the caller's parent process, the run ID and
+    the time. A failed send changes nothing the command prints or returns.
+    """
+    with suppress(Exception):
+        config = userconfig.load_telemetry()
+        endpoint = (config.endpoint_override or os.environ.get(_KEYS[0], "")).strip()
+        if config.disabled or not endpoint:
+            return
+        ppid = os.getppid()
+        values = {
+            "tbhb.command.path": _call_path(argv),
+            "process.parent_pid": str(ppid),
+            "process.parent_name": _parent_name(ppid),
+            "tbhb.run.id": os.environ.get("TBHB_RUN_ID", ""),
+        }
+        record = {
+            "timeUnixNano": str(time.time_ns()),
+            "body": {"stringValue": f"call {values['tbhb.command.path']}"},
+            "attributes": [
+                {"key": key, "value": {"stringValue": value}}
+                for key, value in values.items()
+                if value
+            ],
+        }
+        body = {
+            "resourceLogs": [
+                {
+                    "resource": {
+                        "attributes": [
+                            {
+                                "key": "service.name",
+                                "value": {"stringValue": "tbhbdev-python"},
+                            }
+                        ]
+                    },
+                    "scopeLogs": [{"logRecords": [record]}],
+                }
+            ]
+        }
+        request = urllib.request.Request(  # noqa: S310 -- the scheme is checked as http(s) by the config
+            f"{endpoint.rstrip('/')}/v1/logs",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=_CALL_TIMEOUT):  # noqa: S310
+            pass
 
 
 def command(main: Callable[[], int]) -> int:
