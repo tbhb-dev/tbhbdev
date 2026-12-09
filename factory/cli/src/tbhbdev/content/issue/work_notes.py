@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 WORK_NOTE_KINDS = ("update", "evidence", "handoff", "blocker", "decision", "answer")
 
-_WORK_NOTE = Path(__file__).resolve().parents[1] / "pm"
+_WORK_NOTE = Path(__file__).resolve().parents[2] / "pm"
 
 
 @dataclass(frozen=True)

@@ -28,18 +28,13 @@ from tbhbdev import (
     userconfig,
 )
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue import client as issue_client
-from tbhbdev.content.issue import read as issue_read
-from tbhbdev.content.issue import relations as issue_relations
-from tbhbdev.content.issue import restore as issue_restore
+from tbhbdev.content.issue import client, read, relations, restore
 from tbhbdev.content.issue.client import GitHubClient, SubprocessError
 from tbhbdev.content.issue.plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content.issue import pickup as issue_pickup
-lazy from tbhbdev.content.issue import read_snapshot as issue_read_snapshot
-lazy from tbhbdev.content.issue import ruling as issue_ruling
+lazy from tbhbdev.content.issue import pickup, read_snapshot, ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -89,7 +84,7 @@ def _non_blank(raw: str) -> str:
 
 def _add_read_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
-    issue_read.add_freshness_flags(parser)
+    read.add_freshness_flags(parser)
     parser.add_argument("--limit", type=_positive_int, default=None)
     parser.add_argument("--cursor", type=_cursor, default=0)
     parser.set_defaults(handler=_run_read)
@@ -119,7 +114,7 @@ def _build_new_parser(prog: str) -> _Parser:
     listing.add_argument("--plan", type=_non_blank, help="Only issues in this plan.")
 
     view = sub.add_parser("view", help="View a GitHub issue.")
-    issue_restore.add_flags(sub.add_parser, listing, view, _non_blank)
+    restore.add_flags(sub.add_parser, listing, view, _non_blank)
 
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
@@ -135,7 +130,7 @@ def _build_new_parser(prog: str) -> _Parser:
         writer.add_argument("id", type=_non_blank)
         _add_write_flags(writer)
 
-    issue_ruling.add_arguments(sub.add_parser, _non_blank)
+    ruling.add_arguments(sub.add_parser, _non_blank)
     return parser
 
 
@@ -202,13 +197,13 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
     if args.dry_run:
         return json.dumps({"dry_run": True, "issue": current | payload})
     updated = api.rest("PATCH", ref.path, dict(payload))
-    issue_client.audit(ref, args.verb, "pass")
+    client.audit(ref, args.verb, "pass")
     return json.dumps({"dry_run": False, "issue": updated})
 
 
 def _run_write(args: argparse.Namespace) -> str:
     writer = userconfig.load_issue().writer
-    ref = issue_read.qualified_ref(args.id)
+    ref = read.qualified_ref(args.id)
     if writer == "github" or (writer is None and args.verb == "comment" and ref):
         if ref is None or args.if_sha is not None or args.lock_held:
             msg = "GitHub writes require owner/repo#N and accept no vault flags"
@@ -326,7 +321,7 @@ def _run_new(argv: list[str], prog: str) -> int:
         args = parser.parse_args(argv)
         if args.verb == "update" and args.title is None and args.state is None:
             parser.error("update needs --title or --state")
-        if (status := issue_restore.run_if_requested(args)) is not None:
+        if (status := restore.run_if_requested(args)) is not None:
             return status
         output = getattr(args, "handler", _run_write)(args)
     except (_UsageError, ArgumentTypeError, content.Refused, ConfigError) as exc:
@@ -372,10 +367,10 @@ def _run_staged(argv: list[str], prog: str) -> int:
         type=Path,
         help="Inventory with entries (name, id, aliases) and an optional id_map.",
     )
-    relations = commands.add_parser(
+    relations_audit = commands.add_parser(
         "relations-audit", help="Audit issue relations on a snapshot."
     )
-    relations.add_argument("file", type=Path)
+    relations_audit.add_argument("file", type=Path)
     move_touches = commands.add_parser(
         "move-touches",
         help="Move Touches: lines before ## Context to the end of ## Context.",
@@ -391,7 +386,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     record_audit.add_argument("file", type=Path)
     args = parser.parse_args(argv)
     readers = {
-        "relations-audit": issue_relations.audit,
+        "relations-audit": relations.audit,
         "record-audit": issue_record_audit.run,
         "ids": issue_ids.run,
         "import": _run_import,
@@ -450,7 +445,7 @@ def _read(source: str) -> tuple[str, str | None]:
     """Return the text to lint and the type the source names, if any."""
     if source == "-":
         return sys.stdin.read(), None
-    if (ref := issue_read.qualified_ref(source)) is None:
+    if (ref := read.qualified_ref(source)) is None:
         return Path(source).read_text(encoding="utf-8"), None
     issue = GitHubClient().rest("GET", ref.path)
     text = f"# {issue['title']}\n\n{issue.get('body') or ''}"
@@ -486,15 +481,15 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["-h"], ["--help"]):
         issue_help.run(argv, prog)
     if argv[:1] in (["create"], ["decision"]):
-        command = issue_creation if argv[0] == "create" else issue_read_snapshot
+        command = issue_creation if argv[0] == "create" else read_snapshot
         return command.main(argv[1:], prog)
     if argv[:1] in (["edit"], ["refresh"]):
-        run = issue_edit.main if argv[0] == "edit" else issue_read_snapshot.refresh_main
+        run = issue_edit.main if argv[0] == "edit" else read_snapshot.refresh_main
         return run(argv[1:], prog)
     if argv[:1] in (["pickup"], ["replay"]):
-        return issue_pickup.main(argv, prog)
+        return pickup.main(argv, prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
-    if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:
+    if argv and argv[0] in NEW_VERBS | {"restore"} | ruling.VERBS:
         return _run_new(argv, prog)
     return close.main(["issue", *argv], prog=prog)

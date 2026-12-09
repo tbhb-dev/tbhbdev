@@ -11,7 +11,6 @@ from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
 from tbhbdev.content.issue import journal as issue_journal
-from tbhbdev.content.issue import pickup as issue_pickup
 from tbhbdev.content.issue import read_snapshot as reads
 from tbhbdev.content.issue import restore
 from tbhbdev.content.issue import snapshot as snap
@@ -752,7 +751,7 @@ def test_v7_gap_refuses_then_a_rebuild_checkpoints_and_the_next_list_replays(
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     clients = [_world({1: "a"}, [])]
     monkeypatch.setattr(reads, "GitHubClient", lambda: clients[0])
-    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: clients[0])
+    monkeypatch.setattr("tbhbdev.content.issue.pickup.GitHubClient", lambda: clients[0])
     gap, late = {"from": 3, "to": 9}, _issue_event(10, "tbhb-dev/alpha", 1)
     page = {"gap": gap, "events": [late], "last_seq": 10}
     plan = tmp_path / "plans.json"
@@ -800,7 +799,7 @@ def test_v8_a_stale_backlog_stops_pickup_until_issue_refresh(
     _gateway_env(monkeypatch, path)
     world = _world({1: "edited"}, [])
     monkeypatch.setattr(reads, "GitHubClient", lambda: world)
-    monkeypatch.setattr(issue_pickup, "GitHubClient", lambda: world)
+    monkeypatch.setattr("tbhbdev.content.issue.pickup.GitHubClient", lambda: world)
     plan = tmp_path / "plans.json"
     plan.write_text('{"id_map": {}, "plans": [], "watcher_history": []}', "utf-8")
     pickup = ["issue", "pickup", str(plan), "--repo", "tbhb-dev/alpha", "--snapshot"]
