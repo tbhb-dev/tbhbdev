@@ -96,7 +96,7 @@ def test_redirects_home_and_xdg(tmp_path: Path) -> None:
 
 
 def io_tagged_targets(
-    packages: list[str], root: Path = Path(__file__).parent
+    packages: list[str], root: Path = Path(__file__).parents[2]
 ) -> list[str]:
     test_package = "factory/cli/tests"
     names: list[str] = []
@@ -123,7 +123,7 @@ def assert_io_baseline(names: list[str], baseline: Path) -> None:
 
 def test_io_baseline_can_only_shrink() -> None:
     names = io_tagged_targets(os.environ["IO_PACKAGES"].split())
-    assert_io_baseline(names, Path(__file__).with_name("io_test_baseline.txt"))
+    assert_io_baseline(names, Path(__file__).parents[2] / "io_test_baseline.txt")
 
 
 @pytest.fixture
