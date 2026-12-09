@@ -76,6 +76,8 @@ services:
       DEFAULT_POOL_SIZE: "25"
       AUTH_TYPE: scram-sha-256
       AUTH_USER: pgbouncer_auth
+      # The image's `*` database line takes auth_user from DB_USER (default postgres).
+      DB_USER: pgbouncer_auth
       AUTH_DBNAME: postgres
       AUTH_FILE: /etc/pgbouncer/userlist.txt
       AUTH_QUERY: SELECT usename, passwd FROM pgbouncer_auth.get_auth($1)
