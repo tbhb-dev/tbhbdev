@@ -1,6 +1,7 @@
 # Host health
 
-The worker polls the `host-health` task queue in the `host-health` namespace.
+The worker polls the shared `host-health` task queue and the `host-health-<host>` task queue in the `host-health` namespace.
+Choose the host with the required `-host` flag.
 Build it with `bazelisk build //factory/host-health/cmd/host-health`.
 Run its tests with `bazelisk test --config=ci //factory/host-health/...`.
 

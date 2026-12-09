@@ -7,6 +7,12 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
+filegroup(
+    name = "testdata",
+    srcs = glob(["testdata/**"]),
+    visibility = ["//factory/cli/tests/unit/guard/gh_pr:__pkg__"],
+)
+
 cli_py_test(
     name = "test_trailers",
     srcs = ["test_trailers.py"],
@@ -38,8 +44,8 @@ cli_py_library(
     testonly = True,
     srcs = ["identity_fixtures.py"],
     data = [
+        ":testdata",
         "//factory/cli/src/tbhbdev:module_entrypoint",
-        "//factory/cli/tests:identity_testdata",
     ],
     extra_deps = [
         "//factory/cli/src/tbhbdev:cli",

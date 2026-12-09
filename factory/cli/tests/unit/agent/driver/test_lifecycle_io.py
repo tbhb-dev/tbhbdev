@@ -15,7 +15,7 @@ from driver_scenarios import (
 )
 
 from tbhbdev.agent import lifecycle, metadata, model, transport
-from tbhbdev.agent.decisions import remote_run
+from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.support import polling, ssh
 

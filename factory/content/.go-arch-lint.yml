@@ -10,6 +10,8 @@ allow:
 
 components:
   content: {in: "."}
+  doc: {in: "doc"}
 
 deps:
   content: {mayDependOn: [content]}
+  doc: {mayDependOn: [doc]}

@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content import issue_journal
+from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import (
     CalledProcessError,
     IssueRef,

@@ -11,7 +11,7 @@ from typing import cast
 
 from tbhbdev.merge.command import main
 
-FIXTURE = Path(__file__).parents[2] / "testdata" / "pull_request" / "passing-draft.md"
+FIXTURE = Path(__file__).parents[1] / "pull_request" / "testdata" / "passing-draft.md"
 
 
 TARGET = "tbhb-dev/public-target"

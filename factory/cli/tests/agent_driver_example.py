@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions import remote_run
+from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.support import ssh

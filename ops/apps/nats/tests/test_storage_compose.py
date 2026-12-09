@@ -170,6 +170,14 @@ def _storage_config_vars() -> dict[str, str]:
     }
 
 
+def test_the_storage_config_is_private_to_the_container_user() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/storage.yml").read_text())
+    (task,) = (t for t in tasks if t["name"] == "storage | Render the server config")
+    template = task["ansible.builtin.template"]
+    assert template["mode"] == "0600"
+    assert template["owner"] == "{{ nats_container_id }}"
+
+
 def test_the_storage_config_leaves_logging_to_the_default_stderr_logger() -> None:
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(ROLE.parents[2] / "apps/nats"),
