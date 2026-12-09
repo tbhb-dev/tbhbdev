@@ -65,13 +65,21 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "go_brief_sections",
+    srcs = ["go_brief_sections.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "review_eval",
     srcs = ["review_eval.py"],
     data = [":review_prompt_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":review_doc",
+        ":go_brief_sections",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:files",
     ],
 )

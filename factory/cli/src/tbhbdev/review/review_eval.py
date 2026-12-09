@@ -2,12 +2,14 @@
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import asdict, dataclass
 from importlib.resources import files
 from typing import TYPE_CHECKING
 
-from tbhbdev.review.review_doc import ReviewError
+from tbhbdev.review import go_brief_sections
 from tbhbdev.support import files as support_files
+from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -17,6 +19,11 @@ _PROMPTS = "review_prompt_data"
 _ABLATION = "without-"
 # The Go arm may spend at most 1.5 times the generic tokens: 3 / 2.
 _TOKEN_NUMERATOR, _TOKEN_DENOMINATOR = 3, 2
+_STATE_NAME = "go-briefs.json"
+
+
+class EvalError(ValueError):
+    """The evaluation input or the saved state refuses the requested step."""
 
 
 @dataclass(frozen=True)
@@ -60,15 +67,32 @@ def go_sections() -> tuple[str, ...]:
     )
 
 
+def state_path() -> Path:
+    """Return the saved comparison and switch state the launcher reads."""
+    return load_base_dirs().state_home / "tbhbdev" / _STATE_NAME
+
+
 def fingerprint(*standards: str) -> str:
-    """Hash the brief templates and the given standard texts."""
+    """Hash the brief templates, the Go build sections and the standard texts."""
     digest = hashlib.sha256()
+    for kind, (title, text) in sorted(go_brief_sections.SECTIONS.items()):
+        digest.update(f"{kind}\0{title}\0{text}\0".encode())
     templates = sorted(files("tbhbdev.review").joinpath(_PROMPTS).iterdir(), key=str)
     for template in templates:
         digest.update(template.name.encode() + b"\0" + template.read_bytes() + b"\0")
     for text in standards:
         digest.update(text.encode() + b"\0")
     return digest.hexdigest()
+
+
+def live(root: Path, path: Path | None = None) -> bool:
+    """Report whether the Go briefs are on for the standards in this checkout."""
+    names = go_brief_sections.STANDARDS + go_brief_sections.CLI_STANDARDS
+    texts = (
+        support_files.read_text(root / "docs" / "standards" / name) or ""
+        for name in names
+    )
+    return is_active(state_path() if path is None else path, fingerprint(*texts))
 
 
 def compare(frozen: str, digest: str, runs: Iterable[Run]) -> Comparison:
@@ -79,14 +103,18 @@ def compare(frozen: str, digest: str, runs: Iterable[Run]) -> Comparison:
     for run in runs:
         if run.arm not in arms:
             message = f"Unknown arm: {run.arm}"
-            raise ReviewError(message)
+            raise EvalError(message)
         by_arm.setdefault(run.arm, []).append(run)
     for arm in sorted(arms - by_arm.keys()):
         message = f"Missing runs for arm: {arm}"
-        raise ReviewError(message)
-    if len({frozenset(r.task for r in arm_runs) for arm_runs in by_arm.values()}) != 1:
-        message = "Every arm must score the same tasks"
-        raise ReviewError(message)
+        raise EvalError(message)
+    counts = {
+        frozenset(Counter(r.task for r in arm_runs).items())
+        for arm_runs in by_arm.values()
+    }
+    if len(counts) != 1:
+        message = "Every arm must score the same tasks the same number of times"
+        raise EvalError(message)
     totals = {arm: _total(arm_runs) for arm, arm_runs in by_arm.items()}
     generic, go = totals["generic"], totals["go"]
     ablations = {s: totals[f"{_ABLATION}{s}"] for s in sections}
@@ -127,14 +155,14 @@ def activate(path: Path, digest: str) -> None:
     state = _read(path)
     if state is None:
         message = "No comparison recorded; run the evaluation first"
-        raise ReviewError(message)
+        raise EvalError(message)
     comparison, _ = state
     if comparison.fingerprint != digest:
         message = "Standards or templates changed since the comparison. Rerun it"
-        raise ReviewError(message)
+        raise EvalError(message)
     if not comparison.passed:
         message = "The Go arm did not pass the comparison"
-        raise ReviewError(message)
+        raise EvalError(message)
     _write(path, comparison, active=True)
 
 

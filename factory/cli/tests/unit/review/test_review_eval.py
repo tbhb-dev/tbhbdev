@@ -4,8 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.review import review_eval
-from tbhbdev.review.review_doc import ReviewError
+from tbhbdev.review import go_brief_sections, review_eval
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -82,11 +81,14 @@ def test_gate_compares_violations_rounds_and_tokens(
 
 def test_unmatched_or_incomplete_runs_are_refused() -> None:
     runs = _runs((1, 1, 10), (1, 1, 10))
-    with pytest.raises(ReviewError, match="without-G6"):
+    with pytest.raises(review_eval.EvalError, match="without-G6"):
         review_eval.compare(FROZEN, DIGEST, [r for r in runs if r.arm != "without-G6"])
-    with pytest.raises(ReviewError, match="same tasks"):
+    with pytest.raises(review_eval.EvalError, match="same tasks"):
         review_eval.compare(FROZEN, DIGEST, runs[1:])
-    with pytest.raises(ReviewError, match="Unknown arm"):
+    go_repeat = next(r for r in runs if r.arm == "go")
+    with pytest.raises(review_eval.EvalError, match="same number of times"):
+        review_eval.compare(FROZEN, DIGEST, [*runs, go_repeat])
+    with pytest.raises(review_eval.EvalError, match="Unknown arm"):
         review_eval.compare(FROZEN, DIGEST, [*runs, review_eval.Run("x", "t", 0, 0, 0)])
 
 
@@ -94,7 +96,7 @@ def test_activation_needs_a_passing_comparison(tmp_path: Path) -> None:
     state = tmp_path / "go-briefs.json"
     assert not review_eval.is_active(state, DIGEST)
     review_eval.save(state, _compare((2, 6, 1000), (3, 6, 1000)))
-    with pytest.raises(ReviewError, match="did not pass"):
+    with pytest.raises(review_eval.EvalError, match="did not pass"):
         review_eval.activate(state, DIGEST)
     assert not review_eval.is_active(state, DIGEST)
     review_eval.save(state, _compare((2, 6, 1000), (2, 6, 1000)))
@@ -104,7 +106,7 @@ def test_activation_needs_a_passing_comparison(tmp_path: Path) -> None:
 
 
 def test_activation_needs_a_comparison(tmp_path: Path) -> None:
-    with pytest.raises(ReviewError, match="No comparison"):
+    with pytest.raises(review_eval.EvalError, match="No comparison"):
         review_eval.activate(tmp_path / "go-briefs.json", DIGEST)
 
 
@@ -113,7 +115,7 @@ def test_a_changed_standard_or_template_turns_the_switch_off(tmp_path: Path) -> 
     review_eval.save(state, _compare((2, 6, 1000), (2, 6, 1000)))
     review_eval.activate(state, DIGEST)
     assert not review_eval.is_active(state, "other")
-    with pytest.raises(ReviewError, match="Rerun"):
+    with pytest.raises(review_eval.EvalError, match="Rerun"):
         review_eval.activate(state, "other")
 
 
@@ -122,3 +124,36 @@ def test_fingerprint_follows_templates_and_standards() -> None:
     assert base == review_eval.fingerprint("standard")
     assert base != review_eval.fingerprint("standard", "more")
     assert base != review_eval.fingerprint("changed")
+
+
+def test_fingerprint_follows_the_go_build_sections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = review_eval.fingerprint("standard")
+    sections = dict(go_brief_sections.SECTIONS)
+    sections["build"] = ("Go build", "changed")
+    monkeypatch.setattr(go_brief_sections, "SECTIONS", sections)
+    assert review_eval.fingerprint("standard") != base
+
+
+def test_live_reads_the_standards_of_the_checkout(tmp_path: Path) -> None:
+    standards = tmp_path / "root" / "docs" / "standards"
+    standards.mkdir(parents=True)
+    state = tmp_path / "go-briefs.json"
+    assert not review_eval.live(tmp_path / "root", state)
+    texts = (standards / n for n in go_brief_sections.STANDARDS)
+    for page in texts:
+        page.write_text("rules\n", encoding="utf-8")
+    digest = review_eval.fingerprint(
+        *(
+            (standards / n).read_text("utf-8") if (standards / n).exists() else ""
+            for n in go_brief_sections.STANDARDS + go_brief_sections.CLI_STANDARDS
+        )
+    )
+    review_eval.save(
+        state, review_eval.compare(FROZEN, digest, _runs((2, 6, 9), (2, 6, 9)))
+    )
+    review_eval.activate(state, digest)
+    assert review_eval.live(tmp_path / "root", state)
+    (standards / "go.md").write_text("changed\n", encoding="utf-8")
+    assert not review_eval.live(tmp_path / "root", state)

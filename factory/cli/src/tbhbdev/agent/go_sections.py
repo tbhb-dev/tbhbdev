@@ -5,6 +5,8 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.review import review_eval
+from tbhbdev.review.go_brief_sections import CLI_STANDARDS, SECTIONS, STANDARDS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,8 +45,6 @@ _GO_TEST = re.compile(
     r'name\s*=\s*"([\w.-]+)"|\s*name\s*=\s*"(go_format_test)")',
     re.MULTILINE,
 )
-_STANDARDS = ("go.md", "go-boundaries.md", "go-testing.md", "go-performance.md")
-_CLI_STANDARDS = ("ux-cli-human.md", "ux-cli-agent.md", "configuration.md")
 _DESIGN = "factory/docs/designs/go-cli-bootstrap"
 _CLI_DESIGN = (
     f"A2 `{_DESIGN}/E-modules-and-bazel.md`",
@@ -52,40 +52,6 @@ _CLI_DESIGN = (
     f"A6 `{_DESIGN}/C-output-and-errors.md`",
     f"A8 `{_DESIGN}/D-configuration.md`",
 )
-_SECTIONS = {
-    "build": (
-        "Go build",
-        (
-            "Before editing, record the property, its kind (safety or liveness), "
-            "assumptions and witness. State the caller contract. Keep parsing and "
-            "dispatch in the command, policy and interfaces in the domain, and I/O "
-            "in adapters. Use the existing runner and test helpers. Declare changed "
-            "package edges. Exercise the real caller and record each Verification "
-            "result and target."
-        ),
-    ),
-    "review": (
-        "Go review",
-        (
-            "Within the assigned tier and round, trace changed command, domain and "
-            "adapter edges. Check settings origins, error and exit mapping, streams, "
-            "the stated property and its witness. Compare the Gazelle and Bazel "
-            "evidence for the listed targets with the PR's Verification, coverage and "
-            "budgets. Cite the path, observed behavior and check for each finding."
-        ),
-    ),
-    "ci_fix": (
-        "Go CI fix",
-        (
-            "Reproduce the failing label with `bazelisk test <failing-label> "
-            "--test_output=errors`. Fix the import edge, analyzer finding, stale "
-            "input, property or budget that caused it. Compare budget measurements "
-            "with the pinned baseline. Inspect the Gazelle diff, rerun the failing "
-            "label and run the affected checks below. Record the before and after "
-            "results."
-        ),
-    ),
-}
 
 
 def _checkout_paths(names: list[str]) -> set[PurePosixPath]:
@@ -97,10 +63,22 @@ def _checkout_paths(names: list[str]) -> set[PurePosixPath]:
     }
 
 
-def evaluation(request: RunRequest) -> tuple[str, str | None] | None:
-    """Return the Go evaluation template and the optional PR base."""
+def live(workspace: Path) -> bool:
+    """Report whether a passing comparison switched the Go briefs on."""
+    return review_eval.live(workspace)
+
+
+def evaluation(
+    request: RunRequest, *, active: bool = False
+) -> tuple[str, str | None] | None:
+    """Return the Go template and the optional PR base.
+
+    An evaluation run opts in by attribute. After activation (`active`) every
+    run does, and a review or CI fix without a base keeps the generic brief.
+    """
     attributes = dict(request.attributes)
-    if attributes.get("tbhb.brief.go-sections") != "true":
+    opted_in = attributes.get("tbhb.brief.go-sections") == "true"
+    if not (opted_in or active):
         return None
     if request.profile is Profile.REVIEW:
         kind = "review"
@@ -111,6 +89,8 @@ def evaluation(request: RunRequest) -> tuple[str, str | None] | None:
     else:
         return None
     if not (base := attributes.get("tbhb.brief.go-base")):
+        if not opted_in:
+            return None
         message = (
             "Go evaluation reviews and CI fixes need --attr tbhb.brief.go-base=REF"
         )
@@ -153,7 +133,7 @@ def _labels(
 
 
 def _pages(files: set[PurePosixPath], *, cli: bool) -> list[str]:
-    standards = _STANDARDS + (_CLI_STANDARDS if cli else ())
+    standards = STANDARDS + (CLI_STANDARDS if cli else ())
     pages = [f"- `docs/standards/{page}`" for page in standards]
     if cli:
         architecture = _CLI_MODULE / "docs/architecture"
@@ -188,7 +168,7 @@ def render(kind: str, workspace: Path, paths: list[str], tracked: list[str]) -> 
     cli = any(p.is_relative_to(root) for p in selected for root in _CLI_MODULES)
     if _CLI_MODULE in modules:
         packages.add(_CLI_MODULE / "go_checks")
-    title, instructions = _SECTIONS[kind]
+    title, instructions = SECTIONS[kind]
     lines = [f"\n\n## {title}", "", instructions, "", "Cite applicable rules by ID."]
     lines.extend(_pages(files, cli=cli))
     if modules:
