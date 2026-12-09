@@ -60,7 +60,7 @@ To fix these, make one `gh pr list` call before the loop and wait on an event. I
 The ast-grep rules `efficiency-001-py`, `efficiency-001-go`, `efficiency-003-py`, `efficiency-003-go`, and `efficiency-005-py` live in `lib/rules/lint/ast_grep/rules/efficiency/`. Each has rule tests. `@tbhb_rules//lint/ast_grep:efficiency_planted_test` scans a planted breach in each language and expects every rule to fire.
 
 `//factory/cli:ast_grep_efficiency` scans the Python package and lists the files that already breach a rule in `factory/cli/efficiency_baseline.txt`. The baseline may only shrink.
-No scan of the Go modules runs the Go rules yet. A reviewer checks Go for `efficiency-001`, `efficiency-003`, and `efficiency-005`. A reviewer also checks `efficiency-002` and `efficiency-004` in each pull request.
+No scan of the Go modules runs the Go rules yet. Pull request review covers Go for `efficiency-001`, `efficiency-003`, and `efficiency-005`, and every language for `efficiency-002` and `efficiency-004`.
 
 ## Exceptions
 
