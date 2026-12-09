@@ -10,16 +10,6 @@ import time
 from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    CHILD,
-    EARLY,
-    LATE,
-    LAUNCH,
-    OTHER,
-    ROOT,
-    SESSION_HASH,
-    Json,
-)
 from unit.identity.identity_fixtures import (
     NOW,
     SRC,
@@ -33,6 +23,16 @@ from unit.identity.identity_fixtures import (
 
 from tbhbdev.identity import records, sessions, storage
 from tbhbdev.identity.claude import hooks as claude_hooks
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    EARLY,
+    LATE,
+    LAUNCH,
+    OTHER,
+    ROOT,
+    SESSION_HASH,
+)
+lazy from tbhbdev.support.json import JSON
 
 RECORD_WRITER = """
 import sys
@@ -184,7 +184,7 @@ def test_claim_launch_goes_to_the_first_root_session(launch_file: Path) -> None:
     ],
 )
 def test_claim_launch_leaves_an_invalid_file_alone(
-    launch_file: Path, content: Json
+    launch_file: Path, content: JSON
 ) -> None:
     launch_file.write_text(json.dumps(content))
     assert sessions.claim_launch(ROOT) == {}
@@ -239,7 +239,7 @@ def test_start_fields_claims_the_launch_for_a_root_that_began_elsewhere(
 
 
 def claude_event(repo: Path, session: str, agent: str | None = None) -> None:
-    data: Json = {"session_id": session, "hook_event_name": "SessionStart"}
+    data: JSON = {"session_id": session, "hook_event_name": "SessionStart"}
     claude_hooks.handle_claude(
         {**data, "cwd": str(repo), **({"agent_id": agent} if agent else {})}, {}
     )
