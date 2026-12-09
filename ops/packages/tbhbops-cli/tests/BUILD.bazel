@@ -37,7 +37,7 @@ ops_py_test(
     imports = ["."],
     deps = [
         "//ops/packages/tbhbops-cli/src",
-        "//ops/packages/tbhbops-cli/src/tbhbops_cli/testing",
+        "//ops/packages/tbhbops-cli/src/tbhbops_cli/testing",  # keep
         "//ops/packages/tbhbops/src",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
