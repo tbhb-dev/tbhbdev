@@ -192,20 +192,17 @@ def test_clean_and_ensure_head(
     _assert_stopped(err.getvalue())
 
     orig_git = edge.git
+    failed_command = "ls-files"
 
-    def fail_on(cmd: str) -> object:
-        def wrapper(*args: str, **kw: object) -> object:
-            if args[0] == cmd:
-                return subprocess.CompletedProcess(args, 1, b"##[notice]err\n", b"")
-            return orig_git(*args, **kw)
+    def git(*args: str, **kw: object) -> object:
+        if args[0] == failed_command:
+            return subprocess.CompletedProcess(args, 1, b"##[notice]err\n", b"")
+        return orig_git(*args, **kw)
 
-        return wrapper
-
-    git = mocker.patch.object(edge, "git", autospec=True)
-    git.side_effect = fail_on("ls-files")
+    mocker.patch.object(edge, "git", autospec=True, side_effect=git)
     assert not edge.clean(repo, env)
     _git(repo, env, "checkout", "-q", base)
-    git.side_effect = fail_on("submodule")
+    failed_command = "submodule"
     sub_err = io.StringIO()
     assert not edge.ensure_head(head, ran=True, cwd=repo, env=env, stderr=sub_err)
     _assert_stopped(sub_err.getvalue())

@@ -6,14 +6,12 @@
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import TYPE_CHECKING, override
+from typing import override
 
 import pytest
+from pytest_mock import MockerFixture
 
 from tbhb_telemetry import exporter
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
 
 
 class TestExporter:

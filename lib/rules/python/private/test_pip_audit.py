@@ -46,9 +46,7 @@ def runs(
         calls.append((command, kwargs | {"cwd": Path.cwd()}))
         return subprocess.CompletedProcess(command, next(codes))
 
-    mocker.patch.object(
-        pip_audit.subprocess, "run", autospec=True, side_effect=fake_run
-    )
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fake_run)
     return calls
 
 
@@ -98,8 +96,6 @@ def test_main_stops_when_the_export_fails(
         calls.append(command)
         return subprocess.CompletedProcess(command, 3)
 
-    mocker.patch.object(
-        pip_audit.subprocess, "run", autospec=True, side_effect=fake_run
-    )
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fake_run)
     assert pip_audit.main([]) == 3
     assert len(calls) == 1

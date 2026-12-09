@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture, MockType
+lazy from pytest_mock import MockerFixture
 
 from lint.preflight import preflight
 
@@ -621,11 +621,10 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
         _record_tested(command, tested)
         return b""
 
-    git = _configure_single_check(mocker, "affected-tests")
-    if mode != "single":
-        mocker.patch.dict(vars(sys), argv=["preflight"])
+    args = ["--check", "affected-tests"] if mode == "single" else []
+    mocker.patch.dict(vars(sys), argv=["preflight", *args])
     mocker.patch.dict(vars(preflight), ALWAYS=())
-    git.side_effect = fake_git
+    mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
     mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
     assert asyncio.run(preflight.main()) == 0
@@ -819,9 +818,9 @@ def test_record_result_counts_a_skipped_stage_as_passed(
     assert record.read_text() == f"tree {tree}\nbase {base}\nresult {expected}\n"
 
 
-def _configure_single_check(mocker: MockerFixture, check_name: str) -> MockType:
+def _configure_single_check(mocker: MockerFixture, check_name: str) -> None:
     mocker.patch.dict(vars(sys), argv=["preflight", "--check", check_name])
-    return mocker.patch.object(preflight, "git", autospec=True, return_value="")
+    mocker.patch.object(preflight, "git", autospec=True, return_value="")
 
 
 def _outcome_error(outcome: str) -> BaseException | None:
