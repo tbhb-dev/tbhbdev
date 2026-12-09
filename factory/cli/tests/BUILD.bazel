@@ -98,24 +98,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "analytics_fakes",
-    srcs = ["analytics_fakes.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-cli_py_library(
-    name = "analytics_server",
-    srcs = ["analytics_server.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        ":analytics_fakes",
-        "//factory/cli/src/tbhbdev/analytics:database",
-        "//factory/cli/src/tbhbdev/analytics:settings",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_library(
     name = "fake_tool",
     srcs = ["fake_tool.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
@@ -327,7 +309,6 @@ filegroup(
         "//factory/cli/tests/unit/agent/launch:package_files",
         "//factory/cli/tests/unit/agent/launch/decisions:package_files",
         "//factory/cli/tests/unit/agent/run_host:package_files",
-        "//factory/cli/tests/unit/analytics:package_files",
         "//factory/cli/tests/unit/bazel:package_files",
         "//factory/cli/tests/unit/build_launch:package_files",
         "//factory/cli/tests/unit/config:package_files",

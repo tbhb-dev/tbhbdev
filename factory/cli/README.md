@@ -25,7 +25,6 @@ uv tool install "git+https://github.com/tbhb-dev/tbhbdev#subdirectory=factory/cl
 - `admin` makes policy-controlled GitHub administration calls and appends each action to an audit log. See [GitHub administration](docs/reference/admin.md).
 - `adr new --from-decision N` drafts an architecture decision record from a GitHub Decision issue. See [Decision record commands](docs/reference/adr.md).
 - `agy` records plain-answer and file-tool runs as OpenTelemetry. `record --dir DIR -- agy ARGS` writes local traces and delta metrics, and `export DIR` sends them to `OTEL_EXPORTER_OTLP_ENDPOINT`.
-- `analytics` applies PostgreSQL migrations and checks the installed catalog contract.
 - The library function `tbhbdev.gitleaks_check.scan_text` scans text with gitleaks and raises `ScanRefused` on a finding or a failure. See [gitleaks check](docs/reference/gitleaks-check.md).
 - The library function `tbhbdev.prose_check.check_prose` runs vale, cspell and rumdl on text and raises `ProseRefused` on a finding or a failure. See [Prose check](docs/reference/prose-check.md).
 - `secret` reads and manages 1Password items through the `tbhbdev.secrets` library.
@@ -125,7 +124,6 @@ The GitHub credential (`gh`) is optional. Without it, a build run requests its G
 
 - [Documentation index](docs/index.md)
 - [Config](docs/reference/config.md)
-- [Analytics](docs/reference/analytics.md)
 - [Secrets](docs/reference/secrets.md)
 - [gitleaks check](docs/reference/gitleaks-check.md)
 - [Prose check](docs/reference/prose-check.md)
