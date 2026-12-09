@@ -6,11 +6,11 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from unit.content import snapshot_cases as sc
 
 from tbhbdev.content import issue_restore as issue_render
 from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content_model import Refused
+from tbhbdev.testing.fakes import snapshot_graphql as sc
 
 _SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
 _REPOS = ["tbhb-dev/alpha"]

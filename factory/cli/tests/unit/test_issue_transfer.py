@@ -6,10 +6,10 @@ from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
-from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
 from tbhbdev.content import issue_snapshot as snap
+from tbhbdev.testing.fakes import snapshot_graphql as sc
 
 _ID = "12345678-1234-4234-8234-123456789abc"
 

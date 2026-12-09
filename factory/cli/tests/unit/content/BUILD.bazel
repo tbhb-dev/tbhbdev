@@ -54,10 +54,10 @@ cli_py_test(
     srcs = ["test_issue_render.py"],
     imports = ["../.."],
     deps = [
-        ":snapshot_cases",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_restore",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql",
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
@@ -79,6 +79,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -93,6 +94,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql"],
 )
 
 cli_py_test(

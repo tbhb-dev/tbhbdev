@@ -106,7 +106,6 @@ factory/cli/tests/unit/agent/test_ssh_serve.py
 factory/cli/tests/unit/agent/test_state_home.py
 factory/cli/tests/unit/agent/test_sweep_io.py
 factory/cli/tests/unit/agent/test_transport.py
-factory/cli/tests/unit/content/test_issue_render.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
 factory/cli/tests/unit/gh_app/test_shim.py
@@ -189,8 +188,6 @@ factory/cli/tests/unit/repo/test_bootstrap_gh.py
 factory/cli/tests/unit/repo/test_bootstrap_log.py
 factory/cli/tests/unit/repo/test_settings.py
 factory/cli/tests/unit/support/test_tools_io.py
-factory/cli/tests/unit/test_issue_export.py
-factory/cli/tests/unit/test_issue_transfer.py
 factory/cli/tests/unit/test_plugins.py
 factory/cli/tests/unit/test_secret.py
 factory/cli/tests/unit/test_secrets.py
