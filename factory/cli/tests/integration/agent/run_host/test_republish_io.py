@@ -16,7 +16,7 @@ from tbhbdev.agent.run_host import execution, harness, preflight, publication
 from tbhbdev.guard import pre_push_guard as guard
 
 if TYPE_CHECKING:
-    from pytest_mock import MockerFixture, MockType
+    from pytest_mock import MockerFixture
 
     from tbhbdev.agent.run_host import state
 
@@ -81,7 +81,7 @@ def build_repo(tmp_path: Path, case: str) -> tuple[Path, Path, Path, str, str, s
 @pytest.fixture
 def scene(
     tmp_path: Path, mocker: MockerFixture, case: str
-) -> tuple[state.Run, Path, str, str, MockType]:
+) -> tuple[state.Run, Path, str, str, list[str]]:
     private = tmp_path / "private.toml"
     private.write_text(PRIVATE_CONFIG + RULES_BEYOND_ONE)
     origin, seed, ws, base, head, moved = build_repo(tmp_path, case)
@@ -103,10 +103,12 @@ def scene(
         return 0
 
     orig, twice = push.remote_git, False
+    commands: list[str] = []
 
     def local_remote(path: Path, *args: str, token: str | None = None) -> str:
         nonlocal twice
         assert path != ws
+        commands.extend(args[:1])
         if case == "second_refusal" and not twice and args and args[0] == "push":
             twice = True
             (seed / "third.txt").write_text("second\n")
@@ -119,34 +121,20 @@ def scene(
         tip = git(origin, "for-each-ref", "--format=%(objectname)", START_REF)
         return tip == commit
 
-    def stub(
-        target: object,
-        attr: str,
-        *,
-        return_value: object = None,
-        side_effect: object = None,
-    ) -> MockType:
-        return mocker.patch.object(
-            target,
-            attr,
-            autospec=True,
-            return_value=return_value,
-            side_effect=side_effect,
-        )
-
-    stub(rescue.secret_scan, "private_config", return_value=private)
-    stub(guard, "public_keys", side_effect=OSError)
-    stub(host_tools, "search", return_value=os.environ["PATH"])
-    stub(credentials, "github_token", return_value=None)
-    stub(preflight, "preflight")
-    stub(process_group, "prepare", return_value=ready)
-    stub(harness, "run_harness", return_value=0)
-    stub(credentials, "fresh_token", return_value=None)
-    stub(publication, "origin_contains", side_effect=origin_contains)
-    stub(publication, "read_pull_number", return_value="1")
-    stub(push, "run", side_effect=fake_push)
-    remote = stub(push, "remote_git", side_effect=local_remote)
-    return run, origin, head, moved, remote
+    patch = mocker.patch.object
+    patch(rescue.secret_scan, "private_config", autospec=True, return_value=private)
+    patch(guard, "public_keys", autospec=True, side_effect=OSError)
+    patch(host_tools, "search", autospec=True, side_effect=lambda: os.environ["PATH"])
+    patch(credentials, "github_token", autospec=True, return_value=None)
+    patch(preflight, "preflight", autospec=True, return_value=None)
+    patch(process_group, "prepare", autospec=True, return_value=ready)
+    patch(harness, "run_harness", autospec=True, return_value=0)
+    patch(credentials, "fresh_token", autospec=True, return_value=None)
+    patch(publication, "origin_contains", autospec=True, side_effect=origin_contains)
+    patch(publication, "read_pull_number", autospec=True, return_value="1")
+    patch(push, "run", autospec=True, side_effect=fake_push)
+    patch(push, "remote_git", autospec=True, side_effect=local_remote)
+    return run, origin, head, moved, commands
 
 
 @pytest.mark.parametrize(
@@ -171,13 +159,13 @@ def scene(
     ],
 )
 def test_republish(
-    scene: tuple[state.Run, Path, str, str, MockType],
+    scene: tuple[state.Run, Path, str, str, list[str]],
     case: str,
     rc: int,
     branch: str | None,
     snippet: str,
 ) -> None:
-    run, origin, head, moved, remote = scene
+    run, origin, head, moved, commands = scene
     assert execution.execute(run, "example") == rc
     assert run.files.path("exit_code").read_text() == f"{rc}\n"
     log_file = run.files.path("log")
@@ -204,7 +192,7 @@ def test_republish(
     elif case == "unchanged_secret":
         assert MISSING in log
         assert git(origin, "rev-parse", START_REF) == moved
-        assert {e.args[1] for e in remote.call_args_list}.isdisjoint({"push"})
+        assert "push" not in commands
     else:
         assert not git(origin, "for-each-ref", f"refs/heads/{BRANCH}")
         if case == "secret":
@@ -212,4 +200,4 @@ def test_republish(
         elif case == "second_refusal":
             assert "republish: kept local:" in log
             assert run.files.path("head").read_text().strip() == head
-            assert sum(e.args[1] == "push" for e in remote.call_args_list) == 1
+            assert commands.count("push") == 1

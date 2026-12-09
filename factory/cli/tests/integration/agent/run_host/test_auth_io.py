@@ -57,8 +57,13 @@ def test_refused_auth_is_moved_whole_to_private_recovery(
     prepared = dataclasses.replace(prepared, auth_before=source.read_text())
     target = Path(prepared.paths.codex_home) / "auth.json"
     refreshed = '{"tokens":{"access_token":"fixture-live-token"}}'
-    clock = mocker.patch.object(host_auth, "datetime", autospec=True)
-    clock.now.return_value = datetime(2026, 1, 1, tzinfo=UTC)
+    frozen = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def now(zone: object) -> datetime:
+        assert zone is UTC
+        return frozen
+
+    mocker.patch.object(host_auth, "datetime", autospec=True).now.side_effect = now
     mkdir = Path.mkdir
     names = iter(
         (
@@ -103,7 +108,6 @@ def test_refused_auth_is_moved_whole_to_private_recovery(
         "example-20260101T000000.000000Z",
         "example-20260101T000000.000001Z",
     }
-    clock.now.assert_called_with(UTC)
     assert source.read_text() == prepared.auth_before
     assert "fixture-live-token" not in run.files.path("log").read_text()
 

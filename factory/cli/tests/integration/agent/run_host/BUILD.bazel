@@ -356,6 +356,7 @@ cli_py_test(
     name = "test_intake_io",
     srcs = ["test_intake_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -381,6 +382,7 @@ cli_py_test(
     name = "test_preflight",
     srcs = ["test_preflight.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:host_tools",
