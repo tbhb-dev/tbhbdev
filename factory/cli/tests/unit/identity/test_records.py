@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 
 from tbhbdev.identity import records
 from tbhbdev.testing.builders.identity import LAUNCH
-lazy from tbhbdev.identity.records import Json
+lazy from tbhbdev.support.json import JSON
 
 
 @settings(database=None)
@@ -78,7 +78,7 @@ def test_as_dict() -> None:
 
 
 def test_first_str_takes_first_nonempty_string() -> None:
-    data: Json = {"a": "", "b": 3, "c": "yes", "d": "later"}
+    data: JSON = {"a": "", "b": 3, "c": "yes", "d": "later"}
     assert records.first_str(data, "a", "b", "c", "d") == "yes"
     assert records.first_str(data, "a", "b", "missing") is None
     assert records.first_str(data) is None

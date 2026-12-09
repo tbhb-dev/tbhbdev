@@ -86,8 +86,8 @@ cli_py_test(
     srcs = ["test_config.py"],
     imports = ["../.."],
     pyi_deps = [
-        "//factory/cli/src/tbhbdev/install:model",
         "@cli_pip//pytest_mock",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
     deps = [
         ":conftest",
@@ -130,7 +130,7 @@ cli_py_test(
     name = "test_hooks",
     srcs = ["test_hooks.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/install:model"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/install:hooks",
@@ -155,7 +155,7 @@ cli_py_test(
     name = "test_session_io",
     srcs = ["test_session_io.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/install:model"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/gh_app:shim",
@@ -169,6 +169,7 @@ cli_py_test(
     name = "test_settings",
     srcs = ["test_settings.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/install:hooks",
