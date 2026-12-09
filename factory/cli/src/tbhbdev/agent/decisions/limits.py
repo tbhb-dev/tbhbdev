@@ -4,7 +4,6 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from tbhbdev.agent.decisions.remote import remote_host
 from tbhbdev.agent.model import OS
 
 if TYPE_CHECKING:
@@ -67,11 +66,6 @@ class Reading:
     swap_used: int
     pressure: float | None
     swap_in: float | None = None
-
-
-def probe_script(host: Host | None = None) -> str:
-    """The shell script whose output `parse_probe` reads."""
-    return remote_host.limits(host)
 
 
 def parse(text: str) -> Reading | str:

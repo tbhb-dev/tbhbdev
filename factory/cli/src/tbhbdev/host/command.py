@@ -25,6 +25,7 @@ from tbhbdev import command, userconfig, version
 from tbhbdev.agent import admission, credentials, host_tools, settings
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, repo
+from tbhbdev.agent.decisions.remote import remote_host
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
@@ -167,7 +168,7 @@ def _host() -> tuple[Host, int]:
 
 def _probe(host: Host) -> str:
     """The launcher's probe, run here."""
-    return tool_pins.tool_command(["sh", "-c", limits.probe_script(host)]).stdout
+    return tool_pins.tool_command(["sh", "-c", remote_host.limits(host)]).stdout
 
 
 def load_checks() -> list[Check]:
