@@ -29,7 +29,7 @@ cli_py_library(
     name = "issue_create_cases",
     srcs = ["issue_create_cases.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev:content_model"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli/tests:__subpackages__"],
 )
 
@@ -64,6 +64,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -74,8 +75,8 @@ cli_py_library(
     srcs = ["snapshot_cases.py"],
     imports = ["../.."],
     pyi_deps = [
-        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
 )

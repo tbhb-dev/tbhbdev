@@ -34,9 +34,7 @@ _OPTION = re.compile(r"^[ \t]*([1-9][0-9]*)\.[ \t]+(.+? - .+)$", re.MULTILINE)
 _REPLACED = "superseded_by"
 _FOLLOW = (_REPLACED, "amended_by")
 _PRECEDENT_LIMIT = 10
-_INVERSE = LINK_INVERSES | {
-    inverse: forward for forward, inverse in LINK_INVERSES.items()
-}
+_INVERSE = LINK_INVERSES | {b: a for a, b in LINK_INVERSES.items()}
 
 
 def _required(data: Json, name: str) -> str:
