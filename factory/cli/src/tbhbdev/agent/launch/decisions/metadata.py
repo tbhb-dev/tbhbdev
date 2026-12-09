@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.decisions.limits import AdmissionReading
-from tbhbdev.agent.driver.decisions.hosts import recorded_host
+from tbhbdev.agent.launch.decisions.hosts import recorded_host
 from tbhbdev.agent.model import NAME, Invalid
 
 if TYPE_CHECKING:

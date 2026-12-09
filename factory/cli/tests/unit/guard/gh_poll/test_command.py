@@ -17,6 +17,8 @@ from tbhbdev.guard.git_hooks import PUSH_REASON
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from pytest_mock import MockerFixture
+
 TOKEN = "OP_SERVICE_" + "ACCOUNT_TOKEN"
 
 
@@ -30,7 +32,7 @@ def test_hook_contract(
     reason: str,
     *,
     agy: bool,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     payload = (
@@ -38,7 +40,7 @@ def test_hook_contract(
         if agy
         else {"tool_input": {"command": command}}
     )
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     output = json.loads(capsys.readouterr().out)
     if agy:
@@ -58,50 +60,53 @@ def test_hook_contract(
     ["invalid", "[]", "{}", '{"tool_input":{"command":"true"}}', ""],
 )
 def test_hook_allows_unreadable_or_allowed_input(
-    payload: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    payload: str, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(payload)})
     assert guard.main() == 0
     assert capsys.readouterr() == ("", "")
 
 
 def test_hook_crashes_fail_open(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def crash(_text: str) -> None:
         raise RuntimeError
 
-    monkeypatch.setattr(guard, "read_hook_stdin", lambda: {"tool_input": {}})
-    monkeypatch.setattr(guard, "inspect", crash)
+    mocker.patch.object(
+        guard, "read_hook_stdin", autospec=True, return_value={"tool_input": {}}
+    )
+    mocker.patch.object(guard, "inspect", autospec=True, side_effect=crash)
     assert guard.main() == 0
     assert capsys.readouterr() == ("", "")
 
 
 def test_deep_nesting_fails_open(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     command = "eval " * 5000 + "gh run list"
     payload = json.dumps({"tool_input": {"command": command}})
-    monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(payload)})
     assert guard.main() == 0
     assert capsys.readouterr() == ("", "")
 
 
 def test_poll_hook_denies_bypass(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     payload = {"tool_input": {"command": "git commit --no-verify -m x"}}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     out = json.loads(capsys.readouterr().out)
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 def test_poll_hook_denies_force_push(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     payload = {"tool_input": {"command": "git push --force origin topic"}}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     out = json.loads(capsys.readouterr().out)
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
@@ -124,7 +129,10 @@ def test_poll_hook_denies_force_push(
     ],
 )
 def test_refusal_record_names_the_tool(
-    payload: dict[str, object], name: str, monkeypatch: pytest.MonkeyPatch
+    payload: dict[str, object],
+    name: str,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", "http://collector")
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
@@ -133,8 +141,8 @@ def test_refusal_record_names_the_tool(
     def stub(_endpoint: str | None, _keys: Mapping[str, str], body: str) -> None:
         bodies.append(body)
 
-    monkeypatch.setattr("tbhbdev.run_telemetry.records.send", stub)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch("tbhbdev.run_telemetry.records.send", autospec=True, side_effect=stub)
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     assert [json.loads(body)["tool"] for body in bodies] == [name]
 
@@ -149,15 +157,17 @@ def test_refusal_record_names_the_tool(
     ],
 )
 def test_refusal_record_names_the_rule(
-    command: str, rule: str, monkeypatch: pytest.MonkeyPatch
+    command: str, rule: str, mocker: MockerFixture
 ) -> None:
     sent: list[tuple[str, str]] = []
 
     def stub(rule: str, _tool: str, hook: str) -> None:
         sent.append((rule, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.gh_poll.command.send_refusal", stub)
+    mocker.patch(
+        "tbhbdev.guard.gh_poll.command.send_refusal", autospec=True, side_effect=stub
+    )
     payload = {"tool_name": "Bash", "tool_input": {"command": command}}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     assert sent == [(rule, "guard-gh-poll")]

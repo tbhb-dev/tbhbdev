@@ -2,10 +2,10 @@
 
 import os
 from dataclasses import replace
-from unittest.mock import Mock, call, patch
 lazy from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops.deploy import filesystem as fs
 from tbhbops.deploy import receiver as receiver_module
 from tbhbops.deploy import receiver_io, staging
@@ -50,7 +50,9 @@ def test_retained_bytes_boundary(receiver: Receiver, extra: int) -> None:
     assert (previous / "other").read_bytes() == b"x"
 
 
-def test_retained_bytes_unreadable_directory_refuses(receiver: Receiver) -> None:
+def test_retained_bytes_unreadable_directory_refuses(
+    mocker: MockerFixture, receiver: Receiver
+) -> None:
     seed_previous(receiver)
     locked = receiver.service.root / "releases" / PREVIOUS / "locked"
     locked.mkdir()
@@ -61,8 +63,8 @@ def test_retained_bytes_unreadable_directory_refuses(receiver: Receiver) -> None
             raise PermissionError(13, "denied", str(path))
         return real_scandir(path)
 
-    with patch.object(os, "scandir", side_effect=scandir):
-        assert receiver.run() == 2
+    mocker.patch.object(os, "scandir", side_effect=scandir, autospec=True)
+    assert receiver.run() == 2
     assert result(receiver)["reason"] == "retained bytes unreadable"
     assert not (receiver.service.root / "releases" / RELEASE).exists()
     assert not list((receiver.service.root / "incoming").iterdir())
@@ -110,28 +112,28 @@ def test_release_conflict_and_policy_cleanup(receiver: Receiver) -> None:
     ],
 )
 def test_prepare_refuses_root_before_mkdir(
-    receiver: Receiver, root_info: os.stat_result | None
+    mocker: MockerFixture, receiver: Receiver, root_info: os.stat_result | None
 ) -> None:
-    with (
-        patch.object(fs, "inspect", return_value=root_info),
-        patch.object(fs, "mkdir") as mkdir,
-        pytest.raises(RefusalError, match=r"^service root ownership or mode$"),
-    ):
+    mocker.patch.object(fs, "inspect", return_value=root_info, autospec=True)
+    mkdir = mocker.patch.object(fs, "mkdir", autospec=True)
+    with pytest.raises(RefusalError, match=r"^service root ownership or mode$"):
         staging.prepare(receiver.service)
     mkdir.assert_not_called()
 
 
-def test_stage_exact_files_and_modes(receiver: Receiver) -> None:
+def test_stage_exact_files_and_modes(mocker: MockerFixture, receiver: Receiver) -> None:
     staging.prepare(receiver.service)
     release = Release(
         {"release/config/nested/web": b"config", "release/compose.yaml": b"compose"},
         {"token": b"secret"},
         "abc123",
     )
-    with patch.object(fs, "mkdir", wraps=fs.mkdir) as mkdir:
-        receiver.staging.publish(receiver.service, receiver.wanted.release, release)
+    mkdir = mocker.patch.object(fs, "mkdir", wraps=fs.mkdir, autospec=True)
+    receiver.staging.publish(receiver.service, receiver.wanted.release, release)
     assert receiver.staging.incoming is not None
-    assert mkdir.call_args_list[0] == call(receiver.staging.incoming / "release", 0o755)
+    assert mkdir.call_args_list[0] == mocker.call(
+        receiver.staging.incoming / "release", 0o755
+    )
     directory = receiver.service.root / "releases" / RELEASE
     assert receiver.staging.created is True
     assert (directory / "config" / "nested" / "web").read_bytes() == b"config"
@@ -157,11 +159,15 @@ def test_stage_exact_files_and_modes(receiver: Receiver) -> None:
 
 
 @pytest.mark.parametrize("free", [1024**3 - 1, 1024**3, 1024**3 + 1])
-def test_free_space_boundary(receiver: Receiver, free: int) -> None:
+def test_free_space_boundary(
+    mocker: MockerFixture, receiver: Receiver, free: int
+) -> None:
     receiver.service = replace(receiver.service, min_free_gib=1)
-    usage = Mock(free=free)
-    with patch.object(receiver_module.shutil, "disk_usage", return_value=usage) as disk:
-        assert receiver.run() == (2 if free < 1024**3 else 0)
+    usage = mocker.Mock(spec=["free"], free=free)
+    disk = mocker.patch.object(
+        receiver_module.shutil, "disk_usage", return_value=usage, autospec=True
+    )
+    assert receiver.run() == (2 if free < 1024**3 else 0)
     disk.assert_called_once_with(receiver.service.root)
     assert result(receiver)["step"] == ("space" if free < 1024**3 else "done")
     if free < 1024**3:
@@ -171,23 +177,25 @@ def test_free_space_boundary(receiver: Receiver, free: int) -> None:
 @pytest.mark.parametrize(
     "info", [None, os.stat_result((0o100700, 0, 0, 0, 1, 0, 0, 0, 0, 0))]
 )
-def test_prepare_init_owner(receiver: Receiver, info: os.stat_result | None) -> None:
+def test_prepare_init_owner(
+    mocker: MockerFixture, receiver: Receiver, info: os.stat_result | None
+) -> None:
     receiver.service = replace(receiver.service, init=("/root/init", "argument"))
     root_info = os.stat_result((0o040700, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-    with (
-        patch.object(fs, "inspect", side_effect=[root_info, info]) as inspect,
-        patch.object(fs, "mkdir") as mkdir,
-        pytest.raises(RefusalError, match=r"^init executable owner$"),
-    ):
+    inspect = mocker.patch.object(
+        fs, "inspect", side_effect=[root_info, info], autospec=True
+    )
+    mkdir = mocker.patch.object(fs, "mkdir", autospec=True)
+    with pytest.raises(RefusalError, match=r"^init executable owner$"):
         staging.prepare(receiver.service)
     assert inspect.call_args_list == [
-        call(receiver.service.root),
-        call(Path("/root/init"), file=True),
+        mocker.call(receiver.service.root),
+        mocker.call(Path("/root/init"), file=True),
     ]
     assert mkdir.call_args_list == [
-        call(receiver.service.root / name)
+        mocker.call(receiver.service.root / name)
         for name in ("deploy", "incoming", "releases")
-    ] + [call(receiver.service.root / "deploy" / "models")]
+    ] + [mocker.call(receiver.service.root / "deploy" / "models")]
 
 
 def test_cleanup_removes_candidate_model_and_release_digest(
@@ -212,7 +220,7 @@ def test_cleanup_removes_candidate_model_and_release_digest(
 
 @pytest.mark.parametrize("after_rename", [False, True])
 def test_digest_precedes_release_publish(
-    receiver: Receiver, after_rename: bool
+    mocker: MockerFixture, receiver: Receiver, after_rename: bool
 ) -> None:
     staging.prepare(receiver.service)
     release = Release({"release/config": b"config"}, {}, "digest")
@@ -227,11 +235,10 @@ def test_digest_precedes_release_publish(
         message = "injected publish crash"
         raise OSError(message)
 
-    with (
-        patch.object(Path, "rename", interrupted),
-        pytest.raises(OSError, match="publish crash"),
-    ):
+    rename = mocker.patch.object(Path, "rename", interrupted)
+    with pytest.raises(OSError, match="publish crash"):
         receiver.staging.publish(receiver.service, receiver.wanted.release, release)
+    mocker.stop(rename)
     assert destination.exists() is after_rename
     if after_rename:
         assert (destination / ".sha256").read_bytes() == b"digest"
@@ -267,7 +274,9 @@ def test_existing_digest_requires_regular_control_file(
 
 
 @pytest.mark.parametrize("writable", [False, True])
-def test_prepare_walks_init_ancestors(receiver: Receiver, writable: bool) -> None:
+def test_prepare_walks_init_ancestors(
+    mocker: MockerFixture, receiver: Receiver, writable: bool
+) -> None:
     directory = receiver.service.root / "trusted-bin"
     directory.mkdir()
     executable = directory / "init"
@@ -282,17 +291,17 @@ def test_prepare_walks_init_ancestors(receiver: Receiver, writable: bool) -> Non
             fields[0] = actual.st_mode | 0o020
         return os.stat_result(fields)
 
-    with patch.object(os, "fstat", directory_mode):
-        if writable:
-            with pytest.raises(RefusalError, match=r"^writable directory$"):
-                staging.prepare(receiver.service)
-        else:
+    mocker.patch.object(os, "fstat", directory_mode)
+    if writable:
+        with pytest.raises(RefusalError, match=r"^writable directory$"):
             staging.prepare(receiver.service)
+    else:
+        staging.prepare(receiver.service)
 
 
 @pytest.mark.parametrize("failure", ["pull", "init"])
 def test_repeated_padded_failures_prune_before_space_and_remove_release(
-    receiver: Receiver, failure: str
+    mocker: MockerFixture, receiver: Receiver, failure: str
 ) -> None:
     staging.prepare(receiver.service)
     root = receiver.service.root
@@ -308,26 +317,27 @@ def test_repeated_padded_failures_prune_before_space_and_remove_release(
     def space(_path: Path) -> object:
         # Simulate a filesystem whose free space is exhausted by abandoned releases.
         free = 1024**3 if len(list(releases.iterdir())) <= 5 else 0
-        return Mock(free=free)
+        return mocker.Mock(spec=["free"], free=free)
 
-    with (
-        patch.object(receiver_module.shutil, "disk_usage", side_effect=space),
-        patch.object(staging, "prepare"),
-    ):
-        for number in range(10, 18):
-            release = f"{number:040x}"
-            receiver.wanted = Request("o11y", release, None)
-            receiver.staging.created = False
-            body = pack(
-                receiver.wanted, {"release/padding": b"x" * 4096}, {"token": b"fixture"}
-            )
-            engine(receiver).fail_at = {"pull " + release}
-            fake = receiver.engine.command
-            assert isinstance(fake, FakeCommand)
-            fake.fail_argv = list(receiver.service.init) if failure == "init" else []
-            with patch.object(receiver_io, "stream", return_value=body):
-                assert receiver.run() == 4
-            assert result(receiver)["outcome"] == "aborted"
-            assert len(list(releases.iterdir())) <= 5
-            assert not (releases / release).exists()
-            assert not receiver.engine.model_path(release).exists()
+    mocker.patch.object(
+        receiver_module.shutil, "disk_usage", side_effect=space, autospec=True
+    )
+    mocker.patch.object(staging, "prepare", autospec=True)
+    stream = mocker.patch.object(receiver_io, "stream", autospec=True)
+    for number in range(10, 18):
+        release = f"{number:040x}"
+        receiver.wanted = Request("o11y", release, None)
+        receiver.staging.created = False
+        body = pack(
+            receiver.wanted, {"release/padding": b"x" * 4096}, {"token": b"fixture"}
+        )
+        engine(receiver).fail_at = {"pull " + release}
+        fake = receiver.engine.command
+        assert isinstance(fake, FakeCommand)
+        fake.fail_argv = list(receiver.service.init) if failure == "init" else []
+        stream.return_value = body
+        assert receiver.run() == 4
+        assert result(receiver)["outcome"] == "aborted"
+        assert len(list(releases.iterdir())) <= 5
+        assert not (releases / release).exists()
+        assert not receiver.engine.model_path(release).exists()

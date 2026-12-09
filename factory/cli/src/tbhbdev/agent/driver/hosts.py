@@ -9,14 +9,14 @@ from tbhbdev import telemetry
 from tbhbdev.agent import admission, transport
 from tbhbdev.agent.decisions import limits, remote_host
 from tbhbdev.agent.driver import version_heal
-from tbhbdev.agent.driver.decisions.hosts import candidates, passed_over, select_host
+from tbhbdev.agent.launch.decisions.hosts import candidates, passed_over, select_host
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     import argparse
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import OS, Host, Settings
 
 type Probe = tuple[limits.AdmissionReading | None, limits.Decision]

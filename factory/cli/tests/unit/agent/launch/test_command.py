@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 PROG = "tbhbdev agent launch"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
