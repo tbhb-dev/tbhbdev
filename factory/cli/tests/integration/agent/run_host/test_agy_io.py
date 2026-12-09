@@ -1,14 +1,13 @@
 """Check the Antigravity run record and the fields sent to the collector."""
 
-import dataclasses
 import io
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import httpx2
 import pytest
-from agent_host_example import make_run
 
 from tbhbdev.agent.run_host import agy
 
@@ -17,6 +16,18 @@ if TYPE_CHECKING:
 
 FIXTURES = Path(__file__).parents[3] / "data" / "agy"
 MARKER = "marker-secret-must-stay-local"
+
+
+def run_at(endpoint: str | None) -> agy.Run:
+    return cast(
+        "agy.Run",
+        SimpleNamespace(
+            settings=SimpleNamespace(otel_endpoint=endpoint),
+            request=SimpleNamespace(account="example", model="gemini-4-argon-high"),
+            host=SimpleNamespace(name="example"),
+            files=SimpleNamespace(name="example"),
+        ),
+    )
 
 
 @pytest.fixture
@@ -33,13 +44,8 @@ def collector(mocker: MockerFixture) -> list[httpx2.Request]:
 
 
 @pytest.mark.parametrize("fixture", ["plain", "file"])
-def test_run_record(
-    tmp_path: Path, collector: list[httpx2.Request], fixture: str
-) -> None:
-    run = make_run(tmp_path, harness="agy", model="gemini-4-argon-high", timeout=60)
-    run.settings = dataclasses.replace(
-        run.settings, otel_endpoint="http://collector:4318/"
-    )
+def test_run_record(collector: list[httpx2.Request], fixture: str) -> None:
+    run = run_at("http://collector:4318/")
     out = io.StringIO()
     with (FIXTURES / f"{fixture}.jsonl").open() as events:
         agy.finish(run, events, out, interval=(1, 1_000_000_001), rc=0, version="1.5.8")
@@ -75,11 +81,8 @@ def test_run_record(
     assert duration["histogram"]["dataPoints"][0]["sum"] == 1
 
 
-def test_free_text_stays_in_run_output(
-    tmp_path: Path, collector: list[httpx2.Request]
-) -> None:
-    run = make_run(tmp_path, harness="agy", timeout=60)
-    run.settings = dataclasses.replace(run.settings, otel_endpoint="http://collector")
+def test_free_text_stays_in_run_output(collector: list[httpx2.Request]) -> None:
+    run = run_at("http://collector")
     step = {"text_delta": MARKER, "tool_info": {"output": MARKER, "parameters": MARKER}}
     result = {
         "status": MARKER,
@@ -116,10 +119,8 @@ def test_free_text_stays_in_run_output(
     assert point["sum"] == 5
 
 
-def test_no_endpoint_keeps_response(
-    tmp_path: Path, collector: list[httpx2.Request]
-) -> None:
-    run = make_run(tmp_path, harness="agy", timeout=60)
+def test_no_endpoint_keeps_response(collector: list[httpx2.Request]) -> None:
+    run = run_at(None)
     events = io.StringIO('{"event":"result","result":{"response":"answer"}}\n')
     out = io.StringIO()
     agy.finish(run, events, out, interval=(1, 2), rc=0, version="other")

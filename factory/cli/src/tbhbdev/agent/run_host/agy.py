@@ -15,8 +15,14 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Run
     from tbhbdev.support.json import Json
 
-_TOKENS = ("input", "output", "thinking", "cache_read", "total")
-_REASONS = {"print_timeout", "interrupted", "error"}
+_TOKEN_ATTRIBUTES = {
+    "input": "gen_ai.usage.input_tokens",
+    "output": "gen_ai.usage.output_tokens",
+    "thinking": "tbhb.agent.usage.thinking_tokens",
+    "cache_read": "tbhb.agent.usage.cache_read_tokens",
+    "total": "tbhb.agent.usage.total_tokens",
+}
+_REASONS = {reason: reason for reason in ("print_timeout", "interrupted", "error")}
 _AGENT_ERROR = 3
 _SEND_TIMEOUT = 0.25
 
@@ -118,7 +124,7 @@ def finish(  # noqa: PLR0913 -- The completed process and its captured output.
     reported = as_dict(result.get("usage")) or {}
     usage = {
         category: value
-        for category in _TOKENS
+        for category in _TOKEN_ATTRIBUTES
         if type(value := reported.get(f"{category}_tokens")) is int and value >= 0
     }
     labels: Json = {
@@ -129,13 +135,11 @@ def finish(  # noqa: PLR0913 -- The completed process and its captured output.
         **labels,
         "process.exit.code": rc,
         "tbhb.run.id": run.files.name,
+        **{_TOKEN_ATTRIBUTES[category]: value for category, value in usage.items()},
     }
-    for category, value in usage.items():
-        prefix = "gen_ai" if category in {"input", "output"} else "tbhb.agent"
-        values[f"{prefix}.usage.{category}_tokens"] = value
     reason = result.get("finished_reason")
     if isinstance(reason, str):
-        values["tbhb.agent.finished_reason"] = reason if reason in _REASONS else "other"
+        values["tbhb.agent.finished_reason"] = _REASONS.get(reason, "other")
     if type(turns := result.get("num_turns")) is int:
         values["tbhb.agent.turns"] = turns
     error = error_type(result, rc, has_response=response is not None)

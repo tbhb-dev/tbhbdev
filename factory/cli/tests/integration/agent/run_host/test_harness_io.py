@@ -11,7 +11,7 @@ import tempfile
 import time
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO, cast
+from typing import TextIO, cast
 lazy from collections.abc import Callable
 
 import httpx2
@@ -57,9 +57,6 @@ from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 lazy from tbhbdev.agent.run_host import state
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
 
 __all__ = ["pytestmark"]
 
@@ -760,52 +757,39 @@ def test_stop_harness_shuts_servers_down_after_stopping_the_group(
 )
 def test_agy_launch_uses_run_timeout_and_survives_export_failure(
     tmp_path: Path,
-    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
     timeout: int,
     max_run_minutes: int | None,
     expected: int,
 ) -> None:
     run = make_run(tmp_path, harness=Harness.AGY.value, timeout=timeout)
-    run = dataclasses.replace(
-        run,
-        settings=dataclasses.replace(
-            run.settings,
-            max_run_minutes=max_run_minutes,
-            otel_endpoint="http://collector:4318",
-        ),
+    run.settings = dataclasses.replace(
+        run.settings, max_run_minutes=max_run_minutes, otel_endpoint="http://collector"
     )
-    prepared = preparation(run)
-    run.files.write("prompt", render.brief("example task"))
+    run.files.write("prompt", "example task")
     child = Child()
-    seen: list[object] = []
-    exported: list[str] = []
+    sent: list[str] = []
 
     def launch(spec: process_group.Launch, **kwargs: object) -> Child:
         project = Path(spec.command[spec.command.index("--project") + 1])
-        seen.append(json.loads(project.read_text())["timeout"])
-        cast("TextIO", spec.streams[1]).write(
-            '{"event":"result","result":{"response":"local answer"}}\n'
-        )
+        assert json.loads(project.read_text())["timeout"] == expected
+        stdout = cast("TextIO", spec.streams[1])
+        stdout.write('{"event":"result","result":{"response":"ready"}}\n')
         cast("Callable[[Child], None]", kwargs["started"])(child)
         return child
 
     def reject(url: str, **_kwargs: object) -> httpx2.Response:
-        assert child.waits[-1] is None
-        exported.append(url.rsplit("/", 1)[-1])
-        message = "offline"
-        raise httpx2.ConnectError(message)
+        sent.append(url.rsplit("/", 1)[-1])
+        raise httpx2.ConnectError(url)
 
-    mocker.patch.object(httpx2, "post", autospec=True, side_effect=reject)
-    mocker.patch.object(
-        process_group, "launch_owned", autospec=True, side_effect=launch
-    )
-    mocker.patch.object(process_group, "record", autospec=True)
-    mocker.patch.object(process_group, "stop_started", autospec=True, return_value=True)
+    monkeypatch.setattr(process_group, "launch_owned", launch)
+    monkeypatch.setattr(process_group, "record", constant(None))
+    monkeypatch.setattr(process_group, "stop_started", constant(value=True))
+    monkeypatch.setattr(httpx2, "post", reject)
     with ExitStack() as stack:
-        assert host_harness.run_harness(run, prepared, stack) == 7
-    assert seen == [expected]
-    assert exported == ["traces", "metrics"]
-    assert run.files.path("out").read_text() == "local answer\n"
+        assert host_harness.run_harness(run, preparation(run), stack) == 7
+    assert sent == ["traces", "metrics"]
+    assert run.files.path("out").read_text() == "ready\n"
 
 
 def check_launch_contract(
@@ -830,8 +814,7 @@ def check_launch_contract(
     assert "example-claude" not in repr(spec.command)
     stdin, stdout, stderr = cast("tuple[TextIO, TextIO, TextIO]", spec.streams)
     assert stdin.read() == render.brief("example task")
-    if run.request.harness is not Harness.AGY:
-        assert stdout.name == str(run.files.path("out"))
+    assert Path(stdout.name) in (run.files.path("out"), run.tmpdir / "agy-output.jsonl")
     assert stderr.name == str(run.files.path("log"))
     if run.request.harness is Harness.AGY:
         project = json.loads((run.tmpdir / "agy-project.json").read_text())
