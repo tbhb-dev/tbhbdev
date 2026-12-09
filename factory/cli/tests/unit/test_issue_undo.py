@@ -106,10 +106,14 @@ def test_slow_or_unready_undo_blocks(
     mismatch = {**_SAME, "plans": "x"}
     late = [
         {"at": 21, "do": "reopen_github"},
+        {"at": 21, "do": "reopen_github"},
         {"at": 22, "do": "write", "writer": "github", "epoch": 2, "id": "g1"},
     ]
     blocks = _run(tmp_path, capsys, _undo(mismatch, 8, late), 2)["blocks"]
-    assert blocks == ["recovered at minute 21 > 20"]
+    assert blocks == [
+        "recovered at minute 21 > 20",
+        "reopen after the undo ended",
+    ]
     early = [
         {"at": 0, "do": "restore", "digests": _SAME},
         {"at": 0, "do": "export"},
