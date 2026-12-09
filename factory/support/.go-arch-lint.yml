@@ -14,14 +14,15 @@ components:
   support: {in: [".", "fixtures/*"]}
   files: {in: "files"}
   filestest: {in: "files/filestest"}
+  errs: {in: errs}
 
 # The factory modules the support module must never import. No component
 # lists them in canUse.
 vendors:
+  rapid: {in: pgregory.net/rapid}
   cli: {in: go.tbhb.dev/tbhbdev/factory/cli/**}
   config: {in: go.tbhb.dev/tbhbdev/factory/config/**}
   x: {in: go.tbhb.dev/tbhbdev/factory/x/**}
-  rapid: {in: pgregory.net/rapid}
 
 deps:
   support: {mayDependOn: [support]}
@@ -29,3 +30,4 @@ deps:
     mayDependOn: [files]
     canUse: [rapid]
   filestest: {mayDependOn: [filestest]}
+  errs: {mayDependOn: [errs], canUse: [rapid]}

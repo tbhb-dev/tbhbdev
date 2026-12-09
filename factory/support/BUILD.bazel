@@ -18,6 +18,7 @@ filegroup(
     name = "module_files",
     srcs = [
         ":repo_files",
+        "//factory/support/errs:repo_files",
         "//factory/support/files:repo_files",
         "//factory/support/files/filestest:repo_files",
         "//factory/support/fixtures/illegal:repo_files",
@@ -34,11 +35,13 @@ go_library(
 
 SUPPORT_GO_TARGETS = [
     ":support",
+    "//factory/support/errs",
     "//factory/support/files",
     "//factory/support/files/filestest",
 ]
 
 SUPPORT_TEST_TARGETS = [
+    "//factory/support/errs:errs_test",
     "//factory/support/files:files_test",
     "//factory/support/files/filestest:filestest_test",
 ]
@@ -56,7 +59,7 @@ go_arch_lint_test(
 go_arch_lint_test(
     name = "proof_illegal_edge",
     size = "small",
-    srcs = SUPPORT_GO_TARGETS + ["//factory/support/fixtures/illegal"],
+    srcs = SUPPORT_GO_TARGETS + SUPPORT_TEST_TARGETS + ["//factory/support/fixtures/illegal"],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
     tags = ["manual"],
