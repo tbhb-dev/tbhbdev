@@ -11,7 +11,6 @@ load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
 # gazelle:map_kind py_test cli_py_test //factory/cli/tests:pytest.bzl
 # gazelle:resolve py coverage @cli_pip//coverage
 # gazelle:resolve py unit.admin.test_request //factory/cli/tests/unit/admin:test_request_support
-# gazelle:resolve py unit.config.test_agent //factory/cli/tests/unit/config:test_agent_support
 
 package(default_testonly = True)
 

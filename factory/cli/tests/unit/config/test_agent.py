@@ -9,10 +9,17 @@ import pytest
 from tbhbdev.config import agent as config
 from tbhbdev.config import model
 from tbhbdev.support.model import OS, Host, Invalid
+from tbhbdev.testing.builders.agent_table import (
+    GOOD,
+    GOOD_ACCOUNT,
+    MISSING,
+    NON_BLANK,
+    PATHS,
+    REFERENCE,
+    edited,
+)
+lazy from tbhbdev.support.json import Json
 
-type Table = dict[str, object]
-
-MISSING = object()
 EMPTY: list[str] = []
 REFERENCE_KEYS = [
     f.name for f in dataclasses.fields(model.Credentials) if f.name != "account"
@@ -22,9 +29,6 @@ HOST_RULE = (
     r"(?=.{1,63}\Z)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
     r"(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*"
 )
-REFERENCE = "must be a vault/item/field reference"
-PATHS = "must not contain a NUL or '..' part"
-NON_BLANK = "must be a non-blank string"
 STRINGS = "must be a non-empty list of non-blank strings"
 POSITIVE = "must be a positive integer"
 DURATION = "must be bare seconds or a number ending in s, m or h, up to 7 days"
@@ -52,50 +56,6 @@ UNSAFE_REFERENCES = [
     "a/b/é",
     "a/b/c\uff11",
 ]
-
-GOOD: Table = {
-    "launch_wait_seconds": 120,
-    "agy_timeout": "900s",
-    "kill_grace_seconds": 10,
-    "max_run_minutes": 120,
-    "sockets_dir": "/example/sockets",
-    "sandbox": {
-        "audit_dir": ".local/state/example-audit",
-        "path": {
-            "linux": [".local/bin", "/usr/local/bin", "/usr/bin"],
-            "macos": [".local/bin", "/opt/homebrew/bin", "/usr/bin"],
-        },
-    },
-    "codex": {"web_search": {"build": "cached", "review": "disabled"}},
-    "credentials": {
-        "agent": {
-            "docker": "example-vault/example-docker/config",
-            "reviews_app_client_id": "example-vault/example-app/client_id",
-            "reviews_app_pem": "example-vault/example-app/private_key",
-            "pull_requests_app_client_id": "example-vault/example-pr/client_id",
-            "pull_requests_app_pem": "example-vault/example-pr/private_key",
-            "signing": "example-vault/example-signing/private_key",
-        }
-    },
-    "claude": {
-        "default_profile": "primary",
-        "profiles": {
-            "primary": {"token": "example/primary/token"},
-            "secondary": {
-                "token": "example/secondary/token",
-            },
-        },
-    },
-    "host": [
-        {
-            "name": "example-linux",
-            "os": "linux",
-            "shell": "bash",
-            "account": "agent",
-            "accounts": ["agent"],
-        }
-    ],
-}
 
 EXPECTED = model.Settings(
     launch_wait_seconds=120,
@@ -142,34 +102,7 @@ EXPECTED = model.Settings(
 )
 
 
-def edited(*path: str | int, value: object = MISSING) -> Table:
-    """GOOD with the value at PATH replaced, or removed when VALUE is MISSING."""
-    table = copy.deepcopy(GOOD)
-    node: object = table
-    for step in path[:-1]:
-        node = cast("dict[str | int, object]", node)[step]
-    holder = cast("dict[str | int, object]", node)
-    if value is MISSING:
-        del holder[path[-1]]
-    else:
-        holder[path[-1]] = value
-    return table
-
-
-GH_REFERENCE = "example-vault/example-gh/token"
-GOOD_ACCOUNT = cast("Table", cast("Table", GOOD["credentials"])["agent"])
-
-
-def gh_only() -> Table:
-    """GOOD with `gh` in place of the pull-requests App keys."""
-    table = edited("credentials", "agent", "gh", value=GH_REFERENCE)
-    account = cast("Table", cast("Table", table["credentials"])["agent"])
-    del account["pull_requests_app_client_id"]
-    del account["pull_requests_app_pem"]
-    return table
-
-
-def refused(table: Table) -> str:
+def refused(table: Json) -> str:
     with pytest.raises(Invalid) as caught:
         config.parse(table)
     return str(caught.value)
@@ -191,7 +124,7 @@ def test_removed_keys_are_ignored() -> None:
         ssh_keepalive_seconds=15,
         ssh_keepalive_count_max=3,
     )
-    cast("Table", table["sandbox"]).update(
+    cast("Json", table["sandbox"]).update(
         write_roots=[".local/state"],
         denied_home_paths=[".ssh"],
         agy={"review_read": [], "build_read": [], "build_write": []},
@@ -199,10 +132,10 @@ def test_removed_keys_are_ignored() -> None:
         agy_unsandboxed_opt_out=False,
         codex_unsandboxed_opt_out=False,
     )
-    cast("list[Table]", table["host"])[0].update(unsandboxed=True, proven_harnesses=[])
-    cast("dict[str, Table]", table["credentials"])["agent"]["reviews_app_id"] = 123
-    claude = cast("Table", table["claude"])
-    cast("dict[str, Table]", claude["profiles"])["primary"]["expires"] = "expired"
+    cast("list[Json]", table["host"])[0].update(unsandboxed=True, proven_harnesses=[])
+    cast("dict[str, Json]", table["credentials"])["agent"]["reviews_app_id"] = 123
+    claude = cast("Json", table["claude"])
+    cast("dict[str, Json]", claude["profiles"])["primary"]["expires"] = "expired"
     assert config.parse(table) == EXPECTED
 
 
@@ -242,7 +175,7 @@ def test_result_is_frozen() -> None:
 def test_optional_keys_may_be_absent() -> None:
     table = edited("max_run_minutes")
     del table["codex"]
-    del cast("Table", cast("Table", table["credentials"])["agent"])["docker"]
+    del cast("Json", cast("Json", table["credentials"])["agent"])["docker"]
     parsed = config.parse(table)
     assert parsed.max_run_minutes is None
     assert parsed.codex == model.Codex(model.WebSearch.LIVE, model.WebSearch.LIVE)
@@ -261,7 +194,7 @@ def test_optional_keys_may_be_absent() -> None:
     ],
 )
 def test_codex_web_search_defaults_to_live_and_may_narrow(
-    codex: Table, build: str, review: str
+    codex: Json, build: str, review: str
 ) -> None:
     parsed = config.parse(edited("codex", value=codex))
     assert parsed.codex == model.Codex(model.WebSearch(build), model.WebSearch(review))
@@ -353,7 +286,7 @@ def test_find_profile_ignores_the_case_config_spells() -> None:
 def test_default_profile_resolves_to_the_name_config_spells() -> None:
     table = edited("claude", "default_profile", value="PRIMARY")
     assert config.parse(table).claude.default_profile == "primary"
-    claude = cast("Table", table["claude"])
+    claude = cast("Json", table["claude"])
     claude["profiles"] = {
         "Primary": {"token": "e/p/t"},
         "Secondary": {"token": "e/s/t"},
@@ -586,9 +519,6 @@ def test_one_valid_account_name_per_table_key() -> None:
     assert refused(table) == f"[agent.credentials] bad name must match {NAME_RULE}"
 
 
-GOOD_ACCOUNT = cast("Table", cast("Table", GOOD["credentials"])["agent"])
-
-
 def test_credentials_need_an_account() -> None:
     assert refused(edited("credentials", value={})) == (
         "[agent.credentials] account is required"
@@ -660,7 +590,7 @@ def test_unknown_keys_name_the_full_table_and_each_key(
     node: object = table
     for step in path:
         node = cast("dict[str | int, object]", node)[step]
-    cast("Table", node).update({"zeta": 1, "delta": 2})
+    cast("Json", node).update({"zeta": 1, "delta": 2})
     assert refused(table) == f"{label} delta, zeta not recognized"
 
 
