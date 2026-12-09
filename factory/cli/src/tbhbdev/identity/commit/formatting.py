@@ -6,7 +6,7 @@
 import re
 from dataclasses import replace
 
-from tbhbdev.identity.records import Json, hash_ok
+from tbhbdev.identity.records import hash_ok
 from tbhbdev.identity.trailers import (
     KEY_ASSIST,
     KEY_GEN,
@@ -19,10 +19,11 @@ from tbhbdev.identity.trailers import (
     trailer_agent,
 )
 lazy from tbhbdev.identity.models import Ident
+lazy from tbhbdev.support.json import JSON
 
 
 def apply_record(
-    value: str, root_rec: Json, rec: Json, branch_start: str | None
+    value: str, root_rec: JSON, rec: JSON, branch_start: str | None
 ) -> str:
     """Replace the trailer's recorded launch and start attributes."""
     if not (rec or root_rec or branch_start):
@@ -34,7 +35,7 @@ def apply_record(
     return replace_trailer_fields(value, fields)
 
 
-def identity_with_start(ident: Ident, root_rec: Json, rec: Json) -> Ident:
+def identity_with_start(ident: Ident, root_rec: JSON, rec: JSON) -> Ident:
     """Fill launch and start attributes from the given records."""
     return replace(
         ident,

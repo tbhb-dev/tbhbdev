@@ -66,6 +66,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/content/issue:snapshot",
         "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -80,6 +81,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:json",
     ],
     visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql"],
 )
 
 cli_py_test(
@@ -93,5 +95,21 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_render",
+    srcs = ["test_issue_render.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content/issue:restore",
+        "//factory/cli/src/tbhbdev/content/issue:snapshot",
+        "//factory/cli/src/tbhbdev/testing/fakes:snapshot_graphql",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
     ],
 )

@@ -22,6 +22,7 @@ from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Refused
 from tbhbdev.content_vet import Finding
+from tbhbdev.testing.fakes.snapshot_graphql import SnapClient
 lazy from tbhbdev.support.json import Json
 
 pytestmark = pytest.mark.usefixtures("private_issue_scans")
@@ -269,10 +270,7 @@ def test_incident_has_no_work_type() -> None:
         of.set_org_fields(REF, COMPLETE_VALUES, create=True, client=task)
 
 
-@pytest.mark.parametrize(
-    "values",
-    [{"Nope": "x"}, {"Priority": "Urgent"}],
-)
+@pytest.mark.parametrize("values", [{"Nope": "x"}, {"Priority": "Urgent"}])
 def test_unknown_field_or_option_is_refused(values: dict[str, str]) -> None:
     client = OrgClient()
     with pytest.raises(Refused):
@@ -888,7 +886,7 @@ _EV = snap.DeliveryEvent
 def test_v1_edit_during_bootstrap_is_replayed_and_published(tmp_path: Path) -> None:
     store = snap.IssueSnapshotStore(tmp_path / "v1.sqlite3", _SCOPE)
     store.bootstrap(
-        sc.SnapClient(lambda q, v: sc.v1(store, _EV, q, v)), work_project="PVT_WORK"
+        SnapClient(lambda q, v: sc.v1(store, _EV, q, v)), work_project="PVT_WORK"
     )
     rows = store.list_rows("issue")
     assert [r["address"] for r in rows] == ["tbhb-dev/alpha#1", "tbhb-dev/alpha#2"]
@@ -901,14 +899,14 @@ def test_v1_edit_during_bootstrap_is_replayed_and_published(tmp_path: Path) -> N
 def test_v2_failed_nested_page_publishes_nothing(tmp_path: Path) -> None:
     store = snap.IssueSnapshotStore(tmp_path / "v2.sqlite3", _SCOPE)
     with pytest.raises(Refused, match="nested page"):
-        store.bootstrap(sc.SnapClient(sc.v2))
+        store.bootstrap(SnapClient(sc.v2))
     assert all(store.list_rows(k) == [] for k in ("issue", "repository", "work_item"))
 
 
 def test_snapshot_nested_page_delete_and_scope_mismatch(tmp_path: Path) -> None:
     db = tmp_path / "s.sqlite3"
     store = snap.IssueSnapshotStore(db, _SCOPE)
-    store.bootstrap(sc.SnapClient(lambda q, _v: sc.del_handler(store, _EV, q)))
+    store.bootstrap(SnapClient(lambda q, _v: sc.del_handler(store, _EV, q)))
     assert store.list_rows("issue") == []
     with pytest.raises(Refused, match="outside bootstrap"):
         store.deliver(snap.DeliveryEvent("issue", "delete", "tbhb-dev/alpha#1"))
@@ -933,4 +931,4 @@ def test_snapshot_bootstrap_refusals(
 
     wp = "PVT" if work_resp else None
     with pytest.raises(Refused, match=match):
-        store.bootstrap(sc.SnapClient(handler), work_project=wp)
+        store.bootstrap(SnapClient(handler), work_project=wp)

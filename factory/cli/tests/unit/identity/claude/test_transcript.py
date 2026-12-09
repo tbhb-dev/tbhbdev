@@ -6,12 +6,12 @@
 
 from tbhbdev.identity.claude import transcript as claude_transcript
 from tbhbdev.testing.builders.identity import EARLIER, EARLIER_TS, OPUS
-lazy from tbhbdev.identity.records import Json
+lazy from tbhbdev.support.json import JSON
 
 
 def test_child_transcript_is_derived() -> None:
-    main: Json = {"transcript_path": "/nonexistent/session-raw.jsonl"}
-    child: Json = {**main, "agent_id": "agent-raw"}
+    main: JSON = {"transcript_path": "/nonexistent/session-raw.jsonl"}
+    child: JSON = {**main, "agent_id": "agent-raw"}
     assert claude_transcript.child_transcript(child) == (
         "/nonexistent/session-raw/subagents/agent-agent-raw.jsonl"
     )

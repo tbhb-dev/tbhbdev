@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.tools import GH
+lazy from tbhbdev.support.json import JSON
 
 
 def gh_data(
@@ -46,7 +47,7 @@ def invoke_gh(
     return done.returncode, done.stdout
 
 
-def gh_json(argv: Sequence[str]) -> list[dict[str, object]]:
+def gh_json(argv: Sequence[str]) -> list[JSON]:
     """A gh command's JSON list output.
 
     Raises:
@@ -58,7 +59,7 @@ def gh_json(argv: Sequence[str]) -> list[dict[str, object]]:
         why = " ".join((done.stderr or done.stdout).split())
         message = f"gh {' '.join(argv[:2])} failed: {why}"
         raise SystemExit(message)
-    return cast("list[dict[str, object]]", data)  # pragma: no mutate
+    return cast("list[JSON]", data)  # pragma: no mutate
 
 
 def head_of(number: int) -> str:
@@ -75,4 +76,4 @@ def head_of(number: int) -> str:
         why = " ".join((done.stderr or done.stdout).split())
         message = f"cannot read the head of PR {number}: {why}"
         raise SystemExit(message)
-    return str(cast("dict[str, object]", data)["headRefOid"])  # pragma: no mutate
+    return str(cast("JSON", data)["headRefOid"])  # pragma: no mutate

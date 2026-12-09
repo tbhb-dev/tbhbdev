@@ -5,7 +5,8 @@
 
 import json
 
-from tbhbdev.identity.records import Json, as_dict, as_str
+from tbhbdev.identity.records import as_dict, as_str
+lazy from tbhbdev.support.json import JSON
 
 AGY_EDIT_TOOLS = {
     "write_file",
@@ -27,7 +28,7 @@ AGY_PATH_KEYS = (
 )
 
 
-def agy_tool(data: Json) -> tuple[object, object]:
+def agy_tool(data: JSON) -> tuple[object, object]:
     """(tool name, args) from agy hook stdin."""
     call = as_dict(data.get("toolCall")) or {}
     return (

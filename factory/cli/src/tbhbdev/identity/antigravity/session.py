@@ -24,10 +24,11 @@ from tbhbdev.identity.models import (
     version,
 )
 from tbhbdev.identity.receipts import write_edit
-from tbhbdev.identity.records import Json, as_str, hx, sha256_64, without
+from tbhbdev.identity.records import as_str, hx, sha256_64, without
 from tbhbdev.identity.sessions import load_record, start_fields
 from tbhbdev.identity.storage import locked, state_dir, write_json
 from tbhbdev.support.hook_input import hook_cwd
+lazy from tbhbdev.support.json import JSON
 
 
 def agy_parent(brain_root: Path, cid: str) -> str | None:
@@ -69,7 +70,7 @@ def agy_root(brain_root: Path, cid: str, max_depth: int = 8) -> str:
     return current
 
 
-def agy_brain_root(rec: Json, env: Mapping[str, str]) -> Path | None:
+def agy_brain_root(rec: JSON, env: Mapping[str, str]) -> Path | None:
     """The agy ``brain`` directory: recorded, from app data, or the default."""
     app_data = env.get("ANTIGRAVITY_APP_DATA_DIR")
     candidates = (
@@ -81,7 +82,7 @@ def agy_brain_root(rec: Json, env: Mapping[str, str]) -> Path | None:
 
 
 def agy_ident(
-    cid: str, rec: Json, env: Mapping[str, str], brain: Path | None = None
+    cid: str, rec: JSON, env: Mapping[str, str], brain: Path | None = None
 ) -> Ident:
     """The identity of an agy conversation, resolving its root through ``brain``."""
     root_raw = agy_root(brain, cid) if brain else cid
@@ -99,7 +100,7 @@ def agy_ident(
     )
 
 
-def record_agy(sid: str, data: Json, rec: Json, env: Mapping[str, str]) -> None:
+def record_agy(sid: str, data: JSON, rec: JSON, env: Mapping[str, str]) -> None:
     """agy: write an edit receipt for a successful edit tool call."""
     tool, args = agy_tool(data)
     # agy stdin has no event name; only PostToolUse carries an `error` key
@@ -117,10 +118,10 @@ def record_agy(sid: str, data: Json, rec: Json, env: Mapping[str, str]) -> None:
 def save_agy_session(
     harness: str,
     sid: str,
-    data: Json,
+    data: JSON,
     seen: tuple[str | None, str | None],
     env: Mapping[str, str],
-) -> Json | None:
+) -> JSON | None:
     """Write an agy session's record to the clone and the user stores.
 
     Nothing is written, and None returned, outside a worktree.

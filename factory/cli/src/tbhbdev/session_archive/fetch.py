@@ -15,6 +15,7 @@ from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import runfiles_names
 from tbhbdev.agent.model import NAME
 from tbhbdev.session_archive import keep, upload
+lazy from tbhbdev.support.json import JSON
 
 _ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # Only a file named like a session is taken, so credentials and settings that
@@ -25,7 +26,7 @@ _FILES = {
 }
 
 
-def _directory(harness: str, entry: dict[str, object], state: Path, home: Path) -> Path:
+def _directory(harness: str, entry: JSON, state: Path, home: Path) -> Path:
     if harness == "codex":
         return state / "tbhbdev" / "sessions" / "kept" / str(entry["run"]) / "codex"
     # Claude names a project directory for the working directory it ran in.
@@ -48,11 +49,11 @@ def _sessions(harness: str, directory: Path) -> dict[Path, str]:
     }
 
 
-def _archive(entry: dict[str, object], state: Path, home: Path) -> bool:
+def _archive(entry: JSON, state: Path, home: Path) -> bool:
     """Copy one ended run's files and write its manifest; False if none."""
     run, harness = str(entry["run"]), str(entry["harness"])
     destination = state / "tbhbdev" / "sessions" / "raw" / run
-    manifest: dict[str, object] = {
+    manifest: JSON = {
         "run": run,
         "harness": harness,
         "status": "unsupported",

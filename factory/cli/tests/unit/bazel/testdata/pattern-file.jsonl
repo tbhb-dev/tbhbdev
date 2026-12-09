@@ -1,3 +1,0 @@
-{"started":{"command":"test"}}
-{"structuredCommandLine":{"commandLineLabel":"original","sections":[{"sectionLabel":"command options","optionList":{"option":[{"optionName":"target_pattern_file","optionValue":"private-option-value"},{"optionName":"test_env","optionValue":"ENV=private-option-value"}]}},{"sectionLabel":"residual"}]}}
-{"id":{"pattern":{"pattern":["//factory:small","//factory:other"]}},"expanded":{}}

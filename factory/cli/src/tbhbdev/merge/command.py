@@ -20,6 +20,7 @@ from tbhbdev.merge.github import (
     REVIEWS_APP,
     check_repository,
     fetch_reviews,
+    pull_commits,
     queue_state,
     verify_head,
 )
@@ -33,6 +34,7 @@ from tbhbdev.pull_request.attribution import posting_value
 from tbhbdev.pull_request.publish import scan_secrets
 from tbhbdev.pull_request.repository import repo_visibility
 from tbhbdev.support.tools import GH
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -47,7 +49,7 @@ REFUSAL = "not merging around the queue: "
 MERGED = 200
 
 
-def bypass_caller(request: PullRequest, target: str) -> dict[str, str]:
+def bypass_caller(request: PullRequest, target: str, number: int) -> dict[str, str]:
     """The caller's attributes, once the repository and the caller are accepted.
 
     Raises:
@@ -57,7 +59,7 @@ def bypass_caller(request: PullRequest, target: str) -> dict[str, str]:
         error = f"{REFUSAL}only {BYPASS_REPO} may bypass"
         raise SystemExit(error)
     caller = dict(ATTRIBUTION.attr_pattern.findall(posting_value(os.environ) or ""))
-    messages = commit_messages(view_entries(request.commits, "commits"), request.head)
+    messages = commit_messages(pull_commits(request, target, number), request.head)
     if why := caller_refusal([*messages, request.body], caller, ATTRIBUTION):
         raise SystemExit(REFUSAL + why)
     return caller
@@ -91,7 +93,7 @@ def bypass_merge(
     review, review_launch = approving_review(
         REVIEWS_APP, request.head, reviews, ATTRIBUTION
     )
-    row: dict[str, object] = {
+    row: JSON = {
         "repo": target,
         "pr": number,
         "head": request.head,
@@ -150,7 +152,7 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     number = args.number
     request, target, rules = verify_head(number, args.expect_head)
     check_repository(target)
-    caller = bypass_caller(request, target) if args.bypass else {}
+    caller = bypass_caller(request, target, number) if args.bypass else {}
     queued = requires_queue(rules) and not args.bypass
     body = renovate_body(request.body) if request.renovate else request.body
     message = build_message(

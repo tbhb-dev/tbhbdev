@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
-from agent_example import settings
 
 from tbhbdev import userconfig
 from tbhbdev.content.issue import link_edges as edges
@@ -19,6 +18,7 @@ from tbhbdev.content_model import Refused
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.pull_request import attribution, close, opened, repository
 from tbhbdev.support import tools
+from tbhbdev.testing.builders.agent import settings
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:

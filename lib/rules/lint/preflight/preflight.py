@@ -57,6 +57,10 @@ FIXED_COMMANDS = {
         "//factory/agent-capacity/container:image_config_test",
     ),
 }
+RANGE_TARGETS = {
+    "commit-subjects": "@tbhb_rules//lint:commit_messages",
+    "lint-baselines": "@tbhb_rules//lint:lint_baselines",
+}
 # Type checks of other packages run when a path under the package changes.
 TYPE_CHECKS = {
     "pyrefly-ansible": ("lib/ansible/", "//lib/ansible:pyrefly_test"),
@@ -70,9 +74,10 @@ AGENT_CHECKS = (
     "prose",
     "lint-baselines",
     "pr-size",
+    "commit-subjects",
 )
 ALWAYS = (
-    "lint-baselines",
+    *RANGE_TARGETS,
     *FIXED_COMMANDS,
     "pr-size",
     "design-report",
@@ -561,6 +566,9 @@ async def check(
     if name in TYPE_CHECKS:
         await run(*BAZEL_TEST, TYPE_CHECKS[name][1])
         return
+    if name in RANGE_TARGETS:
+        await run(*BAZEL_RUN, RANGE_TARGETS[name], "--", merge_base, head)
+        return
     match name:
         case "affected-tests":
             await affected_tests(
@@ -570,9 +578,6 @@ async def check(
                 await run_type_checks(type_check_paths)
         case "cli-coverage":
             await run(*BAZEL_RUN, "//factory/cli:coverage")
-        case "lint-baselines":
-            target = "@tbhb_rules//lint:lint_baselines"
-            await run(*BAZEL_RUN, target, "--", merge_base, head)
         case "gitleaks-text":
             draft = await asyncio.to_thread(DRAFT.read_bytes)
             await run(*BAZEL_RUN, "@tbhb_rules//lint:gitleaks_text", stdin=draft)

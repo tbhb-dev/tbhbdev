@@ -6,18 +6,19 @@
 from typing import cast
 
 from tbhbdev.identity import commands as shell_commands
-from tbhbdev.identity.records import AttributionError, Json, as_str
+from tbhbdev.identity.records import AttributionError, as_str
+lazy from tbhbdev.support.json import JSON
 
 CMD_WINDOW = 2 * 3600
 
 
-def rec_hashes(rec: Json) -> set[str]:
+def rec_hashes(rec: JSON) -> set[str]:
     """A stored command record's command hashes (our own store: trusted)."""
     hashes = rec.get("cmd", [])
     return set(cast("list[str]", hashes))  # pragma: no mutate -- a runtime no-op
 
 
-def agent_for_commands(records: list[Json], command_lines: list[str]) -> str | None:
+def agent_for_commands(records: list[JSON], command_lines: list[str]) -> str | None:
     """Match known pending command records to the process command lines."""
     hashes = {
         h

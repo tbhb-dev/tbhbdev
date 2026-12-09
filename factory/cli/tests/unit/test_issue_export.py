@@ -7,7 +7,6 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
-from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
 from tbhbdev.content.issue import journal as issue_journal
@@ -15,6 +14,7 @@ from tbhbdev.content.issue import read_snapshot as reads
 from tbhbdev.content.issue import restore
 from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content_model import Refused
+from tbhbdev.testing.fakes import snapshot_graphql as sc
 
 if TYPE_CHECKING:
     from collections.abc import Callable

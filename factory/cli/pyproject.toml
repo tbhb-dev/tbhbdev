@@ -82,7 +82,7 @@ type = "layers"
 unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli | tbhbdev.testing",
-  "tbhbdev.admin | tbhbdev.adr | tbhbdev.issue | tbhbdev.secret",
+  "tbhbdev.admin | tbhbdev.issue | tbhbdev.secret",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.adr_decision",
   "tbhbdev.config",
@@ -169,14 +169,12 @@ ignore_imports = [
   "tbhbdev.guard.gh_pr.command -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.op.command -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.op.edits -> tbhbdev.identity.antigravity.payload",
-  "tbhbdev.guard.ops_no_lazy_stop -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.payload -> tbhbdev.identity.antigravity.payload",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.gh_app.shim",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.identity.commit.policy",
   "tbhbdev.guard.pre_push_guard -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.scripts.command -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.scripts.writes -> tbhbdev.identity.antigravity.payload",
-  "tbhbdev.guard.sendmessage_clock -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.guard.state -> tbhbdev.run_telemetry.refusals",
   "tbhbdev.host.command -> tbhbdev.agent.admission",
   "tbhbdev.host.command -> tbhbdev.agent.bundle.home",
@@ -235,7 +233,6 @@ ignore_imports = [
   "tbhbdev.pull_request.hook -> tbhbdev.identity.codex.payload",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.models",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.payload",
-  "tbhbdev.pull_request.hook -> tbhbdev.identity.records",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_client",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issues",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.task_parent",
@@ -755,7 +752,6 @@ max-complexity = 15
 "tests/unit/support/test_preflight_gate_io.py" = ["TID251"]
 "tests/unit/support/test_resolve.py" = ["TID251"]
 "tests/unit/support/test_ssh.py" = ["TID251"]
-"tests/unit/test_adr.py" = ["TID251"]
 "tests/unit/test_cli.py" = ["TID251"]
 "tests/unit/test_command.py" = ["TID251"]
 "tests/unit/test_content_decision_record.py" = ["TID251"]

@@ -70,6 +70,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -84,6 +85,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:files",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
@@ -314,6 +316,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
     ],
@@ -329,6 +332,7 @@ cli_py_library(
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -382,6 +386,7 @@ cli_py_library(
         ":process_group",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -403,6 +408,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_cache",
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )

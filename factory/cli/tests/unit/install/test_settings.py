@@ -8,7 +8,7 @@ import pytest
 from tbhbdev.install import hooks, model, settings
 
 if TYPE_CHECKING:
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
 def test_config_paths() -> None:
@@ -57,7 +57,7 @@ def test_strip_ours() -> None:
     )
 
 
-DESIRED: dict[str, list[Json]] = {
+DESIRED: dict[str, list[JSON]] = {
     "Start": [{"hooks": [{"type": "command", "command": hooks.command("new")}]}],
     "Pre": [
         {
@@ -73,7 +73,7 @@ def test_merge_events_into_an_empty_config() -> None:
 
 
 def test_merge_events_is_idempotent_and_keeps_everything_else() -> None:
-    config: Json = {
+    config: JSON = {
         "model": "x",
         "hooks": {
             "Stop": [{"hooks": [THEIRS]}],
@@ -91,12 +91,12 @@ def test_merge_events_is_idempotent_and_keeps_everything_else() -> None:
         },
         "permissions": {"allow": []},
     }
-    assert list(cast("Json", once["hooks"])) == ["Stop", "Pre", "Start"]
+    assert list(cast("JSON", once["hooks"])) == ["Stop", "Pre", "Start"]
     assert settings.merge_events(once, DESIRED) == once
 
 
 def test_merge_events_replaces_its_own_where_they_stood() -> None:
-    config: Json = {
+    config: JSON = {
         "hooks": {
             "Pre": [
                 {"matcher": "A", "hooks": [THEIRS]},
@@ -130,7 +130,7 @@ def test_merge_events_replaces_its_own_where_they_stood() -> None:
     ],
 )
 def test_merge_events_refuses_a_config_it_cannot_read(
-    config: Json, message: str
+    config: JSON, message: str
 ) -> None:
     with pytest.raises(model.InstallError, match=f"^{message}$"):
         settings.merge_events(config, DESIRED)
@@ -138,7 +138,7 @@ def test_merge_events_refuses_a_config_it_cannot_read(
 
 def test_merge_antigravity_replaces_managed_groups_and_keeps_user_groups() -> None:
     user = {"user-identity": {"SessionStart": [THEIRS]}}
-    config: Json = {**user, "tbhbdev-identity": {"SessionStart": [MINE]}}
+    config: JSON = {**user, "tbhbdev-identity": {"SessionStart": [MINE]}}
     merged = settings.merged_config("antigravity", config)
     assert merged == {**user, **hooks.agy_hooks()}
     assert settings.merged_config("antigravity", merged) == merged
