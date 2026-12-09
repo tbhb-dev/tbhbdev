@@ -236,6 +236,7 @@ ignore_imports = [
   "tbhbdev.pull_request.hook -> tbhbdev.identity.models",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.payload",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.records",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_client",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issues",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.task_parent",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.issue_check",

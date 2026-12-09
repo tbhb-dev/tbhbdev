@@ -11,7 +11,8 @@ from uuid import UUID, uuid4
 from tbhbdev import issue_check
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
-from tbhbdev.content.issues import GitHubClient, _outgoing_body
+from tbhbdev.content.issue_client import GitHubClient, visibility
+from tbhbdev.content.issues import _outgoing_body, issue_create, issue_journal
 from tbhbdev.pull_request import close
 
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
@@ -59,7 +60,7 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
         "labels": args.label,
     }
     api = GitHubClient()
-    visibility_name = content.visibility(api, _PUBLIC_REPO)
+    visibility_name = visibility(api, _PUBLIC_REPO)
     for text, what in (
         (args.title, "issue title"),
         (body, "issue body"),
@@ -79,9 +80,9 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
 
     request_id = cast("str", receipt["request_id"])
     pending = cast("list[str]", receipt["pending_steps"])
-    journal = content.issue_journal.IssueJournal()
+    journal = issue_journal.IssueJournal()
     with journal.request(request_id):
-        ref = content.issue_create.create_issue(
+        ref = issue_create.create_issue(
             (api, _PUBLIC_REPO, payload, caller), (None, None)
         )
     receipt["issue_id"] = ref.issue_id

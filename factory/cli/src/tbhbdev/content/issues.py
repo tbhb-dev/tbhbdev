@@ -58,6 +58,8 @@ __all__ = [
     "change_decision",
     "close_issue",
     "create_issue",
+    "issue_create",
+    "issue_journal",
     "link_dependency",
     "link_sub_issue",
     "move_issue",
@@ -71,7 +73,6 @@ __all__ = [
     "update_comment",
 ]
 
-visibility = _visibility
 ADD_ITEM = issue_journal.ADD_ITEM
 SET_FIELD = issue_journal.SET_FIELD
 Edge = issue_link_edges.Edge
