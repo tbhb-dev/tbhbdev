@@ -26,6 +26,19 @@ def test_receive_claims_before_extracting() -> None:
     assert 'for p in "$d/run."*' in script
 
 
+def test_the_tmux_probe_has_a_hard_timeout_and_exits_75_when_it_expires() -> None:
+    script = bootstrap.receive(
+        "run", "sockets", "0" * 64, "3.15", scan_sha256=SCAN_DIGEST
+    )
+    helper = script.split("tmux_state() {\n")[1].split("\n}\n")[0]
+    assert 'error=$(bounded tmux -S "$s/agents" -f /dev/null' in helper
+    assert 'test "$code" -eq 1 || exit 75' in helper
+    bounded = script.split("bounded() {\n")[1].split("\n}\n")[0]
+    assert 'timeout 10 "$@"' in bounded
+    assert "alarm 10" in bounded
+    assert "tmux" not in bounded
+
+
 def test_receive_checks_digest_before_unpacking_and_installing() -> None:
     digest = "1234" * 16
     python = "/some path/python with 'quotes'"
