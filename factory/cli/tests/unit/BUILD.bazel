@@ -20,6 +20,7 @@ exports_files([
     "test_issue_export.py",
     "test_issue_move_touches.py",
     "test_issue_plan.py",
+    "test_issue_rehearse.py",
     "test_issue_replay.py",
     "test_issue_status.py",
     "test_issue_transfer.py",

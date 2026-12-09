@@ -482,12 +482,8 @@ def main(argv: list[str], prog: str) -> int:
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
     if argv[:1] in (["edit"], ["refresh"], ["rehearse"]):
-        runs = {
-            "edit": issue_edit.main,
-            "refresh": issue_read_snapshot.refresh_main,
-            "rehearse": issue_rehearse.main,
-        }
-        return runs[argv[0]](argv[1:], prog)
+        run = {"edit": issue_edit.main, "refresh": issue_read_snapshot.refresh_main}
+        return run.get(argv[0], issue_rehearse.main)(argv[1:], prog)
     if argv[:1] in (["pickup"], ["replay"]):
         return issue_pickup.main(argv, prog)
     if argv and argv[0] in issue_help.STAGED:
