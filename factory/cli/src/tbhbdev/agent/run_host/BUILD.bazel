@@ -14,6 +14,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "agy",
+    srcs = ["agy.py"],
+    imports = ["../../.."],
+    pyi_deps = [":state"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:json",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
     name = "bazel_cache",
     srcs = ["bazel_cache.py"],
     imports = ["../../.."],
@@ -298,6 +310,7 @@ cli_py_library(
     pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":agy",
         ":bazel_shutdown",
         ":command_line",
         ":environment",

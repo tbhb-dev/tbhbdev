@@ -11,12 +11,6 @@ if TYPE_CHECKING:
 
     from tbhbdev.pull_request.body import Problem
 
-# Vale's built-in style, which no package provides.
-BUILTIN_STYLE = "Vale"
-
-
-# The .vale.ini key that names styles, compared without regard to case.
-BASED_ON = "BasedOnStyles"
 RUMDL_LINE = re.compile(r"\S+?:(\d+):\d+: (.+)")
 CSPELL_LINE = re.compile(r"\S+?:(\d+):\d+ - (.+)")
 
@@ -49,16 +43,6 @@ def parse_lines(pattern: re.Pattern[str], tool: str) -> Callable[[str], list[Pro
         return [(int(match[1]), f"{tool}: {match[2]}") for match in found if match]
 
     return parse
-
-
-def parse_styles(text: str) -> list[str]:
-    """The styles .vale.ini's ``BasedOnStyles`` lines name, in any section."""
-    named: list[str] = []
-    for line in text.splitlines():
-        key, _, value = line.partition("=")
-        if key.strip().lower() == BASED_ON.lower():
-            named += (name.strip() for name in value.split(","))
-    return sorted({name for name in named if name and name != BUILTIN_STYLE})
 
 
 def lint_findings(

@@ -181,3 +181,11 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":model"],
 )
+
+cli_py_library(
+    name = "vale",
+    srcs = ["vale.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":tools"],
+)

@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from tbhbdev.content.issue_client import Client
     from tbhbdev.content_model import Json
 
-BACKLOG_SECONDS = 60
 _GITHUB_REMOTE = re.compile(
     r"(?:[a-z][a-z0-9+.-]*://(?:[^/@\s]+@)?(?:ssh\.)?github\.com(?::\d+)?/"
     r"|(?:[^@/:\s]+@)?github\.com:)",
@@ -115,11 +114,6 @@ def read_gateway_page(url: str, after: int) -> tuple[Json, list[Json], int]:
         raise Refused(msg) from exc
 
 
-def gateway_checkpoint(url: str, after: int) -> int:
-    """Return the sequence a full rebuild may replay from, even across a gap."""
-    return read_gateway_page(url, after)[2]
-
-
 def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
     """Apply gateway events after the stored cursor, one page at a time."""
     api, after = GitHubClient(), store.event_cursor()
@@ -143,24 +137,6 @@ def _refresh_from_gateway(store: IssueSnapshotStore, url: str) -> None:
         ]
         refresh_events(store, api, found, last)
         after = last
-
-
-def behind_gateway(store: IssueSnapshotStore, url: str) -> str | None:
-    """Say why the snapshot may not be trusted, or None when it keeps up."""
-    page, events, _ = read_gateway_page(url, store.event_cursor())
-    if page.get("gap"):
-        return (
-            "event gateway retention gap; "
-            "rebuild with tbhbdev issue pickup without --snapshot"
-        )
-    stamps = [
-        datetime.fromisoformat(stamp)
-        for e in events
-        if isinstance(stamp := e.get("received_at"), str)
-    ]
-    if stamps and (datetime.now(UTC) - min(stamps)).total_seconds() > BACKLOG_SECONDS:
-        return "gateway backlog older than 60 seconds; run tbhbdev issue refresh"
-    return None
 
 
 def refresh_main(argv: list[str], prog: str) -> int:
