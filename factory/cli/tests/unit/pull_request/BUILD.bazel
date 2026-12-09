@@ -552,7 +552,6 @@ cli_py_test(
     name = "test_close_issue",
     srcs = ["test_close_issue.py"],
     imports = ["../.."],
-    tags = ["io"],
     deps = [
         ":test_close",
         "//factory/cli/src/tbhbdev/agent:credentials",
