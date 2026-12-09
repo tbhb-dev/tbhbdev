@@ -37,3 +37,32 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:json",
     ],
 )
+
+cli_py_library(
+    name = "agent_config",
+    srcs = ["agent_config.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_library(
+    name = "agent_table",
+    srcs = ["agent_table.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
+)
+
+cli_py_library(
+    name = "credential_values",
+    srcs = ["credential_values.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_library(
+    name = "run_request",
+    srcs = ["run_request.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
