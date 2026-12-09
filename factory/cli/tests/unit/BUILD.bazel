@@ -487,7 +487,6 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_snapshot",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/content:snapshot_cases",
