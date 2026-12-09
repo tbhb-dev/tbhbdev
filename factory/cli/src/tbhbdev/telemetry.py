@@ -7,12 +7,13 @@ import re
 import stat
 import sys
 import time
-import urllib.request
 from contextlib import suppress
+from http.client import HTTPConnection, HTTPSConnection
 from importlib.metadata import version
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from tbhbdev import userconfig
 from tbhbdev.userconfig_model import TELEMETRY_EXPORT_KEYS, ConfigError
@@ -223,14 +224,19 @@ def call_line(argv: Sequence[str]) -> None:
                 }
             ]
         }
-        request = urllib.request.Request(  # noqa: S310 -- the scheme is checked as http(s) by the config
-            f"{endpoint.rstrip('/')}/v1/logs",
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=_CALL_TIMEOUT):  # noqa: S310
-            pass
+        url = urlsplit(f"{endpoint.rstrip('/')}/v1/logs")
+        connect = {"http": HTTPConnection, "https": HTTPSConnection}[url.scheme]
+        connection = connect(url.netloc, timeout=_CALL_TIMEOUT)
+        try:
+            connection.request(
+                "POST",
+                url.path,
+                body=json.dumps(body).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            connection.getresponse().read()
+        finally:
+            connection.close()
 
 
 def command(main: Callable[[], int]) -> int:

@@ -672,7 +672,7 @@ def collector(status: int = 200) -> Generator[tuple[str, list[dict[str, str]]]]:
     received: list[dict[str, str]] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
+        def do_POST(self) -> None:  # noqa: V107 -- http.server calls this by name.
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             record = body["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
             line = {a["key"]: a["value"]["stringValue"] for a in record["attributes"]}
@@ -680,7 +680,7 @@ def collector(status: int = 200) -> Generator[tuple[str, list[dict[str, str]]]]:
             self.send_response(status)
             self.end_headers()
 
-        @override
+        @override  # noqa: V105
         def log_message(self, format: str, *args: object) -> None:
             pass
 
@@ -727,13 +727,12 @@ def test_call_line_stops_the_path_at_a_non_word(
 def test_call_line_sends_nothing_without_an_endpoint_or_when_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sent = Mock()
-    monkeypatch.setattr(telemetry.urllib.request, "urlopen", sent)
-    telemetry.call_line(["adr"])
-    monkeypatch.setenv(ENDPOINT, URL)
-    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
-    telemetry.call_line(["adr"])
-    sent.assert_not_called()
+    with collector() as (url, received):
+        telemetry.call_line(["adr"])
+        monkeypatch.setenv(ENDPOINT, url)
+        monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+        telemetry.call_line(["adr"])
+    assert received == []
 
 
 @pytest.mark.parametrize("failure", ["refused", "status", "bad-endpoint"])

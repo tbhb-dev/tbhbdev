@@ -238,14 +238,14 @@ def test_main_records_build_stamp_without_changing_tool_outcome(
 
 
 def test_main_sends_a_call_line_before_the_tool_runs(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     events: list[str] = []
 
     def call_line(argv: Sequence[str]) -> None:
         events.append(f"line {list(argv)}")
 
-    monkeypatch.setattr(telemetry, "call_line", call_line)
+    mocker.patch.object(telemetry, "call_line", autospec=True, side_effect=call_line)
     monkeypatch.setitem(
         cli.TOOLS, "fake", lambda _argv, _prog: events.append("tool") or 0
     )
