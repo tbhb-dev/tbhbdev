@@ -23,36 +23,17 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "issue_create",
-    srcs = ["issue_create.py"],
+    name = "issue_client",
+    srcs = ["issue_client.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":issue_client",
-        ":issue_journal",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/support:gh_command",
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/support:vale",
     ],
-)
-
-cli_py_library(
-    name = "issue_journal",
-    srcs = ["issue_journal.py"],
-    imports = ["../.."],
-    pyi_deps = [":issue_client"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/support:locks",
-    ],
-)
-
-cli_py_library(
-    name = "issue_relations",
-    srcs = ["issue_relations.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:issue_import"],
 )
 
 cli_py_library(
@@ -62,17 +43,17 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
-        ":issue_create",
-        ":issue_decision_validity",
-        ":issue_journal",
-        ":issue_link_edges",
-        ":issue_projects",
-        ":issue_relationships",
-        ":issue_roll_up",
-        ":issue_transitions",
-        ":issue_work_notes",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
+        "//factory/cli/src/tbhbdev/content/issue:create",
+        "//factory/cli/src/tbhbdev/content/issue:decision_validity",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
+        "//factory/cli/src/tbhbdev/content/issue:link_edges",
+        "//factory/cli/src/tbhbdev/content/issue:projects",
+        "//factory/cli/src/tbhbdev/content/issue:relationships",
+        "//factory/cli/src/tbhbdev/content/issue:roll_up",
+        "//factory/cli/src/tbhbdev/content/issue:transitions",
+        "//factory/cli/src/tbhbdev/content/issue:work_notes",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:resolve",
@@ -86,47 +67,9 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_client",
-        ":issue_link_checks",
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_client",
-    srcs = ["issue_client.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/agent:credentials",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/support:gh_command",
-        "//factory/cli/src/tbhbdev/support:vale",
-    ],
-)
-
-cli_py_library(
-    name = "issue_relationships",
-    srcs = ["issue_relationships.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_journal",
-        ":issue_link_checks",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_link_checks",
-    srcs = ["issue_link_checks.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content/issue:link_checks",
     ],
 )
 
@@ -137,208 +80,8 @@ cli_py_library(
     pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":issue_link_checks",
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content/issue:link_checks",
     ],
-)
-
-cli_py_library(
-    name = "issue_edit",
-    srcs = ["issue_edit.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_journal",
-        ":issues",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:content_vet",
-        "@cli_pip//markdown_it_py",
-    ],
-)
-
-cli_py_library(
-    name = "issue_projects",
-    srcs = ["issue_projects.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_journal",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_ruling",
-    srcs = ["issue_ruling.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_decision_validity",
-        ":issue_read",
-        ":issues",
-    ],
-)
-
-cli_py_library(
-    name = "issue_decision_validity",
-    srcs = ["issue_decision_validity.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_journal",
-        ":issue_link_checks",
-        ":issue_work_notes",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_work_notes",
-    srcs = ["issue_work_notes.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_journal",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:content_vet",
-    ],
-)
-
-cli_py_library(
-    name = "issue_transitions",
-    srcs = ["issue_transitions.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_journal",
-        ":issue_work_notes",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_read",
-    srcs = ["issue_read.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_read_snapshot",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/pull_request:close",
-    ],
-)
-
-cli_py_library(
-    name = "issue_roll_up",
-    srcs = ["issue_roll_up.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_link_checks",
-        ":issue_transitions",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_export",
-    srcs = ["issue_export.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_journal",
-        ":issue_read",
-        ":issue_transfer",
-        "//factory/cli/src/tbhbdev:adr_decision_trail",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_restore",
-    srcs = ["issue_restore.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_export",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_transfer",
-    srcs = ["issue_transfer.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_read",
-        ":issues",
-        "//factory/cli/src/tbhbdev/pull_request:close",
-    ],
-)
-
-cli_py_library(
-    name = "issue_snapshot_source",
-    srcs = ["issue_snapshot_source.py"],
-    imports = ["../.."],
-    pyi_deps = [":issue_client"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:content_model"],
-)
-
-cli_py_library(
-    name = "issue_snapshot",
-    srcs = ["issue_snapshot.py"],
-    imports = ["../.."],
-    pyi_deps = [":issue_client"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_snapshot_source",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_link_edges",
-    srcs = ["issue_link_edges.py"],
-    imports = ["../.."],
-    pyi_deps = [":issue_client"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_link_checks",
-        "//factory/cli/src/tbhbdev:content_model",
-    ],
-)
-
-cli_py_library(
-    name = "issue_read_snapshot",
-    srcs = ["issue_read_snapshot.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issue_snapshot",
-        ":issue_snapshot_source",
-        "//factory/cli/src/tbhbdev:adr_decision",
-        "//factory/cli/src/tbhbdev:adr_decision_trail",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev:runner",
-        "//factory/cli/src/tbhbdev/support:git",
-        "@cli_pip//httpx2",
-    ],
-)
-
-cli_py_library(
-    name = "issue_plans",
-    srcs = ["issue_plans.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
 )
