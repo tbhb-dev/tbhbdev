@@ -270,11 +270,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
-        "//factory/cli/src/tbhbdev/testing/fixtures:cue",
         "//factory/cli/tests:conftest",
+        "//factory/cli/tests:cue_fixtures",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 

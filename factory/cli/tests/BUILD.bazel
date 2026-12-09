@@ -434,6 +434,16 @@ filegroup(
 )
 
 cli_py_library(
+    name = "cue_fixtures",
+    srcs = ["cue_fixtures.py"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:cue_runtime",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_library(
     name = "runfile_fixtures",
     srcs = ["runfile_fixtures.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],

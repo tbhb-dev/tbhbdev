@@ -6,11 +6,11 @@ from importlib.resources import files
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import content_review
 from tbhbdev.review import review_doc, review_prompt
 from tbhbdev.review.review_doc import ReviewError
-from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from pathlib import Path
