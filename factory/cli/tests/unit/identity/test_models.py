@@ -9,15 +9,15 @@ import re
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from unit.identity.identity_examples import (
+
+from tbhbdev.identity import models, trailers
+from tbhbdev.support.model import LAUNCH_VERSION_ENV
+from tbhbdev.testing.builders.identity import (
     CHILD,
     CODEX_TRAILER_ATTRS,
     ROOT,
     make_receipt,
 )
-
-from tbhbdev.identity import models, trailers
-from tbhbdev.support.model import LAUNCH_VERSION_ENV
 
 
 def test_detect_innermost_wins() -> None:

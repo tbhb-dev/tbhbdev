@@ -10,7 +10,9 @@ import pytest
 import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from unit.identity.identity_examples import (
+
+from tbhbdev.identity.documents import frontmatter as documents_frontmatter
+from tbhbdev.testing.builders.identity import (
     AT1,
     AT2,
     CHILD,
@@ -21,9 +23,8 @@ from unit.identity.identity_examples import (
     Json,
     document,
     entry,
+    listing,
 )
-
-from tbhbdev.identity.documents import frontmatter as documents_frontmatter
 
 VERIFIED = 'verified:\n  by: human:tony\n  at: "2026-01-01T00:00:00Z"\n'
 
@@ -35,12 +36,6 @@ def front_of(text: str) -> Json:
     """The parsed frontmatter."""
     data = yaml.safe_load(text.split("---\n")[1])
     return cast("Json", data)
-
-
-def listing(*entries: Entry, indent: int = 2) -> list[str]:
-    return [
-        line for e in entries for line in documents_frontmatter.render_entry(e, indent)
-    ]
 
 
 def test_valid_entry() -> None:

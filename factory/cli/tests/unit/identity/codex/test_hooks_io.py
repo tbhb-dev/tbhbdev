@@ -9,7 +9,6 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import Json, patch_call
 from unit.identity.identity_fixtures import (
     CHILD_THREAD,
     ROOT_THREAD,
@@ -33,6 +32,7 @@ from unit.identity.identity_fixtures import (
 from tbhbdev.identity import models, records, sessions
 from tbhbdev.identity.codex import hooks as codex_hooks
 from tbhbdev.install import hooks as install
+from tbhbdev.testing.builders.identity import Json, patch_call
 
 OTHER_THREAD = "01a19ebf-ffff-7000-8000-0123456789ab"
 

@@ -10,24 +10,11 @@ lazy from pathlib import Path
 
 import jsonschema
 import yaml
-from unit.identity.identity_examples import (
-    CLAUDE_TRAILER_ATTRS,
-    HAIKU,
-    MAIN,
-    OPUS,
-    OTHER,
-    SESSION_HASH,
-    Json,
-    document,
-    make_receipt,
-    patch_call,
-)
 from unit.identity.identity_fixtures import (
     AGENT,
     CLAUDE_COMMIT_ENV,
     DATA,
     ROOT_THREAD,
-    committed_as,
     edit_by,
     loaded,
     meta,
@@ -43,6 +30,19 @@ lazy import pytest
 
 from tbhbdev.identity import models, records, sessions, storage, trailers
 from tbhbdev.identity.documents import hooks as documents_hooks
+from tbhbdev.testing.builders.identity import (
+    CLAUDE_TRAILER_ATTRS,
+    HAIKU,
+    MAIN,
+    OPUS,
+    OTHER,
+    SESSION_HASH,
+    Json,
+    committed_as,
+    document,
+    make_receipt,
+    patch_call,
+)
 lazy from tbhbdev.identity.documents.frontmatter import Entry
 
 SCHEMA = loaded(DATA / "frontmatter.schema.json")

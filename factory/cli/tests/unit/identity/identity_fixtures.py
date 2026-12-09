@@ -18,18 +18,6 @@ lazy from collections.abc import Callable
 import pytest
 import yaml
 from fake_tool import pythonpath
-from unit.identity.identity_examples import (
-    EARLIER,
-    EARLY,
-    LAUNCH,
-    OPUS,
-    ROOT,
-    SESSION_HASH,
-    SONNET,
-    Json,
-    document,
-    make_receipt,
-)
 
 from tbhbdev.identity import (
     dispatcher,
@@ -42,6 +30,18 @@ from tbhbdev.identity import (
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.identity.commit import policy as commit_policy
 from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    EARLIER,
+    EARLY,
+    LAUNCH,
+    OPUS,
+    ROOT,
+    SESSION_HASH,
+    SONNET,
+    Json,
+    document,
+    make_receipt,
+)
 
 SRC = Path(dispatcher.__file__).parents[2]
 
@@ -520,12 +520,6 @@ def edit_by(who: models.Ident, path: str, ts: float, repo: Path | None = None) -
     name = f"{path.replace('/', '_')}-{who.root[-4:]}-{who.subagent}-{ts}.json"
     receipt = make_receipt(path, who, None, ts)
     storage.write_json(info.state / "edits" / records.hx(who.root) / name, receipt)
-
-
-def committed_as(
-    who: models.Ident, root: models.Ident | None = None
-) -> models.Committer:
-    return models.Committer(models.CLAUDE, who, root or who)
 
 
 def stage_doc(repo: Path, rel: str, text: str | bytes | None = None) -> None:

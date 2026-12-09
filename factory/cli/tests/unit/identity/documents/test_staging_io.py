@@ -8,7 +8,6 @@ lazy from pathlib import Path
 
 import jsonschema
 import yaml
-from unit.identity.identity_examples import Entry, document, entry
 from unit.identity.identity_fixtures import (
     DATA,
     commit,
@@ -19,14 +18,8 @@ from unit.identity.identity_fixtures import (
 )
 lazy import pytest
 
-from tbhbdev.identity.documents import frontmatter as documents_frontmatter
 from tbhbdev.identity.documents import staging as documents_staging
-
-
-def listing(*entries: Entry, indent: int = 2) -> list[str]:
-    return [
-        line for e in entries for line in documents_frontmatter.render_entry(e, indent)
-    ]
+from tbhbdev.testing.builders.identity import document, entry, listing
 
 
 def test_git_bytes_returns_raw_stdout_and_feeds_stdin(repo: Path) -> None:

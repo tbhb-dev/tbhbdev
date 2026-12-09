@@ -7,19 +7,13 @@ import json
 import os
 lazy from pathlib import Path
 
-from unit.identity.identity_examples import OTHER, SESSION_HASH
 from unit.identity.identity_fixtures import AGENT, run_git, stage
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity import models, sessions
 from tbhbdev.identity.commit import inputs as commit_inputs
 from tbhbdev.support import git as git_repo
-
-
-def committer_of(
-    who: models.Ident, root: models.Ident | None = None
-) -> models.Committer:
-    return models.Committer(models.CLAUDE, who, root or who)
+from tbhbdev.testing.builders.identity import OTHER, SESSION_HASH, committed_as
 
 
 def test_staged_info(repo: Path, plain_checkout: Path) -> None:
@@ -58,7 +52,7 @@ def test_enrich_child_model_and_effort_from_its_record(repo: Path) -> None:
         {"root": SESSION_HASH, "model": "claude-haiku-5-5", "effort": "medium"},
         repo,
     )
-    cm = committer_of(models.Ident(SESSION_HASH, "claude-code:2.1"))
+    cm = committed_as(models.Ident(SESSION_HASH, "claude-code:2.1"))
     child = models.Ident(SESSION_HASH, "claude-code", AGENT)
     got = commit_inputs.enrich(child, cm)
     assert (got.model, got.effort, got.harness) == (
@@ -87,7 +81,7 @@ def test_enrich_child_ignores_records_it_cannot_trust(repo: Path) -> None:
     sessions.write_record(
         AGENT, {"root": OTHER, "model": "claude-haiku-5-5", "effort": "medium"}, repo
     )
-    cm = committer_of(models.Ident(SESSION_HASH, "claude-code"))
+    cm = committed_as(models.Ident(SESSION_HASH, "claude-code"))
     child = models.Ident(SESSION_HASH, "claude-code", AGENT)
     assert commit_inputs.enrich(child, cm) == child
     sessions.write_record(
@@ -113,7 +107,7 @@ def test_enrich_child_reads_the_transcript(repo: Path) -> None:
     sessions.write_record(
         AGENT, {"root": SESSION_HASH, "transcript": str(transcript)}, repo
     )
-    cm = committer_of(models.Ident(SESSION_HASH, "claude-code"))
+    cm = committed_as(models.Ident(SESSION_HASH, "claude-code"))
     got = commit_inputs.enrich(models.Ident(SESSION_HASH, "claude-code", AGENT), cm)
     assert got.model == "anthropic:claude-haiku-5-5"
     assert got.effort is None

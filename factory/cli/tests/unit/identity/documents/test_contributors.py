@@ -4,7 +4,10 @@
 
 """Tests for identity documents contributors."""
 
-from unit.identity.identity_examples import (
+from tbhbdev.identity import models
+from tbhbdev.identity.documents import contributors as documents_contributors
+from tbhbdev.identity.documents import frontmatter as documents_frontmatter
+from tbhbdev.testing.builders.identity import (
     AT1,
     AT2,
     CLAUDE_TRAILER_ATTRS,
@@ -12,10 +15,6 @@ from unit.identity.identity_examples import (
     ROOT,
     entry,
 )
-
-from tbhbdev.identity import models
-from tbhbdev.identity.documents import contributors as documents_contributors
-from tbhbdev.identity.documents import frontmatter as documents_frontmatter
 lazy from tbhbdev.identity.documents.frontmatter import Entry
 
 

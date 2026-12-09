@@ -10,14 +10,6 @@ from datetime import UTC, datetime
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    EARLIER_TS,
-    HAIKU,
-    OPUS,
-    SESSION_HASH,
-    SONNET,
-    Json,
-)
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
@@ -35,6 +27,14 @@ from unit.identity.identity_fixtures import (
 from tbhbdev.identity import attribution, records, sessions
 from tbhbdev.identity.claude import logs as claude_logs
 from tbhbdev.identity.claude import matching as claude_matching
+from tbhbdev.testing.builders.identity import (
+    EARLIER_TS,
+    HAIKU,
+    OPUS,
+    SESSION_HASH,
+    SONNET,
+    Json,
+)
 
 
 def test_transcript_model_reads_the_last_real_model(tmp_path: Path) -> None:

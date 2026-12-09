@@ -7,19 +7,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    ASSIST_OTHER,
-    CHILD,
-    EARLY,
-    GEN_SUB,
-    LATE,
-    LAUNCH,
-    SHA_A,
-    SRC_GEN,
-    SRC_GEN_NO_MODEL,
-    make_ident,
-    make_receipt,
-)
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
@@ -53,6 +40,19 @@ from tbhbdev.identity.commit import grammar as commit_grammar
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import replay as commit_replay
 from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    ASSIST_OTHER,
+    CHILD,
+    EARLY,
+    GEN_SUB,
+    LATE,
+    LAUNCH,
+    SHA_A,
+    SRC_GEN,
+    SRC_GEN_NO_MODEL,
+    make_ident,
+    make_receipt,
+)
 
 
 def test_amended_trailers_reads_head_only_when_amending(

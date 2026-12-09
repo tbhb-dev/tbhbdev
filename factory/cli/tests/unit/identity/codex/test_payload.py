@@ -8,10 +8,10 @@ import json
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from unit.identity.identity_examples import Json, patch_call
 
 from tbhbdev.identity import models, records
 from tbhbdev.identity.codex import payload as codex_payload
+from tbhbdev.testing.builders.identity import Json, patch_call
 
 RAW_PATCH = (
     "*** Begin Patch\n*** Add File: a.txt\n+x\n*** Update File: dir/b.py\n@@\n-1\n+2\n"

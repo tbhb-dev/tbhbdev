@@ -8,6 +8,7 @@ import json
 from dataclasses import replace
 
 from tbhbdev.identity import models, records
+from tbhbdev.identity.documents import frontmatter as documents_frontmatter
 
 H = "sha-256-64:"
 
@@ -163,3 +164,15 @@ SHA_A = "a" * 40
 
 
 SHA_B = "b" * 40
+
+
+def committed_as(
+    who: models.Ident, root: models.Ident | None = None
+) -> models.Committer:
+    return models.Committer(models.CLAUDE, who, root or who)
+
+
+def listing(*entries: Entry, indent: int = 2) -> list[str]:
+    return [
+        line for e in entries for line in documents_frontmatter.render_entry(e, indent)
+    ]

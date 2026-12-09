@@ -10,16 +10,6 @@ import time
 from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    CHILD,
-    EARLY,
-    LATE,
-    LAUNCH,
-    OTHER,
-    ROOT,
-    SESSION_HASH,
-    Json,
-)
 from unit.identity.identity_fixtures import (
     NOW,
     SRC,
@@ -33,6 +23,16 @@ from unit.identity.identity_fixtures import (
 
 from tbhbdev.identity import records, sessions, storage
 from tbhbdev.identity.claude import hooks as claude_hooks
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    EARLY,
+    LATE,
+    LAUNCH,
+    OTHER,
+    ROOT,
+    SESSION_HASH,
+    Json,
+)
 
 RECORD_WRITER = """
 import sys

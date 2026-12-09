@@ -9,7 +9,6 @@ import time
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import EARLY, LAUNCH, Json
 from unit.identity.identity_fixtures import (
     CONV,
     NOW,
@@ -40,6 +39,7 @@ from tbhbdev.identity import (
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.antigravity import session as antigravity_session
 from tbhbdev.identity.commit import hooks as commit_hooks
+from tbhbdev.testing.builders.identity import EARLY, LAUNCH, Json
 
 SUB = "sub-raw"
 
