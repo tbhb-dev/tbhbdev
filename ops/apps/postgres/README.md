@@ -39,5 +39,12 @@ to each client database goes through PgBouncer. It dials the `svc:postgres`
 service name, set with `postgres_service_host`, from the controller, which
 needs `psql`.
 
+The `ts` sidecar joins the tailnet on first start with a pre-authorized
+`tag:postgres` auth key. The role writes it from `postgres_ts_authkey_ref` to
+`.secrets/ts_authkey` (`0600`) with `no_log`, and Compose mounts that file and
+sets `TS_AUTHKEY=file:/run/secrets/ts_authkey`, so the key appears in no
+Compose file, `.env`, `docker inspect` output or command line. `TS_AUTH_ONCE`
+keeps a restart from using the key again once the node has joined.
+
 To roll back, run `docker compose stop` in the project directory. Leave out
 `-v` to keep the volumes.
