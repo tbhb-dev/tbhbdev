@@ -26,6 +26,11 @@ cli_py_library(
     ],
 )
 
+exports_files(
+    ["audit_receiver.py"],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
 py_binary(
     name = "audit_receiver",
     srcs = ["audit_receiver.py"],

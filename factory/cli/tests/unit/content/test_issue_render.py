@@ -1,0 +1,155 @@
+import json
+import sqlite3
+from contextlib import closing
+lazy from pathlib import Path
+
+import httpx2
+import pytest
+from unit.content import snapshot_cases as sc
+
+from tbhbdev.content import issue_render
+from tbhbdev.content import issue_snapshot as snap
+from tbhbdev.content_model import Refused
+
+_SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
+_REPOS = ["tbhb-dev/alpha"]
+
+
+def _client(query: str, _variables: dict[str, object]) -> dict[str, object]:
+    assert "repository(" in query
+    issues: list[object] = [
+        sc.snap_issue(3, "Typed", issue_type="Bug"),
+        sc.snap_issue(2, 'Second "quoted"'),
+        sc.snap_issue(1, "First") | {"comments": sc.sp([{"id": "IC_1", "body": "Hi"}])},
+    ]
+    return sc.snap_repo(issues)
+
+
+@pytest.fixture(name="env")
+def _env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "snapshot.sqlite3"
+    snap.IssueSnapshotStore(path, _SCOPE).bootstrap(sc.SnapClient(_client))
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(path))
+    monkeypatch.setenv("TBHBDEV_SNAPSHOT_CREDENTIAL", "app-cred-1")
+    monkeypatch.delenv("TBHBDEV_EVENT_GATEWAY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {
+        str(path.relative_to(root)): path.read_bytes()
+        for path in sorted(root.rglob("*.md"))
+    }
+
+
+def _gateway(monkeypatch: pytest.MonkeyPatch, page: dict[str, object]) -> None:
+    def get(url: str, **_: object) -> httpx2.Response:
+        return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
+
+    monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "http://gateway.example/")
+    monkeypatch.setattr(httpx2, "get", get)
+
+
+def test_render_writes_markdown_and_comments(env: Path) -> None:
+    out = env / "notes"
+    assert issue_render.render(_REPOS, out) == 3
+    tree = _tree(out)
+    assert sorted(tree) == [f"tbhb-dev/alpha/{n}.md" for n in (1, 2, 3)]
+    assert tree["tbhb-dev/alpha/2.md"].decode() == (
+        "---\n"
+        'address: "tbhb-dev/alpha#2"\n'
+        'title: "Second \\"quoted\\""\n'
+        'state: "open"\n'
+        "type: null\n"
+        "labels: []\n"
+        "fields: {}\n"
+        'graph: {"blocked_by": [], "parent": null, "sub_issues": []}\n'
+        "updated_at: null\n"
+        "---\n\n\n"
+    )
+    assert 'type: "Bug"\n' in tree["tbhb-dev/alpha/3.md"].decode()
+    assert (
+        tree["tbhb-dev/alpha/1.md"].decode().endswith("---\n\n\n\n## Comment\n\nHi\n")
+    )
+
+
+def test_render_a_legacy_row_without_type_writes_null_and_keeps_typed_rows(
+    env: Path,
+) -> None:
+    with closing(sqlite3.connect(env / "snapshot.sqlite3")) as conn, conn:
+        for number in (2, 3):
+            key = ("issue", f"tbhb-dev/alpha#{number}")
+            raw = conn.execute(
+                "SELECT row_json FROM snapshot_rows WHERE kind = ? AND row_key = ?",
+                key,
+            ).fetchone()
+            row = json.loads(raw[0])
+            if number == 2:
+                row.pop("type")
+                conn.execute(
+                    "UPDATE snapshot_rows SET row_json = ? "
+                    "WHERE kind = ? AND row_key = ?",
+                    (json.dumps(row), *key),
+                )
+            else:
+                assert row["type"] == "Bug"
+    out = env / "notes"
+    assert issue_render.render(_REPOS, out) == 3
+    tree = _tree(out)
+    legacy = tree["tbhb-dev/alpha/2.md"].decode().splitlines()
+    assert legacy[:6] == [
+        "---",
+        'address: "tbhb-dev/alpha#2"',
+        'title: "Second \\"quoted\\""',
+        'state: "open"',
+        "type: null",
+        "labels: []",
+    ]
+    typed = tree["tbhb-dev/alpha/3.md"].decode().splitlines()
+    assert typed[4] == 'type: "Bug"'
+
+
+def test_a_gap_or_a_backlog_refuses_and_writes_nothing(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = env / "notes"
+    stale = {"seq": 1, "received_at": "2020-01-01T00:00:00Z"}
+    gap: dict[str, object] = {"gap": {"from": 1, "to": 9}, "events": [], "last_seq": 9}
+    backlog: dict[str, object] = {"events": [stale], "last_seq": 1}
+    for page, message in ((gap, "retention gap"), (backlog, "older than 60 seconds")):
+        _gateway(monkeypatch, page)
+        with pytest.raises(Refused, match=message):
+            issue_render.render(_REPOS, out)
+        assert not out.exists()
+
+
+def test_render_twice_is_identical_with_the_old_directories_unreadable(
+    env: Path,
+) -> None:
+    old = env / ".tbhbdev" / "issues"
+    old.mkdir(parents=True)
+    (old / "note.md").write_text("keep", encoding="utf-8")
+    old.chmod(0o000)
+    try:
+        for name in ("one", "two"):
+            assert issue_render.render(_REPOS, env / name) == 3
+    finally:
+        old.chmod(0o755)
+    assert _tree(env / "one") == _tree(env / "two") != {}
+    assert (old / "note.md").read_text(encoding="utf-8") == "keep"
+
+
+def test_render_refuses_a_directory_with_notes_and_a_missing_snapshot(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = env / "vault"
+    notes.mkdir()
+    (notes / "1.md").write_text("mine", encoding="utf-8")
+    with pytest.raises(Refused, match="new or empty directory"):
+        issue_render.render(_REPOS, notes)
+    assert (notes / "1.md").read_text(encoding="utf-8") == "mine"
+    monkeypatch.setenv("TBHBDEV_ISSUE_SNAPSHOT", str(env / "missing.sqlite3"))
+    with pytest.raises(Refused, match="no issue snapshot"):
+        issue_render.render(_REPOS, env / "x")
+    assert not (env / "missing.sqlite3").exists()

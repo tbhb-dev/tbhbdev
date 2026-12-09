@@ -44,6 +44,20 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_issue_render",
+    srcs = ["test_issue_render.py"],
+    imports = ["../.."],
+    deps = [
+        ":snapshot_cases",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_render",
+        "//factory/cli/src/tbhbdev/content:issue_snapshot",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_org_fields",
     srcs = ["test_org_fields.py"],
     imports = ["../.."],

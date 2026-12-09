@@ -17,6 +17,8 @@ _KEYS = ("address", "title", "state", "type", "labels", "fields", "graph", "upda
 
 def _note(row: Json) -> str:
     """Return one note: JSON-valued frontmatter, the body, then the comments."""
+    # A legacy stored row may lack "type"; render it as unknown, not a crash.
+    row = {"type": None, **row}
     lines = [f"{key}: {json.dumps(row[key], sort_keys=True)}" for key in _KEYS]
     text = "---\n" + "\n".join(lines) + f"\n---\n\n{row['body']}\n"
     for comment in cast("list[Json]", row["comments"]):
