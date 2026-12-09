@@ -5,10 +5,12 @@
 import json
 import re
 import shutil
+import sys
 from pathlib import Path
 
 import jsonschema
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint.private.content import check_design as checker
 
@@ -375,7 +377,7 @@ def test_diagnostic_contract(case: str, expected: list[str]) -> None:
     assert [error.removeprefix(root.as_posix() + "/") for error in errors] == expected
 
 
-def test_render_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_render_contract(mocker: MockerFixture) -> None:
     read_text = Path.read_text
 
     def read_exact_case(path: Path, *, encoding: str | None = None) -> str:
@@ -384,7 +386,7 @@ def test_render_contract(monkeypatch: pytest.MonkeyPatch) -> None:
             raise FileNotFoundError(path)
         return read_text(path, encoding=encoding)
 
-    monkeypatch.setattr(Path, "read_text", read_exact_case)
+    mocker.patch.object(Path, "read_text", autospec=True, side_effect=read_exact_case)
     for name in ("readme.md", "README.MD"):
         with pytest.raises(FileNotFoundError):
             (GOOD / name).read_text()
@@ -393,7 +395,7 @@ def test_render_contract(monkeypatch: pytest.MonkeyPatch) -> None:
     assert rendered == (FIXTURES / "good/designs/README.md").read_text()
 
 
-def test_read_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_read_contract(tmp_path: Path, mocker: MockerFixture) -> None:
     path = tmp_path / "document.md"
     text = "---\nfield: value\n---\n\n# Document\n"
     path.write_text(text)
@@ -410,7 +412,7 @@ def test_read_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         msg = "unreadable"
         raise OSError(msg)
 
-    monkeypatch.setattr(Path, "read_text", failed_read)
+    mocker.patch.object(Path, "read_text", autospec=True, side_effect=failed_read)
     assert checker.read(path) == (
         "",
         {},
@@ -440,9 +442,11 @@ def test_line_boundary_and_cli(
 
 
 def test_help(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr("sys.argv", ["check_design.py"])
+    mocker.patch.dict(vars(sys), argv=["check_design.py"])
     monkeypatch.setenv("COLUMNS", "80")
     with pytest.raises(SystemExit, match="0"):
         checker.main(["--help"])
@@ -538,7 +542,7 @@ def test_index_path_diagnostic(tmp_path: Path) -> None:
 
 
 def test_index_and_generator_limits(
-    design: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    design: Path, tmp_path: Path, mocker: MockerFixture
 ) -> None:
     root = design.parents[1]
     path = design / "README.md"
@@ -570,7 +574,7 @@ def test_index_and_generator_limits(
             assert encoding == "utf-8"
         return original_read(self, encoding=encoding, errors=errors, newline=newline)
 
-    monkeypatch.setattr(Path, "read_text", read_manifest)
+    mocker.patch.object(Path, "read_text", autospec=True, side_effect=read_manifest)
     assert checker.generate(root, manifest, "designs/README.md", [], 250)
     assert checker.generate(root, manifest, "designs/README.md", [], 0) == []
     assert (

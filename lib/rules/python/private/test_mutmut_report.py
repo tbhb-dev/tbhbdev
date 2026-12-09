@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture, MockType
 
 from private import mutmut_report as mr
 
@@ -24,7 +25,7 @@ ALL_KILLED: dict[str, object] = {
 
 
 def test_mutmut_runs_the_module_and_appends_to_the_log(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
 ) -> None:
     calls: list[tuple[list[str], dict[str, object]]] = []
@@ -35,7 +36,7 @@ def test_mutmut_runs_the_module_and_appends_to_the_log(
         calls.append((command, kwargs))
         return subprocess.CompletedProcess(command, 2, "out\n", "err\n")
 
-    monkeypatch.setattr(mr.subprocess, "run", fake_run)
+    mocker.patch.object(mr.subprocess, "run", autospec=True, side_effect=fake_run)
     log = tmp_path / "log"
     log.write_text("before\n")
     done = mr.mutmut(["results", "--all", "true"], log)
@@ -58,12 +59,17 @@ def timeout_cap(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def no_quota(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Keep every test off the host's cgroup files and on a 16-CPU host."""
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "no" / "cpu.max")
-    monkeypatch.setattr(mr, "V1_QUOTA", tmp_path / "no" / "quota")
-    monkeypatch.setattr(mr, "V1_PERIOD", tmp_path / "no" / "period")
-    monkeypatch.setattr(mr.os, "cpu_count", lambda: 16)
+def cpu_count(mocker: MockerFixture) -> MockType:
+    """Put every test on a 16-CPU host; a test may change the count."""
+    return mocker.patch.object(mr.os, "cpu_count", autospec=True, return_value=16)
+
+
+@pytest.fixture(autouse=True)
+def no_quota(mocker: MockerFixture, tmp_path: Path) -> None:
+    """Keep every test off the host's cgroup files."""
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "no" / "cpu.max")
+    mocker.patch.dict(vars(mr), V1_QUOTA=tmp_path / "no" / "quota")
+    mocker.patch.dict(vars(mr), V1_PERIOD=tmp_path / "no" / "period")
 
 
 @pytest.mark.parametrize(
@@ -87,13 +93,13 @@ def no_quota(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     ],
 )
 def test_max_children_reads_cgroup_v2(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
     content: str,
     expected: list[str],
 ) -> None:
     (tmp_path / "cpu.max").write_text(content)
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "cpu.max")
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "cpu.max")
     assert mr.max_children() == expected
 
 
@@ -102,12 +108,12 @@ def test_max_children_without_cgroup_files() -> None:
 
 
 def test_max_children_ignores_an_unreadable_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    mocker: MockerFixture, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path)  # a directory: OSError
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path)  # a directory: OSError
     assert mr.max_children() == []
     (tmp_path / "bytes").write_bytes(b"\xff\xfe")
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "bytes")  # not UTF-8
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "bytes")  # not UTF-8
     assert mr.max_children() == []
 
 
@@ -116,14 +122,15 @@ def test_max_children_ignores_an_unreadable_file(
     [(None, ["--max-children", "2"]), (3, ["--max-children", "2"]), (2, [])],
 )
 def test_max_children_compares_with_the_cpu_count(
-    monkeypatch: pytest.MonkeyPatch,
+    cpu_count: MockType,
+    mocker: MockerFixture,
     tmp_path: Path,
     cpus: int | None,
     expected: list[str],
 ) -> None:
     (tmp_path / "cpu.max").write_text("200000 100000\n")
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "cpu.max")
-    monkeypatch.setattr(mr.os, "cpu_count", lambda: cpus)
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "cpu.max")
+    cpu_count.configure_mock(return_value=cpus)
     assert mr.max_children() == expected
 
 
@@ -136,7 +143,7 @@ def test_max_children_compares_with_the_cpu_count(
     ],
 )
 def test_max_children_reads_cgroup_v1(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
     quota: str,
     period: str,
@@ -144,45 +151,43 @@ def test_max_children_reads_cgroup_v1(
 ) -> None:
     (tmp_path / "quota").write_text(quota + "\n")
     (tmp_path / "period").write_text(period + "\n")
-    monkeypatch.setattr(mr, "V1_QUOTA", tmp_path / "quota")
-    monkeypatch.setattr(mr, "V1_PERIOD", tmp_path / "period")
+    mocker.patch.dict(vars(mr), V1_QUOTA=tmp_path / "quota")
+    mocker.patch.dict(vars(mr), V1_PERIOD=tmp_path / "period")
     assert mr.max_children() == expected
 
 
 def test_max_children_does_not_fall_back_from_a_malformed_cgroup_v2_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    mocker: MockerFixture, tmp_path: Path
 ) -> None:
     (tmp_path / "cpu.max").write_text("max 100000 5\n")
     (tmp_path / "quota").write_text("200000\n")
     (tmp_path / "period").write_text("100000\n")
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "cpu.max")
-    monkeypatch.setattr(mr, "V1_QUOTA", tmp_path / "quota")
-    monkeypatch.setattr(mr, "V1_PERIOD", tmp_path / "period")
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "cpu.max")
+    mocker.patch.dict(vars(mr), V1_QUOTA=tmp_path / "quota")
+    mocker.patch.dict(vars(mr), V1_PERIOD=tmp_path / "period")
     assert mr.max_children() == []
 
 
-def test_max_children_prefers_cgroup_v2(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_max_children_prefers_cgroup_v2(mocker: MockerFixture, tmp_path: Path) -> None:
     (tmp_path / "cpu.max").write_text("100000 100000\n")
     (tmp_path / "quota").write_text("300000\n")
     (tmp_path / "period").write_text("100000\n")
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "cpu.max")
-    monkeypatch.setattr(mr, "V1_QUOTA", tmp_path / "quota")
-    monkeypatch.setattr(mr, "V1_PERIOD", tmp_path / "period")
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "cpu.max")
+    mocker.patch.dict(vars(mr), V1_QUOTA=tmp_path / "quota")
+    mocker.patch.dict(vars(mr), V1_PERIOD=tmp_path / "period")
     assert mr.max_children() == ["--max-children", "1"]
 
 
 @pytest.mark.parametrize("children", [0, -1])
 def test_main_caps_the_workers_at_the_cpu_quota(
     fake_mutmut: list[list[str]],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     children: int,
 ) -> None:
     (tmp_path / "cpu.max").write_text("300000 100000\n")
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "cpu.max")
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "cpu.max")
     assert mr.main(["report", "log", str(children)]) == 1
     assert fake_mutmut[0] == ["run", "--max-children", "3"]
     assert Path("log").read_text() == (
@@ -296,10 +301,10 @@ def test_report_of_a_clean_run() -> None:
 def test_main_needs_a_report_and_a_log(
     argv: list[str],
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     # Calling mutmut would raise, so a usage error must stop before it.
-    monkeypatch.setattr(mr, "mutmut", None)
+    mocker.patch.dict(vars(mr), mutmut=None)
     assert mr.main(argv) == 2
     assert (
         capsys.readouterr().err == "usage: mutmut_report.py REPORT LOG MAX_CHILDREN "
@@ -325,6 +330,7 @@ def exit_codes() -> dict[str, int]:
 @pytest.fixture
 def fake_mutmut(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
     results_text: dict[str, str],
     exit_codes: dict[str, int],
@@ -340,8 +346,8 @@ def fake_mutmut(
         code = export_status["code"] if args[0] == "export-cicd-stats" else 0
         return subprocess.CompletedProcess(args, exit_codes.get(args[0], code), out, "")
 
-    monkeypatch.setattr(mr, "mutmut", fake)
-    monkeypatch.setattr(mr, "export_status", export_status, raising=False)
+    mocker.patch.object(mr, "mutmut", autospec=True, side_effect=fake)
+    mocker.patch.dict(vars(mr), export_status=export_status)
     return calls
 
 
@@ -383,7 +389,7 @@ def test_main_writes_the_report_from_the_stats(
 
 def test_main_reports_an_interrupted_run_when_the_export_fails(
     fake_mutmut: list[list[str]],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     stats = Path("mutants/mutmut-cicd-stats.json")
     stats.parent.mkdir()
@@ -391,7 +397,7 @@ def test_main_reports_an_interrupted_run_when_the_export_fails(
     export_status = getattr(mr, "export_status")  # noqa: B009
     export_status["code"] = 1
     read: list[Path] = []
-    monkeypatch.setattr(mr, "load_stats", read.append)
+    mocker.patch.object(mr, "load_stats", autospec=True, side_effect=read.append)
     Path("log").write_text("")
     assert mr.main(["report", "log", "0"]) == 1
     assert "interrupted=1" in Path("report").read_text().splitlines()
@@ -872,13 +878,13 @@ def test_main_rewrites_paths_before_running(
 def test_main_overrides_the_worker_cap(
     fake_mutmut: list[list[str]],
     results_text: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     children: int,
 ) -> None:
     # An explicit cap must bypass quota detection, even above the host's CPUs.
     results_text["text"] = ""
-    monkeypatch.setattr(mr, "max_children", None)
+    mocker.patch.dict(vars(mr), max_children=None)
     stats = Path("mutants/mutmut-cicd-stats.json")
     stats.parent.mkdir()
     stats.write_text(json.dumps(ALL_KILLED))
