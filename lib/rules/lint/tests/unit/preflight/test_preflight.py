@@ -1451,14 +1451,7 @@ def test_agent_records_are_isolated_between_heads(
     assert not (records / f"{head2}.agent").exists()
     assert (records / f"{HEAD}.agent").exists()
 
-    for stage in (
-        "affected-tests",
-        "prose",
-        "lint-baselines",
-        "pr-size",
-        "design-report",
-        "commit-subjects",
-    ):
+    for stage in set(preflight.AGENT_CHECKS) - {"gazelle"}:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (
