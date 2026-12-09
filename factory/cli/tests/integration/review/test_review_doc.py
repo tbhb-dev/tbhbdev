@@ -1,7 +1,7 @@
 import json
 from dataclasses import replace
 from subprocess import CompletedProcess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
@@ -505,6 +505,7 @@ def test_gh_api(
     mocker.patch.object(
         cli.tools,
         "find_tool",
+        autospec=True,
         side_effect={cli.tools.GH: "/fake/gh"}.__getitem__,
     )
     mocker.patch.object(cli.tools, "run", autospec=True, side_effect=run)
@@ -700,8 +701,10 @@ def test_scan_post_refuses_when_the_scanner_fails(
     assert api.calls == []
 
 
-def test_scan_post_refuses_when_the_scanner_is_missing(mocker: MockerFixture) -> None:
-    mocker.patch.object(pr_tools, "find_tool", side_effect=SystemExit("no gitleaks"))
+@pytest.mark.usefixtures("stub_gitleaks")
+def test_scan_post_refuses_when_the_scanner_is_missing() -> None:
+    find_tool = cast("MockType", pr_tools.find_tool)
+    find_tool.side_effect = SystemExit("no gitleaks")
     api = FakeApi({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match="no gitleaks"):
         review.reply(api, REPO, DOC.pr, 942, "Retested.")
