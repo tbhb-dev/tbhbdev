@@ -20,6 +20,7 @@ repo_files(visibility = [
 GO_TARGETS = [
     "//factory/github-metrics/cmd/github-metrics:github-metrics",
     "//factory/github-metrics/cmd/github-metrics:github-metrics_test",
+    "//factory/github-metrics/deploy:deploy_test",
     "//factory/github-metrics/internal/appauth:appauth_test",
     "//factory/github-metrics/internal/backfill:backfill_test",
     "//factory/github-metrics/internal/budget:budget_test",
