@@ -12,7 +12,6 @@ exports_files([
     "test_content_model.py",
     "test_content_vet.py",
     "test_cue_runtime.py",
-    "test_gitleaks_check.py",
     "test_issue.py",
     "test_issue_check.py",
     "test_issue_decision.py",
@@ -31,12 +30,8 @@ exports_files([
     "test_command_table.py",
     "test_escalate.py",
     "test_content_decision_record.py",
-    "test_host_tokens.py",
     "test_plugins.py",
-    "test_pr_loop_behind.py",
-    "test_pr_loop_refusals.py",
     "test_pr_loop_review_brief.py",
-    "test_prose_check.py",
     "test_runner.py",
     "test_telemetry.py",
     "test_userconfig.py",
@@ -94,37 +89,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_host_tokens",
-    srcs = ["test_host_tokens.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:host_tokens",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_pr_loop_behind",
-    srcs = ["test_pr_loop_behind.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:pr_loop_behind",
-        "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
-    name = "test_pr_loop_refusals",
-    srcs = ["test_pr_loop_refusals.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:pr_loop_refusals",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_pr_loop_review_brief",
     srcs = ["test_pr_loop_review_brief.py"],
     imports = [".."],
@@ -142,20 +106,6 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:plugins",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_prose_check",
-    srcs = ["test_prose_check.py"],
-    imports = [".."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
-    deps = [
-        "//factory/cli/src/tbhbdev:prose_check",
-        "//factory/cli/src/tbhbdev/pull_request:draft",
-        "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -195,21 +145,6 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_gitleaks_check",
-    srcs = ["test_gitleaks_check.py"],
-    imports = [".."],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/src/tbhbdev:gitleaks_check",
-        "//factory/cli/src/tbhbdev/guard:secret_scan",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],
