@@ -11,6 +11,7 @@ services:
     # Built on the host by ./build.sh from ./Dockerfile (whose base image is
     # digest-pinned). No registry serves this tag, so it cannot carry a digest.
     image: shared-postgres:17
+    pull_policy: never
     # The deployment creates and owns the data and log directories for 999:999.
     user: "999:999"
     mem_limit: 4g

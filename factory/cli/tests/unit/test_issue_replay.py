@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import cast
 
 lazy import pytest
-lazy from pytest_mock import MockerFixture
+lazy import pytest_mock
 
 from tbhbdev import cli
 from tbhbdev.content import issue_pickup
@@ -31,7 +31,7 @@ def _rows(count: int) -> list[dict[str, object]]:
 def test_replay_blocks_the_switch_on_any_difference(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
+    mocker: pytest_mock.MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     context = json.loads(_FIXTURE.read_text(encoding="utf-8"))["context"]
@@ -47,10 +47,8 @@ def test_replay_blocks_the_switch_on_any_difference(
     context["watcher_history"] = []
     rows = _rows(60)
     snapshot = SimpleNamespace(rows={"issue": rows}, age_seconds=10)
-    store = SimpleNamespace(run_snapshot=lambda *_args, **_kw: snapshot)
-    mocker.patch.object(
-        issue_pickup, "IssueSnapshotStore", autospec=True, return_value=store
-    )
+    store = mocker.patch.object(issue_pickup, "IssueSnapshotStore", autospec=True)
+    store.return_value.run_snapshot.return_value = snapshot
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     plan, saved = tmp_path / "plans.json", tmp_path / "recorded.json"
     plan.write_text(json.dumps(context), encoding="utf-8")
@@ -94,7 +92,7 @@ def test_replay_blocks_the_switch_on_any_difference(
 def test_replay_applies_the_filter_the_pickup_used(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
+    mocker: pytest_mock.MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     context = json.loads(_FIXTURE.read_text(encoding="utf-8"))["context"]
@@ -110,10 +108,8 @@ def test_replay_applies_the_filter_the_pickup_used(
     ]
     context["watcher_history"] = []
     snapshot = SimpleNamespace(rows={"issue": _rows(61)}, age_seconds=10)
-    store = SimpleNamespace(run_snapshot=lambda *_args, **_kw: snapshot)
-    mocker.patch.object(
-        issue_pickup, "IssueSnapshotStore", autospec=True, return_value=store
-    )
+    store = mocker.patch.object(issue_pickup, "IssueSnapshotStore", autospec=True)
+    store.return_value.run_snapshot.return_value = snapshot
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     plan, saved = tmp_path / "plans.json", tmp_path / "recorded.json"
     plan.write_text(json.dumps(context), encoding="utf-8")

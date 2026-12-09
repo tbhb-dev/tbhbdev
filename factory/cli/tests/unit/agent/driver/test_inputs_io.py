@@ -1,5 +1,7 @@
 """Exercise coordinator inputs through fake tools and run records."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 from agent_cli_example import run_agent
 from agent_driver_example import (
@@ -15,6 +17,9 @@ from driver_scenarios import (
 
 from tbhbdev import telemetry
 from tbhbdev.agent import metadata
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 def test_schema_and_prompt_refused_locally(remote: Remote) -> None:
@@ -67,10 +72,12 @@ def test_schema_with_secret_is_refused_before_ssh(
 def test_prompt_problems_refuse_launch_before_ssh(
     remote: Remote,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     attributes: dict[str, str] = {}
-    monkeypatch.setattr(telemetry, "attributes", attributes.update)
+    mocker.patch.object(
+        telemetry, "attributes", autospec=True, side_effect=attributes.update
+    )
     remote.prompt.write_text("Please update agent/topic soon.\n")
     args = arguments(remote, "--ignore-limits")
     args[-2] = "sample-run"
