@@ -4,7 +4,7 @@ agent_workspace_user: agent
 agent_workspace_home: "{{ ('/Users/' if ansible_facts.system == 'Darwin' else '/home/') + agent_workspace_user }}"
 agent_workspace_repos: []
 agent_workspace_private_clones: true
-agent_workspace_tools: "{{ agent_workspace_root }}/github.com/tbhb-dev/tools"
+agent_workspace_tools: "{{ agent_workspace_root }}/github.com/tbhb-dev/tbhbdev"
 agent_workspace_path: "{{ agent_workspace_home }}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 agent_workspace_lookup_command: env -u SSH_AUTH_SOCK tbhbdev secret read
 agent_workspace_connect_storage: "{{ 'native' if ansible_facts.system == 'Darwin' else 'file' }}"
