@@ -125,6 +125,13 @@ def test_a_gap_or_a_backlog_refuses_and_writes_nothing(
         assert not out.exists()
 
 
+def test_a_gateway_that_keeps_up_lets_render_write(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gateway(monkeypatch, {"events": [], "last_seq": 0})
+    assert issue_render.render(_REPOS, env / "notes") == 3
+
+
 def test_render_twice_is_identical_with_the_old_directories_unreadable(
     env: Path,
 ) -> None:
