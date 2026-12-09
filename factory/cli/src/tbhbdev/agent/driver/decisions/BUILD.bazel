@@ -14,24 +14,28 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "steering",
+    srcs = ["steering.py"],
+    imports = ["../../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":credentials",
+        "//factory/cli/src/tbhbdev/agent:model",
+    ],
+)
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/src/tbhbdev/agent/driver:__pkg__"],
+)
+
+cli_py_library(
     name = "lifecycle",
     srcs = ["lifecycle.py"],
     imports = ["../../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/agent:model"],
-)
-
-cli_py_library(
-    name = "metadata",
-    srcs = ["metadata.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":hosts",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:limits",
-        "//factory/cli/src/tbhbdev/agent/decisions:request",
-    ],
 )
 
 cli_py_library(
@@ -43,6 +47,14 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/support:terminal",
     ],
+)
+
+cli_py_library(
+    name = "credentials",
+    srcs = ["credentials.py"],
+    imports = ["../../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/agent:model"],
 )
 
 cli_py_library(
@@ -62,40 +74,7 @@ cli_py_library(
     name = "reviews",
     srcs = ["reviews.py"],
     imports = ["../../../.."],
-    pyi_deps = [":metadata"],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:model"],
-)
-
-cli_py_library(
-    name = "steering",
-    srcs = ["steering.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":credentials",
-        "//factory/cli/src/tbhbdev/agent:model",
-    ],
-)
-
-filegroup(
-    name = "package_files",
-    srcs = glob(["*.py"]),
-    visibility = ["//factory/cli/src/tbhbdev/agent/driver:__pkg__"],
-)
-
-cli_py_library(
-    name = "credentials",
-    srcs = ["credentials.py"],
-    imports = ["../../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:model"],
-)
-
-cli_py_library(
-    name = "hosts",
-    srcs = ["hosts.py"],
-    imports = ["../../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/agent:model"],
 )
