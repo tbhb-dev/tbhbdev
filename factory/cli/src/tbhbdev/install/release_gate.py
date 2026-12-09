@@ -12,10 +12,13 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from tbhbdev.install import go_asset
 from tbhbdev.install.model import InstallError
+
+if TYPE_CHECKING:
+    from tbhbdev.support.json import JSON
 
 ASSETS = frozenset(
     {
@@ -33,7 +36,7 @@ def check(
     commit: str,
     sizes: dict[str, int],
     tag_commit: str | None,
-    release: dict[str, object] | None,
+    release: JSON | None,
 ) -> str:
     """The state of the release, or InstallError for what must not publish."""
     if version != go_asset.GO_RELEASE:
@@ -49,7 +52,7 @@ def check(
         raise InstallError(message)
     uploaded = {
         row["name"]: (row["size"], row["state"])
-        for row in cast("list[dict[str, object]]", release["assets"])
+        for row in cast("list[JSON]", release["assets"])
     }
     if uploaded != {name: (size, "uploaded") for name, size in sizes.items()}:
         message = f"incomplete release assets: {sorted(map(str, uploaded))}"

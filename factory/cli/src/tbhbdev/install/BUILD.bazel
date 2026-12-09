@@ -48,6 +48,7 @@ py_binary(
     deps = [
         ":go_asset",
         ":model",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
