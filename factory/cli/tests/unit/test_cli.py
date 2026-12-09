@@ -548,6 +548,7 @@ def test_issue_reports_invalid_store_once(
     )
 
 
+@pytest.mark.usefixtures("vault_vet")
 def test_vault_writer_requires_frontmatter(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -617,6 +618,7 @@ def test_vault_write_vets_text_before_the_note_changes(
         assert note.read_bytes().endswith(b"## Comment\n\nFine.\n")
 
 
+@pytest.mark.usefixtures("vault_vet")
 def test_vault_write_without_request_id_preserves_previous_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
