@@ -6,7 +6,6 @@
 import json
 
 import pytest
-from unit.merge.examples import ASSIST, GEN, OPENED, SECTIONS
 from unit.merge.fake_github import Tools, read_back
 
 from tbhbdev.identity.commit.grammar import check_message
@@ -14,6 +13,7 @@ from tbhbdev.merge.body import WIDTH
 from tbhbdev.merge.compose import build_message, require_final_body
 from tbhbdev.merge.github import fetch
 from tbhbdev.pull_request.body import UNFINISHED_MARK
+from tbhbdev.testing.builders.merge_examples import ASSIST, GEN, OPENED, SECTIONS
 
 
 def message_of(body: str, title: str = "fix: x", number: int = 7) -> str:

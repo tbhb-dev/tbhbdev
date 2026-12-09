@@ -2,10 +2,12 @@
 
 import dataclasses
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
     from tbhbdev.agent import credentials, runfiles
@@ -13,6 +15,7 @@ if TYPE_CHECKING:
 
 
 type BazelShutdown = dict[Path, tuple[str, tuple[int, int] | None]]
+SETUP_STEPS = ("cli_bundle", "worktree", "hooks", "caches", "harness_start")
 
 
 @dataclass
@@ -35,9 +38,19 @@ class Run:
     begun: float = dataclasses.field(default_factory=time.monotonic)
     waited: float | None = None
     setup_seconds: float | None = None
+    setup_steps: dict[str, float] = dataclasses.field(default_factory=dict)
     model_seconds: float | None = None
     publication_seconds: float | None = None
     end_reason: tuple[int, str] | None = None
+
+    @contextmanager
+    def measure_setup(self, step: str) -> Generator[None]:
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            elapsed = time.monotonic() - started
+            self.setup_steps[step] = self.setup_steps.get(step, 0.0) + elapsed
 
 
 @dataclass(frozen=True)
@@ -47,6 +60,7 @@ class Prepared:
     auth_before: str | None = dataclasses.field(repr=False)
     bases: tuple[Path, ...] = ()
     start: str | None = None
+    setup_steps: dict[str, float] = dataclasses.field(default_factory=dict)
 
 
 class RunInterruptedError(Exception):

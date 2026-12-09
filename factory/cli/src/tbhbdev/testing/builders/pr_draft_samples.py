@@ -88,5 +88,7 @@ INDENTED_REBASE_BODY = REBASE_BODY.replace(REBASE_LINE, INDENTED_REBASE_LINE)
 
 
 def replace_once(text: str, old: str, new: str) -> str:
-    assert old in text
+    if old not in text:
+        message = f"{old!r} is not in the text"
+        raise ValueError(message)
     return text.replace(old, new, 1)

@@ -250,10 +250,16 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
     assert isinstance(script, str)
     tokens = shlex.split(script.splitlines()[-1])
     assert tokens[tokens.index("--cli-sha256") + 1] == DIGEST
-    owner = transport.Stdin(metadata.load(cfg, "sample").owner)
+    got_stdin = recorded["start"][3]
+    assert isinstance(got_stdin, transport.Stdin)
+    assert float(got_stdin.data) >= 0
+    owner = transport.Stdin(metadata.load(cfg, "sample").owner, got_stdin.data)
     scan_sha256 = hashlib.sha256(SCAN_TEXT.encode()).hexdigest()
     start = bootstrap.start(
-        "sample", cfg.sockets_dir, LINUX.name, (DIGEST, scan_sha256)
+        "sample",
+        cfg.sockets_dir,
+        LINUX.name,
+        (DIGEST, scan_sha256),
     )
     assert recorded["start"] == (cfg, LINUX, start, owner)
 

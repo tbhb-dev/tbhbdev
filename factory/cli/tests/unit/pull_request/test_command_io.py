@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 import pytest
 from fake_tool import PR_ORIGIN, PRIVATE_CONFIG
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import replace_once
 lazy from pytest_mock import MockerFixture
 
 import tbhbdev
@@ -23,6 +22,7 @@ from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support import tools as support_tools
 from tbhbdev.support.git import git
+from tbhbdev.testing.builders.pr_draft_samples import replace_once
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -45,7 +45,6 @@ from fake_tool import (
     pythonpath,
     write_fake,
 )
-from unit.pull_request.pr_draft_samples import BASE
 from unit.pull_request.pr_test_support import (
     OPENER,
     POSTING,
@@ -59,6 +58,7 @@ from unit.pull_request.pr_test_support import (
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.trailers import replace_trailer_fields
+from tbhbdev.testing.builders.pr_draft_samples import BASE
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world

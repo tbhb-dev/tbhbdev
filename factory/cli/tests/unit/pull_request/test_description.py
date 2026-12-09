@@ -6,15 +6,6 @@
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from unit.pull_request.pr_draft_samples import (
-    BASE,
-    FALLBACK,
-    GEN,
-    OTHER,
-    SESSION,
-    SUBAGENT,
-    structure,
-)
 
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.identity.trailers import (
@@ -25,6 +16,15 @@ from tbhbdev.identity.trailers import (
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import draft as pr_draft
+from tbhbdev.testing.builders.pr_draft_samples import (
+    BASE,
+    FALLBACK,
+    GEN,
+    OTHER,
+    SESSION,
+    SUBAGENT,
+    structure,
+)
 
 
 def value(**attrs: str) -> str:

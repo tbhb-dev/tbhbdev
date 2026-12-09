@@ -115,6 +115,7 @@ def append(run: Run, entry: JSON) -> None:
         "host.name": run.host.name,
         "tbhb.account": run.request.account,
         "tbhb.run.id": run.files.name,
+        "tbhb.run.profile": run.request.profile.value,
     }
     own_end = (
         {} if entry.get("exit_code") is None else end_record.attributes(run, entry)
