@@ -737,9 +737,24 @@ def test_similar_label_does_not_select_cli_coverage(mocker: MockerFixture) -> No
 def test_explicit_check_runs_cli_coverage_without_selection(
     mocker: MockerFixture,
 ) -> None:
-    ran = drive_main(mocker, ["--check", "cli-coverage"], None)
+    ran = drive_main(
+        mocker,
+        ["--check", "cli-coverage"],
+        None,
+        changed_path="factory/cli/src/tbhbdev/command.py",
+    )
 
     assert ran == ["cli-coverage"]
+
+
+@pytest.mark.usefixtures("workspace")
+def test_explicit_check_skips_cli_coverage_outside_factory_cli(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = drive_main(mocker, ["--check", "cli-coverage"], None)
+
+    assert ran == []
+    assert "Skipping cli-coverage: no CLI test affected" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("workspace")
@@ -1309,10 +1324,10 @@ def test_agent_stage_set_includes_range_checks() -> None:
     [
         (["MODULE.bazel"], True),
         (["MODULE.bazel.lock"], True),
-        (["factory/cli/go.mod"], True),
+        (["factory/agent-capacity/go.mod"], True),
         (["go.mod"], True),
         (["lib/rules/MODULE.bazel"], False),
-        (["factory/cli/main.go", "docs/go.mod.md", "lib/MODULE.bazel.bak"], False),
+        (["factory/ops/main.go", "docs/go.mod.md", "lib/MODULE.bazel.bak"], False),
         ([], False),
     ],
 )
@@ -1326,12 +1341,55 @@ def test_agent_stage_set_adds_module_tidy_when_a_module_file_changed(
     assert preflight.agent_checks_for(paths) == expected
 
 
+@pytest.mark.parametrize(
+    ("paths", "coverage"),
+    [
+        (["factory/cli/src/tbhbdev/command.py"], True),
+        (["README.md", "factory/cli/tests/unit/test_command.py"], True),
+        (["ops/templates/a.j2", "lib/rules/lint/preflight/preflight.py"], False),
+        (["factory/cli-tools/main.py"], False),
+        ([], False),
+    ],
+)
+def test_agent_stage_set_adds_cli_coverage_for_a_factory_cli_change(
+    paths: list[str], *, coverage: bool
+) -> None:
+    expected = (
+        (*preflight.AGENT_CHECKS, "cli-coverage")
+        if coverage
+        else preflight.AGENT_CHECKS
+    )
+
+    assert preflight.agent_checks_for(paths) == expected
+
+
+def test_agent_record_waits_for_cli_coverage_when_factory_cli_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
+        "factory/cli/src/tbhbdev/command.py\0"
+    )
+    _record_ran(mocker)
+    monkeypatch.setenv(RUN_ENV, "1")
+    agent_record = records / f"{HEAD}.agent"
+
+    for stage in preflight.AGENT_CHECKS:
+        _argv(mocker, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+    assert not agent_record.exists()
+
+    _argv(mocker, "--check", "cli-coverage")
+    assert asyncio.run(preflight.main()) == 0
+    assert agent_record.exists()
+
+
 def test_agent_record_waits_for_module_tidy_when_a_module_file_changed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
-        "factory/cli/go.mod\0"
+        "factory/agent-capacity/go.mod\0"
     )
     _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
