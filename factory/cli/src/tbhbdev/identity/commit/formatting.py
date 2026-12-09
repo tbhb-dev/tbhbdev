@@ -25,21 +25,21 @@ lazy from tbhbdev.support.json import JSON
 def apply_record(
     value: str, root_rec: JSON, rec: JSON, branch_start: str | None
 ) -> str:
-    """Replace the trailer's recorded launch and start attributes."""
+    """Replace the trailer's recorded run and start attributes."""
     if not (rec or root_rec or branch_start):
         return value
     fields = {
-        "launch": hash_ok(rec.get("launch")) or hash_ok(root_rec.get("launch")),
+        "run": hash_ok(rec.get("run")) or hash_ok(root_rec.get("run")),
         "started_at": branch_start or start_ok(rec.get("started_at")),
     }
     return replace_trailer_fields(value, fields)
 
 
 def identity_with_start(ident: Ident, root_rec: JSON, rec: JSON) -> Ident:
-    """Fill launch and start attributes from the given records."""
+    """Fill run and start attributes from the given records."""
     return replace(
         ident,
-        launch=hash_ok(rec.get("launch")) or hash_ok(root_rec.get("launch")),
+        run=hash_ok(rec.get("run")) or hash_ok(root_rec.get("run")),
         started_at=start_ok(rec.get("started_at")),
     )
 

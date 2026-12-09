@@ -89,8 +89,8 @@ class Attribution:
         return harness.lower().partition(":")[0] in self.harnesses
 
     def launch(self, attrs: dict[str, str]) -> str | None:
-        """The launch hash in the attribution, if valid."""
-        value = attrs.get("launch")
+        """The run hash in the attribution, if valid."""
+        value = attrs.get("run")
         return value if value and self.hash_pattern.fullmatch(value) else None
 
 
@@ -216,11 +216,11 @@ def caller_refusal(
     ``texts`` are the commit messages and the body. The caller is known by its
     launch hash, and its session hash when it has one.
     """
-    if not caller.get("launch"):
+    if not caller.get("run"):
         return "can't establish the caller's identity"
     for text in texts:
         for line in AUTHOR_LINE.findall(text):
             attrs = dict(attribution.attr_pattern.findall(line))
-            if any(attrs.get(key) == caller.get(key) for key in ("launch", "session")):
+            if any(attrs.get(key) == caller.get(key) for key in ("run", "session")):
                 return "the caller's own run wrote this PR"
     return None

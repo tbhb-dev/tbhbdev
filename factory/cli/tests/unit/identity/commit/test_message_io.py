@@ -117,43 +117,43 @@ def test_add_trailers_asks_git_to_add_only_different_values(
 
 
 @pytest.mark.usefixtures("repo")
-def test_with_start_reads_the_record_and_the_roots_launch() -> None:
+def test_with_start_reads_the_record_and_the_roots_run() -> None:
     root, sub = make_ident(), make_ident(CHILD)
     assert commit_message.with_start(root) == root
-    sessions.write_record(ROOT, {}, once={"started_at": EARLY, "launch": LAUNCH})
+    sessions.write_record(ROOT, {}, once={"started_at": EARLY, "run": LAUNCH})
     assert commit_message.with_start(root) == dataclasses.replace(
-        root, launch=LAUNCH, started_at=EARLY
+        root, run=LAUNCH, started_at=EARLY
     )
-    assert commit_message.with_start(sub) == dataclasses.replace(sub, launch=LAUNCH)
+    assert commit_message.with_start(sub) == dataclasses.replace(sub, run=LAUNCH)
     sessions.write_record(CHILD, {"root": ROOT}, once={"started_at": LATE})
     assert commit_message.with_start(sub) == dataclasses.replace(
-        sub, launch=LAUNCH, started_at=LATE
+        sub, run=LAUNCH, started_at=LATE
     )
-    sessions.write_record(CHILD, {"launch": OTHER, "started_at": "bad"})
-    sessions.write_record(ROOT, {"launch": "bad"})
-    assert commit_message.with_start(sub) == dataclasses.replace(sub, launch=OTHER)
+    sessions.write_record(CHILD, {"run": OTHER, "started_at": "bad"})
+    sessions.write_record(ROOT, {"run": "bad"})
+    assert commit_message.with_start(sub) == dataclasses.replace(sub, run=OTHER)
     assert commit_message.with_start(root) == dataclasses.replace(
         root, started_at=EARLY
     )
-    sessions.write_record(ROOT, {"launch": LAUNCH})
-    sessions.write_record(CHILD, {"launch": "bad"})
-    assert commit_message.with_start(sub) == dataclasses.replace(sub, launch=LAUNCH)
+    sessions.write_record(ROOT, {"run": LAUNCH})
+    sessions.write_record(CHILD, {"run": "bad"})
+    assert commit_message.with_start(sub) == dataclasses.replace(sub, run=LAUNCH)
     value = trailers.format_value(
-        dataclasses.replace(sub, launch=LAUNCH, started_at=EARLY).attrs()
+        dataclasses.replace(sub, run=LAUNCH, started_at=EARLY).attrs()
     )
     assert value == (
-        f"LLM harness=claude-code;launch={LAUNCH};model=anthropic:m;"
+        f"LLM harness=claude-code;model=anthropic:m;run={LAUNCH};"
         f"session={ROOT};started_at={EARLY};subagent={CHILD}"
     )
     assert commit_grammar.check_value(value) is None
 
 
 @pytest.mark.usefixtures("repo")
-def test_with_record_drops_a_launch_the_record_lacks() -> None:
+def test_with_record_omits_run_when_the_record_lacks_one() -> None:
     session = records.sha256_64("session-raw")
     sessions.write_record(session, {}, once={"started_at": LATE})
     forged = (
-        f"LLM harness=claude-code;launch={LAUNCH};model=m;session={session};"
+        f"LLM harness=claude-code;model=m;run={LAUNCH};session={session};"
         f"started_at={EARLY}"
     )
     stamped = f"LLM harness=claude-code;model=m;session={session};started_at={LATE}"
@@ -163,13 +163,13 @@ def test_with_record_drops_a_launch_the_record_lacks() -> None:
 @pytest.mark.usefixtures("repo")
 def test_with_record_overrides_a_forged_line() -> None:
     session = records.sha256_64("session-raw")
-    sessions.write_record(session, {}, once={"started_at": LATE, "launch": LAUNCH})
+    sessions.write_record(session, {}, once={"started_at": LATE, "run": LAUNCH})
     forged = (
-        f"LLM harness=claude-code;launch=sha-256-64:{'f' * 16};"
-        f"model=m;session={session};started_at={EARLY}"
+        f"LLM harness=claude-code;model=m;run=sha-256-64:{'f' * 16};"
+        f"session={session};started_at={EARLY}"
     )
     stamped = (
-        f"LLM harness=claude-code;launch={LAUNCH};model=m;session={session};"
+        f"LLM harness=claude-code;model=m;run={LAUNCH};session={session};"
         f"started_at={LATE}"
     )
     assert commit_message.with_record(forged) == stamped
@@ -187,11 +187,11 @@ def test_with_record_overrides_a_forged_line() -> None:
 def test_with_record_drops_a_nonexistent_child_forged_start(
     launch: str | None,
 ) -> None:
-    sessions.write_record(ROOT, {"started_at": LATE, "launch": launch})
+    sessions.write_record(ROOT, {"started_at": LATE, "run": launch})
     base = f"LLM harness=claude-code;model=m;session={ROOT}"
     value = f"{base};started_at={EARLY};subagent={CHILD}"
     expected = (
-        base if launch is None else base.replace(";model=", f";launch={launch};model=")
+        base if launch is None else base.replace(";session=", f";run={launch};session=")
     )
     assert commit_message.with_record(value) == f"{expected};subagent={CHILD}"
 
@@ -208,7 +208,7 @@ def test_with_record_drops_a_nonexistent_child_forged_start(
 def test_with_record_does_not_repair_invalid_attributes(
     tmp_path: Path, value: str
 ) -> None:
-    sessions.write_record(ROOT, {"started_at": EARLY, "launch": LAUNCH})
+    sessions.write_record(ROOT, {"started_at": EARLY, "run": LAUNCH})
     problem = commit_grammar.check_value(value)
     assert problem is not None
     path = msg_file(tmp_path, f"subject\n\nGenerated-by: {value}\n")
@@ -221,11 +221,11 @@ def test_with_record_does_not_repair_invalid_attributes(
 
 @pytest.mark.usefixtures("repo")
 def test_with_record_preserves_prose_and_spacing() -> None:
-    sessions.write_record(ROOT, {"started_at": EARLY, "launch": LAUNCH})
+    sessions.write_record(ROOT, {"started_at": EARLY, "run": LAUNCH})
     blob = f"harness=claude-code;model=m;session={ROOT}"
     value = f"LLM  prose\t{blob}  more prose"
     stamped = (
-        f"harness=claude-code;launch={LAUNCH};model=m;session={ROOT};started_at={EARLY}"
+        f"harness=claude-code;model=m;run={LAUNCH};session={ROOT};started_at={EARLY}"
     )
     assert commit_grammar.check_value(value) is None
     assert commit_message.with_record(value) == value.replace(blob, stamped)
@@ -243,16 +243,16 @@ def test_with_record_reads_registered_child_fields(
 ) -> None:
     other = init_repo(tmp_path / "other")
     monkeypatch.setattr(sessions, "write_user_record", returning(None))
-    sessions.write_record(ROOT, {"started_at": LATE, "launch": LAUNCH}, other)
+    sessions.write_record(ROOT, {"started_at": LATE, "run": LAUNCH}, other)
     sessions.write_record(
-        CHILD, {"root": ROOT, "started_at": EARLY, "launch": child_launch}, other
+        CHILD, {"root": ROOT, "started_at": EARLY, "run": child_launch}, other
     )
     claude_commands.record_command(ROOT, CHILD, "ls", other)
     assert sessions.load_record(CHILD, repo) == {}
     value = f"LLM harness=claude-code;model=m;session={ROOT};subagent={CHILD}"
     launch = child_launch or LAUNCH
     assert commit_message.with_record(value) == (
-        f"LLM harness=claude-code;launch={launch};model=m;session={ROOT};"
+        f"LLM harness=claude-code;model=m;run={launch};session={ROOT};"
         f"started_at={EARLY};subagent={CHILD}"
     )
 

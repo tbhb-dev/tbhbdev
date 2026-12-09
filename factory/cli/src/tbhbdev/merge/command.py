@@ -101,7 +101,7 @@ def bypass_merge(
         "review": review,
         "review_launch": review_launch,
         "check_runs": check_run_ids(view_entries(request.rollup, "statusCheckRollup")),
-        "caller_launch": caller["launch"],
+        "caller_launch": caller["run"],
         "result": "intent",
     }
     try:
