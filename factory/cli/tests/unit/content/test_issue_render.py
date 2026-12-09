@@ -1,3 +1,4 @@
+import argparse
 import json
 import sqlite3
 from contextlib import closing
@@ -153,3 +154,10 @@ def test_render_refuses_a_directory_with_notes_and_a_missing_snapshot(
     with pytest.raises(Refused, match="no issue snapshot"):
         issue_render.render(_REPOS, env / "x")
     assert not (env / "missing.sqlite3").exists()
+
+
+def test_the_render_verb_reports_the_note_count(env: Path) -> None:
+    parser = argparse.ArgumentParser()
+    issue_render.add_arguments(parser.add_subparsers().add_parser)
+    args = parser.parse_args(["render", "--repo", _REPOS[0], "--out", str(env / "v")])
+    assert args.handler(args) == "Rendered 3 issue notes."
