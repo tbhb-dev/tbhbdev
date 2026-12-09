@@ -1,5 +1,4 @@
 factory/cli/tests/agent_host_example.py
-factory/cli/tests/analytics_server.py
 factory/cli/tests/conftest.py
 factory/cli/tests/cue_fixtures.py
 factory/cli/tests/driver_scenarios.py
@@ -65,7 +64,6 @@ factory/cli/tests/unit/agent/test_shims.py
 factory/cli/tests/unit/agent/test_ssh_serve.py
 factory/cli/tests/unit/agent/test_sweep_io.py
 factory/cli/tests/unit/agent/test_transport.py
-factory/cli/tests/unit/analytics/test_cli.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
 factory/cli/tests/unit/gh_app/test_shim.py
