@@ -30,6 +30,8 @@ from tbhbdev.support.base_dirs import load_base_dirs
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from tbhbdev.support.json import JSON
+
 LOG_NAME = "repo-bootstrap.jsonl"
 # Variables that make gh use a credential or host other than the agent's config.
 DROPPED_ENV = frozenset(
@@ -98,7 +100,7 @@ def gh_api(method: str, path: str, body: Mapping[str, object] | None = None) -> 
         raise GhError(message) from exc
 
 
-def read_repo(repo: str) -> dict[str, object]:
+def read_repo(repo: str) -> JSON:
     """GitHub's record of REPO.
 
     Raises:

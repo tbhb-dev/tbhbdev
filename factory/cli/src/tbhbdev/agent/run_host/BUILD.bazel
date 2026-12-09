@@ -77,6 +77,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:process_group",
         "//factory/cli/src/tbhbdev/agent:rescue",
         "//factory/cli/src/tbhbdev/bazel:build_events",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -165,7 +166,10 @@ cli_py_library(
     imports = ["../../.."],
     pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":publication"],
+    deps = [
+        ":publication",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -177,6 +181,7 @@ cli_py_library(
     deps = [
         ":end_record",
         "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//httpx2",
     ],
 )
@@ -461,6 +466,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/support:design_report",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support/github:rest",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",

@@ -25,6 +25,7 @@ from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.state import SETUP_STEPS
 from tbhbdev.bazel import build_events
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
@@ -145,13 +146,13 @@ def record_index(
     record_export.append(run, index_entry(facts, rc, ended=ended) | details)
 
 
-def run_outcome(run: Run, rc: int) -> dict[str, object]:
+def run_outcome(run: Run, rc: int) -> JSON:
     """The end record's usage, phases, published state, limit and error tail."""
     setup = run.setup_seconds
     if setup is None:
         # The run raised in setup: that is how long it ran before it stopped.
         setup = time.monotonic() - run.begun
-    phases = (
+    phases: JSON = (
         dict.fromkeys(SETUP_STEPS)
         | run.setup_steps
         | {
@@ -160,7 +161,7 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
             "publication": run.publication_seconds,
         }
     )
-    usage: dict[str, object] = dict(run_usage.unreported())
+    usage: JSON = dict(run_usage.unreported())
     notice: dict[str, str | None] | None = None
     tail: list[str] = []
     with suppress(Exception):
@@ -189,7 +190,7 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
                 for line in log.splitlines()
                 if line.strip() and not line.startswith(_BAZEL_LOG_PREFIXES)
             ][-_ERROR_TAIL_LINES:]
-    published: dict[str, object] = {"branch": None, "pr": None}
+    published: JSON = {"branch": None, "pr": None}
     with suppress(Exception):
         published = {
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
@@ -200,7 +201,7 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
     with suppress(OSError):
         lines = run.files.path(build_events.COUNTS_SUFFIX).read_text().splitlines()
         bazel, first_bazel = build_events.run_summary(lines)
-    outcome: dict[str, object] = {
+    outcome: JSON = {
         "usage": usage,
         "bazel": bazel,
         "first_bazel": first_bazel,

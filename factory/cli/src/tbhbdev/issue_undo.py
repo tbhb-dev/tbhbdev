@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
+lazy from tbhbdev.support.json import JSON
+
 WRITERS = frozenset({"github", "vault"})
 RESTORES = 2
 DIGESTS = ("records", "plans", "picker", "precedent")
@@ -81,7 +83,7 @@ class _Undo:
             self.reopened = True
             self.hand_over("github", at)
 
-    def write(self, event: dict[str, object], at: int) -> None:
+    def write(self, event: JSON, at: int) -> None:
         label = str(event["id"])
         writer = event["writer"]
         live = writer == self.authority and writer not in self.fenced
@@ -92,7 +94,7 @@ class _Undo:
         else:
             self.rejected.append(label)
 
-    def apply(self, event: dict[str, object]) -> None:
+    def apply(self, event: JSON) -> None:
         at = cast("int", event["at"])
         match event["do"]:
             case "fence":
@@ -122,7 +124,7 @@ class _Undo:
                 msg = f"unknown event {other!r}"
                 raise ValueError(msg)
 
-    def report(self) -> dict[str, object]:
+    def report(self) -> JSON:
         if self.recovered is None:
             self.blocks.append("no accepted write after the undo")
         elif self.recovered > self.ceiling:
@@ -154,7 +156,7 @@ def main(argv: list[str], prog: str) -> int:
     )
     parser.add_argument("scenario", type=Path, help="Writers, limits and timed events.")
     scenario = cast(
-        "dict[str, object]",
+        "JSON",
         json.loads(parser.parse_args(argv).scenario.read_text(encoding="utf-8")),
     )
     undo = _Undo(
@@ -163,7 +165,7 @@ def main(argv: list[str], prog: str) -> int:
         cast("int", scenario["ceiling"]),
         cast("int", scenario["expiry"]),
     )
-    events = cast("list[dict[str, object]]", scenario["events"])
+    events = cast("list[JSON]", scenario["events"])
     try:
         for event in sorted(events, key=lambda e: cast("int", e["at"])):
             undo.apply(event)

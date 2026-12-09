@@ -12,8 +12,9 @@ from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_model import Json, Refused, render_issue_body, split_issue_record
+from tbhbdev.content_model import Refused, render_issue_body, split_issue_record
 from tbhbdev.content_vet import WORK_VARIANTS, format_refusal, lint
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

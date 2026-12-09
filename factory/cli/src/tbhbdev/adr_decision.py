@@ -9,7 +9,8 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.content_decision_record import LINK_INVERSES, DecisionRecord
-from tbhbdev.content_model import Json, Refused, split_issue_record
+from tbhbdev.content_model import Refused, split_issue_record
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     import argparse
@@ -20,9 +21,7 @@ DECISION_TYPE = "Decision"
 _REPLACED = "superseded_by"
 _FOLLOW = (_REPLACED, "amended_by")
 _PRECEDENT_LIMIT = 10
-_INVERSE = LINK_INVERSES | {
-    inverse: forward for forward, inverse in LINK_INVERSES.items()
-}
+_INVERSE = LINK_INVERSES | {b: a for a, b in LINK_INVERSES.items()}
 
 
 @dataclass(frozen=True)

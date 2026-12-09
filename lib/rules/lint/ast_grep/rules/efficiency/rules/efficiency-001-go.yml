@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-001-go
+language: Go
+severity: error
+message: Spawn gh once per advance and reuse the result; do not call gh per item. Read through the cached GitHub client.
+rule:
+  any:
+    - pattern: exec.Command("gh", $$$ARGS)
+    - pattern: exec.CommandContext($CTX, "gh", $$$ARGS)

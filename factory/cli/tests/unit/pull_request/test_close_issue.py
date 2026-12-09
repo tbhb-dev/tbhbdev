@@ -21,6 +21,7 @@ from tbhbdev.content import issue_client as github_client
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue.journal import IssueJournal, JournalConflict
 from tbhbdev.pull_request import close
+lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -197,7 +198,7 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     repo = f"/repos/{ISSUE_REPO}"
     other = "/repos/tbhb-dev/tbhbdev"
     public = "/repos/tbhb-dev/public-repo"
-    responses: dict[tuple[str, str], close.content.Json] = {
+    responses: dict[tuple[str, str], Json] = {
         ("GET", repo): {"full_name": ISSUE_REPO, "visibility": "private"},
         ("GET", other): {"full_name": "tbhb-dev/tbhbdev", "visibility": "public"},
         ("GET", public): {"full_name": "tbhb-dev/public-repo", "visibility": "public"},
@@ -211,9 +212,7 @@ def issue_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
         ("POST", f"{other}/issues/8/sub_issues"): {},
     }
 
-    def respond(
-        method: str, path: str, _payload: close.content.Json | None = None
-    ) -> close.content.Json:
+    def respond(method: str, path: str, _payload: Json | None = None) -> Json:
         return responses[method, path]
 
     client = Mock(spec=close.content.Client, rest=Mock(side_effect=respond))
@@ -414,7 +413,7 @@ create_issue = partial(
 
 class FailField(RecordingClient):
     @override
-    def graphql(self, query: str, variables: close.content.Json) -> close.content.Json:
+    def graphql(self, query: str, variables: Json) -> Json:
         if variables.get("field") == "F2":
             message = "boom"
             raise RuntimeError(message)
@@ -424,7 +423,7 @@ class FailField(RecordingClient):
 @pytest.mark.usefixtures("issue_client")
 def test_journal_resumes_only_pending_project_fields(tmp_path: Path) -> None:
     journal = IssueJournal(root=tmp_path / "journal")
-    fields: dict[str, close.content.Json] = {"F1": {"text": "1"}, "F2": {"text": "2"}}
+    fields: dict[str, Json] = {"F1": {"text": "1"}, "F2": {"text": "2"}}
     create = partial(create_issue, project="P", fields=fields)
 
     failed = FailField()
@@ -483,7 +482,7 @@ def test_project_adopts_existing_item(
     )
     monkeypatch.setattr(client, "graphql", graphql)
     journal = IssueJournal(root=tmp_path / "journal")
-    value: cw.Json = {"singleSelectOptionId": "OPTION"}
+    value: Json = {"singleSelectOptionId": "OPTION"}
     with journal.request("adopt"):
         cw.add_to_project(REF, "PROJECT", {"FIELD": value}, client=client)
         cw.add_to_project(REF, "PROJECT", {"FIELD": value}, client=client)
@@ -658,14 +657,10 @@ def test_issue_create_requires_task_parent(
 TASK_BODY = "verification:\n- Reports arrive on time\n"
 
 
-def override_rest(
-    client: Mock, overrides: dict[tuple[str, str], close.content.Json]
-) -> None:
-    original: Callable[..., close.content.Json] = client.rest.side_effect
+def override_rest(client: Mock, overrides: dict[tuple[str, str], Json]) -> None:
+    original: Callable[..., Json] = client.rest.side_effect
 
-    def respond(
-        method: str, path: str, payload: close.content.Json | None = None
-    ) -> close.content.Json:
+    def respond(method: str, path: str, payload: Json | None = None) -> Json:
         return overrides.get((method, path)) or original(method, path, payload)
 
     client.rest.side_effect = respond
@@ -765,7 +760,7 @@ class TestDefaultIssueClient:
     def test_default_client(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        calls: list[tuple[list[str], cw.Json | None, dict[str, str] | None]] = []
+        calls: list[tuple[list[str], Json | None, dict[str, str] | None]] = []
         token_requests: list[tuple[str, bool]] = []
         app_cred, project_cred = "example-issues-app", "example-issues-project"
         caller_cred = "caller-login"
@@ -778,7 +773,7 @@ class TestDefaultIssueClient:
 
         monkeypatch.setattr(agent_credentials, "issues_write_token", fake_write_token)
 
-        responses: dict[str, cw.Json] = {
+        responses: dict[str, Json] = {
             "graphql": ITEM,
             "/repos/example/demo": {
                 "full_name": "example/demo",
@@ -853,7 +848,7 @@ class TestDefaultIssueClient:
 
         def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
             calls.append(argv)
-            data: cw.Json = {"number": 7, "id": 123, "node_id": "ISSUE", "body": ""}
+            data: Json = {"number": 7, "id": 123, "node_id": "ISSUE", "body": ""}
             if argv[4] == "/repos/example/demo":
                 data = {"full_name": "example/demo", "visibility": "public"}
             return subprocess.CompletedProcess(argv, 0, json.dumps(data))

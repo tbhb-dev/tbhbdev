@@ -7,7 +7,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Self, cast
 
-from tbhbdev.content_model import Json, Refused, normalize
+from tbhbdev.content_model import Refused, normalize
+lazy from tbhbdev.support.json import JSON
 
 __all__ = [
     "DECISION_STATUSES",
@@ -74,18 +75,18 @@ _RECORD_QUOTE = re.compile(
 
 # Casts narrow the normalizer's JSON model for the type checker and do not
 # change runtime values. Mutations to those casts can be equivalent.
-def _record_words(value: Json) -> int:
-    metrics = cast("Json", value["metrics"])  # pragma: no mutate
+def _record_words(value: JSON) -> int:
+    metrics = cast("JSON", value["metrics"])  # pragma: no mutate
     visible = cast("dict[str, int]", metrics["visible"])  # pragma: no mutate
     return visible["words"]
 
 
-def _record_paragraphs(blocks: list[Json], refusals: list[str]) -> None:
+def _record_paragraphs(blocks: list[JSON], refusals: list[str]) -> None:
     for block in blocks:
         if block["kind"] != "paragraph":
             children = block.get("items", block.get("blocks", []))
             _record_paragraphs(
-                cast("list[Json]", children),  # pragma: no mutate
+                cast("list[JSON]", children),  # pragma: no mutate
                 refusals,
             )
             continue
@@ -100,7 +101,7 @@ def _record_paragraphs(blocks: list[Json], refusals: list[str]) -> None:
             refusals.append(f"Line {line}: start the line without a quoted sentence")
 
 
-def _record_options(block: Json, content: list[Json], refusals: list[str]) -> None:
+def _record_options(block: JSON, content: list[JSON], refusals: list[str]) -> None:
     metrics = cast("dict[str, int]", block["metrics"])  # pragma: no mutate
     if metrics["listItems"] > _RECORD_OPTION_LIMIT:
         refusals.append(f"{_RECORD_OPTIONS} exceeds {_RECORD_OPTION_LIMIT} bullets")
@@ -112,14 +113,14 @@ def _record_options(block: Json, content: list[Json], refusals: list[str]) -> No
     items = (
         item
         for group in content
-        for item in cast("list[Json]", group["items"])  # pragma: no mutate
+        for item in cast("list[JSON]", group["items"])  # pragma: no mutate
     )
     for index, item in enumerate(items, 1):
         if _record_words(item) > _RECORD_OPTION_WORD_LIMIT:
             refusals.append(f"Option {index} exceeds {_RECORD_OPTION_WORD_LIMIT} words")
 
 
-def _record_structure(draft: Json, headings: tuple[object, ...]) -> list[str]:
+def _record_structure(draft: JSON, headings: tuple[object, ...]) -> list[str]:
     refusals: list[str] = []
     if headings not in _RECORD_SECTION_ORDERS:
         refusals.append(
@@ -154,7 +155,7 @@ def check_decision_record(markdown: str) -> list[str]:
         )
     except ValueError as exc:
         return [str(exc)]
-    blocks = cast("dict[str, Json]", draft["blocks"])  # pragma: no mutate
+    blocks = cast("dict[str, JSON]", draft["blocks"])  # pragma: no mutate
     order = cast("list[str]", draft["blockOrder"])  # pragma: no mutate
     sections = [blocks[key] for key in order[1:]]
     refusals = _record_structure(
@@ -173,7 +174,7 @@ def check_decision_record(markdown: str) -> list[str]:
         limit = _RECORD_WORD_LIMITS.get(heading)
         if limit is not None and _record_words(block) > limit:
             refusals.append(f"{heading} exceeds {limit} words")
-        content = cast("list[Json]", block["content"])  # pragma: no mutate
+        content = cast("list[JSON]", block["content"])  # pragma: no mutate
         if heading == _RECORD_OPTIONS:
             _record_options(block, content, refusals)
         _record_paragraphs(content, refusals)
@@ -331,7 +332,7 @@ class DecisionRecord:
             REVERSIBILITY_FIELD: "reversible" if self.reversible else "irreversible"
         }
 
-    def private_receipt(self) -> dict[str, object]:
+    def private_receipt(self) -> JSON:
         """Return the private receipt keeping decider and decided_by raw."""
         return {
             "id": self.id,
@@ -388,7 +389,7 @@ class LinkEntry:
     id: str
     links: DecisionLinks = DecisionLinks()
 
-    def private_receipt(self) -> dict[str, object]:
+    def private_receipt(self) -> JSON:
         """Return the serialized links-only entry."""
         return {"entry": _LINKS_ENTRY, "id": self.id, "links": self.links.to_dict()}
 

@@ -12,7 +12,8 @@ from markdown_it.rules_block.html_block import HTML_SEQUENCES
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.tasklists import tasklists_plugin
 
-type Json = dict[str, object]
+lazy from tbhbdev.support.json import JSON
+
 _REVIEW_LOCATION = re.compile(r"(.+):([1-9][0-9]{0,9})")
 _ISSUE_RECORD_INFO = "json tbhbdev-record"
 _ISSUE_RECORD_VERSION = 1
@@ -101,9 +102,7 @@ def _structure(
         _structure(child, counts, depth, list_depth)
 
 
-def _metrics(
-    source: str, visible: str, nodes: list[SyntaxTreeNode]
-) -> dict[str, object]:
+def _metrics(source: str, visible: str, nodes: list[SyntaxTreeNode]) -> JSON:
     counts: Counter[str] = Counter(
         dict.fromkeys(
             (
@@ -159,9 +158,7 @@ class _Document:
             "column": offset - self.offsets[line] + 1,
         }
 
-    def value(
-        self, nodes: list[SyntaxTreeNode], start: int, end: int
-    ) -> dict[str, object]:
+    def value(self, nodes: list[SyntaxTreeNode], start: int, end: int) -> JSON:
         source = self.source[start:end]
         visible = "\n\n".join(text for n in nodes if (text := _visible(n).strip()))
         return {
@@ -172,7 +169,7 @@ class _Document:
             "metrics": _metrics(source, visible, nodes),
         }
 
-    def block(self, node: SyntaxTreeNode) -> dict[str, object]:
+    def block(self, node: SyntaxTreeNode) -> JSON:
         start, end = cast("tuple[int, int]", node.map)
         result = self.value([node], self.offsets[start], self.offsets[end])
         kind = {
@@ -207,8 +204,8 @@ class _Document:
                 result["start"] = node.attrs.get("start", 1)
         return result
 
-    def details(self, node: SyntaxTreeNode, kind: str) -> dict[str, object]:
-        result: dict[str, object] = {}
+    def details(self, node: SyntaxTreeNode, kind: str) -> JSON:
+        result: JSON = {}
         if kind == "heading":
             result.update(
                 style="atx" if node.markup.startswith("#") else "setext",
@@ -233,11 +230,11 @@ class _Document:
             result.update(self.table(node))
         return result
 
-    def table(self, node: SyntaxTreeNode) -> dict[str, object]:
-        rows: list[dict[str, object]] = []
+    def table(self, node: SyntaxTreeNode) -> JSON:
+        rows: list[JSON] = []
         alignments: list[str] = []
         for row in (r for group in node.children for r in group.children):
-            cells: list[dict[str, object]] = []
+            cells: list[JSON] = []
             line, _ = cast("tuple[int, int]", row.map)
             cursor = self.offsets[line]
             for cell in row.children:
@@ -288,23 +285,21 @@ def _validate_title(nodes: list[SyntaxTreeNode]) -> None:
         raise ValueError(message)
 
 
-def _without_heading(
-    block: dict[str, object], heading: str, body: list[SyntaxTreeNode]
-) -> None:
+def _without_heading(block: JSON, heading: str, body: list[SyntaxTreeNode]) -> None:
     """Make the block's word, character and paragraph metrics describe the body."""
     visible = "\n\n".join(text for n in body if (text := _visible(n).strip()))
-    metrics = cast("dict[str, object]", block["metrics"])
+    metrics = cast("JSON", block["metrics"])
     metrics["visible"] = _text_metrics(visible)
     source = cast("str", block["source"])
     metrics["source"] = _text_metrics(source.removeprefix(heading))
     block["visible"] = visible
 
 
-def _review_locations(nodes: list[SyntaxTreeNode], content: list[Json]) -> None:
+def _review_locations(nodes: list[SyntaxTreeNode], content: list[JSON]) -> None:
     for node, block in zip(nodes, content, strict=True):
         if node.type != "bullet_list":
             continue
-        items = cast("list[Json]", block["items"])
+        items = cast("list[JSON]", block["items"])
         for child, item in zip(node.children, items, strict=True):
             for inline in child.walk():
                 if inline.type == "code_inline" and (
@@ -316,7 +311,7 @@ def _review_locations(nodes: list[SyntaxTreeNode], content: list[Json]) -> None:
 
 def _group_block(
     doc: _Document, group: list[SyntaxTreeNode], start: int, end: int, *, review: bool
-) -> tuple[str, dict[str, object]]:
+) -> tuple[str, JSON]:
     """Return the key and block for a preamble or a level-two section."""
     first = group[0]
     section = first.type == "heading" and first.tag == "h2"
@@ -352,7 +347,7 @@ def _parse(markdown: str) -> list[SyntaxTreeNode]:
     return SyntaxTreeNode(parser.parse(markdown)).children
 
 
-def split_issue_record(markdown: str) -> tuple[str, Json | None]:
+def split_issue_record(markdown: str) -> tuple[str, JSON | None]:
     """Return the prose and values from the final issue record fence."""
     if _ISSUE_RECORD_INFO not in markdown:
         return markdown, None
@@ -369,7 +364,7 @@ def split_issue_record(markdown: str) -> tuple[str, Json | None]:
         message = "Issue record fence must be closed"
         raise ValueError(message)
     record: object = json.loads(node.content)
-    envelope = cast("Json", record) if isinstance(record, dict) else {}
+    envelope = cast("JSON", record) if isinstance(record, dict) else {}
     version = envelope.get("version")
     if type(version) is not int or version != _ISSUE_RECORD_VERSION:
         message = "Unsupported issue record version"
@@ -378,10 +373,10 @@ def split_issue_record(markdown: str) -> tuple[str, Json | None]:
     if not isinstance(values, dict):
         message = "Issue record values must be an object"
         raise TypeError(message)
-    return markdown[: offsets[start]], cast("Json", values)
+    return markdown[: offsets[start]], cast("JSON", values)
 
 
-def render_issue_body(body: str, record: Json) -> str:
+def render_issue_body(body: str, record: JSON) -> str:
     """Render the body for the issue writer to scan and send.
 
     Replace an existing trailing record. The values must be JSON compatible.

@@ -35,7 +35,7 @@ cli_py_library(
     name = "adr_decision_trail",
     srcs = ["adr_decision_trail.py"],
     imports = [".."],
-    pyi_deps = [":content_model"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [":adr_decision"],
 )
@@ -48,6 +48,7 @@ cli_py_library(
     deps = [
         ":content_decision_record",
         ":content_model",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -77,6 +78,7 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//markdown_it_py",
         "@cli_pip//mdit_py_plugins",
     ],
@@ -149,6 +151,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:ruling",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )
@@ -168,7 +171,10 @@ cli_py_library(
     srcs = ["issue_record_audit.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":content_model"],
+    deps = [
+        ":content_model",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -198,6 +204,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/support:exit_codes",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
@@ -217,6 +224,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -225,6 +233,7 @@ cli_py_library(
     srcs = ["issue_ids.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -232,7 +241,10 @@ cli_py_library(
     srcs = ["issue_rehearse.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":issue_undo"],
+    deps = [
+        ":issue_undo",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -240,6 +252,7 @@ cli_py_library(
     srcs = ["issue_undo.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -247,7 +260,10 @@ cli_py_library(
     srcs = ["issue_import.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":issue_status"],
+    deps = [
+        ":issue_status",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -351,7 +367,10 @@ cli_py_library(
     srcs = ["content_decision_record.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":content_model"],
+    deps = [
+        ":content_model",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -368,6 +387,7 @@ cli_py_library(
     deps = [
         ":content_model",
         ":cue_runtime",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )
@@ -449,6 +469,7 @@ cli_py_library(
     srcs = ["issue_status.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
