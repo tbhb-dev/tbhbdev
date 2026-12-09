@@ -24,6 +24,6 @@ Exit status 1 indicates a failure, and status 2 indicates a usage error.
 
 `host-health certificate status -host NAME -state-dir DIR -root FILE` reads `client.crt` and `client.key` in the state folder and exits 0 after it prints one word:
 `valid`, `missing`, `expired`, or `wrong`.
-`wrong` means the key does not match the leaf, the chain does not verify against the root alone, or the leaf carries the URI of another host.
+`wrong` means a mismatched key, a chain that fails to verify against the root alone, or a leaf for the URI of another host.
 
 Licensed under the [Apache License 2.0](../../LICENSE).
