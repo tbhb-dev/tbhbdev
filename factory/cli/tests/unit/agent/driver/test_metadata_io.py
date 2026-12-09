@@ -23,8 +23,9 @@ from tbhbdev.agent.model import Invalid
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from agent_driver_example import Remote
     from pytest_mock import MockerFixture
+
+    from tbhbdev.testing.builders.agent_driver import Remote
 
 
 @pytest.mark.usefixtures("isolated_home")
