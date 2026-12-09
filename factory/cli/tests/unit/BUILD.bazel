@@ -40,7 +40,6 @@ exports_files([
     "test_runner.py",
     "test_telemetry.py",
     "test_userconfig.py",
-    "test_userconfig_model.py",
     "test_version.py",
 ])
 
@@ -340,18 +339,8 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:userconfig",
-        "//factory/cli/src/tbhbdev/config:loader",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_userconfig_model",
-    srcs = ["test_userconfig_model.py"],
-    imports = [".."],
-    deps = [
         "//factory/cli/src/tbhbdev:userconfig_model",
+        "//factory/cli/src/tbhbdev/config:loader",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

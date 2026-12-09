@@ -371,7 +371,6 @@ filegroup(
         "//factory/cli/tests/unit:test_issue_replay.py",
         "//factory/cli/tests/unit:test_issue_status.py",
         "//factory/cli/tests/unit:test_issue_transfer.py",
-        "//factory/cli/tests/unit:test_userconfig_model.py",
         "//factory/cli/tests/unit/scan_config:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
@@ -503,7 +502,6 @@ cli_py_library(
     deps = [
         ":agent_driver_example",
         ":agent_example",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
     ],
 )
 
