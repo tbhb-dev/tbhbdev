@@ -39,3 +39,14 @@ cli_py_test(
         "//factory/cli/tests:conftest",
     ],
 )
+
+cli_py_test(
+    name = "test_git_io",
+    srcs = ["test_git_io.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/testing:git",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

@@ -30,3 +30,10 @@ cli_py_library(
         "//factory/cli/tests:__subpackages__",
     ],
 )
+
+cli_py_library(
+    name = "git",
+    srcs = ["git.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)

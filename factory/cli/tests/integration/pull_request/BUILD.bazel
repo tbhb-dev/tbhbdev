@@ -35,6 +35,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:sizing",
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/src/tbhbdev/testing:git",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

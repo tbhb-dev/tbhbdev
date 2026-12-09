@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# cspell:words filestest
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory:__subpackages__"])
+
+go_library(
+    name = "filestest",
+    testonly = True,
+    srcs = ["filestest.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/support/files/filestest",
+    visibility = ["//factory:__subpackages__"],
+)
+
+go_test(
+    name = "filestest_test",
+    srcs = ["filestest_test.go"],
+    visibility = ["//factory/support:__pkg__"],
+    deps = [":filestest"],
+)

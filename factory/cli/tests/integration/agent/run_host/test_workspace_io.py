@@ -42,6 +42,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     preparation_failure,
     repository,
 )
+from tbhbdev.testing.git import git
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -163,9 +164,7 @@ def test_prepare_uses_one_worktree_and_private_destinations(
     clone.rename(clone.parent / "example-repo")
     clone = clone.parent / "example-repo"
     local_mirror_fetches(monkeypatch, clone.parent / "origin")
-    commit = subprocess.check_output(
-        ["git", "-C", str(clone), "rev-parse", "HEAD"], text=True
-    ).strip()
+    commit = git(clone, "rev-parse", "HEAD")
     run = dataclasses.replace(
         run, request=dataclasses.replace(run.request, commit=commit)
     )

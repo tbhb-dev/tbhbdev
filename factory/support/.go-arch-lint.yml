@@ -13,10 +13,13 @@ components:
   # The fixtures under fixtures/ are checked as part of support: the legal one
   # passes and the illegal one fails on the vendors below.
   support: {in: [".", "fixtures/*"]}
+  files: {in: "files"}
+  filestest: {in: "files/filestest"}
   process: {in: "process"}
   processtest: {in: "process/processtest"}
   testkit: {in: testkit}
   errs: {in: errs}
+  telemetry: {in: telemetry}
   github: {in: github}
 
 # The factory modules the support module must never import. No component
@@ -33,10 +36,15 @@ vendors:
 
 deps:
   support: {mayDependOn: [support]}
+  files:
+    mayDependOn: [files]
+    canUse: [rapid]
+  filestest: {mayDependOn: [filestest]}
   process: {mayDependOn: [process]}
   processtest: {mayDependOn: [process, processtest]}
   testkit:
     mayDependOn: [testkit]
     canUse: [cobra, pflag, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}
+  telemetry: {mayDependOn: [telemetry]}
   github: {mayDependOn: [github], canUse: [gogithub]}

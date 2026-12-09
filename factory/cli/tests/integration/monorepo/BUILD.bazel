@@ -30,6 +30,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/monorepo:command",
         "//factory/cli/src/tbhbdev/monorepo:pathmap",
         "//factory/cli/src/tbhbdev/monorepo:source",
+        "//factory/cli/src/tbhbdev/testing:git",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
