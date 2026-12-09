@@ -7,8 +7,7 @@ import json
 import os
 import subprocess
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
-from unittest.mock import Mock
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -17,6 +16,8 @@ from tbhbdev.host import command as hc
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture, MockType
+
 
 OFF_PIN = hc.Check("tools", ok=False, value="off pin", limit="", repair="install-tools")
 
@@ -24,6 +25,42 @@ OFF_PIN = hc.Check("tools", ok=False, value="off pin", limit="", repair="install
 def git(path: Path, *args: str) -> str:
     command = ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@x"]
     return subprocess.check_output([*command, *args], text=True).strip()
+
+
+@pytest.fixture(autouse=True)
+def checks(mocker: MockerFixture) -> dict[str, MockType]:
+    """Healthy defaults for every check; a test sets what it needs on these."""
+    doubles: dict[str, MockType] = {}
+    for name in ("cli", "disk", "inode", "tools"):
+        verdict = hc.Check(name, ok=True, value="ok", limit="-")
+        doubles[name] = mocker.patch.object(
+            hc, f"{name}_check", autospec=True, return_value=verdict
+        )
+    mocker.patch.object(hc, "load_checks", autospec=True, return_value=[])
+    doubles["harness"] = mocker.patch.object(
+        hc,
+        "_harness_checks",
+        autospec=True,
+        return_value=[
+            hc.Check(f"harness-{h.value}", ok=True, value="ok", limit="executable")
+            for h in hc.Harness
+        ],
+    )
+    doubles["push"] = mocker.patch.object(
+        hc,
+        "_push_credential_check",
+        autospec=True,
+        return_value=hc.Check(
+            "push-credential", ok=True, value="available", limit="usable by build runs"
+        ),
+    )
+    mocker.patch.object(
+        hc, "_host", autospec=True, return_value=(SimpleNamespace(accounts=()), 0)
+    )
+    doubles["admitted"] = mocker.patch.object(
+        hc.admission, "active_count", autospec=True, return_value=(0, 0)
+    )
+    return doubles
 
 
 @pytest.fixture
@@ -41,65 +78,39 @@ def repos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     clone.parent.mkdir(parents=True)
     git(tmp_path, "clone", "-q", str(origin), str(clone))
     monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T07:00:00Z")
-    for name in ("cli", "disk", "inode", "tools"):
-        verdict = hc.Check(name, ok=True, value="ok", limit="-")
-        monkeypatch.setattr(hc, f"{name}_check", Mock(return_value=verdict))
-    monkeypatch.setattr(hc, "load_checks", list)
-    monkeypatch.setattr(
-        hc,
-        "_harness_checks",
-        Mock(
-            return_value=[
-                hc.Check(f"harness-{h.value}", ok=True, value="ok", limit="executable")
-                for h in hc.Harness
-            ]
-        ),
-    )
-    monkeypatch.setattr(
-        hc,
-        "_push_credential_check",
-        Mock(
-            return_value=hc.Check(
-                "push-credential",
-                ok=True,
-                value="available",
-                limit="usable by build runs",
-            )
-        ),
-    )
-    monkeypatch.setattr(hc, "_host", lambda: (SimpleNamespace(accounts=()), 0))
-    monkeypatch.setattr(hc.admission, "active_count", Mock(return_value=(0, 0)))
     return origin, clone
 
 
 @pytest.mark.parametrize("late", [True, False])
 def test_fast_forward_and_install(
     repos: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    checks: dict[str, MockType],
     capsys: pytest.CaptureFixture[str],
     late: bool,
 ) -> None:
     origin, clone = repos
     if not late:
-        monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T01:00:00Z")
+        mocker.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2026-01-01T01:00:00Z"})
     (origin / "mise.toml").write_text('[tools]\nruff = "2.0.0"\n')
     git(origin, "commit", "-qam", "new pin")
 
     run = hc.repair.run_command
-    installer = Mock(return_value=(0, ""))
+    installer = mocker.create_autospec(hc.repair.install_tools, return_value="")
 
     def run_or_install(cwd: Path, argv: list[str], seconds: float) -> tuple[int, str]:
         if argv[0] == "git":
             return run(cwd, argv, seconds)
         assert (cwd / "mise.toml").read_text() == (origin / "mise.toml").read_text()
-        return cast("tuple[int, str]", installer(cwd))
+        return 0, installer(cwd)
 
-    monkeypatch.setattr(
-        hc,
-        "tools_check",
-        Mock(side_effect=[OFF_PIN, hc.Check("tools", ok=True, value="ok", limit="-")]),
+    checks["tools"].side_effect = [
+        OFF_PIN,
+        hc.Check("tools", ok=True, value="ok", limit="-"),
+    ]
+    mocker.patch.object(
+        hc.repair, "run_command", autospec=True, side_effect=run_or_install
     )
-    monkeypatch.setattr(hc.repair, "run_command", run_or_install)
     fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
     fitness.parent.mkdir(parents=True, exist_ok=True)
     fitness.write_text(json.dumps({"fit": False}))
@@ -125,7 +136,8 @@ def test_fast_forward_and_install(
 )
 def test_needs_hands(
     repos: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    checks: dict[str, MockType],
     capsys: pytest.CaptureFixture[str],
     condition: str,
 ) -> None:
@@ -137,18 +149,22 @@ def test_needs_hands(
     elif condition == "other-branch":
         git(clone, "switch", "-qc", "other")
     elif condition == "diverged":
-        monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+        mocker.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"})
         git(clone, "commit", "-qm", "local", "--allow-empty")
     elif condition == "missing":
         clone.rename(clone.with_name("moved"))
     elif condition == "git-dir":
-        monkeypatch.setattr(hc.repo, "clone_path", Mock(return_value=clone / ".git"))
+        mocker.patch.object(
+            hc.repo, "clone_path", autospec=True, return_value=clone / ".git"
+        )
     else:
         git(clone, "remote", "remove", "origin")
     existing = clone.exists()
     before = git(clone, "rev-parse", "main") if existing else ""
-    monkeypatch.setattr(hc, "tools_check", Mock(return_value=OFF_PIN))
-    monkeypatch.setattr(hc.repair, "install_tools", Mock(side_effect=AssertionError))
+    checks["tools"].return_value = OFF_PIN
+    mocker.patch.object(
+        hc.repair, "install_tools", autospec=True, side_effect=AssertionError
+    )
     assert hc.main(["repair"], "p") == 1
     expected = "failed:" if condition == "no-origin" else "needs-hands:"
     assert expected in capsys.readouterr().out
@@ -164,7 +180,8 @@ def test_needs_hands(
 @pytest.mark.parametrize("admitted", [0, 2])
 def test_no_mutation(
     repos: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    checks: dict[str, MockType],
     capsys: pytest.CaptureFixture[str],
     admitted: int,
 ) -> None:
@@ -175,10 +192,9 @@ def test_no_mutation(
     git(origin, "commit", "-qm", "newer", "--allow-empty")
     head = git(clone, "rev-parse", "main")
     tracking = git(clone, "rev-parse", "origin/main")
-    monkeypatch.setattr(hc, "tools_check", Mock(return_value=OFF_PIN))
-    install = Mock()
-    monkeypatch.setattr(hc.repair, "install_tools", install)
-    monkeypatch.setattr(hc.admission, "active_count", Mock(return_value=(admitted, 0)))
+    checks["tools"].return_value = OFF_PIN
+    install = mocker.patch.object(hc.repair, "install_tools", autospec=True)
+    checks["admitted"].return_value = (admitted, 0)
     fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
     fitness.parent.mkdir(parents=True, exist_ok=True)
     previous = json.dumps({"fit": False, "keep": True})
@@ -198,15 +214,15 @@ def test_no_mutation(
 
 def test_passing_tools_and_unknown_hint(
     repos: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    checks: dict[str, MockType],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     origin, clone = repos
     git(origin, "commit", "-qm", "new", "--allow-empty")
-    install = Mock()
-    monkeypatch.setattr(hc.repair, "install_tools", install)
+    install = mocker.patch.object(hc.repair, "install_tools", autospec=True)
     disk = hc.Check("disk", ok=False, value="low", limit="-", repair="clean-disk")
-    monkeypatch.setattr(hc, "disk_check", Mock(return_value=disk))
+    checks["disk"].return_value = disk
     fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
     fitness.parent.mkdir(parents=True, exist_ok=True)
     fitness.write_text(json.dumps({"fit": False}))
@@ -222,13 +238,13 @@ def test_passing_tools_and_unknown_hint(
 
 def test_timeout(
     repos: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     origin, clone = repos
     head = git(clone, "rev-parse", "main")
     git(origin, "commit", "-qm", "new", "--allow-empty")
-    monkeypatch.setattr(hc.repair, "FETCH_SECONDS", 0)
+    mocker.patch.dict(vars(hc.repair), {"FETCH_SECONDS": 0})
     assert hc.main(["repair"], "p") == 1
     assert "failed: fetch-clone timed out" in capsys.readouterr().out
     assert git(clone, "rev-parse", "main") == head
@@ -237,41 +253,29 @@ def test_timeout(
 @pytest.mark.parametrize("kind", ["push-credential", "harness-codex"])
 def test_missing_harness_or_credential_publishes_unfit(
     repos: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
+    checks: dict[str, MockType],
     kind: str,
 ) -> None:
     origin, clone = repos
     git(origin, "commit", "-qm", "new", "--allow-empty")
     if kind == "push-credential":
-        monkeypatch.setattr(
-            hc,
-            "_push_credential_check",
-            Mock(
-                return_value=hc.Check(
-                    "push-credential",
-                    ok=False,
-                    value="unavailable",
-                    limit="usable by build runs",
-                    repair="configure-push-credential",
-                )
-            ),
+        checks["push"].return_value = hc.Check(
+            "push-credential",
+            ok=False,
+            value="unavailable",
+            limit="usable by build runs",
+            repair="configure-push-credential",
         )
     else:
-        monkeypatch.setattr(
-            hc,
-            "_harness_checks",
-            Mock(
-                return_value=[
-                    hc.Check(
-                        "harness-codex",
-                        ok=False,
-                        value="unavailable",
-                        limit="executable",
-                        repair="install-harness",
-                    )
-                ]
-            ),
-        )
+        checks["harness"].return_value = [
+            hc.Check(
+                "harness-codex",
+                ok=False,
+                value="unavailable",
+                limit="executable",
+                repair="install-harness",
+            )
+        ]
     fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
     fitness.parent.mkdir(parents=True, exist_ok=True)
     fitness.write_text(json.dumps({"fit": True}))
@@ -285,28 +289,26 @@ def test_missing_harness_or_credential_publishes_unfit(
 
 def test_failed_action_or_aborted_recheck_retains_report(
     repos: tuple[Path, Path],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    checks: dict[str, MockType],
 ) -> None:
     _origin, clone = repos
     fitness = clone.parents[3] / ".local/state/tbhbdev/host-fitness.json"
     fitness.parent.mkdir(parents=True, exist_ok=True)
     previous = json.dumps({"fit": False, "keep": True})
     fitness.write_text(previous)
-    monkeypatch.setattr(
-        hc, "_repair_results", Mock(return_value={"install-tools": "failed: install"})
+    mocker.patch.object(
+        hc,
+        "_repair_results",
+        autospec=True,
+        return_value={"install-tools": "failed: install"},
     )
     assert hc.main(["repair"], "p") == 1
     assert fitness.read_text() == previous
 
-    monkeypatch.setattr(
-        hc,
-        "tools_check",
-        Mock(
-            side_effect=[
-                hc.Check("tools", ok=True, value="ok", limit="-"),
-                OSError("boom"),
-            ]
-        ),
-    )
+    checks["tools"].side_effect = [
+        hc.Check("tools", ok=True, value="ok", limit="-"),
+        OSError("boom"),
+    ]
     assert hc.main(["repair"], "p") == 2
     assert fitness.read_text() == previous

@@ -7,6 +7,7 @@ from email.message import Message
 from typing import Self
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops_cli import common
 
 
@@ -28,7 +29,7 @@ class Response:
 
 
 def test_a_request_goes_out_over_https_and_the_answer_comes_back(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     sent: list[tuple[urllib.request.Request, object]] = []
 
@@ -36,7 +37,7 @@ def test_a_request_goes_out_over_https_and_the_answer_comes_back(
         sent.append((request, timeout))
         return Response(201, b"answer")
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    mocker.patch.object(urllib.request, "urlopen", autospec=True, side_effect=urlopen)
     answer = common.https_request("PUT", "https://a.example/x", {"X-Y": "z"}, b"body")
     assert answer == (201, b"answer")
     ((request, timeout),) = sent
@@ -48,13 +49,11 @@ def test_a_request_goes_out_over_https_and_the_answer_comes_back(
 
 
 @pytest.mark.parametrize("url", ["http://a.example/x", "ftp://a.example", "file:///x"])
-def test_anything_but_https_is_refused(
-    url: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_anything_but_https_is_refused(url: str, mocker: MockerFixture) -> None:
     def urlopen(*_args: object, **_kwargs: object) -> Response:
         pytest.fail("a request went out")
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    mocker.patch.object(urllib.request, "urlopen", autospec=True, side_effect=urlopen)
     with pytest.raises(common.CliError, match="anything but https") as raised:
         common.https_request("GET", url, {}, None)
     assert url not in str(raised.value)
@@ -62,7 +61,7 @@ def test_anything_but_https_is_refused(
 
 
 def test_an_http_error_answers_with_its_status_and_no_body(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     def urlopen(request: urllib.request.Request, **_kwargs: object) -> Response:
         raise urllib.error.HTTPError(
@@ -73,18 +72,18 @@ def test_an_http_error_answers_with_its_status_and_no_body(
             io.BytesIO(b"secret"),
         )
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    mocker.patch.object(urllib.request, "urlopen", autospec=True, side_effect=urlopen)
     assert common.https_request("GET", "https://a.example", {}, None) == (403, b"")
 
 
 def test_a_connection_failure_names_its_type_and_never_the_url(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     def urlopen(*_args: object, **_kwargs: object) -> Response:
         msg = "host.secret-domain.example unreachable"
         raise urllib.error.URLError(msg)
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    mocker.patch.object(urllib.request, "urlopen", autospec=True, side_effect=urlopen)
     with pytest.raises(common.CliError) as raised:
         common.https_request("GET", "https://host.secret-domain.example", {}, None)
     assert str(raised.value) == "a request failed: URLError"

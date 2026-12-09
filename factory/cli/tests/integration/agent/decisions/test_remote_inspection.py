@@ -28,7 +28,7 @@ from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 
