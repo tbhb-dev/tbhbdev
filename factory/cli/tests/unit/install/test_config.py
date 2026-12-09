@@ -13,6 +13,8 @@ from tbhbdev.install import files, hooks
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
     from tbhbdev.install.model import Json
 
 
@@ -85,9 +87,9 @@ def test_a_claude_install_strips_the_old_send_message_and_stop_guards(
 def test_install_config_keeps_the_users_settings_and_backs_up(
     isolated_home: Path,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(files, "stamp", lambda: "T")
+    mocker.patch.object(files, "stamp", autospec=True, return_value="T")
     path = isolated_home / ".claude" / "settings.json"
     path.parent.mkdir()
     old = {"model": "opus", "hooks": {"Stop": [{"hooks": [THEIRS]}]}}

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops import op_connect as oc
 
 COMPOSE_FILE = next(
@@ -397,18 +398,22 @@ def test_serve_points_the_service_at_api() -> None:
     [("/usr/bin/tailscale", "/usr/bin/tailscale"), (None, oc.MACOS_TAILSCALE)],
 )
 def test_health_finds_the_local_tailscale(
-    monkeypatch: pytest.MonkeyPatch, found: str | None, expected: str
+    mocker: MockerFixture, found: str | None, expected: str
 ) -> None:
-    monkeypatch.setattr(oc.shutil, "which", {"tailscale": found}.get)
+    mocker.patch.object(
+        oc.shutil, "which", autospec=True, side_effect={"tailscale": found}.get
+    )
     fake = Fake(b"ok", b"ok", b'{"MagicDNSSuffix": "example.example.invalid"}', b".")
     run_main("health", fake=fake)
     assert fake.calls[2] == ([expected, "status", "--json"], None)
 
 
 def test_health_checks_both_containers_and_the_service(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(oc.shutil, "which", {"tailscale": "tailscale"}.get)
+    mocker.patch.object(
+        oc.shutil, "which", autospec=True, side_effect={"tailscale": "tailscale"}.get
+    )
     fake = Fake(
         b'{"name":"api"}\n',
         b'{"name":"sync"}\n',
