@@ -710,6 +710,19 @@ def test_main_logs_build_provenance(
     )
 
 
+@pytest.mark.parametrize("bundle_seconds", ["-1", "inf"], ids=["negative", "infinite"])
+def test_main_ignores_invalid_bundle_timing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bundle_seconds: str
+) -> None:
+    run = make_run(tmp_path)
+    monkeypatch.setenv("TBHBDEV_CLI_BUNDLE_SECONDS", bundle_seconds)
+    monkeypatch.setattr(host_intake, "load", constant((run, "task")))
+    monkeypatch.setattr(host_execution, "execute", constant(7))
+
+    assert host_dispatcher.main(["example"], "run-host") == 7
+    assert "cli_bundle" not in run.setup_steps
+
+
 def test_preflight_flag_reaches_execute(
     config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

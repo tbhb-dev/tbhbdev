@@ -52,6 +52,26 @@ def test_cold_build() -> None:
     assert summary["tests_total"] is None
 
 
+def test_warm_server_reports_zero_startup_time() -> None:
+    command_line = {
+        "commandLineLabel": "original",
+        "sections": [
+            {
+                "sectionLabel": "command options",
+                "optionList": {
+                    "option": [{"optionName": "startup_time", "optionValue": "125"}]
+                },
+            }
+        ],
+    }
+
+    summary = build_events.summarize(
+        [json.dumps({"structuredCommandLine": command_line})]
+    )
+
+    assert summary["server_start_ms"] == 0
+
+
 def test_cold_build_reports_zero_hits_not_null() -> None:
     # Bazel's proto JSON omits zero-valued fields; a null would drop the day in Loki.
     with (DATA / "cold.jsonl").open(encoding="utf-8") as events:
