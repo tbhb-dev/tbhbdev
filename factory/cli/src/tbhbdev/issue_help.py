@@ -22,6 +22,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("comment", "Append a note to owner/repo#N."),
     ("create", "Create and verify a typed GitHub issue."),
     ("decision", "Read and list decision issues."),
+    ("edit", "Edit named fields and sections of an issue."),
     ("expire", "End a Decision ruling because it expired."),
     ("export", "Export issues with their private journal origin."),
     ("ids", "Audit the shared ID namespace."),

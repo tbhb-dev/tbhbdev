@@ -1,7 +1,7 @@
 ---
 type: Readme
 title: The NATS role
-description: Record the security debt of the NATS role, with each entry's scope, reason, and undo.
+description: Record the security debt and the observability exceptions of the NATS role, with each entry's scope, reason, and undo.
 tags: [ansible, nats]
 status: draft
 ---
@@ -43,3 +43,15 @@ The `nats` role installs the pinned `nats-server` release and runs it as a JetSt
 **Reason:** one grant is the simplest way to give every lab node the store, and the role preloads accounts from `nats_accounts` without a per-node split.
 
 **Undo:** issue a user per node with the object store subjects limited to that node's own bucket, and replace the account JWTs in `nats_accounts`. Then delete this entry.
+
+## Observability exceptions
+
+### The text server log
+
+**Covers:** `/var/log/nats/nats.log` on a voter. The server writes text lines, such as `[1234] 2026/12/08 10:00:00.123456 [INF] Server is ready`, and has no `JSON` log option. The observability standard has services export OpenTelemetry Protocol log records. A voter's second Alloy (`nats-alloy.service`) reads the file instead and parses each line with a regular expression, which sets the record's time and body and puts the level in structured metadata. A line that doesn't match goes out with its text unchanged and the file's own time. Alloy runs as the `nats` account, which can read the file, and listens on `127.0.0.1:12346` beside the host's own Alloy. It writes state to `/var/lib/nats-alloy`. A voter must set `nats_otlp_endpoint` for its metrics and logs to reach the collector. When the variable is unset or empty, the role skips the exporter and Alloy and prints a warning that names it.
+
+**Reason:** the server can't write structured logs, and wrapping it in a parser would add a process to each voter.
+
+**Undo:** delete this entry when a server release writes `JSON` logs, and drop the parse stage from `nats-alloy.alloy.j2`.
+
+**Not covered yet:** the storage host class runs the server in a container and logs to standard error, so it has no exporter or Alloy. A later change adds them.

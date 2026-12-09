@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from private import collections_lock
 
@@ -104,7 +105,7 @@ def test_read_pins_rejects_duplicates(tmp_path: Path) -> None:
         collections_lock.read_pins(path)
 
 
-def test_galaxy_get(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_galaxy_get(mocker: MockerFixture) -> None:
     seen: list[urllib.request.Request] = []
 
     def fake_urlopen(request: urllib.request.Request, timeout: int) -> io.BytesIO:
@@ -112,17 +113,27 @@ def test_galaxy_get(monkeypatch: pytest.MonkeyPatch) -> None:
         seen.append(request)
         return io.BytesIO(b'{"ok": true}')
 
-    monkeypatch.setattr(collections_lock.urllib.request, "urlopen", fake_urlopen)
+    mocker.patch.object(
+        collections_lock.urllib.request,
+        "urlopen",
+        autospec=True,
+        side_effect=fake_urlopen,
+    )
     assert collections_lock.galaxy_get("https://galaxy.ansible.com/x/") == {"ok": True}
     assert seen[0].get_header("User-agent") == "tbhb_rules_ansible-lock"
 
 
-def test_galaxy_get_wraps_url_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_galaxy_get_wraps_url_errors(mocker: MockerFixture) -> None:
     def fake_urlopen(*_args: object, **_kwargs: object) -> io.BytesIO:
         reason = "unreachable"
         raise urllib.error.URLError(reason)
 
-    monkeypatch.setattr(collections_lock.urllib.request, "urlopen", fake_urlopen)
+    mocker.patch.object(
+        collections_lock.urllib.request,
+        "urlopen",
+        autospec=True,
+        side_effect=fake_urlopen,
+    )
     with pytest.raises(
         collections_lock.LockError,
         match=r"https://galaxy\.ansible\.com/x/: .*unreachable",

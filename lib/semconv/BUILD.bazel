@@ -8,6 +8,11 @@ package(default_visibility = ["//lib:__subpackages__"])
 
 repo_files()
 
+exports_files(
+    ["model/tbhb/attributes/host_health.yaml"],
+    visibility = ["//factory/host-health:__subpackages__"],
+)
+
 py_test(
     name = "test_registry",
     srcs = ["tests/test_registry.py"],
@@ -22,6 +27,13 @@ py_test(
     data = glob(["model/**/*.yaml"]) + ["tests/fixtures/pr-loop-triggers.txt"],
     legacy_create_init = False,
     deps = ["@cli_pip//pyyaml"],
+)
+
+# Sources the CLI type gate reads as inputs. They are not check targets.
+filegroup(
+    name = "type_sources",
+    srcs = glob(["python/tbhb_semconv/*.py"]),
+    visibility = ["//factory/cli:__pkg__"],
 )
 
 py_library(
