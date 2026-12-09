@@ -8,7 +8,10 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_test(
     name = "e2e_test",
-    srcs = ["root_test.go"],
+    srcs = [
+        "root_test.go",
+        "telemetry_test.go",
+    ],
     data = glob(["testdata/**"]) + [
         "//factory/cli/cmd/tbhbdev-next",
         "//factory/cli/cmd/tbhbdev-next-e2e",
