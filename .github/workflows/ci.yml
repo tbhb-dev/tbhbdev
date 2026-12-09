@@ -36,7 +36,7 @@ jobs:
   publish-go-modules:
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (vars.GO_CONFIG_FIRST_RELEASE != '' || vars.GO_X_FIRST_RELEASE != '')
+      (vars.GO_CONFIG_FIRST_RELEASE != '' || vars.GO_SUPPORT_FIRST_RELEASE != '' || vars.GO_X_FIRST_RELEASE != '')
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-publish
     runs-on: ubuntu-26.04
@@ -73,7 +73,11 @@ jobs:
               .target == "tag" and .enforcement == "active" and
               .current_user_can_bypass == $bypass and
               .conditions.ref_name.exclude == [] and
-              (.conditions.ref_name.include | sort) == ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"] and
+              (.conditions.ref_name.include | sort) == [
+                "refs/tags/factory/config/v*",
+                "refs/tags/factory/support/v*",
+                "refs/tags/factory/x/v*"
+              ] and
               ($rules - [.rules[].type] | length) == 0' >/dev/null || {
               echo "Module tag ruleset $id does not enforce the required protection." >&2
               return 1
@@ -87,11 +91,15 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.release-token.outputs.token }}
           CONFIG_FIRST: ${{ vars.GO_CONFIG_FIRST_RELEASE }}
+          SUPPORT_FIRST: ${{ vars.GO_SUPPORT_FIRST_RELEASE }}
           X_FIRST: ${{ vars.GO_X_FIRST_RELEASE }}
         run: |
           gh auth setup-git
           if [[ -n $CONFIG_FIRST ]]; then
             bash factory/go-vanity/publish_module.sh config "$CONFIG_FIRST"
+          fi
+          if [[ -n $SUPPORT_FIRST ]]; then
+            bash factory/go-vanity/publish_module.sh support "$SUPPORT_FIRST"
           fi
           if [[ -n $X_FIRST ]]; then
             bash factory/go-vanity/publish_module.sh x "$X_FIRST"

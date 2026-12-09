@@ -1,5 +1,6 @@
 """Administrative policy for creating repository rulesets."""
 
+import itertools
 import sys
 from importlib import import_module
 from unittest.mock import patch
@@ -17,7 +18,11 @@ RELEASE_APP = {
     "actor_type": "Integration",
     "bypass_mode": "always",
 }
-RELEASE_TAGS = ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"]
+RELEASE_TAGS = [
+    "refs/tags/factory/config/v*",
+    "refs/tags/factory/support/v*",
+    "refs/tags/factory/x/v*",
+]
 
 
 @pytest.fixture
@@ -30,6 +35,21 @@ def release_ruleset() -> dict[str, object]:
         "bypass_actors": [RELEASE_APP],
         "rules": [{"type": "creation"}],
     }
+
+
+@pytest.mark.parametrize("include", list(itertools.permutations(RELEASE_TAGS)))
+def test_module_tag_patterns_are_accepted_in_any_order(
+    release_ruleset: dict[str, object], include: tuple[str, ...]
+) -> None:
+    exclude: list[str] = []
+    body = {
+        **release_ruleset,
+        "conditions": {"ref_name": {"include": list(include), "exclude": exclude}},
+    }
+    verdict = rules.check(
+        "POST", RELEASE_RULESET_PATH, body, release_app_id=RELEASE_APP_ID
+    )
+    assert verdict.allowed
 
 
 def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
@@ -55,7 +75,7 @@ def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
         {"bypass_actors": [{**RELEASE_APP, "bypass_mode": "pull_request"}]},
         {"bypass_actors": [RELEASE_APP, RELEASE_APP]},
         {"conditions": {"ref_name": {"include": ["refs/tags/*"], "exclude": []}}},
-        {"conditions": {"ref_name": {"include": RELEASE_TAGS[:1], "exclude": []}}},
+        {"conditions": {"ref_name": {"include": RELEASE_TAGS[:2], "exclude": []}}},
         {"conditions": {"ref_name": {"include": RELEASE_TAGS, "exclude": ["~ALL"]}}},
         {"rules": [{"type": "creation"}, {"type": "update"}]},
         {"rules": [{"type": "update"}, {"type": "deletion"}]},

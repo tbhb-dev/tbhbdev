@@ -30,7 +30,11 @@ RULESET_CONDITIONS: dict[str, dict[str, list[str]]] = {
     "ref_name": {"exclude": [], "include": ["~DEFAULT_BRANCH"]}
 }
 RELEASE_RULESET_PATH = "/repos/tbhb-dev/tbhbdev/rulesets"
-RELEASE_TAGS = ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"]
+RELEASE_TAGS = [
+    "refs/tags/factory/config/v*",
+    "refs/tags/factory/support/v*",
+    "refs/tags/factory/x/v*",
+]
 IMMUTABLE_TAGS = [{"type": "update"}, {"type": "deletion"}]
 
 
@@ -136,15 +140,16 @@ def safe_ruleset_create(body: JSON) -> bool:
 
 
 def release_tags(body: JSON) -> bool:
+    conditions = body.get("conditions")
+    ref_name = conditions.get("ref_name") if isinstance(conditions, dict) else None
+    include = ref_name.get("include") if isinstance(ref_name, dict) else None
     return (
         set(body) <= RULESET_KEYS
         and body.get("target") == "tag"
         and body.get("enforcement") == "active"
-        and body.get("conditions")
-        in (
-            {"ref_name": {"exclude": [], "include": RELEASE_TAGS}},
-            {"ref_name": {"exclude": [], "include": RELEASE_TAGS[::-1]}},
-        )
+        and isinstance(include, list)
+        and sorted(include, key=str) == RELEASE_TAGS
+        and conditions == {"ref_name": {"exclude": [], "include": include}}
     )
 
 
