@@ -13,16 +13,13 @@ lazy from collections.abc import Mapping, MutableMapping, Sequence
 from tbhbdev import command as command_registry
 from tbhbdev.command_table import Command, CommandTable
 lazy from tbhbdev import (
-    adr,
     cue_runtime,
-    escalate,
     issue,
     secret,
     version,
 )
 lazy from tbhbdev.admin import command as admin_command
 lazy from tbhbdev.agent.bundle import stamp
-lazy from tbhbdev.bazel import command as bazel_command
 lazy from tbhbdev.bazel import wrapper as bazel_wrapper
 lazy from tbhbdev.run_telemetry import tool_calls
 lazy from tbhbdev.session_archive import fetch
@@ -36,11 +33,8 @@ Tool = Command
 TOOLS: MutableMapping[str, Tool] = CommandTable(
     {
         "admin": lambda: admin_command.main,
-        "adr": lambda: adr.main,
-        "bazel": lambda: bazel_command.main,
         "bazel-wrapper": lambda: bazel_wrapper.main,
         "cue": lambda: cue_runtime.main,
-        "escalate": lambda: escalate.main,
         "issue": lambda: issue.main,
         "secret": lambda: secret.main,
         "session-archive": lambda: fetch.main,

@@ -125,30 +125,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "ops_no_lazy_stop",
-    srcs = ["ops_no_lazy_stop.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":payload",
-        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
-        "//factory/cli/src/tbhbdev/support:hook_input",
-    ],
-)
-
-cli_py_library(
-    name = "sendmessage_clock",
-    srcs = ["sendmessage_clock.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":payload",
-        "//factory/cli/src/tbhbdev/run_telemetry:refusals",
-        "//factory/cli/src/tbhbdev/support:hook_input",
-    ],
-)
-
-cli_py_library(
     name = "shell_commands",
     srcs = ["shell_commands.py"],
     imports = ["../.."],

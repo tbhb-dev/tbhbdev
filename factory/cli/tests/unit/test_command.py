@@ -35,8 +35,8 @@ HOOKS = sorted(
 def test_command_table() -> None:
     names = """
         agent agent-env brief gh-app gh-shim guard-agent-model guard-gh-config-dir
-        guard-gh-poll guard-gh-pr guard-op guard-ops-no-lazy-stop guard-scripts
-        guard-sendmessage-clock host identity install merge merge-queue-remove
+        guard-gh-poll guard-gh-pr guard-op guard-scripts host identity install
+        merge merge-queue-remove
         monorepo pr pre-push-guard quota-protocol repo review run run-stop-hook
         session-context state-guard verify-range version-check worktree-sweep
     """

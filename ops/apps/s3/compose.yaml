@@ -110,7 +110,7 @@ services:
     # Off unless S3_TLS=1: the weekly DSM task runs it with `--profile cert`,
     # and `up` never starts it.
     profiles: [cert]
-    image: goacme/lego:v5.8.2@sha256:35bc1a435059c2404229a97485668e74c1152dd0233fbe896bfc18c3961e6392
+    image: goacme/lego:v5.9.0@sha256:25e4405a2a400f7d6a2b2802659b72972555805eb9b91a634def160cf69a47ef
     user: "10001:10001"
     restart: "no"
     mem_limit: 256m

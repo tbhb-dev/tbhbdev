@@ -44,18 +44,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_command",
-    srcs = ["test_command.py"],
-    data = ["testdata/pattern-file.jsonl"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/bazel:command",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_wrapper_io",
     srcs = ["test_wrapper_io.py"],
     imports = ["../.."],

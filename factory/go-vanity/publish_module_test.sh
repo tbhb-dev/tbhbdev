@@ -14,14 +14,14 @@ git init -q --bare --initial-branch=main "$origin"
 git clone -q "$origin" "$TEST_TMPDIR/work"
 cd "$TEST_TMPDIR/work"
 
-# Model the two tag rulesets on the receiving side, where credentials matter.
+# Model the tag rulesets on the receiving side, where credentials matter.
 mkdir -p "$origin/hooks"
 cat >"$origin/hooks/pre-receive" <<'HOOK'
 #!/usr/bin/env bash
 set -euo pipefail
 while read -r old _ ref; do
   case $ref in
-    refs/tags/factory/config/v* | refs/tags/factory/x/v*)
+    refs/tags/factory/config/v* | refs/tags/factory/support/v* | refs/tags/factory/x/v*)
       if [[ $old =~ [^0] || ${RELEASE_WRITER:-} != yes ]]; then
         printf 'Protected tag refused: %s\n' "$ref" >&2
         exit 1
@@ -39,13 +39,13 @@ expect_tag() {
   [[ $type == tag && $peeled == "$commit" ]]
 }
 
-for module in config x; do
+for module in config support x; do
   mkdir -p "factory/$module/pkg"
   printf 'module example.com/factory/%s\n' "$module" >"factory/$module/go.mod"
   printf 'package pkg\n' >"factory/$module/pkg/source.go"
 done
 git add factory
-git commit -qm 'Add both releasable modules'
+git commit -qm 'Add the releasable modules'
 first=$(git rev-parse HEAD)
 git push -q origin main
 
@@ -61,25 +61,29 @@ tags=$(git -C "$origin" tag --list)
 [[ -z $tags ]]
 
 export RELEASE_WRITER=yes
-for module in config x; do
+for module in config support x; do
   bash "$publisher" "$module" "$first"
   expect_tag "factory/$module/v0.1.0" "$first"
 done
 
 printf '# Configuration\n' >factory/config/README.md
 printf '// Package x groups shared packages.\npackage x\n' >factory/x/doc.go
+printf '// Package support groups helpers.\npackage support\n' >factory/support/doc.go
 git add factory
 git commit -qm 'Change documentation only'
 git push -q origin main
-for module in config x; do
+for module in config support x; do
   bash "$publisher" "$module" "$first"
 done
 tags=$(git -C "$origin" tag --list)
-[[ $tags == $'factory/config/v0.1.0\nfactory/x/v0.1.0' ]]
+[[ $tags == $'factory/config/v0.1.0\nfactory/support/v0.1.0\nfactory/x/v0.1.0' ]]
 
 printf 'const Version = 1\n' >>factory/config/pkg/source.go
 git commit -qam 'Advance config'
 config_next=$(git rev-parse HEAD)
+printf 'const Version = 1\n' >>factory/support/pkg/source.go
+git commit -qam 'Advance support'
+support_next=$(git rev-parse HEAD)
 printf 'const Version = 1\n' >>factory/x/pkg/source.go
 git commit -qam 'Advance x'
 x_next=$(git rev-parse HEAD)
@@ -88,15 +92,16 @@ git commit -qam 'Advance config again'
 config_later=$(git rev-parse HEAD)
 git push -q origin main
 
-for module in config x; do
+for module in config support x; do
   bash "$publisher" "$module" "$first"
   bash "$publisher" "$module" "$first"
 done
 expect_tag factory/config/v0.1.1 "$config_next"
 expect_tag factory/config/v0.1.2 "$config_later"
+expect_tag factory/support/v0.1.1 "$support_next"
 expect_tag factory/x/v0.1.1 "$x_next"
 tags=$(git -C "$origin" tag --list)
-[[ $tags == $'factory/config/v0.1.0\nfactory/config/v0.1.1\nfactory/config/v0.1.2\nfactory/x/v0.1.0\nfactory/x/v0.1.1' ]]
+[[ $tags == $'factory/config/v0.1.0\nfactory/config/v0.1.1\nfactory/config/v0.1.2\nfactory/support/v0.1.0\nfactory/support/v0.1.1\nfactory/x/v0.1.0\nfactory/x/v0.1.1' ]]
 
 git commit --allow-empty -qm 'Create an unreviewed commit'
 if bash "$publisher" config "$first"; then
