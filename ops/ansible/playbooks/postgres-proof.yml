@@ -1,10 +1,12 @@
 ---
 # Proves the shared Postgres server after `postgres.yml`: the exporter reports
-# pg_up 1, each client database exists, and PgBouncer answers a login over the
-# private network. It changes nothing. Roll back by stopping the Compose
-# project (`docker compose stop`) and keeping the volumes.
+# pg_up 1, each client database exists, and PgBouncer answers a login from the
+# Postgres container. A caller that passes postgres_service_host also gets a
+# login over the private network from the controller. It changes nothing. Roll
+# back by stopping the Compose project (`docker compose stop`) and keeping the
+# volumes.
 #   mise run playbook -- playbooks/postgres-proof.yml \
-#     -e postgres_service_host=postgres.<tailnet>.ts.net
+#     [-e postgres_service_host=postgres.<tailnet>.ts.net]
 - name: Prove the shared Postgres server
   hosts: postgres
   gather_facts: false
@@ -20,13 +22,12 @@
       - [temporal, temporal_visibility]
   tasks:
     # postgres_service_host is the MagicDNS name of the Tailscale Service
-    # svc:postgres. The operator sets it in inventory or with -e.
-    - name: Require the svc:postgres service name
-      delegate_to: localhost
-      become: false
+    # svc:postgres. The operator sets it in inventory or with -e to also prove
+    # the private-network leg.
+    - name: Require a valid svc:postgres service name when given
+      when: postgres_service_host is defined
       ansible.builtin.assert:
         that:
-          - postgres_service_host is defined
           - postgres_service_host is match('^[A-Za-z0-9.-]+\Z')
         fail_msg: >-
           Set postgres_service_host to the MagicDNS name of svc:postgres,
@@ -82,10 +83,51 @@
           {{ postgres_proof_databases | difference(postgres_proof_listed.stdout_lines) }}
         quiet: true
 
-    # The login runs on the controller against the svc:postgres service name,
+    # The login runs in the Postgres container against PgBouncer on the Compose
+    # network. The password reaches docker by environment name only: `-e
+    # PGPASSWORD` has no value, so it never shows in a command line.
+    - name: Log in through PgBouncer from the Postgres container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - exec
+          - -T
+          - -e
+          - PGPASSWORD
+          - -e
+          - PGCONNECT_TIMEOUT=10
+          - postgres
+          - psql
+          - -h
+          - pgbouncer
+          - -p
+          - "6432"
+          - -U
+          - "{{ item[0] }}"
+          - -d
+          - "{{ item[1] }}"
+          - -Atc
+          - SELECT 1
+        chdir: "{{ postgres_root }}"
+      environment:
+        PGPASSWORD: >-
+          {{ lookup('ansible.builtin.pipe',
+          postgres_lookup_command + ' ' + (postgres_role_password_refs[item[0]] | quote)) }}
+      loop: "{{ postgres_proof_logins }}"
+      loop_control:
+        label: "{{ item[0] }} -> {{ item[1] }}"
+      register: postgres_proof_container_login
+      changed_when: false
+      check_mode: false
+      no_log: true
+      failed_when: postgres_proof_container_login.stdout != '1'
+
+    # Optional: runs on the controller against the svc:postgres service name,
     # so it crosses the private network and the Tailscale Service forward to
-    # PgBouncer, not the Compose network.
+    # PgBouncer. It needs `psql` on the controller.
     - name: Log in through PgBouncer over the private network
+      when: postgres_service_host is defined
       delegate_to: localhost
       become: false
       ansible.builtin.command:
