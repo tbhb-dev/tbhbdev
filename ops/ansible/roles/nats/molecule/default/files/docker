@@ -1,0 +1,31 @@
+#!/bin/sh
+# Stands in for Container Manager's Docker: keeps what the role gives it and serves /healthz.
+set -eu
+
+state=/var/tmp/docker-fixture
+mkdir -p "$state/www"
+
+serve() {
+	[ -f "$state/served" ] && return 0
+	echo ok >"$state/www/healthz"
+	setsid python3 -m http.server 8222 --bind 127.0.0.1 --directory "$state/www" >/dev/null 2>&1 </dev/null &
+	touch "$state/served"
+}
+
+case "$*" in
+'compose --file - up --detach')
+	if [ ! -f "$state/compose.yaml" ]; then
+		cat >"$state/compose.yaml"
+		serve
+		echo ' Container nats  Created' >&2
+	fi
+	;;
+restart\ --time\ *\ nats)
+	echo "$*" >>"$state/restarts"
+	;;
+'start nats') ;;
+*)
+	echo "unexpected: $*" >&2
+	exit 2
+	;;
+esac

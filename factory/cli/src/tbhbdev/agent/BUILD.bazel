@@ -476,3 +476,59 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/config:host_names",
     ],
 )
+
+cli_py_library(
+    name = "cleanup",
+    srcs = ["cleanup.py"],
+    imports = ["../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+    ],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":metadata",
+        ":model",
+        ":process_group",
+        ":runfiles",
+        ":transport",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
+    ],
+)
+
+cli_py_library(
+    name = "lifecycle",
+    srcs = ["lifecycle.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        ":process_group",
+        ":runfiles",
+        ":transport",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
+        "//factory/cli/src/tbhbdev/agent/decisions:run_state",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:lifecycle",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
+        "//factory/cli/src/tbhbdev/support:polling",
+        "//factory/cli/src/tbhbdev/support:ssh",
+    ],
+)
+
+cli_py_library(
+    name = "metadata",
+    srcs = ["metadata.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        ":runfiles",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+        "//factory/cli/src/tbhbdev/support:locks",
+    ],
+)

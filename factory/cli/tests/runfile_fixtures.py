@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.agent import runfiles
 
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def agent_suffix_case(monkeypatch: pytest.MonkeyPatch) -> None:
+def agent_suffix_case(mocker: MockerFixture) -> None:
     """Check run-file spelling on case-insensitive filesystems too."""
     original = runfiles.RunFiles.path
 
@@ -22,4 +23,4 @@ def agent_suffix_case(monkeypatch: pytest.MonkeyPatch) -> None:
         assert suffix == suffix.lower()
         return original(files, suffix)
 
-    monkeypatch.setattr(runfiles.RunFiles, "path", path)
+    mocker.patch.object(runfiles.RunFiles, "path", autospec=True, side_effect=path)

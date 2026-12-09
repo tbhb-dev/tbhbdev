@@ -10,6 +10,18 @@ argument_specs:
         role holds no value of any host, so the caller sets the addresses, routes and credentials.
         Ports, limits and timings are the design's values, set in vars/main.yml.
     options:
+      nats_host_class:
+        type: str
+        required: false
+        default: voter
+        choices: [voter, storage]
+        description: >-
+          voter runs JetStream under systemd. storage runs a routing server with JetStream off in a
+          container under Container Manager's Docker and ignores the backup variables.
+      nats_storage_image:
+        type: str
+        required: false
+        description: Server image pinned by digest. The storage host class needs it.
       nats_bind_addr:
         type: str
         required: true
@@ -42,6 +54,15 @@ argument_specs:
         required: true
         no_log: true
         description: Account JWT by public key, preloaded into the memory resolver.
+      nats_otlp_endpoint:
+        type: str
+        required: false
+        description: >-
+          OTLP HTTP endpoint of the collector, without a path. A voter must set it for its metrics
+          and logs to reach the collector: its Alloy sends the exporter's metrics and the server
+          log there, and the host's own Alloy package must already be installed. When it is unset
+          or empty, the role skips the exporter and Alloy and prints a warning that names this
+          variable. The storage host class ignores it.
       nats_backup_accounts:
         type: list
         elements: str

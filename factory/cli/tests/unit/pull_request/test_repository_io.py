@@ -4,7 +4,6 @@
 """Tests for pull request repository."""
 
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
@@ -14,6 +13,7 @@ from unit.pull_request.pr_test_support import (
     TARGET,
     VISIBILITY_READ,
     World,
+    as_mock,
     assert_trunk_count,
     base_case,
     branch_cases,
@@ -23,6 +23,7 @@ from unit.pull_request.pr_test_support import (
     run_main,
     write_draft,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import repository as pr_repository
@@ -37,11 +38,12 @@ world = pr_test_support.world
 
 
 def test_a_draft_without_a_base_takes_the_default_branch(
-    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    world: World, tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    counted = Mock(return_value=size_gate.SizeCounts(0, 400, 0, 1500, None))
-    monkeypatch.setattr(size_gate, "size_counts", counted)
-    monkeypatch.setattr(pr_attribution, "branch_trailers", Mock(return_value=[]))
+    counted = as_mock(size_gate.size_counts)
+    mocker.patch.object(
+        pr_attribution, "branch_trailers", autospec=True, return_value=[]
+    )
     world.git("update-ref", "refs/remotes/origin/trunk", "HEAD")
     world.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
     remote_default(world, tmp_path, "trunk")
@@ -51,11 +53,11 @@ def test_a_draft_without_a_base_takes_the_default_branch(
 
 
 def test_the_default_branch_ignores_a_tag_of_the_same_name(
-    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    world: World, tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    counted = Mock(return_value=size_gate.SizeCounts(0, 400, 0, 1500, None))
-    monkeypatch.setattr(size_gate, "size_counts", counted)
-    monkeypatch.setattr(pr_attribution, "branch_trailers", Mock(return_value=[]))
+    mocker.patch.object(
+        pr_attribution, "branch_trailers", autospec=True, return_value=[]
+    )
     world.git("update-ref", "refs/remotes/origin/trunk", "HEAD")
     world.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
     world.git("tag", "origin/trunk")
@@ -105,15 +107,16 @@ def test_an_unset_origin_head_reads_the_remotes_own_default(
 
 
 def test_create_reads_the_default_branch_once(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World, mocker: MockerFixture
 ) -> None:
     answers = iter(["trunk", "dev", "other"])
-    read = Mock(side_effect=lambda: next(answers))
-    monkeypatch.setattr(pr_repository, "default_base", read)
-    counted = Mock(return_value=size_gate.SizeCounts(0, 400, 0, 1500, None))
-    monkeypatch.setattr(size_gate, "size_counts", counted)
-    trailers = Mock(return_value=[])
-    monkeypatch.setattr(pr_attribution, "branch_trailers", trailers)
+    read = mocker.patch.object(
+        pr_repository, "default_base", autospec=True, side_effect=lambda: next(answers)
+    )
+    counted = as_mock(size_gate.size_counts)
+    trailers = mocker.patch.object(
+        pr_attribution, "branch_trailers", autospec=True, return_value=[]
+    )
     world.git("update-ref", "refs/remotes/origin/trunk", "HEAD")
     write_draft(world)
     assert run_main("create") == 0

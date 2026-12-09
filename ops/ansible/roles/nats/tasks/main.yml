@@ -1,4 +1,12 @@
 ---
+- name: Run the storage variant
+  ansible.builtin.include_tasks: storage.yml
+  when: nats_host_class == 'storage'
+
+- name: End the role on the storage host class
+  ansible.builtin.meta: end_role
+  when: nats_host_class == 'storage'
+
 - name: Create the service account
   ansible.builtin.user:
     name: "{{ nats_user }}"
@@ -99,3 +107,14 @@
 - name: Install the nightly stream snapshots
   ansible.builtin.include_tasks: backup.yml
   when: nats_backup_accounts | default([]) | length > 0
+
+- name: Send the server's metrics and logs to the collector
+  ansible.builtin.include_tasks: telemetry.yml
+  when: nats_otlp_endpoint | default('') | length > 0
+
+- name: Warn that the voter sends no telemetry
+  ansible.builtin.debug:
+    msg: >-
+      nats_otlp_endpoint is unset: the exporter and Alloy are not installed, so this voter's
+      metrics and logs do not reach the collector.
+  when: nats_otlp_endpoint | default('') | length == 0

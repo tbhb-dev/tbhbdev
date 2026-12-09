@@ -7,7 +7,6 @@ import json
 import re
 from pathlib import Path
 from typing import cast
-from unittest.mock import Mock
 
 import pytest
 from unit.pull_request import pr_test_support
@@ -28,6 +27,7 @@ from unit.pull_request.pr_test_support import (
     seed_session,
     write_draft,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.guard.secret_scan import REPO_RULES, without_name_rules
 from tbhbdev.identity import records, sessions
@@ -288,15 +288,15 @@ def test_create_writes_opened_by_first_and_the_ledger(
 def test_pr_commands_report_unresolved_attribution(
     world: World,
     agent: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     site: str,
 ) -> None:
     write_draft(world)
     commands.record_command(ROOT, SUBAGENT, "background command", world.root)
     if site == "create-description":
-        monkeypatch.setattr(
-            pr_attribution, "opened_by", Mock(return_value=(None, None))
+        mocker.patch.object(
+            pr_attribution, "opened_by", autospec=True, return_value=(None, None)
         )
     argv = (
         ("edit", str(DRAFT), "--pr", "1") if site == "edit-description" else ("create",)
@@ -436,12 +436,12 @@ def test_create_warns_when_the_write_fails(
     world: World,
     agent: dict[str, str],
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    def full(*_args: object) -> None:
+    def full(*_args: object, **_kwargs: object) -> None:
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(opened, "write_private_json", full)
+    mocker.patch.object(opened, "write_private_json", autospec=True, side_effect=full)
     write_draft(world)
     assert run_main("create", env=agent) == 0
     assert capsys.readouterr().err == (

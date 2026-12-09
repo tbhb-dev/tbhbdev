@@ -7,7 +7,9 @@ py_test(
     name = "nats_tests",
     srcs = [
         "tests/test_config.py",
+        "tests/test_storage_compose.py",
         "tests/test_stream_backup.py",
+        "tests/test_telemetry.py",
     ],
     args = [
         "-p",
@@ -17,7 +19,17 @@ py_test(
     data = [
         "nats.conf.j2",
         "//ops/ansible:roles/nats/files/stream-backup.py",
+        "//ops/ansible:roles/nats/meta/argument_specs.yml",
         "//ops/ansible:roles/nats/tasks/backup.yml",
+        "//ops/ansible:roles/nats/tasks/main.yml",
+        "//ops/ansible:roles/nats/tasks/restart_storage.yml",
+        "//ops/ansible:roles/nats/tasks/storage.yml",
+        "//ops/ansible:roles/nats/tasks/telemetry.yml",
+        "//ops/ansible:roles/nats/templates/compose.yaml.j2",
+        "//ops/ansible:roles/nats/templates/nats-alloy.alloy.j2",
+        "//ops/ansible:roles/nats/templates/nats-alloy.service.j2",
+        "//ops/ansible:roles/nats/templates/nats-exporter.service.j2",
+        "//ops/ansible:roles/nats/templates/start-on-boot.sh.j2",
     ] + select({
         "@bazel_tools//src/conditions:linux_aarch64": [
             "@age_linux_arm64//:age",
@@ -39,6 +51,7 @@ py_test(
         "@cli_pip//cryptography",
         "@cli_pip//jinja2",
         "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
     ],
 )
 

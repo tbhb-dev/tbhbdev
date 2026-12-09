@@ -1,7 +1,6 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import argparse
-import io
 import json
 import os
 import signal
@@ -9,12 +8,12 @@ import socket
 import sys
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from agent_example import LINUX
 from agent_example import settings as example_settings
 from agent_host_example import (
-    constant,
     make_run,
     run_request,
 )
@@ -34,12 +33,18 @@ lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
 pytestmark = HOST_FIXTURES
 
 
 @pytest.mark.parametrize("source", ["file", "stdin", "recorded"])
 def test_hidden_dispatch_reads_request_and_restores_handlers(
-    tmp_path: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch, source: str
+    tmp_path: Path,
+    config_file: Path,
+    mocker: MockerFixture,
+    source: str,
 ) -> None:
     config_file.write_text(EXAMPLE)
     expected_settings = settings.load()
@@ -54,7 +59,7 @@ def test_hidden_dispatch_reads_request_and_restores_handlers(
     if source == "recorded":
         files.write("request.json", raw)
     elif source == "stdin":
-        monkeypatch.setattr(sys, "stdin", io.StringIO(raw))
+        mocker.patch.object(sys.stdin, "read", autospec=True, return_value=raw)
         arguments.insert(2, "-")
     else:
         path = tmp_path / "received.json"
@@ -88,7 +93,7 @@ def test_hidden_dispatch_reads_request_and_restores_handlers(
             assert signal.getsignal(number) is host_dispatcher.interrupt
         return 9
 
-    monkeypatch.setattr(host_execution, "execute", execute)
+    mocker.patch.object(host_execution, "execute", autospec=True, side_effect=execute)
     assert host_dispatcher.main(arguments[1:], "example agent run-host") == 9
     assert {s: signal.getsignal(s) for s in before} == before
     assert files.path("json").read_text() == "driver metadata"
@@ -97,10 +102,13 @@ def test_hidden_dispatch_reads_request_and_restores_handlers(
 def test_host_defaults_use_fake_home_and_configured_machine(
     config_file: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     config_file.write_text(EXAMPLE)
     monkeypatch.delenv("XDG_STATE_HOME")
-    monkeypatch.setattr(socket, "gethostname", lambda: "example-linux")
+    mocker.patch.object(
+        socket, "gethostname", autospec=True, return_value="example-linux"
+    )
     root = Path.home() / ".local" / "state" / "tbhbdev" / "agent-runs"
     files = runfiles.RunFiles(root, "example")
     files.receive(run_request())
@@ -118,13 +126,13 @@ def test_host_defaults_use_fake_home_and_configured_machine(
         assert text == "example task"
         return 37
 
-    monkeypatch.setattr(host_execution, "execute", execute)
+    mocker.patch.object(host_execution, "execute", autospec=True, side_effect=execute)
     assert host_dispatcher.main(["example"], "example run-host") == 37
 
 
 def test_host_passes_configured_full_access_authorization(
     config_file: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     config_file.write_text(EXAMPLE)
     account_path = os.environ["PATH"]
@@ -151,7 +159,7 @@ def test_host_passes_configured_full_access_authorization(
         assert run.request.authorized_by == "operator-chat-2026-11-09"
         return 37
 
-    monkeypatch.setattr(host_execution, "execute", execute)
+    mocker.patch.object(host_execution, "execute", autospec=True, side_effect=execute)
     assert (
         host_dispatcher.main(["example", "--host", "example-linux"], "example run-host")
         == 37
@@ -159,7 +167,7 @@ def test_host_passes_configured_full_access_authorization(
 
 
 def test_main_defaults_to_the_current_host(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path)
 
@@ -168,14 +176,16 @@ def test_main_defaults_to_the_current_host(
         assert args.host == "example-linux"
         return run, "task"
 
-    monkeypatch.setattr(socket, "gethostname", constant("example-linux"))
-    monkeypatch.setattr(host_intake, "load", load)
-    monkeypatch.setattr(host_execution, "execute", constant(7))
+    mocker.patch.object(
+        socket, "gethostname", autospec=True, return_value="example-linux"
+    )
+    mocker.patch.object(host_intake, "load", autospec=True, side_effect=load)
+    mocker.patch.object(host_execution, "execute", autospec=True, return_value=7)
     assert host_dispatcher.main(["example"], "example") == 7
 
 
 def test_main_keeps_account_path_until_request_loaded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path / "untrusted"))
 
@@ -184,7 +194,7 @@ def test_main_keeps_account_path_until_request_loaded(
         message = "loading probe"
         raise Invalid(message)
 
-    monkeypatch.setattr(host_intake, "load", load)
+    mocker.patch.object(host_intake, "load", autospec=True, side_effect=load)
     assert host_dispatcher.main(["example"], "example") == 1
 
 

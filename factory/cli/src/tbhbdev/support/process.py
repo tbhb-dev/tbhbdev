@@ -45,10 +45,11 @@ class Result:
 
 @dataclass(frozen=True)
 class Options:
-    """The child environment and which output streams to capture."""
+    """The child environment, which output streams to capture and open descriptors."""
 
     env: Mapping[str, str]
     capture: Literal["all", "stdout", "none"] = "all"
+    pass_fds: tuple[int, ...] = ()
 
 
 def run(
@@ -75,6 +76,7 @@ def run(
             timeout=timeout,
             cwd=cwd,
             env=options.env if options is not None else None,
+            pass_fds=options.pass_fds if options is not None else (),
             check=False,
         )
     except subprocess.TimeoutExpired as error:

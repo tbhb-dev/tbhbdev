@@ -2,6 +2,7 @@
 
 # cspell:words adrs
 
+import contextlib
 import json
 import os
 import re
@@ -20,10 +21,14 @@ from tbhbdev.adr_decision import Decision
 from tbhbdev.content.issue_client import Client, GitHubClient
 from tbhbdev.content_decision_record import check_decision_record
 from tbhbdev.content_model import Refused
+from tbhbdev.guard import secret_scan
+from tbhbdev.pull_request import prose
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.repository import origin_repository
 from tbhbdev.repo.bootstrap import repo_name
 from tbhbdev.support import locks
+from tbhbdev.support.git import git
+from tbhbdev.support.resolve import resolve
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -69,6 +74,50 @@ def _replace(path: Path, text: str) -> None:
         temporary.write_bytes(text.encode())
         temporary.chmod(path.stat().st_mode & 0o777)
         temporary.replace(path)
+
+
+def _lint_path(root: Path, destination: Path) -> Path:
+    """Return the record's path under ``root``, or its name when outside it."""
+    try:
+        return destination.resolve().relative_to(root.resolve())
+    except ValueError:
+        return Path(destination.name)
+
+
+def _check(text: str, destination: Path) -> None:
+    """Refuse a record that fails the public secret scan or Vale.
+
+    Vale lints the text at the record's checkout-relative path, so the rules for
+    that path apply, including the heading rules the PR draft path exempts.
+    """
+    code, top = git("rev-parse", "--show-toplevel")
+    root = Path(top) if code == 0 else Path.cwd()
+    lint_path = _lint_path(root, destination)
+    what = "the decision record"
+    try:
+        secret_scan.scan(
+            text,
+            what,
+            root=root,
+            gitleaks=resolve("gitleaks", root, unwrapped=True),
+            visibility="PUBLIC",
+        )
+        with contextlib.chdir(root):
+            problems = prose.lint(
+                text.splitlines(),
+                1,
+                path=lint_path,
+                drop=frozenset(),
+                vale_only=True,
+            )
+    except SystemExit as exc:
+        raise Refused(str(exc)) from None
+    except OSError as exc:
+        message = f"cannot check {what}: a tool cannot run ({exc.strerror})"
+        raise Refused(message) from None
+    if problems:
+        lines = [f"line {number}: {rule}" for number, rule in problems]
+        raise Refused("\n".join([what, *lines]))
 
 
 def _write(
@@ -120,6 +169,7 @@ def _write_next(
         "---\n\n"
     )
     path = directory / f"{number:04d}-{slug}.md"
+    _check(frontmatter + body, path)
     with path.open("xb") as stream:
         try:
             stream.write((frontmatter + body).encode())

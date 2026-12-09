@@ -3,10 +3,10 @@
 import signal
 from dataclasses import replace
 from typing import override
-from unittest.mock import Mock, call, patch
 lazy from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops.deploy import filesystem as fs
 from tbhbops.deploy import receiver_io, staging
 from tbhbops.deploy.activation import Activation
@@ -100,7 +100,7 @@ def test_manual_rollback_and_recovery_only(receiver: Receiver) -> None:
 
 
 def test_signal_compensates(
-    receiver: Receiver, monkeypatch: pytest.MonkeyPatch
+    mocker: MockerFixture, receiver: Receiver, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     original = receiver.engine.run
 
@@ -108,7 +108,7 @@ def test_signal_compensates(
         original(release, *args)
         receiver.signals.stop(signal.SIGTERM, None)
 
-    monkeypatch.setattr(receiver.engine, "run", interrupted)
+    mocker.patch.object(receiver.engine, "run", interrupted)
     assert receiver.run() == 4
     assert not receiver.service.secrets[0].target.exists()
 
@@ -140,32 +140,37 @@ def test_init_and_unchanged_secret_skip_recreate(receiver: Receiver) -> None:
     assert not marker.exists()
 
 
-def test_rollback_refuses_a_missing_transaction(receiver: Receiver) -> None:
+def test_rollback_refuses_a_missing_transaction(
+    mocker: MockerFixture, receiver: Receiver
+) -> None:
     transaction = Transaction(receiver.service, receiver.engine)
-    with (
-        patch.object(transaction, "journal", return_value=None),
-        pytest.raises(RefusalError, match=r"^missing transaction$"),
-    ):
+    mocker.patch.object(transaction, "journal", return_value=None, autospec=True)
+    with pytest.raises(RefusalError, match=r"^missing transaction$"):
         activation(receiver, transaction).rollback()
 
 
-def test_rollback_recreates_the_recorded_release(receiver: Receiver) -> None:
+def test_rollback_recreates_the_recorded_release(
+    mocker: MockerFixture, receiver: Receiver
+) -> None:
     seed_previous(receiver)
     transaction = Transaction(receiver.service, receiver.engine)
     transaction.save(RELEASE)
-    with (
-        patch.object(receiver, "progress", wraps=receiver.progress) as progress,
-        patch.object(receiver.engine, "up", wraps=receiver.engine.up) as up,
-    ):
-        assert activation(receiver, transaction).rollback() == (1, "rolled_back")
+    progress = mocker.patch.object(
+        receiver, "progress", wraps=receiver.progress, autospec=True
+    )
+    up = mocker.patch.object(
+        receiver.engine, "up", wraps=receiver.engine.up, autospec=True
+    )
+    assert activation(receiver, transaction).rollback() == (1, "rolled_back")
     progress.assert_called_once_with("rollback")
     up.assert_called_once_with(PREVIOUS)
 
 
 def test_rollback_without_prior_release_returns_failed_status(
+    mocker: MockerFixture,
     receiver: Receiver,
 ) -> None:
-    transaction = Mock()
+    transaction = mocker.create_autospec(Transaction, instance=True)
     journal: dict[str, Json] = {"current": None}
     transaction.journal.return_value = journal
     assert activation(receiver, transaction).rollback() == (3, "failed")
@@ -174,7 +179,7 @@ def test_rollback_without_prior_release_returns_failed_status(
 
 @pytest.mark.parametrize("failure", ["pull", "up", "health"])
 def test_compensation_waits_for_units_or_retains_journal(
-    receiver: Receiver, failure: str
+    mocker: MockerFixture, receiver: Receiver, failure: str
 ) -> None:
     seed_previous(receiver)
     daemon = engine(receiver)
@@ -187,8 +192,8 @@ def test_compensation_waits_for_units_or_retains_journal(
             message = "transient unit is not inactive; compensation withheld"
             raise RefusalError(message)
 
-    with patch.object(daemon, "stop_unit", side_effect=unconfirmed):
-        assert receiver.run() == 3
+    mocker.patch.object(daemon, "stop_unit", side_effect=unconfirmed, autospec=True)
+    assert receiver.run() == 3
     assert result(receiver)["outcome"] == "failed"
     assert (
         result(receiver)["reason"]
@@ -210,7 +215,7 @@ def test_compensation_waits_for_units_or_retains_journal(
 
 @pytest.mark.parametrize("failure", ["pull", "up", "health"])
 def test_compensation_confirms_units_before_secret_restore(
-    receiver: Receiver, failure: str
+    mocker: MockerFixture, receiver: Receiver, failure: str
 ) -> None:
     seed_previous(receiver)
     daemon = engine(receiver)
@@ -223,11 +228,12 @@ def test_compensation_confirms_units_before_secret_restore(
             assert daemon.events[-2:] == ["stop-unit", "stop"]
         restore(transaction, journal)
 
-    with patch.object(Transaction, "restore", checked_restore):
-        assert receiver.run() == (4 if failure == "pull" else 1)
+    mocker.patch.object(Transaction, "restore", checked_restore)
+    assert receiver.run() == (4 if failure == "pull" else 1)
 
 
 def test_identical_retry_preserves_previous_release_and_secrets(
+    mocker: MockerFixture,
     receiver: Receiver,
 ) -> None:
     align_secret_group(receiver)
@@ -238,8 +244,11 @@ def test_identical_retry_preserves_previous_release_and_secrets(
         {"release/compose.yaml": b"previous model"},
         {"token": b"earlier"},
     )
-    with patch.object(receiver_io, "stream", return_value=body):
-        assert receiver.run() == 0
+    stream = mocker.patch.object(
+        receiver_io, "stream", return_value=body, autospec=True
+    )
+    assert receiver.run() == 0
+    mocker.stop(stream)
     receiver.wanted = wanted
     receiver.staging.created = False
     assert receiver.run() == 0
@@ -335,7 +344,7 @@ def test_identical_retry_failure_preserves_current_and_rollback_state(
 @pytest.mark.parametrize("failure", [ValueError, KeyError, TypeError, RuntimeError])
 @pytest.mark.parametrize("step", ["pull", "up", "health"])
 def test_unexpected_apply_failure_compensates(
-    receiver: Receiver, failure: type[Exception], step: str
+    mocker: MockerFixture, receiver: Receiver, failure: type[Exception], step: str
 ) -> None:
     seed_previous(receiver)
     daemon = engine(receiver)
@@ -346,14 +355,15 @@ def test_unexpected_apply_failure_compensates(
         if name == step + " " + RELEASE:
             raise failure
 
-    with patch.object(daemon, "event", side_effect=event):
-        assert receiver.run() == (4 if step == "pull" else 1)
+    mocker.patch.object(daemon, "event", side_effect=event, autospec=True)
+    assert receiver.run() == (4 if step == "pull" else 1)
     assert fs.target(receiver.service.root / "current") == "releases/" + PREVIOUS
     assert receiver.service.secrets[0].target.read_bytes() == b"earlier"
     assert not (receiver.service.root / "deploy" / "txn").exists()
 
 
 def test_new_release_with_unchanged_secrets_uses_normal_compose_up(
+    mocker: MockerFixture,
     receiver: Receiver,
 ) -> None:
     seed_previous(receiver)
@@ -363,30 +373,32 @@ def test_new_release_with_unchanged_secrets_uses_normal_compose_up(
         receiver.service, secrets=(replace(secret, gid=secret.target.stat().st_gid),)
     )
     receiver.engine.service = receiver.service
-    with patch.object(receiver.engine, "run", wraps=receiver.engine.run) as run:
-        assert receiver.run() == 0
+    run = mocker.patch.object(
+        receiver.engine, "run", wraps=receiver.engine.run, autospec=True
+    )
+    assert receiver.run() == 0
     assert run.call_args_list == [
-        call(RELEASE, "pull"),
-        call(RELEASE, "up", "-d", "--wait", "--remove-orphans"),
+        mocker.call(RELEASE, "pull"),
+        mocker.call(RELEASE, "up", "-d", "--wait", "--remove-orphans"),
     ]
     assert fs.target(receiver.service.root / "previous") == "releases/" + PREVIOUS
 
 
 def test_apply_withholds_compensation_after_health_stop_refusal(
+    mocker: MockerFixture,
     receiver: Receiver,
 ) -> None:
     staging.prepare(receiver.service)
     transaction = Transaction(receiver.service, receiver.engine)
     change = activation(receiver, transaction)
-    with (
-        patch.object(
-            receiver.engine,
-            "health",
-            side_effect=RefusalError("unit stop unconfirmed; compensation withheld"),
-        ),
-        patch.object(change, "rollback") as rollback,
-        pytest.raises(RefusalError, match="compensation withheld"),
-    ):
+    mocker.patch.object(
+        receiver.engine,
+        "health",
+        side_effect=RefusalError("unit stop unconfirmed; compensation withheld"),
+        autospec=True,
+    )
+    rollback = mocker.patch.object(change, "rollback", autospec=True)
+    with pytest.raises(RefusalError, match="compensation withheld"):
         change.apply({"token": b"candidate"}, manual=False)
     rollback.assert_not_called()
     journal = transaction.journal()
@@ -397,14 +409,16 @@ def test_apply_withholds_compensation_after_health_stop_refusal(
 
 @pytest.mark.parametrize("local", [False, True])
 def test_manual_rollback_pulls_only_missing_images(
-    receiver: Receiver, local: bool
+    mocker: MockerFixture, receiver: Receiver, local: bool
 ) -> None:
     seed_previous(receiver)
     assert receiver.run() == 0
     receiver.staging.created = False
     engine(receiver).events.clear()
-    with patch.object(receiver.engine, "local_images", return_value=local) as images:
-        assert receiver.run(manual=True) == 0
+    images = mocker.patch.object(
+        receiver.engine, "local_images", return_value=local, autospec=True
+    )
+    assert receiver.run(manual=True) == 0
     images.assert_called_once_with(PREVIOUS)
     assert ("pull " + PREVIOUS in engine(receiver).events) is not local
     assert "up " + PREVIOUS in engine(receiver).events
@@ -447,6 +461,7 @@ def test_failed_manual_rollback_returns_to_the_newer_release(
 
 
 def test_manual_rollback_whose_compensation_fails_keeps_the_journal(
+    mocker: MockerFixture,
     receiver: Receiver,
 ) -> None:
     seed_previous(receiver)
@@ -464,8 +479,10 @@ def test_manual_rollback_whose_compensation_fails_keeps_the_journal(
     assert journal["state"] == "restored"
     assert journal["current"] == "releases/" + RELEASE
     daemon.fail_at.clear()
-    with patch.object(receiver_io, "stream", return_value=b"invalid") as stream:
-        assert receiver.run(manual=True) == 0
+    stream = mocker.patch.object(
+        receiver_io, "stream", return_value=b"invalid", autospec=True
+    )
+    assert receiver.run(manual=True) == 0
     stream.assert_not_called()
     assert transaction.journal() is None
     assert fs.target(root / "current") == "releases/" + RELEASE
@@ -474,10 +491,12 @@ def test_manual_rollback_whose_compensation_fails_keeps_the_journal(
 
 @pytest.mark.parametrize("difference", ["marker", "mode", "uid", "gid"])
 def test_current_replay_after_aborted_candidate_preserves_rollback_pair(
-    receiver: Receiver, difference: str
+    mocker: MockerFixture, receiver: Receiver, difference: str
 ) -> None:
     secret = receiver.service.secrets[0]
     align_secret_group(receiver)
+
+    stream = mocker.patch.object(receiver_io, "stream", autospec=True)
 
     def deploy(release: str, body: bytes) -> int:
         receiver.staging.created = False
@@ -485,8 +504,8 @@ def test_current_replay_after_aborted_candidate_preserves_rollback_pair(
         data = pack(
             receiver.wanted, {"release/compose.yaml": release.encode()}, {"token": body}
         )
-        with patch.object(receiver_io, "stream", return_value=data):
-            return receiver.run()
+        stream.return_value = data
+        return receiver.run()
 
     assert deploy(PREVIOUS, b"B") == 0
     assert deploy(RELEASE, b"A") == 0
