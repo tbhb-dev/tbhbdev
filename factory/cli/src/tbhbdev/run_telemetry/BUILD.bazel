@@ -23,6 +23,7 @@ cli_py_library(
     name = "records",
     srcs = ["records.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["@cli_pip//httpx2"],
 )
