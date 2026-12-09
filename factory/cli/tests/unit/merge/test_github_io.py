@@ -65,6 +65,7 @@ def settings_calls(tools: Tools) -> list[dict[str, object]]:
         ),
         ({"statusCheckRollup": []}, "no checks to verify"),
         ({"statusCheckRollup": None}, "no usable statusCheckRollup"),
+        ({"commits": {}}, "no usable commits"),
         ({"statusCheckRollup": [None]}, "invalid statusCheckRollup entry"),
         ({"commits": []}, "no commits for the current head"),
         ({"commits": [commit("short")]}, "commit with invalid SHA, message or authors"),
