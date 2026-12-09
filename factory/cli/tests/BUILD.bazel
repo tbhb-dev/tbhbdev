@@ -138,12 +138,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "origin_urls",
-    srcs = ["origin_urls.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-cli_py_library(
     name = "stubtool",
     srcs = ["stubtool.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],

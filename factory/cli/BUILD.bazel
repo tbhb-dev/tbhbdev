@@ -173,7 +173,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/self_improve:package_files",
         "//factory/cli/src/tbhbdev/session_archive:package_files",
         "//factory/cli/src/tbhbdev/support:package_files",
-        "//factory/cli/src/tbhbdev/testing:package_files",
+        "//factory/cli/src/tbhbdev/testing:repo_files",
     ],
     visibility = [
         "//factory/cli/tests:__pkg__",
