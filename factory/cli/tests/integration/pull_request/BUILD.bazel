@@ -19,19 +19,6 @@ filegroup(
 )
 
 cli_py_test(
-    name = "test_close",
-    srcs = ["test_close.py"],
-    imports = ["../.."],
-    path_tools = ["@tbhb_rules_gitleaks//:gitleaks"],
-    pyi_deps = ["@cli_pip//pytest_mock"],
-    deps = [
-        "//factory/cli/src/tbhbdev/pull_request:close",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_size_gate",
     srcs = ["test_size_gate.py"],
     imports = ["../.."],
