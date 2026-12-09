@@ -18,6 +18,7 @@ exports_files([
     "test_issue_export.py",
     "test_issue_move_touches.py",
     "test_issue_plan.py",
+    "test_issue_rehearse.py",
     "test_issue_status.py",
     "test_issue_transfer.py",
     "test_secret.py",
@@ -406,6 +407,17 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:issue",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_rehearse",
+    srcs = ["test_issue_rehearse.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

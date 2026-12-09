@@ -23,15 +23,15 @@ from tbhbdev import (
     issue_import,
     issue_move_touches,
     issue_record_audit,
+    issue_rehearse,
     issue_status,
     issue_title,
     userconfig,
 )
 from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, SubprocessError
+from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.content.issue_plans import members
-from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
 lazy from tbhbdev.content import issue_read_snapshot, issue_ruling
@@ -184,7 +184,7 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
         args.request_id = args.request_id or uuid4().hex
         original = (args.original_author, args.original_time)
         request = (args.request_id, args.if_version)
-        note = WorkNote(args.body, args.kind, args.corrects, original, request)
+        note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
         return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
     issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
@@ -244,18 +244,20 @@ def _fields(args: argparse.Namespace, state: object) -> dict[str, str]:
 
 
 def _run_vault(args: argparse.Namespace, vault: Path) -> str:
-    filename = args.id if args.id.endswith(".md") else f"{args.id}.md"
-    note = (vault / filename).resolve()
+    note = (vault / f"{args.id.removesuffix('.md')}.md").resolve()
     if not note.is_relative_to(vault):
         msg = "the issue note must be inside the vault"
         raise _UsageError(msg)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
     with nullcontext() if args.lock_held else locks.locked_path(vault / ".lock", flags):
-        raw = note.read_bytes()
-        if args.if_sha != sha256(raw).hexdigest():
+        if args.if_sha != sha256(raw := note.read_bytes()).hexdigest():
             msg = "vault note changed or --if-sha was omitted"
             raise _StaleNote(msg)
         edited = _edit_note(args, raw.decode())
+        issue_title.refuse_vale(getattr(args, "title", None))
+        for field in ("title", "body"):
+            if text := getattr(args, field, None):
+                content.scan_secrets(text, f"issue {field}", "PUBLIC")
         if not args.dry_run:
             with TemporaryDirectory(dir=note.parent) as directory:
                 temporary = Path(directory) / note.name
@@ -302,9 +304,8 @@ def _run_snapshot_write(args: argparse.Namespace) -> str:
     _check_version(args, version)
     updated = item | _fields(args, item.get("state"))
     if args.verb == "comment":
-        comments = cast("list[object]", updated.get("comments", []))
         note = {"body": args.body, "request_id": args.request_id}
-        updated["comments"] = [*comments, note]
+        updated["comments"] = [*cast("list[object]", updated.get("comments", [])), note]
     updated["version"] = cast("int", version) + 1
     if args.request_id is not None:
         updated["last_request_id"] = args.request_id
@@ -356,8 +357,7 @@ def _run_staged(argv: list[str], prog: str) -> int:
     stage.add_argument("file", type=Path)
     stage.add_argument("--check", action="store_true", required=True)
     ids = commands.add_parser("ids", help="Audit the shared ID namespace.")
-    ids_subcommands = ids.add_subparsers(required=True)
-    audit = ids_subcommands.add_parser(
+    audit = ids.add_subparsers(required=True).add_parser(
         "check",
         help="Report IDs and resolve aliases without writing anything.",
         description="Audit a JSON inventory of all issues, decisions, and memories.",
@@ -434,10 +434,8 @@ def _run_import(file: Path, prog: str) -> int:
             print(f"Warning {block.id}: title shape", file=sys.stderr)
     if findings:
         return 1
-    if report:
-        print(json.dumps(report, indent=2))
-    else:
-        print(f"Checked {len(blocks)} issue blocks.")
+    checked = f"Checked {len(blocks)} issue blocks."
+    print(json.dumps(report, indent=2) if report else checked)
     return 0
 
 
@@ -483,9 +481,9 @@ def main(argv: list[str], prog: str) -> int:
     if argv[:1] in (["create"], ["decision"]):
         command = issue_creation if argv[0] == "create" else issue_read_snapshot
         return command.main(argv[1:], prog)
-    if argv[:1] in (["edit"], ["refresh"]):
-        run = issue_edit.main if argv[0] == "edit" else issue_read_snapshot.refresh_main
-        return run(argv[1:], prog)
+    if argv[:1] in (["edit"], ["refresh"], ["rehearse"]):
+        run = {"edit": issue_edit.main, "refresh": issue_read_snapshot.refresh_main}
+        return run.get(argv[0], issue_rehearse.main)(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"} | issue_ruling.VERBS:

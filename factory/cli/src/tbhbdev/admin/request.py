@@ -29,7 +29,7 @@ RELEASE_BRANCH_POLICIES = rules.Decision(
     allowed=True,
     code="allowed",
     path=f"{rules.RELEASE_ENVIRONMENT}/deployment-branch-policies",
-    permission="environments",
+    permission="administration",
 )
 APP_INSTALLATIONS = rules.Decision(
     allowed=True,

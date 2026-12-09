@@ -30,7 +30,6 @@ _REASON_VALUES = frozenset(
         "slot-full",
         "reserve",
         "factory-stopped",
-        "unfit",
     }
 )
 _NUMERIC_KEYS = frozenset(
