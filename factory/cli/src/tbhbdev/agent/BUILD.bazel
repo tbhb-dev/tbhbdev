@@ -126,8 +126,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
-        "//factory/cli/src/tbhbdev/review:go_brief_sections",
         "//factory/cli/src/tbhbdev/review:review_eval",
+        "//factory/cli/src/tbhbdev/support:go_brief_sections",
     ],
 )
 

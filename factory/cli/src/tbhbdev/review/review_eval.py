@@ -7,8 +7,8 @@ from dataclasses import asdict, dataclass
 from importlib.resources import files
 from typing import TYPE_CHECKING
 
-from tbhbdev.review import go_brief_sections
 from tbhbdev.support import files as support_files
+from tbhbdev.support import go_brief_sections
 from tbhbdev.support.base_dirs import load_base_dirs
 
 if TYPE_CHECKING:

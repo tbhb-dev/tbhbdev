@@ -152,6 +152,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "go_brief_sections",
+    srcs = ["go_brief_sections.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "fence",
     srcs = ["fence.py"],
     imports = ["../.."],

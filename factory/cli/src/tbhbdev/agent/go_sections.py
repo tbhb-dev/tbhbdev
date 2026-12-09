@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.review import review_eval
-from tbhbdev.review.go_brief_sections import CLI_STANDARDS, SECTIONS, STANDARDS
+from tbhbdev.support.go_brief_sections import CLI_STANDARDS, SECTIONS, STANDARDS
 
 if TYPE_CHECKING:
     from pathlib import Path

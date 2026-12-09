@@ -27,6 +27,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/review:review_eval",
+        "//factory/cli/src/tbhbdev/support:go_brief_sections",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

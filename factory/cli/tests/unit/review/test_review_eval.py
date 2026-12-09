@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.review import go_brief_sections, review_eval
+from tbhbdev.review import review_eval
+from tbhbdev.support import go_brief_sections
 
 if TYPE_CHECKING:
     from pathlib import Path
