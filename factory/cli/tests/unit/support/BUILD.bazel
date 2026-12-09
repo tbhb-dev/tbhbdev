@@ -74,6 +74,7 @@ cli_py_test(
     name = "test_ssh",
     srcs = ["test_ssh.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/tests:conftest",
