@@ -161,17 +161,7 @@ factory/cli/tests/unit/support/test_preflight_gate_io.py
 factory/cli/tests/unit/support/test_resolve.py
 factory/cli/tests/unit/support/test_ssh.py
 factory/cli/tests/unit/support/test_tools_io.py
-factory/cli/tests/unit/test_adr.py
-factory/cli/tests/unit/test_agy.py
-factory/cli/tests/unit/test_cli.py
-factory/cli/tests/unit/test_command.py
-factory/cli/tests/unit/test_content_decision_record.py
-factory/cli/tests/unit/test_content_vet.py
-factory/cli/tests/unit/test_cue_runtime.py
-factory/cli/tests/unit/test_gitleaks_check.py
-factory/cli/tests/unit/test_issue.py
 factory/cli/tests/unit/test_issue_check.py
-factory/cli/tests/unit/test_issue_decision.py
 factory/cli/tests/unit/test_issue_export.py
 factory/cli/tests/unit/test_issue_move_touches.py
 factory/cli/tests/unit/test_issue_plan.py
