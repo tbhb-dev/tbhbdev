@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# cspell:words fuzztime rescans
+# cspell:words benchstat fuzztime hyperfine rescans
 
 # Exercise the workflow's actual commands without a runner or mutation tools.
 set -euo pipefail
@@ -271,4 +271,98 @@ for scenario in success fuzz_failure no_targets; do
     exit 1
   }
 done
-echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit, timing statuses, pull request skips, advisory rescans, timed fuzzing, and Go race stress with its planted flaky run and logs'
+# Startup timing: hyperfine at 20 samples for the version and hook commands,
+# with telemetry off, on, and against a stalled collector.
+step_body cli-startup-timing 'Time the commands' >"$dir/timing.sh"
+[[ -s $dir/timing.sh ]] || {
+  echo 'FAIL: missing startup timing commands' >&2
+  exit 1
+}
+cat >"$dir/hyperfine" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$HOME/hyperfine-calls"
+while (($#)); do
+  [[ $1 != --export-json ]] || out=$2
+  shift
+done
+jq -n '{results: [{times: [range(20) | (20 - .) / 1000]}]}' >"$out"
+SH
+cat >"$dir/benchstat" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$RUNNER_TEMP/benchstat-calls"
+SH
+printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/python3"
+chmod +x "$dir/hyperfine" "$dir/benchstat" "$dir/python3"
+mkdir -p "$dir/bin"
+printf 'release' >"$dir/bin/tbhbdev-next-release"
+mkdir -p "$dir/home"
+: >"$dir/home/hyperfine-calls"
+PATH="$dir:$PATH" RUNNER_TEMP="$dir" bash -euo pipefail "$dir/timing.sh"
+timed=$(wc -l <"$dir/home/hyperfine-calls")
+if [[ $timed -ne 5 ]] || grep -qvE -- '--shell=none .*--runs 20' "$dir/home/hyperfine-calls"; then
+  echo 'FAIL: startup timing is not 5 hyperfine runs of 20 samples without a shell' >&2
+  exit 1
+fi
+jq -e '.size == 7 and (.commands | keys == ["hook.off", "hook.on", "hook.stalled", "version.off", "version.on"])
+  and (.commands["version.off"].p50 - 10.5 | fabs) < 1e-6 and (.commands["version.off"].p95 - 19 | fabs) < 1e-6' "$dir/startup/report.json" >/dev/null || {
+  echo 'FAIL: the timing report lacks its commands, size, p50 or p95' >&2
+  exit 1
+}
+grep -q 'off.txt .*on.txt' "$dir/benchstat-calls" || {
+  echo 'FAIL: benchstat does not compare telemetry off with on' >&2
+  exit 1
+}
+
+# The comparison with the trailing medians, and the alert for an over-budget report.
+step_body cli-startup-timing 'Compare with the trailing medians' >"$dir/compare.sh"
+[[ -s $dir/compare.sh ]] || {
+  echo 'FAIL: missing startup comparison commands' >&2
+  exit 1
+}
+report() { # p95 size stalled_p95
+  jq -n --argjson p "$1" --argjson s "$2" --argjson t "$3" \
+    '{size: $s, commands: {"hook.off": {p50: 1, p95: 10}, "hook.stalled": {p50: 1, p95: $t}, "version.off": {p50: 1, p95: $p}}}'
+}
+for n in 1 2 3; do
+  mkdir -p "$dir/history/$n"
+  report 10 1000 100 >"$dir/history/$n/report.json"
+done
+for scenario in within slow bigger stalled; do
+  case $scenario in
+  within) report 11 1020 100 ;;
+  slow) report 13 1000 100 ;;
+  bigger) report 10 1100 100 ;;
+  stalled) report 10 1000 120 ;;
+  esac >"$dir/startup/report.json"
+  status=0
+  PATH="$dir:$PATH" RUNNER_TEMP="$dir" GITHUB_STEP_SUMMARY="$dir/summary" \
+    bash -euo pipefail "$dir/compare.sh" || status=$?
+  alerts=$(jq -r '.alerts | join(";")' "$dir/startup/report.json")
+  case $scenario in
+  within) [[ $status == 0 && -z $alerts ]] && jq -e '.trailing["version.off"] == 10 and .size_diff == 20' "$dir/startup/report.json" >/dev/null ;;
+  slow) [[ $status != 0 && $alerts == 'version.off: p95 13 ms'* ]] ;;
+  bigger) [[ $status != 0 && $alerts == size:* ]] ;;
+  stalled) [[ $status != 0 && $alerts == hook.stalled:* ]] ;;
+  esac || {
+    echo "FAIL: startup comparison $scenario returned $status with alerts '$alerts'" >&2
+    exit 1
+  }
+done
+
+step_body cli-startup-timing 'Raise the nightly alert' >"$dir/alert.sh"
+cat >"$dir/gh" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >"$RUNNER_TEMP/gh-call"
+SH
+chmod +x "$dir/gh"
+PATH="$dir:$PATH" RUNNER_TEMP="$dir" bash -euo pipefail "$dir/alert.sh"
+grep -Eq '^issue create .*--body-file ' "$dir/gh-call" || {
+  echo 'FAIL: an over-budget report raises no issue' >&2
+  exit 1
+}
+grep -Fq 'github.event.inputs.replay-report' "$workflow" || grep -Fq 'inputs.replay-report' "$workflow" || {
+  echo 'FAIL: no way to replay a report' >&2
+  exit 1
+}
+
+echo 'PASS: mutation runs, query errors, empty selections, test failures, gate step limit, timing statuses, pull request skips, advisory rescans, timed fuzzing, and Go race stress with its planted flaky run and logs, startup timing, and its over-budget alert'
