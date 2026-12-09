@@ -5,7 +5,7 @@
 
 import time
 import uuid
-lazy from collections.abc import Iterator
+lazy from collections.abc import Callable, Iterator
 lazy from pathlib import Path
 
 from tbhbdev.identity import commands as shell_commands
@@ -88,7 +88,9 @@ def finish_command(
         return
     state = None if user_only else state_dir(cwd)
     hashes, done = set(shell_commands.cmd_hashes(cmd)), time.time()
-    stores = [(user_store(), write_private_json)]
+    stores: list[tuple[Path, Callable[[Path, Json], None]]] = [
+        (user_store(), write_private_json)
+    ]
     if state:
         stores.insert(0, (state, write_json))
     for store, write in stores:

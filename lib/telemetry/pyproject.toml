@@ -31,3 +31,6 @@ external = ["V"]
 [tool.complexipy]
 paths = ["src", "tests/unit"]
 max-complexity-allowed = 15
+
+[tool.uv.sources]
+tbhb-semconv = { workspace = true }

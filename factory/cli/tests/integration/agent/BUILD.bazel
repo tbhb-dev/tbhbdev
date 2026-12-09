@@ -30,6 +30,7 @@ cli_py_test(
     name = "test_worktree_checkout",
     srcs = ["test_worktree_checkout.py"],
     imports = ["../.."],
+    path_tools = ["@tbhb_rules_scc//:scc"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",
@@ -234,7 +235,7 @@ cli_py_test(
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
+        "//lib/telemetry/src/tbhb_telemetry",
         "@cli_pip//pytest",
-        "@cli_pip//tbhb_telemetry",
     ],
 )

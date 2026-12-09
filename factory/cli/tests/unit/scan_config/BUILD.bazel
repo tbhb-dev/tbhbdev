@@ -11,6 +11,13 @@ repo_files(
     visibility = ["//factory/cli:__subpackages__"],
 )
 
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
 cli_py_test(
     name = "test_source",
     srcs = ["test_source.py"],

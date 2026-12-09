@@ -10,9 +10,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
-from unittest.mock import Mock
-lazy from collections.abc import Sequence
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
@@ -35,6 +33,11 @@ from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from pytest_mock import MockerFixture, MockType
 
 # Tests can run from the project or a copy made by mutmut.
 REAL = Path(__file__).resolve().parents[3]
@@ -161,7 +164,7 @@ REAL_GIT = pr_tools.git
 REAL_RUN = pr_tools.run
 
 
-def offline_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
+def offline_fetch(mocker: MockerFixture) -> None:
     """Keep the seeded tracking refs: a base fetch succeeds offline."""
     other = pr_tools.run
 
@@ -172,7 +175,7 @@ def offline_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
             return subprocess.CompletedProcess(argv, 0, "", "")
         return other(argv, cwd=cwd, stdin=stdin)
 
-    monkeypatch.setattr(pr_tools, "run", run)
+    mocker.patch.object(pr_tools, "run", autospec=REAL_RUN, side_effect=run)
 
 
 REAL_SCC = shutil.which("scc")
@@ -194,14 +197,22 @@ def copy_pr_baseline(root: Path) -> None:
     shutil.copy(WORKSPACE / pr_baseline.SECTIONS, root / pr_baseline.SECTIONS)
 
 
-def world_files(root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+def world_files(
+    root: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+) -> World:
     """Give each test its own draft files, fake tools, logs, and home."""
-    monkeypatch.setattr(
+    mocker.patch.object(
         size_gate,
         "size_counts",
-        Mock(return_value=size_gate.SizeCounts(0, 400, 0, 1500, None)),
+        autospec=True,
+        return_value=size_gate.SizeCounts(0, 400, 0, 1500, None),
     )
-    monkeypatch.setattr(pr_repository, "target_is_origin", Mock(return_value=True))
+    mocker.patch.object(
+        pr_repository, "target_is_origin", autospec=True, return_value=True
+    )
     tools_dir = tmp_path / "bin"
     tools_dir.mkdir()
     # One statement, not a loop: under Bazel's clean environment there is
@@ -244,9 +255,10 @@ def world(
     pr_checkout: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> World:
     """Copy Git metadata for tests that exercise real refs or worktrees."""
-    made = world_files(pr_checkout, tmp_path, monkeypatch)
+    made = world_files(pr_checkout, tmp_path, monkeypatch, mocker)
     git_dir = tmp_path / "git_dir"
     link_git(git_dir)
     monkeypatch.setenv("PATH", f"{made.bin}{os.pathsep}{git_dir}")
@@ -262,15 +274,17 @@ def world(
             return 1, ""
         return REAL_GIT(*argv, cwd=cwd)
 
-    monkeypatch.setattr(pr_tools, "git", offline_git)
-    offline_fetch(monkeypatch)
+    mocker.patch.object(pr_tools, "git", autospec=True, side_effect=offline_git)
+    offline_fetch(mocker)
     return made
 
 
 @pytest.fixture
-def draft_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+def draft_world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> World:
     """Run draft checks with fake tools and fixed answers for Git lookups."""
-    made = world_files(tmp_path / "repo", tmp_path, monkeypatch)
+    made = world_files(tmp_path / "repo", tmp_path, monkeypatch, mocker)
     git_dir = tmp_path / "git_dir"
     link_git(git_dir)
     monkeypatch.setenv("PATH", f"{made.bin}{os.pathsep}{git_dir}")
@@ -287,8 +301,8 @@ def draft_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     def answer_git(*argv: str, **_kwargs: Path | None) -> tuple[int, str]:
         return answers[argv]
 
-    monkeypatch.setattr(pr_tools, "git", Mock(side_effect=answer_git))
-    offline_fetch(monkeypatch)
+    mocker.patch.object(pr_tools, "git", autospec=True, side_effect=answer_git)
+    offline_fetch(mocker)
     return made
 
 
@@ -327,8 +341,10 @@ def seed_session(world: World, model: str | None = "claude-opus-5-5") -> None:
 
 
 @pytest.fixture
-def agent(world: World, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    monkeypatch.setattr(ancestry, "ancestry", lambda: ["sh -c eval 'open'"])
+def agent(world: World, mocker: MockerFixture) -> dict[str, str]:
+    mocker.patch.object(
+        ancestry, "ancestry", autospec=True, return_value=["sh -c eval 'open'"]
+    )
     seed_session(world)
     return AGENT
 
@@ -423,7 +439,12 @@ def remote_default(world: World, tmp_path: Path, branch: str) -> None:
     world.git("remote", "set-url", "origin", str(remote))
 
 
-def assert_trunk_count(counter: Mock, world: World) -> None:
+def as_mock(patched: object) -> MockType:
+    """The mock that a fixture put in place of ``patched``."""
+    return cast("MockType", patched)
+
+
+def assert_trunk_count(counter: MockType, world: World) -> None:
     """Check that counting used the fetched default branch and pinned tools."""
     counter.assert_called_once_with(
         "refs/remotes/origin/trunk",

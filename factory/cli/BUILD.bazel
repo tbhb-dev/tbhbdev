@@ -106,7 +106,6 @@ modules_mapping(
         "@cli_pip//pytest:whl",
         "@cli_pip//pytest_mock:whl",
         "@cli_pip//pyyaml:whl",
-        "@cli_pip//tbhb_telemetry:whl",
         "@cli_pip//time_machine:whl",
         "@cli_pip//tomlkit:whl",
     ],
@@ -252,12 +251,20 @@ ruff_test(
 # drive ssh and run on macOS and Linux only, so there is no win32 check.
 pyrefly_test(
     name = "pyrefly_test",
-    srcs = CLI_CHECK_INPUTS,
+    srcs = CLI_CHECK_INPUTS + [
+        "//lib/semconv:type_sources",
+        "//lib/telemetry/src/tbhb_telemetry:type_sources",
+    ],
     args = [
         "--config",
         "factory/cli/pyproject.toml",
         "--python-platform",
         "linux",
+    ],
+    # The libraries are type inputs; their own pyrefly_test targets check them.
+    exclude = [
+        "lib/semconv/*",
+        "lib/telemetry/*",
     ],
 )
 
@@ -378,7 +385,7 @@ ast_grep_lint(
 # which may only shrink (see lib/rules/lint/check_lint_baselines.py).
 ast_grep_lint(
     name = "ast_grep_test_doubles",
-    srcs = ["//factory/cli/tests:repo_files"],
+    srcs = ["//factory/cli/tests:test_double_scan_files"],
     baseline = "test_doubles_baseline.txt",
     rule_dirs = ["@tbhb_rules//lint/ast_grep:test_doubles_rules"],
 )

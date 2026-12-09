@@ -15,6 +15,14 @@ exports_files([
     "test_gitleaks_check.py",
     "test_issue.py",
     "test_issue_check.py",
+    "test_issue_decision.py",
+    "test_issue_edit.py",
+    "test_issue_export.py",
+    "test_issue_move_touches.py",
+    "test_issue_plan.py",
+    "test_issue_replay.py",
+    "test_issue_status.py",
+    "test_issue_transfer.py",
     "test_secret.py",
     "test_secrets.py",
     "test_secrets_token.py",
@@ -179,7 +187,6 @@ cli_py_test(
     name = "test_cue_runtime",
     srcs = ["test_cue_runtime.py"],
     imports = [".."],
-    tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/tests:conftest",
@@ -320,8 +327,8 @@ cli_py_test(
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
+        "//lib/telemetry/src/tbhb_telemetry",
         "@cli_pip//pytest",
-        "@cli_pip//tbhb_telemetry",
     ],
 )
 
@@ -419,6 +426,19 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_issue_edit",
+    srcs = ["test_issue_edit.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_test(
     name = "test_issue_move_touches",
     srcs = ["test_issue_move_touches.py"],
     imports = [".."],
@@ -445,6 +465,20 @@ cli_py_test(
         "//factory/cli/tests/unit/content:snapshot_cases",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_replay",
+    srcs = ["test_issue_replay.py"],
+    data = ["testdata/issue_pickup.json"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_pickup",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
