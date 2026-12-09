@@ -571,6 +571,22 @@ def test_close_refuses_a_flagged_comment_without_closing(
     assert [call[1] for call in gh.calls] == ["view"]
 
 
+def test_close_comment_refuses_when_the_secret_scan_cannot_run(
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(
+        close.pr_publish, "scan_secrets", autospec=True, side_effect=OSError
+    )
+    lint = mocker.patch.object(pr_prose, "lint", autospec=True)
+    resolve = mocker.patch.object(close.content, "resolve_client", autospec=True)
+
+    with pytest.raises(SystemExit, match="cannot scan close comment for secrets"):
+        close.close_comment("Done.", "", TRAILER, REPO)
+
+    lint.assert_not_called()
+    resolve.assert_not_called()
+
+
 def test_close_comment_refuses_when_vale_cannot_run(
     gh: Gh, mocker: MockerFixture
 ) -> None:
