@@ -8,7 +8,33 @@
       - host_health_worker_uid | int > 0
       - host_health_worker_gid | int > 0
       - (host_health_worker_renew_url | length > 0) == (host_health_worker_renew_root | length > 0)
+      - >-
+        [host_health_worker_enroll_ca_url, host_health_worker_enroll_root,
+        host_health_worker_enroll_controller_root, host_health_worker_enroll_provisioner,
+        host_health_worker_enroll_password_file] | select('equalto', '') | list | length in [0, 5]
+      - not host_health_worker_container or host_health_worker_image is defined
+      - not host_health_worker_container or [host_health_worker_uid, host_health_worker_gid] == [65532, 65532]
+      - >-
+        not host_health_worker_container or
+        [host_health_worker_renew_root, host_health_worker_enroll_root] | reject('equalto', '')
+        | reject('match', host_health_worker_state_dir ~ '/') | list | length == 0
     quiet: true
+
+- name: Probe docker compose
+  ansible.builtin.command:
+    argv: [docker, compose, version]
+  register: host_health_worker_compose
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  when: host_health_worker_container
+
+- name: Require docker compose
+  ansible.builtin.assert:
+    that: host_health_worker_compose.rc == 0
+    fail_msg: "host_health_worker: docker compose is missing on this host."
+    quiet: true
+  when: host_health_worker_container
 
 # One read of the account database, before any change, so a clash leaves the host alone.
 - name: Look up who holds the account IDs
@@ -77,7 +103,13 @@
         owner: root
         group: "{{ 'root' if ansible_facts.system == 'Linux' else 'wheel' }}"
         mode: "0755"
-      notify: "Restart host-health worker on {{ 'Linux' if ansible_facts.system == 'Linux' else 'macOS' }}"
+      notify: "{{ host_health_worker_restart_handler }}"
+
+    - name: Enroll the client leaf
+      ansible.builtin.include_tasks: enroll.yml
+      when:
+        - host_health_worker_enroll_ca_url | length > 0
+        - not ansible_check_mode
 
     - name: Install the Linux unit
       ansible.builtin.template:
@@ -87,7 +119,9 @@
         group: root
         mode: "0644"
       notify: Restart host-health worker on Linux
-      when: ansible_facts.system == 'Linux'
+      when:
+        - ansible_facts.system == 'Linux'
+        - not host_health_worker_container
 
     - name: Enable and start the Linux unit
       ansible.builtin.systemd_service:
@@ -97,8 +131,17 @@
         state: started
       when:
         - ansible_facts.system == 'Linux'
+        - not host_health_worker_container
         - host_health_worker_run
         - not ansible_check_mode
+
+    - name: Run the worker as a Compose project
+      community.docker.docker_compose_v2:
+        definition: "{{ host_health_worker_definition | from_yaml }}"
+        state: present
+      when:
+        - host_health_worker_container
+        - host_health_worker_run
 
     - name: Install the macOS launch daemon
       ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
@@ -107,6 +150,7 @@
         launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.host-health-worker.plist.j2"
       when:
         - ansible_facts.system == 'Darwin'
+        - not host_health_worker_container
         - host_health_worker_run
   always:
     - name: Remove the controller build directory

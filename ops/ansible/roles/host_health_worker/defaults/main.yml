@@ -8,3 +8,15 @@ host_health_worker_renew_url: ""
 host_health_worker_renew_root: ""
 host_health_worker_repo: "{{ role_path }}/../../../.."
 host_health_worker_run: true
+# All five empty leaves enrollment off.
+host_health_worker_enroll_ca_url: ""
+host_health_worker_enroll_root: ""
+host_health_worker_enroll_controller_root: ""
+host_health_worker_enroll_provisioner: ""
+host_health_worker_enroll_password_file: ""
+# True runs the worker as a Compose project instead of a systemd unit or a LaunchDaemon.
+host_health_worker_container: false
+# Names of private services that the bridge network doesn't resolve, as name: address.
+host_health_worker_extra_hosts: {}
+# The storage volume whose capacity the disk check reports, mounted read-only.
+host_health_worker_volume: /volume1
