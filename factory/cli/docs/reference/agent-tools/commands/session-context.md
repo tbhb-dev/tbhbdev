@@ -18,3 +18,23 @@ type: Reference
 
 `session-context` is a Claude Code SessionStart hook that reports the host, its role, the other hosts, the local time, and a reminder to use `tbhbdev` for GitHub writes, with the top commands (`pr create|check`, `pr ready`, `pr close`, `merge`, `review draft`, `agent launch`) and their arguments.
 See [Review drafts](../review-drafts.md) for the review commands that write to GitHub.
+
+## Standing crons and subscriptions
+
+A restart drops the session's crons and PR subscriptions.
+The user config key `[harness] standing_file` names a TOML file that lists them:
+
+```toml
+[[cron]]
+schedule = "*/30 * * * *"
+prompt = "check the queue"
+
+[[subscription]]
+pr = 7
+event = "ready"
+```
+
+For each entry the hook prints one line that tells the session to recreate it.
+The hook recreates nothing itself.
+A subscription accepts only the `opened`, `closed` and `ready` events; the hook skips any other and names it in a line.
+Without the key, or when the file doesn't exist, the hook prints nothing extra, and it exits 0.

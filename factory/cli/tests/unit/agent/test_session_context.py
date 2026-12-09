@@ -193,3 +193,96 @@ def test_the_reminder_lists_the_top_commands_with_real_argument_shapes() -> None
             "PROMPT_FILE",
         ]
     )
+
+
+STANDING = """
+[[cron]]
+schedule = "*/30 * * * *"
+prompt = "check the queue"
+
+[[cron]]
+schedule = "0 9 * * *"
+prompt = "post the digest"
+
+[[subscription]]
+pr = 7
+event = "ready"
+"""
+
+
+def standing_config(config_file: Path, standing: Path, text: str) -> None:
+    standing.write_text(text)
+    config_file.write_text(f'[harness]\nstanding_file = "{standing}"\n')
+
+
+def test_a_standing_file_yields_one_recreate_line_per_entry(
+    config_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    standing_config(config_file, tmp_path / "standing.toml", STANDING)
+    assert session_context.main() == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert captured.out.splitlines() == [
+        "Recreate the standing cron `*/30 * * * *`: check the queue",
+        "Recreate the standing cron `0 9 * * *`: post the digest",
+        "Recreate the standing subscription to PR 7 ready events.",
+    ]
+
+
+@pytest.mark.usefixtures("_fixed")
+def test_standing_lines_follow_the_host_context(
+    config_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    standing = tmp_path / "standing.toml"
+    standing.write_text(STANDING)
+    config_file.write_text(
+        f'[harness]\nhosts = ["example-a"]\nstanding_file = "{standing}"\n'
+    )
+    session_context.main()
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-4] == session_context.GITHUB_WRITES
+    assert len(lines) == 6
+
+
+def test_a_subscription_with_another_event_is_skipped_and_named(
+    config_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    standing_config(
+        config_file,
+        tmp_path / "standing.toml",
+        '[[subscription]]\npr = 7\nevent = "opened"\n'
+        '[[subscription]]\npr = 8\nevent = "merged"\n',
+    )
+    assert session_context.main() == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Recreate the standing subscription to PR 7 opened events.",
+        (
+            "Skipped the standing subscription to PR 8: "
+            "event `merged` is not one of opened, closed, ready."
+        ),
+    ]
+
+
+def test_a_missing_standing_file_prints_nothing(
+    config_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config_file.write_text(f'[harness]\nstanding_file = "{tmp_path / "none.toml"}"\n')
+    assert session_context.main() == 0
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", "")
+
+
+@pytest.mark.parametrize(
+    "text", ["[[cron]]\nschedule = 'x'\n", "[[subscription]]\npr = 1\n"]
+)
+def test_an_incomplete_standing_entry_prints_to_stderr_and_exits_0(
+    config_file: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    text: str,
+) -> None:
+    standing_config(config_file, tmp_path / "standing.toml", text)
+    assert session_context.main() == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "needs" in captured.err
