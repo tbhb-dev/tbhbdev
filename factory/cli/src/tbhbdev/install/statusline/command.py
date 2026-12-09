@@ -5,7 +5,7 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 COLUMNS_PREFIX = (
     "COLUMNS=${COLUMNS:-$(tmux display-message -p '#{pane_width}' 2>/dev/null"
@@ -64,7 +64,7 @@ def is_ours(command: str, install_dir: PurePath) -> bool:
     )
 
 
-def replaceable_line(config: Json, install_dir: PurePath) -> Json | None:
+def replaceable_line(config: JSON, install_dir: PurePath) -> JSON | None:
     """The `statusLine` object when its command is a known or our own one."""
     line = config.get("statusLine")
     if not isinstance(line, dict):
@@ -85,7 +85,7 @@ def missing_tool(node: str | None, bun: str | None, *, installed: bool) -> str |
     return None
 
 
-def pinned_settings(config: Json, install_dir: PurePath, command: str) -> Json | None:
+def pinned_settings(config: JSON, install_dir: PurePath, command: str) -> JSON | None:
     """Set the command if the current status line is still one we can replace."""
     line = replaceable_line(config, install_dir)
     if line is None:

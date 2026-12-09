@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 from tbhbdev.content import issues
-from tbhbdev.content.issue_link_checks import _issue_type, _task_parent_refusal
+from tbhbdev.content.issue.link_checks import _issue_type, _task_parent_refusal
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:

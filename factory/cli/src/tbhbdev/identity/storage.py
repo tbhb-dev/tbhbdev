@@ -14,7 +14,7 @@ from tbhbdev.support import git as git_repo
 from tbhbdev.support import locks
 from tbhbdev.support.base_dirs import load_base_dirs
 from tbhbdev.support.files import AGENT_STATE
-lazy from tbhbdev.identity.records import Json
+lazy from tbhbdev.support.json import JSON
 
 STORE = AGENT_STATE
 
@@ -66,7 +66,7 @@ def repo_info(cwd: Path | None = None) -> Repo | None:
     return Repo(Path(top).resolve(), Path(own) / STORE, Path(common) / STORE)
 
 
-def read_record(path: Path) -> Json:
+def read_record(path: Path) -> JSON:
     """Parse a JSON object file; an empty dict when missing or invalid."""
     try:
         loaded = json.loads(path.read_text())
@@ -75,7 +75,7 @@ def read_record(path: Path) -> Json:
     return loaded if isinstance(loaded, dict) else {}
 
 
-def write_json(path: Path, obj: Json) -> None:
+def write_json(path: Path, obj: JSON) -> None:
     """Write JSON atomically, creating parent directories."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
@@ -118,7 +118,7 @@ def user_store() -> Path:
 
 def write_private_json(
     path: Path,
-    obj: Json,
+    obj: JSON,
     *,
     replace: Callable[[Path, Path], object] = Path.replace,
 ) -> None:

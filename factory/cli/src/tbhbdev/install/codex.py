@@ -14,13 +14,13 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
 def trust_codex_hooks(
     hooks_path: Path,
-    config: Json,
-    merged: Json,
+    config: JSON,
+    merged: JSON,
     env: Mapping[str, str],
     *,
     dry_run: bool,

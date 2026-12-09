@@ -10,7 +10,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -32,6 +34,7 @@ const (
 	pollWait    = 50 * time.Millisecond
 	testHost    = "build-1"
 	hostFlag    = "-host"
+	addressFlag = "-address"
 )
 
 func TestRunPollsBothQueues(t *testing.T) {
@@ -54,10 +57,12 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 
 	t.Cleanup(func() { require.NoError(t, server.Stop(), "stop dev server") })
 
-	args := []string{hostFlag, testHost, "-address", server.FrontendHostPort()}
+	args := []string{hostFlag, testHost, addressFlag, server.FrontendHostPort()}
 	if mutualTLS {
 		args = mutualTLSFlags(t, server.FrontendHostPort())
 	}
+
+	args = append(args, "-health-address", freeAddress(t))
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -81,6 +86,76 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 
 	stop()
 	require.Equal(t, exitOK, <-done)
+}
+
+// freeAddress returns a loopback address that nothing listens on.
+func freeAddress(t *testing.T) string {
+	t.Helper()
+
+	var listen net.ListenConfig
+
+	listener, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	addr := listener.Addr().String()
+	require.NoError(t, listener.Close())
+
+	return addr
+}
+
+func status(ctx context.Context, url string) int {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0
+	}
+
+	_ = resp.Body.Close()
+
+	return resp.StatusCode
+}
+
+func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
+	t.Parallel()
+
+	frontend, health := freeAddress(t), freeAddress(t)
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}, t.Output())
+	}()
+
+	require.Eventually(t, func() bool {
+		return status(ctx, "http://"+health+"/healthz") == http.StatusOK
+	}, pollTimeout, pollWait, "/healthz did not answer with the server closed")
+	require.Equal(t, http.StatusServiceUnavailable, status(ctx, "http://"+health+"/readyz"))
+
+	var options testsuite.DevServerOptions
+
+	options.ExistingPath = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEMPORAL_CLI"))
+	options.ClientOptions = new(sdk.Options)
+	options.ClientOptions.Namespace = namespace
+	options.ClientOptions.HostPort = frontend
+
+	server, err := testsuite.StartDevServer(t.Context(), options)
+	require.NoError(t, err, "start dev server")
+
+	t.Cleanup(func() { require.NoError(t, server.Stop(), "stop dev server") })
+
+	require.Eventually(t, func() bool {
+		return status(ctx, "http://"+health+"/readyz") == http.StatusOK
+	}, pollTimeout, pollWait, "/readyz did not turn ready once the server opened")
+
+	stop()
+	require.Equal(t, exitOK, <-done)
+	require.Equal(t, 0, status(t.Context(), "http://"+health+"/healthz"), "health server still serving after the drain")
 }
 
 func mutualTLSFlags(t *testing.T, frontend string) []string {
@@ -111,7 +186,7 @@ func mutualTLSFlags(t *testing.T, frontend string) []string {
 
 	return []string{
 		hostFlag, testHost,
-		"-address", server.Listener.Addr().String(),
+		addressFlag, server.Listener.Addr().String(),
 		"-tls-ca", write(t, filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{
 			Type: "CERTIFICATE", Bytes: server.Certificate().Raw, Headers: nil,
 		})),
@@ -162,7 +237,7 @@ func TestTLSConfig(t *testing.T) {
 	missing.tlsCA, nonPEM.tlsCA, mismatched.tlsKey = junk+".missing", junk, write(t, junk+".key", key)
 
 	for _, bad := range []config{missing, nonPEM, mismatched} {
-		err = serve(t.Context(), bad)
+		err = serve(t.Context(), slog.New(slog.DiscardHandler), bad)
 		require.ErrorContains(t, err, "configure TLS")
 		require.NotContains(t, err.Error(), "SECRET")
 	}

@@ -21,6 +21,7 @@ from tbhbdev.agent.run_host import bazel_cache as cache
 from tbhbdev.agent.run_host import record_export
 from tbhbdev.agent.worktree_git import GIT_OVERRIDES
 from tbhbdev.support import locks
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -74,7 +75,7 @@ def _group_alive(path: Path) -> bool:
     return run_state.owns(rec, process_group.identity(rec.pgid))
 
 
-def _worktree(entry: dict[str, object] | None) -> Path | None:
+def _worktree(entry: JSON | None) -> Path | None:
     value = entry.get("worktree") if entry is not None else None
     return Path(value) if isinstance(value, str) and value else None
 
@@ -101,7 +102,7 @@ class _Sweeper:
         self.errors += 1
         print(f"error: {context}: {detail}", file=sys.stderr)
 
-    def _mark_ended(self, name: str, entry: dict[str, object] | None) -> float:
+    def _mark_ended(self, name: str, entry: JSON | None) -> float:
         now = time.time()
         self.ended += 1
         self._say("mark ended", f"{name} ({END_REASON})")
@@ -123,7 +124,7 @@ class _Sweeper:
             record_export.append_ended(self.runs_dir, endpoint, record)
         return now
 
-    def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:
+    def _inspect_one(self, name: str, entry: JSON | None) -> None:
         wt = _worktree(entry)
         raw_end = entry.get("ended") if entry is not None else None
         ended_at = float(raw_end) if isinstance(raw_end, int | float) else None
@@ -143,7 +144,7 @@ class _Sweeper:
             self._err(f"run {name}", exc)
             self.live.append(wt)
 
-    def _index(self) -> dict[str, dict[str, object]]:
+    def _index(self) -> dict[str, JSON]:
         if not self._owned_runs_dir():
             return {}
         raw = _read_opt(self.runs_dir / runfiles.INDEX, 64 << 20) or ""

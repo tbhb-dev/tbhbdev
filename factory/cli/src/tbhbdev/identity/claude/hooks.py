@@ -29,13 +29,14 @@ from tbhbdev.identity.models import (
 )
 from tbhbdev.identity.payload import parse_stdin, tool_input_of
 from tbhbdev.identity.receipts import write_edit
-from tbhbdev.identity.records import Json, as_str, first_str, sha256_64
+from tbhbdev.identity.records import as_str, first_str, sha256_64
 from tbhbdev.identity.sessions import load_record, start_fields, write_record
 from tbhbdev.identity.trailers import utc
 from tbhbdev.support.hook_input import hook_cwd
+lazy from tbhbdev.support.json import JSON
 
 
-def record_child(data: Json, effort: str | None) -> str:
+def record_child(data: JSON, effort: str | None) -> str:
     """Record a Claude subagent from hook stdin; return its agent hash."""
     agent, root = sha256_64(data["agent_id"]), sha256_64(data["session_id"])
     transcript = child_transcript(data)
@@ -55,7 +56,7 @@ def record_child(data: Json, effort: str | None) -> str:
     return agent
 
 
-def claude_ident(data: Json, env: Mapping[str, str]) -> Ident:
+def claude_ident(data: JSON, env: Mapping[str, str]) -> Ident:
     """The identity of the Claude agent (main or subagent) behind a tool hook."""
     root = sha256_64(data["session_id"])
     agent = data.get("agent_id")
@@ -73,7 +74,7 @@ def claude_ident(data: Json, env: Mapping[str, str]) -> Ident:
 
 
 def write_bash_edits(
-    data: Json, env: Mapping[str, str], cmd: object, cwd: Path | None
+    data: JSON, env: Mapping[str, str], cmd: object, cwd: Path | None
 ) -> None:
     """Edit receipts for the paths in a Bash result, unless git only moved them."""
     paths = edit_paths_from_bash(data.get("tool_response"))
@@ -85,7 +86,7 @@ def write_bash_edits(
 
 def handle_claude_bash(
     event: str,
-    data: Json,
+    data: JSON,
     env: Mapping[str, str],
     agent: str | None,
     *,
@@ -107,7 +108,7 @@ def handle_claude_bash(
         write_bash_edits(data, env, cmd, cwd)
 
 
-def claude_main_record(root: str, data: Json, env: Mapping[str, str]) -> Json:
+def claude_main_record(root: str, data: JSON, env: Mapping[str, str]) -> JSON:
     """The main session's known fields, including a switch ahead of its reply."""
     # A switch is kept apart from the transcript's model, which trails it
     # until the next reply, so a later hook never overwrites it.
@@ -132,7 +133,7 @@ def claude_main_record(root: str, data: Json, env: Mapping[str, str]) -> Json:
     return {k: v for k, v in rec.items() if v}
 
 
-def finish_user_only(data: Json, env: Mapping[str, str], agent: str | None) -> None:
+def finish_user_only(data: JSON, env: Mapping[str, str], agent: str | None) -> None:
     """Finish the user-store record of a Bash command that has just ended."""
     event = data.get("hook_event_name")
     if (
@@ -144,7 +145,7 @@ def finish_user_only(data: Json, env: Mapping[str, str], agent: str | None) -> N
 
 
 def handle_claude(
-    data: Json, env: Mapping[str, str], *, user_only: bool = False
+    data: JSON, env: Mapping[str, str], *, user_only: bool = False
 ) -> None:
     """Record a Claude hook, or just its main session in the user's store."""
     event, tool = data.get("hook_event_name"), data.get("tool_name")

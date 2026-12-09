@@ -5,6 +5,8 @@
 import datetime as dt
 from typing import TYPE_CHECKING, cast
 
+lazy from tbhbdev.support.json import JSON
+
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
@@ -16,9 +18,7 @@ def job_is_stale(started_at: str, now: dt.datetime) -> bool:
     return now - dt.datetime.fromisoformat(started_at) > STUCK_AFTER
 
 
-def in_progress(
-    runs: Sequence[dict[str, object]], head: str
-) -> Iterator[dict[str, object]]:
+def in_progress(runs: Sequence[JSON], head: str) -> Iterator[JSON]:
     """Yield unfinished runs for this head in the order gh returned them."""
     return (
         item
@@ -27,7 +27,7 @@ def in_progress(
     )
 
 
-def failures(pages: Sequence[dict[str, object]]) -> list[dict[str, object]]:
+def failures(pages: Sequence[JSON]) -> list[JSON]:
     """Return the failed runs, and the latest run when GitHub cancelled it.
 
     GitHub lists runs newest first. A cancel is usually a newer run replacing
@@ -35,9 +35,7 @@ def failures(pages: Sequence[dict[str, object]]) -> list[dict[str, object]]:
     run counts only while no newer run exists at the head.
     """
     runs = [
-        item
-        for page in pages
-        for item in cast("list[dict[str, object]]", page["workflow_runs"])
+        item for page in pages for item in cast("list[JSON]", page["workflow_runs"])
     ]
     return [
         item

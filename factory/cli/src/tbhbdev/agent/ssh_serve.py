@@ -10,6 +10,7 @@ from pathlib import Path
 from tbhbdev.agent import build_info, ownership, process_group, runfiles
 from tbhbdev.agent.model import NAME, Invalid
 from tbhbdev.agent.run_host import dispatcher
+lazy from tbhbdev.support.json import JSON
 
 MACOS_LAUNCH_KEY = Path("/Library/Application Support/tbhbdev/agent-launch/id_ed25519")
 LINUX_LAUNCH_KEY = Path("/etc/tbhbdev/agent-launch/id_ed25519")
@@ -65,7 +66,7 @@ def command(arguments: list[str]) -> tuple[str, str]:
     return words[0], words[1]
 
 
-def envelope() -> dict[str, object]:
+def envelope() -> JSON:
     raw = sys.stdin.buffer.read(INPUT_LIMIT + 1)
     if len(raw) > INPUT_LIMIT:
         message = "stdin exceeds 1 MiB"
@@ -90,7 +91,7 @@ def envelope() -> dict[str, object]:
     if not isinstance(request, dict):
         message = "request must be an object"
         raise Invalid(message)
-    request_fields: dict[str, object] = request
+    request_fields: JSON = request
     return request_fields
 
 

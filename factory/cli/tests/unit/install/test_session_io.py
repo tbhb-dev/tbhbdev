@@ -17,10 +17,10 @@ from tbhbdev.install import session
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
-def feed(monkeypatch: pytest.MonkeyPatch, data: Json) -> None:
+def feed(monkeypatch: pytest.MonkeyPatch, data: JSON) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(data)))
 
 

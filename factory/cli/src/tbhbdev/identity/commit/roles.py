@@ -14,10 +14,11 @@ from tbhbdev.identity.models import (
     model_effort,
     provider_model,
 )
-from tbhbdev.identity.records import Json, rec_ts
+from tbhbdev.identity.records import rec_ts
+lazy from tbhbdev.support.json import JSON
 
 
-def receipt_rank(receipt: Json, blobs: Mapping[str, str]) -> tuple[int, float]:
+def receipt_rank(receipt: JSON, blobs: Mapping[str, str]) -> tuple[int, float]:
     """Sort key: receipts whose blob is the staged blob first, then newest."""
     blob = receipt.get("blob")
     is_staged_blob = bool(blob) and blob == blobs.get(str(receipt["path"]))
@@ -26,7 +27,7 @@ def receipt_rank(receipt: Json, blobs: Mapping[str, str]) -> tuple[int, float]:
 
 def decide(
     committer: Committer,
-    receipts: list[Json],
+    receipts: list[JSON],
     staged: set[str],
     blobs: Mapping[str, str],
 ) -> tuple[list[Ident], list[Ident]]:
@@ -82,8 +83,8 @@ def enrich_ident(
 
 
 def committing(
-    edits: list[tuple[Path, Json]], staged: set[str], unstaged: Mapping[str, str]
-) -> list[tuple[Path, Json]]:
+    edits: list[tuple[Path, JSON]], staged: set[str], unstaged: Mapping[str, str]
+) -> list[tuple[Path, JSON]]:
     """The receipts this commit contains: for a staged path, and not still unstaged.
 
     A receipt whose blob is exactly the path's unstaged work-tree content records

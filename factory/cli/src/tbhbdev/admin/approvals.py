@@ -8,6 +8,8 @@ from tbhbdev.admin.policy.ruleset import RULESET_KEYS
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from tbhbdev.support.json import JSON
+
 RESPONSE_METADATA = {
     "id",
     "source",
@@ -43,8 +45,8 @@ def same_value(left: object, right: object) -> bool:
     if type(left) is not type(right):
         return False
     if isinstance(left, dict) and isinstance(right, dict):
-        left_fields: dict[str, object] = left
-        right_fields: dict[str, object] = right
+        left_fields: JSON = left
+        right_fields: JSON = right
         return left_fields.keys() == right_fields.keys() and all(
             same_value(value, right_fields[key]) for key, value in left_fields.items()
         )
@@ -78,8 +80,8 @@ def rule_decisions(
         or not old.keys() <= new.keys()
     ):
         return None
-    old_options: dict[str, object] = old
-    new_options: dict[str, object] = new
+    old_options: JSON = old
+    new_options: JSON = new
     decisions: set[str] = set()
     for parameter, value in new_options.items():
         if parameter in old_options and same_value(old_options[parameter], value):
@@ -108,8 +110,8 @@ def approved_decisions(
     candidates = for_path(path, entries)
     if not candidates or not isinstance(current, dict) or not isinstance(body, dict):
         return ()
-    current_fields: dict[str, object] = current
-    wanted_fields: dict[str, object] = body
+    current_fields: JSON = current
+    wanted_fields: JSON = body
     target = candidates[0]
     source = current_fields.get("source")
     if (

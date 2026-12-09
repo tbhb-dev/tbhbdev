@@ -21,8 +21,9 @@ from tbhbdev.identity.models import (
     surface,
     version,
 )
-from tbhbdev.identity.records import AttributionError, Json, sha256_64
+from tbhbdev.identity.records import AttributionError, sha256_64
 from tbhbdev.identity.sessions import load_record
+lazy from tbhbdev.support.json import JSON
 
 
 def claude_committer(
@@ -40,7 +41,7 @@ def claude_committer(
         process_ancestry.ancestry() if command_lines is None else command_lines,
         project=project,
     )
-    child_rec: Json = load_record(sub, root=root, project=project) if sub else {}
+    child_rec: JSON = load_record(sub, root=root, project=project) if sub else {}
     if sub and child_rec.get("root") != root:
         message = (
             "The subagent's session record is missing or belongs to another root. "

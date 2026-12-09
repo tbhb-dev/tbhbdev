@@ -90,11 +90,11 @@ from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.storage import locked, write_private_json
 from tbhbdev.support import gh_command, process
 from tbhbdev.support.base_dirs import load_base_dirs
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
 
-type Json = dict[str, object]
 
 PROG = "gh-shim"
 POLL_REASON = (
@@ -240,7 +240,7 @@ class QuotaLimit:
     origin: str
 
 
-def _load_operator_table() -> tuple[Path, Json] | None:
+def _load_operator_table() -> tuple[Path, JSON] | None:
     """Load [gh_budget] from userconfig.path(), or None if the file is absent."""
     config_path = userconfig.path()
     if not config_path.exists() and not config_path.is_symlink():
@@ -254,7 +254,7 @@ def _load_operator_table() -> tuple[Path, Json] | None:
 
 
 def _operator_value(
-    config_path: Path, section: Json, key: str, default: int
+    config_path: Path, section: JSON, key: str, default: int
 ) -> QuotaLimit:
     """A [gh_budget] value and its origin, or the operator default when unset."""
     if key not in section:
@@ -287,7 +287,7 @@ def limits() -> tuple[int, int]:
     return limit.value, floor.value
 
 
-def read_state(path: Path) -> Json:
+def read_state(path: Path) -> JSON:
     """A state file's object; empty when it's missing or isn't a JSON object."""
     try:
         data: object = json.loads(path.read_text())
@@ -394,7 +394,7 @@ def reserve(gh: str, root: str, now: float | None, limit: int, floor: int) -> No
         record(path, t2, limit, floor, sampled)
 
 
-def _payload_limit(data: Json, value_key: str, origin_key: str) -> QuotaLimit:
+def _payload_limit(data: JSON, value_key: str, origin_key: str) -> QuotaLimit:
     if value_key not in data:
         message = f"invalid quota payload: missing {value_key}"
         raise userconfig.ConfigError(message)

@@ -17,12 +17,13 @@ from tbhbdev.identity.codex.rollout import rollout_meta, rollout_turn_context
 from tbhbdev.identity.models import CODEX, Ident, provider_model
 from tbhbdev.identity.payload import parse_stdin, tool_input_of
 from tbhbdev.identity.receipts import write_edit
-from tbhbdev.identity.records import Json, as_str
+from tbhbdev.identity.records import as_str
 from tbhbdev.identity.sessions import start_fields, write_record
 from tbhbdev.support.hook_input import hook_cwd
+lazy from tbhbdev.support.json import JSON
 
 
-def codex_hook_ident(root_raw: str, data: Json, env: Mapping[str, str]) -> Ident:
+def codex_hook_ident(root_raw: str, data: JSON, env: Mapping[str, str]) -> Ident:
     """The identity of the Codex thread (root or subagent) behind a hook.
 
     The thread is ``agent_id`` or, for the root, ``session_id``. Its model is
@@ -38,7 +39,7 @@ def codex_hook_ident(root_raw: str, data: Json, env: Mapping[str, str]) -> Ident
     return replace(ident, model=model or ident.model)
 
 
-def handle_codex(data: Json, env: Mapping[str, str]) -> None:
+def handle_codex(data: JSON, env: Mapping[str, str]) -> None:
     """Record a Codex hook event: thread records and apply_patch edit receipts.
 
     Anything else is ignored. Codex hooks have no ``CODEX_*`` environment, so

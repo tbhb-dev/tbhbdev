@@ -119,8 +119,16 @@ def format_value(attrs: Mapping[str, str]) -> str:
     return "LLM " + ";".join(f"{k}={attrs[k]}" for k in ATTR_ORDER if attrs.get(k))
 
 
+# A value may sit on the line after its key, as GitHub-made merge commits wrap it.
+WRAPPED_VALUE = r"[ \t]*\n[ \t]*[a-z_]+=.*|.*"
+
+
+UNWRAP = re.compile(r"[ \t]*\n[ \t]*")
+
+
 LLM_LINE = re.compile(
-    r"^(Generated-by|Assisted-by):[ \t]*((?:LLM|tbhbdev)\b.*)$", re.MULTILINE
+    rf"^(Generated-by|Assisted-by):[ \t]*((?:LLM|tbhbdev)\b(?:{WRAPPED_VALUE}))$",
+    re.MULTILINE,
 )
 
 
@@ -140,7 +148,7 @@ type Trailer = tuple[str, str]
 
 def llm_trailers(text: str) -> list[Trailer]:
     """The (key, value) of each ``LLM`` trailer line in a message."""
-    return [(m[1], m[2]) for m in LLM_LINE.finditer(text)]
+    return [(m[1], UNWRAP.sub(" ", m[2])) for m in LLM_LINE.finditer(text)]
 
 
 def trailer_agent(value: str) -> tuple[str | None, str | None]:

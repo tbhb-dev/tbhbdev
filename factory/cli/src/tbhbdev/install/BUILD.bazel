@@ -56,6 +56,7 @@ cli_py_library(
     name = "codex",
     srcs = ["codex.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":environment",
@@ -122,6 +123,7 @@ cli_py_library(
     name = "files",
     srcs = ["files.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
@@ -133,7 +135,7 @@ cli_py_library(
     name = "hooks",
     srcs = ["hooks.py"],
     imports = ["../.."],
-    pyi_deps = [":model"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
 )
 
@@ -171,6 +173,7 @@ cli_py_library(
     name = "settings",
     srcs = ["settings.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":hooks",
