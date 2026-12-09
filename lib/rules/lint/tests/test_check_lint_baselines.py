@@ -477,6 +477,18 @@ def test_queue_still_fails_on_other_growth(
 DOUBLES = f"{CLI}/test_doubles_baseline.txt"
 
 
+def test_ops_test_tree_baseline_rejects_new_imports(repo: Path) -> None:
+    path = "ops/packages/tbhbops/test_tree_imports_baseline.txt"
+    test = "ops/packages/tbhbops/tests/test_a.py"
+    write(repo, test, "from .helper import old\n")
+    write(repo, path, f"{test}: from .helper import old\n")
+    base = commit(repo)
+    write(repo, path, f"{test}: from .helper import new\n")
+    assert check(repo, base, commit(repo)) == [
+        f"{path}: new entry {test}: from .helper import new"
+    ]
+
+
 def test_doubles_baseline_refuses_new_and_stale_entries(repo: Path) -> None:
     write(repo, f"{CLI}/tests/test_old.py", "")
     write(repo, f"{CLI}/tests/test_gone.py", "")

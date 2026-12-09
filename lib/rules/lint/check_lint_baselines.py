@@ -31,7 +31,7 @@ MODULE_LIMIT = "max-module-lines"
 TEST_LIMIT = "max-test-lines"
 LAYERS = "layers"
 IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
-DOUBLES_BASELINE = "test_doubles_baseline.txt"
+ENTRY_BASELINES = {"test_doubles_baseline.txt", "test_tree_imports_baseline.txt"}
 CONFIG_PATH = re.compile(r"factory/[^/]+/(pyproject\.toml|go-lint-baselines\.toml)")
 NOQA = re.compile(r"#\s*(?:(?:ruff|flake8):\s*)?noqa\b(?::\s*(.*))?", re.IGNORECASE)
 CODES = re.compile(r"[A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*", re.IGNORECASE)
@@ -246,31 +246,48 @@ def read_configs(root: Path, revision: str) -> dict[str, Ceilings]:
     return configs
 
 
-def read_doubles_baselines(root: Path, revision: str) -> dict[str, set[str]]:
-    """Map each test double baseline to the files it lists."""
+def read_entry_baselines(root: Path, revision: str) -> dict[str, set[str]]:
+    """Read baselines with one allowance per line."""
     tree = git_output(
-        root, "ls-tree", "-rz", "--full-tree", "--name-only", revision, "--", "factory"
+        root,
+        "ls-tree",
+        "-rz",
+        "--full-tree",
+        "--name-only",
+        revision,
+        "--",
+        "factory",
+        "ops/packages",
     )
     return {
-        path: set(git_output(root, "show", f"{revision}:{path}").decode().split())
+        path: set(git_output(root, "show", f"{revision}:{path}").decode().splitlines())
         for path in map(os.fsdecode, tree.split(b"\0")[:-1])
-        if path.rsplit("/", 1)[-1] == DOUBLES_BASELINE
+        if path.rsplit("/", 1)[-1] in ENTRY_BASELINES
     }
 
 
-def doubles_baseline_errors(root: Path, base: str, head: str) -> list[str]:
-    """Reject listed files that are new to a baseline or gone from the tree."""
-    old_baselines = read_doubles_baselines(root, base)
+def entry_baseline_errors(root: Path, base: str, head: str) -> list[str]:
+    """Reject new entries and entries whose files are gone."""
+    old_baselines = read_entry_baselines(root, base)
     errors = []
-    for path, listed in sorted(read_doubles_baselines(root, head).items()):
+    for path, listed in sorted(read_entry_baselines(root, head).items()):
+        by_entry = {entry: entry.partition(": ")[0] for entry in listed}
         existing = set()
         if listed:
             tree = git_output(
-                root, "ls-tree", "-rz", "--name-only", head, "--", *sorted(listed)
+                root,
+                "ls-tree",
+                "-rz",
+                "--name-only",
+                head,
+                "--",
+                *sorted(set(by_entry.values())),
             )
             existing = set(map(os.fsdecode, tree.split(b"\0")[:-1]))
         errors.extend(
-            f"{path}: stale entry {name}" for name in sorted(listed - existing)
+            f"{path}: stale entry {entry}"
+            for entry in sorted(listed)
+            if by_entry[entry] not in existing
         )
         if path in old_baselines:
             new = listed - old_baselines[path]
@@ -297,7 +314,7 @@ def check(root: Path, base: str, head: str) -> list[str]:
     base = git_output(root, "merge-base", "--", base, head).decode().strip()
     old_configs = read_configs(root, base)
     configs = read_configs(root, head)
-    errors = added_draft(root, base, head) + doubles_baseline_errors(root, base, head)
+    errors = added_draft(root, base, head) + entry_baseline_errors(root, base, head)
     for config in sorted(old_configs.keys() | configs.keys()):
         if config not in configs:
             errors.append(f"{config}: missing from {head}")
