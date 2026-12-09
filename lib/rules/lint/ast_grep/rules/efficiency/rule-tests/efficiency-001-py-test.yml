@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-001-py
+valid:
+  - subprocess.run(["git", "status"], check=True)
+  - run(["gh", "pr", "list"])
+  - subprocess.run(command)
+invalid:
+  - subprocess.run(["gh", "pr", "list"], check=True)
+  - subprocess.check_output(['gh', 'api', 'user'])
+  - subprocess.Popen(["gh", "run", "watch"])
