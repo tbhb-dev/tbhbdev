@@ -36,5 +36,6 @@ event = "ready"
 
 For each entry the hook prints one line that tells the session to recreate it.
 The hook recreates nothing itself.
-A subscription accepts only the `opened`, `closed` and `ready` events; the hook skips any other and names it in a line.
-Without the key, or when the file doesn't exist, the hook prints nothing extra, and it exits 0.
+A subscription accepts only the `opened`, `closed` and `ready` events.
+The hook skips any other event and names it in a line.
+Without the key, or when the file doesn't exist, the hook adds no line and exits 0.
