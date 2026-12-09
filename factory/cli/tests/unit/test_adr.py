@@ -5,17 +5,14 @@
 from datetime import date
 from pathlib import Path
 from subprocess import CalledProcessError
-from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev import adr, cli
 from tbhbdev.adr_decision import DECIDER_FIELD, REVERSIBILITY_FIELD, Decision
 from tbhbdev.content_model import Json, Refused
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
 
 PROG = "tbhbdev adr"
 NEW = ["new", "--from-decision", "1"]
@@ -34,26 +31,29 @@ SLUG = "cafe-store-notes-together"
 
 class Drafts:
     def __init__(
-        self, root: Path, capture: pytest.CaptureFixture[str], mocker: MockerFixture
+        self,
+        root: Path,
+        capture: pytest.CaptureFixture[str],
+        mocker: MockerFixture,
     ) -> None:
         self.root, self.capture = root, capture
         unexpected = AssertionError("unexpected real GitHub access")
-        self.github = mocker.patch.object(
+        self.github: MockType = mocker.patch.object(
             adr, "GitHubClient", autospec=True, side_effect=unexpected
         )
-        self.origin = mocker.patch.object(
+        self.origin: MockType = mocker.patch.object(
             adr, "origin_repository", autospec=True, side_effect=unexpected
         )
-        self.git = mocker.patch.object(
+        self.checkout: MockType = mocker.patch.object(
             adr, "git", autospec=True, return_value=(0, str(root.parent))
         )
-        mocker.patch.object(adr, "resolve", autospec=True, return_value="gitleaks")
-        self.scan = mocker.patch.object(
+        self.scan: MockType = mocker.patch.object(
             adr.secret_scan, "scan", autospec=True, return_value=None
         )
-        self.lint = mocker.patch.object(
+        self.lint: MockType = mocker.patch.object(
             adr.prose, "lint", autospec=True, return_value=[]
         )
+        mocker.patch.object(adr, "resolve", autospec=True, return_value="gitleaks")
         self.repo = "example/records"
         self.issue: Json = {
             "type": {"name": "Decision"},
@@ -176,7 +176,7 @@ def test_missing_prior_and_rollback(drafts: Drafts, mocker: MockerFixture) -> No
     old = drafts.root / "0007-prior.md"
     old.write_bytes((PRIOR + END).encode())
     mocker.patch.object(
-        adr, "_replace", autospec=True, side_effect=OSError("replace failed")
+        Path, "replace", autospec=True, side_effect=OSError("replace failed")
     )
     drafts.refuse("replace failed", "--supersedes", "7")
     assert list(drafts.root.iterdir()) == [old]
@@ -191,7 +191,8 @@ def test_refuses_secret_and_prose_before_writing(drafts: Drafts) -> None:
     drafts.issue["body"] = BODY.replace("Move", "ghp_" + "a1b2c3" * 6 + " Move")
     drafts.refuse(str(finding), "--supersedes", "7")
     assert drafts.scan.call_args.kwargs["visibility"] == "PUBLIC"
-    assert "ghp_" in drafts.scan.call_args.args[0]
+    scanned = drafts.scan.call_args.args[0]
+    assert "ghp_" in scanned
     drafts.scan.side_effect = None
     drafts.lint.return_value = [(9, "Vale.Terms")]
     drafts.refuse("the decision record\nline 9: Vale.Terms", "--supersedes", "7")
@@ -200,7 +201,7 @@ def test_refuses_secret_and_prose_before_writing(drafts: Drafts) -> None:
         "drop": frozenset(),
         "vale_only": True,
     }
-    assert drafts.lint.call_args.args[0] == drafts.scan.call_args.args[0].splitlines()
+    assert drafts.lint.call_args.args[0] == scanned.splitlines()
     drafts.lint.side_effect = FileNotFoundError(2, "No such file")
     drafts.refuse(
         "cannot check the decision record: a tool cannot run (No such file)",
@@ -216,10 +217,10 @@ def test_lint_path_in_and_outside_checkout(drafts: Drafts, tmp_path: Path) -> No
     assert drafts.lint.call_args.kwargs["path"] == Path("records") / f"0001-{SLUG}.md"
     outside = tmp_path / "elsewhere"
     outside.mkdir()
-    drafts.git.return_value = (0, str(drafts.root))
+    drafts.checkout.return_value = (0, str(drafts.root))
     assert drafts.run() == 0
     assert drafts.lint.call_args.kwargs["path"] == Path(f"0002-{SLUG}.md")
-    drafts.git.return_value = (0, str(outside))
+    drafts.checkout.return_value = (0, str(outside))
     assert drafts.run() == 0
     path = drafts.lint.call_args.kwargs["path"]
     assert path == Path(f"0003-{SLUG}.md")

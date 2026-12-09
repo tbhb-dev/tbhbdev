@@ -2,15 +2,13 @@
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 import httpx2
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import agy, cli
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
 
 FIXTURES = Path(__file__).parents[1] / "data" / "agy"
 MARKER = "marker-secret-must-stay-local"

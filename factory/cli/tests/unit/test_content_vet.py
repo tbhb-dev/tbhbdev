@@ -1,15 +1,13 @@
 import subprocess
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import content_vet, cue_runtime
 from tbhbdev.content_model import normalize
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
 TESTDATA = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm/schemas/testdata"
@@ -354,9 +352,7 @@ def test_vet_fails_without_a_diagnostic(mocker: MockerFixture) -> None:
     mocker.patch.object(
         cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
     )
-    mocker.patch(
-        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=fail
-    )
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fail)
     (finding,) = content_vet.check({}, SCHEMAS).refusals
     assert content_vet.format_refusal(finding).startswith("CUE validation failed.\n")
 
@@ -371,9 +367,7 @@ def test_vet_reports_timeout(mocker: MockerFixture, subcommand: str) -> None:
     mocker.patch.object(
         cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
     )
-    mocker.patch(
-        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=slow
-    )
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=slow)
     (finding,) = content_vet.check({}, SCHEMAS).refusals
     assert finding == content_vet.Finding("cue", "", "CUE validation timed out.")
 
@@ -387,9 +381,7 @@ def test_vet_reports_missing_binary(mocker: MockerFixture) -> None:
     mocker.patch.object(
         cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
     )
-    mocker.patch(
-        "tbhbdev.support.process.subprocess.run", autospec=True, side_effect=missing
-    )
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=missing)
     (finding,) = content_vet.check({}, SCHEMAS).refusals
     assert finding == content_vet.Finding("cue", "", "/unused is not installed.")
 

@@ -1,0 +1,66 @@
+---
+- name: telemetry | Download the pinned exporter release
+  ansible.builtin.get_url:
+    # yamllint disable-line rule:line-length
+    url: https://github.com/nats-io/prometheus-nats-exporter/releases/download/v{{ nats_exporter_version }}/{{ nats_exporter_archive }}.tar.gz
+    dest: /var/tmp/{{ nats_exporter_archive }}.tar.gz
+    checksum: "sha256:{{ nats_exporter_sha256[nats_platform] }}"
+    mode: "0644"
+
+- name: telemetry | Create the exporter's unpack directory
+  ansible.builtin.file:
+    path: /opt/{{ nats_exporter_archive }}
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: telemetry | Unpack the exporter
+  ansible.builtin.unarchive:
+    src: /var/tmp/{{ nats_exporter_archive }}.tar.gz
+    dest: /opt/{{ nats_exporter_archive }}
+    remote_src: true
+    creates: /opt/{{ nats_exporter_archive }}/prometheus-nats-exporter
+  when: not ansible_check_mode
+
+- name: telemetry | Install the exporter binary
+  ansible.builtin.copy:
+    src: /opt/{{ nats_exporter_archive }}/prometheus-nats-exporter
+    dest: "{{ nats_exporter_binary }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  when: not ansible_check_mode
+  notify: Restart NATS telemetry
+
+- name: telemetry | Write Alloy's configuration
+  ansible.builtin.template:
+    src: nats-alloy.alloy.j2
+    dest: "{{ nats_alloy_config }}"
+    owner: root
+    group: "{{ nats_user }}"
+    mode: "0640"
+  notify: Restart NATS telemetry
+
+- name: telemetry | Install the telemetry units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [nats-exporter.service, nats-alloy.service]
+  notify: Restart NATS telemetry
+
+- name: telemetry | Apply the pending restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: telemetry | Enable and start the units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    daemon_reload: true
+    enabled: true
+    state: started
+  loop: [nats-exporter.service, nats-alloy.service]
+  when: not ansible_check_mode

@@ -839,7 +839,7 @@ def _skip_run(
                 raise outcome
             return outcome
 
-    monkeypatch.setattr("tbhbdev.issue.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
     return paths
 
 

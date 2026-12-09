@@ -9,7 +9,7 @@ load("//ops/packages:pytest.bzl", "ops_py_test")
 # gazelle:python_generation_mode package
 # gazelle:python_generation_mode_per_package_require_test_entry_point false
 # gazelle:python_resolve_sibling_imports true
-# gazelle:python_ignore_dependencies test_o11y_cli,test_o11y_cli_render,test_o11y_cli_validate
+# gazelle:python_ignore_dependencies test_o11y_cli,test_o11y_cli_render,test_o11y_cli_validate,pytest_mock
 # gazelle:map_kind py_test ops_py_test //ops/packages:pytest.bzl
 # gazelle:exclude integration
 # gazelle:exclude testdata

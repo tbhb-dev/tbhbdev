@@ -2,11 +2,11 @@
 
 from typing import Self
 
-import pytest
+from pytest_mock import MockerFixture
 from tbhbops_cli.o11y.ports import LocalPorts
 
 
-def test_ports_seam(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ports_seam(mocker: MockerFixture) -> None:
     class Socket:
         def __init__(self) -> None:
             self.bound: list[tuple[str, int]] = []
@@ -29,7 +29,11 @@ def test_ports_seam(monkeypatch: pytest.MonkeyPatch) -> None:
         assert (_family, _kind) == (2, 1)
         return socket
 
-    monkeypatch.setattr("tbhbops_cli.o11y.ports.socket.socket", socket_factory)
+    mocker.patch(
+        "tbhbops_cli.o11y.ports.socket.socket",
+        autospec=True,
+        side_effect=socket_factory,
+    )
     assert LocalPorts().available(13000)
     socket.fail = True
     assert not LocalPorts().available(14317)

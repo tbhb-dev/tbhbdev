@@ -4,14 +4,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fake_tool import write_private_config
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import gitleaks_check
 from tbhbdev.guard import secret_scan
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from pytest_mock import MockerFixture
 
 
 def test_a_clean_scan_returns_none_and_passes_every_argument(

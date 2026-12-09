@@ -4,15 +4,12 @@ import json
 import re
 import shlex
 from importlib import import_module
-from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import command, command_modules
 from tbhbdev.install import hooks
-
-if TYPE_CHECKING:
-    from pytest_mock import MockerFixture
 
 
 def registered_commands(config: object) -> list[list[str]]:
