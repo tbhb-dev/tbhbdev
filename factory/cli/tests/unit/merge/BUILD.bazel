@@ -26,7 +26,7 @@ cli_py_test(
     srcs = ["test_command_io.py"],
     data = [
         "//factory/cli/src/tbhbdev:module_entrypoint",
-        "//factory/cli/tests:pull_request_testdata",
+        "//factory/cli/tests/unit/pull_request:testdata",
     ],
     extra_deps = ["//factory/cli/src/tbhbdev:cli"],
     imports = ["../.."],
@@ -50,7 +50,7 @@ cli_py_test(
     srcs = ["test_remove_io.py"],
     data = [
         "//factory/cli/src/tbhbdev:module_entrypoint",
-        "//factory/cli/tests:pull_request_testdata",
+        "//factory/cli/tests/unit/pull_request:testdata",
     ],
     imports = ["../.."],
     deps = [
@@ -70,7 +70,7 @@ cli_py_test(
 cli_py_test(
     name = "test_github_io",
     srcs = ["test_github_io.py"],
-    data = ["//factory/cli/tests:pull_request_testdata"],
+    data = ["//factory/cli/tests/unit/pull_request:testdata"],
     imports = ["../.."],
     deps = [
         ":conftest",
@@ -84,7 +84,7 @@ cli_py_test(
 cli_py_test(
     name = "test_compose_io",
     srcs = ["test_compose_io.py"],
-    data = ["//factory/cli/tests:pull_request_testdata"],
+    data = ["//factory/cli/tests/unit/pull_request:testdata"],
     imports = ["../.."],
     deps = [
         ":conftest",

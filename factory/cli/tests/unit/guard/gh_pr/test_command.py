@@ -18,7 +18,7 @@ from tbhbdev import command
 from tbhbdev.guard.gh_pr import command as hook
 from tbhbdev.guard.gh_pr import decision as guard
 
-DATA = Path(__file__).parents[3] / "testdata" / "identity"
+DATA = Path(__file__).parents[2] / "identity" / "testdata"
 
 
 CREATE = (

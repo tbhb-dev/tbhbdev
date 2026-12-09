@@ -509,7 +509,7 @@ filegroup(
     srcs = glob(["**/*.md"]) + [
         "//factory/cli/src/tbhbdev/pm:markdown",
         "//factory/cli/src/tbhbdev/review:markdown",
-        "//factory/cli/tests:markdown",
+        "//factory/cli/tests/unit/pull_request:markdown",
     ],
     visibility = ["//:__pkg__"],
 )
