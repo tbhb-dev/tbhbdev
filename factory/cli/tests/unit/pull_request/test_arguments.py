@@ -5,6 +5,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from tbhbdev.pull_request.arguments import build_parser
 from tbhbdev.pull_request.draft import DRAFT
 
@@ -19,9 +21,10 @@ def test_edit_reads_a_draft_and_pull_request_number() -> None:
     assert (args.command, args.draft, args.pr) == ("edit", Path("draft.md"), 7)
 
 
-def test_triage_reads_a_pull_request_number_and_rerun_count() -> None:
-    args = build_parser().parse_args(["triage", "7", "--reruns", "2"])
-    assert (args.command, args.pr, args.reruns) == ("triage", 7, 2)
+def test_triage_is_a_usage_error() -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        build_parser().parse_args(["triage", "7"])
+    assert exit_info.value.code == 2
 
 
 def test_retitle_reads_a_pull_request_number_and_a_title() -> None:

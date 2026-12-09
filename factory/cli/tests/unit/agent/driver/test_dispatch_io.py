@@ -1,6 +1,5 @@
 """Exercise coordinator dispatch through fake tools and run records."""
 
-from argparse import Namespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -386,48 +385,38 @@ def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
 
 
 @pytest.mark.usefixtures("stop_config")
-def test_exec_refuses_while_the_stop_switch_exists(
+def test_launch_refuses_while_the_stop_switch_exists(
     stop_switch: Path,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     attributes = mocker.patch.object(dispatch.telemetry, "attributes", autospec=True)
-    ran = mocker.patch.object(dispatch, "execute", autospec=True, return_value=0)
-    args = Namespace(verb="exec")
     stop_switch.parent.mkdir()
     stop_switch.touch()
-    assert dispatch.dispatch(CONFIG, args) == 1
+    assert dispatch.refuse_while_stopped() == 1
     assert f"remove {stop_switch}" in capsys.readouterr().err
     attributes.assert_called_once_with(
         **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "factory-stopped"}
     )
-    ran.assert_not_called()
     stop_switch.unlink()
-    assert dispatch.dispatch(CONFIG, args) == 0
-    ran.assert_called_once()
+    assert dispatch.refuse_while_stopped() is None
 
 
 @pytest.mark.usefixtures("stop_config")
-def test_exec_runs_without_the_stop_switch(
-    stop_switch: Path, mocker: MockerFixture
-) -> None:
+def test_launch_runs_without_the_stop_switch(stop_switch: Path) -> None:
     assert not stop_switch.parent.exists()
-    ran = mocker.patch.object(dispatch, "execute", autospec=True, return_value=0)
-    assert dispatch.dispatch(CONFIG, Namespace(verb="exec")) == 0
-    ran.assert_called_once()
+    assert dispatch.refuse_while_stopped() is None
 
 
-def test_exec_refuses_when_the_stop_switch_cannot_be_read(
+def test_launch_refuses_when_the_stop_switch_cannot_be_read(
     stop_switch: Path,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     attributes = mocker.patch.object(dispatch.telemetry, "attributes", autospec=True)
-    ran = mocker.patch.object(dispatch, "execute", autospec=True, return_value=0)
     stop_switch.parent.write_text("a file, so the switch's folder is not one")
-    assert dispatch.dispatch(CONFIG, Namespace(verb="exec")) == 1
+    assert dispatch.refuse_while_stopped() == 1
     assert "can't be read" in capsys.readouterr().err
     attributes.assert_called_once_with(
         **{"tbhb.agent.outcome": "refused", "tbhb.agent.reason": "factory-stopped"}
     )
-    ran.assert_not_called()
