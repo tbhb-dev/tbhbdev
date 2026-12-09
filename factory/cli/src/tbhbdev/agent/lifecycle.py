@@ -87,11 +87,19 @@ def _report_finished(run: Run, reading: transport.Reading) -> None:
         print(output.worktree_kept(run.name, run.host.name, run.request.repo))
 
 
-def wait(settings: Settings, run: Run) -> int:
+def wait(
+    settings: Settings,
+    run: Run,
+    *,
+    monotonic: Callable[[], float] | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> int:
+    monotonic = monotonic or time.monotonic
+    sleep = sleep or time.sleep
     unreachable = 240
     failed_since = None
     while True:
-        attempt = time.monotonic()
+        attempt = monotonic()
         timeout = (
             unreachable
             if failed_since is None
@@ -106,7 +114,7 @@ def wait(settings: Settings, run: Run) -> int:
                 timeout=min(30, timeout),
             )
         except ssh.TransportError:
-            now = time.monotonic()
+            now = monotonic()
             if failed_since is None:
                 failed_since = attempt
             result = rules.wait(
@@ -133,7 +141,7 @@ def wait(settings: Settings, run: Run) -> int:
             if result is not None:
                 _report_finished(run, reading)
                 return result
-        time.sleep(30)
+        sleep(30)
 
 
 def status(settings: Settings, run: Run) -> int:

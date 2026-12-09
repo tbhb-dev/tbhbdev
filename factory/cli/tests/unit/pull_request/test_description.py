@@ -144,6 +144,21 @@ def test_description_appends_the_merged_trailers() -> None:
     assert got == "## Why\nx\n\nOpened-by: o\n"
 
 
+@pytest.mark.parametrize(
+    ("body", "kept"),
+    [
+        ("## Why\n\nx\n\nIssue note `Issues/a/b.md`\n\nOpened-by: o\n", True),
+        ("Issue note `Issues/a/b.md`\n", True),
+        ("## Why\n\nsee Issue note `Issues/a/b.md` here\n", False),
+        ("Issue note Issues/a/b.md\n", False),
+        ("", False),
+    ],
+)
+def test_note_line_finds_a_line_of_its_own(body: str, kept: bool) -> None:
+    found = pr_description.note_line(body)
+    assert found == ("Issue note `Issues/a/b.md`" if kept else None)
+
+
 SONNET = value(harness="claude-code", model="anthropic:claude-sonnet-5-5")
 GEMINI = value(harness="antigravity", model="google:gemini-3")
 CODEX = value(harness="codex", model="openai:gpt-6.1-sol")

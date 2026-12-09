@@ -51,7 +51,7 @@ D1b puts D1’s base-to-head artifact diff in every generic and Go review brief,
 
 ## Go review instructions
 
-Place this text beside the existing lenses in `factory/cli/src/tbhbdev/review/review_prompt_data/`:
+Place this text beside the existing lenses in `factory/cli/src/tbhbdev/review/prompt_data/`:
 
 ```text
 ### Go

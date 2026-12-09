@@ -16,10 +16,9 @@ from tbhbops.deploy.protocol import (
     pack,
 )
 from tbhbops.deploy.receiver import Receiver
-
-from ...deploy_fakes import FakeCommand
-from ...deploy_model import RELEASE
-from ...deploy_receiver import PREVIOUS, engine, result, seed_previous
+from tbhbops.testing.deploy_fakes import FakeCommand
+from tbhbops.testing.deploy_model import RELEASE
+from tbhbops.testing.deploy_receiver import PREVIOUS, engine, result, seed_previous
 
 
 @pytest.mark.parametrize("extra", [0, 1])

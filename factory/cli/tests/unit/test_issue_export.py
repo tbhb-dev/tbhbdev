@@ -766,6 +766,81 @@ def test_v7_gap_refuses_and_keeps_the_snapshot(
     keeps(empty, lambda: _list(ops))
 
 
+def test_issue_refresh_applies_gateway_events_and_reports_cursor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "s.sqlite3"
+    store = _work_store(path, _world({1: "original"}, []))
+    _gateway_env(monkeypatch, path)
+    monkeypatch.setattr(reads, "GitHubClient", lambda: _world({1: "edited"}, []))
+    seen = _pages(
+        monkeypatch,
+        {0: {"events": [_issue_event(1, "tbhb-dev/alpha", 1)], "last_seq": 1}},
+    )
+    argv = ["issue", "refresh", "--repo", "tbhb-dev/alpha"]
+    assert cli.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == {"cursor": 1}
+    assert seen == [0, 1]
+    assert store.event_cursor() == 1
+    assert [r["title"] for r in store.list_rows("issue")] == ["edited"]
+
+    monkeypatch.delenv("TBHBDEV_EVENT_GATEWAY")
+    assert cli.main(argv) == 1
+    assert "TBHBDEV_EVENT_GATEWAY must name" in capsys.readouterr().err
+    assert store.event_cursor() == 1
+
+
+def test_snapshot_cursor_pins_rows_and_refuses_other_readers_or_queries(
+    tmp_path: Path,
+) -> None:
+    store = _work_store(tmp_path / "s.sqlite3", _world({1: "a", 2: "b"}, []))
+    original = store.list_rows("issue")
+    first, cursor = store.page("issue", "alice", limit=1)
+    assert cursor is not None
+    _, sid, query, reader, offset = cursor.split(":")
+    for token, who, limit, message in [
+        (cursor, "bob", 1, "another reader"),
+        (cursor, "alice", 2, "another query"),
+        (f"snap:{sid}:{query}:{reader}:x", "alice", 1, "invalid snapshot cursor"),
+        (
+            f"other:{sid}:{query}:{reader}:{offset}",
+            "alice",
+            1,
+            "invalid snapshot cursor",
+        ),
+        (f"snap:{'0' * 16}:{query}:{reader}:{offset}", "alice", 1, "unknown snapshot"),
+    ]:
+        with pytest.raises(Refused, match=message):
+            store.page("issue", who, limit=limit, cursor=token)
+
+    store.bootstrap(_world({1: "edited"}, []))
+    last, end = store.page("issue", "alice", limit=1, cursor=cursor)
+    assert first + last == original
+    assert end is None
+    assert [row["title"] for row in store.list_rows("issue")] == ["edited"]
+
+
+def test_snapshot_reads_require_a_published_snapshot_or_an_authorized_client(
+    tmp_path: Path,
+) -> None:
+    store = snap.IssueSnapshotStore(tmp_path / "s.sqlite3", _SCOPE)
+    with pytest.raises(Refused, match="no snapshot published"):
+        store.page("issue", "alice", limit=1)
+    with pytest.raises(Refused, match="no snapshot published"):
+        store.run_snapshot(offline=True)
+    with pytest.raises(Refused, match="limit"):
+        store.page("issue", "alice", limit=0)
+    with pytest.raises(Refused, match="authorized client"):
+        store.run_snapshot()
+
+    checkpoint = Mock(return_value=7)
+    fresh = store.run_snapshot(_world({1: "new"}, []), checkpoint=checkpoint)
+    checkpoint.assert_called_once_with(0)
+    assert store.event_cursor() == 7
+    assert [row["title"] for row in fresh.rows["issue"]] == ["new"]
+    assert store.run_snapshot(offline=True).rows == fresh.rows
+
+
 def _ruling(number: int, key: str, **changes: object) -> dict[str, object]:
     record = {
         "type": "Decision",

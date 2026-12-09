@@ -23,6 +23,7 @@ REFS = [
     "postgres_password_ref",
     "postgres_pgbouncer_userlist_ref",
     "postgres_pgbouncer_exporter_password_ref",
+    "postgres_ts_authkey_ref",
 ]
 PROVISIONED = [
     "temporal",
@@ -64,6 +65,7 @@ printf '%s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 case "$*" in
 *"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
 "image inspect"*) [ -z "$FAKE_NO_IMAGE" ] || exit 1 ;;
+"network inspect"*) case " $FAKE_NETWORKS " in *" $3 "*) ;; *) exit 1 ;; esac ;;
 esac
 """
 FAKE_BUILD = """#!/bin/sh
@@ -72,6 +74,7 @@ printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json", "config.alloy"]
 BUILD_FILES = ["build.sh", "Dockerfile"]
 IMAGE = "shared-postgres:17"
+NETWORKS = ["backup", "temporal"]
 APP = ANSIBLE.parent / "apps" / "postgres"
 
 
@@ -176,7 +179,7 @@ def test_render_copies_the_project_files_before_compose_runs() -> None:
 
 def test_secret_files_are_closed_and_the_userlist_is_readable_by_pgbouncer() -> None:
     copies = _file_tasks()
-    assert len(copies) == 5
+    assert len(copies) == 6
     for task in copies:
         copy = task["ansible.builtin.copy"]
         if copy["dest"].endswith("/pgbouncer_userlist"):
@@ -227,10 +230,26 @@ def test_the_secrets_directory_is_closed_to_others() -> None:
 
 def test_every_task_that_handles_a_secret_value_sets_no_log() -> None:
     handling = [t for t in _tasks("render.yml") if "lookup(" in str(t)]
-    assert len(handling) == 4
+    assert len(handling) == 5
     for task in handling:
         assert task["no_log"] is True
         assert task["diff"] is False
+
+
+def test_the_auth_key_file_is_closed_and_compose_only_names_its_path() -> None:
+    (task,) = (
+        t
+        for t in _file_tasks()
+        if t["ansible.builtin.copy"]["dest"].endswith("/.secrets/ts_authkey")
+    )
+    copy = task["ansible.builtin.copy"]
+    assert copy["mode"] == "0600"
+    assert task["no_log"] is True
+    assert "postgres_ts_authkey_ref" in copy["content"]
+    compose = yaml.safe_load((APP / "compose.yaml").read_text())["services"]["ts"]
+    assert compose["environment"]["TS_AUTHKEY"] == "file:/run/secrets/ts_authkey"
+    assert "./.secrets/ts_authkey:/run/secrets/ts_authkey:ro" in compose["volumes"]
+    assert "ts_authkey_ref" not in str(compose)
 
 
 def test_the_environment_file_holds_no_secret_and_every_secret_is_looked_up() -> None:
@@ -286,6 +305,7 @@ def test_rendered_secret_files_use_lookup_and_expected_destinations() -> None:
         ".secrets/pgbouncer_userlist",
         ".secrets/postgres-exporter.env",
         ".secrets/pgbouncer-exporter.env",
+        ".secrets/ts_authkey",
     }
 
 
@@ -316,15 +336,33 @@ def test_proof_playbook_checks_pg_up_databases_and_each_login() -> None:
         "temporal",
         "temporal_visibility",
     ]
-    logins = play["tasks"][-1]
-    assert logins["delegate_to"] == "localhost"
-    assert logins["no_log"] is True
-    argv = logins["ansible.builtin.command"]["argv"]
+    tasks = play["tasks"]
+    # Only the optional Tailscale login leaves the data host.
+    tailscale = tasks[-1]
+    assert [t["name"] for t in tasks if t.get("delegate_to") == "localhost"] == [
+        tailscale["name"]
+    ]
+    assert tailscale["when"] == "postgres_service_host is defined"
+    assert tailscale["no_log"] is True
+    argv = tailscale["ansible.builtin.command"]["argv"]
     assert argv[argv.index("-h") + 1] == "{{ postgres_service_host }}"
     assert "postgres_overlay_host" not in text
-    # The service name is required, and a bad value fails before container work.
-    first = play["tasks"][0]["ansible.builtin.assert"]
-    assert "postgres_service_host is defined" in first["that"]
+    # Each login pair runs SELECT 1 through psql in the postgres container,
+    # and the password reaches psql by name only, never in the command line.
+    login = tasks[-2]
+    assert login["loop"] == "{{ postgres_proof_logins }}"
+    argv = login["ansible.builtin.command"]["argv"]
+    assert argv[:7] == ["docker", "compose", "exec", "-T", "-e", "PGPASSWORD", "-e"]
+    assert argv[argv.index("postgres") :][:2] == ["postgres", "psql"]
+    assert argv[argv.index("-h") + 1] == "pgbouncer"
+    assert argv[-2:] == ["-Atc", "SELECT 1"]
+    assert login["no_log"] is True
+    assert "PGPASSWORD" in login["environment"]
+    assert not any("PGPASSWORD=" in arg for arg in argv)
+    # The service name is checked only when given, and a bad value fails early.
+    first = tasks[0]
+    assert first["when"] == "postgres_service_host is defined"
+    first = first["ansible.builtin.assert"]
     assert any(r"^[A-Za-z0-9.-]+\Z" in condition for condition in first["that"])
     assert "svc:postgres" in first["fail_msg"]
     # Every login role is one that provisioning creates.
@@ -378,7 +416,13 @@ def _lines(containers: list[dict]) -> str:
     return "\n".join(json.dumps(container) for container in containers)
 
 
-def _run_up(tmp_path: Path, ps: str | None = None, *, image: bool = True) -> Run:
+def _run_up(
+    tmp_path: Path,
+    ps: str | None = None,
+    *,
+    image: bool = True,
+    networks: tuple[str, ...] = (),
+) -> Run:
     if ps is None:
         ps = _lines([_container(service) for service in SERVICES])
     docker = tmp_path / "docker"
@@ -398,40 +442,56 @@ def _run_up(tmp_path: Path, ps: str | None = None, *, image: bool = True) -> Run
     for task in _tasks("up.yml"):
         if "ansible.builtin.command" not in task:
             continue
-        if not environment.compile_expression(task.get("when", "true"))(**variables):
-            continue
         command = task["ansible.builtin.command"]
         assert command["chdir"] == "{{ postgres_root }}"
-        argv = [
-            environment.from_string(arg).render(**variables) for arg in command["argv"]
-        ]
-        if argv[0] == "docker":
-            argv[0] = str(docker)
-        result = subprocess.run(
-            argv,
-            cwd=tmp_path,
-            check=False,
-            capture_output=True,
-            text=True,
-            env={
-                "FAKE_DOCKER_LOG": str(log),
-                "FAKE_PS": ps,
-                "FAKE_NO_IMAGE": "" if image else "1",
-            },
-        )
+        loop = task.get("loop")
+        if isinstance(loop, str):
+            # Only "{{ <registered>.results }}" loops occur in this role.
+            loop = variables[loop.strip("{ }").removesuffix(".results")]["results"]
+        results = []
+        for item in loop or [None]:
+            scope = variables | {"item": item}
+            if not environment.compile_expression(task.get("when", "true"))(**scope):
+                continue
+            argv = [
+                environment.from_string(arg).render(**scope) for arg in command["argv"]
+            ]
+            if argv[0] == "docker":
+                argv[0] = str(docker)
+            result = subprocess.run(
+                argv,
+                cwd=tmp_path,
+                check=False,
+                capture_output=True,
+                text=True,
+                env={
+                    "FAKE_DOCKER_LOG": str(log),
+                    "FAKE_PS": ps,
+                    "FAKE_NO_IMAGE": "" if image else "1",
+                    "FAKE_NETWORKS": " ".join(networks),
+                },
+            )
+            results.append(
+                {
+                    "item": item,
+                    "rc": result.returncode,
+                    "stdout": result.stdout,
+                    "stdout_lines": result.stdout.splitlines(),
+                }
+            )
         if "register" in task:
-            variables[task["register"]] = {
-                "rc": result.returncode,
-                "stdout": result.stdout,
-                "stdout_lines": result.stdout.splitlines(),
-            }
+            variables[task["register"]] = (
+                {"results": results} if loop else (results or [{"rc": 0}])[0]
+            )
         for name, expression in task.get("vars", {}).items():
             variables[name] = (
                 native.from_string(expression).render(**variables)
                 if isinstance(expression, str)
                 else expression
             )
-        failed = ("failed_when" not in task and result.returncode != 0) or not all(
+        failed = (
+            "failed_when" not in task and any(r["rc"] != 0 for r in results)
+        ) or not all(
             environment.compile_expression(condition)(**variables)
             for condition in task.get("until", [])
         )
@@ -446,10 +506,41 @@ def test_up_starts_compose_and_waits_for_all_services(tmp_path: Path) -> None:
     assert not run.failed
     assert run.commands == [
         f"image inspect {IMAGE}",
+        "network inspect backup",
+        "network inspect temporal",
+        "network create backup",
+        "network create temporal",
         "up -d --wait --remove-orphans",
         "ps --all --format json",
         "exec -T postgres pg_isready -U postgres -d postgres",
     ]
+
+
+def test_up_creates_a_missing_network_before_compose_starts(tmp_path: Path) -> None:
+    run = _run_up(tmp_path, networks=("backup",))
+    assert not run.failed
+    assert run.commands[1:5] == [
+        "network inspect backup",
+        "network inspect temporal",
+        "network create temporal",
+        "up -d --wait --remove-orphans",
+    ]
+
+
+def test_a_second_apply_creates_no_network(tmp_path: Path) -> None:
+    run = _run_up(tmp_path, networks=tuple(NETWORKS))
+    assert not run.failed
+    assert not [c for c in run.commands if c.startswith("network create")]
+    assert run.commands[1:4] == [
+        "network inspect backup",
+        "network inspect temporal",
+        "up -d --wait --remove-orphans",
+    ]
+
+
+def test_compose_keeps_both_networks_external() -> None:
+    networks = yaml.safe_load((APP / "compose.yaml").read_text())["networks"]
+    assert all(networks[name] == {"external": True} for name in NETWORKS)
 
 
 def test_up_builds_the_image_before_compose_when_it_is_missing(tmp_path: Path) -> None:
@@ -458,7 +549,7 @@ def test_up_builds_the_image_before_compose_when_it_is_missing(tmp_path: Path) -
     assert run.commands[:3] == [
         f"image inspect {IMAGE}",
         f"build.sh {IMAGE}",
-        "up -d --wait --remove-orphans",
+        "network inspect backup",
     ]
 
 

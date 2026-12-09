@@ -96,8 +96,8 @@ The two-review requirement for these paths is suspended by operator decision of 
 | `.github/rulesets/**` | Sets branch protection, approval requirements, and required checks. Planned, the folder isn't present yet. |
 | `factory/cli/src/tbhbdev/merge/**` | The merge code decides when a pull request may merge. |
 | `factory/cli/src/tbhbdev/review/**` | The review code decides which runs clear a head commit. |
-| `factory/cli/src/tbhbdev/review/review_data/**` | The review checklist, template, and schema decide what a review run must cover. |
-| `factory/cli/src/tbhbdev/review/review_prompt_data/**` | The tier prompts decide what each review run checks. |
+| `factory/cli/src/tbhbdev/review/data/**` | The review checklist, template, and schema decide what a review run must cover. |
+| `factory/cli/src/tbhbdev/review/prompt_data/**` | The tier prompts decide what each review run checks. |
 | `lib/renovate-config/**` | Sets the presets and rules for the Renovate app's pull requests. |
 | `lib/rules/BUILD.bazel` | Wires the required status and review policy targets that select what those checks inspect. |
 | `lib/rules/lint/BUILD.bazel` | Wires the review policy and repository check targets to the gate code and inputs. |

@@ -72,6 +72,13 @@ def test_body() -> None:
         assert unfinished not in other
 
 
+def test_body_names_the_issue_note() -> None:
+    note = "Issues/demo/example-slug.md"
+    noted = draft_pr.body(1, [], saved=False, note=note)
+    assert noted.endswith(f"\n\nIssue note `{note}`")
+    assert "Issue note" not in draft_pr.body(1, [], saved=False)
+
+
 def test_open_draft_skips_kept_local_publication(mocker: MockerFixture) -> None:
     written: list[tuple[str, str]] = []
 

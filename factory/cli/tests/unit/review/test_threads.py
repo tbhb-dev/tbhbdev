@@ -5,11 +5,11 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
-from integration.review.test_review_doc import FakeApi
 
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.review import review, threads
 from tbhbdev.support.github import graphql as github_graphql
+from tbhbdev.testing.fakes.review_api import FakeAPI
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -64,8 +64,8 @@ def reply(**data: object) -> dict[str, object]:
     return {"data": data}
 
 
-def setup_api(mocker: MockerFixture, *responses: object) -> FakeApi:
-    api = FakeApi(*responses)
+def setup_api(mocker: MockerFixture, *responses: object) -> FakeAPI:
+    api = FakeAPI(*responses)
     mocker.patch.object(review, "GhApi", autospec=True, return_value=api)
     mocker.patch.object(
         pr_repository, "origin_repository", autospec=True, return_value=REPO
@@ -183,7 +183,7 @@ def test_refusals_stop_before_mutation(
         [page(cursor="next", more=True), page(cursor="next", more=True)]],
 )  # fmt: skip
 def test_invalid_thread_pages(bad_pages: list[object]) -> None:
-    api = FakeApi(*bad_pages)
+    api = FakeAPI(*bad_pages)
     with pytest.raises(
         threads.ReviewError,
         match=r"^GitHub returned no usable review thread page$",
@@ -196,7 +196,7 @@ def test_invalid_thread_pages(bad_pages: list[object]) -> None:
         {"id": "PRRT_other", "isResolved": True}, {"id": THREAD, "isResolved": 1}],
 )  # fmt: skip
 def test_mutation_must_confirm_the_requested_state(changed: object) -> None:
-    api = FakeApi(reply(node=NODE), reply(resolveReviewThread={"thread": changed}))
+    api = FakeAPI(reply(node=NODE), reply(resolveReviewThread={"thread": changed}))
     with pytest.raises(
         threads.ReviewError, match=f"did not confirm resolve for thread {THREAD}"
     ):

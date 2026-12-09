@@ -23,8 +23,9 @@ filegroup(
 cli_py_test(
     name = "test_review_eval",
     srcs = ["test_review_eval.py"],
-    data = ["//factory/cli/src/tbhbdev/review:review_prompt_data"],
+    data = ["//factory/cli/src/tbhbdev/review:prompt_data"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/review:review_eval",
         "//factory/cli/src/tbhbdev/support:go_activation",
@@ -57,15 +58,15 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:threads",
         "//factory/cli/src/tbhbdev/support/github:graphql",
+        "//factory/cli/src/tbhbdev/testing/fakes:review_api",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/integration/review:test_review_doc_support",
         "@cli_pip//pytest",
     ],
 )
 
 cli_py_test(
-    name = "test_review_data",
-    srcs = ["test_review_data.py"],
+    name = "test_data",
+    srcs = ["test_data.py"],
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/review",

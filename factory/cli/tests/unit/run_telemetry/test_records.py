@@ -1,22 +1,26 @@
 """Without an endpoint a run-free sender posts nothing; the environment names it."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from tbhbdev.run_telemetry import records
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 KEYS = {"tbhb.run.id": "run-1", "host.name": "box"}
 
 
 @pytest.mark.parametrize("endpoint", [None, ""])
 def test_without_an_endpoint_nothing_is_sent(
-    monkeypatch: pytest.MonkeyPatch, endpoint: str | None
+    mocker: MockerFixture, endpoint: str | None
 ) -> None:
-    def refuse(*_: object, **__: object) -> None:
-        pytest.fail("posted without an endpoint")
-
-    monkeypatch.setattr(records.httpx2, "post", refuse)
+    post = mocker.patch.object(records.httpx2, "post", autospec=True)
 
     records.send(endpoint, KEYS, "hello")
+
+    post.assert_not_called()
 
 
 def test_from_environment_reads_endpoint_and_keys(

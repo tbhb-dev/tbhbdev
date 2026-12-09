@@ -86,7 +86,7 @@ leapsectz right/UTC
 
 
 def test_template_renders_exactly_two_lines_with_a_final_newline() -> None:
-    environment = jinja2.Environment(  # noqa: S701 - chrony text, not HTML
+    environment = jinja2.Environment(
         loader=jinja2.FileSystemLoader(ROLE / "templates"),
         undefined=jinja2.StrictUndefined,
         keep_trailing_newline=True,

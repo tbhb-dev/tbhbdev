@@ -134,6 +134,7 @@ services:
     depends_on:
       - pgbouncer
     environment:
+      TS_AUTHKEY: file:/run/secrets/ts_authkey
       TS_AUTH_ONCE: "true"
       TS_EXTRA_ARGS: --advertise-tags=tag:postgres
       TS_HOSTNAME: ${POSTGRES_OVERLAY_HOST:?Set the Postgres overlay host}
@@ -145,6 +146,7 @@ services:
         source: ${POSTGRES_OVERLAY_STATE_DIR:-./ts-state}
         target: /var/lib/tailscale
       - ./serve.json:/config/serve.json:ro
+      - ./.secrets/ts_authkey:/run/secrets/ts_authkey:ro
 
 networks:
   default: {}
