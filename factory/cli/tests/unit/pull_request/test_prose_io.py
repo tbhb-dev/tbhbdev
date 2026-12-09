@@ -476,30 +476,6 @@ def test_check_outgoing_scans_and_refuses(scans: list[tuple[str, str]]) -> None:
     assert client.calls == []
 
 
-def test_close_comment_refuses_a_secret_before_any_request(
-    gh: Gh, mocker: MockerFixture
-) -> None:
-    refuse = mocker.patch.object(
-        close.content, "check_outgoing", side_effect=cw.Refused("secret")
-    )
-    with pytest.raises(SystemExit, match="secret"):
-        close.close_comment("ghp_" + "a" * 36, "", trailer_line(), "tbhb-dev/tbhbdev")
-    assert refuse.call_args.args[2:] == ("close comment", "tbhb-dev/tbhbdev")
-    assert gh.calls == []
-
-
-def test_close_comment_refuses_a_vale_error_before_any_request(
-    gh: Gh, mocker: MockerFixture
-) -> None:
-    lint = mocker.patch.object(
-        pr_prose, "lint", return_value=[(1, "vale ai-tells.Phrase: avoid this")]
-    )
-    with pytest.raises(SystemExit, match=r"line 1: vale ai-tells\.Phrase"):
-        close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
-    assert lint.call_args.kwargs["vale_only"] is True
-    assert gh.calls == []
-
-
 def test_close_refuses_a_flagged_comment_without_closing(
     gh: Gh, mocker: MockerFixture
 ) -> None:

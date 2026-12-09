@@ -85,6 +85,7 @@ def gh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gh:
     stub = Gh()
     monkeypatch.setattr(close, "gh", stub)
     monkeypatch.setattr(close.content, "check_outgoing", Mock())
+    monkeypatch.setattr(close.pr_publish, "scan_secrets", Mock())
     monkeypatch.setattr(close.pr_prose, "lint", Mock(return_value=[]))
     monkeypatch.setattr(repository, "origin_repository", lambda: "tbhb-dev/tbhbdev")
 
@@ -107,6 +108,81 @@ def trailer_line() -> str:
     value = attribution.posting_value(ENV)
     assert value is not None
     return f"{identity_trailers.KEY_GEN}: {value}"
+
+
+@pytest.fixture
+def comment_client(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    client = Mock()
+    client.rest.return_value = {"full_name": "example/demo", "visibility": "public"}
+    monkeypatch.setattr(close.content, "resolve_client", Mock(return_value=client))
+    monkeypatch.setattr(close.content, "resolve", Mock(return_value="gitleaks"))
+    monkeypatch.setattr(
+        close.pr_publish.pr_tools, "find_tool", Mock(return_value="gitleaks")
+    )
+    return client
+
+
+def test_close_comment_refuses_a_secret_before_any_request(
+    comment_client: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = "ghp_" + "aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5"
+    refusal = close.content.secret_scan.FindingRefusal(
+        "close comment", [(1, "github-pat")]
+    )
+    scan = Mock(side_effect=refusal)
+    monkeypatch.setattr(close.content.secret_scan, "scan", scan)
+    lint = Mock()
+    monkeypatch.setattr(close.pr_prose, "lint", lint)
+
+    with pytest.raises(SystemExit, match="gitleaks finds a secret") as error:
+        close.close_comment(token, "", POSTING, "example/demo")
+
+    assert scan.call_args.args == (f"{token}\n\n{POSTING}\n", "close comment")
+    assert token not in str(error.value)
+    lint.assert_not_called()
+    assert comment_client.mock_calls == []
+
+
+def test_close_comment_refuses_a_vale_error_before_any_request(
+    comment_client: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(close.content.secret_scan, "scan", Mock())
+    lint = Mock(return_value=[(1, "vale ai-tells.Phrase: avoid this")])
+    monkeypatch.setattr(close.pr_prose, "lint", lint)
+
+    with pytest.raises(SystemExit, match=r"line 1: vale ai-tells\.Phrase"):
+        close.close_comment("Done.", "", POSTING, "example/demo")
+
+    assert lint.call_args.kwargs["vale_only"] is True
+    assert comment_client.mock_calls == []
+
+
+def test_close_comment_applies_destination_rules_after_local_checks(
+    comment_client: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checks = Mock(spec=object)
+    problems: list[tuple[int, str]] = []
+    scan = Mock(spec=close.content.secret_scan.scan)
+    lint = Mock(spec=close.pr_prose.lint, return_value=problems)
+    checks.attach_mock(scan, "scan")
+    checks.attach_mock(lint, "lint")
+    checks.attach_mock(comment_client, "client")
+    monkeypatch.setattr(close.content.secret_scan, "scan", scan)
+    monkeypatch.setattr(close.pr_prose, "lint", lint)
+
+    assert close.close_comment("Done.", "", POSTING, "example/demo") == (
+        f"Done.\n\n{POSTING}\n"
+    )
+    assert [call[0] for call in checks.mock_calls] == [
+        "scan",
+        "lint",
+        "client.rest",
+        "scan",
+    ]
+    assert [call.kwargs["visibility"] for call in scan.call_args_list] == [
+        "PRIVATE",
+        "PUBLIC",
+    ]
 
 
 def test_close_pr_it_opened_comments_the_reason_and_the_trailer(
