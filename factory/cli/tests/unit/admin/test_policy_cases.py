@@ -606,7 +606,7 @@ def test_unknown_settings(path: str) -> None:
                     "custom_branch_policies": False,
                 },
             },
-            "environments",
+            "administration",
         ),
         (
             "PUT",
@@ -629,12 +629,17 @@ def test_unknown_settings(path: str) -> None:
             "administration",
         ),
         ("PUT", "/repos/tbhb-dev/widget/actions/secrets/build", {}, "secrets"),
-        ("PATCH", "/repos/tbhb-dev/widget/actions/variables/name", {}, "variables"),
+        (
+            "PATCH",
+            "/repos/tbhb-dev/widget/actions/variables/name",
+            {},
+            "actions_variables",
+        ),
         (
             "PUT",
             "/orgs/tbhb-dev/actions/variables/name/repositories/7",
             None,
-            "organization_variables",
+            "organization_actions_variables",
         ),
         ("GET", "/repos/tbhb-dev/widget/actions/runners", None, "administration"),
         (
@@ -713,13 +718,13 @@ def test_unknown_settings(path: str) -> None:
             "POST",
             "/orgs/tbhb-dev/actions/variables",
             {"name": "n", "value": "v"},
-            "organization_variables",
+            "organization_actions_variables",
         ),
         (
             "POST",
             "/orgs/tbhb-dev/actions/variables",
             {"name": "n", "value": "v", "visibility": "selected"},
-            "organization_variables",
+            "organization_actions_variables",
         ),
         ("PATCH", "/repos/tbhb-dev/widget/properties/values", {}, "custom_properties"),
         (

@@ -50,7 +50,7 @@ type: Reference
 | `TBHBDEV_ISSUE_SNAPSHOT` | `issue.snapshot` | `setting` | path | .tbhbdev/issue-snapshot.sqlite3 | issue | `environment` | No | active |
 | `TBHBDEV_ISSUE_STORE` | `issue.store` | `setting` | path | checkout-local defaults for snapshots and issue writes | issue | `environment` | No | active |
 | `TBHBDEV_ISSUE_WRITER` | `issue.writer` | `setting` | vault or GitHub | GitHub for qualified comments, otherwise command routing | issue | `environment` | No | active |
-| `TBHBDEV_LOKI_URL` | `loop.loki_url` | `setting` | URL | required to query | self-improve | `environment` | No | active |
+| `TBHBDEV_LOKI_URL` | `loop.loki_url` | `setting` | URL | required to query | session-archive | `environment` | No | active |
 | `TBHBDEV_NO_USER_CONFIG` | `load.no_user_config` | `loader_control` | boolean | false | `factory/config/load` | `environment`, `flags` | No | active |
 | `TBHBDEV_OUTPUT` | `output.format` | `setting` | enum human/plain/json | agent or terminal detection | result leaves | `environment`, `flags` | No | planned |
 | `TBHBDEV_SNAPSHOT_CREDENTIAL` | `issue.snapshot_credential` | `setting` | text | default | issue | `environment` | No | active |
