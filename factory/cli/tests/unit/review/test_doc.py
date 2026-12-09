@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev.review import review_doc
+from tbhbdev.review import doc as review_doc
 
 if TYPE_CHECKING:
     from collections.abc import Callable

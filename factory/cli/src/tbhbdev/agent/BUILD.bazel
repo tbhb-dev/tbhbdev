@@ -308,7 +308,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/review",
-        "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/review:doc",
         "//factory/cli/src/tbhbdev/support:github_tls",
         "@cli_pip//httpx2",
     ],

@@ -12,7 +12,7 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request import prose as pr_prose
-from tbhbdev.review import review_inline
+from tbhbdev.review import inline
 from tbhbdev.support import tools
 
 if TYPE_CHECKING:
@@ -252,7 +252,7 @@ def submit_review(
 ) -> int | None:
     """Submit the body and any inline findings in one review."""
     diff = None
-    findings = review_inline.findings(review.body)
+    findings = inline.findings(review.body)
     if any(finding.location for finding in findings):
         try:
             pull = cast("dict[str, dict[str, str]]", request("GET", review.path, None))
@@ -262,7 +262,7 @@ def submit_review(
             diff = compare(f"{repository}/compare/{base}...{review.commit}?per_page=1")
         except (ReviewError, KeyError, TypeError) as exc:
             warn(f"inline comments skipped: {exc}")
-    body, comments = review_inline.render(review.body, findings, diff)
+    body, comments = inline.render(review.body, findings, diff)
     if problems := check_review(
         body, metadata=review.metadata, event=review.event, posted=True
     ):

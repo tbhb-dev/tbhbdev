@@ -4,7 +4,7 @@
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
-# gazelle:resolve py integration.review.test_review_doc //factory/cli/tests/integration/review:test_review_doc_support
+# gazelle:resolve py integration.review.test_doc //factory/cli/tests/integration/review:test_doc_support
 
 package(default_testonly = True)
 
@@ -21,30 +21,30 @@ filegroup(
 )
 
 cli_py_test(
-    name = "test_review_policy",
-    srcs = ["test_review_policy.py"],
+    name = "test_policy",
+    srcs = ["test_policy.py"],
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/review",
-        "//factory/cli/src/tbhbdev/review:review_policy",
+        "//factory/cli/src/tbhbdev/review:policy",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
 
 cli_py_test(
-    name = "test_review_threads",
-    srcs = ["test_review_threads.py"],
+    name = "test_threads",
+    srcs = ["test_threads.py"],
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/review",
-        "//factory/cli/src/tbhbdev/review:review_threads",
+        "//factory/cli/src/tbhbdev/review:threads",
         "//factory/cli/src/tbhbdev/support:github_graphql",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/integration/review:test_review_doc_support",
+        "//factory/cli/tests/integration/review:test_doc_support",
         "@cli_pip//pytest",
     ],
 )
@@ -62,23 +62,23 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_review_doc",
-    srcs = ["test_review_doc.py"],
+    name = "test_doc",
+    srcs = ["test_doc.py"],
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
-        "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/review:doc",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )
 
 cli_py_test(
-    name = "test_review_inline",
-    srcs = ["test_review_inline.py"],
+    name = "test_inline",
+    srcs = ["test_inline.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/review:review_inline",
+        "//factory/cli/src/tbhbdev/review:inline",
         "//factory/cli/tests:conftest",
     ],
 )

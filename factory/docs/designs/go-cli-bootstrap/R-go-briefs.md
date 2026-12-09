@@ -63,7 +63,7 @@ Place this text beside the existing lenses in `factory/cli/src/tbhbdev/review/re
 - G6 Does Gazelle produce a clean tree? Do module, arch, modern Go and nogo checks pass on the changed packages and their tests?
 ```
 
-The resource glob already includes text files. Extend the instructions selection in `review/review_prompt.py` and its caller so Go-touching changes render these instructions once. Check each template against Go-only, mixed and non-Go fixtures, including delta review and a CI failure. Verify the ordinary lenses and delta text still render. [Template and lens issues](H-bootstrap-tooling.md)
+The resource glob already includes text files. Extend the instructions selection in `review/prompt.py` and its caller so Go-touching changes render these instructions once. Check each template against Go-only, mixed and non-Go fixtures, including delta review and a CI failure. Verify the ordinary lenses and delta text still render. [Template and lens issues](H-bootstrap-tooling.md)
 
 ## B3 measures the briefs before activation
 

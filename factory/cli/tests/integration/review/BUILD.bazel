@@ -31,7 +31,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/review",
-        "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/review:doc",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:cue_fixtures",
         "//factory/cli/tests/unit/pull_request:pr_test_support",
@@ -41,8 +41,8 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_review_doc",
-    srcs = ["test_review_doc.py"],
+    name = "test_doc",
+    srcs = ["test_doc.py"],
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["imported"],
@@ -51,7 +51,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/review",
-        "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/review:doc",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:cue_fixtures",
         "@cli_pip//pytest",
@@ -59,14 +59,14 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_review_prompt",
-    srcs = ["test_review_prompt.py"],
+    name = "test_prompt",
+    srcs = ["test_prompt.py"],
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:content_review",
-        "//factory/cli/src/tbhbdev/review:review_doc",
-        "//factory/cli/src/tbhbdev/review:review_prompt",
+        "//factory/cli/src/tbhbdev/review:doc",
+        "//factory/cli/src/tbhbdev/review:prompt",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:cue_fixtures",
         "@cli_pip//pytest",

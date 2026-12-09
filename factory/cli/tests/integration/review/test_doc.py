@@ -10,9 +10,9 @@ from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.prose import lint as lint_review_prose
+from tbhbdev.review import doc as review
 from tbhbdev.review import review as cli
-from tbhbdev.review import review_doc as review
-from tbhbdev.review.review_doc import Existing, ReviewDoc
+from tbhbdev.review.doc import Existing, ReviewDoc
 
 if TYPE_CHECKING:
     from pathlib import Path

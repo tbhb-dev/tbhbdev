@@ -29,9 +29,9 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":review_doc",
-        ":review_policy",
-        ":review_threads",
+        ":doc",
+        ":policy",
+        ":threads",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:body",
@@ -47,13 +47,13 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "review_doc",
-    srcs = ["review_doc.py"],
+    name = "doc",
+    srcs = ["doc.py"],
     data = [":review_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":review_inline",
+        ":inline",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
@@ -64,16 +64,16 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "review_inline",
-    srcs = ["review_inline.py"],
+    name = "inline",
+    srcs = ["inline.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev:content_model"],
 )
 
 cli_py_library(
-    name = "review_policy",
-    srcs = ["review_policy.py"],
+    name = "policy",
+    srcs = ["policy.py"],
     data = [":review_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
@@ -84,27 +84,27 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "review_prompt",
-    srcs = ["review_prompt.py"],
+    name = "prompt",
+    srcs = ["prompt.py"],
     data = [":review_prompt_data"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":doc",
+        ":policy",
         ":review",
-        ":review_doc",
-        ":review_policy",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/support:design_report",
     ],
 )
 
 cli_py_library(
-    name = "review_threads",
-    srcs = ["review_threads.py"],
+    name = "threads",
+    srcs = ["threads.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":review_doc",
+        ":doc",
         "//factory/cli/src/tbhbdev/support:github_graphql",
     ],
 )

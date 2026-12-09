@@ -46,9 +46,9 @@ factory/cli/tests/integration/gh_app/test_command.py
 factory/cli/tests/integration/gh_app/test_shim_probe.py
 factory/cli/tests/integration/gh_app/test_signing.py
 factory/cli/tests/integration/gh_app/test_state.py
+factory/cli/tests/integration/review/test_doc.py
+factory/cli/tests/integration/review/test_prompt.py
 factory/cli/tests/integration/review/test_review.py
-factory/cli/tests/integration/review/test_review_doc.py
-factory/cli/tests/integration/review/test_review_prompt.py
 factory/cli/tests/integration/support/test_ssh_io.py
 factory/cli/tests/integration/test_content_review.py
 factory/cli/tests/remote_script_example.py
@@ -208,7 +208,7 @@ factory/cli/tests/unit/repo/test_bootstrap_create.py
 factory/cli/tests/unit/repo/test_bootstrap_gh.py
 factory/cli/tests/unit/repo/test_bootstrap_log.py
 factory/cli/tests/unit/repo/test_settings.py
-factory/cli/tests/unit/review/test_review_threads.py
+factory/cli/tests/unit/review/test_threads.py
 factory/cli/tests/unit/support/test_git_io.py
 factory/cli/tests/unit/support/test_tools_io.py
 factory/cli/tests/unit/test_gitleaks_check.py
