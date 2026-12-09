@@ -1,0 +1,61 @@
+---
+argument_specs:
+  main:
+    short_description: Run the host-health worker under its own account on Linux and macOS
+    description:
+      - >-
+        Builds the worker from factory/host-health on the controller, creates the account and its
+        private state folder, and installs a systemd unit on Linux or a LaunchDaemon on macOS.
+        Every setting is a flag in the unit or the property list.
+    options:
+      host_health_worker_uid:
+        type: int
+        required: true
+        description: Numeric user ID of the account, from the inventory. It must be free.
+      host_health_worker_gid:
+        type: int
+        required: true
+        description: Numeric group ID of the account, from the inventory. It must be free.
+      host_health_worker_host:
+        type: str
+        required: true
+        description: Host name that selects the host-health-<host> task queue.
+      host_health_worker_address:
+        type: str
+        required: true
+        description: Temporal frontend address as HOST:PORT.
+      host_health_worker_tls_ca:
+        type: path
+        required: true
+        description: CA file of the Temporal frontend.
+      host_health_worker_account:
+        type: str
+        default: temporal-health
+        description: Account name that runs the worker and owns the state folder.
+      host_health_worker_binary:
+        type: path
+        default: /usr/local/bin/host-health
+        description: Destination path of the worker binary.
+      host_health_worker_state_dir:
+        type: path
+        default: /var/lib/temporal-health
+        description: State folder that holds client.crt and client.key, mode 0700.
+      host_health_worker_health_address:
+        type: str
+        default: 127.0.0.1:8080
+        description: Loopback address of the health endpoints.
+      host_health_worker_renew_url:
+        type: str
+        default: ""
+        description: Renew endpoint of the CA. Empty turns renewal off.
+      host_health_worker_renew_root:
+        type: path
+        default: ""
+        description: Root file of a renewed chain. Set it together with the renew endpoint.
+      host_health_worker_repo:
+        type: path
+        description: Path to the monorepo root on the controller.
+      host_health_worker_run:
+        type: bool
+        default: true
+        description: Enable and start the service. False only where systemd is not running.

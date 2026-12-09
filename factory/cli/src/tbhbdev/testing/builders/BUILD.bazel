@@ -182,3 +182,21 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
     ],
 )
+
+cli_py_library(
+    name = "agent_host_example",
+    srcs = ["agent_host_example.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent",
+        ":run_request",
+        "//factory/cli/src/tbhbdev/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest",
+    ],
+)

@@ -3,17 +3,17 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import (
-    build_settings,
-    pull_requests_app_settings,
-    run_request,
-)
 
 from tbhbdev import secrets
 from tbhbdev.agent import credentials
 from tbhbdev.agent.model import Credentials, Invalid
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.testing.builders.agent_host_example import (
+    build_settings,
+    pull_requests_app_settings,
+    run_request,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

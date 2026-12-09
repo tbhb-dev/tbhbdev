@@ -62,3 +62,36 @@ def test_each_refusal_names_its_rule() -> None:
         "script-shebang",
         "script-location",
     ]
+
+
+def test_uv_project_files_and_shebangs() -> None:
+    place = Place("/example/work", "/example", None)
+    libexec = "~/.local/libexec/tbhb/"
+    uv = (
+        "#!/usr/bin/env -S uv run --no-sync --project ${HOME}/.local/libexec/tbhb"
+        " --python 3.15 python -I"
+    )
+    for name in ("pyproject.toml", "uv.lock", ".python-version", ".venv/bin/x.py"):
+        assert (
+            refusal(place.write(libexec + name), place, exists=False, names=None)
+            is None
+        )
+    for name in ("setup.cfg", "sub/uv.lock", "README.md"):
+        write = place.write(libexec + name)
+        assert refusal(write, place, exists=False, names=None) is not None
+    script = f"{libexec}2026-11-11-owner-tool.py"
+    for line in (uv, "#!/usr/bin/env -S python3 -I"):
+        write = place.write(script, first_line=line)
+        assert refusal(write, place, exists=False, names=None) is None
+    write = place.write(script, first_line=uv + " -x")
+    assert refusal(write, place, exists=False, names=None) is not None
+
+
+def test_only_the_lock_file_may_be_overwritten() -> None:
+    place = Place("/example/work", "/example", None)
+    libexec = "~/.local/libexec/tbhb/"
+    lock = place.write(libexec + "uv.lock")
+    assert refusal(lock, place, exists=True, names=None) is None
+    for name in ("pyproject.toml", ".python-version", "2026-11-11-owner-tool.py"):
+        write = place.write(libexec + name)
+        assert refusal(write, place, exists=True, names=None) is not None

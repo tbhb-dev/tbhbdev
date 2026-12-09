@@ -7,14 +7,14 @@ from typing import Unpack
 lazy from pathlib import Path
 
 import pytest
-from agent_host_example import (
+
+from tbhbdev.agent import host_tools, worktree_checkout, worktree_git
+from tbhbdev.testing.builders.agent_host_example import (
     HostGitOptions,
     git,
     repository,
     run_request,
 )
-
-from tbhbdev.agent import host_tools, worktree_checkout, worktree_git
 
 
 def test_git_suppresses_command_errors_and_returns_text(

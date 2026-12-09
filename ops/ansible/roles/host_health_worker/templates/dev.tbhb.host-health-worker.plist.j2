@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.tbhb.host-health-worker</string>
+    <key>UserName</key>
+    <string>{{ host_health_worker_account | e }}</string>
+    <key>WorkingDirectory</key>
+    <string>{{ host_health_worker_state_dir | e }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ host_health_worker_binary | e }}</string>
+        <string>-host</string>
+        <string>{{ host_health_worker_host | e }}</string>
+        <string>-address</string>
+        <string>{{ host_health_worker_address | e }}</string>
+        <string>-tls-ca</string>
+        <string>{{ host_health_worker_tls_ca | e }}</string>
+        <string>-tls-cert</string>
+        <string>{{ host_health_worker_state_dir | e }}/client.crt</string>
+        <string>-tls-key</string>
+        <string>{{ host_health_worker_state_dir | e }}/client.key</string>
+        <string>-health-address</string>
+        <string>{{ host_health_worker_health_address | e }}</string>
+{% if host_health_worker_renew_url | length > 0 %}
+        <string>-renew-url</string>
+        <string>{{ host_health_worker_renew_url | e }}</string>
+        <string>-renew-root</string>
+        <string>{{ host_health_worker_renew_root | e }}</string>
+{% endif %}
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>{{ host_health_worker_state_dir | e }}/host-health.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{ host_health_worker_state_dir | e }}/host-health.log</string>
+</dict>
+</plist>

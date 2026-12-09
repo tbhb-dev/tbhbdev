@@ -49,7 +49,7 @@
           - bash
           - -c
           - |
-            exec 3<>/dev/tcp/postgres-exporter/9187
+            exec 3<>/dev/tcp/pg-exporter/9187
             printf 'GET /metrics HTTP/1.0\r\n\r\n' >&3
             cat <&3
         chdir: "{{ postgres_root }}"

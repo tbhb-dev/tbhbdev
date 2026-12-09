@@ -16,12 +16,6 @@ lazy from collections.abc import Callable
 
 import httpx2
 import pytest
-from agent_host_example import (
-    constant,
-    git,
-    host_settings,
-    make_run,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     Child,
@@ -56,6 +50,12 @@ from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
+from tbhbdev.testing.builders.agent_host_example import (
+    constant,
+    git,
+    host_settings,
+    make_run,
+)
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]

@@ -145,6 +145,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_event_gateway_deploy.py",
     "test_first_run.py",
     "test_host_hardening.py",
+    "test_host_health_worker.py",
     "test_inventory_ssh.py",
     "test_launchers.py",
     "test_mac_snapshot_thin.py",

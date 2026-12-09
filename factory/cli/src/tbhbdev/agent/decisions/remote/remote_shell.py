@@ -71,11 +71,17 @@ field() {
 
 HELPERS = (
     FILE_HELPERS
-    + r"""tmux_state() {
-    error=$(tmux -S "$s/agents" -f /dev/null "$1" -t "=$2" 2>&1)
+    + r"""bounded() {
+    if command -v timeout >/dev/null 2>&1; then timeout 10 "$@"
+    elif command -v gtimeout >/dev/null 2>&1; then gtimeout 10 "$@"
+    else perl -e 'alarm 10; exec @ARGV or exit 127' -- "$@"; fi
+}
+tmux_state() {
+    error=$(bounded tmux -S "$s/agents" -f /dev/null "$1" -t "=$2" 2>&1)
     code=$?
     present=1
     if test "$code" -eq 0; then return; fi
+    # A hung tmux socket ends the probe at the 10 second limit, never as absent.
     test "$code" -eq 1 || exit 75
     case "$error" in
         "can't find session:"*|"no server running on "*) present=0 ;;

@@ -5,13 +5,6 @@ from pathlib import Path
 from typing import Unpack
 
 import pytest
-from agent_host_example import (
-    HostGitOptions,
-    constant,
-    git,
-    repository,
-    run_request,
-)
 
 from tbhbdev.agent import (
     worktree_checkout,
@@ -21,6 +14,13 @@ from tbhbdev.agent import (
     worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.agent_host_example import (
+    HostGitOptions,
+    constant,
+    git,
+    repository,
+    run_request,
+)
 
 URL = "https://github.com/tbhb-dev/example-repo.git"
 

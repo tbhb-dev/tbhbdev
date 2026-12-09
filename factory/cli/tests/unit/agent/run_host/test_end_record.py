@@ -5,9 +5,9 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import make_run
 
 from tbhbdev.agent.run_host import end_record
+from tbhbdev.testing.builders.agent_host_example import make_run
 
 if TYPE_CHECKING:
     from pathlib import Path

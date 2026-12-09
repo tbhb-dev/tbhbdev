@@ -6,10 +6,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import commit, git, repository, run_request
 
 from tbhbdev.agent import run_stop_hook, runfiles
 from tbhbdev.agent.run_stop_hook import main
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    git,
+    repository,
+    run_request,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
