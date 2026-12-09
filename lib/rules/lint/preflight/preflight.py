@@ -74,8 +74,10 @@ AGENT_CHECKS = (
     "prose",
     "lint-baselines",
     "pr-size",
+    "design-report",
     "commit-subjects",
 )
+ROOT_MODULE_FILES = frozenset({"MODULE.bazel", "MODULE.bazel.lock"})
 ALWAYS = (
     *RANGE_TARGETS,
     *FIXED_COMMANDS,
@@ -93,6 +95,15 @@ def type_checks_for(paths: list[str]) -> tuple[str, ...]:
         for name, (prefix, _) in TYPE_CHECKS.items()
         if any(path.startswith(prefix) for path in paths)
     )
+
+
+def agent_checks_for(paths: list[str]) -> tuple[str, ...]:
+    """The stages a run records before a push: module-tidy joins for module files."""
+    module_changed = any(
+        path in ROOT_MODULE_FILES or path.rpartition("/")[2] == "go.mod"
+        for path in paths
+    )
+    return (*AGENT_CHECKS, "module-tidy") if module_changed else AGENT_CHECKS
 
 
 def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
@@ -677,15 +688,18 @@ async def finalize_records(
     results: list[tuple[str, Outcome]],
     check: str | None,
     recorded: set[str] | None,
+    paths: list[str],
 ) -> None:
     """Record or invalidate the passing preflight results after a run."""
     if not check:
         await record_result(revisions, results)
     elif False in (outcome for _, outcome in results):
         await invalidate_passing_records(revisions)
-    elif recorded is not None and set(AGENT_CHECKS).issubset(recorded):
+    elif recorded is not None and set(agent_checks_for(paths)).issubset(recorded):
         await record_result(
-            revisions, [(name, True) for name in AGENT_CHECKS], suffix=".agent"
+            revisions,
+            [(name, True) for name in agent_checks_for(paths)],
+            suffix=".agent",
         )
 
 
@@ -728,7 +742,7 @@ async def main() -> int:
     results, recorded = await run_checks(checks, revisions, scratch, args.check, paths)
     sys.stdout.write(summary(results, args.base) + "\n")
     passed = False not in (outcome for _, outcome in results)
-    await finalize_records(revisions, results, args.check, recorded)
+    await finalize_records(revisions, results, args.check, recorded, paths)
     word = "pass" if passed else "fail"
     say(f"Preflight finished in {clock() - started:.0f} s: {word}")
     reports = {"design-report.md", "agent-capacity.sarif"}
