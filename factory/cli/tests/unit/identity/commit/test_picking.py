@@ -5,16 +5,16 @@
 """Tests for identity commit picking."""
 
 import pytest
-from unit.identity.identity_examples import (
+
+from tbhbdev.identity import trailers
+from tbhbdev.identity.commit import picking as commit_picking
+from tbhbdev.testing.builders.identity import (
     ASSIST_OTHER,
     SHA_A,
     SHA_B,
     SRC_GEN,
     SRC_GEN_NO_MODEL,
 )
-
-from tbhbdev.identity import trailers
-from tbhbdev.identity.commit import picking as commit_picking
 
 TOOL_GEN = "tbhbdev command=pr-create;version=1;launch=sha-256-64:0123456789abcdef"
 

@@ -112,9 +112,6 @@ factory/cli/tests/unit/install/test_command_io.py
 factory/cli/tests/unit/install/test_files.py
 factory/cli/tests/unit/install/test_session_io.py
 factory/cli/tests/unit/install/test_version_check.py
-factory/cli/tests/unit/loop_conform/test_checks_kit.py
-factory/cli/tests/unit/loop_conform/test_checks_kit_io.py
-factory/cli/tests/unit/loop_conform/test_command.py
 factory/cli/tests/unit/merge/test_command_io.py
 factory/cli/tests/unit/merge/test_github_io.py
 factory/cli/tests/unit/monorepo/test_worktree_sweep.py

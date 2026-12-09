@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
+from tbhbdev import issue_undo
+
 CANCEL_MINUTE = 25
 RESTORE_MINUTE = 30
 RECEIPTS = frozenset({"adapter", "retirement"})
@@ -120,7 +122,12 @@ class _Switch:
 
 
 def main(argv: list[str], prog: str) -> int:
-    """Print the rehearsal report; exit 2 when anything blocks the switch."""
+    """Print the rehearsal report; exit 2 when anything blocks the switch.
+
+    `rehearse undo <scenario>` rehearses undoing the switch instead.
+    """
+    if argv[:1] == ["undo"]:
+        return issue_undo.main(argv[1:], f"{prog} rehearse")
     parser = argparse.ArgumentParser(
         prog=f"{prog} rehearse",
         description="Rehearse the writer switch from a scenario; writes no issue.",

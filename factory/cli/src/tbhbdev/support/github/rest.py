@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev.support import github_auth, github_tls
+from tbhbdev.support.github import auth, tls
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -38,12 +38,12 @@ def client(
     """A GitHub API client of KIND that sends TOKEN and ignores the proxy."""
     return httpx2.Client(
         base_url=ROOT,
-        headers=github_auth.bearer_headers(token),
+        headers=auth.bearer_headers(token),
         timeout=kind.timeout,
         follow_redirects=kind.follow_redirects,
         transport=transport,
         trust_env=False,
-        verify=github_tls.public_roots(),
+        verify=tls.public_roots(),
         event_hooks=event_hooks,
     )
 

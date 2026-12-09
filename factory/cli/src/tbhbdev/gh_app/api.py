@@ -9,7 +9,8 @@ import httpx2
 
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.gh_app.signing import sign_in_memory
-from tbhbdev.support import github_auth, github_rest
+from tbhbdev.support.github import auth as github_auth
+from tbhbdev.support.github import rest as github_rest
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:

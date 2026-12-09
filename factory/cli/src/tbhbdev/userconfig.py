@@ -21,44 +21,26 @@ check runs without configuration.
 """
 
 import os
-import re
 import tomllib
-from dataclasses import dataclass
-from json.encoder import encode_basestring
 from pathlib import Path
-from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from tbhbdev.support.base_dirs import load_base_dirs
-
-if TYPE_CHECKING:
-    from typing import Literal
-
-
-TELEMETRY_EXPORT_KEYS = ("OTEL_EXPORTER_OTLP_ENDPOINT", "TBHB_TELEMETRY_ALLOW_HOSTS")
-
-
-class ConfigError(Exception):
-    """A required configuration value is missing or invalid."""
-
-
-@dataclass(frozen=True)
-class IssueConfig:
-    writer: Literal["vault", "github"] | None
-    store: Path | None
+from tbhbdev.userconfig_model import (
+    ConfigError,
+    IssueConfig,
+    TelemetryConfig,
+    check_string,
+    check_strings,
+    parse_issue,
+    parse_telemetry,
+    render_toml,
+)
 
 
 def load_issue() -> IssueConfig:
     """Read the issue writer and store overrides."""
-    writer = os.environ.get("TBHBDEV_ISSUE_WRITER")
-    if writer not in (None, "vault", "github"):
-        message = "TBHBDEV_ISSUE_WRITER must be vault or github"
-        raise ConfigError(message)
-    store = os.environ.get("TBHBDEV_ISSUE_STORE")
-    if store is not None and not store.strip():
-        message = "TBHBDEV_ISSUE_STORE must be a non-blank path"
-        raise ConfigError(message)
-    return IssueConfig(writer, Path(store) if store is not None else None)
+    return parse_issue(os.environ)
 
 
 def issue_journal_path() -> Path:
@@ -68,50 +50,23 @@ def issue_journal_path() -> Path:
     return load_base_dirs().cache_home / "tbhb" / "issue-journal"
 
 
-@dataclass(frozen=True)
-class TelemetryConfig:
-    endpoint_override: str | None
-    sources: dict[str, str]
-    disabled: bool
-    claude_config_dir: Path | None
+def _is_http_url(text: str) -> bool:
+    """Whether TEXT is an HTTP or HTTPS URL with a host and a usable port."""
+    try:
+        url = urlsplit(text)
+        return (
+            url.scheme in {"http", "https"}
+            and url.hostname is not None
+            and url.port != 0
+            and not any(character.isspace() for character in text)
+        )
+    except ValueError:
+        return False
 
 
 def load_telemetry() -> TelemetryConfig:
     """Read the launch export settings, including the selected endpoint's source."""
-    endpoint_key, hosts_key = TELEMETRY_EXPORT_KEYS
-    fallback_key = "TBHB_TELEMETRY_ENDPOINT"
-    endpoint = os.environ.get(endpoint_key, "")
-    fallback = os.environ.get(fallback_key, "")
-    override = fallback if not endpoint.strip() and fallback.strip() else None
-    selected = (override or endpoint).strip()
-    if selected:
-        key = fallback_key if override else endpoint_key
-        try:
-            url = urlsplit(selected)
-            valid = (
-                url.scheme in {"http", "https"}
-                and url.hostname is not None
-                and url.port != 0
-                and not any(character.isspace() for character in selected)
-            )
-        except ValueError:
-            valid = False
-        if not valid:
-            message = f"{key} must be an HTTP or HTTPS URL"
-            raise ConfigError(message)
-    sources = {
-        key: "environment"
-        for key, value in (
-            (endpoint_key, override or endpoint),
-            (hosts_key, os.environ.get(hosts_key)),
-        )
-        if value
-    }
-    disabled = os.environ.get("OTEL_SDK_DISABLED", "").lower() == "true"
-    directory = os.environ.get("CLAUDE_CONFIG_DIR")
-    return TelemetryConfig(
-        override, sources, disabled, Path(directory) if directory else None
-    )
+    return parse_telemetry(os.environ, _is_http_url)
 
 
 def set_telemetry_export_value(key: str, value: str) -> None:
@@ -174,11 +129,7 @@ def string(table: str, key: str) -> str:
     Raises:
         ConfigError: The file or KEY is missing, or KEY isn't such a string.
     """
-    value = _value(table, key)
-    if not isinstance(value, str) or not value:
-        message = f"{path()}: [{table}] {key} must be a non-empty string"
-        raise ConfigError(message)
-    return value
+    return check_string(_value(table, key), str(path()), table, key)
 
 
 def optional_table(name: str) -> dict[str, object] | None:
@@ -219,36 +170,7 @@ def strings(table: str, key: str) -> list[str]:
     Raises:
         ConfigError: The file or KEY is missing, or KEY isn't such a list.
     """
-    value = _value(table, key)
-    entries: list[object] = value if isinstance(value, list) else []
-    if not entries or not all(isinstance(e, str) and e for e in entries):
-        message = f"{path()}: [{table}] {key} must be a non-empty list of strings"
-        raise ConfigError(message)
-    return [str(e) for e in entries]
-
-
-_BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
-
-
-def _toml_string(text: str) -> str:
-    # JSON's escapes are TOML's, except that TOML also refuses a raw DEL. This is
-    # what json.dumps(text, ensure_ascii=False) returns for a string.
-    escaped = encode_basestring(text)
-    return escaped.replace("\x7f", "\\u007f")
-
-
-def _toml_key(name: str) -> str:
-    return name if _BARE_KEY.fullmatch(name) else _toml_string(name)
-
-
-def _toml_value(value: object) -> str | None:
-    if isinstance(value, str):
-        return _toml_string(value)
-    if isinstance(value, list):
-        entries: list[object] = value
-        if all(isinstance(e, str) for e in entries):
-            return f"[{', '.join(_toml_string(str(e)) for e in entries)}]"
-    return None
+    return check_strings(_value(table, key), str(path()), table, key)
 
 
 def render(table: str, key: str, value: list[str]) -> str:
@@ -263,22 +185,4 @@ def render(table: str, key: str, value: list[str]) -> str:
             outside a table or other than a string or a list of strings.
     """
     data = _load(f"[{table}] {key}")
-    data.setdefault(table, {})
-    lines: list[str] = []
-    for name, section in data.items():
-        if not isinstance(section, dict):
-            message = f"{path()}: {name} must be a table"
-            raise ConfigError(message)
-        values: dict[str, object] = section
-        if name == table:
-            values[key] = value
-        lines += ["", f"[{_toml_key(name)}]"]
-        for entry, item in values.items():
-            text = _toml_value(item)
-            if text is None:
-                message = (
-                    f"{path()}: [{name}] {entry} must be a string or a list of strings"
-                )
-                raise ConfigError(message)
-            lines.append(f"{_toml_key(entry)} = {text}")
-    return "\n".join(lines[1:]) + "\n"
+    return render_toml(data, table, key, value, str(path()))

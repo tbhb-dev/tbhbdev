@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# cspell:words stretchr
+
+---
+# Import contracts for the host-health Go module.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+components:
+  cmd: {in: cmd/*}
+  hosthealth: {in: internal/hosthealth}
+
+vendors:
+  temporal:
+    in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
+  testify: {in: github.com/stretchr/testify/**}
+
+deps:
+  cmd:
+    mayDependOn: [cmd, hosthealth]
+  hosthealth:
+    mayDependOn: [hosthealth]
+    canUse: [temporal, testify]

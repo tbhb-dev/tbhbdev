@@ -460,7 +460,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:gh_refresh",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:worktree_clone",
-        "//factory/cli/src/tbhbdev/support:github_refresh",
+        "//factory/cli/src/tbhbdev/support/github:refresh",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

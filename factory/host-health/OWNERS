@@ -1,0 +1,3 @@
+# Polls the host-health task queues of one host.
+# Depends on the Temporal Go SDK.
+@tbhb
