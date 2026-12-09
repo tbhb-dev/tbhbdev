@@ -9,7 +9,7 @@ Each plan window of each account produces one series per metric. OpenTelemetry n
 | Metric | Unit | Meaning |
 | --- | --- | --- |
 | `agent_capacity_window_utilization_ratio` | ratio, 0 to 1 | Share of the plan window already used. |
-| `agent_capacity_window_reset_time_seconds` | Unix seconds | When the window resets. Missing when the source reports no reset time. |
+| `agent_capacity_window_reset_time_seconds` | Unix seconds | When the window resets. Missing when the source doesn't report a reset time. |
 | `agent_capacity_snapshot_age_seconds` | seconds | Age of the observation behind the reading. |
 
 The exporter also writes `agent_capacity_window_tokens` with the extra labels `model` and `token_type`. It counts tokens from Claude transcripts and this runbook leaves it out.
@@ -40,7 +40,7 @@ Antigravity windows are `5h` and `7d` (its `weekly` window). Each bucket has its
 
 `agent-capacity serve` reads its sources every 60 seconds by default and exports through OpenTelemetry. It reads passive local sources. These are the Claude status line and transcripts, the Codex rollout files, and the snapshots that `agent-capacity probe` stores for Codex and Antigravity.
 
-A reading is `fresh` for 10 minutes after its observation for Claude, and for 30 minutes for Codex and Antigravity. After that it is `carried`: the exporter keeps exporting the last value, and `agent_capacity_snapshot_age_seconds` keeps growing. The reading stays `carried` for 6 hours, and beyond that until its reset time. After that the exporter drops it and writes no series.
+A reading is `fresh` for 10 minutes after its observation for Claude, and for 30 minutes for Codex and Antigravity. After that the reading is `carried`: the exporter keeps exporting the last value, and `agent_capacity_snapshot_age_seconds` keeps growing. The reading stays `carried` for 6 hours, and beyond that until its reset time. After that the exporter drops it and stops writing its series.
 
 An idle account keeps its last value. A growing `agent_capacity_snapshot_age_seconds` means the source is idle or stopped, not that the usage changed. Check the age before you trust a number.
 
