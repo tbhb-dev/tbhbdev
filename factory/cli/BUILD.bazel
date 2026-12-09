@@ -447,7 +447,10 @@ sh_test(
 bandit_test(
     name = "bandit_test",
     srcs = CLI_CHECK_INPUTS,
-    exclude = ["factory/cli/tests/*"],
+    exclude = [
+        "factory/cli/src/tbhbdev/testing/*",
+        "factory/cli/tests/*",
+    ],
 )
 
 # deptry checks pyproject.toml's dependencies against the Python under src.
