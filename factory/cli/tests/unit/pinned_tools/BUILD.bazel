@@ -45,6 +45,7 @@ cli_py_test(
     name = "test_pins_io",
     srcs = ["test_pins_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/tests:conftest",

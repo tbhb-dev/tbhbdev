@@ -2,7 +2,6 @@
 
 import dataclasses
 import json
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -357,8 +356,8 @@ def test_wait_defaults_and_failure_deadline(
     capsys.readouterr()
     ticks = iter([0, 0, 240, 240])
     sleeps: list[float] = []
-    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
-    mocker.patch.object(lifecycle, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: next(ticks), "sleep": sleeps.append}
+    run = metadata.load(CONFIG, "sample")
     timeouts: list[float] = []
 
     def read(
@@ -375,7 +374,7 @@ def test_wait_defaults_and_failure_deadline(
         raise ssh.TransportError(message)
 
     mocker.patch.object(transport, "read", autospec=True, side_effect=read)
-    assert command("wait") == 75
+    assert lifecycle.wait(CONFIG, run, **clock) == 75
     assert capsys.readouterr() == (
         "sample: exit_code=unreachable\n" + output.INSPECTION_WARNING + "\n",
         "",
@@ -540,37 +539,34 @@ def test_wait_keeps_an_unsandboxed_success(
     assert metadata.metadata_path("sample").exists()
 
 
-def test_until_checks_once_after_deadline(mocker: MockerFixture) -> None:
+def test_until_checks_once_after_deadline() -> None:
     sleeps: list[float] = []
-    clock = SimpleNamespace(monotonic=lambda: 10, sleep=sleeps.append)
-    mocker.patch.object(polling, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: 10, "sleep": sleeps.append}
     checks: list[int] = []
 
     def condition() -> bool:
         checks.append(1)
         return True
 
-    assert polling.until(condition, deadline=0, interval=1) is True
+    assert polling.until(condition, deadline=0, interval=1, **clock) is True
     assert checks == [1]
 
 
-def test_until_sleeps_the_interval_until_the_condition_holds(
-    mocker: MockerFixture,
-) -> None:
+def test_until_sleeps_the_interval_until_the_condition_holds() -> None:
     sleeps: list[float] = []
-    clock = SimpleNamespace(monotonic=lambda: 0, sleep=sleeps.append)
-    mocker.patch.object(polling, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: 0, "sleep": sleeps.append}
     answers = iter([False, False, True])
 
-    assert polling.until(lambda: next(answers), deadline=5, interval=0.25) is True
+    assert (
+        polling.until(lambda: next(answers), deadline=5, interval=0.25, **clock) is True
+    )
     assert sleeps == [0.25, 0.25]
 
 
-def test_until_returns_false_at_the_deadline(mocker: MockerFixture) -> None:
+def test_until_returns_false_at_the_deadline() -> None:
     sleeps: list[float] = []
     now = iter([0, 1, 2])
-    clock = SimpleNamespace(monotonic=lambda: next(now), sleep=sleeps.append)
-    mocker.patch.object(polling, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: next(now), "sleep": sleeps.append}
 
-    assert polling.until(lambda: False, deadline=2, interval=3) is False
+    assert polling.until(lambda: False, deadline=2, interval=3, **clock) is False
     assert sleeps == [3, 3]
