@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
 from tbhbdev.agent import worktree_errors
-from tbhbdev.agent.decisions import remote_shell, repo
+from tbhbdev.agent.decisions import repo
+from tbhbdev.agent.decisions.remote import remote_shell
 from tbhbdev.agent.launch import launcher, usage
 from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.hosts import select_host

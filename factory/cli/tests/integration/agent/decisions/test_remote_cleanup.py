@@ -9,7 +9,7 @@ from agent_driver_example import write_standalone_fake
 from agent_example import settings
 from remote_script_example import clone_in, execute, no_session
 
-from tbhbdev.agent.decisions import remote_cleanup
+from tbhbdev.agent.decisions.remote import remote_cleanup
 
 
 @pytest.mark.parametrize(
