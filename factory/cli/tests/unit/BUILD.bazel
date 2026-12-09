@@ -7,7 +7,6 @@ load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
-    "test_adr.py",
     "test_cli.py",
     "test_content_model.py",
     "test_content_vet.py",
@@ -27,7 +26,6 @@ exports_files([
     "test_secrets_token.py",
     "test_command.py",
     "test_command_table.py",
-    "test_escalate.py",
     "test_content_decision_record.py",
     "test_plugins.py",
     "test_pr_loop_review_brief.py",
@@ -106,17 +104,6 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:plugins",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_escalate",
-    srcs = ["test_escalate.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:escalate",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -270,22 +257,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing:__init__",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_adr",
-    srcs = ["test_adr.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:adr",
-        "//factory/cli/src/tbhbdev:adr_decision",
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 

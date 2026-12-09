@@ -28,14 +28,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "command",
-    srcs = ["command.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [":build_events"],
-)
-
-cli_py_library(
     name = "wrapper",
     srcs = ["wrapper.py"],
     imports = ["../.."],
