@@ -10,7 +10,7 @@ The `host_health_worker` role runs the host-health worker under its own account.
 
 ## Container mode
 
-On a storage host, set `host_health_worker_container: true` and `host_health_worker_image` to run the worker as the Compose project `host-health`, and the role installs no unit and no LaunchDaemon.
+On a storage host, set `host_health_worker_container: true` and `host_health_worker_image` to run the worker as the Compose project `host-health`, and the role doesn't install a unit or a LaunchDaemon.
 The role passes `community.docker.docker_compose_v2` an inline definition, and every setting is a flag in its `command`.
 The role stops with `host_health_worker: docker compose is missing` when `docker compose version` fails.
 
