@@ -32,7 +32,6 @@ factory/cli/docs/reference/agent-tools/no-self-approval.md
 factory/cli/docs/reference/agent-tools/repository-settings.md
 factory/cli/docs/reference/agent-tools/review-drafts.md
 factory/cli/docs/reference/agent-tools/secret-scan.md
-factory/cli/docs/reference/analytics.md
 factory/cli/docs/reference/config.md
 factory/cli/docs/reference/content-model.md
 factory/cli/docs/reference/content.md

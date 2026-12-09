@@ -18,18 +18,6 @@ lazy from collections.abc import Callable
 import pytest
 import yaml
 from fake_tool import pythonpath
-from unit.identity.identity_examples import (
-    EARLIER,
-    EARLY,
-    LAUNCH,
-    OPUS,
-    ROOT,
-    SESSION_HASH,
-    SONNET,
-    Json,
-    document,
-    make_receipt,
-)
 
 from tbhbdev.identity import (
     dispatcher,
@@ -42,6 +30,18 @@ from tbhbdev.identity import (
 from tbhbdev.identity.codex import rollout as codex_rollout
 from tbhbdev.identity.commit import policy as commit_policy
 from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    EARLIER,
+    EARLY,
+    LAUNCH,
+    OPUS,
+    ROOT,
+    SESSION_HASH,
+    SONNET,
+    document,
+    make_receipt,
+)
+lazy from tbhbdev.support.json import JSON
 
 SRC = Path(dispatcher.__file__).parents[2]
 
@@ -146,7 +146,7 @@ def stage(repo: Path, name: str, text: str | None = None) -> None:
     run_git(repo, "add", "--", name)
 
 
-def stdin_fixture(name: str, **overrides: object) -> Json:
+def stdin_fixture(name: str, **overrides: object) -> JSON:
     return {**loaded(DATA / name), **overrides}
 
 
@@ -173,13 +173,13 @@ def add_worktree(repo: Path, tree: Path) -> Path:
     return tree.resolve()
 
 
-def write_transcript(path: Path, *records: Json) -> Path:
+def write_transcript(path: Path, *records: JSON) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
     return path
 
 
-def pending(repo: Path) -> list[Json]:
+def pending(repo: Path) -> list[JSON]:
     cmds = repo / ".git" / "tbhbdev-state" / "cmds"
     return [loaded(p) for p in sorted(cmds.rglob("*.json"))]
 
@@ -204,7 +204,7 @@ AGENT = records.sha256_64("agent-raw")
 
 def claude_data(
     repo: Path, name: str = "claude-pretooluse-bash-main.json", **kw: object
-) -> Json:
+) -> JSON:
     (repo / "session-raw.jsonl").write_text(
         json.dumps({"message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8"
     )
@@ -213,7 +213,7 @@ def claude_data(
     )
 
 
-def receipts_of(repo: Path, root: str) -> list[Json]:
+def receipts_of(repo: Path, root: str) -> list[JSON]:
     store = storage.Repo(
         repo, repo / ".git" / "tbhbdev-state", repo / ".git" / "tbhbdev-state"
     )
@@ -239,11 +239,11 @@ def write_rollout(home: Path, thread: str, lines: list[object]) -> Path:
     return path
 
 
-def turn(model: str | None, effort: str | None) -> Json:
+def turn(model: str | None, effort: str | None) -> JSON:
     return {"type": "turn_context", "payload": {"model": model, "effort": effort}}
 
 
-def meta(**payload: object) -> Json:
+def meta(**payload: object) -> JSON:
     return {"type": "session_meta", "payload": payload}
 
 
@@ -284,13 +284,13 @@ def edits_dir(repo: Path, root: str = ROOT) -> Path:
     return repo / ".git" / "tbhbdev-state" / "edits" / records.hx(root)
 
 
-def put_receipt(repo: Path, name: str, receipt: Json, root: str = ROOT) -> Path:
+def put_receipt(repo: Path, name: str, receipt: JSON, root: str = ROOT) -> Path:
     path = edits_dir(repo, root) / name
     storage.write_json(path, receipt)
     return path
 
 
-def claims_of(repo: Path) -> dict[str, Json]:
+def claims_of(repo: Path) -> dict[str, JSON]:
     folder = repo / ".git" / "tbhbdev-state" / "claims"
     return {p.stem: loaded(p) for p in sorted(folder.glob("*.json"))}
 
@@ -394,7 +394,7 @@ def hook_env(extra: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def record(
-    repo: Path, harness: str, data: Json, extra: dict[str, str] | None = None
+    repo: Path, harness: str, data: JSON, extra: dict[str, str] | None = None
 ) -> None:
     done = subprocess.run(
         ["tbhbdev", "identity", "record", harness],
@@ -522,12 +522,6 @@ def edit_by(who: models.Ident, path: str, ts: float, repo: Path | None = None) -
     storage.write_json(info.state / "edits" / records.hx(who.root) / name, receipt)
 
 
-def committed_as(
-    who: models.Ident, root: models.Ident | None = None
-) -> models.Committer:
-    return models.Committer(models.CLAUDE, who, root or who)
-
-
 def stage_doc(repo: Path, rel: str, text: str | bytes | None = None) -> None:
     target = repo / rel
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -548,7 +542,7 @@ def staged_text(repo: Path, rel: str) -> bytes:
     ).stdout
 
 
-def hook_data(name: str, repo: Path, rollout: Path | None, **kw: object) -> Json:
+def hook_data(name: str, repo: Path, rollout: Path | None, **kw: object) -> JSON:
     data = stdin_fixture(name, cwd=str(repo), **kw)
     if rollout:
         data["transcript_path"] = str(rollout)
@@ -587,14 +581,14 @@ def run_hook(monkeypatch: pytest.MonkeyPatch, data: object) -> None:
     assert dispatcher.cmd_record("codex", {}) == 0
 
 
-def reply(model: str, timestamp: str | None = EARLIER) -> Json:
-    entry: Json = {"type": "assistant", "message": {"model": model}}
+def reply(model: str, timestamp: str | None = EARLIER) -> JSON:
+    entry: JSON = {"type": "assistant", "message": {"model": model}}
     if timestamp is not None:
         entry["timestamp"] = timestamp
     return entry
 
 
-def switch_data(repo: Path, to_model: object = SONNET) -> Json:
+def switch_data(repo: Path, to_model: object = SONNET) -> JSON:
     return claude_data(
         repo,
         hook_event_name="PostModelSwitch",
@@ -628,8 +622,8 @@ def launch_file(repo: Path) -> Path:
 DATA = Path(__file__).parents[2] / "testdata" / "identity"
 
 
-def loaded(path: Path) -> Json:
-    return cast("Json", json.loads(path.read_text(encoding="utf-8")))
+def loaded(path: Path) -> JSON:
+    return cast("JSON", json.loads(path.read_text(encoding="utf-8")))
 
 
 def observe_git(
@@ -647,7 +641,7 @@ def observe_git(
     return calls
 
 
-def child_meta(cwd: Path, **payload: object) -> Json:
+def child_meta(cwd: Path, **payload: object) -> JSON:
     """Metadata for a Codex child thread belonging to the example root."""
     return meta(
         id=CHILD_THREAD,

@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from tbhbdev.pull_request.body import Problem
+from tbhbdev.pull_request import publish
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.pull_request.prose_output import (
@@ -43,6 +44,15 @@ LINTERS: tuple[tuple[str, tuple[str, ...], Callable[[str], list[Problem]]], ...]
     ),
     ("rumdl", ("check",), parse_lines(RUMDL_LINE, "rumdl")),
 )
+
+
+def scan_secrets(text: str, what: str) -> None:
+    """Scan posted text under the full private gitleaks config.
+
+    Callers that post outside a pull request (reviews) do not know the target
+    repository's visibility, so the name rules always apply.
+    """
+    publish.scan_secrets(text, what, visibility="")
 
 
 def lint(

@@ -89,7 +89,6 @@ cli_py_library(
         ":version",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/agent/bundle:stamp",
-        "//factory/cli/src/tbhbdev/analytics:command",
         "//factory/cli/src/tbhbdev/bazel:command",
         "//factory/cli/src/tbhbdev/bazel:wrapper",
         "//factory/cli/src/tbhbdev/run_telemetry:tool_calls",
@@ -263,6 +262,14 @@ cli_py_library(
 cli_py_library(
     name = "issue_rehearse",
     srcs = ["issue_rehearse.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":issue_undo"],
+)
+
+cli_py_library(
+    name = "issue_undo",
+    srcs = ["issue_undo.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
 )

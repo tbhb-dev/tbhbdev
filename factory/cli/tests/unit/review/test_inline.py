@@ -1,6 +1,6 @@
 """Exercise review finding citations and their diff anchors."""
 
-from tbhbdev.review import review_inline
+from tbhbdev.review import inline
 
 IN_DIFF = "F1: P2 correctness The cache retains stale records. `cache.py:11`"
 DIFF = {
@@ -20,10 +20,8 @@ DIFF = {
 
 def test_findings_at_end_of_draft() -> None:
     body = f"## Findings\n\n- {IN_DIFF}\n"
-    assert review_inline.findings(body) == [
-        review_inline.Finding(
-            ("cache.py", 11), f"- {IN_DIFF}\n", 13, IN_DIFF.replace("`", "")
-        )
+    assert inline.findings(body) == [
+        inline.Finding(("cache.py", 11), f"- {IN_DIFF}\n", 13, IN_DIFF.replace("`", ""))
     ]
 
 
@@ -41,8 +39,8 @@ def test_anchors_use_the_judged_side_and_current_filename() -> None:
             1,
         )
     )
-    found = review_inline.findings(f"## Findings\n\n{rows}\n")
-    assert review_inline.split_findings(found, DIFF) == (found[:2], found[2:])
+    found = inline.findings(f"## Findings\n\n{rows}\n")
+    assert inline.split_findings(found, DIFF) == (found[:2], found[2:])
 
 
 def test_count_line_groups_findings_by_priority_then_kind() -> None:
@@ -53,7 +51,7 @@ def test_count_line_groups_findings_by_priority_then_kind() -> None:
         "- F3: P2 correctness The cache stores different values. `cache.py:15`\n"
         "- F4: P2 design Remove the extra wrapper. `cache.py:15`\n"
     )
-    body, comments = review_inline.render(draft, review_inline.findings(draft), DIFF)
+    body, comments = inline.render(draft, inline.findings(draft), DIFF)
     assert body == (
         "## Findings\n\n"
         "Inline findings: 4 (P1 security 1, P2 correctness 1, P2 design 2).\n"

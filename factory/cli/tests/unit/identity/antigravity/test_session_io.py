@@ -9,7 +9,6 @@ import time
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import EARLY, LAUNCH, Json
 from unit.identity.identity_fixtures import (
     CONV,
     NOW,
@@ -40,6 +39,11 @@ from tbhbdev.identity import (
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.antigravity import session as antigravity_session
 from tbhbdev.identity.commit import hooks as commit_hooks
+from tbhbdev.testing.builders.identity import (
+    EARLY,
+    LAUNCH,
+)
+lazy from tbhbdev.support.json import JSON
 
 SUB = "sub-raw"
 
@@ -54,9 +58,9 @@ def write_message(brain: Path, cid: str, name: str, body: object) -> None:
     (folder / name).write_text(text, encoding="utf-8")
 
 
-def invoke(sender: str | None, recipient: str, name: str = "invoke_subagent") -> Json:
-    tool: Json = {"toolCall": {"name": name}, "conversationId": "tool-sender"}
-    msg: Json = {"recipient": recipient, "sourceMetadata": {"tool": tool}}
+def invoke(sender: str | None, recipient: str, name: str = "invoke_subagent") -> JSON:
+    tool: JSON = {"toolCall": {"name": name}, "conversationId": "tool-sender"}
+    msg: JSON = {"recipient": recipient, "sourceMetadata": {"tool": tool}}
     if sender is not None:
         msg["sender"] = sender
     return msg
@@ -132,7 +136,7 @@ def test_agy_brain_root(tmp_path: Path) -> None:
 
 def test_agy_ident(tmp_path: Path) -> None:
     env = {"ANTIGRAVITY_LS_VERSION": "cli-1.4.12"}
-    rec: Json = {"model": "gemini-3.8-flash-low"}
+    rec: JSON = {"model": "gemini-3.8-flash-low"}
     got = antigravity_session.agy_ident(CONV, rec, env)
     assert got == models.Ident(
         records.sha256_64(CONV),
@@ -156,7 +160,7 @@ def test_agy_ident(tmp_path: Path) -> None:
     assert (top.root, top.subagent) == (records.sha256_64(CONV), None)
 
 
-def agy_post(**overrides: object) -> Json:
+def agy_post(**overrides: object) -> JSON:
     return stdin_fixture("agy-posttooluse-write.json", **overrides)
 
 

@@ -16,6 +16,7 @@ CONFIG = CLI / "pyproject.toml"
 SOURCE = CLI / "src/tbhbdev"
 TESTS = CLI / "tests"
 TREE_IMPORT_BASELINE = CLI / "test_tree_imports_baseline.txt"
+OPS_PACKAGES = Path("ops/packages")
 ACRONYMS = {name.lower(): name for name in ("API", "GH", "JSON", "OS")}
 CAPWORDS_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z]|[^A-Za-z]|$)|[A-Z]?[a-z]+")
 GH_TYPE_NAMES = {"GhApi", "GhError", "GhResult", "GhTransport"}
@@ -508,37 +509,45 @@ def import_names(node: ast.AST) -> list[str]:
 
 def tree_violations(tests: Path, baseline: Path) -> list[str]:
     """List the ways the test tree breaks the rule that helpers live in testing."""
-    modules = {
-        ".".join(path.relative_to(tests).with_suffix("").parts)
-        for path in tests.rglob("*.py")
-    }
-    listed = set(baseline.read_text(encoding="utf-8").split())
-    violations = [
-        f"{path.as_posix()}: has an __init__.py"
-        for path in sorted(tests.rglob("__init__.py"))
-    ]
-    importers: set[str] = set()
-    for path in sorted(tests.rglob("*.py")):
+    paths = sorted(tests.rglob("*.py"))
+    modules = set()
+    for path in paths:
+        parts = path.relative_to(tests).with_suffix("").parts
+        modules.update(".".join(parts[:size]) for size in range(1, len(parts) + 1))
+    listed = set(baseline.read_text(encoding="utf-8").splitlines())
+    violations = []
+    for path in paths:
         name = path.as_posix()
+        if path.name == "__init__.py":
+            entry = f"{name}: has an __init__.py"
+            if entry not in listed:
+                violations.append(entry)
+            listed.discard(entry)
+        # The factory baseline still records bare imports by file.
+        listed_file = name in listed
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=name)
-        shared: set[str] = set()
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.level:
-                violations.append(f"{name}:{node.lineno}: relative import")
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
             names = import_names(node)
-            if any(n == "tests" or n.startswith("tests.") for n in names):
-                violations.append(f"{name}:{node.lineno}: imports tests.")
-            shared.update(n for n in names if n in modules)
-        if shared:
-            importers.add(name)
-            if name not in listed:
-                violations.append(
-                    f"{name}: imports test-tree module {', '.join(sorted(shared))};"
-                    " share helpers through tbhbdev.testing"
-                )
+            if isinstance(node, ast.ImportFrom) and node.level:
+                problem = "relative import"
+            elif any(n == "tests" or n.startswith("tests.") for n in names):
+                problem = "imports tests."
+            elif shared := modules.intersection(names):
+                if listed_file:
+                    listed.discard(name)
+                    continue
+                problem = f"imports test-tree module {', '.join(sorted(shared))}"
+            else:
+                continue
+            statement = ast.unparse(node)
+            entry = f"{name}: {statement}"
+            if entry not in listed:
+                violations.append(f"{name}:{node.lineno}: {problem}: {statement}")
+            listed.discard(entry)
     violations.extend(
-        f"{name}: stale baseline entry, remove it"
-        for name in sorted(listed - importers)
+        f"{entry}: stale baseline entry, remove it" for entry in sorted(listed)
     )
     return violations
 
@@ -554,8 +563,11 @@ def plant_tests(
     TREE_IMPORT_BASELINE.write_text(listed, encoding="utf-8")
 
 
-def test_tests_share_helpers_only_through_the_testing_package() -> None:
-    violations = tree_violations(TESTS, TREE_IMPORT_BASELINE)
+@pytest.mark.parametrize(
+    "project", [CLI, OPS_PACKAGES / "tbhbops", OPS_PACKAGES / "tbhbops-cli"]
+)
+def test_tests_share_helpers_only_through_the_testing_package(project: Path) -> None:
+    violations = tree_violations(project / "tests", project / TREE_IMPORT_BASELINE.name)
     assert not violations, "\n".join(violations)
 
 
@@ -600,6 +612,36 @@ def test_listed_test_tree_import_passes_until_it_goes_stale(
     (TESTS / "test_a.py").unlink()
     assert tree_violations(TESTS, TREE_IMPORT_BASELINE) == [
         "factory/cli/tests/test_a.py: stale baseline entry, remove it"
+    ]
+
+
+@pytest.mark.parametrize("project", ["tbhbops", "tbhbops-cli"])
+def test_ops_test_tree_rejects_new_imports_in_listed_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, project: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    package = Path("ops/packages") / project
+    tests = package / "tests"
+    tests.mkdir(parents=True)
+    (tests / "__init__.py").touch()
+    (tests / "helper.py").touch()
+    test = tests / "test_a.py"
+    test.write_text("from .helper import old\nimport helper\n", encoding="utf-8")
+    baseline = package / "test_tree_imports_baseline.txt"
+    baseline.write_text(
+        f"{tests}/__init__.py: has an __init__.py\n"
+        f"{test}: from .helper import old\n"
+        f"{test}: import helper\n",
+        encoding="utf-8",
+    )
+    assert tree_violations(tests, baseline) == []
+
+    test.write_text(
+        "from .helper import old\nimport helper\nfrom .helper import new\n",
+        encoding="utf-8",
+    )
+    assert tree_violations(tests, baseline) == [
+        f"{test}:3: relative import: from .helper import new"
     ]
 
 

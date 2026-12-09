@@ -20,7 +20,6 @@ dependencies = [
   "onepasswordconnectsdk>=2.1.1",
   # The run host starts the run's invoke_agent span through the API.
   "opentelemetry-api>=1.45.2",
-  "psycopg[binary]>=3.3.4",
   "pyyaml>=6.0.3",
   "tbhb-telemetry",
   # tbhbdev install edits Codex's config.toml in place, so the comments
@@ -83,7 +82,7 @@ type = "layers"
 unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli | tbhbdev.testing",
-  "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.issue | tbhbdev.secret",
+  "tbhbdev.admin | tbhbdev.adr | tbhbdev.issue | tbhbdev.secret",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.adr_decision",
   "tbhbdev.config",
@@ -403,7 +402,7 @@ ignore-docstrings = true
   "tbhbdev.install.model",
   "tbhbdev.merge.loop_queue",
   "tbhbdev.repo.settings",
-  "tbhbdev.review.review_threads",
+  "tbhbdev.review.threads",
   "tbhbdev.secrets_connect",
   "tbhbdev.support.hook_input",
   "tbhbdev.support.json",
@@ -641,7 +640,6 @@ exclude_also = [
 ]
 
 [tool.pytest]
-markers = ["analytics_server: requires an explicitly selected disposable PostgreSQL server"]
 addopts = [
   "-ra",
   "--strict-markers",

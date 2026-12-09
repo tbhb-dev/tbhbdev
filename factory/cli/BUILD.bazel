@@ -101,7 +101,6 @@ modules_mapping(
         "@cli_pip//mdit_py_plugins:whl",
         "@cli_pip//onepasswordconnectsdk:whl",
         "@cli_pip//opentelemetry_sdk:whl",
-        "@cli_pip//psycopg:whl",
         "@cli_pip//pyfakefs:whl",
         "@cli_pip//pytest:whl",
         "@cli_pip//pytest_mock:whl",
@@ -150,8 +149,6 @@ filegroup(
         "//factory/cli/src/tbhbdev/agent/launch:package_files",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:package_files",
         "//factory/cli/src/tbhbdev/agent/run_host:package_files",
-        "//factory/cli/src/tbhbdev/analytics:package_files",
-        "//factory/cli/src/tbhbdev/analytics/decisions:package_files",
         "//factory/cli/src/tbhbdev/bazel:package_files",
         "//factory/cli/src/tbhbdev/build_launch:package_files",
         "//factory/cli/src/tbhbdev/config:package_files",
@@ -284,8 +281,8 @@ python_tool(
     tags = ["manual"],
 )
 
-# The import contracts, the acronym check and the test tree check inspect the CLI
-# source and test trees.
+# The import contracts and acronym check inspect the CLI sources. The test
+# tree guard also scans both ops test trees.
 tree_check_test(
     name = "lint_guards_test",
     srcs = [
@@ -293,6 +290,7 @@ tree_check_test(
         ":source_files",
         ":test_tree_imports_baseline.txt",
         "//factory/cli/tests:repo_files",
+        "//ops/packages:test_tree_inputs",
     ],
     path_tools = [
         ":import_linter_test.tool",

@@ -11,16 +11,6 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    CHILD,
-    HAIKU,
-    OPUS,
-    OTHER,
-    SESSION_HASH,
-    SONNET,
-    VERSIONED_MAIN,
-    Json,
-)
 from unit.identity.identity_fixtures import (
     AGENT,
     CLAUDE_COMMIT_ENV,
@@ -48,6 +38,16 @@ from tbhbdev.identity.claude import hooks as claude_hooks
 from tbhbdev.identity.claude import logs as claude_logs
 from tbhbdev.identity.claude import matching as claude_matching
 from tbhbdev.identity.commit import grammar as commit_grammar
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    HAIKU,
+    OPUS,
+    OTHER,
+    SESSION_HASH,
+    SONNET,
+    VERSIONED_MAIN,
+)
+lazy from tbhbdev.support.json import JSON
 
 
 def test_claude_committer_main_agent(repo: Path) -> None:
@@ -154,7 +154,7 @@ def test_e2e_claude_subagent_commits_its_parents_edit(wired: Path) -> None:
     agent = records.sha256_64("agent-raw")
     command = "git commit -qm 'feat: a'"
     claude_commands.finish_command(
-        SESSION_HASH, cast("Json", child_data["tool_input"])["command"], agent, wired
+        SESSION_HASH, cast("JSON", child_data["tool_input"])["command"], agent, wired
     )
     claude_commands.record_command(SESSION_HASH, agent, command, wired)
     done = subprocess.run(
