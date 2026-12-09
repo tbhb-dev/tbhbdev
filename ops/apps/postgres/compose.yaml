@@ -116,6 +116,9 @@ services:
     <<: *hardening
     # yamllint disable-line rule:line-length
     image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    # The image owns its storage directories as 473:473 with mode 0770; root
+    # cannot override that mode once every capability is dropped.
+    user: "473:473"
     mem_limit: 256m
     restart: unless-stopped
     depends_on:
