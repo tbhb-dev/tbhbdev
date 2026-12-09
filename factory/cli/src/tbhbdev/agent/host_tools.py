@@ -135,6 +135,15 @@ def resolve(name: str, path: str | None = None, *, follow_symlinks: bool = True)
     return str(Path(found).resolve() if follow_symlinks else Path(found).absolute())
 
 
+def account_tool(name: str) -> str:
+    """Find a host tool on the host search path, then in the account's directories.
+
+    Run-host's own PATH can be reduced, so a tool the account installed in
+    /usr/local/bin or under the home directory is found here regardless.
+    """
+    return resolve(name, ":".join((search(), *account_path(str(Path.home())))))
+
+
 def executable_links(path: Path) -> tuple[str, ...]:
     """Record directory and file links while walking an executable path."""
     return tuple(str(p) for p in executable_components(path) if p.is_symlink())

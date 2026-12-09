@@ -7,8 +7,8 @@ import pytest
 from tbhbops_cli.o11y.smoke import (
     safety,
 )
-from test_o11y_cli import Fake
-from unit.o11y.smoke.runtime_fixture import OUT
+from tbhbops_cli.testing.o11y_fixture import Fake
+from tbhbops_cli.testing.runtime_fixture import OUT
 
 
 def test_scan_names_only_and_binary() -> None:

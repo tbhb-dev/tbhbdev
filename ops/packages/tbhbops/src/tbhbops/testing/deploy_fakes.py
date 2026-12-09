@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import override
 
 import pytest
+
 from tbhbops.deploy.command import Command, CommandError
 from tbhbops.deploy.compose import Engine
 from tbhbops.deploy.protocol import Json
+from tbhbops.testing.deploy_model import minimal
 lazy from tbhbops.deploy.config import Service
-
-from .deploy_model import minimal
 
 RELEASE = "a" * 40
 

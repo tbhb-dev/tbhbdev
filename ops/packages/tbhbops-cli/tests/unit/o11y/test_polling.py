@@ -5,7 +5,7 @@ from tbhbops_cli.o11y.smoke import (
     bootstrap,
     readiness,
 )
-from unit.o11y.smoke.runtime_fixture import make_system
+from tbhbops_cli.testing.runtime_fixture import make_system
 
 
 def test_poll_timing() -> None:

@@ -20,18 +20,21 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-def scan_secrets(text: str, what: str, visibility: str) -> None:
+def scan_secrets(
+    text: str, what: str, visibility: str, *, gitleaks: str | None = None
+) -> None:
     """Refuse text that gitleaks flags; see ``tbhbdev.guard.secret_scan``.
 
     ``visibility`` is that of the repository the text is posted to, which the
     caller reads once per command, with ``repo_visibility`` or
-    ``base_visibility``.
+    ``base_visibility``. ``gitleaks`` is a scanner the caller already found;
+    without it, the scanner is found from the worktree and PATH.
     """
     secret_scan.scan(
         text,
         what,
         root=pr_tools.root(),
-        gitleaks=pr_tools.find_tool(GITLEAKS, unwrapped=True),
+        gitleaks=gitleaks or pr_tools.find_tool(GITLEAKS, unwrapped=True),
         visibility=visibility,
     )
 

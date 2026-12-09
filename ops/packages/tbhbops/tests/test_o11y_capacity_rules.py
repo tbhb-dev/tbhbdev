@@ -3,9 +3,7 @@
 from pathlib import Path
 lazy from collections.abc import Callable
 
-lazy from tbhbops.o11y.validate import Document
-
-from .test_o11y_capacity import (
+from tbhbops.testing.o11y_capacity import (
     GROUP,
     RESET,
     UTIL,
@@ -14,6 +12,7 @@ from .test_o11y_capacity import (
     series,
     translate,
 )
+lazy from tbhbops.o11y.validate import Document
 
 
 def test_capacity_empty_query_recovers_firing_alerts(tmp_path: Path) -> None:

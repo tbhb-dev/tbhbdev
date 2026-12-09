@@ -13,7 +13,7 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request import prose as pr_prose
-from tbhbdev.review import review_inline
+from tbhbdev.review import inline
 from tbhbdev.support import tools, vale
 
 if TYPE_CHECKING:
@@ -105,17 +105,18 @@ def lint_post(body: str) -> list[str]:
     ]
 
 
-def scan_post(text: str, what: str) -> None:
+def scan_post(text: str, what: str, *, gitleaks: str | None = None) -> None:
     """Refuse text that gitleaks flags, or that a missing scanner cannot clear.
 
     The scan runs under the full private config: the visibility of the
-    repository the review goes to is not known here.
+    repository the review goes to is not known here. ``gitleaks`` is a scanner
+    the caller already found, such as run-host's, whose PATH can be reduced.
 
     Raises:
         ReviewError: gitleaks flags the text, or the scan cannot run.
     """
     try:
-        pr_prose.scan_secrets(text, what)
+        pr_prose.scan_secrets(text, what, gitleaks=gitleaks)
     except SystemExit as exc:
         raise ReviewError(str(exc)) from None
     except OSError, UnicodeError, subprocess.TimeoutExpired:
@@ -271,7 +272,7 @@ def submit_review(
 ) -> int | None:
     """Submit the body and any inline findings in one review."""
     diff = None
-    findings = review_inline.findings(review.body)
+    findings = inline.findings(review.body)
     if any(finding.location for finding in findings):
         try:
             pull = cast("dict[str, dict[str, str]]", request("GET", review.path, None))
@@ -281,7 +282,7 @@ def submit_review(
             diff = compare(f"{repository}/compare/{base}...{review.commit}?per_page=1")
         except (ReviewError, KeyError, TypeError) as exc:
             warn(f"inline comments skipped: {exc}")
-    body, comments = review_inline.render(review.body, findings, diff)
+    body, comments = inline.render(review.body, findings, diff)
     if problems := check_review(
         body, metadata=review.metadata, event=review.event, posted=True
     ):

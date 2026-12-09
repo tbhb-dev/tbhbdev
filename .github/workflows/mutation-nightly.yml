@@ -10,6 +10,11 @@ on:
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
+    inputs:
+      replay-report:
+        description: A startup report in JSON. It is compared with the budgets instead of timing the commands.
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -189,6 +194,174 @@ jobs:
         if: matrix.workspace == 'lib/rules/python/e2e/workspace'
         working-directory: .
         run: lib/rules/python/e2e/incremental.sh
+
+  cli-startup-timing:
+    if: github.event_name != 'push'
+    name: startup timing (release version and hook fixture)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      REPLAY: ${{ inputs.replay-report }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        if: env.REPLAY == ''
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          cache-save: false
+          targets: ""
+
+      # Hyperfine is pinned here. benchstat takes the Go module version of its
+      # command and compares the samples of the two telemetry modes.
+      - name: Build the timed binaries
+        if: env.REPLAY == ''
+        run: |
+          cargo install hyperfine --version 1.19.0 --locked
+          bazelisk run --config=ci @rules_go//go -- install golang.org/x/perf/cmd/benchstat@latest
+          bazelisk build --config=ci --stamp --workspace_status_command=factory/release_status.sh \
+            //factory/cli/cmd/tbhbdev-next:tbhbdev-next-release //factory/cli/cmd/tbhbdev-next-e2e
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          cp -L bazel-bin/factory/cli/cmd/tbhbdev-next/tbhbdev-next-release_/tbhbdev-next-release "$bin/"
+          cp -L bazel-bin/factory/cli/cmd/tbhbdev-next-e2e/tbhbdev-next-e2e_/tbhbdev-next-e2e "$bin/"
+
+      # The version of the release binary and the hook fixture each run 20 timed
+      # samples with telemetry off, with a responding collector and, for the
+      # hook, with a collector that never answers. Piped streams, an isolated home.
+      - name: Time the commands
+        if: env.REPLAY == ''
+        run: |
+          out="$RUNNER_TEMP/startup"
+          BIN="$RUNNER_TEMP/bin"
+          mkdir -p "$out" "$RUNNER_TEMP/home"
+          printf 'allow\n' >"$out/hook-input"
+          cat >"$out/collector.py" <<'PY'
+          import socket, sys
+          listener = socket.create_server(("127.0.0.1", int(sys.argv[1])))
+          held = []
+          while True:
+              conn, _ = listener.accept()
+              if sys.argv[2] == "respond":
+                  conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                  conn.close()
+              else:
+                  held.append(conn)
+          PY
+          python3 -I "$out/collector.py" 14318 respond &
+          python3 -I "$out/collector.py" 14319 stall &
+          trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+          off=(OTEL_SDK_DISABLED=true)
+          on=(OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 TBHB_TELEMETRY_ALLOW_HOSTS=127.0.0.1)
+          stalled=(OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14319 TBHB_TELEMETRY_ALLOW_HOSTS=127.0.0.1)
+          measure() {
+            local name=$1 input=$2 command=$3
+            shift 3
+            env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" "$@" \
+              hyperfine --shell=none --warmup 5 --runs 20 --input "$input" \
+              --export-json "$out/$name.json" "$command"
+          }
+          measure version.off /dev/null "$BIN/tbhbdev-next-release --version" "${off[@]}"
+          measure version.on /dev/null "$BIN/tbhbdev-next-release --version" "${on[@]}"
+          measure hook.off "$out/hook-input" "$BIN/tbhbdev-next-e2e hook" "${off[@]}"
+          measure hook.on "$out/hook-input" "$BIN/tbhbdev-next-e2e hook" "${on[@]}"
+          measure hook.stalled "$out/hook-input" "$BIN/tbhbdev-next-e2e hook" "${stalled[@]}"
+          # Nearest-rank p95 and the middle of the sorted samples, in milliseconds.
+          for name in version.off version.on hook.off hook.on hook.stalled; do
+            jq --arg name "$name" '.results[0].times | sort | length as $n
+              | {($name): {p50: (((.[($n - 1) / 2 | floor] + .[$n / 2 | floor]) / 2) * 1000),
+                  p95: (.[(($n * 0.95) | ceil) - 1] * 1000)}}' "$out/$name.json"
+          done >"$out/commands.jsonl"
+          size=$(wc -c <"$BIN/tbhbdev-next-release")
+          os=$(uname -srm)
+          cpu=$(grep -m1 'model name' /proc/cpuinfo || true)
+          jq -s --argjson size "$size" --arg os "$os" --arg cpu "$cpu" \
+            '{os: $os, cpu: $cpu, size: $size, commands: add}' "$out/commands.jsonl" >"$out/report.json"
+          # benchstat reads Go benchmark lines: one per hyperfine sample.
+          for mode in off on; do
+            for command in version hook; do
+              jq -r --arg c "$command" \
+                '.results[0].times[] | "Benchmark\($c) 1 \(. * 1e9 | floor) ns/op"' "$out/$command.$mode.json"
+            done >"$out/$mode.txt"
+          done
+          benchstat "$out/off.txt" "$out/on.txt" | tee "$out/benchstat.txt"
+
+      - name: Use the replayed report
+        if: env.REPLAY != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/startup"
+          printf '%s\n' "$REPLAY" >"$RUNNER_TEMP/startup/report.json"
+
+      # Earlier nightlies without the report artifact have nothing to download.
+      - name: Fetch the trailing reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          HISTORY="$RUNNER_TEMP/history"
+          mkdir -p "$HISTORY"
+          for id in $(gh run list --workflow mutation-nightly.yml --event schedule \
+            --branch "$GITHUB_REF_NAME" --status success --limit 10 --json databaseId \
+            --jq '.[].databaseId'); do
+            gh run download "$id" --pattern 'startup-report-*' --dir "$HISTORY/$id" || true
+          done
+
+      # Alert when a p95 is over 120% of the median of the last ten p95 values, the
+      # release size is over 105% of its trailing median, or a stalled collector
+      # keeps the hook over 100 ms longer than with telemetry off.
+      - name: Compare with the trailing medians
+        id: compare
+        run: |
+          report="$RUNNER_TEMP/startup/report.json"
+          HISTORY="$RUNNER_TEMP/history"
+          find "$HISTORY" -name report.json -exec cat {} + | jq -s --slurpfile cur "$report" '
+            def med: sort | length as $n
+              | if $n == 0 then null else (.[($n - 1) / 2 | floor] + .[$n / 2 | floor]) / 2 end;
+            . as $past | $cur[0] as $r
+            | ($r.commands | with_entries(.key as $k
+                | .value = ([$past[].commands[$k].p95 | select(. != null)] | med))) as $trail
+            | ([$past[].size | select(. != null)] | med) as $size
+            | (($r.commands["hook.stalled"].p95 // 0) - ($r.commands["hook.off"].p95 // 0)) as $flush
+            | $r + {trailing: $trail, size_median: $size,
+                size_diff: (if $size then $r.size - $size else null end),
+                alerts: ([$r.commands | to_entries[]
+                    | select($trail[.key] != null and .value.p95 > $trail[.key] * 1.2)
+                    | "\(.key): p95 \(.value.p95) ms is over 120% of the trailing median \($trail[.key]) ms"]
+                  + [if $size != null and $r.size > $size * 1.05
+                    then "size: \($r.size) bytes is over 105% of the trailing median \($size)" else empty end]
+                  + [if $flush > 100
+                    then "hook.stalled: the flush kept the hook \($flush) ms over telemetry off, past 100 ms"
+                    else empty end])}' >"$RUNNER_TEMP/report.next"
+          mv "$RUNNER_TEMP/report.next" "$report"
+          jq -r '"```json", ., "```"' "$report" >>"$GITHUB_STEP_SUMMARY"
+          jq -r '.alerts[]' "$report" >"$RUNNER_TEMP/alerts.txt"
+          cat "$RUNNER_TEMP/alerts.txt"
+          test ! -s "$RUNNER_TEMP/alerts.txt"
+
+      - name: Raise the nightly alert
+        if: failure() && steps.compare.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Nightly startup timing is over budget" \
+            --body-file "$RUNNER_TEMP/alerts.txt"
+
+      - name: Upload the startup report
+        if: ${{ !cancelled() && env.REPLAY == '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: startup-report-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/startup/report.json
+            ${{ runner.temp }}/startup/benchstat.txt
+            ${{ runner.temp }}/startup/*.json
+          if-no-files-found: error
 
   pip-audit:
     if: github.event_name != 'push'

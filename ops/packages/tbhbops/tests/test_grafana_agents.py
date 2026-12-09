@@ -17,7 +17,7 @@ ROOT = next(p for p in Path(__file__).parents if (p / "o11y/compose.yaml").exist
 @pytest.mark.parametrize("exists", [False, True])
 def test_agents_creation_and_password_rotation(tmp_path: Path, exists: bool) -> None:
     admin = "SyntheticAdmin42"
-    password = "SyntheticAgents84"  # noqa: S105 - synthetic API fixture
+    password = "SyntheticAgents84"
     (tmp_path / "grafana_admin_password").write_text(admin)
     (tmp_path / "grafana_agents_password").write_text(password)
     curl = tmp_path / "curl"
