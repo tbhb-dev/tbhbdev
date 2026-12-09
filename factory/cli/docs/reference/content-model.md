@@ -13,7 +13,7 @@ type: Reference
 
 # Content model
 
-`normalize(markdown, *, object, variant, metadata)` in `tbhbdev.content_model` returns a JSON-compatible dictionary using `#Draft` from `schemas/core.cue`.
+`normalize(markdown, *, object, variant, metadata)` in `tbhbdev.content.model` returns a JSON-compatible dictionary using `#Draft` from `schemas/core.cue`.
 
 Supply a schema-supported object, a variant name, and JSON-compatible metadata. Metadata passes through unchanged. The caller parses frontmatter.
 

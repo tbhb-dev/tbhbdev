@@ -57,3 +57,6 @@ coverage.xml
 
 # Local event gateway deployment secrets.
 /factory/event-gateway/deploy/secrets/
+
+# Local github-metrics deployment secrets.
+/factory/github-metrics/deploy/secrets/

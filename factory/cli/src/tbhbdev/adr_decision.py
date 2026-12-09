@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content_decision_record import LINK_INVERSES, DecisionRecord
-from tbhbdev.content_model import Refused, split_issue_record
+from tbhbdev.content.decision_record import LINK_INVERSES, DecisionRecord
+from tbhbdev.content.model import Refused, split_issue_record
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:

@@ -31,7 +31,7 @@ Set `[admin] vault` and `[admin] item` in [user config](config.md) on the host t
 
 Because one host uses the App, one host should read its key. The default `tbhbdev admin` route reads the key only when the file `enabled` exists in the audit directory (`~/.local/state/tbhb/admin-app/enabled`) as a regular file with the caller's user ID, never a symlink. Without that file, the command fails with `credential_unavailable` before it contacts Connect. Policy refusals and dry runs still work. Other routes to Connect never check the file, among them `tbhbdev secret read`, `tbhbdev gh-app` with `--vault`, `repo/token.py` and the `TBHBDEV_TEST_TOKEN` variable. A copied marker passes on any host, and setting `XDG_STATE_HOME` or `HOME` moves the marker and the audit directory together. During its install step, the administrator VM session creates the audit directory with mode `0700`, then the file.
 
-This file records an opt-in and grants nothing, because any process can create a file in its own home. Access control comes from the Connect token for the vault that contains the key, which just the one host has. Install the tool there with `uv tool install git+https://github.com/tbhb-dev/tools@<merged-commit>`, then create the file.
+This file records an opt-in and grants nothing, because any process can create a file in its own home. Access control comes from the Connect token for the vault that contains the key, which just the one host has. Install the tool there with `uv tool install git+https://github.com/tbhb-dev/tbhbdev@<merged-commit>#subdirectory=factory/cli`, then create the file.
 
 Audit records moved from `tbhbdev/admin` to `tbhb/admin-app` in the state directory. A host that logged to the old path starts a new chain.
 

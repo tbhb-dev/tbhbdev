@@ -5,13 +5,14 @@ from typing import cast
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import content_vet, cue_runtime
-from tbhbdev.content_model import normalize
+from tbhbdev import cue_runtime
+from tbhbdev.content import vet
+from tbhbdev.content.model import normalize
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 lazy from tbhbdev.support.json import JSON
 
-SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
-TESTDATA = Path(__file__).resolve().parents[2] / "src/tbhbdev/pm/schemas/testdata"
+SCHEMAS = Path(__file__).resolve().parents[3] / "schemas"
+TESTDATA = Path(__file__).resolve().parents[3] / "src/tbhbdev/pm/schemas/testdata"
 CI_HINT = "CI already checks this; state the observable outcome instead"
 TITLE = "Analysts can download reports"
 
@@ -87,7 +88,7 @@ def test_ci_restatement(criterion: str, refused: bool, variant_schema: Path) -> 
             f"# {TITLE}\n\n## Acceptance criteria\n- [ ] {acceptance}\n\n"
             f"## Verification\n- {verification}\n"
         )
-        result = content_vet.check(
+        result = vet.check(
             issue(markdown, "Feature"),
             SCHEMAS,
             variant_schema=variant_schema,
@@ -100,8 +101,8 @@ def test_ci_restatement(criterion: str, refused: bool, variant_schema: Path) -> 
             (finding,) = (
                 item for item in result.refusals if item.code == "ci-restatement"
             )
-            assert content_vet.guide(finding) == CI_HINT
-            assert content_vet.format_refusal(finding).endswith(CI_HINT)
+            assert vet.guide(finding) == CI_HINT
+            assert vet.format_refusal(finding).endswith(CI_HINT)
         else:
             assert not result.refusals
 
@@ -134,7 +135,7 @@ def test_issue_checks(
         "- [ ] The preview opens and the log updates\n- [x] Show the name and email\n",
         variant,
     )
-    result = content_vet.check(draft, SCHEMAS, parent_type=parent)
+    result = vet.check(draft, SCHEMAS, parent_type=parent)
     assert tuple(item.code for item in result.refusals) == refusals
     assert tuple(item.code for item in result.warnings) == (*warnings, "joined-checks")
     joined_check = result.warnings[-1]
@@ -173,16 +174,16 @@ def test_work_issue_schema(source: str) -> None:
             "parent": "owner/repo#53",
         },
     )
-    result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
+    result = vet.check(draft, SCHEMAS, parent_type="Epic")
     if source == "Unknown":
         diagnostic = "\n".join(
-            content_vet.format_refusal(item)
+            vet.format_refusal(item)
             for item in result.refusals
             if item.path == "metadata.fields.source"
         )
         assert all(f'"{value}"' in diagnostic for value in APPROVED_SOURCES), diagnostic
     else:
-        assert result == content_vet.CheckResult()
+        assert result == vet.CheckResult()
 
 
 @pytest.mark.parametrize(
@@ -203,7 +204,7 @@ def test_imported_issue_area(area: str | None, refusal_paths: tuple[str, ...]) -
         variant="Imported",
         metadata=metadata,
     )
-    result = content_vet.check(draft, SCHEMAS)
+    result = vet.check(draft, SCHEMAS)
     assert tuple(item.path for item in result.refusals) == refusal_paths
 
 
@@ -214,10 +215,8 @@ def test_service_issue_schema(tmp_path: Path) -> None:
         variant="Triage",
         metadata={"type": "Triage", "area": "area:reports", "fields": {}},
     )
-    assert content_vet.check(draft, SCHEMAS).refusals == (
-        content_vet.Finding(
-            "issue-schema", "variant", "No issue schema supplied for Triage."
-        ),
+    assert vet.check(draft, SCHEMAS).refusals == (
+        vet.Finding("issue-schema", "variant", "No issue schema supplied for Triage."),
     )
 
     variant = tmp_path / "issue.triage.cue"
@@ -225,12 +224,12 @@ def test_service_issue_schema(tmp_path: Path) -> None:
     variant.with_name("issue-sections.cue").write_text(
         'package content\n#Triage: "triage"\n'
     )
-    result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
-    assert result == content_vet.CheckResult()
+    result = vet.check(draft, SCHEMAS, variant_schema=variant)
+    assert result == vet.CheckResult()
 
     fields: JSON = {}
     draft["metadata"] = {"type": "Triage", "fields": fields}
-    result = content_vet.check(draft, SCHEMAS, variant_schema=variant)
+    result = vet.check(draft, SCHEMAS, variant_schema=variant)
     assert tuple(item.path for item in result.refusals) == ("metadata.area",)
 
 
@@ -251,7 +250,7 @@ def test_incident_has_no_work_type(
     )
     metadata, body = parse_frontmatter(path.read_text(encoding="utf-8"))
     assert cast("JSON", metadata)["fields"] == fields
-    result = content_vet.lint(body, "incident", metadata=cast("JSON", metadata))
+    result = vet.lint(body, "incident", metadata=cast("JSON", metadata))
     assert tuple(item.path for item in result.refusals) == refusal_paths
 
 
@@ -270,7 +269,7 @@ def test_incident_body_order_without_metadata(
         TESTDATA / "incident" / f"{name}.{'invalid' if refusal_paths else 'valid'}.md"
     )
     _, body = parse_frontmatter(path.read_text(encoding="utf-8"))
-    result = content_vet.lint(body, "incident")
+    result = vet.lint(body, "incident")
     assert tuple(item.path for item in result.refusals) == refusal_paths
 
 
@@ -293,7 +292,7 @@ def test_incident_body_order_without_metadata(
 def test_title_definitions(kind: str, title: str, refused: bool) -> None:
     draft = issue(f"# {title}\n", "Fixture")
     definition = f"{{blocks: {{title: #{kind}Title, ...}}, ...}}"
-    result = content_vet.check(draft, SCHEMAS, definition=definition)
+    result = vet.check(draft, SCHEMAS, definition=definition)
     assert bool(result.refusals) == refused
     assert all(item.path.startswith("blocks.title.") for item in result.refusals)
 
@@ -313,7 +312,7 @@ def test_area_label(area: str, refused: bool) -> None:
     draft = normalize(
         f"# {TITLE}\n", object="issue", variant="Fixture", metadata={"area": area}
     )
-    result = content_vet.check(
+    result = vet.check(
         draft, SCHEMAS, definition="{metadata: {area: #AreaLabel, ...}, ...}"
     )
     assert tuple(item.path for item in result.refusals) == (
@@ -322,26 +321,26 @@ def test_area_label(area: str, refused: bool) -> None:
 
 
 def test_vet_reports_multiple_fields() -> None:
-    result = content_vet.check({"schemaVersion": 1}, SCHEMAS)
+    result = vet.check({"schemaVersion": 1}, SCHEMAS)
     fields = "blockOrder blocks inline metadata metrics object variant"
     assert {item.path for item in result.refusals} == set(fields.split())
-    assert content_vet.format_refusal(result.refusals[0]) == (
+    assert vet.format_refusal(result.refusals[0]) == (
         "blockOrder: field is required but not present\n"
         "Revise the value to meet the schema constraint."
     )
 
 
 def test_vet_reports_invalid_schema(tmp_path: Path) -> None:
-    (finding,) = content_vet.check({}, SCHEMAS, definition="#Unknown").refusals
-    assert finding == content_vet.Finding("cue", "", 'reference "#Unknown" not found')
-    assert "no such file" in content_vet.check({}, tmp_path).refusals[0].message
+    (finding,) = vet.check({}, SCHEMAS, definition="#Unknown").refusals
+    assert finding == vet.Finding("cue", "", 'reference "#Unknown" not found')
+    assert "no such file" in vet.check({}, tmp_path).refusals[0].message
 
 
 def test_non_issue() -> None:
     draft = normalize(
         "A comment", object="issue-comment", variant="Feature", metadata={}
     )
-    assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
+    assert vet.check(draft, SCHEMAS) == vet.CheckResult()
 
 
 def test_vet_fails_without_a_diagnostic(mocker: MockerFixture) -> None:
@@ -352,8 +351,8 @@ def test_vet_fails_without_a_diagnostic(mocker: MockerFixture) -> None:
         cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
     )
     mocker.patch.object(subprocess, "run", autospec=True, side_effect=fail)
-    (finding,) = content_vet.check({}, SCHEMAS).refusals
-    assert content_vet.format_refusal(finding).startswith("CUE validation failed.\n")
+    (finding,) = vet.check({}, SCHEMAS).refusals
+    assert vet.format_refusal(finding).startswith("CUE validation failed.\n")
 
 
 @pytest.mark.parametrize("subcommand", ["vet", "export"])
@@ -367,8 +366,8 @@ def test_vet_reports_timeout(mocker: MockerFixture, subcommand: str) -> None:
         cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
     )
     mocker.patch.object(subprocess, "run", autospec=True, side_effect=slow)
-    (finding,) = content_vet.check({}, SCHEMAS).refusals
-    assert finding == content_vet.Finding("cue", "", "CUE validation timed out.")
+    (finding,) = vet.check({}, SCHEMAS).refusals
+    assert finding == vet.Finding("cue", "", "CUE validation timed out.")
 
 
 def test_vet_reports_missing_binary(mocker: MockerFixture) -> None:
@@ -381,8 +380,8 @@ def test_vet_reports_missing_binary(mocker: MockerFixture) -> None:
         cue_runtime, "resolve", autospec=True, return_value=Path("/unused")
     )
     mocker.patch.object(subprocess, "run", autospec=True, side_effect=missing)
-    (finding,) = content_vet.check({}, SCHEMAS).refusals
-    assert finding == content_vet.Finding("cue", "", "/unused is not installed.")
+    (finding,) = vet.check({}, SCHEMAS).refusals
+    assert finding == vet.Finding("cue", "", "/unused is not installed.")
 
 
 def test_vet_requires_pinned_binary(mocker: MockerFixture) -> None:
@@ -392,26 +391,23 @@ def test_vet_requires_pinned_binary(mocker: MockerFixture) -> None:
 
     mocker.patch.object(cue_runtime, "resolve", autospec=True, side_effect=missing)
     with pytest.raises(cue_runtime.CUEError, match="is not installed"):
-        content_vet.check({}, SCHEMAS)
+        vet.check({}, SCHEMAS)
 
 
-@pytest.mark.parametrize("kind", sorted(content_vet.WORK_VARIANTS))
+@pytest.mark.parametrize("kind", sorted(vet.WORK_VARIANTS))
 def test_lint_draft_per_type(kind: str) -> None:
     valid_meta, valid_body = parse_frontmatter(
         (TESTDATA / kind / "blocked-by.valid.md").read_text(encoding="utf-8")
     )
-    assert (
-        content_vet.lint(valid_body, kind, metadata=cast("JSON", valid_meta)).refusals
-        == ()
-    )
+    assert vet.lint(valid_body, kind, metadata=cast("JSON", valid_meta)).refusals == ()
     invalid_meta, invalid_body = parse_frontmatter(
         (TESTDATA / kind / "depends-on.invalid.md").read_text(encoding="utf-8")
     )
-    (finding, *rest) = content_vet.lint(
+    (finding, *rest) = vet.lint(
         invalid_body, kind, metadata=cast("JSON", invalid_meta)
     ).refusals
     assert (finding.code, finding.path, rest) == ("cue", "metadata.depends_on", [])
-    assert content_vet.section(finding) == "metadata"
+    assert vet.section(finding) == "metadata"
 
 
 def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:
@@ -421,7 +417,7 @@ def lint_valid(kind: str, drop: str | None = None, **change: str) -> list[str]:
     meta = {**cast("dict[str, object]", parsed), **change}
     if drop is not None:
         del meta[drop]
-    result = content_vet.lint(body, kind, metadata=cast("JSON", meta))
+    result = vet.lint(body, kind, metadata=cast("JSON", meta))
     return [f.path for f in result.refusals]
 
 
@@ -437,10 +433,10 @@ def test_lint_epic_still_requires_a_parent() -> None:
 
 def test_lint_without_metadata_checks_the_body() -> None:
     text = "# Analysts can download reports\n\n## Outcome\n\nToo short.\n"
-    result = content_vet.lint(text, "feature")
-    assert {content_vet.section(f) for f in result.refusals} >= {"outcome"}
-    assert content_vet.lint("no title", "feature").refusals == (
-        content_vet.Finding(
+    result = vet.lint(text, "feature")
+    assert {vet.section(f) for f in result.refusals} >= {"outcome"}
+    assert vet.lint("no title", "feature").refusals == (
+        vet.Finding(
             "draft", "", "Markdown must start with a nonempty level-one ATX heading"
         ),
     )
@@ -476,12 +472,12 @@ def defect(status: str, *, reproduction: str, check: str, actual: str = ACTUAL) 
 
 def test_unverified_defect_needs_no_reproduction() -> None:
     draft = defect("Unverified", reproduction="", check=OPEN_CHECK)
-    assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
+    assert vet.check(draft, SCHEMAS) == vet.CheckResult()
 
 
 def test_unverified_defect_still_needs_the_failure() -> None:
     draft = defect("Unverified", reproduction="", check=OPEN_CHECK, actual="")
-    result = content_vet.check(draft, SCHEMAS)
+    result = vet.check(draft, SCHEMAS)
     assert any(item.path.startswith("blocks.actual") for item in result.refusals)
 
 
@@ -496,13 +492,13 @@ def test_ready_defect_needs_steps_and_a_regression_test(
     reproduction: str, check: str, path: str
 ) -> None:
     draft = defect("Ready", reproduction=reproduction, check=check)
-    result = content_vet.check(draft, SCHEMAS)
+    result = vet.check(draft, SCHEMAS)
     assert any(item.path.startswith(path) for item in result.refusals)
 
 
 def test_ready_defect_with_steps_and_a_regression_test() -> None:
     draft = defect("Ready", reproduction=STEPS, check=REGRESSION)
-    assert content_vet.check(draft, SCHEMAS) == content_vet.CheckResult()
+    assert vet.check(draft, SCHEMAS) == vet.CheckResult()
 
 
 def test_non_defect_cannot_be_unverified() -> None:
@@ -512,10 +508,10 @@ def test_non_defect_cannot_be_unverified() -> None:
         variant="Feature",
         metadata={"type": "Feature", "status": "Unverified"},
     )
-    result = content_vet.check(draft, SCHEMAS, parent_type="Epic")
+    result = vet.check(draft, SCHEMAS, parent_type="Epic")
     assert result.refusals == (
-        content_vet.Finding(
+        vet.Finding(
             "unverified-type", "metadata.status", "Only a Defect can be Unverified."
         ),
     )
-    assert content_vet.guide(result.refusals[0]).startswith("Use Draft")
+    assert vet.guide(result.refusals[0]).startswith("Use Draft")

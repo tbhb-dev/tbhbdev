@@ -12,7 +12,7 @@ from typing import Protocol, cast
 from urllib.parse import unquote
 
 from tbhbdev.agent import credentials as agent_credentials
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.support import gh_command
 from tbhbdev.support.model import Invalid
 from tbhbdev.support.vale import ValeError

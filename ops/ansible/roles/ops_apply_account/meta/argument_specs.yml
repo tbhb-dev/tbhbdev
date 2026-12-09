@@ -1,0 +1,43 @@
+---
+argument_specs:
+  main:
+    short_description: Set up the controller's apply account
+    description:
+      - >-
+          Adds the session keys to the apply account's authorized keys, writes the PATH that plays
+          see in its sessions, and clones each repository with pushes off. The account must exist.
+          The role holds no key and no repository of any host, so the caller sets both lists.
+    options:
+      ops_apply_account_user:
+        type: str
+        default: ops
+        description: Account the controller's plays connect as.
+      ops_apply_account_home:
+        type: path
+        description: Home of that account; defaults to /home/<user>.
+      ops_apply_account_path:
+        type: str
+        description: PATH written to the account's SSH session environment.
+      ops_apply_account_session_keys:
+        type: list
+        elements: str
+        required: true
+        description: Public keys, one per entry, that may open a session as the account. Other keys stay.
+      ops_apply_account_repos:
+        type: list
+        elements: dict
+        required: true
+        description: Repositories to clone. A clone is never updated after it exists.
+        options:
+          url:
+            type: str
+            required: true
+            description: Where the clone reads from.
+          dest:
+            type: path
+            required: true
+            description: Clone directory.
+          version:
+            type: str
+            default: main
+            description: Branch or tag to check out when the clone is made.

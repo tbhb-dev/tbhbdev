@@ -12,7 +12,7 @@ from tbhbdev.content.issues import (
     _check_text,
     _client,
 )
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:

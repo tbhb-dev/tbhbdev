@@ -29,8 +29,8 @@ from tbhbdev.content.issue_client import (
 )
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_model import Refused, normalize, split_issue_record
-from tbhbdev.content_vet import check, check_close, format_refusal
+from tbhbdev.content.model import Refused, normalize, split_issue_record
+from tbhbdev.content.vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.support.git import git
 from tbhbdev.support.resolve import resolve

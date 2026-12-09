@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import cast
 
 from tbhbdev import cue_runtime
-from tbhbdev.content_model import Refused, normalize
+from tbhbdev.content.model import Refused, normalize
 from tbhbdev.support.process import Outcome, Result, run
 lazy from tbhbdev.support.json import JSON
 
 SCHEMA_VERSION = 1
-_PACKAGE = Path(__file__).resolve().parent
+_PACKAGE = Path(__file__).resolve().parent.parent
 SCHEMAS = _PACKAGE / "schemas"
 _ISSUE_SCHEMAS = _PACKAGE / "pm" / "schemas"
 _BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"

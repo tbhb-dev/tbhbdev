@@ -110,9 +110,13 @@
                 - [git, reset, --hard, origin/main]
             - reason: dirty
               setup:
-                - [python3, -c, 'from pathlib import Path; Path("pyproject.toml").write_text("invalid dirty metadata")']
+                - - python3
+                  - -c
+                  - >-
+                    from pathlib import Path;
+                    Path("factory/cli/pyproject.toml").write_text("invalid dirty metadata")
               cleanup:
-                - [git, restore, pyproject.toml]
+                - [git, restore, factory/cli/pyproject.toml]
             - reason: dirty
               setup:
                 - [python3, -c, 'from pathlib import Path; Path("untracked").touch()']

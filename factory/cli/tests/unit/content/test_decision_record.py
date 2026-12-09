@@ -7,7 +7,7 @@ import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.content import issues as cw
-from tbhbdev.content_decision_record import (
+from tbhbdev.content.decision_record import (
     REVERSIBILITY_FIELD,
     DecisionDates,
     DecisionLinks,
@@ -18,7 +18,7 @@ from tbhbdev.content_decision_record import (
     serialize_records,
     write_decision_record,
 )
-from tbhbdev.content_model import render_issue_body
+from tbhbdev.content.model import render_issue_body
 lazy from tbhbdev.support.json import Json
 
 RECORD = """\

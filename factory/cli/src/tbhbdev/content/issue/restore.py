@@ -12,7 +12,7 @@ lazy from collections.abc import Callable
 
 from tbhbdev.content.issue import export as issue_export
 from tbhbdev.content.issue.read_snapshot import behind_gateway, snapshot_store
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from tbhbdev.support.json import Json

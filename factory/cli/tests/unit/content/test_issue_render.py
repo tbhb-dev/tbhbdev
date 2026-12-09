@@ -10,7 +10,7 @@ import pytest
 
 from tbhbdev.content.issue import restore as issue_render
 from tbhbdev.content.issue import snapshot as snap
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.testing.fakes import snapshot_graphql as sc
 
 if TYPE_CHECKING:
