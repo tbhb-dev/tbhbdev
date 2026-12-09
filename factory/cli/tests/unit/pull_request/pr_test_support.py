@@ -33,6 +33,7 @@ from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -145,7 +146,7 @@ class World:
         log = self.bin / f"{name}.log"
         if not log.exists():
             return []
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        return read_jsonl(log)
 
     def git(self, *args: str) -> str:
         done = subprocess.run(

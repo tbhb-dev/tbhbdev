@@ -1,9 +1,10 @@
 """A temporary HOME, a bin of fakes and a repository for installer tests."""
 
-import json
 import subprocess  # nosec B404
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,10 +22,8 @@ class World:
     repo: Path
 
     def prek_calls(self) -> list[list[str]]:
-        log = self.bin / "prek.log"
-        if not log.exists():
-            return []
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        # The fake prek logs each call as a JSON array of its arguments.
+        return cast("list[list[str]]", read_jsonl(self.bin / "prek.log"))
 
     def prek_cwds(self) -> set[str]:
         return set((self.bin / "prek.cwd").read_text().splitlines())

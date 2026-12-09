@@ -14,6 +14,7 @@ import unit.repo.test_bootstrap as support
 from unit.repo.test_bootstrap import PROG, REPO, existing, gh_for, run
 
 import tbhbdev.repo.bootstrap as rb
+from tbhbdev.testing.files import read_jsonl
 
 home = support.home
 plugin = support.plugin
@@ -38,9 +39,7 @@ def test_the_log_is_private_and_appended_to(
         assert len(rb_fake.of("PATCH")) == 1
     finally:
         os.umask(old)
-    lines = path.read_text().splitlines()
-    assert len(lines) == 2
-    assert [json.loads(line)["changed"] for line in lines] == [
+    assert [entry["changed"] for entry in read_jsonl(path)] == [
         {"has_wiki": [True, False]},
         {"has_projects": [True, False]},
     ]

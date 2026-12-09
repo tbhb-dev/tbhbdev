@@ -15,6 +15,7 @@ from unit.repo.repo_settings_example import DEFAULTS, EXAMPLE
 
 import tbhbdev.repo.bootstrap as rb
 from tbhbdev.repo import settings as rs
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -155,7 +156,7 @@ def log_lines(home: Path) -> list[dict[str, object]]:
     path = home / ".local" / "state" / "tbhbdev" / "repo-bootstrap.jsonl"
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text().splitlines()]
+    return read_jsonl(path)
 
 
 def run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:

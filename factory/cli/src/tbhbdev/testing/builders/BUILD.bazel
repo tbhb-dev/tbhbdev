@@ -101,6 +101,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch:ship",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/src/tbhbdev/testing:files",
     ],
 )
 
@@ -161,6 +162,7 @@ cli_py_library(
     srcs = ["install_world.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/testing:files"],
 )
 
 cli_py_library(

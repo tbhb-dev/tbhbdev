@@ -8,6 +8,7 @@ import pytest
 from tbhbdev.identity import verify_range
 from tbhbdev.identity.commit import policy as identity_commit_policy
 from tbhbdev.identity.verify_range import main as verify_main
+from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,13 +36,7 @@ class Repository:
         self.base = self.commit(parents=[])
 
     def git(self, *args: str, data: str | None = None) -> str:
-        return subprocess.run(
-            ["git", "-C", str(self.path), *args],
-            input=data,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
+        return git(self.path, *args, data=data)
 
     def commit(
         self,

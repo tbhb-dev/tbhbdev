@@ -23,6 +23,7 @@ from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.agent_driver import launch_arguments, setup
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -520,7 +521,7 @@ def test_export_failure_preserves_launch(
         )
     if fault in {"endpoint", "offline", "stall"}:
         drops = tmp_path / "measured/local-state/tbhb/telemetry/drops.jsonl"
-        records = [json.loads(line) for line in drops.read_text().splitlines()]
+        records = read_jsonl(drops)
         expected = {"endpoint": "endpoint", "offline": "export", "stall": "timeout"}
         assert records[-1]["reason"] == expected[fault]
 

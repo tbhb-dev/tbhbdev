@@ -58,6 +58,7 @@ from tbhbdev.testing.builders.agent_host_example import (
     make_run,
     repository,
 )
+from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -808,10 +809,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
             profile=run.request.profile,
             harness=run.request.harness,
         )
-        entries = [
-            json.loads(line)
-            for line in (run.files.root / runfiles.INDEX).read_text().splitlines()
-        ]
+        entries = read_jsonl(run.files.root / runfiles.INDEX)
         assert entries[0]["worktree"] == prepared.paths.worktree
         assert entries[0]["state"] == "running"
         assert entries[0]["exit_code"] is None

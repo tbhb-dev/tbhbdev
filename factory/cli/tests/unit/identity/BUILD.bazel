@@ -266,6 +266,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/identity:verify_range",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/testing:git",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

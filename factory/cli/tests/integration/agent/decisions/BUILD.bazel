@@ -65,6 +65,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/driver:launch",
         "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/src/tbhbdev/testing/builders:remote_script",

@@ -19,6 +19,7 @@ from tbhbdev.admin import request
 from tbhbdev.admin.audit import GENESIS, Audit, RefusedError, record
 from tbhbdev.admin.policy import rules
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.testing.files import read_jsonl
 
 
 def unchained(lines: list[str]) -> list[dict[str, object]]:
@@ -346,7 +347,7 @@ def test_records_form_a_hash_chain(tmp_path: Path) -> None:
     for number in range(3):
         audit.append({"n": number})
     lines = (tmp_path / "admin/calls.jsonl").read_text().splitlines()
-    links = [json.loads(line)["prev"] for line in lines]
+    links = [entry["prev"] for entry in read_jsonl(tmp_path / "admin/calls.jsonl")]
     assert links[0] == "0" * 64
     digests = [hashlib.sha256(line.encode()).hexdigest() for line in lines[:2]]
     assert links[1:] == digests

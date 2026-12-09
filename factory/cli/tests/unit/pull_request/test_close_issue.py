@@ -21,6 +21,7 @@ from tbhbdev.content import issue_client as github_client
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue.journal import IssueJournal, JournalConflict
 from tbhbdev.pull_request import close
+from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:
@@ -321,10 +322,9 @@ def test_issue_create_writes_and_audits(
             ("create_issue", caller, ISSUE_REPO, 9),
             ("link_sub_issue", caller, parent_repo, 8),
         ]
-    entries = (tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()
     assert [
         (e["verb"], e["caller"], e["repo"], e["number"])
-        for e in map(json.loads, entries)
+        for e in read_jsonl(tmp_path / "audit.jsonl")
     ] == expected
 
 

@@ -28,6 +28,7 @@ from fake_tool import pythonpath, write_fake
 
 from tbhbdev import userconfig
 from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.testing.files import read_jsonl
 
 EXECVE = os.execve
 SRC = Path(gh_shim.__file__).parents[2]
@@ -72,7 +73,7 @@ class World:
         log = self.real / "gh.log"
         if not log.exists():
             return []
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        return cast("list[list[str]]", read_jsonl(log))
 
     def core(self, value: str) -> None:
         """Set what the fake gh answers for rate_limit."""

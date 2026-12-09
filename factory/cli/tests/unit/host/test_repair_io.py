@@ -5,13 +5,13 @@
 
 import json
 import os
-import subprocess
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev.host import command as hc
+from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,11 +20,6 @@ if TYPE_CHECKING:
 
 
 OFF_PIN = hc.Check("tools", ok=False, value="off pin", limit="", repair="install-tools")
-
-
-def git(path: Path, *args: str) -> str:
-    command = ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@x"]
-    return subprocess.check_output([*command, *args], text=True).strip()
 
 
 @pytest.fixture(autouse=True)

@@ -23,11 +23,12 @@ from unit.merge.fake_github import (
 )
 
 from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch
+from tbhbdev.testing.files import read_jsonl
 
 
 def settings_calls(tools: Tools) -> list[dict[str, object]]:
     log = tools.bin / "gh.settings.log"
-    return [json.loads(line) for line in log.read_text().splitlines()]
+    return read_jsonl(log)
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command, remove, write
 from tbhbdev.testing.builders.merge_examples import SECTIONS
+from tbhbdev.testing.files import read_jsonl
 
 NODE = "PR_node12"
 REASON = "fails its group; the cause fix is in review"
@@ -29,7 +30,7 @@ def ledger() -> list[dict[str, object]]:
     path = user_store() / "merge-writes.jsonl"
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text().splitlines()]
+    return read_jsonl(path)
 
 
 def dequeues(tools: Tools) -> list[dict[str, object]]:
