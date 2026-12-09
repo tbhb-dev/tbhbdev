@@ -1,23 +1,31 @@
 """Describe the state of a build at its fault exit."""
 
-from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
 
 from tbhbdev.agent.run_host import draft_pr
+from tbhbdev.agent.run_host.state import Run
 from tbhbdev.pull_request.body import UNFINISHED_MARK
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 SAVE = "rescue: save failed run work"
 
 
 def test_title_uses_the_first_valid_work_subject(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    check = Mock(side_effect=[["invalid title"], []])
-    monkeypatch.setattr(draft_pr.pr_title, "title_problems", check)
+    check = mocker.patch.object(
+        draft_pr.pr_title,
+        "title_problems",
+        autospec=True,
+        side_effect=[["invalid title"], []],
+    )
 
     assert draft_pr.title([SAVE, "invalid", "fix: recent", "fix: older"], tmp_path) == (
         "fix: recent"
@@ -30,13 +38,15 @@ def test_title_uses_the_first_valid_work_subject(
 
 
 def test_title_shortens_subjects_that_are_all_too_long(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     def problems(title: str, *, cwd: Path) -> list[str]:
         assert cwd == tmp_path
         return ["too long"] if len(title) > draft_pr.pr_title.MAX_TITLE else []
 
-    monkeypatch.setattr(draft_pr.pr_title, "title_problems", problems)
+    mocker.patch.object(
+        draft_pr.pr_title, "title_problems", autospec=True, side_effect=problems
+    )
     newest = "feat(cli): " + "describe the rescue draft title in much detail " * 2
     older = "fix(cli): " + "older subject that is also far too long " * 2
 
@@ -62,13 +72,14 @@ def test_body() -> None:
         assert unfinished not in other
 
 
-def test_open_draft_skips_kept_local_publication() -> None:
+def test_open_draft_skips_kept_local_publication(mocker: MockerFixture) -> None:
     written: list[tuple[str, str]] = []
 
     def record(name: str, text: str) -> None:
         written.append((name, text))
 
-    run = Mock(files=SimpleNamespace(write=record))
+    run = mocker.create_autospec(Run, instance=True)
+    run.files = SimpleNamespace(write=record)
     draft_pr.open_draft(
         run,
         Path("workspace"),
@@ -78,7 +89,9 @@ def test_open_draft_skips_kept_local_publication() -> None:
     assert written == []
 
 
-def draft_run(tmp_path: Path, repo: str, head: str, base: str = "aaa") -> Mock:
+def draft_run(
+    mocker: MockerFixture, tmp_path: Path, repo: str, head: str, base: str = "aaa"
+) -> tuple[Run, list[tuple[str, str]]]:
     for name, text in (("head", head), ("base", base)):
         if text:
             (tmp_path / name).write_text(text + "\n")
@@ -96,17 +109,20 @@ def draft_run(tmp_path: Path, repo: str, head: str, base: str = "aaa") -> Mock:
         path=path,
         write=write,
     )
-    request = SimpleNamespace(repo=repo, start_ref=None, fetch_refs=())
-    return Mock(files=files, request=request, written=written)
+    request = SimpleNamespace(repo=repo, start_ref=None, fetch_refs=(), account="a")
+    settings = SimpleNamespace(credentials=[SimpleNamespace(account="a")])
+    run = mocker.create_autospec(Run, instance=True)
+    run.files, run.request, run.settings = files, request, settings
+    return run, written
 
 
 @pytest.mark.parametrize(
     ("head", "base"), [("", ""), ("aaa", "aaa")], ids=["no head", "base only"]
 )
 def test_open_draft_skips_a_run_without_new_work(
-    tmp_path: Path, head: str, base: str
+    mocker: MockerFixture, tmp_path: Path, head: str, base: str
 ) -> None:
-    run = draft_run(tmp_path, "tbhb-dev/tbhbdev", head, base or "aaa")
+    run, written = draft_run(mocker, tmp_path, "tbhb-dev/tbhbdev", head, base or "aaa")
 
     draft_pr.open_draft(run, tmp_path, 1, "published")
 
@@ -115,37 +131,39 @@ def test_open_draft_skips_a_run_without_new_work(
         if head
         else []
     )
-    assert run.written == expected
+    assert written == expected
 
 
-def test_open_draft_logs_an_unsupported_repository(tmp_path: Path) -> None:
-    run = draft_run(tmp_path, "example.com/org/repo", "bbb")
+def test_open_draft_logs_an_unsupported_repository(
+    mocker: MockerFixture, tmp_path: Path
+) -> None:
+    run, written = draft_run(mocker, tmp_path, "example.com/org/repo", "bbb")
 
     draft_pr.open_draft(run, tmp_path, 1, "published")
 
-    assert run.written == [
+    assert written == [
         ("log", "draft pull request: not opened: unsupported repository\n")
     ]
 
 
 def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    run = draft_run(tmp_path, "tbhb-dev/tbhbdev", "bbb")
-    run.settings = SimpleNamespace(credentials=[SimpleNamespace(account="a")])
-    run.request.account = "a"
-    client = Mock()
-    client.get.return_value.raise_for_status.return_value.json.return_value = [
-        {"number": 1}
-    ]
-    monkeypatch.setattr(
-        draft_pr.httpx2, "Client", Mock(return_value=nullcontext(client))
+    run, written = draft_run(mocker, tmp_path, "tbhb-dev/tbhbdev", "bbb")
+    client = mocker.create_autospec(httpx2.Client, instance=True)
+    response = mocker.create_autospec(httpx2.Response, instance=True)
+    client.__enter__.return_value = client
+    client.get.return_value = response
+    response.raise_for_status.return_value = response
+    response.json.return_value = [{"number": 1}]
+    mocker.patch.object(draft_pr.httpx2, "Client", autospec=True, return_value=client)
+    mocker.patch.object(draft_pr.github_tls, "public_roots", autospec=True)
+    mocker.patch.object(
+        draft_pr.credentials, "github_token", autospec=True, return_value="t"
     )
-    monkeypatch.setattr(draft_pr.github_tls, "public_roots", Mock())
-    monkeypatch.setattr(draft_pr.credentials, "github_token", Mock(return_value="t"))
-    monkeypatch.setattr(draft_pr.push, "publication", MagicMock())
+    mocker.patch.object(draft_pr.push, "publication", autospec=True)
 
     draft_pr.open_draft(run, tmp_path, 1, "published")
 
     client.get.assert_called_once()
-    assert run.written == []
+    assert written == []

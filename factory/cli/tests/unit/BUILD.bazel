@@ -139,6 +139,7 @@ cli_py_test(
     name = "test_plugins",
     srcs = ["test_plugins.py"],
     imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:plugins",
         "//factory/cli/tests:conftest",
@@ -150,6 +151,7 @@ cli_py_test(
     name = "test_prose_check",
     srcs = ["test_prose_check.py"],
     imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:prose_check",
         "//factory/cli/src/tbhbdev/pull_request:draft",
@@ -292,6 +294,7 @@ cli_py_test(
     name = "test_secrets",
     srcs = ["test_secrets.py"],
     imports = [".."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
@@ -359,6 +362,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/testing:__init__",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

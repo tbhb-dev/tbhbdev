@@ -6,11 +6,15 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev import secrets
 from tbhbdev.gh_app import runtime as gh_app_runtime
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 def test_state_root() -> None:
@@ -70,7 +74,7 @@ def test_run_openssl(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 def test_run_openssl_runs_openssl_with_its_input_and_captures_its_output(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     calls: list[tuple[list[str], dict[str, object]]] = []
 
@@ -80,7 +84,7 @@ def test_run_openssl_runs_openssl_with_its_input_and_captures_its_output(
         calls.append((argv, options))
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fake_run)
     gh_app_runtime.run_openssl(["version"], b"in")
     gh_app_runtime.run_openssl(["version"])
     openssl = shutil.which("openssl")

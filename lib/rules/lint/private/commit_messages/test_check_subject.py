@@ -2,9 +2,11 @@
 # Copyright Tony Burns
 
 import io
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint.private.commit_messages import check_subject as cs
 
@@ -62,9 +64,9 @@ def test_rejects(subject: str, problem: str) -> None:
 
 
 def test_main_reads_first_line_of_stdin(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO("fix\r\n\nbody mentions wip"))
+    mocker.patch.dict(vars(sys), stdin=io.StringIO("fix\r\n\nbody mentions wip"))
     assert cs.main(["check_subject"]) == 1
     out = capsys.readouterr().out
     assert "too generic" in out

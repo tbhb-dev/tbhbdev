@@ -176,7 +176,7 @@ def test_missing_prior_and_rollback(drafts: Drafts, mocker: MockerFixture) -> No
     old = drafts.root / "0007-prior.md"
     old.write_bytes((PRIOR + END).encode())
     mocker.patch.object(
-        Path, "replace", autospec=True, side_effect=OSError("replace failed")
+        adr, "_replace", autospec=True, side_effect=OSError("replace failed")
     )
     drafts.refuse("replace failed", "--supersedes", "7")
     assert list(drafts.root.iterdir()) == [old]
