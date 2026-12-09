@@ -14,7 +14,6 @@ from tbhbdev import command as command_registry
 from tbhbdev.command_table import Command, CommandTable
 lazy from tbhbdev import (
     adr,
-    agy,
     cue_runtime,
     escalate,
     issue,
@@ -39,7 +38,6 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
     {
         "admin": lambda: admin_command.main,
         "adr": lambda: adr.main,
-        "agy": lambda: agy.main,
         "analytics": lambda: analytics_command.main,
         "bazel": lambda: bazel_command.main,
         "bazel-wrapper": lambda: bazel_wrapper.main,

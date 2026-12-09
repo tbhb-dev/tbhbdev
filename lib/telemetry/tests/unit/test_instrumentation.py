@@ -18,10 +18,12 @@ import unittest
 from ipaddress import IPv6Address
 from pathlib import Path
 from textwrap import dedent
-from unittest.mock import patch
 
+import pytest
 from opentelemetry import trace
+from opentelemetry.sdk import trace as sdk_trace
 from opentelemetry.sdk.trace import Span
+from pytest_mock import MockerFixture
 from receiver import Receiver
 
 import tbhb_telemetry.instrumentation as telemetry
@@ -29,11 +31,24 @@ from tbhb_telemetry import exporter
 
 
 class TelemetryTest(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _inject_mocker(self, mocker: MockerFixture) -> None:
+        self.mocker = mocker
+
+    @contextlib.contextmanager
+    def patched(self, target, name, **behavior):
+        """Replace target.name with an autospecced mock for the block."""
+        replacement = self.mocker.patch.object(target, name, autospec=True, **behavior)
+        try:
+            yield replacement
+        finally:
+            self.mocker.stop(replacement)
+
     def setUp(self):
-        self.enterContext(patch.object(telemetry, "_run_id", None))
+        self.mocker.patch.dict(vars(telemetry), _run_id=None)
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
-        self.environment = patch.dict(
+        self.mocker.patch.dict(
             os.environ,
             {
                 "XDG_STATE_HOME": self.directory.name,
@@ -42,8 +57,6 @@ class TelemetryTest(unittest.TestCase):
                 "TRACESTATE": "vendor=value",
             },
         )
-        self.environment.start()
-        self.addCleanup(self.environment.stop)
         os.environ.pop("TBHB_TELEMETRY_ALLOW_HOSTS", None)
         self.receiver = Receiver()
         self.addCleanup(self.receiver.close)
@@ -231,14 +244,14 @@ class TelemetryTest(unittest.TestCase):
         )
 
     def test_resource_has_only_service_attributes(self):
-        with patch.dict(
+        self.mocker.patch.dict(
             os.environ,
             {
                 "OTEL_RESOURCE_ATTRIBUTES": "private.marker=hidden,service.name=override",
                 "OTEL_SERVICE_NAME": "override",
             },
-        ):
-            self.run_command()
+        )
+        self.run_command()
         resource = self.receiver.batches[-1].resource_spans[0].resource
         self.assertEqual(
             {a.key: a.value.string_value for a in resource.attributes},
@@ -260,7 +273,7 @@ class TelemetryTest(unittest.TestCase):
         for corrupt in ("", "corrupt"):
             with self.subTest(corrupt=corrupt):
                 file.write_text(corrupt)
-                with patch.object(exporter, "export", side_effect=RuntimeError):
+                with self.patched(exporter, "export", side_effect=RuntimeError):
                     self.assertEqual(self.run_command(), 0)
                 self.assertEqual(file.read_text(), "1")
                 self.run_command()
@@ -286,7 +299,7 @@ class TelemetryTest(unittest.TestCase):
             self.assertEqual(source.read_text(), "5")
             replace(source, destination)
 
-        with patch.object(
+        with self.patched(
             telemetry.os, "replace", side_effect=check_replace
         ) as replacement:
             self.assertEqual(telemetry._counter(3), 2)
@@ -318,10 +331,10 @@ class TelemetryTest(unittest.TestCase):
         previous = Path.cwd()
         try:
             os.chdir(working)
-            with patch.dict(
+            self.mocker.patch.dict(
                 os.environ, {"XDG_STATE_HOME": "", "HOME": self.directory.name}
-            ):
-                self.assertEqual(self.run_command(), 0)
+            )
+            self.assertEqual(self.run_command(), 0)
             self.assertEqual(list(working.iterdir()), [])
             self.assertEqual(
                 (
@@ -392,7 +405,7 @@ class TelemetryTest(unittest.TestCase):
             telemetry.set_attributes(**{"tbhb.run.id": "first-run"})
             raise SystemExit(1)
 
-        with patch.object(exporter, "export", side_effect=RuntimeError):
+        with self.patched(exporter, "export", side_effect=RuntimeError):
             with self.assertRaises(SystemExit):
                 self.run_command(main)
             self.assertEqual(self.run_command(), 0)
@@ -406,7 +419,7 @@ class TelemetryTest(unittest.TestCase):
         for size in (129, 128):
             with self.subTest(size=size):
                 run_id = "a" * size
-                with patch.object(
+                with self.patched(
                     exporter, "export", side_effect=RuntimeError
                 ) as export:
                     self.run_command(
@@ -436,7 +449,7 @@ class TelemetryTest(unittest.TestCase):
             telemetry.set_attributes(**{"tbhb.run.id": "previous"})
             telemetry.set_attributes(**{"tbhb.run.id": run_id})
 
-        with patch.object(exporter, "export") as export:
+        with self.patched(exporter, "export") as export:
             self.assertEqual(self.run_command(main), 0)
             host = ".".join(("a" * 60, "b" * 60, "c" * 20, "example.invalid"))
             os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = f"http://{host}:4318"
@@ -501,7 +514,6 @@ class TelemetryTest(unittest.TestCase):
             import signal
             import sys
             import threading
-            from unittest.mock import patch
             import tbhb_telemetry.instrumentation as telemetry
             from tbhb_telemetry import exporter
 
@@ -523,11 +535,9 @@ class TelemetryTest(unittest.TestCase):
                 print("command output")
                 return 7
 
-            with (
-                patch.object(exporter, "export", stalled_export),
-                patch.object(threading.Event, "wait", wait_for_export),
-            ):
-                sys.exit(telemetry.command("sample", version="1", main=main))
+            exporter.export = stalled_export
+            threading.Event.wait = wait_for_export
+            sys.exit(telemetry.command("sample", version="1", main=main))
             """)
         result = subprocess.run(
             [sys.executable, "-c", script], check=False, capture_output=True, timeout=3
@@ -541,17 +551,17 @@ class TelemetryTest(unittest.TestCase):
 
     def test_endpoint_exporter_disabled_and_capacity(self):
         os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://collector.example:4318"
-        with patch.object(exporter, "export") as export:
+        with self.patched(exporter, "export") as export:
             self.assertEqual(self.run_command(), 0)
             export.assert_not_called()
         self.assertEqual(
             len((self.drops() / "drops.jsonl").read_text().splitlines()), 1
         )
         os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = self.receiver.endpoint
-        with patch.object(exporter, "export", side_effect=RuntimeError):
+        with self.patched(exporter, "export", side_effect=RuntimeError):
             self.assertEqual(self.run_command(lambda: 6), 6)
         os.environ["OTEL_SDK_DISABLED"] = "true"
-        with patch("opentelemetry.sdk.trace.TracerProvider") as provider:
+        with self.patched(sdk_trace, "TracerProvider") as provider:
             self.assertEqual(self.run_command(), 0)
             provider.assert_not_called()
         os.environ["OTEL_SDK_DISABLED"] = "false"
@@ -631,7 +641,7 @@ class TelemetryTest(unittest.TestCase):
                 before = len(self.receiver.spans())
                 output, errors = io.StringIO(), io.StringIO()
                 with (
-                    patch.object(socket, "getaddrinfo", side_effect=resolve) as lookup,
+                    self.patched(socket, "getaddrinfo", side_effect=resolve) as lookup,
                     contextlib.redirect_stdout(output),
                     contextlib.redirect_stderr(errors),
                 ):
@@ -705,7 +715,7 @@ class TelemetryTest(unittest.TestCase):
         endpoint = "http://collector.example:4318"
         os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = endpoint
         os.environ["TBHB_TELEMETRY_ALLOW_HOSTS"] = "collector.example"
-        with patch.object(exporter, "export", side_effect=RuntimeError) as export:
+        with self.patched(exporter, "export", side_effect=RuntimeError) as export:
             self.assertEqual(self.run_command(lambda: 6), 6)
             export.assert_called_once()
         self.assertEqual(
@@ -721,7 +731,7 @@ class TelemetryTest(unittest.TestCase):
             finished.set()
 
         try:
-            with patch.object(exporter, "export", side_effect=stalled_export) as export:
+            with self.patched(exporter, "export", side_effect=stalled_export) as export:
                 start = time.monotonic()
                 self.assertEqual(self.run_command(lambda: 4), 4)
                 self.assertLess(time.monotonic() - start, 0.35)
@@ -737,7 +747,7 @@ class TelemetryTest(unittest.TestCase):
             release.set()
             self.assertTrue(finished.wait(1))
         os.environ["OTEL_SDK_DISABLED"] = "true"
-        with patch.object(exporter, "export") as export:
+        with self.patched(exporter, "export") as export:
             self.assertEqual(self.run_command(lambda: 5), 5)
             export.assert_not_called()
 
