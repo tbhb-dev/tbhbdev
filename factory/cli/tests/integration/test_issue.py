@@ -24,6 +24,7 @@ from tbhbdev import cli
 with (
     patch("tbhbdev.content.issues.GitHubClient") as github,
     patch("tbhbdev.content.issues._scan"),
+    patch("tbhbdev.content.issue.client.vale_errors", return_value=[]),
 ):
     client = github.return_value
     client.graphql.return_value = {"data": {"viewer": {"login": "reviewer"}}}

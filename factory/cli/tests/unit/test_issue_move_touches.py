@@ -4,6 +4,16 @@ from typing import ClassVar
 import pytest
 
 from tbhbdev import cli
+from tbhbdev.content import issues
+from tbhbdev.content.issue import client as issue_client
+
+
+@pytest.fixture(autouse=True)
+def _no_vale(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_errors(_text: str) -> list[tuple[int, str]]:
+        return []
+
+    monkeypatch.setattr("tbhbdev.content.issue.client.vale_errors", no_errors)
 
 
 def _noop_scan(*_args: object, **_kwargs: object) -> None:
@@ -340,3 +350,48 @@ def test_move_touches_keeps_touches_outside_four_backtick_fence(
         "Touches: `i.py`\n\n"
         "## Verification\n\n- V1\n"
     )
+
+
+def test_vale_error_refuses_each_issue_writer_before_any_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def errors(_text: str) -> list[tuple[int, str]]:
+        return [(2, "project.Rule: Avoid it.")]
+
+    class Client:
+        sent: ClassVar[list[str]] = []
+
+        def rest(self, method: str, path: str, _body: object = None) -> object:
+            if method == "GET":
+                return {"full_name": "o/r", "visibility": "public"}
+            self.sent.append(path)
+            return {}
+
+    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
+    monkeypatch.setattr("tbhbdev.content.issue.client.vale_errors", errors)
+    ref = issues.IssueRef("o", "r", 1)
+    api = Client()
+    writes = (
+        lambda: issues.create_issue("o/r", "T", "Bad", issue_type="Task", client=api),
+        lambda: issues.create_issue(
+            "o/r", "T", "Bad", issue_type="Task", client=api, dry_run=True
+        ),
+        lambda: issues.add_comment(ref, "Bad", client=api),
+        lambda: issues.add_comment(ref, "Bad", client=api, dry_run=True),
+        lambda: issues.update_comment(ref, 5, "Bad", client=api),
+    )
+    for write in writes:
+        with pytest.raises(issues.Refused, match=r"\nline 2: vale project\.Rule"):
+            write()
+    assert api.sent == []
+
+
+def test_unavailable_vale_refuses_prose_without_echoing_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(_text: str) -> list[tuple[int, str]]:
+        raise FileNotFoundError
+
+    monkeypatch.setattr("tbhbdev.content.issue.client.vale_errors", missing)
+    with pytest.raises(issues.Refused, match=r"^cannot check issue body for prose$"):
+        issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")

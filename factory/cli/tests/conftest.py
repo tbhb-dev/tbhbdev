@@ -129,6 +129,18 @@ def launching_session(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def vale_clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue writes pass Vale unless a test sets findings; none runs the binary."""
+
+    def clean(_text: str) -> list[tuple[int, str]]:
+        return []
+
+    prose = sys.modules.get("tbhbdev.content.issue.client")
+    if prose is not None:
+        monkeypatch.setattr(prose, "vale_errors", clean)
+
+
+@pytest.fixture(autouse=True)
 def disable_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep agent launch tests independent of the host's telemetry settings."""
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")

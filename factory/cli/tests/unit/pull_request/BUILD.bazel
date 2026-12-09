@@ -322,6 +322,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:draft_io",
         "//factory/cli/src/tbhbdev/pull_request:opened",
         "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/support:vale",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "//factory/cli/tests/unit/content:test_issues_support",
