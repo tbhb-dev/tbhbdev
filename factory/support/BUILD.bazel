@@ -23,6 +23,7 @@ filegroup(
         "//factory/support/fixtures/badtestkit:repo_files",
         "//factory/support/fixtures/illegal:repo_files",
         "//factory/support/fixtures/legal:repo_files",
+        "//factory/support/telemetry:repo_files",
         "//factory/support/testkit:repo_files",
     ],
 )
@@ -37,11 +38,13 @@ go_library(
 SUPPORT_GO_TARGETS = [
     ":support",
     "//factory/support/errs",
+    "//factory/support/telemetry",
     "//factory/support/testkit",
 ]
 
 SUPPORT_TEST_TARGETS = [
     "//factory/support/errs:errs_test",
+    "//factory/support/telemetry:telemetry_test",
     "//factory/support/testkit:testkit_test",
 ]
 

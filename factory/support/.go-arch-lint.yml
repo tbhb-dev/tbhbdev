@@ -14,6 +14,7 @@ components:
   support: {in: [".", "fixtures/*"]}
   testkit: {in: testkit}
   errs: {in: errs}
+  telemetry: {in: telemetry}
 
 # The factory modules the support module must never import. No component
 # lists them in canUse.
@@ -32,3 +33,4 @@ deps:
     mayDependOn: [testkit]
     canUse: [cobra, pflag, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}
+  telemetry: {mayDependOn: [telemetry]}
