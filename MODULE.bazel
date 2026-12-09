@@ -180,7 +180,7 @@ use_repo(
     "com_github_coder_websocket",
     "com_github_creack_pty",
     "com_github_go_logr_logr",
-    "com_github_google_go_github_v90",
+    "com_github_google_go_github_v93",
     "com_github_modelcontextprotocol_go_sdk",
     "com_github_nats_io_nats_go",
     "com_github_nats_io_nats_server_v2",
@@ -241,6 +241,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/config:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "content_go_mod_proxy",
+    go_sum = "//factory/content:go.sum",
+)
+go_mod_proxy.from_file(
     name = "x_go_mod_proxy",
     go_sum = "//factory/x:go.sum",
 )
@@ -249,6 +253,7 @@ use_repo(
     "agent_capacity_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
+    "content_go_mod_proxy",
     "event_gateway_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",

@@ -5,12 +5,15 @@
 
 import json
 from subprocess import CompletedProcess
-from unittest.mock import Mock
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.command import main
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture, MockType
 
 HEAD = "a" * 40
 PR = ("gh", "pr", "view", "45", "--json", "headRefOid")
@@ -46,21 +49,19 @@ def gh_cases() -> GhCases:
 
 
 @pytest.fixture
-def fake_gh(monkeypatch: pytest.MonkeyPatch, gh_cases: GhCases) -> Mock:
+def fake_gh(mocker: MockerFixture, gh_cases: GhCases) -> MockType:
     def reply(argv: list[str]) -> CompletedProcess[str]:
         return gh_cases[tuple(argv)]
 
-    run = Mock(side_effect=reply)
-    monkeypatch.setattr(pr_tools, "find_tool", Mock(return_value="gh"))
-    monkeypatch.setattr(pr_tools, "run", run)
-    return run
+    mocker.patch.object(pr_tools, "find_tool", autospec=True, return_value="gh")
+    return mocker.patch.object(pr_tools, "run", autospec=True, side_effect=reply)
 
 
 @pytest.mark.parametrize(
     ("reruns", "action"), [(0, "rerun"), (1, "rerun"), (2, "escalate")]
 )
 def test_triage_setup_fault(
-    fake_gh: Mock,
+    fake_gh: MockType,
     capsys: pytest.CaptureFixture[str],
     reruns: int,
     action: str,
@@ -92,7 +93,7 @@ def test_triage_other_failure(
 
 
 def test_triage_no_failed_job_at_head(
-    fake_gh: Mock,
+    fake_gh: MockType,
     capsys: pytest.CaptureFixture[str],
     gh_cases: GhCases,
 ) -> None:

@@ -8,6 +8,13 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
 
+# Sources the CLI type gate reads as inputs. They are not check targets.
+filegroup(
+    name = "type_sources",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
 py_library(
     name = "tbhb_telemetry",
     srcs = [

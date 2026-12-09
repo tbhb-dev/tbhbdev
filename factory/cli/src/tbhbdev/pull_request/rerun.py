@@ -6,13 +6,16 @@ import argparse
 import datetime as dt
 import sys
 import time
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.metadata import pr_view_args
 from tbhbdev.pull_request.run_results import failures, in_progress, job_is_stale
 from tbhbdev.pull_request.tools import GH
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 CANCEL_POLLS = 12
 CANCEL_PAUSE = 5.0
@@ -23,9 +26,9 @@ def utcnow() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-def pause(seconds: float) -> None:
-    """Sleep between polls of a cancelled run."""
-    time.sleep(seconds)
+def pause(seconds: float, *, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Sleep between polls of a cancelled run; ``sleep`` is the clock to wait on."""
+    sleep(seconds)
 
 
 def run_view(run_id: object, field: str) -> dict[str, object]:

@@ -29,6 +29,13 @@ py_test(
     deps = ["@cli_pip//pyyaml"],
 )
 
+# Sources the CLI type gate reads as inputs. They are not check targets.
+filegroup(
+    name = "type_sources",
+    srcs = glob(["python/tbhb_semconv/*.py"]),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
 py_library(
     name = "generate_lib",
     srcs = ["tools/generate.py"],

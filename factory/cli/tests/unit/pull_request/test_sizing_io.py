@@ -6,7 +6,6 @@
 import json
 import os
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
@@ -19,6 +18,7 @@ from unit.pull_request.pr_test_support import (
     REAL_SIZE_COUNTS,
     REAL_TARGET_IS_ORIGIN,
     World,
+    as_mock,
     assert_trunk_count,
     branch_cases,
     gh_argvs,
@@ -26,6 +26,7 @@ from unit.pull_request.pr_test_support import (
     run_main,
     write_draft,
 )
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
@@ -46,7 +47,7 @@ world = pr_test_support.world
 )
 def test_size_counts_only_the_drafts_own_lines(
     world: World,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     base: str,
     merged_parent: str | None,
@@ -54,10 +55,10 @@ def test_size_counts_only_the_drafts_own_lines(
     assert REAL_SCC is not None
     (world.bin / "scc").unlink()
     path = (os.environ["PATH"], str(Path(REAL_SCC).absolute().parent), os.defpath)
-    monkeypatch.setenv("PATH", os.pathsep.join(path))
-    monkeypatch.setattr(pr_tools, "git", REAL_GIT)
-    monkeypatch.setattr(pr_tools, "run", REAL_RUN)
-    monkeypatch.setattr(size_gate, "size_counts", REAL_SIZE_COUNTS)
+    mocker.patch.dict(os.environ, {"PATH": os.pathsep.join(path)})
+    as_mock(pr_tools.git).side_effect = REAL_GIT
+    as_mock(pr_tools.run).side_effect = REAL_RUN
+    as_mock(size_gate.size_counts).side_effect = REAL_SIZE_COUNTS
 
     world.git("switch", "-qc", "parent")
     (world.root / "parent.py").write_text("parent = 1\n")
@@ -87,14 +88,16 @@ def test_size_counts_only_the_drafts_own_lines(
 
 
 def test_check_counts_an_explicit_base_with_gh_repo(
-    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     remote_default(world, tmp_path, "trunk")
     monkeypatch.setenv("GH_REPO", "tbhb-dev/example")
-    monkeypatch.setattr(pr_tools, "git", REAL_GIT)
-    monkeypatch.setattr(pr_tools, "run", REAL_RUN)
-    counter = Mock(return_value=size_gate.SizeCounts(401, 400, 401, 1500, "code"))
-    monkeypatch.setattr(size_gate, "size_counts", counter)
+    as_mock(pr_tools.git).side_effect = REAL_GIT
+    as_mock(pr_tools.run).side_effect = REAL_RUN
+    counter = as_mock(size_gate.size_counts)
+    counter.return_value = size_gate.SizeCounts(401, 400, 401, 1500, "code")
     write_draft(world, "---\nbase: trunk\n---\n" + BASE)
 
     assert run_main("check") == 1
@@ -103,7 +106,10 @@ def test_check_counts_an_explicit_base_with_gh_repo(
 
 @pytest.mark.parametrize("local_mirror", [False, True], ids=["github", "local-mirror"])
 def test_create_counts_against_origin_fetch_repository(
-    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, local_mirror: bool
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    local_mirror: bool,
 ) -> None:
     push_repo = "example-org/fork"
     if local_mirror:
@@ -112,9 +118,8 @@ def test_create_counts_against_origin_fetch_repository(
     push_url = f"https://github.com/{push_repo}.git"
     world.git("config", "remote.origin.pushurl", push_url)
     monkeypatch.delenv("GH_REPO", raising=False)
-    monkeypatch.setattr(pr_repository, "target_is_origin", REAL_TARGET_IS_ORIGIN)
-    counter = Mock(return_value=size_gate.SizeCounts(0, 400, 0, 1500, None))
-    monkeypatch.setattr(size_gate, "size_counts", counter)
+    as_mock(pr_repository.target_is_origin).side_effect = REAL_TARGET_IS_ORIGIN
+    counter = as_mock(size_gate.size_counts)
     world.fake(
         "gh",
         cases={

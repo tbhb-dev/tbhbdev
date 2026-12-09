@@ -7,7 +7,6 @@
 import json
 from subprocess import CompletedProcess
 from typing import TYPE_CHECKING, cast
-from unittest.mock import Mock
 
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
@@ -26,6 +25,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    from pytest_mock import MockerFixture, MockType
+
 host_names = pr_test_support.host_names
 world = pr_test_support.world
 
@@ -34,9 +35,16 @@ BRANCH_REF = "refs/heads/agent/topic"
 PR_LIST = "pr list --repo github.com/tbhb-dev/example --head agent/topic"
 
 
+def push_stub(*_args: str) -> CompletedProcess[str]:
+    """Stand in for the arguments of ``git push``."""
+    raise NotImplementedError
+
+
 @pytest.fixture(autouse=True)
-def git_push(monkeypatch: pytest.MonkeyPatch) -> Mock:
-    push = Mock(return_value=CompletedProcess([], 0, "", ""))
+def git_push(mocker: MockerFixture) -> MockType:
+    push = mocker.create_autospec(
+        push_stub, return_value=CompletedProcess([], 0, "", "")
+    )
     run = pr_tools.run
 
     def run_offline(
@@ -46,7 +54,7 @@ def git_push(monkeypatch: pytest.MonkeyPatch) -> Mock:
             return cast("CompletedProcess[str]", push(*argv[1:]))
         return run(argv, cwd=cwd, stdin=stdin)
 
-    monkeypatch.setattr(pr_tools, "run", run_offline)
+    mocker.patch.object(pr_tools, "run", autospec=True, side_effect=run_offline)
     return push
 
 
@@ -82,7 +90,7 @@ def test_delete_orphan_branch_requires_a_branch_and_an_expected_head() -> None:
 
 @pytest.mark.parametrize("prs", [[], [{"number": 4, "state": "CLOSED"}]])
 def test_delete_orphan_branch_deletes_a_branch_with_no_live_pr(
-    world: World, git_push: Mock, prs: list[dict[str, object]]
+    world: World, git_push: MockType, prs: list[dict[str, object]]
 ) -> None:
     world.fake("gh", cases=orphan_cases(prs), stdout="deleted\n")
     assert run_delete() == 0
@@ -97,7 +105,7 @@ def test_delete_orphan_branch_deletes_a_branch_with_no_live_pr(
 
 
 def test_delete_orphan_branch_uses_origin_push_url_for_a_mirror(
-    world: World, git_push: Mock
+    world: World, git_push: MockType
 ) -> None:
     world.git("remote", "set-url", "origin", str(world.root.parent / "mirror.git"))
     world.git("config", "remote.origin.pushurl", ORIGIN)
@@ -121,12 +129,12 @@ def test_delete_orphan_branch_uses_origin_push_url_for_a_mirror(
 )
 def test_delete_orphan_branch_reports_when_the_lease_fails(
     world: World,
-    git_push: Mock,
+    git_push: MockType,
     capsys: pytest.CaptureFixture[str],
     error: str,
 ) -> None:
     world.fake("gh", cases=orphan_cases(), stdout="deleted\n")
-    git_push.configure_mock(return_value=CompletedProcess([], 1, "", error))
+    git_push.return_value = CompletedProcess([], 1, "", error)
     with pytest.raises(
         SystemExit, match=r"^branch agent/topic moved\. Nothing was deleted\.$"
     ):
@@ -137,11 +145,11 @@ def test_delete_orphan_branch_reports_when_the_lease_fails(
 
 
 def test_delete_orphan_branch_keeps_other_push_errors(
-    world: World, git_push: Mock, capsys: pytest.CaptureFixture[str]
+    world: World, git_push: MockType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     world.fake("gh", cases=orphan_cases(), stdout="deleted\n")
     error = "refs/heads/feature/lease: deletion refused by the pre-push guard\n"
-    git_push.configure_mock(return_value=CompletedProcess([], 1, "", error))
+    git_push.return_value = CompletedProcess([], 1, "", error)
 
     assert run_delete() == 1
     assert capsys.readouterr().err == error
@@ -150,7 +158,7 @@ def test_delete_orphan_branch_keeps_other_push_errors(
 
 @pytest.mark.parametrize("expected", [SHA[:7], "g" * 40])
 def test_delete_orphan_branch_refuses_an_invalid_expectation(
-    world: World, git_push: Mock, expected: str
+    world: World, git_push: MockType, expected: str
 ) -> None:
     world.fake("gh", cases=orphan_cases())
     with pytest.raises(
@@ -194,7 +202,7 @@ def test_delete_orphan_branch_refuses_unsafe_names(world: World, branch: str) ->
 
 @pytest.mark.parametrize("head", ["b" * 40, None, ""])
 def test_delete_orphan_branch_refuses_a_head_that_differs(
-    world: World, git_push: Mock, head: object
+    world: World, git_push: MockType, head: object
 ) -> None:
     world.fake("gh", cases=orphan_cases(head=head))
     with pytest.raises(
