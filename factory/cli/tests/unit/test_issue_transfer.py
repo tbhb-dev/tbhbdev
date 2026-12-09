@@ -305,7 +305,7 @@ def test_view_and_list_accept_each_freshness_flag(
 ) -> None:
     _seed(tmp_path, monkeypatch, ["Alpha one", "Alpha two"])
     monkeypatch.setattr(
-        "tbhbdev.content.issue.client.GitHubClient.graphql", _fake_live_graphql
+        "tbhbdev.content.issue_client.GitHubClient.graphql", _fake_live_graphql
     )
     assert _issue_json(capsys, "view", f"{_REPO}#1", flag)["issue"]["address"] == (
         f"{_REPO}#1"
@@ -365,7 +365,7 @@ def test_offline_list_resolves_local_github_origin_without_repo(
     git_mock = Mock(return_value=(0, f"git@github.com:{_REPO}.git"))
     monkeypatch.setattr("tbhbdev.content.issue.read_snapshot.git", git_mock)
     fail = Mock(side_effect=AssertionError("GitHub should not be called"))
-    monkeypatch.setattr("tbhbdev.content.issue.client.GitHubClient.graphql", fail)
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", fail)
     monkeypatch.setattr("tbhbdev.support.tools.gh", fail)
 
     out = _issue_json(capsys, "list", "--offline")

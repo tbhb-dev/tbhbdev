@@ -4,8 +4,7 @@ from typing import ClassVar
 import pytest
 
 from tbhbdev import cli
-from tbhbdev.content import issues
-from tbhbdev.content.issue import client as issue_client
+from tbhbdev.content import issue_client, issues
 
 
 @pytest.fixture(autouse=True)
@@ -13,7 +12,7 @@ def _no_vale(monkeypatch: pytest.MonkeyPatch) -> None:
     def no_errors(_text: str) -> list[tuple[int, str]]:
         return []
 
-    monkeypatch.setattr("tbhbdev.content.issue.client.vale_errors", no_errors)
+    monkeypatch.setattr("tbhbdev.content.issue_client.vale_errors", no_errors)
 
 
 def _noop_scan(*_args: object, **_kwargs: object) -> None:
@@ -368,7 +367,7 @@ def test_vale_error_refuses_each_issue_writer_before_any_request(
             return {}
 
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setattr("tbhbdev.content.issue.client.vale_errors", errors)
+    monkeypatch.setattr("tbhbdev.content.issue_client.vale_errors", errors)
     ref = issues.IssueRef("o", "r", 1)
     api = Client()
     writes = (
@@ -392,6 +391,6 @@ def test_unavailable_vale_refuses_prose_without_echoing_text(
     def missing(_text: str) -> list[tuple[int, str]]:
         raise FileNotFoundError
 
-    monkeypatch.setattr("tbhbdev.content.issue.client.vale_errors", missing)
+    monkeypatch.setattr("tbhbdev.content.issue_client.vale_errors", missing)
     with pytest.raises(issues.Refused, match=r"^cannot check issue body for prose$"):
         issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")

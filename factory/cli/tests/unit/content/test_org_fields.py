@@ -14,9 +14,8 @@ import pytest
 from unit.content import snapshot_cases as sc
 
 from tbhbdev.agent import credentials as agent_credentials
-from tbhbdev.content import issues
+from tbhbdev.content import issue_client, issues
 from tbhbdev.content import org_fields as of
-from tbhbdev.content.issue import client as issue_client
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content.issue.edit import IssueEdit, edit_issue

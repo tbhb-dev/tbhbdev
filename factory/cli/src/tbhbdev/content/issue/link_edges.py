@@ -13,7 +13,7 @@ from tbhbdev.content.issue import link_checks as issue_link_checks
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
-    from tbhbdev.content.issue.client import Client, IssueRef
+    from tbhbdev.content.issue_client import Client, IssueRef
 
 
 class Kind(StrEnum):

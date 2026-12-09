@@ -28,9 +28,9 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":journal",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -38,7 +38,7 @@ cli_py_library(
     name = "journal",
     srcs = ["journal.py"],
     imports = ["../../.."],
-    pyi_deps = [":client"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:content_model",
@@ -56,29 +56,15 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "client",
-    srcs = ["client.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/agent:credentials",
-        "//factory/cli/src/tbhbdev/support:gh_command",
-        "//factory/cli/src/tbhbdev/support:model",
-        "//factory/cli/src/tbhbdev/support:vale",
-    ],
-)
-
-cli_py_library(
     name = "relationships",
     srcs = ["relationships.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":journal",
         ":link_checks",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -88,8 +74,8 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -99,10 +85,10 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":journal",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "@cli_pip//markdown_it_py",
     ],
@@ -114,9 +100,9 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":journal",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -138,11 +124,11 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":journal",
         ":link_checks",
         ":work_notes",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -152,10 +138,10 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":journal",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -165,10 +151,10 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":journal",
         ":work_notes",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -178,9 +164,9 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":read_snapshot",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
@@ -191,10 +177,10 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":link_checks",
         ":transitions",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
     ],
 )
 
@@ -239,7 +225,7 @@ cli_py_library(
     name = "snapshot_source",
     srcs = ["snapshot_source.py"],
     imports = ["../../.."],
-    pyi_deps = [":client"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev:content_model"],
 )
@@ -248,7 +234,7 @@ cli_py_library(
     name = "snapshot",
     srcs = ["snapshot.py"],
     imports = ["../../.."],
-    pyi_deps = [":client"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":snapshot_source",
@@ -260,7 +246,7 @@ cli_py_library(
     name = "link_edges",
     srcs = ["link_edges.py"],
     imports = ["../../.."],
-    pyi_deps = [":client"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":link_checks",
@@ -274,13 +260,13 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":client",
         ":snapshot",
         ":snapshot_source",
         "//factory/cli/src/tbhbdev:adr_decision",
         "//factory/cli/src/tbhbdev:adr_decision_trail",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:runner",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/support:git",
         "@cli_pip//httpx2",
     ],

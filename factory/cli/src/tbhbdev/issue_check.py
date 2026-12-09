@@ -13,8 +13,8 @@ from urllib.parse import urlparse
 
 from tbhbdev import content_vet
 from tbhbdev.content import issues, org_fields
-from tbhbdev.content.issue.client import GitHubClient
 from tbhbdev.content.issue.read import qualified_ref
+from tbhbdev.content.issue_client import GitHubClient
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution

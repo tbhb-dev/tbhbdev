@@ -7,9 +7,9 @@ from uuid import uuid4
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import work_notes as issue_work_notes
-from tbhbdev.content.issue.client import CheckText, Client, IssueRef
-from tbhbdev.content.issue.client import audit as _audit
-from tbhbdev.content.issue.client import visibility as _visibility
+from tbhbdev.content.issue_client import CheckText, Client, IssueRef
+from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:

@@ -41,7 +41,7 @@ cli_py_library(
         ":content_decision_record",
         ":content_model",
         ":runner",
-        "//factory/cli/src/tbhbdev/content/issue:client",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:prose",
@@ -171,8 +171,8 @@ cli_py_library(
         ":issue_title",
         ":userconfig",
         ":userconfig_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content/issue:client",
         "//factory/cli/src/tbhbdev/content/issue:plans",
         "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/content/issue:read_snapshot",
@@ -210,7 +210,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":content_model",
-        "//factory/cli/src/tbhbdev/content/issue:client",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content/issue:edit",
         "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/support:exit_codes",
@@ -224,8 +224,8 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content/issue:client",
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:prose",
@@ -241,9 +241,9 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":content_vet",
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
-        "//factory/cli/src/tbhbdev/content/issue:client",
         "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
@@ -497,8 +497,8 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content/issue:client",
         "//factory/cli/src/tbhbdev/pull_request:prose",
     ],
 )

@@ -154,7 +154,7 @@ ignore_imports = [
   "tbhbdev.bazel.wrapper -> tbhbdev.run_telemetry.records",
   "tbhbdev.build_launch.brief -> tbhbdev.agent.driver.decisions.prompt",
   "tbhbdev.build_launch.brief -> tbhbdev.agent.model",
-  "tbhbdev.content.issue.client -> tbhbdev.agent.credentials",
+  "tbhbdev.content.issue_client -> tbhbdev.agent.credentials",
   "tbhbdev.content.issues -> tbhbdev.guard.secret_scan",
   "tbhbdev.content_review -> tbhbdev.cue_runtime",
   "tbhbdev.content_vet -> tbhbdev.cue_runtime",

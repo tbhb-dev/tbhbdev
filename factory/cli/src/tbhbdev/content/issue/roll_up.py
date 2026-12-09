@@ -4,12 +4,12 @@ import re
 from typing import cast
 
 from tbhbdev.content.issue import transitions as issue_transitions
-from tbhbdev.content.issue.client import CheckText, Client, IssueRef
 from tbhbdev.content.issue.link_checks import _issue_type
 from tbhbdev.content.issue.transitions import (
     TransitionContext,
     _read_field_values,
 )
+from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 lazy from tbhbdev.content_model import Json
 
 type Target = tuple[Client, CheckText, str]

@@ -28,10 +28,11 @@ from tbhbdev import (
     issue_title,
     userconfig,
 )
+from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue import client, read, relations, restore
-from tbhbdev.content.issue.client import GitHubClient, IssueRef, SubprocessError
+from tbhbdev.content.issue import read, relations, restore
 from tbhbdev.content.issue.plans import members
+from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.support import locks
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling

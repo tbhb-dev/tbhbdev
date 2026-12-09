@@ -23,14 +23,28 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_client",
+    srcs = ["issue_client.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/support:gh_command",
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/support:vale",
+    ],
+)
+
+cli_py_library(
     name = "issues",
     srcs = ["issues.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":issue_client",
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:content_vet",
-        "//factory/cli/src/tbhbdev/content/issue:client",
         "//factory/cli/src/tbhbdev/content/issue:create",
         "//factory/cli/src/tbhbdev/content/issue:decision_validity",
         "//factory/cli/src/tbhbdev/content/issue:journal",
@@ -52,9 +66,9 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":issue_client",
         ":issues",
         "//factory/cli/src/tbhbdev:content_model",
-        "//factory/cli/src/tbhbdev/content/issue:client",
         "//factory/cli/src/tbhbdev/content/issue:link_checks",
     ],
 )
@@ -63,7 +77,7 @@ cli_py_library(
     name = "task_parent",
     srcs = ["task_parent.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/content/issue:client"],
+    pyi_deps = [":issue_client"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issues",

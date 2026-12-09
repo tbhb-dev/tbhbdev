@@ -7,7 +7,7 @@ from tbhbdev.content.issue.link_checks import _issue_type, _task_parent_refusal
 from tbhbdev.content_model import Refused
 
 if TYPE_CHECKING:
-    from tbhbdev.content.issue.client import Client, IssueRef
+    from tbhbdev.content.issue_client import Client, IssueRef
 
 
 def check_task_parent(parent: IssueRef, *, client: Client | None = None) -> None:

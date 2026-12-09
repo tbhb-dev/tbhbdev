@@ -9,8 +9,7 @@ from unittest.mock import Mock, call
 import pytest
 
 from tbhbdev import cli, issue_status
-from tbhbdev.content import issues
-from tbhbdev.content.issue import client as issue_client
+from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content_model import Json, Refused
 
@@ -252,7 +251,7 @@ def test_live_issue_reads(
             raise OSError
         return replies[reply]
 
-    monkeypatch.setattr("tbhbdev.content.issue.client.GitHubClient.graphql", graphql)
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
     for argv, repo, status, stdout, stderr, requests in cases:
 
         def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:

@@ -18,17 +18,17 @@ from tbhbdev.content.issue import relationships as issue_relationships
 from tbhbdev.content.issue import roll_up as issue_roll_up
 from tbhbdev.content.issue import transitions as issue_transitions
 from tbhbdev.content.issue import work_notes as issue_work_notes
-from tbhbdev.content.issue.client import (
+from tbhbdev.content.issue.projects import ProjectFields
+from tbhbdev.content.issue.transitions import OPEN_WORK_STATUSES, TransitionContext
+from tbhbdev.content.issue.work_notes import WORK_NOTE_KINDS, WorkNote
+from tbhbdev.content.issue_client import (
     Client,
     GitHubClient,
     IssueRef,
     check_private_and_prose,
 )
-from tbhbdev.content.issue.client import audit as _audit
-from tbhbdev.content.issue.client import visibility as _visibility
-from tbhbdev.content.issue.projects import ProjectFields
-from tbhbdev.content.issue.transitions import OPEN_WORK_STATUSES, TransitionContext
-from tbhbdev.content.issue.work_notes import WORK_NOTE_KINDS, WorkNote
+from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan

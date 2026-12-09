@@ -4,7 +4,7 @@ from typing import cast
 
 from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import link_checks as issue_link_checks
-from tbhbdev.content.issue.client import (
+from tbhbdev.content.issue_client import (
     Client,
     GitHubClient,
     IssueRef,

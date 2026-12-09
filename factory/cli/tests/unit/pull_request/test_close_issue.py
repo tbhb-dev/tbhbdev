@@ -17,8 +17,8 @@ from unit.pull_request.test_close import ENV
 from unit.pull_request.test_close import gh as close_gh
 
 from tbhbdev.agent import credentials as agent_credentials
+from tbhbdev.content import issue_client as github_client
 from tbhbdev.content import issues as cw
-from tbhbdev.content.issue import client as github_client
 from tbhbdev.content.issue.journal import IssueJournal, JournalConflict
 from tbhbdev.pull_request import close
 

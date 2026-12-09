@@ -15,7 +15,7 @@ from tbhbdev.content_model import Refused
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from tbhbdev.content.issue.client import Client
+    from tbhbdev.content.issue_client import Client
     from tbhbdev.content_model import Json
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS snapshot_meta (
