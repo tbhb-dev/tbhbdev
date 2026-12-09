@@ -12,6 +12,8 @@ from tbhbdev.support.fence import next_fence
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from tbhbdev.support.json import JSON
+
 type Problem = tuple[int, str]
 
 
@@ -86,7 +88,7 @@ class Block:
 def parse_sections(text: str) -> list[Section]:
     """Parse the ordered section scheme."""
     data = tomllib.loads(text)
-    rows = cast("list[dict[str, object]]", data["section"])  # pragma: no mutate
+    rows = cast("list[JSON]", data["section"])  # pragma: no mutate
     return [
         Section(
             str(row["heading"]),

@@ -6,6 +6,8 @@ import json
 import re
 from typing import TYPE_CHECKING, cast
 
+lazy from tbhbdev.support.json import JSON
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -17,9 +19,7 @@ CSPELL_LINE = re.compile(r"\S+?:(\d+):\d+ - (.+)")
 
 def parse_vale(output: str) -> list[Problem]:
     """Vale's JSON alerts."""
-    data = cast(
-        "dict[str, list[dict[str, object]]]", json.loads(output)
-    )  # pragma: no mutate
+    data = cast("dict[str, list[JSON]]", json.loads(output))  # pragma: no mutate
     invalid = "expected Vale alerts grouped by file"
     if not isinstance(data, dict) or any(
         not isinstance(alerts, list) for alerts in data.values()

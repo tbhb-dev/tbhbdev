@@ -33,6 +33,7 @@ from tbhbdev.pull_request.attribution import posting_value
 from tbhbdev.pull_request.publish import scan_secrets
 from tbhbdev.pull_request.repository import repo_visibility
 from tbhbdev.support.tools import GH
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -91,7 +92,7 @@ def bypass_merge(
     review, review_launch = approving_review(
         REVIEWS_APP, request.head, reviews, ATTRIBUTION
     )
-    row: dict[str, object] = {
+    row: JSON = {
         "repo": target,
         "pr": number,
         "head": request.head,

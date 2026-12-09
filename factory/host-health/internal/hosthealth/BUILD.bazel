@@ -13,6 +13,7 @@ go_library(
     srcs = [
         "check.go",
         "hosthealth.go",
+        "serve.go",
     ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/host-health/internal/hosthealth",
     visibility = ["//factory/host-health:__subpackages__"],

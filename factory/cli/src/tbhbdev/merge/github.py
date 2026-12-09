@@ -33,6 +33,7 @@ from tbhbdev.merge.rules import (
 from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
 from tbhbdev.support.github.graphql import GraphQLError, graphql
 from tbhbdev.support.tools import gh
+lazy from tbhbdev.support.json import JSON
 
 VIEW_FIELDS = (
     "title,body,headRefOid,baseRefName,state,isDraft,mergeable,"
@@ -180,7 +181,7 @@ def branch_rules(target: str, base: str) -> list[object]:
     return parse_branch_rules(done.stdout)
 
 
-def queue_state(target: str, number: int) -> dict[str, object]:
+def queue_state(target: str, number: int) -> JSON:
     """Read the PR's queue status."""
     owner, repo = target.split("/", 1)
     try:

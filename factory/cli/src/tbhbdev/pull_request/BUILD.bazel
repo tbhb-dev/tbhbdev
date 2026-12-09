@@ -42,6 +42,7 @@ cli_py_library(
     name = "baseline",
     srcs = ["baseline.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":body",
@@ -53,6 +54,7 @@ cli_py_library(
     name = "body",
     srcs = ["body.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/support:fence"],
 )
@@ -61,6 +63,7 @@ cli_py_library(
     name = "branch_rules",
     srcs = ["branch_rules.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
 )
 
@@ -69,6 +72,7 @@ cli_py_library(
     srcs = ["check_results.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -161,6 +165,7 @@ cli_py_library(
     name = "draft",
     srcs = ["draft.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":body",
@@ -197,7 +202,10 @@ cli_py_library(
     srcs = ["github.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":tools"],
+    deps = [
+        ":tools",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -262,6 +270,7 @@ cli_py_library(
     imports = ["../.."],
     pyi_deps = [":body"],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -338,6 +347,7 @@ cli_py_library(
         ":metadata",
         ":run_results",
         ":tools",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -407,7 +417,10 @@ cli_py_library(
     srcs = ["publication.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":metadata"],
+    deps = [
+        ":metadata",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -415,12 +428,14 @@ cli_py_library(
     srcs = ["run_results.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
     name = "close",
     srcs = ["close.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":attribution",
