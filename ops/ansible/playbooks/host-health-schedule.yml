@@ -1,0 +1,30 @@
+---
+# The only play that creates or updates the sweep Schedule. It reads the key as
+# the worker account and touches no service. The inventory sets host_health_hosts.
+- name: Apply the host-health sweep Schedule
+  hosts: host_health_workers
+  run_once: true
+  gather_facts: false
+  become: true
+  become_user: "{{ host_health_worker_account | default('temporal-health') }}"
+  vars:
+    host_health_state_dir: "{{ host_health_worker_state_dir | default('/var/lib/temporal-health') }}"
+  tasks:
+    - name: Apply the Schedule
+      ansible.builtin.command:
+        argv:
+          - "{{ host_health_worker_binary | default('/usr/local/bin/host-health') }}"
+          - schedule
+          - apply
+          - -hosts
+          - "{{ host_health_hosts | join(',') }}"
+          - -address
+          - "{{ host_health_worker_address }}"
+          - -tls-ca
+          - "{{ host_health_worker_tls_ca }}"
+          - -tls-cert
+          - "{{ host_health_state_dir }}/client.crt"
+          - -tls-key
+          - "{{ host_health_state_dir }}/client.key"
+      register: host_health_schedule_applied
+      changed_when: host_health_schedule_applied.stdout | length > 0
