@@ -10,7 +10,7 @@ import (
 	"slices"
 	"sync"
 
-	"go.tbhb.dev/tbhbdev/factory/x/process"
+	"go.tbhb.dev/tbhbdev/factory/support/process"
 )
 
 // Runner records commands for tests. Its zero value is ready to use.
