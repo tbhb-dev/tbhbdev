@@ -16,6 +16,7 @@ lazy from tbhbdev import (
     cue_runtime,
     issue,
     secret,
+    telemetry,
     version,
 )
 lazy from tbhbdev.admin import command as admin_command
@@ -58,6 +59,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if os.environ.get(_RUN_LOG_ENV) and os.environ.get(_RUN_STAMP_DIR_ENV):
         stamp.record(args)
+    if args:
+        telemetry.call_line(args)
     if args and args[0] in {"-V", "--version"}:
         sys.stdout.write(version.line() + "\n")
         return 0

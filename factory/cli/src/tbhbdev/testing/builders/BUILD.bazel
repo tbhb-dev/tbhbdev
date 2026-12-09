@@ -148,7 +148,6 @@ cli_py_library(
     name = "agent_host_example",
     srcs = ["agent_host_example.py"],
     imports = ["../../.."],
-    pyi_deps = ["@cli_pip//pytest"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":agent",
@@ -159,5 +158,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:worktree_git",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "@cli_pip//pytest",
     ],
 )

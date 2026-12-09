@@ -12,10 +12,12 @@ import httpx2
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from tbhbdev.support.json import JSON
+
 _SEND_TIMEOUT_SECONDS = 0.25
 
 
-def _string_attr(key: str, value: str) -> dict[str, object]:
+def _string_attr(key: str, value: str) -> JSON:
     return {"key": key, "value": {"stringValue": value}}
 
 

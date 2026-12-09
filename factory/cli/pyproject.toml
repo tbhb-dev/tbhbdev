@@ -774,6 +774,8 @@ convention = "google"
 paths = ["src", "tests"]
 # pytest calls fixtures by name, which vulture cannot see.
 ignore_decorators = ["@pytest.fixture"]
+# http.server calls the call-line collector's handler methods by name.
+ignore_names = ["do_POST", "log_message"]
 
 [tool.deptry]
 # The testing package holds test code, which imports pytest and stays out of
