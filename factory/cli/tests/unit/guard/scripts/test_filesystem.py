@@ -46,7 +46,9 @@ def test_the_messages_are_exact(home: Path, libexec: Path) -> None:
     assert first_refusal(tool(home, "Write", file_path=str(bad)), env) == (
         f"{bad} isn't a valid name for a script. Name it "
         "~/.local/libexec/tbhb/YYYY-MM-DD-<owner>-<slug>.sh or .py, with a real "
-        "date and no subdirectory. A revision is a new file with a .vN suffix."
+        "date and no subdirectory. A revision is a new file with a .vN suffix. "
+        "The uv project there may also hold pyproject.toml, uv.lock, "
+        ".python-version and .venv/."
     )
     drafts = home / "drafts-x"
     (drafts / ".git").mkdir(parents=True)
@@ -756,6 +758,10 @@ def test_a_cd_then_a_heredoc_script_is_judged_where_it_lands(
 
 
 PYTHON_FIRST_LINE = "#!/usr/bin/env -S python3 -I"
+UV_FIRST_LINE = (
+    "#!/usr/bin/env -S uv run --no-sync --project ${HOME}/.local/libexec/tbhb"
+    " --python 3.15 python -I"
+)
 
 
 PYTHON_NEW = "2026-11-11-coord-foo.py"
@@ -804,7 +810,9 @@ def test_python_first_line(
     if content.partition("\n")[0] == PYTHON_FIRST_LINE:
         assert found is None
     else:
-        assert found == f"{path} must start with {PYTHON_FIRST_LINE}."
+        assert (
+            found == f"{path} must start with {PYTHON_FIRST_LINE} or {UV_FIRST_LINE}."
+        )
 
 
 @pytest.mark.parametrize("writer", ["Write", "echo", "cp", "apply_patch"])
@@ -922,7 +930,7 @@ def test_python_source_invalid_bytes_are_refused(home: Path, libexec: Path) -> N
     path = libexec / PYTHON_NEW
     assert (
         first_refusal(bash(home, f"cp source {path}"), env_of(home))
-        == f"{path} must start with {PYTHON_FIRST_LINE}."
+        == f"{path} must start with {PYTHON_FIRST_LINE} or {UV_FIRST_LINE}."
     )
 
 
@@ -934,5 +942,5 @@ def test_python_content_fields(home: Path, libexec: Path) -> None:
         data["tool_input"] = {"Path": str(path), key: ""}
         assert (
             first_refusal(data, env_of(home))
-            == f"{path} must start with {PYTHON_FIRST_LINE}."
+            == f"{path} must start with {PYTHON_FIRST_LINE} or {UV_FIRST_LINE}."
         )
