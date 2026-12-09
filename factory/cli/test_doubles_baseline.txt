@@ -159,9 +159,6 @@ factory/cli/tests/unit/test_issue_move_touches.py
 factory/cli/tests/unit/test_issue_plan.py
 factory/cli/tests/unit/test_issue_status.py
 factory/cli/tests/unit/test_issue_transfer.py
-factory/cli/tests/unit/test_plugins.py
-factory/cli/tests/unit/test_prose_check.py
-factory/cli/tests/unit/test_secrets.py
 factory/cli/tests/unit/test_secrets_token.py
 factory/cli/tests/unit/test_telemetry.py
 factory/cli/tests/unit/test_version.py
