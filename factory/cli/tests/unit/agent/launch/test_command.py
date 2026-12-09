@@ -11,7 +11,6 @@ import time
 import urllib.parse
 from importlib import metadata as pkg
 from typing import TYPE_CHECKING, NoReturn
-from unittest.mock import Mock
 
 import pytest
 from agent_example import LINUX, settings
@@ -29,6 +28,8 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
     from tbhbdev.agent.launch.decisions.metadata import Run
 
@@ -53,11 +54,17 @@ def scratch_argv(prompt: Path, *extra: str) -> list[str]:
     return ["--host", LINUX.name, *opts, *extra, "sample", str(prompt)]
 
 
-def raising(error: Exception) -> Callable[..., NoReturn]:
-    def fail(*_args: object, **_kwargs: object) -> NoReturn:
-        raise error
-
-    return fail
+def _patch(
+    mocker: MockerFixture, target: object, name: str, **behavior: object
+) -> None:
+    """Double `target.name` with its signature, or reuse the fixture's double."""
+    double = getattr(target, name)
+    if not hasattr(double, "reset_mock"):
+        double = mocker.patch.object(target, name, autospec=True)
+    double.reset_mock()
+    double.side_effect = None
+    for key, value in behavior.items():
+        setattr(double, key, value)
 
 
 def forbid(*_args: object, **_kwargs: object) -> NoReturn:
@@ -72,6 +79,18 @@ def zero(*_args: object, **_kwargs: object) -> int:
     return 0
 
 
+def _launch_with(
+    mocker: MockerFixture,
+    send: Callable[..., object],
+    call: Callable[..., object] = noop,
+    poll: Callable[..., object] = zero,
+) -> None:
+    """Double the shipping, remote start, and poll steps of a launch."""
+    _patch(mocker, ship, "send", side_effect=send)
+    _patch(mocker, transport, "call", side_effect=call)
+    _patch(mocker, startup, "poll_launch", side_effect=poll)
+
+
 def scan_text(_reference: str, **_kwargs: object) -> str:
     return SCAN_TEXT
 
@@ -81,38 +100,41 @@ def quiet(*_args: object, **_kwargs: object) -> str:
 
 
 @pytest.fixture
-def brief(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_home: Path) -> Path:
+def brief(tmp_path: Path, mocker: MockerFixture, isolated_home: Path) -> Path:
     assert isolated_home.is_dir()
     path = tmp_path / "brief.md"
     path.write_text("Carry out the example.\n")
-    monkeypatch.setattr(agent_settings, "load", settings)
-    monkeypatch.setattr(cli_bundle, "installed", lambda: (BUNDLE, COMMIT, DIGEST))
-    monkeypatch.setattr(transport, "shell", quiet)
+    _patch(mocker, agent_settings, "load", side_effect=settings)
+    _patch(
+        mocker, cli_bundle, "installed", side_effect=lambda: (BUNDLE, COMMIT, DIGEST)
+    )
+    _patch(mocker, transport, "shell", side_effect=quiet)
     config = userconfig.path()
     config.parent.mkdir(parents=True)
     config.write_text('[scan]\nconfig = "vault/item/scan"\n')
-    monkeypatch.setattr(secrets, "read", scan_text)
+    _patch(mocker, secrets, "read", side_effect=scan_text)
     return path
 
 
 def test_launch_without_host_exits_3_naming_each_refused_host(
-    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    brief: Path, admitting: dict[str, object], mocker: MockerFixture
 ) -> None:
     assert not admitting
     busy = dataclasses.replace(LINUX, name="busy", auto_select=True)
     cfg = dataclasses.replace(settings(), hosts=(LINUX, busy))
-    monkeypatch.setattr(agent_settings, "load", lambda: cfg)
-    probe(monkeypatch, BUSY)
+    _patch(mocker, agent_settings, "load", side_effect=lambda: cfg)
+    probe(mocker, BUSY)
     assert command.main(launch_argv(brief)[2:], PROG) == 3
 
 
 @pytest.mark.parametrize("name", ["prepare-EXAMPLE-MACOS", "prepare-EXAMPLEHOST01"])
 def test_host_name_in_run_name_refuses_before_saving_or_shipping(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, name: str
+    brief: Path, mocker: MockerFixture, name: str
 ) -> None:
-    monkeypatch.setattr(socket, "gethostname", lambda: "examplehost01.example.test")
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(
+        mocker, socket, "gethostname", side_effect=lambda: "examplehost01.example.test"
+    )
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief)
     argv[-2] = name
     with pytest.raises(Invalid, match="run name contains a host name"):
@@ -121,11 +143,12 @@ def test_host_name_in_run_name_refuses_before_saving_or_shipping(
 
 
 def test_host_name_in_start_ref_refuses_before_saving_or_shipping(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
-    monkeypatch.setattr(socket, "gethostname", lambda: "examplehost01.example.test")
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(
+        mocker, socket, "gethostname", side_effect=lambda: "examplehost01.example.test"
+    )
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief, "--start-ref", "refs/heads/agent/topic-EXAMPLEHOST01")
     with pytest.raises(Invalid, match="start ref contains a host name"):
         command.main(argv, PROG)
@@ -137,11 +160,10 @@ def test_host_name_in_start_ref_refuses_before_saving_or_shipping(
     [Invalid("bad commit"), OSError("unreadable"), pkg.PackageNotFoundError("tbhbdev")],
 )
 def test_pack_failure_refuses_before_saving_or_shipping(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+    brief: Path, mocker: MockerFixture, error: Exception
 ) -> None:
-    monkeypatch.setattr(cli_bundle, "installed", raising(error))
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(mocker, cli_bundle, "installed", side_effect=error)
+    _launch_with(mocker, forbid, forbid, forbid)
     with pytest.raises(Invalid, match=str(error)):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
@@ -159,26 +181,23 @@ def test_pack_failure_refuses_before_saving_or_shipping(
     ],
 )
 def test_launch_resolves_the_harness_from_the_model(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...], harness: str
+    brief: Path, mocker: MockerFixture, extra: tuple[str, ...], harness: str
 ) -> None:
     shipped: list[str] = []
 
     def fake_send(_cfg: object, _host: object, run: Run, *_rest: object) -> None:
         shipped.append(run.request.harness.value)
 
-    monkeypatch.setattr(ship, "send", fake_send)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
+    _launch_with(mocker, fake_send)
     assert command.main(launch_argv(brief, *extra), PROG) == 0
     assert shipped == [harness]
 
 
 def test_launch_refuses_codex_for_a_claude_model_before_host_work(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
-    monkeypatch.setattr(transport, "shell", forbid)
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(mocker, transport, "shell", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief, "--model", "claude-sonnet-5-5", "--harness", "codex")
     with pytest.raises(Invalid, match=r"claude-sonnet-5-5.*Claude"):
         command.main(argv, PROG)
@@ -186,7 +205,7 @@ def test_launch_refuses_codex_for_a_claude_model_before_host_work(
 
 
 def test_successful_launch_saves_ships_starts_and_polls_in_order(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
     cfg, real_save = settings(), metadata.save
     events: list[str] = []
@@ -210,11 +229,11 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
         events.append("poll")
         return 0
 
-    monkeypatch.setattr(agent_settings, "load", lambda: cfg)
-    monkeypatch.setattr(metadata, "save", fake_save)
-    monkeypatch.setattr(ship, "send", fake_send)
-    monkeypatch.setattr(transport, "call", fake_call)
-    monkeypatch.setattr(startup, "poll_launch", fake_poll)
+    _patch(mocker, agent_settings, "load", side_effect=lambda: cfg)
+    _patch(mocker, metadata, "save", side_effect=fake_save)
+    _patch(mocker, ship, "send", side_effect=fake_send)
+    _patch(mocker, transport, "call", side_effect=fake_call)
+    _patch(mocker, startup, "poll_launch", side_effect=fake_poll)
 
     assert command.main(launch_argv(brief), PROG) == 0
     assert events == ["save", "ship", "start", "poll"]
@@ -244,7 +263,7 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
 
 
 def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
     shipped: list[transport.Inputs] = []
 
@@ -252,9 +271,7 @@ def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
+    _launch_with(mocker, capture)
     argv = launch_argv(
         brief,
         "--attr",
@@ -276,7 +293,7 @@ def test_attr_flags_reach_the_launch_record_and_the_shipped_request(
 
 
 def test_scratch_launch_ships_a_request_without_a_repo_or_commit(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
     shipped: list[transport.Inputs] = []
 
@@ -284,29 +301,23 @@ def test_scratch_launch_ships_a_request_without_a_repo_or_commit(
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
-    monkeypatch.setattr(launch, "listing", forbid)
+    _launch_with(mocker, capture)
+    _patch(mocker, launch, "listing", side_effect=forbid)
     assert command.main(scratch_argv(brief), PROG) == 0
     sent = json.loads(shipped[0].request)
     assert (sent["profile"], sent["repo"], sent["commit"]) == ("scratch", "", None)
     assert (sent["expect_commit"], sent["fetch_refs"]) == (False, [])
 
 
-def test_launch_stores_job_kind_from_flag(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_launch_stores_job_kind_from_flag(brief: Path, mocker: MockerFixture) -> None:
     shipped: list[transport.Inputs] = []
 
     def capture(*args: object) -> None:
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
-    monkeypatch.setattr(launch, "listing", forbid)
+    _launch_with(mocker, capture)
+    _patch(mocker, launch, "listing", side_effect=forbid)
     assert command.main(scratch_argv(brief, "--job-kind", "mech-fix"), PROG) == 0
     sent = json.loads(shipped[0].request)
     assert sent["job_kind"] == "mech-fix"
@@ -315,18 +326,18 @@ def test_launch_stores_job_kind_from_flag(
 
 @pytest.mark.parametrize("flag", ["--repo", "--ref", "--fetch-ref"])
 def test_scratch_launch_refuses_a_repository_option(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, flag: str
+    brief: Path, mocker: MockerFixture, flag: str
 ) -> None:
-    monkeypatch.setattr(ship, "send", forbid)
+    _patch(mocker, ship, "send", side_effect=forbid)
     with pytest.raises(Invalid, match="a scratch run takes no repository option"):
         command.main(scratch_argv(brief, flag, "example-org/example-repo"), PROG)
     assert not metadata.metadata_path("sample").exists()
 
 
 def test_a_repository_launch_without_repo_refuses(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
-    monkeypatch.setattr(ship, "send", forbid)
+    _patch(mocker, ship, "send", side_effect=forbid)
     argv = scratch_argv(brief)
     argv[argv.index("scratch")] = "build"
     with pytest.raises(Invalid, match="--repo is required"):
@@ -343,10 +354,9 @@ def test_a_repository_launch_without_repo_refuses(
     ],
 )
 def test_attr_outside_the_allowed_keys_refuses_before_saving(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, attr: str, match: str
+    brief: Path, mocker: MockerFixture, attr: str, match: str
 ) -> None:
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     with pytest.raises(Invalid, match=match):
         command.main(launch_argv(brief, "--attr", attr), PROG)
     assert not metadata.metadata_path("sample").exists()
@@ -356,7 +366,7 @@ def test_launch_passes_schema_warnings_and_review_commit(
     brief: Path,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     brief.write_text("Work on a branch named other-branch.\n")
     schema = tmp_path / "schema.json"
@@ -367,9 +377,7 @@ def test_launch_passes_schema_warnings_and_review_commit(
         assert isinstance(args[4], transport.Inputs)
         shipped.append(args[4])
 
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
+    _launch_with(mocker, capture)
     argv = launch_argv(
         brief, "--ref", COMMIT, "--schema", str(schema), profile="review"
     )
@@ -394,7 +402,7 @@ def test_launch_passes_schema_warnings_and_review_commit(
 )
 def test_review_ref_resolves_to_one_commit_on_the_host(
     brief: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     extra: tuple[str, ...],
     asked: str,
     listed: str,
@@ -410,26 +418,23 @@ def test_review_ref_resolves_to_one_commit_on_the_host(
         lookups.append((repository, ref))
         return listed
 
-    monkeypatch.setattr(launch, "listing", listing)
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
+    _patch(mocker, launch, "listing", side_effect=listing)
+    _launch_with(mocker, capture)
     assert command.main(launch_argv(brief, *extra, profile="review"), PROG) == 0
     assert lookups == [("example-org/example-repo", asked)]
     assert json.loads(shipped[0].request)["commit"] == COMMIT
 
 
 def test_review_ref_that_names_two_commits_refuses_before_saving_or_shipping(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
     listed = f"{COMMIT} refs/heads/topic\n{'b' * 40} refs/tags/topic\n"
 
     def listing(_repository: str, _ref: str) -> str:
         return listed
 
-    monkeypatch.setattr(launch, "listing", listing)
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(mocker, launch, "listing", side_effect=listing)
+    _launch_with(mocker, forbid, forbid, forbid)
     argv = launch_argv(brief, "--ref", "topic", profile="review")
     with pytest.raises(Invalid, match="doesn't resolve to one commit"):
         command.main(argv, PROG)
@@ -437,7 +442,7 @@ def test_review_ref_that_names_two_commits_refuses_before_saving_or_shipping(
 
 
 def test_transfer_and_poll_errors(
-    brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    brief: Path, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
     recovered: list[str] = []
     unconfirmed: list[tuple[str, str]] = []
@@ -449,40 +454,48 @@ def test_transfer_and_poll_errors(
         unconfirmed.append((run.name, phase))
         return 1
 
-    monkeypatch.setattr(ship, "send", raising(transport.CollisionError("taken")))
+    _patch(mocker, ship, "send", side_effect=transport.CollisionError("taken"))
     with pytest.raises(Invalid, match="taken"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
 
-    monkeypatch.setattr(ship, "send", raising(ssh.TransportError("offline")))
-    monkeypatch.setattr(startup, "recover_transfer", rec)
+    _patch(mocker, ship, "send", side_effect=ssh.TransportError("offline"))
+    _patch(mocker, startup, "recover_transfer", side_effect=rec)
     assert command.main(launch_argv(brief), PROG) == 75
     assert recovered == ["sample"]
     assert "phase=unreachable" in capsys.readouterr().out
     metadata.metadata_path("sample").unlink()
 
-    monkeypatch.setattr(ship, "send", noop)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(
-        startup, "poll_launch", raising(transport.CollisionError("taken"))
+    _patch(mocker, ship, "send", side_effect=noop)
+    _patch(mocker, transport, "call", side_effect=noop)
+    _patch(
+        mocker,
+        startup,
+        "poll_launch",
+        side_effect=transport.CollisionError("taken"),
     )
     with pytest.raises(Invalid, match="not owner"):
         command.main(launch_argv(brief), PROG)
 
-    monkeypatch.setattr(startup, "poll_launch", raising(ssh.TransportError("offline")))
-    monkeypatch.setattr(startup, "unconfirmed", unc)
+    _patch(
+        mocker,
+        startup,
+        "poll_launch",
+        side_effect=ssh.TransportError("offline"),
+    )
+    _patch(mocker, startup, "unconfirmed", side_effect=unc)
     assert command.main(launch_argv(brief), PROG) == 1
     assert unconfirmed == [("sample", "unreachable")]
 
 
 def test_nonzero_remote_exit_does_not_report_unreachable(
-    brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    brief: Path, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
     failure = transport.RemoteExitError("example-linux: remote command failed (2): x")
-    monkeypatch.setattr(ship, "send", noop)
-    monkeypatch.setattr(transport, "call", raising(failure))
-    monkeypatch.setattr(hosts, "launch_host", Mock(return_value=(LINUX, READING)))
-    monkeypatch.setattr(version_heal, "check", Mock(return_value=None))
+    _patch(mocker, ship, "send", side_effect=noop)
+    _patch(mocker, transport, "call", side_effect=failure)
+    _patch(mocker, hosts, "launch_host", return_value=(LINUX, READING))
+    _patch(mocker, version_heal, "check", return_value=None)
     assert command.main(launch_argv(brief), PROG) == 1
     out = capsys.readouterr().out
     assert "phase=remote-failed" in out
@@ -491,33 +504,31 @@ def test_nonzero_remote_exit_does_not_report_unreachable(
 
 
 @pytest.fixture
-def admitting(brief: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+def admitting(brief: Path, mocker: MockerFixture) -> dict[str, object]:
     assert brief.is_file()
-    monkeypatch.setattr(ship, "send", noop)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
-    monkeypatch.setattr(version_heal, "heal_candidate", forbid)
+    _launch_with(mocker, noop)
+    _patch(mocker, version_heal, "heal_candidate", side_effect=forbid)
     tags: dict[str, object] = {}
-    monkeypatch.setattr(telemetry, "attributes", tags.update)
+    _patch(mocker, telemetry, "attributes", side_effect=tags.update)
     return tags
 
 
-def probe(monkeypatch: pytest.MonkeyPatch, answer: str) -> list[str]:
+def probe(mocker: MockerFixture, answer: str) -> list[str]:
     scripts: list[str] = []
 
     def shell(_settings: object, _host: object, script: str, **_kw: object) -> str:
         scripts.append(script.splitlines()[0])
         return answer
 
-    monkeypatch.setattr(transport, "shell", shell)
+    _patch(mocker, transport, "shell", side_effect=shell)
     return scripts
 
 
 def test_busy_host_refuses_with_reason_and_numbers_before_saving(
-    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    brief: Path, admitting: dict[str, object], mocker: MockerFixture
 ) -> None:
-    probe(monkeypatch, BUSY)
-    monkeypatch.setattr(ship, "send", forbid)
+    probe(mocker, BUSY)
+    _patch(mocker, ship, "send", side_effect=forbid)
     with pytest.raises(Invalid, match="load 9 >= limit 4"):
         command.main(launch_argv(brief), PROG)
     assert admitting["tbhb.agent.reason"] == "load"
@@ -526,9 +537,9 @@ def test_busy_host_refuses_with_reason_and_numbers_before_saving(
 
 
 def test_ignore_limits_records_the_reading_and_tags_the_span_without_healing(
-    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    brief: Path, admitting: dict[str, object], mocker: MockerFixture
 ) -> None:
-    scripts = probe(monkeypatch, BUSY)
+    scripts = probe(mocker, BUSY)
     assert command.main(launch_argv(brief, "--ignore-limits"), PROG) == 0
     assert scripts == ["# tbhbdev-limits"]
     assert metadata.load(settings(), "sample").admission == READING
@@ -537,13 +548,13 @@ def test_ignore_limits_records_the_reading_and_tags_the_span_without_healing(
 
 
 def test_disabled_host_refuses_without_probing(
-    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    brief: Path, admitting: dict[str, object], mocker: MockerFixture
 ) -> None:
     assert not admitting
     off = dataclasses.replace(LINUX, max_concurrent_runs=0)
     cfg = dataclasses.replace(settings(), hosts=(off,))
-    monkeypatch.setattr(agent_settings, "load", lambda: cfg)
-    monkeypatch.setattr(transport, "shell", forbid)
+    _patch(mocker, agent_settings, "load", side_effect=lambda: cfg)
+    _patch(mocker, transport, "shell", side_effect=forbid)
     with pytest.raises(Invalid, match="max_concurrent_runs is 0"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
@@ -567,16 +578,15 @@ def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
 def test_launch_refuses_while_the_stop_switch_exists(
     brief: Path,
     stop_switch: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     stop_switch.parent.mkdir()
     stop_switch.touch()
     tags: dict[str, object] = {}
-    monkeypatch.setattr(telemetry, "attributes", tags.update)
-    monkeypatch.setattr(transport, "shell", forbid)
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(mocker, telemetry, "attributes", side_effect=tags.update)
+    _patch(mocker, transport, "shell", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
     assert command.main(launch_argv(brief), PROG) == 1
     err = capsys.readouterr().err
     assert f"the factory is stopped: remove {stop_switch}" in err
@@ -589,12 +599,11 @@ def test_launch_refuses_while_the_stop_switch_exists(
 
 @pytest.mark.usefixtures("stop_config")
 def test_launch_starts_once_the_stop_switch_is_removed(
-    brief: Path, stop_switch: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, stop_switch: Path, mocker: MockerFixture
 ) -> None:
     stop_switch.parent.mkdir()
     stop_switch.touch()
-    execute = Mock(return_value=0)
-    monkeypatch.setattr(command, "_execute", execute)
+    execute = mocker.patch.object(command, "_execute", autospec=True, return_value=0)
     assert command.main(launch_argv(brief), PROG) == 1
     execute.assert_not_called()
     stop_switch.unlink()
@@ -605,22 +614,21 @@ def test_launch_starts_once_the_stop_switch_is_removed(
 def test_launch_refuses_when_the_stop_switch_cannot_be_read(
     brief: Path,
     stop_switch: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     stop_switch.parent.write_text("a file, so the switch's folder is not one")
-    execute = Mock(return_value=0)
-    monkeypatch.setattr(command, "_execute", execute)
+    execute = mocker.patch.object(command, "_execute", autospec=True, return_value=0)
     assert command.main(launch_argv(brief), PROG) == 1
     assert "can't be read" in capsys.readouterr().err
     execute.assert_not_called()
 
 
 def test_brief_refusal_tags_the_span_refused_with_a_reason(
-    brief: Path, admitting: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    brief: Path, admitting: dict[str, object], mocker: MockerFixture
 ) -> None:
     brief.write_text("Use op://example/item/field to sign in.\n")
-    monkeypatch.setattr(ship, "send", forbid)
+    _patch(mocker, ship, "send", side_effect=forbid)
     with pytest.raises(Invalid, match="1Password reference"):
         command.main(launch_argv(brief), PROG)
     assert admitting["tbhb.agent.outcome"] == "refused"
@@ -631,11 +639,11 @@ def test_schema_refusal_tags_the_span_refused_with_a_reason(
     brief: Path,
     admitting: dict[str, object],
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     schema = tmp_path / "schema.json"
     schema.write_text('{"description":"op://example/item/field"}')
-    monkeypatch.setattr(ship, "send", forbid)
+    _patch(mocker, ship, "send", side_effect=forbid)
     with pytest.raises(Invalid, match="1Password reference"):
         command.main(launch_argv(brief, "--schema", str(schema)), PROG)
     assert admitting["tbhb.agent.outcome"] == "refused"
@@ -646,11 +654,11 @@ def test_malformed_schema_tags_the_span_refused_with_a_reason(
     brief: Path,
     admitting: dict[str, object],
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     schema = tmp_path / "schema.json"
     schema.write_text('{"type":')
-    monkeypatch.setattr(ship, "send", forbid)
+    _patch(mocker, ship, "send", side_effect=forbid)
     with pytest.raises(Invalid):
         command.main(launch_argv(brief, "--schema", str(schema)), PROG)
     assert admitting["tbhb.agent.outcome"] == "refused"
@@ -661,7 +669,7 @@ def test_malformed_schema_tags_the_span_refused_with_a_reason(
 def test_slot_full_and_reserve_exits_tag_the_span_refused_with_a_reason(
     brief: Path,
     admitting: dict[str, object],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     code: int,
     reason: str,
 ) -> None:
@@ -669,14 +677,14 @@ def test_slot_full_and_reserve_exits_tag_the_span_refused_with_a_reason(
     def poll(*_args: object) -> int:
         return code
 
-    monkeypatch.setattr(startup, "poll_launch", poll)
+    _patch(mocker, startup, "poll_launch", side_effect=poll)
     assert command.main(launch_argv(brief), PROG) == code
     assert admitting["tbhb.agent.outcome"] == "refused"
     assert admitting["tbhb.agent.reason"] == reason
 
 
 def test_launch_ships_the_scan_config_and_records_only_its_hash_and_rules(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
     sent: list[object] = []
     tags: dict[str, str] = {}
@@ -684,10 +692,8 @@ def test_launch_ships_the_scan_config_and_records_only_its_hash_and_rules(
     def capture(*args: object) -> None:
         sent.append(args[-1])
 
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
-    monkeypatch.setattr(telemetry, "attributes", tags.update)
+    _launch_with(mocker, capture)
+    _patch(mocker, telemetry, "attributes", side_effect=tags.update)
 
     assert command.main(launch_argv(brief), PROG) == 0
 
@@ -702,29 +708,27 @@ def test_launch_ships_the_scan_config_and_records_only_its_hash_and_rules(
 
 @pytest.mark.parametrize("text", [None, '[[rules]]\nid = "other"\n'])
 def test_a_failing_client_or_a_text_without_the_canary_refuses_the_launch(
-    brief: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
+    brief: Path, mocker: MockerFixture, text: str | None
 ) -> None:
     def read(_reference: str, **_kwargs: object) -> str:
         if text is None:
             raise secrets.SecretsError
         return text
 
-    monkeypatch.setattr(secrets, "read", read)
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(mocker, secrets, "read", side_effect=read)
+    _launch_with(mocker, forbid, forbid, forbid)
     with pytest.raises(Invalid, match="private scan config"):
         command.main(launch_argv(brief), PROG)
     assert not metadata.metadata_path("sample").exists()
 
 
 def test_build_without_scan_config_refuses_before_host_contact(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
     userconfig.path().write_text("[scan]\n")
-    monkeypatch.setattr(cli_bundle, "installed", forbid)
-    monkeypatch.setattr(transport, "shell", forbid)
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(mocker, cli_bundle, "installed", side_effect=forbid)
+    _patch(mocker, transport, "shell", side_effect=forbid)
+    _launch_with(mocker, forbid, forbid, forbid)
 
     with pytest.raises(Invalid, match=r"configure \[scan\] config"):
         command.main(launch_argv(brief), PROG)
@@ -735,7 +739,7 @@ def test_build_without_scan_config_refuses_before_host_contact(
 def test_launch_without_a_scan_section_warns_and_ships_the_public_config(
     brief: Path,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     profile: str,
 ) -> None:
     userconfig.path().write_text("")
@@ -744,10 +748,8 @@ def test_launch_without_a_scan_section_warns_and_ships_the_public_config(
     def capture(*args: object) -> None:
         sent.append(args[-1])
 
-    monkeypatch.setattr(ship, "send", capture)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
-    monkeypatch.setattr(secrets, "read", forbid)
+    _launch_with(mocker, capture)
+    _patch(mocker, secrets, "read", side_effect=forbid)
 
     argv = (
         scratch_argv(brief)
@@ -764,17 +766,8 @@ def _agy_argv(brief: Path) -> list[str]:
     return launch_argv(brief, "--harness", "agy", "--model", "gemini-example")
 
 
-def _stub_agy_usage(
-    *windows: usage.AgyWindow,
-) -> Callable[[str], tuple[usage.AgyWindow, ...]]:
-    def read(_account: str) -> tuple[usage.AgyWindow, ...]:
-        return windows
-
-    return read
-
-
 def test_agy_launch_refuses_when_gemini_window_reaches_limit(
-    brief: Path, monkeypatch: pytest.MonkeyPatch
+    brief: Path, mocker: MockerFixture
 ) -> None:
     now = time.time()
     reset = now + 1800
@@ -786,9 +779,8 @@ def test_agy_launch_refuses_when_gemini_window_reaches_limit(
         reset_time=reset,
         sample_time=now,
     )
-    monkeypatch.setattr(usage, "read_agy_usage", _stub_agy_usage(window))
-    monkeypatch.setattr(ship, "send", forbid)
-    monkeypatch.setattr(transport, "call", forbid)
+    _patch(mocker, usage, "read_agy_usage", return_value=(window,))
+    _launch_with(mocker, forbid, forbid, forbid)
 
     with pytest.raises(Invalid, match=expected_reset):
         command.main(_agy_argv(brief), PROG)
@@ -808,7 +800,7 @@ def test_agy_launch_refuses_when_gemini_window_reaches_limit(
 )
 def test_agy_launch_allows_below_limit_stale_past_reset_and_3p(
     brief: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     case: tuple[str, float, int, int, str],
 ) -> None:
     bucket, utilization, reset_offset, age, freshness = case
@@ -821,21 +813,22 @@ def test_agy_launch_allows_below_limit_stale_past_reset_and_3p(
         sample_time=now - age,
         freshness=freshness,
     )
-    monkeypatch.setattr(usage, "read_agy_usage", _stub_agy_usage(window))
-    monkeypatch.setattr(ship, "send", noop)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
+    _patch(mocker, usage, "read_agy_usage", return_value=(window,))
+    _launch_with(mocker, noop)
 
     assert command.main(_agy_argv(brief), PROG) == 0
 
 
 def test_agy_launch_allows_and_warns_when_usage_source_is_unreadable(
-    brief: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    brief: Path, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
-    monkeypatch.setattr(usage, "read_agy_usage", raising(OSError("connection refused")))
-    monkeypatch.setattr(ship, "send", noop)
-    monkeypatch.setattr(transport, "call", noop)
-    monkeypatch.setattr(startup, "poll_launch", zero)
+    _patch(
+        mocker,
+        usage,
+        "read_agy_usage",
+        side_effect=OSError("connection refused"),
+    )
+    _launch_with(mocker, noop)
 
     assert command.main(_agy_argv(brief), PROG) == 0
     assert "unreadable" in capsys.readouterr().err
@@ -888,6 +881,7 @@ def test_read_agy_usage_requires_url_and_valid_scheme(
 
 def test_read_agy_usage_queries_mimir_and_parses_windows(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     util = {
         "status": "success",
@@ -919,7 +913,7 @@ def test_read_agy_usage_queries_mimir_and_parses_windows(
         },
     }
     conn = _FakeConn([_FakeResponse(200, util), _FakeResponse(200, reset)])
-    monkeypatch.setattr(http.client, "HTTPConnection", conn)
+    _patch(mocker, http.client, "HTTPConnection", side_effect=conn)
     monkeypatch.setenv("TBHB_MIMIR_URL", "http://mimir.example.net:9009")
 
     windows = usage.read_agy_usage("acct")
@@ -951,12 +945,13 @@ def test_read_agy_usage_queries_mimir_and_parses_windows(
 )
 def test_read_agy_usage_rejects_mimir_errors(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     response: _FakeResponse | Exception,
     exc_type: type[Exception],
     match: str,
 ) -> None:
     conn = _FakeConn([response])
-    monkeypatch.setattr(http.client, "HTTPSConnection", conn)
+    _patch(mocker, http.client, "HTTPSConnection", side_effect=conn)
     monkeypatch.setenv("TBHB_MIMIR_URL", "https://mimir.example.net/prometheus/")
     with pytest.raises(exc_type, match=match):
         usage.read_agy_usage("acct")

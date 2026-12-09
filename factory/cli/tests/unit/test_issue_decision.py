@@ -2,6 +2,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cli, issue
 
@@ -23,7 +24,7 @@ _WHEN = ["--effective", "2026-12-01", "--reason", "clearer", "--request-id", "re
     ],
 )
 def test_decision_verbs_pass_one_change_to_the_content_layer(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     argv: list[str],
     successor: int | None,
@@ -34,7 +35,9 @@ def test_decision_verbs_pass_one_change_to_the_content_layer(
         seen.append(change)
         return {"request_id": change.request_id}
 
-    monkeypatch.setattr(issue.content, "change_decision", change_decision)
+    mocker.patch.object(
+        issue.content, "change_decision", autospec=True, side_effect=change_decision
+    )
     assert cli.main(["issue", *argv, *_WHEN]) == 0
     (change,) = seen
     assert (change.verb, change.ruling.number, change.reason) == (
@@ -58,10 +61,12 @@ def test_decision_verbs_pass_one_change_to_the_content_layer(
     ],
 )
 def test_decision_verbs_refuse_bad_input_before_any_write(
-    monkeypatch: pytest.MonkeyPatch, argv: list[str], code: int
+    mocker: MockerFixture, argv: list[str], code: int
 ) -> None:
     def refuse(change: object) -> dict[str, object]:
         raise issue.content.Refused(str(change))
 
-    monkeypatch.setattr(issue.content, "change_decision", refuse)
+    mocker.patch.object(
+        issue.content, "change_decision", autospec=True, side_effect=refuse
+    )
     assert cli.main(["issue", *argv]) == code

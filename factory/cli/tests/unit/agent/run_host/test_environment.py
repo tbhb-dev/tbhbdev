@@ -2,6 +2,7 @@
 
 import dataclasses
 from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 import pytest
 from agent_example import LINUX, MACOS, paths, settings
@@ -21,8 +22,6 @@ from tbhbdev.agent.model import (
 from tbhbdev.agent.run_host import environment
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pytest_mock import MockerFixture
 
 

@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 
 import ast
-import sys
 lazy from pathlib import Path
 
 import pytest
@@ -166,8 +165,7 @@ def test_main_success_and_defaults(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["check_mutation_oses.py"])
-    assert checker.main() == 0
+    assert checker.main([]) == 0
     assert (
         capsys.readouterr().out
         == "OK: mutation OS lists cover platform-specific code\n"

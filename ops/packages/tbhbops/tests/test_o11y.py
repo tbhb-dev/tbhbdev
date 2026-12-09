@@ -6,7 +6,6 @@ import json
 import re
 from pathlib import Path
 from typing import cast
-from unittest.mock import patch
 
 import jinja2
 import pytest
@@ -367,17 +366,17 @@ def test_container_gate_requires_every_expected_service(
     selected.update(State=state, Health=health)
     if missing:
         containers.remove(selected)
-    with patch.dict(environment.filters, difference=difference):
-        assert (
-            all(
-                environment.compile_expression(condition)(
-                    o11y_expected_services=services,
-                    o11y_long_running=containers,
-                )
-                for condition in task["until"]
+    environment.filters["difference"] = difference
+    assert (
+        all(
+            environment.compile_expression(condition)(
+                o11y_expected_services=services,
+                o11y_long_running=containers,
             )
-            is expected
+            for condition in task["until"]
         )
+        is expected
+    )
 
 
 def test_exec_probes_match_the_pinned_compose_health_checks() -> None:
