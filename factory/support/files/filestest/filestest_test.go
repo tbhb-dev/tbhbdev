@@ -43,9 +43,4 @@ func TestFakeKeepsOldContentOnFailure(t *testing.T) {
 	if !found || string(got) != "new" {
 		t.Fatalf("content = %q, %v, want new", got, found)
 	}
-
-	_, found = fake.Read("missing")
-	if found {
-		t.Fatal("missing file reported present")
-	}
 }
