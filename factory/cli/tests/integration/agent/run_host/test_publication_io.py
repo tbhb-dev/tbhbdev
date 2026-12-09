@@ -24,7 +24,14 @@ from run_host_fixtures import (
     preparation,
 )
 
-from tbhbdev.agent import credentials, process_group, push, review_post, runfiles
+from tbhbdev.agent import (
+    credentials,
+    host_tools,
+    process_group,
+    push,
+    review_post,
+    runfiles,
+)
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -135,6 +142,8 @@ def test_review_posts_the_identity_recorded_at_session_start(
         "out.final", f"Review complete.\nVERDICT: GO {run.request.commit}\n"
     )
     monkeypatch.setattr(credentials, "review_post_token", Mock(return_value="fake"))
+    monkeypatch.setattr(review_post, "host_gitleaks", constant("gitleaks"))
+    monkeypatch.setattr(review_post.review_doc, "scan_post", Mock())
     post = Mock(return_value={"id": 8})
     monkeypatch.setattr(review_post, "api", post)
     assert review_post.posted(run, prepared), (
@@ -738,3 +747,81 @@ def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
         assert "push failed: cannot verify topic on origin" in (
             run.files.path("log").read_text().splitlines()
         )
+
+
+def test_create_scans_a_review_before_any_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refusal = review_post.review_doc.ReviewError("flagged")
+    monkeypatch.setattr(review_post, "host_gitleaks", constant("gitleaks"))
+    monkeypatch.setattr(review_post.review_doc, "scan_post", Mock(side_effect=refusal))
+    monkeypatch.setattr(review_post, "validate", Mock(return_value=({}, "")))
+    request = Mock()
+    monkeypatch.setattr(httpx2, "request", request)
+    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "stamp", tmp_path)
+    with pytest.raises(review_post.review_doc.ReviewError, match="flagged"):
+        review_post.create(sub, "minted", Mock())
+    request.assert_not_called()
+
+
+def account_bin(home: str) -> tuple[str, ...]:
+    return (f"{home}/.local/bin",)
+
+
+def reduced_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run-host after a run: a bare PATH, outside a checkout, no mise pins.
+
+    The account's tools live where its login PATH finds them, here
+    ``~/.local/bin`` (on the run hosts, /usr/local/bin), and the host search
+    path holds none of them.
+    """
+    home = tmp_path / "home"
+    tools = home / ".local" / "bin"
+    tools.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    empty = tmp_path / "system"
+    empty.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(empty))
+    monkeypatch.delenv("MISE_DATA_DIR", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.chdir(outside)
+    monkeypatch.setattr(host_tools, "search", constant(str(empty)))
+    # Keep the test machine's own /usr/local/bin out of the account's search.
+    monkeypatch.setattr(host_tools, "account_path", account_bin)
+    return tools
+
+
+def test_a_review_post_finds_gitleaks_outside_run_hosts_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = reduced_host(tmp_path, monkeypatch)
+    gitleaks = tools / "gitleaks"
+    gitleaks.write_text("#!/bin/sh\nexit 0\n")
+    gitleaks.chmod(0o755)
+    scan = Mock(side_effect=SystemExit("refusing the review: flagged"))
+    monkeypatch.setattr(
+        review_post.review_doc.pr_prose.publish.secret_scan, "scan", scan
+    )
+    monkeypatch.setattr(review_post, "validate", Mock(return_value=({}, "body")))
+    request = Mock()
+    monkeypatch.setattr(httpx2, "request", request)
+    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "stamp", tmp_path)
+    with pytest.raises(review_post.review_doc.ReviewError, match="flagged"):
+        review_post.create(sub, "minted", Mock())
+    assert scan.call_args.kwargs["gitleaks"] == str(gitleaks)
+    request.assert_not_called()
+
+
+def test_a_review_post_without_gitleaks_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reduced_host(tmp_path, monkeypatch)
+    monkeypatch.setattr(review_post, "validate", Mock(return_value=({}, "body")))
+    request = Mock()
+    monkeypatch.setattr(httpx2, "request", request)
+    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "stamp", tmp_path)
+    with pytest.raises(review_post.PostRefusedError, match="gitleaks was not found"):
+        review_post.create(sub, "minted", Mock())
+    request.assert_not_called()

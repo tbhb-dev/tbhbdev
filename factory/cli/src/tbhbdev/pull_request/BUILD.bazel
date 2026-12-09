@@ -251,6 +251,7 @@ cli_py_library(
     deps = [
         ":draft",
         ":prose_output",
+        ":publish",
         ":tools",
         "//factory/cli/src/tbhbdev/support:pr_title",
         "//factory/cli/src/tbhbdev/support:vale",

@@ -124,7 +124,11 @@ cli_py_library(
     srcs = ["go_sections.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":model"],
+    deps = [
+        ":model",
+        "//factory/cli/src/tbhbdev/support:go_activation",
+        "//factory/cli/src/tbhbdev/support:go_brief_sections",
+    ],
 )
 
 cli_py_library(
@@ -294,6 +298,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":credentials",
+        ":host_tools",
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev:content_review",
