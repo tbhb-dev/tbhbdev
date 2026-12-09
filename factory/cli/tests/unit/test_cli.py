@@ -582,6 +582,44 @@ def test_vault_write_without_request_id_preserves_previous_id(
     )
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(("update", "title", True), id="title-vale"),
+        pytest.param(("update", "title", False), id="title-secret"),
+        pytest.param(("comment", "body", False), id="body-secret"),
+    ],
+)
+def test_vault_refuses_text_before_writing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, bool],
+) -> None:
+    verb, field, vale_refusal = case
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    vale = mocker.patch("tbhbdev.issue_title.refuse_vale", autospec=True)
+    scan = mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
+    guard = vale if vale_refusal else scan
+    guard.side_effect = issues.Refused("Issue text refused.")
+    note = tmp_path / "2.md"
+    before = b"---\nstate: open\n---\nIssue text.\n"
+    note.write_bytes(before)
+
+    text = "Proposed text."
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", verb, "2", f"--{field}", text, "--if-sha", digest]) == 1
+    assert "Issue text refused." in capsys.readouterr().err
+    assert note.read_bytes() == before
+    vale.assert_called_once_with(text if field == "title" else None)
+    if vale_refusal:
+        scan.assert_not_called()
+    else:
+        scan.assert_called_once_with(text, f"issue {field}", "PUBLIC")
+
+
 def test_github_close_dry_run_validates_without_patching(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
@@ -631,6 +669,7 @@ def test_writer_selects_one_store(
     note.write_bytes(before)
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
     client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
     mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
     mocker.patch("tbhbdev.issue_title.visibility", autospec=True, return_value="PUBLIC")
