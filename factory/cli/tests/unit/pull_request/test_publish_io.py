@@ -10,7 +10,6 @@ from typing import cast
 
 import pytest
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import GEN, SUBAGENT
 from unit.pull_request.pr_test_support import (
     OPENER,
     POSTING,
@@ -37,6 +36,7 @@ from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.testing.builders.pr_draft_samples import GEN, SUBAGENT
 
 agent = pr_test_support.agent
 draft_world = pr_test_support.draft_world

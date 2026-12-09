@@ -143,3 +143,23 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:polling",
     ],
 )
+
+cli_py_library(
+    name = "merge_examples",
+    srcs = ["merge_examples.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_library(
+    name = "pr_draft_samples",
+    srcs = ["pr_draft_samples.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+    ],
+)

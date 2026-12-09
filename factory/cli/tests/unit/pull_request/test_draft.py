@@ -4,15 +4,15 @@
 """Tests for pull request draft."""
 
 import pytest
-from unit.pull_request.pr_draft_samples import (
+
+from tbhbdev.identity.trailers import format_value
+from tbhbdev.pull_request import body as pr_body
+from tbhbdev.testing.builders.pr_draft_samples import (
     BASE,
     SECTIONS,
     replace_once,
     structure,
 )
-
-from tbhbdev.identity.trailers import format_value
-from tbhbdev.pull_request import body as pr_body
 
 
 def test_minimal_draft_passes() -> None:

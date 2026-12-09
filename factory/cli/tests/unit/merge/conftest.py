@@ -17,10 +17,10 @@ from fake_tool import (
     write_private_config,
     write_test_hooks,
 )
-from unit.merge.examples import SECTIONS
 from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
 
 from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.testing.builders.merge_examples import SECTIONS
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -16,7 +16,6 @@ from fake_tool import (
 from unit.content.test_issues import RecordingClient
 from unit.content.test_issues import scans as issue_scans
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import BASE, replace_once
 from unit.pull_request.pr_test_support import (
     FIXTURE,
     WORKSPACE,
@@ -32,6 +31,7 @@ from tbhbdev.pull_request import close, opened
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.support import vale
+from tbhbdev.testing.builders.pr_draft_samples import BASE, replace_once
 
 if TYPE_CHECKING:
     from pathlib import Path
