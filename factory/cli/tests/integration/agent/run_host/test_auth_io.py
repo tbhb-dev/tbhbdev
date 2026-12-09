@@ -1,6 +1,7 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import re
 import stat
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,9 +48,7 @@ def test_agent_cleanup_stops_and_reaps_the_child(mocker: MockerFixture) -> None:
     assert child.waits == [None]
 
 
-def test_refused_auth_is_moved_whole_to_private_recovery(
-    tmp_path: Path, mocker: MockerFixture
-) -> None:
+def test_refused_auth_is_moved_whole_to_private_recovery(tmp_path: Path) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
     source = runfiles.private_dir(run.home / ".codex") / "auth.json"
@@ -57,33 +56,6 @@ def test_refused_auth_is_moved_whole_to_private_recovery(
     prepared = dataclasses.replace(prepared, auth_before=source.read_text())
     target = Path(prepared.paths.codex_home) / "auth.json"
     refreshed = '{"tokens":{"access_token":"fixture-live-token"}}'
-    frozen = datetime(2026, 1, 1, tzinfo=UTC)
-
-    def now(zone: object) -> datetime:
-        assert zone is UTC
-        return frozen
-
-    mocker.patch.object(host_auth, "datetime", autospec=True).now.side_effect = now
-    mkdir = Path.mkdir
-    names = iter(
-        (
-            "example-20260101T000000.000000Z",
-            "example-20260101T000000.000000Z",
-            "example-20260101T000000.000001Z",
-        )
-    )
-
-    def checked_mkdir(
-        path: Path, mode: int = 0o777, *, parents: bool = False, exist_ok: bool = False
-    ) -> None:
-        if path.parent == run.home / ".codex-recovery":
-            assert path.name == next(names)
-            assert mode == 0o700
-            assert parents is False
-            assert exist_ok is False
-        mkdir(path, mode, parents=parents, exist_ok=exist_ok)
-
-    mocker.patch.object(Path, "mkdir", autospec=True, side_effect=checked_mkdir)
     expected_log = ""
     for _ in range(2):
         runfiles.private_dir(target.parent)
@@ -104,12 +76,26 @@ def test_refused_auth_is_moved_whole_to_private_recovery(
         )
         assert run.files.path("log").read_text() == expected_log
     assert len(list((run.home / ".codex-recovery").glob("*/auth.json"))) == 2
-    assert {p.name for p in (run.home / ".codex-recovery").iterdir()} == {
-        "example-20260101T000000.000000Z",
-        "example-20260101T000000.000001Z",
-    }
+    names = {p.name for p in (run.home / ".codex-recovery").iterdir()}
+    assert len(names) == 2
+    assert all(re.fullmatch(r"example-\d{8}T\d{6}\.\d{6}Z", n) for n in names)
     assert source.read_text() == prepared.auth_before
     assert "fixture-live-token" not in run.files.path("log").read_text()
+
+
+def test_recovery_directory_collision_advances_one_microsecond(tmp_path: Path) -> None:
+    run = make_run(tmp_path)
+    instant = datetime(2026, 1, 1, tzinfo=UTC)
+    recovered = []
+    for _ in range(2):
+        source = run.home / "auth.json"
+        runfiles.atomic(source, "{}")
+        recovered.append(host_auth.recover_auth(run, source, instant))
+    assert [p.parent.name for p in recovered] == [
+        "example-20260101T000000.000000Z",
+        "example-20260101T000000.000001Z",
+    ]
+    assert stat.S_IMODE(recovered[0].parent.stat().st_mode) == 0o700
 
 
 @pytest.mark.parametrize("failure", [False, True])

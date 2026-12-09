@@ -16,9 +16,9 @@ if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 
-def recover_auth(run: Run, destination: Path) -> Path:
+def recover_auth(run: Run, destination: Path, instant: datetime | None = None) -> Path:
     parent = runfiles.private_dir(run.home / ".codex-recovery")
-    instant = datetime.now(UTC)
+    instant = instant or datetime.now(UTC)
     while True:
         stamp = instant.strftime("%Y%m%dT%H%M%S.%fZ")
         directory = parent / f"{run.files.name}-{stamp}"
