@@ -38,7 +38,7 @@ factory/cli/docs/reference/content.md
 factory/cli/docs/reference/frontmatter.md
 factory/cli/docs/reference/secrets.md
 factory/cli/README.md
-factory/cli/src/tbhbdev/review/review_data/PULL_REQUEST_REVIEW_CHECKLIST.md
+factory/cli/src/tbhbdev/review/data/PULL_REQUEST_REVIEW_CHECKLIST.md
 factory/README.md
 lib/README.md
 lib/rules/apple/e2e/smoke/README.md
