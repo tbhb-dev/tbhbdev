@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.agent import shims, transport
 from tbhbdev.agent.cleanup import clean
-from tbhbdev.agent.decisions import remote_shell
+from tbhbdev.agent.decisions.remote import remote_shell
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions.output import launched, sandbox
 from tbhbdev.agent.lifecycle import close_session, kill

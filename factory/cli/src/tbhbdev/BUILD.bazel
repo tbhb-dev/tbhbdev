@@ -122,6 +122,7 @@ cli_py_library(
     deps = [
         ":content_model",
         ":cue_runtime",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )
@@ -172,13 +173,13 @@ cli_py_library(
         ":userconfig",
         ":userconfig_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_plans",
-        "//factory/cli/src/tbhbdev/content:issue_read",
-        "//factory/cli/src/tbhbdev/content:issue_read_snapshot",
-        "//factory/cli/src/tbhbdev/content:issue_relations",
-        "//factory/cli/src/tbhbdev/content:issue_restore",
-        "//factory/cli/src/tbhbdev/content:issue_ruling",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content/issue:plans",
+        "//factory/cli/src/tbhbdev/content/issue:read",
+        "//factory/cli/src/tbhbdev/content/issue:read_snapshot",
+        "//factory/cli/src/tbhbdev/content/issue:relations",
+        "//factory/cli/src/tbhbdev/content/issue:restore",
+        "//factory/cli/src/tbhbdev/content/issue:ruling",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:issue_creation",
         "//factory/cli/src/tbhbdev/support:locks",
@@ -211,8 +212,8 @@ cli_py_library(
     deps = [
         ":content_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_edit",
-        "//factory/cli/src/tbhbdev/content:issue_read",
+        "//factory/cli/src/tbhbdev/content/issue:edit",
+        "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/support:exit_codes",
     ],
 )
@@ -225,8 +226,8 @@ cli_py_library(
     deps = [
         ":content_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/support:exit_codes",
@@ -242,9 +243,9 @@ cli_py_library(
     deps = [
         ":content_vet",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
@@ -315,6 +316,7 @@ cli_py_library(
     deps = [
         ":secrets_connect",
         ":userconfig",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//cryptography",
@@ -457,19 +459,12 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "pr_loop_review_brief",
-    srcs = ["pr_loop_review_brief.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/merge:loop_decide"],
-)
-
-cli_py_library(
     name = "secrets_connect",
     srcs = ["secrets_connect.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//httpx",
         "@cli_pip//httpx2",
         "@cli_pip//onepasswordconnectsdk",

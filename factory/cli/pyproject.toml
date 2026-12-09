@@ -155,9 +155,6 @@ ignore_imports = [
   "tbhbdev.build_launch.brief -> tbhbdev.agent.driver.decisions.prompt",
   "tbhbdev.build_launch.brief -> tbhbdev.agent.model",
   "tbhbdev.content.issue_client -> tbhbdev.agent.credentials",
-  "tbhbdev.content.issue_client -> tbhbdev.agent.model",
-  "tbhbdev.content.issue_read -> tbhbdev.pull_request.close",
-  "tbhbdev.content.issue_transfer -> tbhbdev.pull_request.close",
   "tbhbdev.content.issues -> tbhbdev.guard.secret_scan",
   "tbhbdev.content_review -> tbhbdev.cue_runtime",
   "tbhbdev.content_vet -> tbhbdev.cue_runtime",
@@ -240,8 +237,6 @@ ignore_imports = [
   "tbhbdev.pull_request.hook -> tbhbdev.identity.payload",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.records",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_client",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_create",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_journal",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issues",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.content.task_parent",
   "tbhbdev.pull_request.issue_creation -> tbhbdev.issue_check",
@@ -406,7 +401,6 @@ ignore-docstrings = true
   "tbhbdev.content_vet",
   "tbhbdev.gh_app.shim",
   "tbhbdev.install.model",
-  "tbhbdev.merge.loop_queue",
   "tbhbdev.repo.settings",
   "tbhbdev.review.threads",
   "tbhbdev.secrets_connect",
@@ -730,13 +724,6 @@ max-complexity = 15
 "tests/integration/support/test_ssh_io.py" = ["TID251"]
 "tests/test_tools.py" = ["TID251"]
 "tests/unit/admin/test_policy_ruleset_create.py" = ["TID251"]
-"tests/unit/agent/driver/test_dispatch_io.py" = ["TID251"]
-"tests/unit/agent/driver/test_hosts_io.py" = ["TID251"]
-"tests/unit/agent/driver/test_launch_io.py" = ["TID251"]
-"tests/unit/agent/driver/test_lifecycle_io.py" = ["TID251"]
-"tests/unit/agent/driver/test_reviews_io.py" = ["TID251"]
-"tests/unit/agent/driver/test_startup_io.py" = ["TID251"]
-"tests/unit/agent/driver/test_version_heal_io.py" = ["TID251"]
 "tests/unit/agent/launch/test_command.py" = ["TID251"]
 "tests/unit/agent/run_host/test_draft_pr.py" = ["TID251"]
 "tests/unit/agent/test_agent_credentials.py" = ["TID251"]

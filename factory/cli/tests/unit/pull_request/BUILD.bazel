@@ -15,6 +15,19 @@ repo_files(
 )
 
 filegroup(
+    name = "testdata",
+    srcs = glob(["testdata/**"]),
+    visibility = ["//factory/cli/tests/unit/merge:__pkg__"],
+)
+
+# The Markdown the prose tests lint here; a glob stops at package boundaries.
+filegroup(
+    name = "markdown",
+    srcs = glob(["**/*.md"]),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+filegroup(
     name = "package_files",
     testonly = False,
     srcs = glob(["*.py"]),
@@ -243,8 +256,8 @@ cli_py_test(
     name = "test_draft_io",
     srcs = ["test_draft_io.py"],
     data = [
+        ":testdata",
         "//:cli_check_inputs",
-        "//factory/cli/tests:pull_request_testdata",
     ],
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest"],
@@ -303,8 +316,8 @@ cli_py_test(
     name = "test_prose_io",
     srcs = ["test_prose_io.py"],
     data = [
+        ":testdata",
         "//:cli_check_inputs",
-        "//factory/cli/tests:pull_request_testdata",
     ],
     imports = ["../.."],
     path_tools = [
@@ -544,7 +557,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_link_edges",
+        "//factory/cli/src/tbhbdev/content/issue:link_edges",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:close",
@@ -565,8 +578,8 @@ cli_py_test(
         ":test_close",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/content:test_issues_support",

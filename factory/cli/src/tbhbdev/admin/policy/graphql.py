@@ -3,6 +3,8 @@
 import re
 from typing import NamedTuple
 
+lazy from tbhbdev.support.json import JSON
+
 ALLOWED_MUTATIONS = frozenset(
     {
         "createProjectV2",
@@ -74,7 +76,7 @@ def _field_name(tokens: list[_Token], idx: int, end: int) -> tuple[str, int] | N
 
 
 def _extract_login(
-    tokens: list[_Token], start: int, end: int, variables: dict[str, object]
+    tokens: list[_Token], start: int, end: int, variables: JSON
 ) -> str | None:
     for idx in range(start, end - 2):
         if tokens[idx] == _Token("NAME", "login") and tokens[idx + 1] == _Token(
@@ -131,7 +133,7 @@ def _check_query(
     owner: str,
     tokens: list[_Token],
     fields: list[tuple[str, int, int, int, int]],
-    variables: dict[str, object],
+    variables: JSON,
 ) -> tuple[bool, str]:
     for name, arg_start, arg_end, sub_start, sub_end in fields:
         if name in {"user", "repository"}:
@@ -184,7 +186,7 @@ def _check_mutation(fields: list[tuple[str, int, int, int, int]]) -> tuple[bool,
     )
 
 
-def check(owner: str, body: dict[str, object]) -> tuple[bool, str]:
+def check(owner: str, body: JSON) -> tuple[bool, str]:
     """Validate a GraphQL POST body against the organization Project policy."""
     query, variables, op_name = (
         body.get("query"),

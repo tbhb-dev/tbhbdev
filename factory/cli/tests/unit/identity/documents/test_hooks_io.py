@@ -248,7 +248,7 @@ def test_cmd_stamp_docs_stamps_a_human_commit_from_receipts(repo: Path) -> None:
 
 def test_cmd_stamp_docs_leaves_testdata_fixtures_byte_identical(repo: Path) -> None:
     """Regression: a staged fixture under testdata/ got a ``generated`` block."""
-    rel = "tests/testdata/pull_request/passing-draft.md"
+    rel = "tests/unit/pull_request/testdata/passing-draft.md"
     stage_doc(repo, rel)
     before = (repo / rel).read_bytes()
     edit_by(MAIN, rel, 1_800_000_000)

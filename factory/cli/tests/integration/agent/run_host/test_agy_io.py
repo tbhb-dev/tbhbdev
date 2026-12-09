@@ -14,7 +14,7 @@ from tbhbdev.agent.run_host import agy
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-FIXTURES = Path(__file__).parents[3] / "data" / "agy"
+FIXTURES = Path(__file__).with_name("testdata")
 MARKER = "marker-secret-must-stay-local"
 
 

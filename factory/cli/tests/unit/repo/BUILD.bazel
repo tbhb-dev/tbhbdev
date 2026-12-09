@@ -101,6 +101,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:secrets_connect",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/repo:token",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
         "@cli_pip//cryptography",
         "@cli_pip//httpx",

@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev import cli
-from tbhbdev.content import issue_snapshot as snap
+from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.testing.fakes import snapshot_graphql as sc
 
 _ID = "12345678-1234-4234-8234-123456789abc"
@@ -91,7 +91,7 @@ def _page(root: str, nodes: list[object]) -> dict[str, object]:
 @pytest.fixture
 def github(monkeypatch: pytest.MonkeyPatch) -> TransferGitHub:
     api = TransferGitHub()
-    monkeypatch.setattr("tbhbdev.content.issue_read.GitHubClient", lambda: api)
+    monkeypatch.setattr("tbhbdev.content.issue.read.GitHubClient", lambda: api)
     monkeypatch.setattr("tbhbdev.content.issues.check_text", api.scan)
     return api
 
@@ -363,10 +363,10 @@ def test_offline_list_resolves_local_github_origin_without_repo(
 ) -> None:
     _seed(tmp_path, monkeypatch, ["Alpha one"])
     git_mock = Mock(return_value=(0, f"git@github.com:{_REPO}.git"))
-    monkeypatch.setattr("tbhbdev.content.issue_read_snapshot.git", git_mock)
+    monkeypatch.setattr("tbhbdev.content.issue.read_snapshot.git", git_mock)
     fail = Mock(side_effect=AssertionError("GitHub should not be called"))
     monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", fail)
-    monkeypatch.setattr("tbhbdev.pull_request.close.gh", fail)
+    monkeypatch.setattr("tbhbdev.support.tools.gh", fail)
 
     out = _issue_json(capsys, "list", "--offline")
     assert [row["title"] for row in out["issues"]] == ["Alpha one"]

@@ -9,10 +9,10 @@ import httpx2
 import pytest
 
 from tbhbdev import cli
-from tbhbdev.content import issue_journal
-from tbhbdev.content import issue_read_snapshot as reads
-from tbhbdev.content import issue_restore as restore
-from tbhbdev.content import issue_snapshot as snap
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import read_snapshot as reads
+from tbhbdev.content.issue import restore
+from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content_model import Refused
 from tbhbdev.testing.fakes import snapshot_graphql as sc
 
@@ -83,7 +83,7 @@ class ExportGitHub:
 @pytest.fixture
 def github(monkeypatch: pytest.MonkeyPatch) -> ExportGitHub:
     api = ExportGitHub()
-    monkeypatch.setattr("tbhbdev.content.issue_read.GitHubClient", lambda: api)
+    monkeypatch.setattr("tbhbdev.content.issue.read.GitHubClient", lambda: api)
     return api
 
 

@@ -26,7 +26,7 @@ cli_py_test(
     srcs = ["test_command_io.py"],
     data = [
         "//factory/cli/src/tbhbdev:module_entrypoint",
-        "//factory/cli/tests:pull_request_testdata",
+        "//factory/cli/tests/unit/pull_request:testdata",
     ],
     extra_deps = ["//factory/cli/src/tbhbdev:cli"],
     imports = ["../.."],
@@ -50,7 +50,7 @@ cli_py_test(
     srcs = ["test_remove_io.py"],
     data = [
         "//factory/cli/src/tbhbdev:module_entrypoint",
-        "//factory/cli/tests:pull_request_testdata",
+        "//factory/cli/tests/unit/pull_request:testdata",
     ],
     imports = ["../.."],
     deps = [
@@ -70,7 +70,7 @@ cli_py_test(
 cli_py_test(
     name = "test_github_io",
     srcs = ["test_github_io.py"],
-    data = ["//factory/cli/tests:pull_request_testdata"],
+    data = ["//factory/cli/tests/unit/pull_request:testdata"],
     imports = ["../.."],
     deps = [
         ":conftest",
@@ -84,7 +84,7 @@ cli_py_test(
 cli_py_test(
     name = "test_compose_io",
     srcs = ["test_compose_io.py"],
-    data = ["//factory/cli/tests:pull_request_testdata"],
+    data = ["//factory/cli/tests/unit/pull_request:testdata"],
     imports = ["../.."],
     deps = [
         ":conftest",
@@ -173,17 +173,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_loop_queue",
-    srcs = ["test_loop_queue.py"],
-    imports = ["../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/merge:loop_queue",
-        "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
     name = "test_queue",
     srcs = ["test_queue.py"],
     imports = ["../.."],
@@ -259,18 +248,6 @@ cli_py_library(
         ":fake_github",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/tests:fake_tool",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_loop_decide",
-    srcs = ["test_loop_decide.py"],
-    imports = ["../.."],
-    deps = [
-        ":conftest",
-        "//factory/cli/src/tbhbdev/merge:loop_decide",
-        "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
 )

@@ -9,17 +9,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from tbhbdev.content import (
-    issue_create,
-    issue_decision_validity,
-    issue_journal,
-    issue_link_edges,
-    issue_projects,
-    issue_relationships,
-    issue_roll_up,
-    issue_transitions,
-    issue_work_notes,
-)
+from tbhbdev.content.issue import create as issue_create
+from tbhbdev.content.issue import decision_validity as issue_decision_validity
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import link_edges as issue_link_edges
+from tbhbdev.content.issue import projects as issue_projects
+from tbhbdev.content.issue import relationships as issue_relationships
+from tbhbdev.content.issue import roll_up as issue_roll_up
+from tbhbdev.content.issue import transitions as issue_transitions
+from tbhbdev.content.issue import work_notes as issue_work_notes
+from tbhbdev.content.issue.projects import ProjectFields
+from tbhbdev.content.issue.transitions import OPEN_WORK_STATUSES, TransitionContext
+from tbhbdev.content.issue.work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content.issue_client import (
     Client,
     GitHubClient,
@@ -28,9 +29,6 @@ from tbhbdev.content.issue_client import (
 )
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content.issue_projects import ProjectFields
-from tbhbdev.content.issue_transitions import OPEN_WORK_STATUSES, TransitionContext
-from tbhbdev.content.issue_work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content_model import Json, Refused, normalize, split_issue_record
 from tbhbdev.content_vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
@@ -60,6 +58,8 @@ __all__ = [
     "change_decision",
     "close_issue",
     "create_issue",
+    "issue_create",
+    "issue_journal",
     "link_dependency",
     "link_sub_issue",
     "move_issue",

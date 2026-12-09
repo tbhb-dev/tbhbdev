@@ -12,6 +12,7 @@ lazy from pathlib import Path
 from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
 lazy from tbhbdev.admin.policy.rules import Decision
+lazy from tbhbdev.support.json import JSON
 
 FILE_MODE = 0o600
 DIRECTORY_MODE = 0o700
@@ -28,7 +29,7 @@ class RefusedError(Exception):
 class Audit:
     directory: Path
 
-    def append(self, record: dict[str, object]) -> None:
+    def append(self, record: JSON) -> None:
         """Append and sync without following a directory or file symlink."""
         try:
             self.directory.mkdir(mode=DIRECTORY_MODE, parents=True, exist_ok=True)
@@ -124,7 +125,7 @@ class Audit:
         os.fsync(descriptor)
 
     @staticmethod
-    def write(directory: int, record: dict[str, object]) -> None:
+    def write(directory: int, record: JSON) -> None:
         descriptor = os.open(
             LOG_NAME,
             os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW,
@@ -156,7 +157,7 @@ class Audit:
 
 def record(
     method: str, decision: Decision, reason: str, body: bytes, path: str
-) -> dict[str, object]:
+) -> JSON:
     """``path`` is the path as sent, because the policy path is lowercased."""
     return {
         "id": uuid4().hex,

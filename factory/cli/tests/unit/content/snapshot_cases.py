@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.testing.fakes.snapshot_graphql import snap_issue, snap_repo, sp
 
 if TYPE_CHECKING:
-    from tbhbdev.content.issue_snapshot import DeliveryEvent, IssueSnapshotStore
+    from tbhbdev.content.issue.snapshot import DeliveryEvent, IssueSnapshotStore
     from tbhbdev.content_model import Json
 
 
