@@ -13,9 +13,8 @@ from tbhbops.deploy.command import OUTPUT_LIMIT, Command, CommandError
 from tbhbops.deploy.compose import COMPOSE_SHA256, Engine
 from tbhbops.deploy.protocol import Json, RefusalError, array, mapping
 from tbhbops.deploy.transaction import Transaction
-
-from ...deploy_fakes import RELEASE, FakeCommand
-from ...deploy_model import minimal
+from tbhbops.testing.deploy_fakes import RELEASE, FakeCommand
+from tbhbops.testing.deploy_model import minimal
 
 
 def test_parse_refuses_a_changed_fixed_point(engine: Engine) -> None:

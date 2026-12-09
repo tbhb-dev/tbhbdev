@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 
 import httpx2
 
-from tbhbdev.agent import credentials, runfiles
+from tbhbdev.agent import credentials, host_tools, runfiles
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid
@@ -174,6 +174,18 @@ def compare(run: Run, path: str) -> object:
     return api("GET", path, token)
 
 
+def host_gitleaks() -> str:
+    """Find gitleaks the way run-host finds its other tools, not on its own PATH.
+
+    Raises:
+        PostRefusedError: Neither the host search path nor the account has it.
+    """
+    try:
+        return host_tools.account_tool("gitleaks")
+    except Invalid as exc:
+        raise PostRefusedError(str(exc)) from None
+
+
 def create(sub: Submission, token: str, run: Run) -> int | None:
     """Validate, then post once; return the review id, or None if GitHub sent none.
 
@@ -181,7 +193,7 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
         PostRefusedError: A check fails, an approval's head moved, or GitHub refuses.
     """
     fields, body = validate(sub)
-    review_doc.scan_post(body, "the review")
+    review_doc.scan_post(body, "the review", gitleaks=host_gitleaks())
     _, owner, name = repo.parts(sub.repository)
     base = f"https://api.github.com/repos/{owner}/{name}/pulls/{sub.number}"
     event = str(fields["event"])

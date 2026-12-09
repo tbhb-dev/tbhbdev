@@ -248,7 +248,11 @@ def create(
                 worktree_git.git(worktree, "checkout", "--detach", commit, "--")
         with worktree_errors.preparation_step("git metadata"):
             worktree_clone.prepare_git(worktree)
-            if (evaluation := go_sections.evaluation(request)) is not None:
+            if (
+                evaluation := go_sections.evaluation(
+                    request, active=go_sections.live(worktree)
+                )
+            ) is not None:
                 _, base = evaluation
                 changed = (
                     worktree_git.git(

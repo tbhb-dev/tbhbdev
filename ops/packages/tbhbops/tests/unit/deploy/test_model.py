@@ -7,9 +7,8 @@ from pathlib import Path
 import pytest
 from tbhbops.deploy import model, mounts
 from tbhbops.deploy.protocol import Json, RefusalError, mapping
+from tbhbops.testing.deploy_model import RELEASE, changed_kitchen, kitchen, minimal
 lazy from tbhbops.deploy.config import Service
-
-from ...deploy_model import RELEASE, changed_kitchen, kitchen, minimal
 
 
 def test_normalized_minimal(deploy_service: Service) -> None:
