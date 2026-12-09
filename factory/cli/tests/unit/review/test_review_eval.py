@@ -129,7 +129,9 @@ def test_fingerprint_follows_templates_and_standards() -> None:
     assert base != go_activation.fingerprint("changed")
 
 
-def test_fingerprint_follows_the_go_build_sections(mocker: MockerFixture) -> None:
+def test_fingerprint_follows_the_go_build_sections(
+    mocker: MockerFixture,
+) -> None:
     base = go_activation.fingerprint("standard")
     mocker.patch.dict(go_brief_sections.SECTIONS, {"build": ("Go build", "changed")})
     assert go_activation.fingerprint("standard") != base
