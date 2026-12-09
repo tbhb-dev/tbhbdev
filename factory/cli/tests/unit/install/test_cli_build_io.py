@@ -1,5 +1,6 @@
 """Exercise the installer script against a legacy install in a temporary home."""
 
+import itertools
 import os
 import subprocess
 import sys
@@ -82,6 +83,24 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+LIBRARY_ROWS = (
+    '  { name = "tbhb-telemetry", git = "https://example.com/project?rev=old",'
+    ' subdirectory = "lib/telemetry" },\n'
+    '  { name = "tbhb_semconv", git = "https://example.com/project?rev=old",'
+    ' subdirectory = "lib/semconv" },\n'
+)
+
+
+def receipt(path: Path, rows: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "[tool]\nrequirements = [\n"
+        '  { name = "tbhbdev" },\n'
+        '  { name = "one", extras = ["feature"], specifier = ">=2" },\n'
+        f"{rows}]\n"
+    )
+
+
 def run_install() -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["/bin/sh", "-c", cli_build.script(REVISION, URL)],
@@ -124,12 +143,65 @@ def test_script_carries_over_receipt_requirements(home: Path) -> None:
         "tool",
         "install",
         "--no-config",
+        "--no-sources",
         f"git+{URL}@{REVISION}#subdirectory=factory/cli",
+        "--with",
+        f"tbhb-telemetry @ git+{URL}@{REVISION}#subdirectory=lib/telemetry",
+        "--with",
+        f"tbhb-semconv @ git+{URL}@{REVISION}#subdirectory=lib/semconv",
         "--with",
         "one[feature]>=2",
         "--with",
         "two @ git+https://example.com/two@xyz#subdirectory=cli",
     ]
+
+
+def test_script_drops_stale_library_pins_from_the_receipt(home: Path) -> None:
+    receipt(home / OLD_ENV / "uv-receipt.toml", LIBRARY_ROWS)
+    assert run_install().returncode == 0
+    args = (home / "uv.args").read_text().splitlines()[2:]
+    withs = [b for a, b in itertools.pairwise(args) if a == "--with"]
+    assert withs == [
+        f"tbhb-telemetry @ git+{URL}@{REVISION}#subdirectory=lib/telemetry",
+        f"tbhb-semconv @ git+{URL}@{REVISION}#subdirectory=lib/semconv",
+        "one[feature]>=2",
+    ]
+
+
+@pytest.mark.parametrize("retained_has_libraries", [True, False])
+def test_retained_build_ignores_library_rows(
+    home: Path, *, retained_has_libraries: bool
+) -> None:
+    build = home / BUILDS / REVISION
+    (build / "bin").mkdir(parents=True)
+    executable(
+        build / "bin/tbhbdev",
+        '#!/bin/sh\ncase "$*" in\n'
+        f'  --version) echo "tbhbdev 0 ({REVISION})" ;;\n'
+        "  guard-gh-poll) cat >/dev/null ;;\n"
+        "esac\n",
+    )
+    (build / ".verified").touch()
+    receipt(build / "uv-receipt.toml", LIBRARY_ROWS if retained_has_libraries else "")
+    receipt(
+        home / OLD_ENV / "uv-receipt.toml",
+        "" if retained_has_libraries else LIBRARY_ROWS,
+    )
+    result = run_install()
+    assert result.returncode == 0, result.stderr
+    assert "different extra requirements" not in result.stderr
+    assert not (home / "uv.args").exists()
+
+
+def test_script_resolves_workspace_libraries_from_the_revision(home: Path) -> None:
+    assert run_install().returncode == 0
+    args = (home / "uv.args").read_text().splitlines()[2:]
+    revision = f"git+{URL}@{REVISION}"
+    # The CLI's workspace-only sources cannot resolve outside the monorepo.
+    assert "--no-sources" in args
+    assert f"{revision}#subdirectory=factory/cli" in args
+    assert f"tbhb-telemetry @ {revision}#subdirectory=lib/telemetry" in args
+    assert f"tbhb-semconv @ {revision}#subdirectory=lib/semconv" in args
 
 
 def test_cli_switches_live_link(home: Path, capfd: pytest.CaptureFixture[str]) -> None:

@@ -1,10 +1,11 @@
 """Test Docker capability and ownership checks."""
 
 import json
-from unittest.mock import Mock, call
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops.deploy import daemon
+from tbhbops.deploy.command import Command
 from tbhbops.deploy.protocol import Json, RefusalError
 
 from ...deploy_fakes import FakeCommand
@@ -56,51 +57,63 @@ def test_resource_ownership() -> None:
         daemon.ownership(fake, SERVICE, candidate)
 
 
-def test_resource_ownership_exact_queries() -> None:
+def test_resource_ownership_exact_queries(
+    mocker: MockerFixture,
+) -> None:
     candidate: Json = {
         "networks": {"a": {"name": "o11y_a"}},
         "volumes": {"b": {"name": "o11y_b"}},
     }
-    command = Mock(
+    command = mocker.create_autospec(
+        Command,
+        instance=True,
         side_effect=[
             b"o11y_a\n",
             b'[{"Labels":{"com.docker.compose.project":"o11y"}}]',
             b"o11y_b\n",
             b'[{"Labels":{"com.docker.compose.project":"o11y"}}]',
-        ]
+        ],
     )
     daemon.ownership(command, SERVICE, candidate)
     assert command.call_args_list == [
-        call(["/usr/bin/docker", "network", "ls", "--format", "{{.Name}}"]),
-        call(["/usr/bin/docker", "network", "inspect", "o11y_a"]),
-        call(["/usr/bin/docker", "volume", "ls", "--format", "{{.Name}}"]),
-        call(["/usr/bin/docker", "volume", "inspect", "o11y_b"]),
+        mocker.call(["/usr/bin/docker", "network", "ls", "--format", "{{.Name}}"]),
+        mocker.call(["/usr/bin/docker", "network", "inspect", "o11y_a"]),
+        mocker.call(["/usr/bin/docker", "volume", "ls", "--format", "{{.Name}}"]),
+        mocker.call(["/usr/bin/docker", "volume", "inspect", "o11y_b"]),
     ]
 
 
-def test_resource_listing_continues_after_an_absent_resource() -> None:
+def test_resource_listing_continues_after_an_absent_resource(
+    mocker: MockerFixture,
+) -> None:
     candidate: Json = {
         "networks": {
             "absent": {"name": "o11y_absent"},
             "present": {"name": "o11y_present"},
         }
     }
-    command = Mock(
+    command = mocker.create_autospec(
+        Command,
+        instance=True,
         side_effect=[
             b"o11y_present\n",
             b"o11y_present\n",
             b'[{"Labels":{"com.docker.compose.project":"o11y"}}]',
-        ]
+        ],
     )
     daemon.ownership(command, SERVICE, candidate)
     assert command.call_args_list == [
-        call(["/usr/bin/docker", "network", "ls", "--format", "{{.Name}}"]),
-        call(["/usr/bin/docker", "network", "ls", "--format", "{{.Name}}"]),
-        call(["/usr/bin/docker", "network", "inspect", "o11y_present"]),
+        mocker.call(["/usr/bin/docker", "network", "ls", "--format", "{{.Name}}"]),
+        mocker.call(["/usr/bin/docker", "network", "ls", "--format", "{{.Name}}"]),
+        mocker.call(["/usr/bin/docker", "network", "inspect", "o11y_present"]),
     ]
 
 
-def test_resource_without_labels_is_foreign() -> None:
-    command = Mock(side_effect=[b"o11y_a", b"[{}]"])
+def test_resource_without_labels_is_foreign(
+    mocker: MockerFixture,
+) -> None:
+    command = mocker.create_autospec(
+        Command, instance=True, side_effect=[b"o11y_a", b"[{}]"]
+    )
     with pytest.raises(RefusalError, match=r"^foreign resource ownership$"):
         daemon.ownership(command, SERVICE, {"networks": {"a": {"name": "o11y_a"}}})

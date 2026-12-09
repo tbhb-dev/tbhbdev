@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from agent_driver_example import Remote
 
     from tbhbdev.agent import model
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 
 @pytest.fixture(autouse=True)

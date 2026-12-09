@@ -1,10 +1,10 @@
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import cast
-from unittest.mock import Mock
 lazy from collections.abc import Callable
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.content import issues as cw
 from tbhbdev.content_decision_record import (
@@ -560,27 +560,24 @@ def test_amend_keeps_the_ruling_active_and_ends_keep_the_reason(
 
 
 @pytest.mark.usefixtures("private_issue_scans")
-def test_decision_changes_write_with_the_requests_app(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    configured: list[tuple[str, str]] = []
+def test_decision_changes_write_with_the_requests_app(mocker: MockerFixture) -> None:
     issues = {DECIDED.path: record(), ELSEWHERE.path: record()}
+    api = DecisionClient(issues, {"demo": "public", "other": "public"})
 
-    class RequestsClient(DecisionClient):
-        def __init__(self) -> None:
-            super().__init__(issues, {"demo": "public", "other": "public"})
+    def rest(
+        _self: object, method: str, path: str, payload: cw.Json | None = None
+    ) -> cw.Json:
+        return api.rest(method, path, payload)
 
-        def configure(self, repository: str, *, projects: bool, app: str) -> None:
-            assert not projects
-            configured.append((repository, app))
-
-    monkeypatch.setattr(cw, "GitHubClient", RequestsClient)
-    monkeypatch.setattr(cw.secret_scan, "scan", Mock())
+    configure = mocker.patch.object(cw.GitHubClient, "configure", autospec=True)
+    mocker.patch.object(cw.GitHubClient, "rest", autospec=True, side_effect=rest)
+    mocker.patch.object(cw.secret_scan, "scan", autospec=True)
     cw.change_decision(change(successor=ELSEWHERE))
-    assert configured == [("example/demo", "requests"), ("example/other", "requests")]
-    assert values(DecisionClient(issues), ELSEWHERE)["links"] == {
-        "supersedes": ["issue:example/demo#7"]
-    }
+    assert [(c.args[1], c.kwargs) for c in configure.call_args_list] == [
+        ("example/demo", {"projects": False, "app": "requests"}),
+        ("example/other", {"projects": False, "app": "requests"}),
+    ]
+    assert values(api, ELSEWHERE)["links"] == {"supersedes": ["issue:example/demo#7"]}
 
 
 def _mid_change(verb: str, status: str, pending: list[str] | None) -> cw.Json:

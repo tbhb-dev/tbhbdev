@@ -13,14 +13,14 @@ from tbhbdev.agent.driver.decisions.reviews import (
     past_time_limit,
     review_key,
 )
-from tbhbdev.agent.driver.metadata import directory, load
+from tbhbdev.agent.metadata import directory, load
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 

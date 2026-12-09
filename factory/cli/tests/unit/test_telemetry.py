@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING, override
 from unittest.mock import Mock
 
 import pytest
-import tbhb_telemetry
 from agent_cli_example import run_agent
 from agent_driver_example import execution_arguments, setup
 from agent_example import settings
+from tbhb_telemetry import exporter, instrumentation
 
 from tbhbdev import telemetry
 from tbhbdev.agent import settings as agent_settings
@@ -74,7 +74,7 @@ def local_export(monkeypatch: pytest.MonkeyPatch) -> dict[str, str | None]:
         received.update((key, os.environ.get(key)) for key in (ENDPOINT, ALLOW_HOSTS))
         return main()
 
-    monkeypatch.setattr(tbhb_telemetry, "command", command)
+    monkeypatch.setattr(instrumentation, "command", command)
     return received
 
 
@@ -409,7 +409,7 @@ def test_endpoint_default(
         captured_environment.update(os.environ)
         return main()
 
-    monkeypatch.setattr(tbhb_telemetry, "command", command)
+    monkeypatch.setattr(instrumentation, "command", command)
     assert telemetry.command(lambda: 7) == 7
     assert captured_environment == expected_environment
     assert dict(os.environ) == expected_environment
@@ -447,17 +447,17 @@ def configure_export_fault(
         endpoint = URL
     elif fault == "offline":
         monkeypatch.setattr(
-            tbhb_telemetry, "_export", Mock(side_effect=ConnectionRefusedError)
+            exporter, "export", Mock(side_effect=ConnectionRefusedError)
         )
         monkeypatch.setattr(
-            tbhb_telemetry,
+            instrumentation,
             "threading",
             SimpleNamespace(Event=threading.Event, Thread=InlineExportThread),
         )
     elif fault == "import":
         monkeypatch.setitem(sys.modules, "tbhb_telemetry", None)
     elif fault == "attributes":
-        monkeypatch.setattr(tbhb_telemetry, "set_attributes", broken)
+        monkeypatch.setattr(instrumentation, "set_attributes", broken)
     monkeypatch.setenv(ENDPOINT, endpoint)
 
 
@@ -471,9 +471,9 @@ def stalled_export(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
         release.wait(3)
 
     export = Mock(side_effect=block)
-    monkeypatch.setattr(tbhb_telemetry, "_export", export)
+    monkeypatch.setattr(exporter, "export", export)
     monkeypatch.setattr(
-        tbhb_telemetry,
+        instrumentation,
         "threading",
         SimpleNamespace(Event=lambda: completion, Thread=threading.Thread),
     )
@@ -564,7 +564,7 @@ def test_launch_span_contains_only_allowed_data(
     user.write_text(
         json.dumps({"env": {ENDPOINT: URL, ALLOW_HOSTS: COLLECTOR}}), encoding="utf-8"
     )
-    monkeypatch.setattr(tbhb_telemetry, "_export", export)
+    monkeypatch.setattr(exporter, "export", export)
     assert (
         run_agent(args) == {"ok": 0, "failed": 7, "refused": 1, "exception": 1}[outcome]
     )
@@ -624,8 +624,8 @@ def test_broken_setup_does_not_change_result(
         results.append(main())
 
     monkeypatch.delenv("TBHB_TELEMETRY_ENDPOINT", raising=False)
-    monkeypatch.setattr(tbhb_telemetry, "command", command)
-    monkeypatch.setattr(tbhb_telemetry, method, broken)
+    monkeypatch.setattr(instrumentation, "command", command)
+    monkeypatch.setattr(instrumentation, method, broken)
     assert telemetry.command(lambda: 7) == 7
     assert results == [7]
 
@@ -649,7 +649,7 @@ def test_broken_command_never_retries_or_replaces_launch(
             raise exception
         return 7
 
-    monkeypatch.setattr(tbhb_telemetry, "command", command)
+    monkeypatch.setattr(instrumentation, "command", command)
     if exception is None:
         assert telemetry.command(launch) == 7
     else:
@@ -674,7 +674,7 @@ def test_refusal_reasons_reach_the_exported_span(
     monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
     monkeypatch.setenv(ENDPOINT, URL)
     monkeypatch.setenv(ALLOW_HOSTS, COLLECTOR)
-    monkeypatch.setattr(tbhb_telemetry, "_export", export)
+    monkeypatch.setattr(exporter, "export", export)
 
     def main() -> int:
         telemetry.attributes(
@@ -682,7 +682,7 @@ def test_refusal_reasons_reach_the_exported_span(
         )
         return 0
 
-    assert tbhb_telemetry.command("tbhbdev", version="0", main=main) == 0
+    assert instrumentation.command("tbhbdev", version="0", main=main) == 0
     attributes = dict(spans[0].attributes or {})
     assert attributes["tbhb.agent.outcome"] == "refused"
     assert attributes["tbhb.agent.reason"] == reason
@@ -712,7 +712,7 @@ def test_admission_attributes_filter_unknown_and_work_before_materialize(
     monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
     monkeypatch.setenv(ENDPOINT, URL)
     monkeypatch.setenv(ALLOW_HOSTS, COLLECTOR)
-    monkeypatch.setattr(tbhb_telemetry, "_export", export)
+    monkeypatch.setattr(exporter, "export", export)
 
     def main() -> int:
         telemetry.attributes(
@@ -726,7 +726,7 @@ def test_admission_attributes_filter_unknown_and_work_before_materialize(
         )
         return 0
 
-    assert tbhb_telemetry.command("tbhbdev", version="0", main=main) == 0
+    assert instrumentation.command("tbhbdev", version="0", main=main) == 0
     attributes = dict(spans[0].attributes or {})
     assert attributes["tbhb.agent.reason"] == "pressure"
     assert attributes["tbhb.agent.host.load"] == 2.5

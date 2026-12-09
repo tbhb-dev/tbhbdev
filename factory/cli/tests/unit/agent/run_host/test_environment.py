@@ -1,7 +1,7 @@
 """Construct harness settings and hook variables without reading the host."""
 
 import dataclasses
-lazy from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from agent_example import LINUX, MACOS, paths, settings
@@ -19,6 +19,11 @@ from tbhbdev.agent.model import (
     WebSearch,
 )
 from tbhbdev.agent.run_host import environment
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.parametrize(("host", "lang"), [(LINUX, "C.UTF-8"), (MACOS, "en_US.UTF-8")])
@@ -48,14 +53,17 @@ def test_codex_environment_and_hook_overrides(host: Host, lang: str) -> None:
 
 @pytest.mark.parametrize("shipped", [False, True])
 def test_claude_hooks_use_the_supplied_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, shipped: bool
+    tmp_path: Path, mocker: MockerFixture, *, shipped: bool
 ) -> None:
     program = str(tmp_path / "tools with spaces/tbhbdev")
     host = dataclasses.replace(LINUX, tbhbdev=program)
     if shipped:
         bundle = tmp_path / "state with spaces/agent-runs/n.cli"
-        monkeypatch.setattr(
-            home, "module_file", lambda: str(bundle / "lib/tbhbdev/__init__.py")
+        mocker.patch.object(
+            home,
+            "module_file",
+            autospec=True,
+            return_value=str(bundle / "lib/tbhbdev/__init__.py"),
         )
         program = f"{bundle}/bin/tbhbdev"
     value = request.parse(
