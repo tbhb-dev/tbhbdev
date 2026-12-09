@@ -5,7 +5,7 @@ from typing import cast
 
 import httpx2
 
-from tbhbdev.support import github_tls
+from tbhbdev.support.github import tls as github_tls
 
 KEYS_URL = "https://api.github.com/users/tbhb-agent/ssh_signing_keys?per_page=100"
 MAX_KEYS_BYTES = 1024 * 1024

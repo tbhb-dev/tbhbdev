@@ -15,7 +15,7 @@ from tbhbdev.agent import admission, credentials, process_group, sweep
 from tbhbdev.agent.run_host import design_report as host_design_report
 from tbhbdev.agent.run_host import execution, sweep_first
 from tbhbdev.agent.run_host.state import RunInterruptedError
-from tbhbdev.support import github_rest
+from tbhbdev.support.github import rest as github_rest
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping

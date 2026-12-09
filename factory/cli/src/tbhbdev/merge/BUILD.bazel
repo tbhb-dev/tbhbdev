@@ -78,8 +78,8 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/pull_request:metadata",
-        "//factory/cli/src/tbhbdev/support:github_graphql",
         "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/src/tbhbdev/support/github:graphql",
     ],
 )
 
