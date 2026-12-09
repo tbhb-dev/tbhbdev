@@ -13,6 +13,13 @@ For `-tls-ca`, use the certificate authority file for the frontend in Privacy-En
 Supply the client certificate and key together with `-tls-cert` and `-tls-key`.
 Each handshake reloads the certificate and key from disk. Renewed certificates take effect on reconnect.
 
+`-renew-url` and `-renew-root` turn on renewal. They need `-tls-cert` and `-tls-key`.
+The worker computes the renewal time at two-thirds of the leaf lifetime from the loaded leaf, and renews at once when it starts past that time.
+It posts to the renew endpoint with the current leaf as its client certificate, and the endpoint returns the leaf and then the intermediate in PEM format.
+The worker verifies the chain against the `-renew-root` file alone and checks the leaf URI and key.
+Then it replaces the `-tls-cert` file in one rename. When a check fails, the worker drops the chain and keeps the old file. It retries every 10 minutes.
+The log shows the leaf expiry time and never shows key material.
+
 A retry builds fresh workers every 5 seconds until the Temporal server answers.
 `-health-address` sets the loopback address that serves `/healthz` and `/readyz`. It defaults to `127.0.0.1:8080`.
 `/healthz` answers 200 while the process runs. `/readyz` answers 200 only while both queue workers poll, and 503 otherwise.
