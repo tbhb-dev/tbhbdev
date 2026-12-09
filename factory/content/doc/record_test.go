@@ -6,6 +6,7 @@ package doc_test
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -26,10 +27,10 @@ type golden struct {
 func loadGolden(t *testing.T, function string) map[string]golden {
 	t.Helper()
 
-	dir := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
-		"factory/content/testdata/python", function)
+	fixtures := os.DirFS(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
+		"factory/content/testdata/python", function))
 
-	inputs, err := filepath.Glob(filepath.Join(dir, "*.input.json"))
+	inputs, err := fs.Glob(fixtures, "*.input.json")
 	if err != nil || len(inputs) == 0 {
 		t.Fatalf("no fixtures for %s: %v", function, err)
 	}
@@ -39,23 +40,24 @@ func loadGolden(t *testing.T, function string) map[string]golden {
 	for _, path := range inputs {
 		var fixture golden
 
-		fixture.Input = readFixture(t, path)
+		name := strings.TrimSuffix(path, ".input.json")
+		fixture.Input = readFixture(t, fixtures, path)
 
-		err = json.Unmarshal(readFixture(t, strings.TrimSuffix(path, ".input.json")+".output.json"), &fixture)
+		err = json.Unmarshal(readFixture(t, fixtures, name+".output.json"), &fixture)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		cases[strings.TrimSuffix(filepath.Base(path), ".input.json")] = fixture
+		cases[name] = fixture
 	}
 
 	return cases
 }
 
-func readFixture(t *testing.T, path string) []byte {
+func readFixture(t *testing.T, fixtures fs.FS, path string) []byte {
 	t.Helper()
 
-	data, err := os.ReadFile(path) //nolint:gosec // The path is a fixture in the test runfiles.
+	data, err := fs.ReadFile(fixtures, path)
 	if err != nil {
 		t.Fatal(err)
 	}
