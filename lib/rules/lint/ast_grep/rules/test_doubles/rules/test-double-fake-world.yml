@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: test-double-fake-world
+language: Python
+severity: error
+files:
+  - "**/tests/**"
+message: Do not patch the filesystem or the clock; inject a fake filesystem or clock instead.
+rule:
+  any:
+    - kind: import_statement
+      regex: "^import (freezegun|time_machine|pyfakefs)\\b"
+    - kind: import_from_statement
+      regex: "^from (freezegun|time_machine|pyfakefs)\\b"
+    - pattern: freeze_time($$$ARGS)
+    - pattern: time_machine.$FUNC($$$ARGS)
+    - kind: call
+      regex: "^(mocker\\.)?patch\\(\\s*[\"'](time|datetime|os|pathlib|shutil|tempfile|builtins\\.open|io)\\b"
+    - kind: call
+      regex: >-
+        ^(mocker\.)?patch\.object\(\s*(time|datetime|os|pathlib|shutil|tempfile|builtins|io|Path|PurePath|PosixPath)\s*[,)]
+    - kind: call
+      regex: >-
+        ^(mocker\.)?patch\.object\([^,]+,\s*["'](datetime|date|time|sleep|monotonic|perf_counter)["']\s*[,)]
+    - kind: identifier
+      regex: "^(fs|fake_filesystem)$"
+      inside:
+        kind: parameters

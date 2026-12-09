@@ -129,9 +129,9 @@ def _write_diagnostic(line: str) -> None:
 
 def attributes(**values: AttributeValue) -> None:
     with suppress(Exception):
-        import tbhb_telemetry  # noqa: PLC0415 -- exec-only optional instrumentation
+        from tbhb_telemetry import instrumentation  # noqa: PLC0415 -- exec-only optional instrumentation
 
-        tbhb_telemetry.set_attributes(
+        instrumentation.set_attributes(
             **{
                 k: v
                 for k, v in values.items()
@@ -149,7 +149,7 @@ def attributes(**values: AttributeValue) -> None:
                 and math.isfinite(v)
             )
         }
-        state = getattr(tbhb_telemetry, "_state", None)
+        state = getattr(instrumentation, "_state", None)
         if extra and state is not None:
             for key, value in extra.items():
                 state.attributes[key] = value
@@ -184,17 +184,17 @@ def command(main: Callable[[], int]) -> int:
         with suppress(Exception):
             _resolve_settings(config)
 
-        import tbhb_telemetry  # noqa: PLC0415 -- other commands must not import it
+        from tbhb_telemetry import instrumentation  # noqa: PLC0415 -- other commands must not import it
 
         def resolved() -> int:
             with suppress(Exception):
                 for key in ("agent", "exec"):
-                    tbhb_telemetry.resolve(key)
-                tbhb_telemetry.materialize()
+                    instrumentation.resolve(key)
+                instrumentation.materialize()
             return launch()
 
         name = "tbhbdev"
-        tbhb_telemetry.command(name, version=version(name), main=resolved)
+        instrumentation.command(name, version=version(name), main=resolved)
     if error is not None:
         raise error
     return result if started else launch()

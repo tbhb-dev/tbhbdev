@@ -3,14 +3,13 @@
 
 import asyncio
 import os
-import shutil
 import signal
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock  # noqa: TID251
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from lint.preflight import preflight
 
@@ -24,6 +23,17 @@ PR_SIZE_TARGET = "@tbhb_rules//lint:pr_size"
 @pytest.fixture(autouse=True)
 def outside_agent_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(RUN_ENV, raising=False)
+
+
+@pytest.fixture
+def workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> Path:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("BUILD_WORKSPACE_DIRECTORY", raising=False)
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+    mocker.patch.dict(vars(tempfile), tempdir=str(tmp_path))
+    return tmp_path
 
 
 def test_checks_for_changed_paths() -> None:
@@ -66,24 +76,22 @@ def test_summary_for_mixed_results() -> None:
 
 
 def test_main_keeps_report(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    workspace: Path,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     async def fake_check(
         _name: str, _: preflight.Revisions, scratch: Path, **_kwargs: object
     ) -> None:
         (scratch / "design-report.md").write_text("report\n", encoding="utf-8")
 
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("BUILD_WORKSPACE_DIRECTORY", raising=False)
-    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
-    monkeypatch.setattr(sys, "argv", ["preflight", "--check", "design-report"])
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(preflight, "git", AsyncMock(return_value=""))
-    monkeypatch.setattr(preflight, "check", fake_check)
+    mocker.patch.dict(vars(sys), argv=["preflight", "--check", "design-report"])
+    mocker.patch.object(preflight, "git", autospec=True, return_value="")
+    mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
 
     assert asyncio.run(preflight.main()) == 0
 
-    (report,) = tmp_path.glob("preflight-*/design-report.md")
+    (report,) = workspace.glob("preflight-*/design-report.md")
     assert report.read_text(encoding="utf-8") == "report\n"
     assert str(report.parent) in capsys.readouterr().out
 
@@ -93,7 +101,7 @@ def test_main_keeps_report(
     ["pass", "fail", "single", "dirty", "became-dirty", "moved", "unchanged"],
 )
 def test_main_records_full_runs_at_a_clean_head(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, case: str
 ) -> None:
     head, tree, base = "a" * 40, "b" * 40, "c" * 40
     status = ("status", "--porcelain", "--untracked-files=no")
@@ -130,11 +138,11 @@ def test_main_records_full_runs_at_a_clean_head(
 
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(tmp_path))
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    mocker.patch.dict(vars(tempfile), tempdir=str(tmp_path))
     opts = ["--check", "gazelle"] if case == "single" else []
-    monkeypatch.setattr(sys, "argv", ["preflight", "stack", *opts])
-    monkeypatch.setattr(preflight, "git", fake_git)
-    monkeypatch.setattr(preflight, "check", fake_check)
+    mocker.patch.dict(vars(sys), argv=["preflight", "stack", *opts])
+    mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
+    mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
     (tmp_path / ".git").mkdir()
     record = tmp_path / ".git" / "tbhbdev-preflight" / head
 
@@ -164,6 +172,7 @@ def test_main_records_full_runs_at_a_clean_head(
 def _setup_fake_repo(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> tuple[Path, dict[tuple[str, ...], str]]:
     replies: dict[tuple[str, ...], str] = {
         ("status", "--porcelain", "--untracked-files=no"): "",
@@ -187,19 +196,17 @@ def _setup_fake_repo(
 
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(tmp_path))
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(preflight, "git", fake_git)
+    mocker.patch.dict(vars(tempfile), tempdir=str(tmp_path))
+    mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
     (tmp_path / ".git").mkdir(exist_ok=True)
     return tmp_path / ".git" / "tbhbdev-preflight", replies
 
 
-def _argv(monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
-    monkeypatch.setattr(sys, "argv", ["preflight", "stack", *args])
+def _argv(mocker: MockerFixture, *args: str) -> None:
+    mocker.patch.dict(vars(sys), argv=["preflight", "stack", *args])
 
 
-def _record_ran(
-    monkeypatch: pytest.MonkeyPatch, fail: set[str] | None = None
-) -> list[str]:
+def _record_ran(mocker: MockerFixture, fail: set[str] | None = None) -> list[str]:
     ran: list[str] = []
 
     async def fake_check(
@@ -209,27 +216,27 @@ def _record_ran(
         if fail and name in fail:
             raise preflight.CheckError(name)
 
-    monkeypatch.setattr(preflight, "check", fake_check)
+    mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
     return ran
 
 
 def test_single_check_records_pass_and_clears_on_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     failing = {"gazelle"}
-    _record_ran(monkeypatch, failing)
+    _record_ran(mocker, failing)
     stages = records / f"{HEAD}.stages"
 
     # A failing stage with no prior pass writes nothing.
-    _argv(monkeypatch, "--check", "gazelle")
+    _argv(mocker, "--check", "gazelle")
     assert asyncio.run(preflight.main()) == 1
     assert not records.exists()
 
     # Passing stages append PASS lines under the current head and base.
     failing.clear()
     for name in ("gazelle", "prose"):
-        _argv(monkeypatch, "--check", name)
+        _argv(mocker, "--check", name)
         assert asyncio.run(preflight.main()) == 0
     assert stages.read_text(encoding="utf-8") == (
         f"base {BASE} merge-base {BASE}\ngazelle PASS\nprose PASS\n"
@@ -238,7 +245,7 @@ def test_single_check_records_pass_and_clears_on_failure(
 
     # A failing stage removes only its own earlier PASS line.
     failing.add("gazelle")
-    _argv(monkeypatch, "--check", "gazelle")
+    _argv(mocker, "--check", "gazelle")
     assert asyncio.run(preflight.main()) == 1
     assert stages.read_text(encoding="utf-8") == (
         f"base {BASE} merge-base {BASE}\nprose PASS\n"
@@ -246,7 +253,7 @@ def test_single_check_records_pass_and_clears_on_failure(
 
     # Removing the final PASS line removes the stage file.
     failing.add("prose")
-    _argv(monkeypatch, "--check", "prose")
+    _argv(mocker, "--check", "prose")
     assert asyncio.run(preflight.main()) == 1
     assert not stages.exists()
 
@@ -254,12 +261,13 @@ def test_single_check_records_pass_and_clears_on_failure(
 def test_bare_call_in_an_agent_run_refuses_before_any_stage(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _setup_fake_repo(tmp_path, monkeypatch)
-    ran = _record_ran(monkeypatch)
+    _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    ran = _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
-    _argv(monkeypatch)
+    _argv(mocker)
 
     assert asyncio.run(preflight.main()) == 1
 
@@ -274,11 +282,11 @@ def test_bare_call_in_an_agent_run_refuses_before_any_stage(
 
 
 def test_bare_call_outside_an_agent_run_selects_stages(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    _setup_fake_repo(tmp_path, monkeypatch)
-    ran = _record_ran(monkeypatch)
-    _argv(monkeypatch)
+    _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    ran = _record_ran(mocker)
+    _argv(mocker)
 
     assert asyncio.run(preflight.main()) == 0
 
@@ -286,12 +294,12 @@ def test_bare_call_outside_an_agent_run_selects_stages(
 
 
 def test_single_stage_in_an_agent_run_still_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    _setup_fake_repo(tmp_path, monkeypatch)
-    ran = _record_ran(monkeypatch)
+    _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    ran = _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
-    _argv(monkeypatch, "--check", "affected-tests")
+    _argv(mocker, "--check", "affected-tests")
 
     assert asyncio.run(preflight.main()) == 0
 
@@ -301,17 +309,18 @@ def test_single_stage_in_an_agent_run_still_runs(
 def test_full_run_skips_earlier_passed_stages(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
-    ran = _record_ran(monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    ran = _record_ran(mocker)
     for name in ("gazelle", "prose"):
-        _argv(monkeypatch, "--check", name)
+        _argv(mocker, "--check", name)
         assert asyncio.run(preflight.main()) == 0
     ran.clear()
     capsys.readouterr()
 
-    _argv(monkeypatch)
+    _argv(mocker)
     assert asyncio.run(preflight.main()) == 0
 
     captured = capsys.readouterr()
@@ -334,10 +343,11 @@ def test_full_run_skips_earlier_passed_stages(
 def test_full_run_ignores_pass_lines_from_other_head_or_base(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     mismatch: str,
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     records.mkdir(parents=True)
     if mismatch == "head":
         (records / f"{'e' * 40}.stages").write_text(
@@ -347,9 +357,9 @@ def test_full_run_ignores_pass_lines_from_other_head_or_base(
         (records / f"{HEAD}.stages").write_text(
             f"base {BASE} merge-base {OTHER_BASE}\ngazelle PASS\n", encoding="utf-8"
         )
-    ran = _record_ran(monkeypatch)
+    ran = _record_ran(mocker)
 
-    _argv(monkeypatch)
+    _argv(mocker)
     assert asyncio.run(preflight.main()) == 0
 
     assert ran == list(preflight.checks_for(["tracked"], has_draft=False))
@@ -357,17 +367,17 @@ def test_full_run_ignores_pass_lines_from_other_head_or_base(
 
 
 def test_stage_record_for_another_merge_base_is_rewritten(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     records.mkdir(parents=True)
     stages = records / f"{HEAD}.stages"
     stages.write_text(
         f"base {BASE} merge-base {OTHER_BASE}\ngazelle PASS\n", encoding="utf-8"
     )
-    _record_ran(monkeypatch)
+    _record_ran(mocker)
 
-    _argv(monkeypatch, "--check", "prose")
+    _argv(mocker, "--check", "prose")
     assert asyncio.run(preflight.main()) == 0
 
     assert stages.read_text(encoding="utf-8") == (
@@ -376,18 +386,18 @@ def test_stage_record_for_another_merge_base_is_rewritten(
 
 
 def test_full_run_rechecks_pr_size_when_the_base_tip_moves(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, replies = _setup_fake_repo(tmp_path, monkeypatch)
-    ran = _record_ran(monkeypatch)
-    _argv(monkeypatch, "--check", "pr-size")
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    ran = _record_ran(mocker)
+    _argv(mocker, "--check", "pr-size")
     assert asyncio.run(preflight.main()) == 0
     assert ran == ["pr-size"]
     ran.clear()
 
     replies["rev-parse", "--verify", "--end-of-options", "stack^{commit}"] = OTHER_BASE
     replies["merge-base", OTHER_BASE, HEAD] = BASE
-    _argv(monkeypatch)
+    _argv(mocker)
     assert asyncio.run(preflight.main()) == 0
 
     assert "pr-size" in ran
@@ -399,9 +409,9 @@ def test_full_run_rechecks_pr_size_when_the_base_tip_moves(
 
 @pytest.mark.parametrize("stage", LIVE_STAGES)
 def test_live_stages_are_never_recorded_or_skipped(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, stage: str
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github" / "PULL_REQUEST_DRAFT.md").write_text("draft\n")
     records.mkdir(parents=True)
@@ -409,9 +419,9 @@ def test_live_stages_are_never_recorded_or_skipped(
     stages.write_text(
         f"base {BASE} merge-base {BASE}\ngazelle PASS\n{stage} PASS\n", encoding="utf-8"
     )
-    ran = _record_ran(monkeypatch)
+    ran = _record_ran(mocker)
 
-    _argv(monkeypatch)
+    _argv(mocker)
     assert asyncio.run(preflight.main()) == 0
 
     assert stage in ran
@@ -421,22 +431,22 @@ def test_live_stages_are_never_recorded_or_skipped(
 
     # A single-stage run neither records the stage nor the aggregate pass.
     (records / HEAD).unlink()
-    _argv(monkeypatch, "--check", stage)
+    _argv(mocker, "--check", stage)
     assert asyncio.run(preflight.main()) == 0
     assert stage not in stages.read_text(encoding="utf-8")
     assert not (records / HEAD).exists()
 
 
 def test_changed_draft_is_scanned_again(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    _setup_fake_repo(tmp_path, monkeypatch)
+    _setup_fake_repo(tmp_path, monkeypatch, mocker)
     draft = tmp_path / ".github" / "PULL_REQUEST_DRAFT.md"
     draft.parent.mkdir()
     draft.write_text("clean\n", encoding="utf-8")
-    ran = _record_ran(monkeypatch)
+    ran = _record_ran(mocker)
 
-    _argv(monkeypatch)
+    _argv(mocker)
     assert asyncio.run(preflight.main()) == 0
     draft.write_text("changed after the pass\n", encoding="utf-8")
     assert asyncio.run(preflight.main()) == 0
@@ -445,14 +455,14 @@ def test_changed_draft_is_scanned_again(
 
 
 def test_piecewise_checks_never_write_full_record(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
-    _record_ran(monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    _record_ran(mocker)
     selected = preflight.checks_for(["tracked"], has_draft=False)
 
     for stage in selected:
-        _argv(monkeypatch, "--check", stage)
+        _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
 
     assert not (records / HEAD).exists()
@@ -462,16 +472,16 @@ def test_piecewise_checks_never_write_full_record(
 
 
 def test_failed_stage_after_skipped_ones_records_fail(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     records.mkdir(parents=True)
     (records / f"{HEAD}.stages").write_text(
         f"base {BASE} merge-base {BASE}\ngazelle PASS\n", encoding="utf-8"
     )
-    ran = _record_ran(monkeypatch, {"prose"})
+    ran = _record_ran(mocker, {"prose"})
 
-    _argv(monkeypatch)
+    _argv(mocker)
     assert asyncio.run(preflight.main()) == 1
 
     assert "gazelle" not in ran
@@ -485,18 +495,19 @@ def test_failed_stage_after_skipped_ones_records_fail(
 def test_unselected_stage_and_unchanged_head_are_unchanged(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _, replies = _setup_fake_repo(tmp_path, monkeypatch)
-    ran = _record_ran(monkeypatch)
+    _, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    ran = _record_ran(mocker)
 
     # An unselected stage (gitleaks-text without a draft) is not part of a full run.
-    _argv(monkeypatch, "--check", "gitleaks-text")
+    _argv(mocker, "--check", "gitleaks-text")
     assert asyncio.run(preflight.main()) == 0
     ran.clear()
     capsys.readouterr()
 
-    _argv(monkeypatch)
+    _argv(mocker)
     assert asyncio.run(preflight.main()) == 0
     captured = capsys.readouterr()
     assert "gitleaks-text" not in ran
@@ -509,7 +520,7 @@ def test_unselected_stage_and_unchanged_head_are_unchanged(
     replies["merge-base", BASE, HEAD] = HEAD
     replies["diff", "--name-only", "-z", "--no-renames", HEAD, HEAD] = ""
     replies["rev-parse", "--git-common-dir"] = str(tmp_path / "unchanged" / ".git")
-    _argv(monkeypatch, "--check", "gazelle")
+    _argv(mocker, "--check", "gazelle")
     assert asyncio.run(preflight.main()) == 0
     assert not other_records.exists()
 
@@ -517,7 +528,7 @@ def test_unselected_stage_and_unchanged_head_are_unchanged(
 @pytest.mark.parametrize("fallback", [False, True])
 def test_affected_tests_filters_tags_and_reports_fallback(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     fallback: bool,
 ) -> None:
@@ -526,17 +537,17 @@ def test_affected_tests_filters_tags_and_reports_fallback(
         "//ops/ansible:lint_test\n//ops/ansible:syntax_test\n", encoding="utf-8"
     )
     reason = "target-determinator failed with exit status 1: cquery failed"
-    (tmp_path / "selection").write_text(
-        f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n",
-        encoding="utf-8",
-    )
+    selection = f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n"
     commands: list[tuple[object, ...]] = []
 
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
         commands.append(command)
+        if _is_select_command(command):
+            # affected_tests clears the selection before running select.sh.
+            (tmp_path / "selection").write_text(selection, encoding="utf-8")
         return b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
     asyncio.run(preflight.affected_tests("base-sha", "head-sha", tmp_path))
 
@@ -572,7 +583,7 @@ def _record_tested(command: tuple[str | Path, ...], tested: list[str]) -> None:
 
 @pytest.mark.parametrize("mode", ["coverage", "other-path", "fallback", "single"])
 def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+    workspace: Path, mocker: MockerFixture, mode: str
 ) -> None:
     other_test = "//ops/ansible:lint_test"
     shell_test = "//factory/cli/tests/unit:shell_test"
@@ -581,7 +592,7 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
         selected = ["//..."]
     elif mode == "other-path":
         selected = [other_test]
-    targets = tmp_path / "targets.txt"
+    targets = workspace / "targets.txt"
     original = "\n".join(selected) + "\n"
     targets.write_text(original, encoding="utf-8")
     path = (
@@ -610,12 +621,11 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
         _record_tested(command, tested)
         return b""
 
-    _configure_single_check(tmp_path, monkeypatch, "affected-tests")
-    if mode != "single":
-        monkeypatch.setattr(sys, "argv", ["preflight"])
-    monkeypatch.setattr(preflight, "ALWAYS", ())
-    monkeypatch.setattr(preflight, "git", fake_git)
-    monkeypatch.setattr(preflight, "run", AsyncMock(side_effect=fake_run))
+    args = ["--check", "affected-tests"] if mode == "single" else []
+    mocker.patch.dict(vars(sys), argv=["preflight", *args])
+    mocker.patch.dict(vars(preflight), ALWAYS=())
+    mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
     assert asyncio.run(preflight.main()) == 0
     expected = {
@@ -630,14 +640,13 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
 
 
 def drive_main(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     argv: list[str],
     selection: str | None,
     *,
     changed_path: str = "ops/templates/a.j2",
-) -> tuple[list[str], list[float]]:
-    """Run main over one changed path; return the checks run and the clock."""
+) -> list[str]:
+    """Run main over one changed path and return the checks it ran."""
     ran: list[str] = []
     now = [100.0]
     seconds = {"affected-tests": 7.0, "cli-coverage": 40.0}
@@ -662,23 +671,20 @@ def drive_main(
                 "all=false\nfile=/nonexistent\n", encoding="utf-8"
             )
 
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("BUILD_WORKSPACE_DIRECTORY", raising=False)
-    monkeypatch.setattr(sys, "argv", ["preflight", *argv])
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(preflight, "git", fake_git)
-    monkeypatch.setattr(preflight, "check", fake_check)
-    monkeypatch.setattr(preflight, "clock", lambda: now[0])
+    mocker.patch.dict(vars(sys), argv=["preflight", *argv])
+    mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
+    mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
+    mocker.patch.object(preflight, "clock", autospec=True, side_effect=lambda: now[0])
     assert asyncio.run(preflight.main()) == 0
-    return ran, now
+    return ran
 
 
+@pytest.mark.usefixtures("workspace")
 def test_ops_only_selection_skips_cli_coverage(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    ran, _ = drive_main(tmp_path, monkeypatch, [], "//ops/tests:test_a\n")
+    ran = drive_main(mocker, [], "//ops/tests:test_a\n")
 
     captured = capsys.readouterr()
     assert "cli-coverage" not in ran
@@ -691,10 +697,11 @@ def test_ops_only_selection_skips_cli_coverage(
 @pytest.mark.parametrize(
     "changed_path", ["factory/cli/combine_coverage.sh", "factory/cli/BUILD.bazel"]
 )
+@pytest.mark.usefixtures("workspace")
 def test_coverage_input_change_runs_cli_coverage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed_path: str
+    mocker: MockerFixture, changed_path: str
 ) -> None:
-    ran, _ = drive_main(tmp_path, monkeypatch, [], "", changed_path=changed_path)
+    ran = drive_main(mocker, [], "", changed_path=changed_path)
 
     assert "cli-coverage" in ran
 
@@ -710,36 +717,37 @@ def test_coverage_input_change_runs_cli_coverage(
         None,
     ],
 )
+@pytest.mark.usefixtures("workspace")
 def test_cli_target_all_or_unreadable_selection_runs_cli_coverage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, selection: str | None
+    mocker: MockerFixture, selection: str | None
 ) -> None:
-    ran, _ = drive_main(tmp_path, monkeypatch, [], selection)
+    ran = drive_main(mocker, [], selection)
 
     assert "cli-coverage" in ran
 
 
-def test_similar_label_does_not_select_cli_coverage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ran, _ = drive_main(tmp_path, monkeypatch, [], "//factory/cli-tools:test\n")
+@pytest.mark.usefixtures("workspace")
+def test_similar_label_does_not_select_cli_coverage(mocker: MockerFixture) -> None:
+    ran = drive_main(mocker, [], "//factory/cli-tools:test\n")
 
     assert "cli-coverage" not in ran
 
 
+@pytest.mark.usefixtures("workspace")
 def test_explicit_check_runs_cli_coverage_without_selection(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    mocker: MockerFixture,
 ) -> None:
-    ran, _ = drive_main(tmp_path, monkeypatch, ["--check", "cli-coverage"], None)
+    ran = drive_main(mocker, ["--check", "cli-coverage"], None)
 
     assert ran == ["cli-coverage"]
 
 
+@pytest.mark.usefixtures("workspace")
 def test_stage_lines_and_final_line(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    drive_main(tmp_path, monkeypatch, [], f"{CLI_TEST}\n")
+    drive_main(mocker, [], f"{CLI_TEST}\n")
 
     lines = capsys.readouterr().err.splitlines()
     assert "Running affected-tests" in lines
@@ -750,9 +758,9 @@ def test_stage_lines_and_final_line(
     assert lines[-1].endswith(" s: pass")
 
 
+@pytest.mark.usefixtures("workspace")
 def test_failed_stage_is_reported_with_its_time(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     now = [0.0]
@@ -763,13 +771,10 @@ def test_failed_stage_is_reported_with_its_time(
         now[0] += 12.4
         raise preflight.CheckError
 
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("BUILD_WORKSPACE_DIRECTORY", raising=False)
-    monkeypatch.setattr(sys, "argv", ["preflight", "--check", "prose"])
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(preflight, "git", AsyncMock(return_value=""))
-    monkeypatch.setattr(preflight, "check", fake_check)
-    monkeypatch.setattr(preflight, "clock", lambda: now[0])
+    mocker.patch.dict(vars(sys), argv=["preflight", "--check", "prose"])
+    mocker.patch.object(preflight, "git", autospec=True, return_value="")
+    mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
+    mocker.patch.object(preflight, "clock", autospec=True, side_effect=lambda: now[0])
 
     assert asyncio.run(preflight.main()) == 1
 
@@ -788,7 +793,7 @@ def test_failed_stage_is_reported_with_its_time(
 )
 def test_record_result_counts_a_skipped_stage_as_passed(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     results: list[tuple[str, bool | None]],
     expected: str,
 ) -> None:
@@ -803,7 +808,7 @@ def test_record_result_counts_a_skipped_stage_as_passed(
     async def fake_git(*args: str) -> str:
         return replies[args]
 
-    monkeypatch.setattr(preflight, "git", fake_git)
+    mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
 
     asyncio.run(
         preflight.record_result(preflight.Revisions("b", base, head, "main"), results)
@@ -813,15 +818,9 @@ def test_record_result_counts_a_skipped_stage_as_passed(
     assert record.read_text() == f"tree {tree}\nbase {base}\nresult {expected}\n"
 
 
-def _configure_single_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, check_name: str
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("BUILD_WORKSPACE_DIRECTORY", raising=False)
-    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
-    monkeypatch.setattr(sys, "argv", ["preflight", "--check", check_name])
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(preflight, "git", AsyncMock(return_value=""))
+def _configure_single_check(mocker: MockerFixture, check_name: str) -> None:
+    mocker.patch.dict(vars(sys), argv=["preflight", "--check", check_name])
+    mocker.patch.object(preflight, "git", autospec=True, return_value="")
 
 
 def _outcome_error(outcome: str) -> BaseException | None:
@@ -836,7 +835,7 @@ def _outcome_error(outcome: str) -> BaseException | None:
 
 @pytest.mark.parametrize("outcome", ["pass", "fail", "timeout", "cancel", "interrupt"])
 def test_pr_size_shuts_down_bazel_before_worktree_remove(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
+    tmp_path: Path, mocker: MockerFixture, outcome: str
 ) -> None:
     revisions = preflight.Revisions("base-sha", "merge-sha", "head-sha", "origin/main")
     events: list[tuple[tuple[object, ...], object, object]] = []
@@ -850,8 +849,8 @@ def test_pr_size_shuts_down_bazel_before_worktree_remove(
             raise failure
         return b""
 
-    monkeypatch.setattr(preflight, "git", AsyncMock(return_value="agent/test"))
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "git", autospec=True, return_value="agent/test")
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
     if failure is None:
         asyncio.run(preflight.check("pr-size", revisions, tmp_path))
@@ -878,7 +877,7 @@ def test_pr_size_shuts_down_bazel_before_worktree_remove(
 )
 def test_pr_size_shutdown_failure_keeps_result_and_removes_worktree(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     check_outcome: str,
     shutdown_outcome: str,
@@ -896,8 +895,8 @@ def test_pr_size_shutdown_failure_keeps_result_and_removes_worktree(
             raise shutdown_error
         return b""
 
-    monkeypatch.setattr(preflight, "git", AsyncMock(return_value="agent/test"))
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "git", autospec=True, return_value="agent/test")
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
     if check_error is None:
         asyncio.run(preflight.check("pr-size", revisions, tmp_path))
@@ -931,22 +930,17 @@ def _write_empty_selection(env: dict[str, str] | None) -> None:
         ("fail", "fail"),
     ],
 )
+@pytest.mark.usefixtures("workspace")
 def test_affected_tests_shuts_down_bazel_before_scratch_delete(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     check_outcome: str,
     shutdown_outcome: str,
 ) -> None:
-    _configure_single_check(tmp_path, monkeypatch, "affected-tests")
-    events: list[tuple[str, tuple[object, ...], object, object]] = []
+    _configure_single_check(mocker, "affected-tests")
+    shutdowns: list[tuple[Path, object]] = []
     check_error = _outcome_error(check_outcome)
     shutdown_error = _outcome_error(shutdown_outcome)
-    real_rmtree = shutil.rmtree
-
-    def tracked_rmtree(path: Path) -> None:
-        events.append(("rmtree", (), Path(path), None))
-        real_rmtree(path)
 
     async def fake_run(
         *command: object,
@@ -955,36 +949,29 @@ def test_affected_tests_shuts_down_bazel_before_scratch_delete(
         env: dict[str, str] | None = None,
         **_kwargs: object,
     ) -> bytes:
-        events.append(("run", command, cwd, seconds))
         if _is_select_command(command):
             if check_error is not None:
                 raise check_error
             _write_empty_selection(env)
-        if shutdown_error is not None and command == ("bazelisk", "shutdown"):
-            raise shutdown_error
+        if command == ("bazelisk", "shutdown"):
+            assert isinstance(cwd, Path)
+            assert cwd.parent.is_dir()
+            shutdowns.append((cwd, seconds))
+            if shutdown_error is not None:
+                raise shutdown_error
         return b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
-    monkeypatch.setattr(shutil, "rmtree", tracked_rmtree)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
     expected_exit = 0 if check_error is None else 1
     assert asyncio.run(preflight.main()) == expected_exit
 
-    shutdown_entries = [
-        (index, cwd, seconds)
-        for index, (kind, command, cwd, seconds) in enumerate(events)
-        if kind == "run" and command == ("bazelisk", "shutdown")
-    ]
-    assert len(shutdown_entries) == 1
-    shutdown_index, shutdown_cwd, shutdown_seconds = shutdown_entries[0]
-    assert isinstance(shutdown_cwd, Path)
+    ((shutdown_cwd, shutdown_seconds),) = shutdowns
     assert shutdown_cwd.name == "checkout"
     assert shutdown_seconds == 30
     scratch = shutdown_cwd.parent
 
     if check_error is None:
-        rmtree_index = events.index(("rmtree", (), scratch, None))
-        assert shutdown_index < rmtree_index
         assert not scratch.exists()
     if shutdown_error is not None:
         assert str(shutdown_cwd) in capsys.readouterr().err
@@ -992,7 +979,7 @@ def test_affected_tests_shuts_down_bazel_before_scratch_delete(
 
 @pytest.mark.parametrize("outcome", ["fail", "timeout", "cancel", "interrupt"])
 def test_affected_tests_shuts_down_bazel_on_error_and_interrupt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
+    tmp_path: Path, mocker: MockerFixture, outcome: str
 ) -> None:
     events: list[tuple[tuple[object, ...], object, object]] = []
     failure = _outcome_error(outcome)
@@ -1006,7 +993,7 @@ def test_affected_tests_shuts_down_bazel_on_error_and_interrupt(
             raise failure
         return b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
     with pytest.raises(type(failure)):
         asyncio.run(preflight.affected_tests("base-sha", "head-sha", tmp_path))
@@ -1015,10 +1002,12 @@ def test_affected_tests_shuts_down_bazel_on_error_and_interrupt(
 
 
 @pytest.mark.parametrize("check_name", ["affected-tests", "pr-size"])
+@pytest.mark.usefixtures("workspace")
 def test_sigterm_runs_shutdown_before_exit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, check_name: str
+    mocker: MockerFixture,
+    check_name: str,
 ) -> None:
-    _configure_single_check(tmp_path, monkeypatch, check_name)
+    _configure_single_check(mocker, check_name)
     events: list[tuple[tuple[object, ...], object]] = []
 
     async def fake_run(
@@ -1036,7 +1025,7 @@ def test_sigterm_runs_shutdown_before_exit(
             await asyncio.sleep(5)
         return b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
     previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         with pytest.raises(KeyboardInterrupt):
@@ -1065,7 +1054,7 @@ REVISIONS = preflight.Revisions("base-sha", "merge-sha", "head-sha", "origin/mai
 
 
 def _record_commands(
-    monkeypatch: pytest.MonkeyPatch, fail: dict[tuple[str, ...], int] | None = None
+    mocker: MockerFixture, fail: dict[tuple[str, ...], int] | None = None
 ) -> list[tuple[object, ...]]:
     commands: list[tuple[object, ...]] = []
 
@@ -1076,14 +1065,14 @@ def _record_commands(
             raise preflight.CheckError(str(code), code)
         return b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
     return commands
 
 
 def test_module_tidy_runs_tidy_then_diffs_the_module_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
 
     asyncio.run(preflight.check("module-tidy", REVISIONS, tmp_path))
 
@@ -1094,14 +1083,14 @@ def test_module_tidy_runs_tidy_then_diffs_the_module_files(
 
 
 def test_prose_rejects_a_skip_entry_that_is_not_a_markdown_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github/prose-lint-debt.txt").write_text(
         "# debt\n\nmissing.md\n", encoding="utf-8"
     )
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
 
     with pytest.raises(preflight.CheckError, match="existing Markdown file"):
         asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
@@ -1110,12 +1099,12 @@ def test_prose_rejects_a_skip_entry_that_is_not_a_markdown_file(
 
 
 def test_prose_stage_runs_pinned_vale_and_sync(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
 
     asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
 
@@ -1139,12 +1128,12 @@ def test_prose_stage_runs_pinned_vale_and_sync(
 
 
 def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
-    commands = _record_commands(monkeypatch, {preflight.BAZEL_RUN: 1})
+    commands = _record_commands(mocker, {preflight.BAZEL_RUN: 1})
 
     with pytest.raises(preflight.CheckError):
         asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
@@ -1166,7 +1155,7 @@ def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
 
 
 def test_design_report_writes_the_report_into_the_scratch_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     events: list[tuple[object, ...]] = []
     envs: list[object] = []
@@ -1176,7 +1165,7 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
         envs.append(kwargs.get("env"))
         return b"report\n" if kwargs.get("capture") else b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
     # A draft in the real checkout must not change this report command.
     monkeypatch.chdir(tmp_path)
 
@@ -1204,7 +1193,7 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
 
 
 def test_design_report_passes_the_draft_as_the_pull_request_body(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     commands: list[tuple[object, ...]] = []
 
@@ -1212,7 +1201,7 @@ def test_design_report_passes_the_draft_as_the_pull_request_body(
         commands.append(command)
         return b"report\n" if kwargs.get("capture") else b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
     work, scratch = tmp_path / "work", tmp_path / "scratch"
     (work / ".github").mkdir(parents=True)
     scratch.mkdir()
@@ -1233,9 +1222,9 @@ def test_design_report_passes_the_draft_as_the_pull_request_body(
 
 
 def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_base(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    commands = _record_commands(monkeypatch)
+    commands = _record_commands(mocker)
     merge_bases = {
         "base-sha": "stack-merge-base",
         preflight.DEFAULT_BASE: "default-merge-base",
@@ -1248,7 +1237,7 @@ def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_b
             return merge_bases[args[1]]
         return {"branch": "agent/x"}.get(args[0], "")
 
-    monkeypatch.setattr(preflight, "git", fake_git)
+    mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
     stacked = preflight.Revisions("base-sha", "merge-sha", "head-sha", "origin/stack")
 
     asyncio.run(preflight.check("pr-size", stacked, tmp_path))
@@ -1258,20 +1247,20 @@ def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_b
 
 
 def test_agent_four_commands_record_aggregate_only_after_all_pass(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
-    _record_ran(monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
     agent_record = records / f"{HEAD}.agent"
 
     for stage in ("affected-tests", "gazelle", "prose"):
-        _argv(monkeypatch, "--check", stage)
+        _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
         assert not agent_record.exists()
         assert not (records / HEAD).exists()
 
-    _argv(monkeypatch, "--check", "lint-baselines")
+    _argv(mocker, "--check", "lint-baselines")
     assert asyncio.run(preflight.main()) == 0
     assert agent_record.read_text(encoding="utf-8") == (
         f"tree {TREE}\nbase {BASE}\nresult pass\n"
@@ -1280,14 +1269,14 @@ def test_agent_four_commands_record_aggregate_only_after_all_pass(
 
 
 def test_agent_affected_tests_runs_type_checks_and_fails_on_type_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, replies = _setup_fake_repo(tmp_path, monkeypatch)
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
         "lib/ansible/play.py\0lib/telemetry/span.py\0"
     )
     monkeypatch.setenv(RUN_ENV, "1")
-    monkeypatch.setattr(preflight, "affected_tests", AsyncMock())
+    mocker.patch.object(preflight, "affected_tests", autospec=True)
     commands: list[tuple[object, ...]] = []
     failing = {"//factory/cli:pyrefly_test"}
 
@@ -1297,8 +1286,8 @@ def test_agent_affected_tests_runs_type_checks_and_fails_on_type_error(
             raise preflight.CheckError(command[-1])
         return b""
 
-    monkeypatch.setattr(preflight, "run", fake_run)
-    _argv(monkeypatch, "--check", "affected-tests")
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
+    _argv(mocker, "--check", "affected-tests")
 
     assert asyncio.run(preflight.main()) == 1
     assert not (records / f"{HEAD}.stages").exists()
@@ -1315,25 +1304,25 @@ def test_agent_affected_tests_runs_type_checks_and_fails_on_type_error(
 
 
 def test_agent_failing_rerun_invalidates_prior_pass_and_preserves_full_fail(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, _ = _setup_fake_repo(tmp_path, monkeypatch)
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     failing: set[str] = set()
-    _record_ran(monkeypatch, failing)
+    _record_ran(mocker, failing)
     monkeypatch.setenv(RUN_ENV, "1")
     full_fail = f"tree {TREE}\nbase {BASE}\nresult fail actionlint\n"
     records.mkdir(parents=True)
     (records / HEAD).write_text(full_fail, encoding="utf-8")
 
     for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
-        _argv(monkeypatch, "--check", stage)
+        _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     agent_record = records / f"{HEAD}.agent"
     assert agent_record.exists()
     assert (records / HEAD).read_text(encoding="utf-8") == full_fail
 
     failing.add("prose")
-    _argv(monkeypatch, "--check", "prose")
+    _argv(mocker, "--check", "prose")
     assert asyncio.run(preflight.main()) == 1
     assert not agent_record.exists()
     assert "prose PASS" not in (records / f"{HEAD}.stages").read_text(encoding="utf-8")
@@ -1341,13 +1330,13 @@ def test_agent_failing_rerun_invalidates_prior_pass_and_preserves_full_fail(
 
 
 def test_agent_records_are_isolated_between_heads(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    records, replies = _setup_fake_repo(tmp_path, monkeypatch)
-    _record_ran(monkeypatch)
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
     for stage in ("affected-tests", "gazelle", "prose", "lint-baselines"):
-        _argv(monkeypatch, "--check", stage)
+        _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
 
     head2, tree2 = "d" * 40, "e" * 40
@@ -1356,14 +1345,115 @@ def test_agent_records_are_isolated_between_heads(
     replies["diff", "--name-only", "-z", "--no-renames", BASE, head2] = "tracked\0"
     replies["rev-parse", f"{head2}^{{tree}}"] = tree2
 
-    _argv(monkeypatch, "--check", "gazelle")
+    _argv(mocker, "--check", "gazelle")
     assert asyncio.run(preflight.main()) == 0
     assert not (records / f"{head2}.agent").exists()
     assert (records / f"{HEAD}.agent").exists()
 
     for stage in ("affected-tests", "prose", "lint-baselines"):
-        _argv(monkeypatch, "--check", stage)
+        _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (
         f"tree {tree2}\nbase {BASE}\nresult pass\n"
     )
+
+
+def _drive_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[bool]
+) -> tuple[preflight.Outcome, list[str]]:
+    """Run the affected-tests stage; each False outcome is a timeout."""
+    calls: list[str] = []
+
+    async def fake_check(name: str, *_args: object, **_kwargs: object) -> None:
+        calls.append(name)
+        if not outcomes.pop(0):
+            message = "bazelisk timed out after 580 seconds"
+            raise TimeoutError(message)
+
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    monkeypatch.setattr(preflight, "check", fake_check)
+    revisions = preflight.Revisions("base", "merge", "head", "origin/main")
+    outcome = asyncio.run(
+        preflight.stage("affected-tests", revisions, tmp_path, None, [])
+    )
+    return outcome, calls
+
+
+def test_stage_that_times_out_once_is_retried_and_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, True])
+
+    assert outcome is True
+    assert calls == ["affected-tests", "affected-tests"]
+
+
+def test_stage_that_times_out_twice_records_stage_and_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome, calls = _drive_stage(tmp_path, monkeypatch, [False, False])
+
+    assert outcome is False
+    assert calls == ["affected-tests", "affected-tests"]
+    log = (tmp_path / "run.log").read_text()
+    assert "affected-tests timed out twice: bazelisk timed out after 580 seconds" in log
+
+
+def _fake_clone(target: Path) -> None:
+    """Behave like git clone: refuse a non-empty destination."""
+    if target.exists() and any(target.iterdir()):
+        message = f"destination path '{target}' already exists"
+        raise OSError(message)
+    target.mkdir(parents=True)
+    (target / "HEAD").write_text("cloned", encoding="utf-8")
+
+
+def _append_selection(env: dict[str, str] | None, *, first: bool) -> None:
+    """Append to the shared output like select.sh; the first attempt is stale."""
+    assert env is not None
+    name, contents = ("stale", "//stale:test\n") if first else ("fresh", "")
+    targets = Path(env["RUNNER_TEMP"]) / f"{name}-targets.txt"
+    targets.write_text(contents, encoding="utf-8")
+    with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        output.write(f"file={targets}\nall=false\n")
+
+
+def test_affected_tests_retry_clones_over_the_stale_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[tuple[object, ...]] = []
+    selects: list[bool] = []
+
+    async def fake_run(
+        *command: object, env: dict[str, str] | None = None, **_kwargs: object
+    ) -> bytes:
+        commands.append(command)
+        if command[:2] == ("git", "clone"):
+            _fake_clone(Path(str(command[-1])))
+        elif _is_select_command(command):
+            selects.append(True)
+            _append_selection(env, first=len(selects) == 1)
+            if len(selects) == 1:
+                message = "select.sh timed out"
+                raise TimeoutError(message)
+        elif command[: len(preflight.BAZEL_TEST)] == preflight.BAZEL_TEST:
+            msg = "the retry ran the first attempt's stale targets"
+            raise AssertionError(msg)
+        return b""
+
+    async def fake_shutdown(_workspace: Path) -> None:
+        return None
+
+    monkeypatch.setattr(preflight, "run", fake_run)
+    monkeypatch.setattr(preflight, "shutdown_bazel", fake_shutdown)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(preflight.affected_tests("base", "head", tmp_path))
+    assert (tmp_path / "checkout" / "HEAD").is_file()
+
+    asyncio.run(preflight.affected_tests("base", "head", tmp_path))
+
+    clones = [command for command in commands if command[:2] == ("git", "clone")]
+    assert len(clones) == 2
+    assert len(selects) == 2

@@ -24,6 +24,13 @@ py_test(
     deps = ["@cli_pip//pyyaml"],
 )
 
+# Sources the CLI type gate reads as inputs. They are not check targets.
+filegroup(
+    name = "type_sources",
+    srcs = glob(["python/tbhb_semconv/*.py"]),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
 py_library(
     name = "generate_lib",
     srcs = ["tools/generate.py"],
@@ -47,6 +54,7 @@ py_binary(
 py_test(
     name = "test_drift",
     srcs = ["tests/test_drift.py"],
+    args = ["lib/semconv/tests/test_drift.py"],
     data = glob(
         [
             "model/**/*.yaml",
@@ -55,7 +63,11 @@ py_test(
         exclude = ["python/tbhb_semconv/emit.py"],
     ),
     legacy_create_init = False,
-    deps = [":generate_lib"],
+    main_module = "pytest",
+    deps = [
+        ":generate_lib",
+        "@cli_pip//pytest",
+    ],
 )
 
 py_test(

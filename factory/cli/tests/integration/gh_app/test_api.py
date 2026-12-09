@@ -4,13 +4,11 @@
 
 import base64
 import json
-import os
 import ssl
 import tempfile
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import NoReturn
-from unittest.mock import Mock
 lazy from pathlib import Path
 
 import certifi
@@ -36,12 +34,13 @@ from integration.gh_app.fakes import (
     out_path,
     run,
 )
+lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.gh_app import signing as gh_app_signing
 
-_disable_network = pytest.fixture(autouse=True)(block_network)
+network = pytest.fixture(autouse=True)(block_network)
 
 
 def test_request_paths_and_bodies() -> None:
@@ -333,10 +332,11 @@ MINT_PERMISSIONS = {"contents": "write", "pull_requests": "write"}
 
 
 def test_mint_token_client_uses_only_public_roots(
-    tmp_path: Path, rsa: Key, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, rsa: Key, mocker: MockerFixture
 ) -> None:
-    client = Mock(wraps=httpx2.Client)
-    monkeypatch.setattr(httpx2, "Client", client)
+    client = mocker.patch.object(
+        httpx2, "Client", autospec=True, side_effect=httpx2.Client
+    )
     github = Github()
     assert gh_app_api.mint_token(
         env_for(tmp_path, Store({}), github),
@@ -359,12 +359,15 @@ def test_mint_token_client_uses_only_public_roots(
 
 
 def test_mint_token_ignores_proxy_environment(
-    tmp_path: Path, rsa: Key, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    rsa: Key,
+    monkeypatch: pytest.MonkeyPatch,
+    network: tuple[MockType, MockType],
 ) -> None:
+    transport, proxies = network
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example:bad")
-    monkeypatch.setattr(
-        "httpx2._utils.getproxies", lambda: {"https": os.environ["HTTPS_PROXY"]}
-    )
+    proxies.side_effect = None
+    proxies.return_value = {"https": "http://proxy.example:bad"}
     github = Github()
 
     def handle_request(
@@ -372,7 +375,7 @@ def test_mint_token_ignores_proxy_environment(
     ) -> httpx2.Response:
         return github(request)
 
-    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", handle_request)
+    transport.side_effect = handle_request
     assert gh_app_api.mint_token(
         replace(env_for(tmp_path, Store({}), github), transport=None),
         app_id=APP_ID,
@@ -387,7 +390,7 @@ def test_mint_token_ignores_proxy_environment(
 def test_mint_token_narrows_and_signs_without_files(
     tmp_path: Path,
     rsa: Key,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     permissions: dict[str, str],
 ) -> None:
@@ -402,9 +405,11 @@ def test_mint_token_narrows_and_signs_without_files(
         assert isinstance(key, rsa_keys.RSAPrivateKey)
         return key
 
-    monkeypatch.setattr(serialization, "load_pem_private_key", load)
-    monkeypatch.setattr(tempfile, "mkstemp", refuse)
-    monkeypatch.setattr(tempfile, "TemporaryDirectory", refuse)
+    mocker.patch.object(
+        serialization, "load_pem_private_key", autospec=True, side_effect=load
+    )
+    mkstemp = mocker.spy(tempfile, "mkstemp")
+    temporary_directory = mocker.spy(tempfile, "TemporaryDirectory")
     before = list(tmp_path.rglob("*"))
     github = Github()
     env = env_for(tmp_path, Store({}), github, openssl=refuse)
@@ -416,6 +421,8 @@ def test_mint_token_narrows_and_signs_without_files(
         permissions=permissions,
     )
     assert minted == gh_app_api.Minted(TOKEN, EXPIRES_EPOCH)
+    mkstemp.assert_not_called()
+    temporary_directory.assert_not_called()
     assert TOKEN not in repr(minted)
     assert [(r.method, r.url.path) for r in github.requests] == [
         ("GET", f"/repos/{REPO}/installation"),

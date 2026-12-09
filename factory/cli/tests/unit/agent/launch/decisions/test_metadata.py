@@ -9,7 +9,7 @@ from agent_example import LINUX, MACOS, settings
 from driver_run_example import BUILD
 
 from tbhbdev.agent.decisions.limits import AdmissionReading
-from tbhbdev.agent.driver.decisions.metadata import (
+from tbhbdev.agent.launch.decisions.metadata import (
     Run,
     check_name,
     parse_record,

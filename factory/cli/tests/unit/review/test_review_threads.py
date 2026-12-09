@@ -14,6 +14,8 @@ from tbhbdev.support import github_graphql
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from pytest_mock import MockerFixture
+
 REPO = "tbhb-dev/tbhbdev"
 NUMBER = 7
 THREAD = "PRRT_ab-c"
@@ -62,10 +64,12 @@ def reply(**data: object) -> dict[str, object]:
     return {"data": data}
 
 
-def setup_api(monkeypatch: pytest.MonkeyPatch, *responses: object) -> FakeApi:
+def setup_api(mocker: MockerFixture, *responses: object) -> FakeApi:
     api = FakeApi(*responses)
-    monkeypatch.setattr(review, "GhApi", lambda: api)
-    monkeypatch.setattr(pr_repository, "origin_repository", lambda: REPO)
+    mocker.patch.object(review, "GhApi", autospec=True, return_value=api)
+    mocker.patch.object(
+        pr_repository, "origin_repository", autospec=True, return_value=REPO
+    )
     return api
 
 
@@ -89,14 +93,12 @@ def mutate(command: str) -> tuple[str, str, dict[str, object]]:
 
 @pytest.mark.parametrize("unresolved", [False, True])
 def test_threads_cli(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     *,
     unresolved: bool,
 ) -> None:
-    api = setup_api(
-        monkeypatch, page(OPEN, cursor="next", more=True), page(OUTDATED, FILE)
-    )
+    api = setup_api(mocker, page(OPEN, cursor="next", more=True), page(OUTDATED, FILE))
     flags = ["--unresolved"] if unresolved else []
     assert review.main(["threads", "7", *flags], "review") == 0
     expected = f"{THREAD}\tsrc/tool.py:12\tunresolved\tagent\tHandle missing input.\n"
@@ -111,7 +113,7 @@ def test_threads_cli(
     ("command", "resolved"), [("resolve", True), ("unresolve", False)]
 )
 def test_set_thread_state(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     command: str,
     *,
@@ -119,7 +121,7 @@ def test_set_thread_state(
 ) -> None:
     operation = f"{command}ReviewThread"
     changed = reply(**{operation: {"thread": {"id": THREAD, "isResolved": resolved}}})
-    api = setup_api(monkeypatch, reply(node=NODE), changed)
+    api = setup_api(mocker, reply(node=NODE), changed)
     assert review.main([command, "7", THREAD], "review") == 0
     assert capsys.readouterr() == (f"{command}d {THREAD}\n", "")
     assert api.calls == [
@@ -135,13 +137,13 @@ def test_set_thread_state(
     ],
 )  # fmt: skip
 def test_resolve_by_comment_database_id(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     comment: dict[str, int],
     pages: list[dict[str, object]],
 ) -> None:
     changed = reply(resolveReviewThread={"thread": {"id": THREAD, "isResolved": True}})
-    api = setup_api(monkeypatch, comment, *pages, changed)
+    api = setup_api(mocker, comment, *pages, changed)
     comment_id = comment["id"]
     assert review.main(["resolve", "7", str(comment_id)], "review") == 0
     assert capsys.readouterr() == (f"resolved {THREAD}\n", "")
@@ -164,13 +166,13 @@ def test_resolve_by_comment_database_id(
     ],
 )  # fmt: skip
 def test_refusals_stop_before_mutation(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     selector: str,
     responses: list[object],
     message: str,
 ) -> None:
-    api = setup_api(monkeypatch, *responses)
+    api = setup_api(mocker, *responses)
     assert review.main(["resolve", "7", selector], "review") == 1
     assert capsys.readouterr() == ("", f"PR 7 resolve: {message}\n")
     assert len(api.calls) == len(responses)

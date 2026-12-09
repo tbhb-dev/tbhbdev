@@ -1,6 +1,7 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
+import re
 import stat
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,10 +10,7 @@ lazy import subprocess
 lazy from collections.abc import Callable
 
 import pytest
-from agent_host_example import (
-    constant,
-    make_run,
-)
+from agent_host_example import make_run
 from run_host_fixtures import (
     HOST_FIXTURES,
     Child,
@@ -27,14 +25,14 @@ from tbhbdev.agent.run_host import workspace as host_workspace
 __all__ = ["pytestmark"]
 
 if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
     from tbhbdev.agent.run_host.state import Prepared, Run
 
 pytestmark = HOST_FIXTURES
 
 
-def test_agent_cleanup_stops_and_reaps_the_child(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_agent_cleanup_stops_and_reaps_the_child(mocker: MockerFixture) -> None:
     child = Child()
     stopped: list[int] = []
 
@@ -44,15 +42,13 @@ def test_agent_cleanup_stops_and_reaps_the_child(
         stopped.append(pid)
         return True
 
-    monkeypatch.setattr(process_group, "stop_started", stop)
+    mocker.patch.object(process_group, "stop_started", autospec=True, side_effect=stop)
     host_auth.stop_agent(cast("subprocess.Popen[str]", child))
     assert stopped == [23]
     assert child.waits == [None]
 
 
-def test_refused_auth_is_moved_whole_to_private_recovery(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_refused_auth_is_moved_whole_to_private_recovery(tmp_path: Path) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
     source = runfiles.private_dir(run.home / ".codex") / "auth.json"
@@ -60,35 +56,6 @@ def test_refused_auth_is_moved_whole_to_private_recovery(
     prepared = dataclasses.replace(prepared, auth_before=source.read_text())
     target = Path(prepared.paths.codex_home) / "auth.json"
     refreshed = '{"tokens":{"access_token":"fixture-live-token"}}'
-    original_datetime = datetime
-
-    class FrozenClock:
-        @staticmethod
-        def now(zone: object) -> datetime:
-            assert zone is UTC
-            return original_datetime(2026, 1, 1, tzinfo=UTC)
-
-    monkeypatch.setattr(host_auth, "datetime", FrozenClock)
-    mkdir = Path.mkdir
-    names = iter(
-        (
-            "example-20260101T000000.000000Z",
-            "example-20260101T000000.000000Z",
-            "example-20260101T000000.000001Z",
-        )
-    )
-
-    def checked_mkdir(
-        path: Path, mode: int = 0o777, *, parents: bool = False, exist_ok: bool = False
-    ) -> None:
-        if path.parent == run.home / ".codex-recovery":
-            assert path.name == next(names)
-            assert mode == 0o700
-            assert parents is False
-            assert exist_ok is False
-        mkdir(path, mode, parents=parents, exist_ok=exist_ok)
-
-    monkeypatch.setattr(Path, "mkdir", checked_mkdir)
     expected_log = ""
     for _ in range(2):
         runfiles.private_dir(target.parent)
@@ -109,22 +76,32 @@ def test_refused_auth_is_moved_whole_to_private_recovery(
         )
         assert run.files.path("log").read_text() == expected_log
     assert len(list((run.home / ".codex-recovery").glob("*/auth.json"))) == 2
-    assert {p.name for p in (run.home / ".codex-recovery").iterdir()} == {
-        "example-20260101T000000.000000Z",
-        "example-20260101T000000.000001Z",
-    }
+    names = {p.name for p in (run.home / ".codex-recovery").iterdir()}
+    assert len(names) == 2
+    assert all(re.fullmatch(r"example-\d{8}T\d{6}\.\d{6}Z", name) for name in names)
     assert source.read_text() == prepared.auth_before
     assert "fixture-live-token" not in run.files.path("log").read_text()
 
 
+def test_recovery_dir_steps_past_a_taken_stamp(tmp_path: Path) -> None:
+    instant = datetime(2026, 1, 1, tzinfo=UTC)
+    first = host_auth.claim_recovery_dir(tmp_path, "example", instant)
+    second = host_auth.claim_recovery_dir(tmp_path, "example", instant)
+    assert first.name == "example-20260101T000000.000000Z"
+    assert second.name == "example-20260101T000000.000001Z"
+    assert stat.S_IMODE(second.stat().st_mode) == 0o700
+
+
 @pytest.mark.parametrize("failure", [False, True])
 def test_finish_removes_private_state_codex_home(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: bool
+    tmp_path: Path, mocker: MockerFixture, failure: bool
 ) -> None:
     run = make_run(tmp_path)
     workspace = runfiles.private_dir(run.home / "worktree")
-    monkeypatch.setattr(worktree_checkout, "create", constant(workspace))
-    monkeypatch.setattr(push, "head", constant("a" * 40))
+    mocker.patch.object(
+        worktree_checkout, "create", autospec=True, return_value=workspace
+    )
+    mocker.patch.object(push, "head", autospec=True, return_value="a" * 40)
     prepared = host_workspace.prepare_workspace(run)
     directory = Path(prepared.paths.codex_home)
     assert directory == tmp_path / "state" / "tbhbdev" / "agent-codex" / run.files.name
@@ -136,19 +113,25 @@ def test_finish_removes_private_state_codex_home(
         if failure:
             raise OSError
 
-    monkeypatch.setattr(credentials, "auth_write_back", write_back)
+    mocker.patch.object(
+        credentials, "auth_write_back", autospec=True, side_effect=write_back
+    )
     assert host_completion.finish(run, prepared, None, 0) == int(failure)
     assert directory.exists() is failure
 
 
 def prepare_with_rollout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> tuple[Run, Prepared, Path]:
     run = make_run(tmp_path)
     workspace = runfiles.private_dir(run.home / "worktree")
-    monkeypatch.setattr(worktree_checkout, "create", constant(workspace))
-    monkeypatch.setattr(push, "head", constant("a" * 40))
-    monkeypatch.setattr(credentials, "auth_write_back", constant(None))
+    mocker.patch.object(
+        worktree_checkout, "create", autospec=True, return_value=workspace
+    )
+    mocker.patch.object(push, "head", autospec=True, return_value="a" * 40)
+    mocker.patch.object(
+        credentials, "auth_write_back", autospec=True, return_value=None
+    )
     prepared = host_workspace.prepare_workspace(run)
     rollout = Path(prepared.paths.codex_home) / "sessions" / "rollout-a.jsonl"
     rollout.parent.mkdir()
@@ -157,9 +140,9 @@ def prepare_with_rollout(
 
 
 def test_finish_keeps_the_rollout_before_removing_codex_home(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    run, prepared, kept = prepare_with_rollout(tmp_path, monkeypatch)
+    run, prepared, kept = prepare_with_rollout(tmp_path, mocker)
     (Path(prepared.paths.codex_home) / "sessions" / "notes.txt").write_text("notes\n")
     assert host_completion.finish(run, prepared, None, 0) == 0
     copy = kept / run.files.name / "codex" / "rollout-a.jsonl"
@@ -169,11 +152,13 @@ def test_finish_keeps_the_rollout_before_removing_codex_home(
 
 
 def test_finish_skips_symlinked_sessions_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     run = make_run(tmp_path)
     prepared = preparation(run)
-    monkeypatch.setattr(credentials, "auth_write_back", constant(None))
+    mocker.patch.object(
+        credentials, "auth_write_back", autospec=True, return_value=None
+    )
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "rollout-a.jsonl").write_text("outside\n")
@@ -184,9 +169,9 @@ def test_finish_skips_symlinked_sessions_directory(
 
 @pytest.mark.parametrize("rc", [0, 3])
 def test_failed_keep_retains_codex_home_and_the_exit_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
+    tmp_path: Path, mocker: MockerFixture, rc: int
 ) -> None:
-    run, prepared, kept = prepare_with_rollout(tmp_path, monkeypatch)
+    run, prepared, kept = prepare_with_rollout(tmp_path, mocker)
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_text("not a directory\n")
     assert host_completion.finish(run, prepared, None, rc) == rc
