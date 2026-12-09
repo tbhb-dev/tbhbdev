@@ -128,8 +128,10 @@ var sink []byte
 
 func okHook(context.Context, cli.CommandInvocation) int { return 0 }
 
-//nolint:paralleltest // AllocsPerRun panics in a parallel test.
 func TestHotAllocations(t *testing.T) {
+	// AllocsPerRun panics in a parallel test. Setenv pins the run log off and keeps the test serial.
+	t.Setenv("TBHBDEV_RUN_LOG", "")
+
 	ctx := context.Background()
 	version := cli.Invocation{Args: []string{"--version"}, Stdout: io.Discard, Stderr: io.Discard}
 	hook := cli.Invocation{Args: []string{"hook"}, Stdout: io.Discard, Stderr: io.Discard}

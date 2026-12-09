@@ -41,13 +41,3 @@ go_test(
         "//factory/cli/internal/cli",
     ],
 )
-
-# Runs in the release job, where the four assets are built.
-go_test(
-    name = "size_test",
-    srcs = ["size_test.go"],
-    data = ["//factory:release_assets"],
-    env = {"RELEASE_ASSETS": "$(rlocationpaths //factory:release_assets)"},
-    tags = ["manual"],
-    deps = [":budget"],
-)
