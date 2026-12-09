@@ -471,8 +471,9 @@ def test_merge_queue_dry_run_prints_the_cleaned_message(
         queue_out=queue_data(),
     )
     assert run_main("12", "--dry-run") == 0
-    # A MERGE queue keeps the subject and body passed to gh pr merge.
+    # The queue ignores the message passed to gh pr merge; the PR body is set first.
     assert capsys.readouterr().out == (
+        "gh pr edit 12 --body-file -\n"
         "gh pr merge 12 --merge --subject 'fix: tidy (#12)' "
         f"--body-file - --match-head-commit {APPROVED_HEAD}\n\n"
         f"fix: tidy (#12)\n\n{RENDERED}"
@@ -531,8 +532,9 @@ def test_merge_queue_reports_the_result_using_the_previous_removal(
     captured = capsys.readouterr()
     assert captured.out == output
     assert captured.err == "GitHub accepted the request.\n"
-    _, before, merge, after = tools.calls()
+    _, before, edit, merge, after = tools.calls()
     assert cast("list[str]", before["argv"])[-1] == "number=12"
+    assert edit["argv"] == ["pr", "edit", "12", "--body-file", "-"]
     assert cast("list[str]", merge["argv"])[:4] == ["pr", "merge", "12", "--merge"]
     assert before == after
 
@@ -551,6 +553,16 @@ def test_a_queue_merge_refusal_preserves_the_gh_error(
     amend(queued_tools, merge_rc=1, merge_out="", merge_err="head changed\n")
     assert run_main("12") == 1
     assert capsys.readouterr().err == "head changed\n"
+    assert len(queued_tools.calls()) == 4
+
+
+def test_a_failed_body_edit_stops_before_the_queue_merge(
+    queued_tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    amend(queued_tools, edit_rc=1, edit_out="out\n", edit_err="no access\n")
+    assert run_main("12") == 1
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("out\n", "no access\n")
     assert len(queued_tools.calls()) == 3
 
 
@@ -563,13 +575,18 @@ def test_merge_queue_enqueues_with_the_matched_head(
     assert rules["argv"] == [
         "api", "--paginate", "--slurp", f"repos/{TARGET}/rules/branches/release%2FOne",
     ]  # fmt: skip
-    view, before, merge, after = queued_tools.calls()
+    view, before, edit, merge, after = queued_tools.calls()
     owner, repo = TARGET.split("/", 1)
     assert view["argv"] == ["pr", "view", "12", "--json", VIEW_FIELDS]
     assert before["argv"] == [
         "api", "graphql", "-f", f"query={QUEUE_QUERY}", "-f", f"owner={owner}",
         "-f", f"repo={repo}", "-F", "number=12",
     ]  # fmt: skip
+    # The queue builds the commit from the PR body, so the body is the message.
+    assert edit == {
+        "argv": ["pr", "edit", "12", "--body-file", "-"],
+        "stdin": RENDERED,
+    }
     assert merge == {
         "argv": [
             "pr",

@@ -45,11 +45,19 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
 
 
 def merge_args(number: int, head: str, subject: str) -> list[str]:
-    """Pass the verified head and explicit commit message to gh."""
+    """Pass the verified head and explicit commit message to gh.
+
+    A merge queue ignores the message: it builds the commit from the PR body.
+    """
     return [
         "pr", "merge", str(number), "--merge", "--subject", subject,
         "--body-file", "-", "--match-head-commit", head,
     ]  # fmt: skip
+
+
+def edit_args(number: int) -> list[str]:
+    """Set the pull request body from stdin: the merge queue reads it."""
+    return ["pr", "edit", str(number), "--body-file", "-"]
 
 
 def preview(argv: Sequence[str], message: Message) -> str:
