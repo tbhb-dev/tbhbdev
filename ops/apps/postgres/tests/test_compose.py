@@ -99,6 +99,8 @@ def test_pgbouncer_uses_auth_query(compose: dict[str, Any]) -> None:
     assert pgbouncer["user"] == "70:70"
     assert env["AUTH_TYPE"] == "scram-sha-256"
     assert env["AUTH_USER"] == "pgbouncer_auth"
+    # The image's `[databases]` wildcard takes auth_user from DB_USER.
+    assert env["DB_USER"] == env["AUTH_USER"]
     assert env["AUTH_DBNAME"] == "postgres"
     assert env["AUTH_FILE"] == "/etc/pgbouncer/userlist.txt"
     assert (
