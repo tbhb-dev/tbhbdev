@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 from tbhbdev.review.review_doc import ReviewError
 from tbhbdev.support.github.graphql import GraphQLError
 from tbhbdev.support.github.graphql import graphql as send_graphql
+from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -54,8 +55,7 @@ class Thread(TypedDict):
     comments: dict[str, list[Comment]]
 
 
-type Object = dict[str, object]
-type ThreadPage = dict[str, list[Thread] | Object]
+type ThreadPage = dict[str, list[Thread] | JSON]
 type Repository = dict[str, dict[str, ThreadPage]]
 
 
@@ -127,7 +127,7 @@ def thread_id(api: ReviewAPI, repo: str, pr: int, thread: str) -> str:
         return comment_thread(api, repo, pr, thread)
     data = graphql(api, THREAD_TARGET, id=thread)
     node = data.get("node")
-    match cast("dict[str, dict[str, Object | int]] | None", node):  # pragma: no mutate
+    match cast("dict[str, dict[str, JSON | int]] | None", node):  # pragma: no mutate
         case {"pullRequest": {
             "number": number, "repository": {"nameWithOwner": name},
         }} if (number, name) == (pr, repo):  # fmt: skip
@@ -148,7 +148,7 @@ def update(api: ReviewAPI, repo: str, pr: int, thread: str, command: str) -> str
     )
     result = graphql(api, mutation, id=target)
     payload = result.get(operation)
-    match cast("dict[str, Object] | None", payload):  # pragma: no mutate -- cast
+    match cast("dict[str, JSON] | None", payload):  # pragma: no mutate -- cast
         case {"thread": {"id": changed, "isResolved": resolved}} if (
             changed == target and resolved is (command == "resolve")
         ):

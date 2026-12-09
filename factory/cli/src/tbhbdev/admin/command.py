@@ -13,6 +13,7 @@ from tbhbdev import userconfig
 from tbhbdev.admin.audit import RefusedError
 from tbhbdev.admin.request import Runtime, Settings, call, default_runtime
 from tbhbdev.gh_app import args as gh_app_args
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -58,7 +59,7 @@ def body_from(source: str | None) -> object:
         raise RefusedError(msg) from None
 
 
-def json_call(runtime: Runtime, path: str, reason: str) -> dict[str, object]:
+def json_call(runtime: Runtime, path: str, reason: str) -> JSON:
     status, text = call(runtime, "GET", path, None, reason)
     try:
         payload = json.loads(text)

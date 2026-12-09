@@ -16,6 +16,7 @@ from typing import cast
 from tbhbdev.agent import host_tools, runfiles
 from tbhbdev.agent.decisions import runfiles_names
 from tbhbdev.agent.model import Invalid
+lazy from tbhbdev.support.json import JSON
 
 UNLOADED = "Codex thread is unknown or unloaded"
 TEXT_FRAME = 0x81
@@ -79,22 +80,22 @@ async def proxy(socket: Path, thread: str, message: str) -> None:
     reader = cast("asyncio.StreamReader", process.stdout)
     request_id = 0
 
-    async def write(payload: dict[str, object]) -> None:
+    async def write(payload: JSON) -> None:
         writer.write(frame(json.dumps(payload).encode()))
         await writer.drain()
 
-    async def rpc(method: str, params: dict[str, object]) -> dict[str, object]:
+    async def rpc(method: str, params: JSON) -> JSON:
         nonlocal request_id
         request_id += 1
         await write({"id": request_id, "method": method, "params": params})
         while True:
-            response: dict[str, object] = json.loads(await read_frame(reader))
+            response: JSON = json.loads(await read_frame(reader))
             if response.get("id") != request_id:
                 continue
             if "error" in response:
                 error = cast("dict[str, str]", response["error"])
                 raise Invalid(error["message"])
-            return cast("dict[str, object]", response["result"])
+            return cast("JSON", response["result"])
 
     try:
         async with asyncio.timeout(10):

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import PurePath
 
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
 def config_path(harness: str, env: Mapping[str, str], home: Path) -> Path:
@@ -37,7 +37,7 @@ def strip_ours(groups: list[object]) -> tuple[list[object], int | None]:
         if not isinstance(entry, dict):
             kept.append(entry)
             continue
-        fields = cast("Json", entry)  # pragma: no mutate
+        fields = cast("JSON", entry)  # pragma: no mutate
         handlers = fields.get("hooks")
         if not isinstance(handlers, list):
             kept.append(entry)
@@ -55,8 +55,8 @@ def strip_ours(groups: list[object]) -> tuple[list[object], int | None]:
 
 
 def merge_events(
-    config: Json, desired: Mapping[str, list[Json]], *, install_missing: bool = True
-) -> Json:
+    config: JSON, desired: Mapping[str, list[JSON]], *, install_missing: bool = True
+) -> JSON:
     """Claude Code and Codex: `config` with its `hooks` events merged.
 
     This command's groups go where its first old one stood, or at the end.
@@ -65,7 +65,7 @@ def merge_events(
     if not isinstance(current, dict):
         message = "its hooks key is not an object"
         raise InstallError(message)
-    hooks = dict(cast("Json", current))  # pragma: no mutate
+    hooks = dict(cast("JSON", current))  # pragma: no mutate
     should_merge = install_missing
     for event in [*hooks, *(e for e in desired if e not in hooks)]:
         groups = hooks.get(event, [])
@@ -84,14 +84,14 @@ def merge_events(
     return {**config, "hooks": hooks} if should_merge else config
 
 
-def merged_config(harness: str, config: Json, *, install_missing: bool = True) -> Json:
+def merged_config(harness: str, config: JSON, *, install_missing: bool = True) -> JSON:
     """A harness config with this command's hooks merged in."""
     if harness == CLAUDE:
         env = config.get("env", {})
         if not isinstance(env, dict):
             message = "its env key is not an object"
             raise InstallError(message)
-        fields = cast("Json", env)  # pragma: no mutate
+        fields = cast("JSON", env)  # pragma: no mutate
         merged = merge_events(config, claude_hooks(), install_missing=install_missing)
         if merged is config:
             return config
@@ -101,7 +101,7 @@ def merged_config(harness: str, config: Json, *, install_missing: bool = True) -
     return {**config, **agy_hooks()}
 
 
-def parse_config(text: str | None) -> Json:
+def parse_config(text: str | None) -> JSON:
     """Parse JSON settings, treating a missing file as an empty object."""
     if text is None:
         return {}
@@ -113,10 +113,10 @@ def parse_config(text: str | None) -> Json:
     if not isinstance(loaded, dict):
         message = "it is not a JSON object"
         raise InstallError(message)
-    return cast("Json", loaded)  # pragma: no mutate
+    return cast("JSON", loaded)  # pragma: no mutate
 
 
-def format_config(config: Json) -> str:
+def format_config(config: JSON) -> str:
     """Serialize harness settings with the installer's standard layout."""
     return json.dumps(config, indent=2) + "\n"
 

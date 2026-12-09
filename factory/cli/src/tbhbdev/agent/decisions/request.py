@@ -22,6 +22,7 @@ from tbhbdev.agent.model import (
     RunRequest,
 )
 from tbhbdev.identity import models as identity
+lazy from tbhbdev.support.json import JSON
 
 _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
@@ -234,9 +235,9 @@ def validate(request: RunRequest) -> None:
     _check_unsandboxed(request)
 
 
-def to_dict(request: RunRequest) -> dict[str, object]:
+def to_dict(request: RunRequest) -> JSON:
     """REQUEST as the JSON object the driver sends."""
-    data: dict[str, object] = {
+    data: JSON = {
         "v": REQUEST_VERSION,
         "kind": request.kind.value,
         "repo": request.repo,
@@ -270,36 +271,36 @@ def to_dict(request: RunRequest) -> dict[str, object]:
     return data
 
 
-def _text(data: dict[str, object], key: str) -> str:
+def _text(data: JSON, key: str) -> str:
     value = data[key]
     if not isinstance(value, str):
         _fail(key, "must be a string")
     return value
 
 
-def _maybe_text(data: dict[str, object], key: str) -> str | None:
+def _maybe_text(data: JSON, key: str) -> str | None:
     return None if data.get(key) is None else _text(data, key)
 
 
-def _number(data: dict[str, object], key: str) -> int:
+def _number(data: JSON, key: str) -> int:
     value = data[key]
     if type(value) is not int:
         _fail(key, "must be an integer")
     return value
 
 
-def _maybe_number(data: dict[str, object], key: str) -> int | None:
+def _maybe_number(data: JSON, key: str) -> int | None:
     return None if data.get(key) is None else _number(data, key)
 
 
-def _flag(data: dict[str, object], key: str) -> bool:
+def _flag(data: JSON, key: str) -> bool:
     value = data.get(key, False)
     if not isinstance(value, bool):
         _fail(key, "must be true or false")
     return value
 
 
-def _choice[E: StrEnum](data: dict[str, object], key: str, kind: type[E]) -> E:
+def _choice[E: StrEnum](data: JSON, key: str, kind: type[E]) -> E:
     members = {member.value: member for member in kind}
     value = data[key]
     if not isinstance(value, str) or value not in members:
@@ -333,7 +334,7 @@ def _attributes(value: object) -> tuple[tuple[str, str], ...]:
     return tuple(pairs)
 
 
-def parse(data: dict[str, object]) -> RunRequest:
+def parse(data: JSON) -> RunRequest:
     """The request DATA holds, the JSON object that `to_dict` writes.
 
     DATA must hold `v` and every field, and no other. `validate` then checks

@@ -17,6 +17,7 @@ from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.support.files import append_text
 from tbhbdev.support.git import git
 from tbhbdev.support.hook_input import read_hook_stdin
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import RunRequest
@@ -71,7 +72,7 @@ def run_context(
     return context
 
 
-def final_output(harness: str, data: dict[str, object]) -> str:
+def final_output(harness: str, data: JSON) -> str:
     """Return only the latest assistant response from the Stop event."""
     if harness != "antigravity":
         return as_str(data.get("last_assistant_message")) or ""

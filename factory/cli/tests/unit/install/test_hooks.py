@@ -8,14 +8,14 @@ import pytest
 from tbhbdev.install import hooks, settings
 
 if TYPE_CHECKING:
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
-def commands(groups: list[Json]) -> list[str]:
+def commands(groups: list[JSON]) -> list[str]:
     return [
         cast("str", h["command"])
         for g in groups
-        for h in cast("list[Json]", g["hooks"])
+        for h in cast("list[JSON]", g["hooks"])
     ]
 
 
@@ -50,7 +50,7 @@ def test_every_command_is_marked_and_runs_tbhbdev_from_path() -> None:
         *(c for gs in hooks.claude_hooks().values() for c in commands(gs)),
         *(c for gs in hooks.codex_hooks().values() for c in commands(gs)),
     ]
-    agy = cast("dict[str, dict[str, list[Json]]]", hooks.agy_hooks())
+    agy = cast("dict[str, dict[str, list[JSON]]]", hooks.agy_hooks())
     for events in agy.values():
         for event, entries in events.items():
             flat = entries if event in {"SessionStart", "Stop"} else None
@@ -157,16 +157,16 @@ def test_claude_hooks() -> None:
 def test_the_harness_guards_are_ours_and_a_rerun_replaces_them() -> None:
     desired = hooks.claude_hooks()
     theirs = {"type": "command", "command": "theirs"}
-    old: Json = {"hooks": {"Stop": [{"hooks": [theirs]}]}}
+    old: JSON = {"hooks": {"Stop": [{"hooks": [theirs]}]}}
     once = settings.merge_events(old, desired)
     assert settings.merge_events(once, desired) == once
-    events = cast("dict[str, list[Json]]", once["hooks"])
+    events = cast("dict[str, list[JSON]]", once["hooks"])
     assert events["Stop"] == [{"hooks": [theirs]}, *desired["Stop"]]
     guards = [
         h
         for groups in events.values()
         for g in groups
-        for h in cast("list[Json]", g["hooks"])
+        for h in cast("list[JSON]", g["hooks"])
         if cast("str", h["command"]).startswith("tbhbdev state-guard")
     ]
     assert len(guards) == 2
@@ -174,7 +174,7 @@ def test_the_harness_guards_are_ours_and_a_rerun_replaces_them() -> None:
 
 
 def test_codex_hooks() -> None:
-    def one(text: str) -> Json:
+    def one(text: str) -> JSON:
         return {"type": "command", "command": hooks.command(text), "timeout": 600}
 
     record = one("identity record codex")
@@ -344,7 +344,7 @@ def test_every_harness_config_runs_the_guard(
 
 
 def test_private_run_hooks_record_sessions_and_guard_git_hooks() -> None:
-    def one(text: str, timeout: int) -> Json:
+    def one(text: str, timeout: int) -> JSON:
         return {"type": "command", "command": hooks.command(text), "timeout": timeout}
 
     codex = hooks.run_hooks("codex")

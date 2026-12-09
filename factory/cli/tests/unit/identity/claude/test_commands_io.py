@@ -47,7 +47,7 @@ from tbhbdev.testing.builders.identity import (
     make_ident,
     patch_call,
 )
-lazy from tbhbdev.identity.records import Json
+lazy from tbhbdev.support.json import JSON
 
 
 def test_command_matching_and_ambiguity(repo: Path) -> None:
@@ -328,7 +328,7 @@ def test_ambiguous_child_commit_is_refused(repo: Path, agent: str | None) -> Non
 
 
 def test_command_window_includes_its_start_and_an_explicit_zero(repo: Path) -> None:
-    record: Json = {"agent": CHILD, "cmd": cmd_hashes("ls"), "ts": 0.0}
+    record: JSON = {"agent": CHILD, "cmd": cmd_hashes("ls"), "ts": 0.0}
     storage.write_json(
         repo / ".git" / storage.STORE / "cmds" / records.hx(ROOT) / "x.json", record
     )

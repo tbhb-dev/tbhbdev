@@ -20,10 +20,10 @@ from tbhbdev.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
-    from agent_driver_example import Remote
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent.launch.decisions.metadata import Run
+    from tbhbdev.testing.builders.agent_driver import Remote
 
 
 OTHER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"

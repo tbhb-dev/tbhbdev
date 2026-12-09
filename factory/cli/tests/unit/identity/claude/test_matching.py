@@ -9,7 +9,8 @@ import pytest
 from tbhbdev.identity import records
 from tbhbdev.identity.claude import matching as claude_matching
 from tbhbdev.identity.commands import cmd_hashes
-from tbhbdev.identity.records import AttributionError, Json
+from tbhbdev.identity.records import AttributionError
+lazy from tbhbdev.support.json import JSON
 
 
 def test_defaults_for_missing_fields() -> None:
@@ -20,7 +21,7 @@ def test_defaults_for_missing_fields() -> None:
 
 
 def test_matching_prefers_an_exact_agent_and_refuses_an_unresolved_child() -> None:
-    records: list[Json] = [
+    records: list[JSON] = [
         {"agent": "child", "cmd": cmd_hashes("git commit -m test")},
         {"agent": None, "cmd": cmd_hashes("git status")},
     ]

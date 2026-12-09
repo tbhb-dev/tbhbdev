@@ -15,8 +15,9 @@ from tbhbdev.identity.claude.transcript import (
     latest_model_entry,
     unfinished_transcript,
 )
-from tbhbdev.identity.records import AttributionError, Json
+from tbhbdev.identity.records import AttributionError
 from tbhbdev.identity.storage import read_tail
+lazy from tbhbdev.support.json import JSON
 
 CLAUDE_TAIL = 256 * 1024
 
@@ -35,7 +36,7 @@ def transcript_model(path: object) -> str | None:
     return found[0] if found else None
 
 
-def main_model(rec: Json) -> str | None:
+def main_model(rec: JSON) -> str | None:
     """The Claude main agent's model now, from its session record.
 
     In order: the newer of the last ``/model`` switch and the transcript's last

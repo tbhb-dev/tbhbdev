@@ -65,6 +65,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity/claude:commands",
         "//factory/cli/src/tbhbdev/identity/claude:matching",
         "//factory/cli/src/tbhbdev/identity/codex:rollout",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",
@@ -121,6 +122,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:commands",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity/claude:matching",
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//pytest",
     ],
 )
@@ -137,8 +139,8 @@ cli_py_test(
     srcs = ["test_transcript.py"],
     imports = ["../../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity/claude:transcript",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
     ],
 )

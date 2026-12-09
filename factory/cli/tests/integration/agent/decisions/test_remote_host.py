@@ -7,11 +7,11 @@ from dataclasses import replace
 lazy from pathlib import Path
 
 import pytest
-from agent_driver_example import write_standalone_fake
-from agent_example import LINUX
-from remote_script_example import execute
 
 from tbhbdev.agent.decisions import limits, remote_host
+from tbhbdev.testing.builders.agent import LINUX
+from tbhbdev.testing.builders.agent_driver import write_standalone_fake
+from tbhbdev.testing.builders.remote_script import execute
 
 
 def test_script_prints_the_numbers_of_this_host() -> None:

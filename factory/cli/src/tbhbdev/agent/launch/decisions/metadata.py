@@ -8,6 +8,7 @@ from tbhbdev.agent.decisions import request
 from tbhbdev.agent.decisions.limits import AdmissionReading
 from tbhbdev.agent.launch.decisions.hosts import recorded_host
 from tbhbdev.agent.model import NAME, Invalid
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Host, RunRequest, Settings
@@ -43,8 +44,8 @@ def check_name(name: str) -> None:
         raise Invalid(message)
 
 
-def record_fields(run: Run) -> dict[str, object]:
-    fields: dict[str, object] = {
+def record_fields(run: Run) -> JSON:
+    fields: JSON = {
         **request.to_dict(run.request),
         "host": run.host.name,
         "started": run.started,
@@ -85,7 +86,7 @@ def _whole(value: object) -> int:
 def _maybe_admission(value: object) -> AdmissionReading | None:
     if not isinstance(value, dict):
         return None
-    data: dict[str, object] = value
+    data: JSON = value
     pressure = data["pressure"]
     return AdmissionReading(
         _real(data["load"]),
@@ -98,7 +99,7 @@ def _maybe_admission(value: object) -> AdmissionReading | None:
 
 
 def parse_record(settings: Settings, name: str, text: str) -> Run:
-    record: dict[str, object] = json.loads(text)
+    record: JSON = json.loads(text)
     host = recorded_host(settings, str(record.pop("host")), str(record["account"]))
     started = str(record.pop("started"))
     owner = str(record.pop("owner"))
