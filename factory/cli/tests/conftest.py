@@ -27,6 +27,8 @@ from tbhbdev import plugins
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from pytest_mock import MockerFixture, MockType
+
 type Json = dict[str, object]
 
 
@@ -507,3 +509,10 @@ SAFE_ENVIRONMENT: dict[str, object] = {
         "custom_branch_policies": False,
     },
 }
+
+
+@pytest.fixture
+def stub_gitleaks(mocker: MockerFixture) -> MockType:
+    """Clear every review post's secret scan; the mock is the scan itself."""
+    mocker.patch("tbhbdev.review.review_doc.tools.find_tool", return_value="gitleaks")
+    return mocker.patch("tbhbdev.review.review_doc.secret_scan.scan")

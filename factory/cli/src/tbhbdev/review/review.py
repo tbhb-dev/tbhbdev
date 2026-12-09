@@ -228,6 +228,7 @@ def post_event_draft(text: str, number: int) -> int | None:
     commit = str(fields["commit_id"]).lower()
     if problems := review_doc.lint_post(body):
         raise review_doc.ReviewError("\n".join(problems))
+    review_doc.scan_post(body, "the review")
     repo = pr_repository.origin_repository()
     path = f"repos/{repo}/pulls/{number}"
     api = GhApi()

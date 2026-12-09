@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture, MockType
 
+pytestmark = pytest.mark.usefixtures("stub_gitleaks")
+
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 REPO = "tbhb-dev/tbhbdev"
 BODY = """## Summary
@@ -67,6 +69,10 @@ DECISION_ROW = ROW | {"state": "CHANGES_REQUESTED"}
 @pytest.fixture(autouse=True)
 def stub_vale(mocker: MockerFixture) -> MockType:
     return mocker.patch.object(pr_prose, "lint", autospec=True, return_value=[])
+
+
+def flag_secret(scan: MockType) -> None:
+    scan.side_effect = review.secret_scan.FindingRefusal("text", [(3, "canary")])
 
 
 @pytest.fixture
@@ -496,7 +502,6 @@ def test_gh_api(
     mocker.patch.object(
         cli.tools,
         "find_tool",
-        autospec=True,
         side_effect={cli.tools.GH: "/fake/gh"}.__getitem__,
     )
     mocker.patch.object(cli.tools, "run", autospec=True, side_effect=run)
@@ -623,3 +628,80 @@ def test_reply_refuses_a_vale_error_before_the_write(mocker: MockerFixture) -> N
         review.reply(api, REPO, DOC.pr, 942, "Retested.")
     lint.assert_called_once_with("Re review 942 (head 01234567): Retested.\n")
     assert api.calls == [("GET", f"{REVIEWS}/942", None)]
+
+
+def test_scan_post_refuses_a_flagged_review_before_any_request(
+    stub_gitleaks: MockType,
+) -> None:
+    flag_secret(stub_gitleaks)
+    api = FakeApi(LIVE)
+    with pytest.raises(review.ReviewError, match="rule canary on line 3"):
+        review.post(api, DOC, author=EXISTING.author, identity_value=IDENTITY)
+    stub_gitleaks.assert_called_once()
+    assert api.calls == []
+
+
+def test_scan_post_refuses_a_flagged_reply_before_any_request(
+    stub_gitleaks: MockType,
+) -> None:
+    flag_secret(stub_gitleaks)
+    api = FakeApi({"commit_id": HEAD})
+    with pytest.raises(review.ReviewError, match="rule canary on line 3"):
+        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+    assert api.calls == []
+
+
+def test_scan_post_refuses_a_flagged_dismissal_before_any_request(
+    stub_gitleaks: MockType,
+) -> None:
+    flag_secret(stub_gitleaks)
+    api = FakeApi(ROW)
+    with pytest.raises(review.ReviewError, match="rule canary on line 3"):
+        review.dismiss(api, REPO, DOC.pr, 942, "stale")
+    assert api.calls == []
+
+
+@pytest.mark.usefixtures("review_cue")
+def test_scan_post_refuses_a_flagged_event_draft_before_any_request(
+    draft: Path,
+    mocker: MockerFixture,
+    stub_gitleaks: MockType,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    flag_secret(stub_gitleaks)
+    standard = draft.with_name("review-384.md")
+    standard.write_text(
+        f"---\npr: 384\ncommit_id: {HEAD}\nevent: APPROVE\n---\n{GO.body}"
+    )
+    api = FakeApi()
+    mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
+    assert cli.main(["post", "384"], "review") == 1
+    assert "rule canary on line 3" in capsys.readouterr().err
+    assert api.calls == []
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        SystemExit("gitleaks not found"),
+        OSError("exec format error"),
+    ],
+)
+def test_scan_post_refuses_when_the_scanner_fails(
+    failure: BaseException, stub_gitleaks: MockType
+) -> None:
+    stub_gitleaks.side_effect = failure
+    api = FakeApi({"commit_id": HEAD})
+    with pytest.raises(review.ReviewError, match=r"gitleaks not found|cannot scan"):
+        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+    assert api.calls == []
+
+
+def test_scan_post_refuses_when_the_scanner_is_missing(mocker: MockerFixture) -> None:
+    mocker.patch.object(
+        review.tools, "find_tool", side_effect=SystemExit("no gitleaks")
+    )
+    api = FakeApi({"commit_id": HEAD})
+    with pytest.raises(review.ReviewError, match="no gitleaks"):
+        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+    assert api.calls == []

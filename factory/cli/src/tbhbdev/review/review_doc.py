@@ -1,6 +1,7 @@
 """Parse, validate, and render review documents for the review App."""
 
 import re
+import subprocess  # nosec B404
 import sys
 from dataclasses import dataclass
 from hashlib import sha256
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from tbhbdev.content_review import check_review
+from tbhbdev.guard import secret_scan
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import frontmatter
@@ -102,6 +104,30 @@ def lint_post(body: str) -> list[str]:
         for line, message in problems
         if not message.startswith(("vale Vale.Spelling:", "vale Vale.Terms:"))
     ]
+
+
+def scan_post(text: str, what: str) -> None:
+    """Refuse text that gitleaks flags, or that a missing scanner cannot clear.
+
+    The scan runs under the full private config: the visibility of the
+    repository the review goes to is not known here.
+
+    Raises:
+        ReviewError: gitleaks flags the text, or the scan cannot run.
+    """
+    try:
+        secret_scan.scan(
+            text,
+            what,
+            root=tools.root(),
+            gitleaks=tools.find_tool("gitleaks", unwrapped=True),
+            visibility="",
+        )
+    except SystemExit as exc:
+        raise ReviewError(str(exc)) from None
+    except OSError, UnicodeError, subprocess.TimeoutExpired:
+        message = f"cannot scan {what} for secrets"
+        raise ReviewError(message) from None
 
 
 def parse(text: str) -> ReviewDoc:
@@ -304,6 +330,7 @@ def post(
     problems = check_review(doc.body, metadata=doc.metadata)
     if problems := problems or lint_post(doc.body):
         raise ReviewError("\n".join(problems))
+    scan_post(doc.body, "the review")
     path = f"repos/{doc.repo}/pulls/{doc.pr}"
     check_head(api, path, doc.head_sha)
     event, state = (
@@ -340,6 +367,7 @@ def dismiss(
     if not one_line or len(reason) > _REASON_LIMIT or _MARKER_SYNTAX.search(reason):
         message = "reason must be one line of at most 200 characters without markers"
         raise ReviewError(message)
+    scan_post(reason, "the dismissal reason")
     path = f"repos/{repo}/pulls/{pr}/reviews/{review_id}"
     response = api.request("GET", path)
     match cast("dict[str, object] | None", response):  # pragma: no mutate -- cast
@@ -378,6 +406,7 @@ def reply(
     if _MARKER_SYNTAX.search(text):
         message = "reply text must not contain markers"
         raise ReviewError(message)
+    scan_post(text, "the reply")
     review = api.request("GET", f"repos/{repo}/pulls/{pr}/reviews/{review_id}")
     match cast("dict[str, object] | None", review):  # pragma: no mutate -- cast
         case {"commit_id": str(head)} if _HEAD.fullmatch(head):

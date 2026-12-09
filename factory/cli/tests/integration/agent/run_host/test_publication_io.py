@@ -135,6 +135,7 @@ def test_review_posts_the_identity_recorded_at_session_start(
         "out.final", f"Review complete.\nVERDICT: GO {run.request.commit}\n"
     )
     monkeypatch.setattr(credentials, "review_post_token", Mock(return_value="fake"))
+    monkeypatch.setattr(review_post.review_doc, "scan_post", Mock())
     post = Mock(return_value={"id": 8})
     monkeypatch.setattr(review_post, "api", post)
     assert review_post.posted(run, prepared), (
