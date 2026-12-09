@@ -116,6 +116,7 @@ factory/cli/tests/unit/analytics/test_settings.py
 factory/cli/tests/unit/config/test_agent_credentials.py
 factory/cli/tests/unit/config/test_agent_hosts.py
 factory/cli/tests/unit/config/test_agent_otel.py
+factory/cli/tests/unit/content/test_issue_render.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
 factory/cli/tests/unit/gh_app/test_shim.py
