@@ -1,0 +1,220 @@
+{
+  "result": {
+    "schemaVersion": 1,
+    "object": "issue",
+    "variant": "default",
+    "metadata": {
+      "n": 1
+    },
+    "blockOrder": [
+      "title",
+      "preamble"
+    ],
+    "blocks": {
+      "title": {
+        "format": "markdown",
+        "source": "# Title\n\n",
+        "visible": "Title",
+        "span": {
+          "start": {
+            "offset": 0,
+            "line": 1,
+            "column": 1
+          },
+          "end": {
+            "offset": 9,
+            "line": 3,
+            "column": 1
+          }
+        },
+        "metrics": {
+          "source": {
+            "characters": 9,
+            "words": 1,
+            "paragraphs": 1
+          },
+          "visible": {
+            "characters": 5,
+            "words": 1,
+            "paragraphs": 1
+          },
+          "lists": 0,
+          "listItems": 0,
+          "unorderedLists": 0,
+          "orderedLists": 0,
+          "taskLists": 0,
+          "taskItems": 0,
+          "uncheckedItems": 0,
+          "thematicBreaks": 0,
+          "atxHeadings": 1,
+          "setextHeadings": 0,
+          "indentedCodeBlocks": 0,
+          "fencedCodeBlocks": 0,
+          "codeLines": 0,
+          "htmlBlocks": 0,
+          "linkReferenceDefinitions": 0,
+          "paragraphs": 0,
+          "blankLines": 1,
+          "tables": 0,
+          "blockQuotes": 0,
+          "maxBlockDepth": 1,
+          "maxListDepth": 0
+        },
+        "kind": "heading",
+        "heading": "Title",
+        "level": 1,
+        "inline": {
+          "elements": [],
+          "repositoryReferences": []
+        },
+        "content": []
+      },
+      "preamble": {
+        "format": "markdown",
+        "source": "Body text.\n\n",
+        "visible": "Body text.",
+        "span": {
+          "start": {
+            "offset": 9,
+            "line": 3,
+            "column": 1
+          },
+          "end": {
+            "offset": 21,
+            "line": 5,
+            "column": 1
+          }
+        },
+        "metrics": {
+          "source": {
+            "characters": 12,
+            "words": 2,
+            "paragraphs": 1
+          },
+          "visible": {
+            "characters": 10,
+            "words": 2,
+            "paragraphs": 1
+          },
+          "lists": 0,
+          "listItems": 0,
+          "unorderedLists": 0,
+          "orderedLists": 0,
+          "taskLists": 0,
+          "taskItems": 0,
+          "uncheckedItems": 0,
+          "thematicBreaks": 0,
+          "atxHeadings": 0,
+          "setextHeadings": 0,
+          "indentedCodeBlocks": 0,
+          "fencedCodeBlocks": 0,
+          "codeLines": 0,
+          "htmlBlocks": 0,
+          "linkReferenceDefinitions": 0,
+          "paragraphs": 1,
+          "blankLines": 1,
+          "tables": 0,
+          "blockQuotes": 0,
+          "maxBlockDepth": 1,
+          "maxListDepth": 0
+        },
+        "kind": "text",
+        "inline": {
+          "elements": [],
+          "repositoryReferences": []
+        },
+        "content": [
+          {
+            "format": "markdown",
+            "source": "Body text.\n",
+            "visible": "Body text.",
+            "span": {
+              "start": {
+                "offset": 9,
+                "line": 3,
+                "column": 1
+              },
+              "end": {
+                "offset": 20,
+                "line": 4,
+                "column": 1
+              }
+            },
+            "metrics": {
+              "source": {
+                "characters": 11,
+                "words": 2,
+                "paragraphs": 1
+              },
+              "visible": {
+                "characters": 10,
+                "words": 2,
+                "paragraphs": 1
+              },
+              "lists": 0,
+              "listItems": 0,
+              "unorderedLists": 0,
+              "orderedLists": 0,
+              "taskLists": 0,
+              "taskItems": 0,
+              "uncheckedItems": 0,
+              "thematicBreaks": 0,
+              "atxHeadings": 0,
+              "setextHeadings": 0,
+              "indentedCodeBlocks": 0,
+              "fencedCodeBlocks": 0,
+              "codeLines": 0,
+              "htmlBlocks": 0,
+              "linkReferenceDefinitions": 0,
+              "paragraphs": 1,
+              "blankLines": 0,
+              "tables": 0,
+              "blockQuotes": 0,
+              "maxBlockDepth": 1,
+              "maxListDepth": 0
+            },
+            "kind": "paragraph",
+            "inlines": []
+          }
+        ]
+      }
+    },
+    "inline": {
+      "elements": [],
+      "repositoryReferences": []
+    },
+    "metrics": {
+      "source": {
+        "characters": 21,
+        "words": 3,
+        "paragraphs": 2
+      },
+      "visible": {
+        "characters": 10,
+        "words": 2,
+        "paragraphs": 1
+      },
+      "lists": 0,
+      "listItems": 0,
+      "unorderedLists": 0,
+      "orderedLists": 0,
+      "taskLists": 0,
+      "taskItems": 0,
+      "uncheckedItems": 0,
+      "thematicBreaks": 0,
+      "atxHeadings": 1,
+      "setextHeadings": 0,
+      "indentedCodeBlocks": 0,
+      "fencedCodeBlocks": 0,
+      "codeLines": 0,
+      "htmlBlocks": 0,
+      "linkReferenceDefinitions": 0,
+      "paragraphs": 1,
+      "blankLines": 2,
+      "tables": 0,
+      "blockQuotes": 0,
+      "maxBlockDepth": 1,
+      "maxListDepth": 0
+    }
+  }
+}
