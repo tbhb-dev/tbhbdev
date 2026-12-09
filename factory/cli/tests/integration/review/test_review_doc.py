@@ -15,6 +15,7 @@ from tbhbdev.pull_request.prose import lint as lint_review_prose
 from tbhbdev.review import review as cli
 from tbhbdev.review import review_doc as review
 from tbhbdev.review.review_doc import Existing, ReviewDoc
+from tbhbdev.support import vale
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -273,7 +274,7 @@ def test_cli_posts_a_checked_document_without_vale_config(
 def test_lint_post_reports_vale_execution_failure(
     tmp_path: Path, mocker: MockerFixture, stub_vale: MockType
 ) -> None:
-    (tmp_path / pr_prose.VALE_INI).touch()
+    (tmp_path / vale.VALE_INI).touch()
     mocker.patch.object(review.tools, "root", autospec=True, return_value=tmp_path)
     stub_vale.side_effect = SystemExit("vale not found")
 
@@ -599,7 +600,7 @@ def test_dismiss_refuses_a_vale_error_before_the_write(mocker: MockerFixture) ->
 def test_dismiss_lints_only_the_added_line_not_the_trailer(
     tmp_path: Path, mocker: MockerFixture, stub_vale: MockType
 ) -> None:
-    (tmp_path / pr_prose.VALE_INI).touch()
+    (tmp_path / vale.VALE_INI).touch()
     mocker.patch.object(review.tools, "root", autospec=True, return_value=tmp_path)
 
     def semicolon_rule(

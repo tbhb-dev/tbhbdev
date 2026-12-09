@@ -20,7 +20,12 @@ from tbhbdev.content import (
     issue_transitions,
     issue_work_notes,
 )
-from tbhbdev.content.issue_client import Client, GitHubClient, IssueRef
+from tbhbdev.content.issue_client import (
+    Client,
+    GitHubClient,
+    IssueRef,
+    check_private_and_prose,
+)
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.issue_projects import ProjectFields
@@ -61,6 +66,7 @@ __all__ = [
     "reopen_issue",
     "repair_roll_up",
     "roll_up_ancestors",
+    "scan_secrets",
     "split_issue_record",
     "unlink_dependency",
     "unlink_sub_issue",
@@ -74,11 +80,6 @@ EdgeKind = issue_link_edges.Kind
 
 _VAULT_ONLY_REPO = "tbhb-dev/tbhbdev"
 _REQUESTS_APP_TYPES = frozenset({"Decision", "Request"})
-_PRIVATE_PATH = re.compile(
-    r"(?<![\w.-])(?:(?:Decisions|Reports|Designs|Plans|Issues)[\\/]"
-    r"|(?:\.bazel_env|\.local[\\/](?:bin|share[\\/](?:mise|tbhbdev)"
-    r"|state[\\/](?:tbhbdev|tbhb)))(?![\w.-]))"
-)
 _REPO_REFERENCE = re.compile(
     r"(?<![\w./-])(?:https?://github\.com/)?(?P<repo>[a-z0-9-]+/[a-z0-9_.-]+)"
     r"(?:#[0-9]+\b|/(?:issues|pull|actions)(?![\w.-]))",
@@ -108,16 +109,12 @@ def _client(
 
 
 def _scan(text: str, what: str, visibility: str) -> None:
+    """Refuse text when the secret scan finds a match or cannot run."""
     try:
         code, top = git("rev-parse", "--show-toplevel")
         root = Path(top) if code == 0 else Path.cwd()
-        secret_scan.scan(
-            text,
-            what,
-            root=root,
-            gitleaks=resolve("gitleaks", root, unwrapped=True),
-            visibility=visibility,
-        )
+        tool = resolve("gitleaks", root, unwrapped=True)
+        secret_scan.scan(text, what, root=root, gitleaks=tool, visibility=visibility)
     except secret_scan.FindingRefusal as exc:
         raise Refused(str(exc)) from None
     except SystemExit, OSError, UnicodeError, subprocess.TimeoutExpired:
@@ -135,11 +132,7 @@ def _check_text(
 ) -> None:
     _scan(text, what, visibility)
     decoded = unquote(unescape(text))
-    if visibility != "PRIVATE" and _PRIVATE_PATH.search(decoded):
-        message = (
-            f"refusing {what}: private path. Keep the draft for a private destination."
-        )
-        raise Refused(message)
+    check_private_and_prose(text, what, visibility)
     references = {match["repo"] for match in _REPO_REFERENCE.finditer(decoded)}
     for reference in sorted(references - {repo}):
         with suppress(Refused, OSError, ValueError, subprocess.CalledProcessError):
@@ -475,3 +468,4 @@ def repair_roll_up(
 
 check_text = _check_text
 resolve_client = _client
+scan_secrets = _scan

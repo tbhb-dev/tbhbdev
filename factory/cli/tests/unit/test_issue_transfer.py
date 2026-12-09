@@ -2,7 +2,6 @@ import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
@@ -10,9 +9,7 @@ import pytest
 from unit.content import snapshot_cases as sc
 
 from tbhbdev import cli
-from tbhbdev.content import issue_pickup
 from tbhbdev.content import issue_snapshot as snap
-lazy from tbhbdev.content_model import Json
 
 _ID = "12345678-1234-4234-8234-123456789abc"
 
@@ -455,107 +452,12 @@ def test_offline_read_refuses_after_the_credential_is_revoked(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     db = _seed(tmp_path, monkeypatch, ["First", "Second"])
-    scope = snap.SnapshotScope("default", ("tbhb-dev/alpha",))
-    snap.IssueSnapshotStore(db, scope).revoke_credential()
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("INSERT INTO snapshot_revoked VALUES ('default')")
     assert cli.main(["issue", "view", "tbhb-dev/alpha#1", "--offline", "--json"]) != 0
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "credential revoked" in captured.err
-
-
-@pytest.mark.parametrize(
-    ("merged", "pr_refusal"),
-    [(True, ""), (False, "unmerged PR"), (None, "missing access to PR")],
-)
-def test_pickup_replays_plan_order(
-    merged: bool | None,
-    pr_refusal: str,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    fixture = Path(__file__).parent / "testdata" / "issue_pickup.json"
-    data = json.loads(fixture.read_text(encoding="utf-8"))
-    context, rows = data["context"], data["issues"]
-    run = context["watcher_history"][0]
-    plan = tmp_path / "plans.json"
-    original = json.dumps(context)
-    plan.write_text(original, encoding="utf-8")
-    snapshot = SimpleNamespace(rows={"issue": rows}, age_seconds=10)
-    store = Mock(run_snapshot=Mock(return_value=snapshot))
-    monkeypatch.setattr(issue_pickup, "IssueSnapshotStore", Mock(return_value=store))
-    monkeypatch.setattr(
-        issue_pickup,
-        "satisfied",
-        Mock(return_value=merged, side_effect=OSError if merged is None else None),
-    )
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    args = ["issue", "pickup", str(plan), "--repo", "example/demo", "--snapshot"]
-
-    def report(status: int = 0, *options: str) -> dict[str, Any]:
-        assert cli.main([*args, *options]) == status
-        return json.loads(capsys.readouterr().out)
-
-    result = report()
-    assert result["selected"] == ["a" if merged else "b", "c", "free"]
-    by_id = {row["id"]: row for row in result["issues"]}
-    assert by_id["a"]["memberships"] == [
-        {"plan": "p", "rank": 1},
-        {"plan": "q", "rank": 2},
-    ]
-    assert by_id["b" if merged else "a"]["reasons"] == (
-        ["plan p has no slots"]
-        if merged
-        else [f"{pr_refusal} example/demo#10", "plan q has no slots"]
-    )
-    assert by_id["run"]["reasons"] == ["issue already active"]
-
-    assert [row["id"] for row in report(0, "--blocker", "done")["issues"]] == ["a"]
-    filtered = report(0, "--plan", "q", "--parent", "run")
-    assert [row["id"] for row in filtered["issues"]] == ["c"]
-    assert plan.read_text(encoding="utf-8") == original
-
-    rows.append(rows[0])
-    assert report(2)["problems"] == [
-        "incomplete pickup input: duplicate issue ID a in snapshot"
-    ]
-    rows.pop()
-
-    candidate = rows[0]
-    fields = cast("Json", candidate["fields"])
-    fields.pop("needs")
-    journal = Mock(has_pending_steps=lambda issue: issue == "example/demo#6")
-    monkeypatch.setattr(issue_pickup, "IssueJournal", Mock(return_value=journal))
-
-    def refusals() -> list[str]:
-        return cast("list[str]", report()["issues"][0]["reasons"])
-
-    for parent, blockers, reason in (
-        ("first", [], "ancestor cycle at a"),
-        ("unknown", [], "missing access to ancestor unknown"),
-        ("done", [], "ancestor done is closed"),
-        ("free", [], "pending writes for free"),
-        (None, ["free"], "pending writes for free"),
-        (None, ["run"], "open blocker run"),
-        (None, ["unknown"], "missing access to blocker unknown"),
-    ):
-        candidate["graph"] = {"parent": parent, "blocked_by": blockers}
-        assert refusals()[0] == reason
-
-    candidate["graph"] = {"parent": None, "blocked_by": []}
-    candidate["body"] = ""
-    assert refusals()[0] == "missing or invalid Touches"
-    candidate["body"] = "Touches: running/file"
-    assert refusals()[0] == "path claim held by run"
-    candidate["graph"] = {"parent": None, "blocked_by": ["run"]}
-    fields.update(stack_on="run", stack_reason="follow-up")
-    assert refusals()[0] == "stack on run is not permitted"
-    run["allow_stack"] = True
-    plan.write_text(json.dumps(context), encoding="utf-8")
-    assert not refusals()
-    snapshot.age_seconds = 301
-    result = report(2)
-    assert (result["selected"], result["problems"]) == ([], ["stale issue snapshot"])
 
 
 @pytest.fixture

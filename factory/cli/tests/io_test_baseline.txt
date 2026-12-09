@@ -13,7 +13,6 @@
 //factory/cli/tests/unit:test_cli
 //factory/cli/tests:test_conftest
 //factory/cli/tests/unit:test_content_vet
-//factory/cli/tests/unit:test_gitleaks_check
 //factory/cli/tests/unit:test_secret
 //factory/cli/tests/unit:test_secrets
 //factory/cli/tests/unit:test_secrets_token

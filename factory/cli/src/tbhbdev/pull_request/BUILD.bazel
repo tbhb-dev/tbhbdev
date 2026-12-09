@@ -6,13 +6,6 @@ load("//factory/cli:python.bzl", "cli_py_library")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
-cli_py_library(
-    name = "ci_fix_failures",
-    srcs = ["ci_fix_failures.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
 filegroup(
     name = "package_files",
     srcs = glob(["*.py"]),
@@ -90,18 +83,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "ci_triage",
-    srcs = ["ci_triage.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":ci_fix_failures",
-        ":github",
-        ":tools",
-    ],
-)
-
-cli_py_library(
     name = "command",
     srcs = ["command.py"],
     imports = ["../.."],
@@ -110,7 +91,6 @@ cli_py_library(
         ":arguments",
         ":attribution",
         ":checks",
-        ":ci_triage",
         ":delete_branch",
         ":delete_orphan_branch",
         ":draft_io",
@@ -274,6 +254,7 @@ cli_py_library(
         ":publish",
         ":tools",
         "//factory/cli/src/tbhbdev/support:pr_title",
+        "//factory/cli/src/tbhbdev/support:vale",
     ],
 )
 

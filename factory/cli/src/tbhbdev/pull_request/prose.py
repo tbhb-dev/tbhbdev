@@ -18,24 +18,16 @@ from tbhbdev.pull_request.prose_output import (
     RUMDL_LINE,
     lint_findings,
     parse_lines,
-    parse_styles,
     parse_vale,
 )
-from tbhbdev.pull_request.tools import BAZEL
 from tbhbdev.support import pr_title
+from tbhbdev.support.vale import STYLES, VALE_INI, style_problem
 
 MAX_TITLE = pr_title.MAX_TITLE
 title_problems = pr_title.title_problems
 
 # Config files each linter reads, mirrored into the temp tree by symlink.
 CONFIGS = (".vale.ini", ".vale", ".cspell.jsonc", ".cspell-words.txt", ".rumdl.toml")
-
-
-# Module constants, not literals in the functions: macOS file systems ignore
-# case, so a mutant that changes a path's case there would pass every test.
-VALE_INI = ".vale.ini"
-STYLES = ".vale"
-VALE_SYNC = "//:vale_sync"
 
 
 # The title is a commit header, so the sentence-case heading rule does not apply
@@ -61,39 +53,6 @@ def scan_secrets(text: str, what: str) -> None:
     repository's visibility, so the name rules always apply.
     """
     publish.scan_secrets(text, what, visibility="")
-
-
-def vale_styles(top: Path) -> list[str]:
-    """Read the styles named in the repository's Vale configuration."""
-    return parse_styles((top / VALE_INI).read_text())
-
-
-def missing_styles(top: Path) -> list[str]:
-    """The named styles with no directory under .vale/."""
-    return [name for name in vale_styles(top) if not (top / STYLES / name).is_dir()]
-
-
-def style_problem(top: Path) -> str | None:
-    """Sync missing vale styles once; why vale can't run, or None."""
-    missing = missing_styles(top)
-    if not missing:
-        return None
-    bazel = pr_tools.find_tool(BAZEL)
-    target = pr_tools.run([bazel, "query", VALE_SYNC], cwd=top)
-    if target.returncode != 0 or VALE_SYNC not in target.stdout.splitlines():
-        return (
-            f"vale styles missing from .vale/: {', '.join(missing)}; "
-            f"missing Bazel target {VALE_SYNC}"
-        )
-    done = pr_tools.run([bazel, "run", VALE_SYNC], cwd=top)
-    still = missing_styles(top)
-    if not still:
-        return None
-    why = " ".join((done.stderr or done.stdout).split())
-    return (
-        f"vale styles missing from .vale/: {', '.join(still)}; "
-        f"`{BAZEL} run {VALE_SYNC}` exited {done.returncode}: {why}"
-    )
 
 
 def lint(

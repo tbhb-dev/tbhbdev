@@ -37,6 +37,22 @@ cli_py_library(
 )
 
 cli_py_test(
+    name = "test_agy_io",
+    srcs = ["test_agy_io.py"],
+    data = ["//factory/cli/tests:agy_testdata"],
+    imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/agent/run_host:agy",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//httpx2",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_bazel_cache_io",
     srcs = ["test_bazel_cache_io.py"],
     imports = ["../../.."],
@@ -329,6 +345,7 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
+        "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
 )

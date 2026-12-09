@@ -6,19 +6,11 @@ load("//factory/cli:python.bzl", "cli_py_library")
 
 package(default_testonly = True)
 
+# gazelle:python_default_visibility //factory/cli/tests:__subpackages__
+
 repo_files(
     testonly = False,
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-filegroup(
-    name = "package_files",
-    testonly = False,
-    srcs = glob(
-        ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
-    visibility = ["//factory/cli:__pkg__"],
 )
 
 cli_py_library(

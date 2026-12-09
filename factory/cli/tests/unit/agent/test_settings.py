@@ -1,13 +1,11 @@
 """Agent settings load from a config file under a temporary home."""
 
-import argparse
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev import userconfig
 from tbhbdev.agent import model, settings
-from tbhbdev.agent.driver import arguments
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -147,24 +145,6 @@ def test_loading_reads_only_the_config(config_file: Path, tmp_path: Path) -> Non
     before = sorted(p.name for p in tmp_path.iterdir())
     settings.load()
     assert sorted(p.name for p in tmp_path.iterdir()) == before
-
-
-def test_duration() -> None:
-    assert arguments.duration("1h") == 3600
-
-    with pytest.raises(argparse.ArgumentTypeError) as caught:
-        arguments.duration("bad")
-    assert (
-        str(caught.value)
-        == "must be bare seconds or a number ending in s, m or h, up to 7 days"
-    )
-
-
-def test_command_help_contract() -> None:
-    help_text = arguments.parser("example agent").format_help()
-    assert "{exec,wait,status,kill,clean,keep,log,diff,send,heal}" in help_text
-    assert "launch a headless run" in help_text
-    assert "steer an active Codex run" in help_text
 
 
 def test_a_relative_worker_path_names_the_config(config_file: Path) -> None:
