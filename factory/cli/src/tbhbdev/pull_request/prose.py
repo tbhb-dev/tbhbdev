@@ -20,7 +20,10 @@ from tbhbdev.pull_request.prose_output import (
     parse_vale,
 )
 from tbhbdev.support import pr_title
-from tbhbdev.support.vale import STYLES, VALE_INI, style_problem, vale_styles  # noqa: F401
+from tbhbdev.support.vale import STYLES, VALE_INI, style_problem, vale_styles
+
+# Style helpers live in support.vale; these names stay importable from here.
+__all__ = ["STYLES", "VALE_INI", "style_problem", "vale_styles"]
 
 MAX_TITLE = pr_title.MAX_TITLE
 title_problems = pr_title.title_problems
