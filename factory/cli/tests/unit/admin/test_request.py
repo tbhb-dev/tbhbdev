@@ -204,7 +204,37 @@ def test_no_io_on_refusal(
             "GET",
             "/repos/tbhb-dev/widget/environments/test",
             "tbhb-dev/widget",
-            {"environments": "read"},
+            {"administration": "read"},
+        ),
+        (
+            "POST",
+            "/repos/tbhb-dev/widget/actions/variables",
+            "tbhb-dev/widget",
+            {"actions_variables": "write"},
+        ),
+        (
+            "GET",
+            "/repos/tbhb-dev/widget/actions/variables",
+            "tbhb-dev/widget",
+            {"actions_variables": "read"},
+        ),
+        (
+            "GET",
+            "/orgs/tbhb-dev/actions/variables",
+            "tbhb-dev",
+            {"organization_actions_variables": "read"},
+        ),
+        (
+            "PUT",
+            "/repos/tbhb-dev/widget/environments/test/secrets/build",
+            "tbhb-dev/widget",
+            {"secrets": "write"},
+        ),
+        (
+            "POST",
+            "/repos/tbhb-dev/widget/environments/test/variables",
+            "tbhb-dev/widget",
+            {"actions_variables": "write"},
         ),
         (
             "POST",
@@ -256,6 +286,18 @@ def test_scope_and_real_mint(
     assert entries[0]["reason"] == "test"
     assert len({r["id"] for r in entries}) == 2
     assert repr(fake.runtime).find(fake.key) == -1
+
+
+@pytest.mark.parametrize("status", [403, 422])
+def test_github_refusal_reaches_the_caller(fake: Fake, status: int) -> None:
+    path = "/repos/tbhb-dev/widget/actions/variables"
+    fake.by_path["POST", path] = httpx2.Response(
+        status, json={"message": "Resource not accessible"}
+    )
+    assert request.call(fake.runtime, "POST", path, {"name": "N"}, "test") == (
+        status,
+        '{"message":"Resource not accessible"}',
+    )
 
 
 @pytest.mark.parametrize(
