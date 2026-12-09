@@ -406,7 +406,6 @@ ignore-docstrings = true
   "tbhbdev.content_vet",
   "tbhbdev.gh_app.shim",
   "tbhbdev.install.model",
-  "tbhbdev.merge.loop_queue",
   "tbhbdev.repo.settings",
   "tbhbdev.review.threads",
   "tbhbdev.secrets_connect",

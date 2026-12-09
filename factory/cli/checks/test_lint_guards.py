@@ -25,7 +25,6 @@ LEGACY_JSON_ALIASES = {
     ("content_model.py", "Json"),
     ("gh_app/shim.py", "Json"),
     ("install/model.py", "Json"),
-    ("merge/loop_queue.py", "_Json"),
     ("support/hook_input.py", "Json"),
     ("support/json.py", "Json"),
 }

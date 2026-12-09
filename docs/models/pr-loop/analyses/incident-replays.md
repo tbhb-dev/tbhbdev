@@ -16,7 +16,7 @@ The build brief supplies the incident summaries. The fixtures replay the reporte
 
 ## Re-reviews counted against the round limit
 
-- **Expected trigger and outcome.** `review.2.3` (budget exceeded). Once the recorded review count exhausts the allowance, the loop returns `stop` when it tries to dispatch another review. The default allowance is three. [Review decision](../../../../factory/cli/src/tbhbdev/merge/loop_decide.py)
+- **Expected trigger and outcome.** `review.2.3` (budget exceeded). Once the recorded review count exhausts the allowance, the loop returns `stop` when it tries to dispatch another review. The default allowance is three.
 - **Actual trigger and outcome.** `MaxFix` limits fix dispatches. `DispatchReview` has no budget check. After CI passes on the fourth head, `DispatchReview` starts a review and `ReviewDone` records its approval. The checker produces a `ReviewBudgetHolds` counterexample. The fixture introduces a conflict with main after each of the first three approvals to produce new heads.
 - **Tree decision.** Defer the change until the goal-function rebuild reproduces its baseline. The existing `review.2.3` entry identifies the review budget. The rebuilt review tree should show which dispatches consume it and when to escalate. [Verification baseline](../README.md#verification-baseline)
 
