@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tbhbdev.admin import audit_receiver as receiver
+RECEIVER = Path(__file__).parents[3] / "src" / "tbhbdev" / "admin" / "audit_receiver.py"
 
 STANDARD = {
     "__future__",
@@ -32,8 +32,7 @@ def foreign_imports(source: str, path: Path) -> set[str]:
 
 
 def test_the_module_imports_only_the_standard_library() -> None:
-    path = Path(receiver.__file__)
-    assert foreign_imports(path.read_text(), path) == set()
+    assert foreign_imports(RECEIVER.read_text(), RECEIVER) == set()
 
 
 def test_the_import_check_flags_a_real_foreign_import() -> None:
