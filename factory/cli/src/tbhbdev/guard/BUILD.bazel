@@ -81,6 +81,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":scan_config_path",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//tomlkit",
     ],
@@ -133,6 +134,7 @@ cli_py_library(
         ":payload",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
         "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -145,6 +147,7 @@ cli_py_library(
         ":payload",
         "//factory/cli/src/tbhbdev/run_telemetry:refusals",
         "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -216,6 +219,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
     ],

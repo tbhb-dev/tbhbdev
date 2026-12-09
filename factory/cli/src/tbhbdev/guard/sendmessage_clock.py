@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from tbhbdev.guard.payload import Refusal, deny
 from tbhbdev.run_telemetry.refusals import send_refusal
 from tbhbdev.support.hook_input import read_hook_stdin
+lazy from tbhbdev.support.json import JSON
 
 HOOK = "guard-sendmessage-clock"
 LIMIT_MIN = 5
@@ -36,7 +37,7 @@ def verdict(message: str, now: datetime) -> Refusal | None:
 
 def main(*, now: datetime | None = None) -> int:
     """Read a hook event on stdin, optionally supplying the current UTC time."""
-    data: dict[str, object] = {}
+    data: JSON = {}
     with suppress(OSError):
         data = read_hook_stdin()
     inputs = data.get("tool_input")

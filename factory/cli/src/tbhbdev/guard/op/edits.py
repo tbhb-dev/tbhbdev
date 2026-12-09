@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.identity.antigravity.payload import agy_edit_path, agy_tool
 from tbhbdev.support.hook_input import hook_cwd
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -26,7 +27,7 @@ CONTENT_FIELDS = ("content", "CodeContent", "Content")
 EDIT_FIELDS = ("edits", "ReplacementChunks")
 
 
-def pick(data: dict[str, object], keys: tuple[str, ...]) -> object:
+def pick(data: JSON, keys: tuple[str, ...]) -> object:
     """The first field present among the harnesses' spellings."""
     return next((data[key] for key in keys if key in data), None)
 
@@ -94,7 +95,7 @@ def patch_files(patch: str, cwd: Path) -> Iterator[tuple[Path, str, str]]:
         yield current.path, current.before, current.after
 
 
-def replacements(text: str, edits: list[dict[str, object]]) -> str:
+def replacements(text: str, edits: list[JSON]) -> str:
     """Apply the harness's ordered replacement operations."""
     for edit in edits:
         old = str(pick(edit, OLD_FIELDS))
@@ -106,7 +107,7 @@ def replacements(text: str, edits: list[dict[str, object]]) -> str:
     return text
 
 
-def writes(data: dict[str, object]) -> Iterator[tuple[Path, str, str]]:
+def writes(data: JSON) -> Iterator[tuple[Path, str, str]]:
     """Proposed file contents from Claude, Codex and Antigravity payloads."""
     cwd = hook_cwd(data) or Path.cwd()
     tool = data.get("tool_name")
@@ -117,7 +118,7 @@ def writes(data: dict[str, object]) -> Iterator[tuple[Path, str, str]]:
             inputs = json.loads(inputs)
     if not isinstance(inputs, dict):
         return
-    fields: dict[str, object] = inputs
+    fields: JSON = inputs
     if tool == "apply_patch":
         yield from patch_files(str(fields.get("command")), cwd)
         return
@@ -133,16 +134,16 @@ def writes(data: dict[str, object]) -> Iterator[tuple[Path, str, str]]:
     if not isinstance(content, str):
         edits = pick(fields, EDIT_FIELDS)
         if isinstance(edits, list):
-            operations: list[dict[str, object]] = edits
+            operations: list[JSON] = edits
         else:
             operations = [fields]
         content = replacements(before, operations)
     yield path, before, content
 
 
-def notebook_edit(before: str, inputs: dict[str, object]) -> str:
+def notebook_edit(before: str, inputs: JSON) -> str:
     """Apply a proposed notebook cell insertion, replacement or deletion."""
-    book: dict[str, list[dict[str, object]]] = json.loads(before)
+    book: dict[str, list[JSON]] = json.loads(before)
     cell_id = inputs.get("cell_id")
     cells = book["cells"]
     index = next((i for i, cell in enumerate(cells) if cell.get("id") == cell_id), None)

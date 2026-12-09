@@ -11,6 +11,7 @@ from typing import cast
 from tbhbdev.guard.payload import Refusal
 from tbhbdev.run_telemetry.refusals import send_refusal
 from tbhbdev.support.hook_input import read_hook_stdin
+lazy from tbhbdev.support.json import JSON
 
 HOOK = "guard-ops-no-lazy-stop"
 PAT = re.compile(
@@ -59,7 +60,7 @@ def verdict(message: object) -> Refusal | None:
 
 def main() -> int:
     """Read a Stop event on stdin and print a block decision on a phrase match."""
-    event: dict[str, object] = {}
+    event: JSON = {}
     with suppress(OSError):
         event = read_hook_stdin()
     if event.get("stop_hook_active"):
