@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-    from tbhbdev.install.model import Json
+    from tbhbdev.support.json import JSON
 
 
 def test_install_config_writes_then_is_up_to_date(
@@ -33,9 +33,9 @@ def test_install_config_writes_then_is_up_to_date(
     assert [p.name for p in path.parent.iterdir()] == ["settings.json"]
 
 
-def installed_claude_hooks(isolated_home: Path) -> dict[str, list[Json]]:
+def installed_claude_hooks(isolated_home: Path) -> dict[str, list[JSON]]:
     path = isolated_home / ".claude" / "settings.json"
-    return cast("dict[str, list[Json]]", json.loads(path.read_text())["hooks"])
+    return cast("dict[str, list[JSON]]", json.loads(path.read_text())["hooks"])
 
 
 def test_a_fresh_claude_install_has_only_the_run_stop_hook_and_no_send_message(
@@ -48,7 +48,7 @@ def test_a_fresh_claude_install_has_only_the_run_stop_hook_and_no_send_message(
     matchers = [
         g.get("matcher")
         for g in events["PreToolUse"]
-        for h in cast("list[Json]", g["hooks"])
+        for h in cast("list[JSON]", g["hooks"])
         if h["command"] == guard
     ]
     assert matchers == ["Bash|Write|Edit"]

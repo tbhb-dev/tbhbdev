@@ -49,6 +49,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":records",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:model",
     ],
 )
@@ -97,7 +98,10 @@ cli_py_library(
     srcs = ["payload.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":records"],
+    deps = [
+        ":records",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -110,6 +114,7 @@ cli_py_library(
         ":records",
         ":storage",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -130,6 +135,7 @@ cli_py_library(
         ":records",
         ":storage",
         ":trailers",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -139,10 +145,10 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":records",
         "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:files",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
 )

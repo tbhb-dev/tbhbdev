@@ -207,5 +207,8 @@ cli_py_library(
     srcs = ["vale.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":tools"],
+    deps = [
+        ":json",
+        ":tools",
+    ],
 )

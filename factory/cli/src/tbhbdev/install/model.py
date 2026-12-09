@@ -13,8 +13,5 @@ HARNESSES = (CLAUDE, CODEX, ANTIGRAVITY)
 AGENT_ENVIRONMENT = {"SSH_AUTH_SOCK": ""}
 
 
-type Json = dict[str, object]
-
-
 class InstallError(Exception):
     """A failure that stops the install, with the message to print."""

@@ -14,9 +14,7 @@ import tbhbdev.guard.gh_config_dir as guard_gh_config_dir
 import tbhbdev.guard.gh_poll.command as guard_gh_poll
 import tbhbdev.guard.gh_pr.command as guard_gh_pr
 import tbhbdev.guard.op.command as guard_op
-import tbhbdev.guard.ops_no_lazy_stop as guard_ops_no_lazy_stop
 import tbhbdev.guard.scripts.command as guard_scripts
-import tbhbdev.guard.sendmessage_clock as guard_sendmessage_clock
 import tbhbdev.monorepo.command as monorepo
 from tbhbdev import cli
 from tbhbdev import command as registry
@@ -121,9 +119,7 @@ def test_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
         ("guard-gh-config-dir", guard_gh_config_dir, [], "hook"),
         ("guard-gh-poll", guard_gh_poll, [], "hook"),
         ("guard-op", guard_op, [], "hook"),
-        ("guard-ops-no-lazy-stop", guard_ops_no_lazy_stop, [], "hook"),
         ("guard-scripts", guard_scripts, [], "hook"),
-        ("guard-sendmessage-clock", guard_sendmessage_clock, [], "hook"),
         ("monorepo", monorepo, ["-h"], "positional"),
         ("pre-push-guard", pre_push_guard, ["origin", "url"], "direct"),
         ("repo", repo_bootstrap, ["bootstrap", "o/r"], "keyword"),

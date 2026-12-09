@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.identity.storage import locked, user_store
 from tbhbdev.support.tools import GH, find_tool, run
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     import subprocess  # nosec B404
@@ -38,7 +39,7 @@ def gh_write(
     """Run a gh write on ``(repository, number)``; record it when it succeeds."""
     done = run([find_tool(GH), *argv], stdin=stdin)
     if done.returncode == 0:
-        entry: dict[str, object] = {
+        entry: JSON = {
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
             "verb": verb,
             "repo": pull[0],
@@ -52,7 +53,7 @@ def gh_write(
     return done
 
 
-def record(entry: dict[str, object], name: str = LEDGER) -> None:
+def record(entry: JSON, name: str = LEDGER) -> None:
     """Append one entry to the private ledger."""
     store = user_store()
     with locked(store, "merge-writes.lock"):
@@ -61,7 +62,7 @@ def record(entry: dict[str, object], name: str = LEDGER) -> None:
             handle.write(json.dumps(entry) + "\n")
 
 
-def bypass_row(row: dict[str, object]) -> None:
+def bypass_row(row: JSON) -> None:
     """Append one bypass audit row, and its ``bypass-merge`` entry in the ledger.
 
     Raises:

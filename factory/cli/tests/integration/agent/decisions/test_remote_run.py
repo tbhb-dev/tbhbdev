@@ -8,14 +8,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_driver_example import write_standalone_fake
-from agent_example import LINUX, settings
-from remote_script_example import execute, execute_ssh, no_session, with_test_paths
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_host
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.agent_driver import write_standalone_fake
+from tbhbdev.testing.builders.remote_script import (
+    execute,
+    execute_ssh,
+    no_session,
+    with_test_paths,
+)
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

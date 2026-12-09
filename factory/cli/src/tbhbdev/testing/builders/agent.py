@@ -22,17 +22,22 @@ LIVE = model.Codex(model.WebSearch.LIVE, model.WebSearch.LIVE)
 LINUX = model.Host(  # noqa: S604 -- a config key, not a subprocess flag
     name="example-linux",
     os=model.OS.LINUX,
-    shell="bash",
+    shell="bash",  # nosec B604
     account="agent",
     accounts=("agent", "ops"),
 )
 MACOS = model.Host(  # noqa: S604 -- a config key, not a subprocess flag
     name="example-macos",
     os=model.OS.MACOS,
-    shell="zsh",
+    shell="zsh",  # nosec B604
     account="agent",
     accounts=("agent", "ops"),
 )
+
+
+def noop(*_args: object, **_kwargs: object) -> str:
+    """Stand in for a call whose result no test reads."""
+    return ""
 
 
 def settings(
@@ -48,7 +53,7 @@ def settings(
         agy_build_timeout_seconds=3600,
         kill_grace_seconds=10,
         max_run_minutes=None,
-        sockets_dir="/tmp/example-sockets",  # noqa: S108 -- literal test path
+        sockets_dir="/tmp/example-sockets",  # noqa: S108 -- literal test path  # nosec B108
         sandbox=sandbox,
         codex=codex,
         credentials=tuple(
@@ -87,7 +92,8 @@ def trusted_executables(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep argv tests independent of the host's installed executables."""
 
     def which(name: str, *, path: str) -> str:
-        assert path.startswith("/usr/bin:/bin:/usr/sbin:/sbin")
+        if not path.startswith("/usr/bin:/bin:/usr/sbin:/sbin"):
+            raise AssertionError(path)
         return f"/usr/bin/{name}"
 
     monkeypatch.setattr(ssh.shutil, "which", which)

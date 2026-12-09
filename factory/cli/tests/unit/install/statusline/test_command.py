@@ -6,6 +6,7 @@ from pathlib import PurePath
 import pytest
 
 from tbhbdev.install.statusline import command as decisions
+lazy from tbhbdev.support.json import JSON
 
 INSTALL_DIR = PurePath("/data/tbhbdev/ccstatusline")
 ROOT = INSTALL_DIR / "2.2.33"
@@ -75,7 +76,7 @@ def test_a_command_with_an_unbalanced_quote_is_not_ours() -> None:
     ],
 )
 def test_a_custom_or_missing_statusline_is_not_replaceable(
-    config: decisions.Json,
+    config: JSON,
 ) -> None:
     assert decisions.replaceable_line(config, INSTALL_DIR) is None
 
