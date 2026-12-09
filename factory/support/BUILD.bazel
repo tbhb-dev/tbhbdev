@@ -48,7 +48,6 @@ go_arch_lint_test(
     srcs = SUPPORT_GO_TARGETS + ["//factory/support/fixtures/illegal"],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
-    siblings = ["//factory/x:go.mod"],
     tags = ["manual"],
 )
 
