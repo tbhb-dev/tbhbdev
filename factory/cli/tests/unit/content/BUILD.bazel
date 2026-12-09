@@ -53,6 +53,7 @@ cli_py_test(
     name = "test_issue_render",
     srcs = ["test_issue_render.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:content_model",
         "//factory/cli/src/tbhbdev/content:issue_restore",

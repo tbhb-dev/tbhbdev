@@ -2,6 +2,7 @@ import argparse
 import json
 import sqlite3
 from contextlib import closing
+from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 import httpx2
@@ -11,6 +12,9 @@ from tbhbdev.content import issue_restore as issue_render
 from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content_model import Refused
 from tbhbdev.testing.fakes import snapshot_graphql as sc
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 _SCOPE = snap.SnapshotScope("app-cred-1", ("tbhb-dev/alpha",))
 _REPOS = ["tbhb-dev/alpha"]
@@ -44,12 +48,14 @@ def _tree(root: Path) -> dict[str, bytes]:
     }
 
 
-def _gateway(monkeypatch: pytest.MonkeyPatch, page: dict[str, object]) -> None:
+def _gateway(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, page: dict[str, object]
+) -> None:
     def get(url: str, **_: object) -> httpx2.Response:
         return httpx2.Response(200, json=page, request=httpx2.Request("GET", url))
 
     monkeypatch.setenv("TBHBDEV_EVENT_GATEWAY", "http://gateway.example/")
-    monkeypatch.setattr(httpx2, "get", get)
+    mocker.patch.object(httpx2, "get", autospec=True, side_effect=get)
 
 
 def test_render_writes_markdown_and_comments(env: Path) -> None:
@@ -111,24 +117,40 @@ def test_render_a_legacy_row_without_type_writes_null_and_keeps_typed_rows(
     assert typed[4] == 'type: "Bug"'
 
 
+@pytest.mark.parametrize(
+    ("page", "message"),
+    [
+        (
+            {"gap": {"from": 1, "to": 9}, "events": [], "last_seq": 9},
+            "retention gap",
+        ),
+        (
+            {
+                "events": [{"seq": 1, "received_at": "2020-01-01T00:00:00Z"}],
+                "last_seq": 1,
+            },
+            "older than 60 seconds",
+        ),
+    ],
+)
 def test_a_gap_or_a_backlog_refuses_and_writes_nothing(
-    env: Path, monkeypatch: pytest.MonkeyPatch
+    env: Path,
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    page: dict[str, object],
+    message: str,
 ) -> None:
     out = env / "notes"
-    stale = {"seq": 1, "received_at": "2020-01-01T00:00:00Z"}
-    gap: dict[str, object] = {"gap": {"from": 1, "to": 9}, "events": [], "last_seq": 9}
-    backlog: dict[str, object] = {"events": [stale], "last_seq": 1}
-    for page, message in ((gap, "retention gap"), (backlog, "older than 60 seconds")):
-        _gateway(monkeypatch, page)
-        with pytest.raises(Refused, match=message):
-            issue_render.render(_REPOS, out)
-        assert not out.exists()
+    _gateway(mocker, monkeypatch, page)
+    with pytest.raises(Refused, match=message):
+        issue_render.render(_REPOS, out)
+    assert not out.exists()
 
 
 def test_a_gateway_that_keeps_up_lets_render_write(
-    env: Path, monkeypatch: pytest.MonkeyPatch
+    env: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _gateway(monkeypatch, {"events": [], "last_seq": 0})
+    _gateway(mocker, monkeypatch, {"events": [], "last_seq": 0})
     assert issue_render.render(_REPOS, env / "notes") == 3
 
 
