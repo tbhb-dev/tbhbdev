@@ -11,11 +11,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from agent_host_example import build_settings, constant, run_request
 
 from tbhbdev import secrets
 from tbhbdev.agent import credentials, process_group
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.agent_host_example import (
+    build_settings,
+    constant,
+    run_request,
+)
 from tbhbdev.testing.builders.credential_values import VALUES, reader
 
 if TYPE_CHECKING:

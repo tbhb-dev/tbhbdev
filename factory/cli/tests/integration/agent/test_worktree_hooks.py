@@ -10,14 +10,6 @@ from pathlib import Path
 from typing import Unpack
 
 import pytest
-from agent_host_example import (
-    HostGitOptions,
-    commit,
-    constant,
-    git,
-    repository,
-    run_request,
-)
 
 from tbhbdev.agent import (
     host_tools,
@@ -30,6 +22,14 @@ from tbhbdev.agent import (
     worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.agent_host_example import (
+    HostGitOptions,
+    commit,
+    constant,
+    git,
+    repository,
+    run_request,
+)
 
 RESOLVE = host_tools.resolve
 IDENTITY_HOOKS = (

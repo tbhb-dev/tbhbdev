@@ -36,12 +36,14 @@ manifest:
     opentelemetry.baggage: opentelemetry_api
     opentelemetry.context: opentelemetry_api
     opentelemetry.environment_variables: opentelemetry_api
+    opentelemetry.logs: opentelemetry_api
     opentelemetry.metrics: opentelemetry_api
     opentelemetry.propagate: opentelemetry_api
     opentelemetry.propagators.composite: opentelemetry_api
     opentelemetry.propagators.textmap: opentelemetry_api
     opentelemetry.sdk.environment_variables: opentelemetry_sdk
     opentelemetry.sdk.error_handler: opentelemetry_sdk
+    opentelemetry.sdk.logs: opentelemetry_sdk
     opentelemetry.sdk.metrics: opentelemetry_sdk
     opentelemetry.sdk.resources: opentelemetry_sdk
     opentelemetry.sdk.trace: opentelemetry_sdk
@@ -76,4 +78,4 @@ manifest:
     yaml: pyyaml
   pip_repository:
     name: cli_pip
-integrity: ef39bbbff85b08870082d3bc44c67c1937201aa84a40ac06753589951990f365
+integrity: ef8884b606babe7d58f0f531f10fa4d44fcc10afad88d9b3ce2226e5dfabf1a3

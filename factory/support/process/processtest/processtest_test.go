@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/tbhbdev/factory/x/process"
-	"go.tbhb.dev/tbhbdev/factory/x/process/processtest"
+	"go.tbhb.dev/tbhbdev/factory/support/process"
+	"go.tbhb.dev/tbhbdev/factory/support/process/processtest"
 )
 
 const fixtureEnv = "VALUE=one"

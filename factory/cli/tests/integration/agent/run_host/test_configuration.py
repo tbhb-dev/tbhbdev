@@ -4,14 +4,14 @@ import dataclasses
 lazy from pathlib import Path
 
 import pytest
-from agent_host_example import (
-    host_settings,
-)
 
 from tbhbdev.agent.model import (
     Invalid,
 )
 from tbhbdev.agent.run_host import configuration as host_configuration
+from tbhbdev.testing.builders.agent_host_example import (
+    host_settings,
+)
 
 
 @pytest.mark.parametrize(

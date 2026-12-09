@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words processtest
 
 ---
 version: 3
@@ -12,6 +13,8 @@ components:
   # The fixtures under fixtures/ are checked as part of support: the legal one
   # passes and the illegal one fails on the vendors below.
   support: {in: [".", "fixtures/*"]}
+  process: {in: "process"}
+  processtest: {in: "process/processtest"}
   testkit: {in: testkit}
   errs: {in: errs}
   github: {in: github}
@@ -30,6 +33,8 @@ vendors:
 
 deps:
   support: {mayDependOn: [support]}
+  process: {mayDependOn: [process]}
+  processtest: {mayDependOn: [process, processtest]}
   testkit:
     mayDependOn: [testkit]
     canUse: [cobra, pflag, testscript]
