@@ -37,9 +37,9 @@ GOOD: Json = {
     "claude": {
         "default_profile": "primary",
         "profiles": {
-            "primary": {"token": "example/primary/token"},
+            "primary": {"token": "example/primary/token"},  # nosec B105
             "secondary": {
-                "token": "example/secondary/token",
+                "token": "example/secondary/token",  # nosec B105
             },
         },
     },
