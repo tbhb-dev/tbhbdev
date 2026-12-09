@@ -1,0 +1,59 @@
+---
+- name: Check the apply account settings
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.system == 'Linux'
+      - ops_apply_account_user is match('^[a-z_][a-z0-9_-]*$')
+      - ops_apply_account_home is match('^/[^\n]+$')
+      - ops_apply_account_session_keys | length > 0
+      - ops_apply_account_repos | length > 0
+    quiet: true
+
+- name: Create the account's ssh folder
+  ansible.builtin.file:
+    path: "{{ ops_apply_account_home }}/.ssh"
+    state: directory
+    owner: "{{ ops_apply_account_user }}"
+    mode: '0700'
+
+- name: Authorize the session keys
+  ansible.posix.authorized_key:
+    user: "{{ ops_apply_account_user }}"
+    key: "{{ ops_apply_account_session_keys | join('\n') }}"
+    exclusive: false
+    manage_dir: false
+
+- name: Write the PATH that plays see in a session
+  ansible.builtin.copy:
+    dest: "{{ ops_apply_account_home }}/.ssh/environment"
+    content: "PATH={{ ops_apply_account_path }}\n"
+    owner: "{{ ops_apply_account_user }}"
+    mode: '0600'
+
+# update: false leaves a clone as it is, so a converged host has nothing to change.
+- name: Clone the repositories
+  ansible.builtin.git:
+    repo: "{{ item.url }}"
+    dest: "{{ item.dest }}"
+    version: "{{ item.version | default('main') }}"
+    update: false
+  become: true
+  become_user: "{{ ops_apply_account_user }}"
+  register: ops_apply_account_clones
+  loop: "{{ ops_apply_account_repos }}"
+  loop_control:
+    label: "{{ item.dest }}"
+
+# A check run on a fresh host has no clone to configure yet.
+- name: Turn pushes off in each clone
+  community.general.git_config:
+    scope: local
+    repo: "{{ item.item.dest }}"
+    name: remote.origin.pushurl
+    value: no_push
+  become: true
+  become_user: "{{ ops_apply_account_user }}"
+  loop: "{{ ops_apply_account_clones.results }}"
+  loop_control:
+    label: "{{ item.item.dest }}"
+  when: not ansible_check_mode or not item.changed

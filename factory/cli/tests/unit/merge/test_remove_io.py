@@ -7,12 +7,12 @@ import json
 import subprocess
 
 import pytest
-from unit.merge.examples import SECTIONS
 from unit.merge.fake_github import TARGET, Tools, amend, queue_data, run_main
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command, remove, write
+from tbhbdev.testing.builders.merge_examples import SECTIONS
 
 NODE = "PR_node12"
 REASON = "fails its group; the cause fix is in review"

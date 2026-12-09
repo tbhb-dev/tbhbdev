@@ -91,13 +91,16 @@ def test_workspace_failure_names_its_step_and_safe_cause(
     assert "sensitive" not in str(caught.value)
 
 
-def with_identity_cli(run: state.Run, *, ready: bool) -> state.Run:
+def with_identity_cli(
+    run: state.Run, monkeypatch: pytest.MonkeyPatch, *, ready: bool
+) -> state.Run:
     tools = run.home / ".local/bin"
     tools.mkdir(parents=True)
     cli = tools / "tbhbdev"
     check = '[ "$*" = "identity trailer --dry-run" ]' if ready else "exit 1"
     cli.write_text(f"#!/bin/sh\n{check}\n")
     cli.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tools), prepend=":")
     return dataclasses.replace(
         run,
         settings=dataclasses.replace(
@@ -110,7 +113,7 @@ def with_identity_cli(run: state.Run, *, ready: bool) -> state.Run:
 def test_hook_probe_refuses_before_credentials(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = with_identity_cli(make_run(tmp_path), ready=False)
+    run = with_identity_cli(make_run(tmp_path), monkeypatch, ready=False)
 
     def forbidden(*_args: object) -> str:
         pytest.fail("hook failure must precede fetch and credential delivery")
@@ -166,7 +169,7 @@ def test_prepare_uses_one_worktree_and_private_destinations(
     run = dataclasses.replace(
         run, request=dataclasses.replace(run.request, commit=commit)
     )
-    run = with_identity_cli(run, ready=True)
+    run = with_identity_cli(run, monkeypatch, ready=True)
     value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
     expected_path = value.tool_path if harness is Harness.CODEX else value.env["PATH"]
     assert host_environment.hook_environment(value)["PATH"] == expected_path
@@ -200,6 +203,7 @@ def test_prepare_uses_one_worktree_and_private_destinations(
 
     monkeypatch.setattr(credentials, "deliver", after_git_shape)
     result = host_workspace.prepare_workspace(run)
+    assert all(result.setup_steps[step] > 0 for step in ("worktree", "hooks", "caches"))
     assert result.paths.home == str(run.home)
     assert result.paths.worktree == str(clone / ".worktrees" / "agent-example")
     assert result.paths.tmpdir == str(run.tmpdir)

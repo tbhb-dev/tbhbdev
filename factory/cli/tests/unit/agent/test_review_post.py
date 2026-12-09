@@ -13,10 +13,11 @@ import httpx2
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
-from tbhbdev import content_review, cue_runtime
+from tbhbdev import cue_runtime
 from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
+from tbhbdev.content.review import check_review
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
@@ -229,9 +230,7 @@ def test_review_mints_only_the_permissions_needed_to_post(
             .split("\n## Verification", 1)[0]
             .endswith("## Findings\n\nInline findings: 1 (P1 correctness 1).\nF1.\n")
         )
-        assert not content_review.check_review(
-            payload["body"], event="REQUEST_CHANGES", posted=True
-        )
+        assert not check_review(payload["body"], event="REQUEST_CHANGES", posted=True)
 
 
 def test_an_unavailable_read_token_still_posts_the_verdict(
@@ -553,7 +552,7 @@ def test_host_and_cli_prefer_the_same_draft(
         assert "Inline findings: 1 (P1 correctness 1)." in payload["body"]
         assert "comments" in payload
     assert payload["commit_id"] == HEAD
-    assert not content_review.check_review(
+    assert not check_review(
         payload["body"], metadata=review_doc.parse(text).metadata, posted=True
     )
     assert review_doc.parse_marker(payload["body"]) == review_doc.marker_id(

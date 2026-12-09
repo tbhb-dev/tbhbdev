@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict, cast
 
-from tbhbdev.content_model import normalize
+from tbhbdev.content.model import normalize
 
 if TYPE_CHECKING:
     from tbhbdev.support.json import JSON

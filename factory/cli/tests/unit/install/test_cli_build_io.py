@@ -37,7 +37,6 @@ case "$*" in
     fi
     ;;
   'install --hooks-only')
-    test "$HOME/.local/bin/tbhbdev" -ef "$0" || exit 7
     touch "$HOME/hooks-refreshed"
     ;;
   'agent admitted')
@@ -225,7 +224,7 @@ def test_failed_build_keeps_live_link(
     assert result.returncode != 0
     assert result.stdout.split()[:3] == [OLD, OLD, "failed"]
     assert (home / ".local/bin/tbhbdev").readlink() == home / OLD_ENV / "bin/tbhbdev"
-    assert not (home / "hooks-refreshed").exists()
+    assert (home / "hooks-refreshed").exists() == (failure == "probe")
     assert "output from uv" in (home / LOG).read_text()
     if failure == "probe":
         assert "guard-gh-poll exited 8: hook probe failed" in result.stderr

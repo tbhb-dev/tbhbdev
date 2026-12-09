@@ -17,7 +17,7 @@ from tbhbdev.adr_decision_trail import index_decisions
 from tbhbdev.content.issue.snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content.issue.snapshot_source import fetch_issue, fetch_work_item
 from tbhbdev.content.issue_client import GitHubClient, IssueRef
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.support.git import git
 
 if TYPE_CHECKING:

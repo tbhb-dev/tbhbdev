@@ -15,7 +15,6 @@ from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import (
-    content_vet,
     issue_check,
     issue_edit,
     issue_help,
@@ -30,6 +29,7 @@ from tbhbdev import (
 )
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
+from tbhbdev.content import vet as content_vet
 from tbhbdev.content.issue import plans, read, relations, restore
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.support import locks

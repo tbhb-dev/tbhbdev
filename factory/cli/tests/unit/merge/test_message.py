@@ -4,7 +4,6 @@
 """Pure tests for merge message validation."""
 
 import pytest
-from unit.merge.examples import ASSIST, GEN, OPENED
 
 from tbhbdev.identity.commit.grammar import LINE, check_message
 from tbhbdev.merge.message import (
@@ -19,6 +18,7 @@ from tbhbdev.merge.message import (
 )
 from tbhbdev.pull_request.body import Line, scan, trailer_problems
 from tbhbdev.pull_request.description import OPENED_LINE
+from tbhbdev.testing.builders.merge_examples import ASSIST, GEN, OPENED
 
 
 def test_a_trailer_git_cannot_read_back_fails() -> None:

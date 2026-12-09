@@ -20,6 +20,13 @@ A retry builds fresh workers every 5 seconds until the Temporal server answers.
 On a stop signal, the worker fails readiness and drains within 30 seconds. Then it exits with status 0.
 Exit status 1 indicates a failure, and status 2 indicates a usage error.
 
+The shared queue runs the `HostHealthSweep` workflow. It asks each host once on that host's queue.
+An ask has 20 seconds to start and 15 seconds to run, with one attempt.
+The sweep completes with one outcome per host, including a host that doesn't answer.
+`host-health schedule apply -hosts a,b` creates or updates the Schedule `host-health-sweep`. The Schedule starts the sweep every minute and skips a run that overlaps. A run stops after 50 seconds.
+The command prints each host that the previous Schedule listed and the new list leaves out.
+`-path` names the path whose disk each host reads. It defaults to `/`. The command takes the same `-address` and TLS flags as the worker.
+
 ## Client certificate
 
 `host-health certificate status -host NAME -state-dir DIR -root FILE` reads `client.crt` and `client.key` in the state folder and exits 0 after it prints one word:

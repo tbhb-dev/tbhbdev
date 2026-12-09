@@ -5,6 +5,7 @@ import os
 import subprocess  # nosec B404
 import sys
 import tempfile
+import time
 from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -32,7 +33,7 @@ def main(argv: Sequence[str], prog: str) -> int:
         return 2
     index = _command_index(argv)
     if index is None or argv[index] not in COMMANDS:
-        return subprocess.run([real, *argv], check=False).returncode  # nosec B603
+        return _run([real, *argv], None)
 
     with tempfile.TemporaryDirectory(prefix="bazel-events-") as directory:
         events = Path(directory) / "events.jsonl"
@@ -42,22 +43,31 @@ def main(argv: Sequence[str], prog: str) -> int:
             f"{_EVENT_FLAG}{events}",
             *argv[index + 1 :],
         ]
-        try:
-            code = subprocess.run(command, check=False).returncode  # nosec B603
-        finally:
-            _send(events)
-    return code
+        return _run(command, events)
 
 
-def _send(events: Path) -> None:
+def _run(command: list[str], events: Path | None) -> int:
+    started = time.monotonic_ns()
     try:
-        with events.open(encoding="utf-8") as lines:
-            summary = build_events.summarize(lines)
-    except OSError:
-        return
-    if counts := os.environ.get(build_events.COUNTS_ENV):
-        line = json.dumps({key: summary[key] for key in build_events.COUNT_KEYS})
-        with suppress(OSError), Path(counts).open("a", encoding="utf-8") as out:
-            out.write(line + "\n")
-    endpoint, keys = records.from_environment()
-    records.send(endpoint, keys, json.dumps({"event": "bazel_invocation", **summary}))
+        return subprocess.run(command, check=False).returncode  # nosec B603
+    finally:
+        elapsed = (time.monotonic_ns() - started) / 1_000_000_000
+        summary: dict[str, object] = {}
+        if events is not None:
+            with suppress(OSError), events.open(encoding="utf-8") as lines:
+                summary = build_events.summarize(lines)
+        if counts := os.environ.get(build_events.COUNTS_ENV):
+            row = {key: summary.get(key) for key in build_events.COUNT_KEYS}
+            row.update(started_ns=started, wall_seconds=elapsed)
+            for phase in ("server_start", "analysis"):
+                millis = summary.get(f"{phase}_ms")
+                row[f"{phase}_seconds"] = (
+                    millis / 1000 if isinstance(millis, int) else None
+                )
+            with suppress(OSError), Path(counts).open("a", encoding="utf-8") as out:
+                out.write(json.dumps(row) + "\n")
+        if summary:
+            endpoint, keys = records.from_environment()
+            records.send(
+                endpoint, keys, json.dumps({"event": "bazel_invocation", **summary})
+            )

@@ -11,8 +11,8 @@ from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue_client import CheckText, Client, IssueRef
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content_model import Refused, normalize
-from tbhbdev.content_vet import SCHEMAS, CheckResult, format_refusal
+from tbhbdev.content.model import Refused, normalize
+from tbhbdev.content.vet import SCHEMAS, CheckResult, format_refusal
 lazy from tbhbdev.support.json import Json
 
 if TYPE_CHECKING:

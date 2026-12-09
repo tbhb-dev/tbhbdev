@@ -34,7 +34,7 @@ Capitalize every letter of the acronyms `API`, `GH`, `JSON`, and `OS` in class n
 
 ## Layers
 
-The `cli-layers` contract in `factory/cli/pyproject.toml` orders the packages from `tbhbdev.cli` at the top down to `tbhbdev.content_model` at the bottom. A module imports only from its own layer or the layers below it. Siblings joined with `:` are independent of each other. The `import-linter` check fails on a violation and on an ignored import that no longer matches.
+The `cli-layers` contract in `factory/cli/pyproject.toml` orders the packages from `tbhbdev.cli` at the top down to `tbhbdev.content.model` at the bottom. A module imports only from its own layer or the layers below it. Siblings joined with `:` are independent of each other. The `import-linter` check fails on a violation and on an ignored import that no longer matches.
 
 ## Command registration
 

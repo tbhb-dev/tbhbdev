@@ -111,6 +111,7 @@ type: Reference
 | `TBHBDEV_AGENT_RUN` | `runtime.agent_run` | `runtime` | nonempty marker | off | `gh`, pre-push guard | `environment` | No | active |
 | `TBHBDEV_BAZEL_COUNTS` | `runtime.bazel_counts` | `runtime` | path | no counts file | Bazel wrapper | `environment` | No | active |
 | `TBHBDEV_BAZEL_REAL` | `runtime.bazel_real` | `runtime` | executable path | required | Bazel wrapper | `environment` | No | active |
+| `TBHBDEV_CLI_BUNDLE_SECONDS` | `runtime.cli_bundle_seconds` | `runtime` | seconds | unavailable | agent run handoff | `environment` | No | active |
 | `TBHBDEV_IDENTITY_MODEL` | `runtime.identity_model` | `runtime` | model name | use detected model | identity hook | `environment` | No | active |
 | `TBHBDEV_REQUIRE_IDENTITY` | `runtime.require_identity` | `runtime` | 1 marker | off | identity hook | `environment` | No | active |
 | `TBHBDEV_RUN_LOG` | `runtime.run_log` | `runtime` | path | no run log | hook, pr, command-line tool | `environment` | No | active |

@@ -185,6 +185,8 @@ Run-host finds harness executables through the account’s PATH, then `$HOME/.lo
 
 Each run also gets `bazel` and `bazelisk` launchers in a `bazel-launchers` directory under its private tmpdir, outside the checkout, and the harness PATH lists that directory first. Each launcher names the real executable (the pinned Bazelisk, else Bazel, found on the remaining search path) in `TBHBDEV_BAZEL_REAL` and runs `tbhbdev bazel-wrapper`, which sends one `bazel_invocation` record per build, test, run, coverage or query. When the host finds no Bazel, the launchers are not created and the launch goes on. The Bazel shim build uses the host's own Bazel.
 
+The completion record reports bundle transfer and installation, worktree preparation, hooks and their shims, the pre-run sweep and cache discovery, and harness launch in `phase_seconds`. The `setup` total includes bundle transfer when measured. `first_bazel` reports wall time for the first harness invocation through the launcher. It gives the Bazel client startup time for a server restart, zero for a warm server, and `null` when the build events lack startup timing. It also reports analysis time when available. The completion export includes `tbhb.run.profile` and `host.name`.
+
 Host tools use a fixed search path with optional absolute directories from `host_path`. Harness lookup keeps the `mise/shims` refusal: configure a fixed install directory on the account’s PATH. Remote launch and transfer scripts include the account’s `$HOME/.local/bin`, so they can find tmux there.
 
 Codex uses the account’s existing executable. A missing executable still fails with `host executable codex was not found on PATH <directories>`. Codex uses full access with its network proxy off.

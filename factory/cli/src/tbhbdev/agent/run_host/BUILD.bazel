@@ -61,7 +61,6 @@ cli_py_library(
     name = "completion",
     srcs = ["completion.py"],
     imports = ["../../.."],
-    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":auth",
@@ -72,6 +71,7 @@ cli_py_library(
         ":paths",
         ":record_export",
         ":run_usage",
+        ":state",
         ":trace",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:process_group",

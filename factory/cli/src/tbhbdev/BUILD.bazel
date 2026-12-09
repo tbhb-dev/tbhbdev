@@ -6,6 +6,16 @@ load("//factory/cli:python.bzl", "cli_py_library")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
+exports_files(
+    [
+        "schemas/core.cue",
+        "schemas/issue.cue",
+        "schemas/review.cue",
+        "schemas/taxonomy.cue",
+    ],
+    visibility = ["//factory/cli/src/tbhbdev/content:__pkg__"],
+)
+
 filegroup(
     name = "module_entrypoint",
     srcs = [
@@ -46,8 +56,8 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":content_decision_record",
-        ":content_model",
+        "//factory/cli/src/tbhbdev/content:decision_record",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:json",
     ],
 )
@@ -70,38 +80,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/bazel:wrapper",
         "//factory/cli/src/tbhbdev/run_telemetry:tool_calls",
         "//factory/cli/src/tbhbdev/session_archive:fetch",
-    ],
-)
-
-cli_py_library(
-    name = "content_model",
-    srcs = ["content_model.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/support:json",
-        "@cli_pip//markdown_it_py",
-        "@cli_pip//mdit_py_plugins",
-    ],
-)
-
-cli_py_library(
-    name = "content_vet",
-    srcs = ["content_vet.py"],
-    data = [
-        ":schemas/core.cue",
-        ":schemas/issue.cue",
-        ":schemas/taxonomy.cue",
-        "//factory/cli:schemas",
-        "//factory/cli/src/tbhbdev/pm:schema_files",
-    ],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":content_model",
-        ":cue_runtime",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 
@@ -129,7 +107,6 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":content_vet",
         ":issue_check",
         ":issue_edit",
         ":issue_help",
@@ -144,6 +121,7 @@ cli_py_library(
         ":userconfig_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:vet",
         "//factory/cli/src/tbhbdev/content/issue:plans",
         "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/content/issue:read_snapshot",
@@ -173,7 +151,7 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":content_model",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:json",
     ],
 )
@@ -184,8 +162,8 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":content_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/content/issue:edit",
         "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/support:exit_codes",
@@ -198,9 +176,9 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":content_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/content/issue:journal",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:prose",
@@ -216,10 +194,10 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":content_vet",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
+        "//factory/cli/src/tbhbdev/content:vet",
         "//factory/cli/src/tbhbdev/content/issue:read",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
@@ -360,36 +338,6 @@ py_binary(
     deps = [
         ":cli",
         "//factory/cli/src/tbhbdev:command_modules",
-    ],
-)
-
-cli_py_library(
-    name = "content_decision_record",
-    srcs = ["content_decision_record.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":content_model",
-        "//factory/cli/src/tbhbdev/support:json",
-    ],
-)
-
-cli_py_library(
-    name = "content_review",
-    srcs = ["content_review.py"],
-    data = [
-        ":schemas/core.cue",
-        ":schemas/issue.cue",
-        ":schemas/review.cue",
-        "//factory/cli:schemas",
-    ],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":content_model",
-        ":cue_runtime",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/src/tbhbdev/support:process",
     ],
 )
 

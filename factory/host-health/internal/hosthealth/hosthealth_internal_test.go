@@ -205,6 +205,8 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "h", "extra"},
 		{hostFlag, "h", "-tls-cert", "c"},
 		{hostFlag, "h", "-tls-key", "k"},
+		{scheduleCommand, applyCommand},
+		{scheduleCommand, applyCommand, "-hosts", "h", hostFlag, "h"},
 		{"certificate", "status"},
 		{"certificate", "status", "-nope"},
 	} {

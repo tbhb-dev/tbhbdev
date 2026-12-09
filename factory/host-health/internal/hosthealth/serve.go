@@ -33,21 +33,11 @@ const (
 // memoizes Start, so a failed attempt cannot start again: each attempt builds
 // fresh workers. Readiness holds only while both workers poll.
 func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
-	var options sdk.Options
-
-	options.HostPort, options.Namespace = cfg.address, namespace
-
-	if cfg.tlsCA != "" || cfg.tlsCert != "" {
-		conf, err := tlsConfig(cfg)
-		if err != nil {
-			return fmt.Errorf("configure TLS: %w", err)
-		}
-
-		options.ConnectionOptions.TLS = conf
+	options, err := clientOptions(cfg)
+	if err != nil {
+		return err
 	}
 
-	// A lazy client dials on first use, so an unreachable server fails Start
-	// and not the build of the workers.
 	rpc, err := sdk.NewLazyClient(options)
 	if err != nil {
 		return fmt.Errorf("build Temporal client: %w", err)
@@ -97,6 +87,25 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	return nil
 }
 
+// clientOptions builds the Temporal client options of cfg. The client they build is lazy: it dials on first use,
+// so an unreachable server fails Start or the first call and not the build.
+func clientOptions(cfg config) (sdk.Options, error) {
+	var options sdk.Options
+
+	options.HostPort, options.Namespace = cfg.address, namespace
+
+	if cfg.tlsCA != "" || cfg.tlsCert != "" {
+		conf, err := tlsConfig(cfg)
+		if err != nil {
+			return options, fmt.Errorf("configure TLS: %w", err)
+		}
+
+		options.ConnectionOptions.TLS = conf
+	}
+
+	return options, nil
+}
+
 // healthServer answers /healthz while the process runs and /readyz while ready is set.
 func healthServer(ready *atomic.Bool) *http.Server {
 	mux := http.NewServeMux()
@@ -140,10 +149,10 @@ func attempt(ctx context.Context, rpc sdk.Client, host string, ready *atomic.Boo
 	hostOptions.DisableWorkflowWorker = true
 	hostOptions.WorkerStopTimeout, hostOptions.OnFatalError = stopTimeout, onFatal
 
-	workers := []worker.Worker{
-		worker.New(rpc, taskQueue, sharedOptions),
-		worker.New(rpc, hostQueue+host, hostOptions),
-	}
+	shared := worker.New(rpc, taskQueue, sharedOptions)
+	shared.RegisterWorkflowWithOptions(Sweep, sweepOptions())
+
+	workers := []worker.Worker{shared, worker.New(rpc, hostQueue+host, hostOptions)}
 
 	var err error
 

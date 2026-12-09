@@ -25,7 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tbhbdev.content_model import normalize
+from tbhbdev.content.model import normalize
 
 SHARED = Path("factory/cli/schemas")
 PM = Path("factory/cli/src/tbhbdev/pm/schemas")
@@ -311,6 +311,6 @@ py_test(
     ],
     main = "vet_templates.py",
     deps = [
-        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:model",
     ],
 )

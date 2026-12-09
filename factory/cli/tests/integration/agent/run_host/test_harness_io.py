@@ -293,8 +293,8 @@ def test_harness_measures_setup_and_model_seconds(
     run.begun, run.deadline = 1000.0, 2000.0
     run.files.write("prompt", "example")
     child = Child()
-    # The deadline check, the launch, then the end of the wait.
-    ticks = iter([1001.0, 1004.5, 1024.5, 9999.0])
+    # Harness preparation, the deadline check, launch, and the end of the wait.
+    ticks = iter([1000.5, 1001.0, 1004.5, 1024.5, 9999.0])
     monkeypatch.setattr(time, "monotonic", lambda: next(ticks))
 
     def launch(*_args: object, **kwargs: object) -> Child:

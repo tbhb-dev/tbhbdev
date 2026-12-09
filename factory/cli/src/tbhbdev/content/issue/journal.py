@@ -13,7 +13,7 @@ from subprocess import CalledProcessError  # nosec B404
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.support import locks
 
 if TYPE_CHECKING:

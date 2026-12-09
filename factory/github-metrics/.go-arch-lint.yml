@@ -14,6 +14,7 @@ components:
   appauth: {in: internal/appauth}
   backfill: {in: internal/backfill}
   budget: {in: internal/budget}
+  deploy: {in: deploy}
   ghclient: {in: internal/ghclient}
   receiver: {in: internal/receiver}
   reconcile: {in: internal/reconcile}
@@ -67,6 +68,8 @@ deps:
   telemetry:
     mayDependOn: [telemetry]
     canUse: [otel, otlp, protobuf]
+  deploy:
+    mayDependOn: [deploy]  # no imports from the module; go-arch-lint rejects an empty list
   version:
     mayDependOn: [version]
   worker:
