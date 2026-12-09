@@ -189,19 +189,11 @@ func TestGaugesFollowTheNewestInput(t *testing.T) {
 	require.NoError(t, err)
 
 	gauges = one.gauges(t)
-	require.Equal(t, []string{"a/"}, mapKeys(gauges[lastAskedName]))
+	require.Len(t, gauges[lastAskedName], 1)
+	require.True(t, hasStamp(gauges[lastAskedName], "a/"))
 	require.False(t, hasStamp(gauges[lastOKName], "b/reachable"))
 	require.True(t, hasStamp(gauges[lastOKName], "a/reachable"))
 	require.True(t, hasStamp(gauges[lastOKName], testHost+"/disk"))
-}
-
-func mapKeys(values map[string]float64) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-
-	return keys
 }
 
 func TestStuckReadingStartsOnceAndGetsNoStamp(t *testing.T) {
