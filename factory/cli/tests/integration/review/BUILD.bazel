@@ -23,6 +23,7 @@ cli_py_test(
     srcs = ["test_review.py"],
     data = ["//:cli_check_inputs"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:baseline",
@@ -43,6 +44,7 @@ cli_py_test(
     name = "test_review_doc",
     srcs = ["test_review_doc.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["imported"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:attribution",
@@ -60,6 +62,7 @@ cli_py_test(
     name = "test_review_prompt",
     srcs = ["test_review_prompt.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev/review:review_doc",
