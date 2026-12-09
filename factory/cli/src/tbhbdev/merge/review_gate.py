@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict, cast
 
-from tbhbdev.identity.trailers import KEY_GEN
+from tbhbdev.identity.trailers import KEY_GEN, WRAPPED_VALUE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -23,7 +23,9 @@ MIN_APPROVALS = 1
 HEAD_SHA = re.compile(r"[0-9a-f]{40}")
 
 # The lines that name the run that wrote or opened a pull request.
-AUTHOR_LINE = re.compile(r"^(?:Generated-by|Opened-by):[ \t]*LLM\b(.*)$", re.MULTILINE)
+AUTHOR_LINE = re.compile(
+    rf"^(?:Generated-by|Opened-by):[ \t]*LLM\b({WRAPPED_VALUE})$", re.MULTILINE
+)
 CHECK_RUN_URL = re.compile(r"/job/(\d+)")
 
 
