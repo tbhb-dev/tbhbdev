@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Profile, Settings
 
 

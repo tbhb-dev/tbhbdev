@@ -82,7 +82,7 @@ name = "CLI import layers"
 type = "layers"
 unmatched_ignore_imports_alerting = "error"
 layers = [
-  "tbhbdev.cli",
+  "tbhbdev.cli | tbhbdev.testing",
   "tbhbdev.admin | tbhbdev.analytics | tbhbdev.adr | tbhbdev.agy | tbhbdev.issue | tbhbdev.secret | tbhbdev.prose_check | tbhbdev.gitleaks_check | tbhbdev.loop_conform | tbhbdev.self_improve",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.content | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.read | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.adr_decision",
@@ -660,7 +660,7 @@ testpaths = ["tests"]
 
 [tool.mutmut]
 source_paths = ["src"]
-do_not_mutate = ["tests/*"]
+do_not_mutate = ["tests/*", "src/tbhbdev/testing/*"]
 # Tests read project fixtures and docs as well as Python sources.
 also_copy = [".github", "docs", "schemas"]
 
@@ -718,7 +718,6 @@ max-complexity = 15
 "tests/integration/agent/run_host/test_completion_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_execution_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_publication_io.py" = ["TID251"]
-"tests/integration/agent/run_host/test_republish_io.py" = ["TID251"]
 "tests/integration/agent/run_host/test_workspace_io.py" = ["TID251"]
 "tests/integration/agent/test_rescue_io.py" = ["TID251"]
 "tests/integration/agent/test_sweep.py" = ["TID251"]
@@ -759,7 +758,6 @@ max-complexity = 15
 "tests/unit/guard/test_pre_push_guard_hooks_io.py" = ["TID251"]
 "tests/unit/guard/test_pre_push_guard_host_names.py" = ["TID251"]
 "tests/unit/host/test_command_io.py" = ["TID251"]
-"tests/unit/host/test_repair_io.py" = ["TID251"]
 "tests/unit/install/git/test_hooks_io.py" = ["TID251"]
 "tests/unit/install/git/test_lock_io.py" = ["TID251"]
 "tests/unit/merge/test_github_io.py" = ["TID251"]
@@ -797,3 +795,7 @@ ignore_decorators = ["@pytest.fixture"]
 # The Markdown parser is imported by the next change in this stack; drop this
 # once that change has merged.
 DEP002 = ["markdown-it-py", "mdit-py-plugins"]
+
+[tool.uv.build-backend]
+# Test helpers stay out of the wheel.
+wheel-exclude = ["tbhbdev/testing/**"]

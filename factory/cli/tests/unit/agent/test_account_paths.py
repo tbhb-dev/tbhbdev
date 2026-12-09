@@ -3,11 +3,15 @@
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 lazy from collections.abc import Callable
 
 import pytest
 
 from tbhbdev.agent import credentials
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.parametrize("origin", ["Path.home", "expanduser", "HOME"])
@@ -17,13 +21,13 @@ from tbhbdev.agent import credentials
 )
 def test_test_io_refuses_cached_account_codex_writes(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     origin: str,
     operation: str,
     guard_account_codex_writes: Callable[[Path], None],
 ) -> None:
     home = tmp_path / "account"
-    monkeypatch.setenv("HOME", str(home))
+    mocker.patch.dict(os.environ, {"HOME": str(home)})
     if origin == "Path.home":
         cached = Path.home()
     elif origin == "expanduser":
@@ -37,8 +41,8 @@ def test_test_io_refuses_cached_account_codex_writes(
     safe = tmp_path / "safe"
     safe.write_text("fixture")
     owner = sys.modules[guard_account_codex_writes.__module__]
-    monkeypatch.setattr(owner, "ACCOUNT_CODEX_HOME", directory)
-    monkeypatch.setenv("HOME", str(tmp_path / "scratch"))
+    mocker.patch.object(owner, "ACCOUNT_CODEX_HOME", autospec=False, new=directory)
+    mocker.patch.dict(os.environ, {"HOME": str(tmp_path / "scratch")})
 
     def attempt() -> None:
         if operation == "write":
@@ -66,7 +70,7 @@ def test_test_io_refuses_cached_account_codex_writes(
 
 def test_production_auth_copy_and_refresh_are_the_only_account_write_exception(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     guard_account_codex_writes: Callable[[Path], None],
 ) -> None:
     directory = tmp_path / "account" / ".codex"
@@ -78,7 +82,7 @@ def test_production_auth_copy_and_refresh_are_the_only_account_write_exception(
     destination = tmp_path / "private/auth.json"
     destination.parent.mkdir()
     owner = sys.modules[guard_account_codex_writes.__module__]
-    monkeypatch.setattr(owner, "ACCOUNT_CODEX_HOME", directory)
+    mocker.patch.object(owner, "ACCOUNT_CODEX_HOME", autospec=False, new=directory)
     before = credentials.auth_copy(source, destination)
     after = (
         '{"tokens":{"id_token":"fixture-id","access_token":"fixture-access",'

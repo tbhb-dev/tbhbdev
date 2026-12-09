@@ -8,6 +8,7 @@ from pathlib import Path
 lazy from collections.abc import Mapping
 
 import pytest
+from pytest_mock import MockerFixture
 from tbhbops_cli import cli, config
 from tbhbops_cli.common import CliError
 
@@ -724,11 +725,12 @@ def test_the_connect_commands_parse_their_arguments() -> None:
 
 
 def test_the_real_system_names_the_host_in_lowercase_without_its_domain(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setattr(cli.socket, "gethostname", lambda: "MAC-B.sub.example.invalid")
+    gethostname = mocker.patch.object(cli.socket, "gethostname", autospec=True)
+    gethostname.return_value = "MAC-B.sub.example.invalid"
     assert cli.real_system().hostname == "mac-b"
-    monkeypatch.setattr(cli.socket, "gethostname", lambda: "Plain")
+    gethostname.return_value = "Plain"
     assert cli.real_system().hostname == "plain"
 
 

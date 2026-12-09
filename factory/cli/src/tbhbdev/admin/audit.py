@@ -11,7 +11,7 @@ lazy from pathlib import Path
 
 from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
-lazy from tbhbdev.admin.policy import Decision
+lazy from tbhbdev.admin.policy.rules import Decision
 
 FILE_MODE = 0o600
 DIRECTORY_MODE = 0o700

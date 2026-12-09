@@ -15,7 +15,7 @@ from tbhbdev.support import polling, ssh
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 

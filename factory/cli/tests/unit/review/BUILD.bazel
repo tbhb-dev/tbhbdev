@@ -24,6 +24,7 @@ cli_py_test(
     name = "test_review_policy",
     srcs = ["test_review_policy.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_policy",
@@ -36,6 +37,7 @@ cli_py_test(
     name = "test_review_threads",
     srcs = ["test_review_threads.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/review",
@@ -63,6 +65,7 @@ cli_py_test(
     name = "test_review_doc",
     srcs = ["test_review_doc.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/review:review_doc",
         "//factory/cli/tests:conftest",

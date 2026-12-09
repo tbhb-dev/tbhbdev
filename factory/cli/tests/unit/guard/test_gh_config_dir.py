@@ -4,6 +4,7 @@
 
 import io
 import json
+import os
 import sys
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from stub_fixtures import stubs as stubs  # noqa: PLC0414
 import tbhbdev.guard.gh_config_dir as guard
 
 if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
     from stub_fixtures import Stubs
 
 
@@ -38,18 +40,19 @@ def test_hook_contract(
     command: str,
     *,
     agy: bool,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    mocker.patch.dict(os.environ)
     if value is None:
-        monkeypatch.delenv("GH_CONFIG_DIR", raising=False)
+        os.environ.pop("GH_CONFIG_DIR", None)
     else:
-        monkeypatch.setenv("GH_CONFIG_DIR", value)
+        os.environ["GH_CONFIG_DIR"] = value
     if agy:
         stdin = json.dumps({"toolCall": {"args": {"CommandLine": command}}})
     else:
         stdin = json.dumps({"tool_input": {"command": command}})
-    monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(stdin)})
     assert guard.main() == 0
     captured = capsys.readouterr()
     assert captured.err == ""
@@ -73,11 +76,12 @@ def test_hook_contract(
 def test_non_gh_commands_pass(
     command: str,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.delenv("GH_CONFIG_DIR", raising=False)
     payload = {"tool_input": {"command": command}}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     assert capsys.readouterr() == ("", "")
 
@@ -91,11 +95,12 @@ def test_hook_never_runs_gh(
     value: str,
     stubs: Stubs,
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("GH_CONFIG_DIR", value)
     payload = {"tool_input": {"command": "gh auth status"}}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(json.dumps(payload))})
     assert guard.main() == 0
     assert bool(capsys.readouterr().out) is (not value)
     assert stubs.calls() == []
@@ -104,21 +109,21 @@ def test_hook_never_runs_gh(
 @pytest.mark.parametrize("payload", ["", "{bad", "[]", "{}"])
 def test_bad_stdin_passes(
     payload: str,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
+    mocker.patch.dict(vars(sys), {"stdin": io.StringIO(payload)})
     assert guard.main() == 0
     assert capsys.readouterr() == ("", "")
 
 
 def test_hook_crashes_fail_open(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def crash() -> None:
         raise RuntimeError
 
-    monkeypatch.setattr(guard, "read_hook_stdin", crash)
+    mocker.patch.object(guard, "read_hook_stdin", autospec=True, side_effect=crash)
     assert guard.main() == 0
     assert capsys.readouterr() == ("", "")
 
@@ -196,18 +201,22 @@ def test_a_gh_call_without_the_variable_in_the_hook_environment_is_denied() -> N
 
 
 def test_refusals_name_their_rules(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     sent: list[tuple[str, str]] = []
 
     def stub(rule: str, _tool: str, hook: str) -> None:
         sent.append((rule, hook))
 
-    monkeypatch.setattr("tbhbdev.guard.gh_config_dir.send_refusal", stub)
+    mocker.patch(
+        "tbhbdev.guard.gh_config_dir.send_refusal", autospec=True, side_effect=stub
+    )
     for command, own in [("gh api user", ""), ("GH_CONFIG_DIR=/x gh api user", "/own")]:
         monkeypatch.setenv("GH_CONFIG_DIR", own)
         stdin = json.dumps({"tool_input": {"command": command}})
-        monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+        mocker.patch.dict(vars(sys), {"stdin": io.StringIO(stdin)})
         assert guard.main() == 0
         capsys.readouterr()
     assert sent == [

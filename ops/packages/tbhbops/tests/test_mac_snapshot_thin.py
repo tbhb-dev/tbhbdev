@@ -1,9 +1,8 @@
 import subprocess
 from datetime import datetime
-from unittest.mock import Mock, call
 
 import pytest
-
+from pytest_mock import MockerFixture, MockType
 from tbhbops import mac_snapshot_thin as thinner
 
 LIST = ("/usr/bin/tmutil", "listlocalsnapshotdates", "/")
@@ -17,12 +16,10 @@ NEWEST = "2026-11-25-110000"
 
 
 @pytest.fixture
-def run(monkeypatch: pytest.MonkeyPatch) -> Mock:
-    noon = datetime(2026, 11, 25, 12).timestamp()  # noqa: DTZ001
-    monkeypatch.setattr(thinner.time, "time", lambda: noon)
-    runner = Mock()
-    monkeypatch.setattr(thinner.subprocess, "run", runner)
-    return runner
+def run(mocker: MockerFixture) -> MockType:
+    noon = datetime(2026, 11, 25, 12).timestamp()
+    mocker.patch.object(thinner.time, "time", autospec=True, return_value=noon)
+    return mocker.patch.object(thinner.subprocess, "run", autospec=True)
 
 
 def df(available: int) -> str:
@@ -33,14 +30,14 @@ def df(available: int) -> str:
     )
 
 
-def respond(run: Mock, *outputs: str) -> None:
+def respond(run: MockType, *outputs: str) -> None:
     run.side_effect = [
         subprocess.CompletedProcess([], 0, stdout=output) for output in outputs
     ]
 
 
 def test_prune_by_age_and_recheck_space(
-    run: Mock, capsys: pytest.CaptureFixture[str]
+    run: MockType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     respond(
         run, f"{HEADER}{EXACT}\n{OLD}\n", df(2000), "Deleted", df(3600), HEADER + EXACT
@@ -68,7 +65,7 @@ def test_prune_by_age_and_recheck_space(
 
 
 def test_space_pressure_deletes_oldest_first_until_above_target(
-    run: Mock, capsys: pytest.CaptureFixture[str]
+    run: MockType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     respond(
         run,
@@ -97,7 +94,7 @@ def test_space_pressure_deletes_oldest_first_until_above_target(
 
 
 def test_no_snapshots_is_safe_even_under_pressure(
-    run: Mock, capsys: pytest.CaptureFixture[str]
+    run: MockType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     respond(run, HEADER, df(2000), df(2000), HEADER)
     assert thinner.main() == 0
@@ -105,19 +102,19 @@ def test_no_snapshots_is_safe_even_under_pressure(
     assert "snapshots_before=0 snapshots_after=0" in capsys.readouterr().out
 
 
-def test_exactly_fifteen_percent_does_not_trigger_thinning(run: Mock) -> None:
+def test_exactly_fifteen_percent_does_not_trigger_thinning(run: MockType) -> None:
     respond(run, HEADER + RECENT, df(3000), df(3000), HEADER + RECENT)
     assert thinner.main() == 0
     assert [entry.args[0] for entry in run.call_args_list] == [LIST, DF, DF, LIST]
 
 
 def test_failed_probe_emits_one_summary_line(
-    run: Mock, capsys: pytest.CaptureFixture[str]
+    run: MockType, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run.side_effect = subprocess.CalledProcessError(1, LIST)
     assert thinner.main() == 1
     assert run.call_args_list == [
-        call(
+        mocker.call(
             LIST,
             check=True,
             capture_output=True,
