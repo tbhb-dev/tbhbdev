@@ -11,10 +11,10 @@ from tbhbops_cli.o11y.smoke import (
     runtime,
     safety,
 )
-from unit.o11y.smoke.grafana_fixture import packed
-from unit.o11y.smoke.metrics_fixture import RULES, vector
-from unit.o11y.smoke.stack_fixture import SOURCE, instance_c
-from unit.o11y.smoke.stage_contracts import (
+from tbhbops_cli.testing.grafana_fixture import packed
+from tbhbops_cli.testing.metrics_fixture import RULES, vector
+from tbhbops_cli.testing.stack_fixture import SOURCE, instance_c
+from tbhbops_cli.testing.stage_contracts import (
     check_http_failure,
     check_process_failure,
     check_stage_protocol,

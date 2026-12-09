@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from tbhbops.o11y import smoke_capacity as cap
 from tbhbops.o11y import smoke_query as q
 lazy from tbhbops.o11y.validate import Document

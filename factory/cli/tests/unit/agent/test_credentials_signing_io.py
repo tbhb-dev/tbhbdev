@@ -12,17 +12,22 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from agent_host_example import build_settings, constant, run_request
-from unit.agent.test_agent_credentials import VALUES
-from unit.agent.test_agent_credentials import fake_reader as credentials_fake_reader
 
+from tbhbdev import secrets
 from tbhbdev.agent import credentials, process_group
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.credential_values import VALUES, reader
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from typing import BinaryIO
 
-fake_reader = credentials_fake_reader
+
+@pytest.fixture(autouse=True)
+def fake_reader(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    calls: list[str] = []
+    monkeypatch.setattr(secrets, "read", reader(VALUES, calls))
+    return calls
 
 
 @pytest.mark.parametrize("source", ["file", "reference"])

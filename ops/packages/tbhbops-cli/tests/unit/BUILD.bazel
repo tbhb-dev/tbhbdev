@@ -34,6 +34,7 @@ ops_py_test(
     paths = UNIT_TESTS,
     deps = [
         "//ops/packages/tbhbops-cli/src",
+        "//ops/packages/tbhbops-cli/src/tbhbops_cli/testing",
         "//ops/packages/tbhbops-cli/tests:o11y_test_helpers",
         "//ops/packages/tbhbops/src",
         "@cli_pip//pytest",

@@ -22,11 +22,12 @@ cli_py_test(
     name = "test_agent",
     srcs = ["test_agent.py"],
     imports = ["../.."],
-    tags = ["imported"],
     deps = [
         "//factory/cli/src/tbhbdev/config:agent",
         "//factory/cli/src/tbhbdev/config:model",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_table",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -38,8 +39,11 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/config:model",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_table",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/config:test_agent_support",
         "@cli_pip//pytest",
     ],
 )
@@ -50,9 +54,10 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_table",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/config:test_agent_support",
         "@cli_pip//pytest",
     ],
 )
@@ -63,9 +68,10 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/config:agent",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:model",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_table",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/config:test_agent_support",
         "@cli_pip//pytest",
     ],
 )

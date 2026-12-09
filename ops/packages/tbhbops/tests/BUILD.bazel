@@ -31,27 +31,14 @@ py_library(
 )
 
 py_library(
-    name = "tests",
-    srcs = [
-        "__init__.py",
-        "deploy_fakes.py",
-        "deploy_model.py",
-        "deploy_receiver.py",
-        "ssh_argv.py",
-    ],
-    visibility = ["//ops/packages/tbhbops/tests:__subpackages__"],
-    deps = [
-        "//ops/packages/tbhbops/src",
-        "@cli_pip//pytest",
-    ],
-)
-
-py_library(
     name = "conftest",
     testonly = True,
     srcs = ["conftest.py"],
     visibility = ["//ops/packages/tbhbops/tests:__subpackages__"],
-    deps = ["@cli_pip//hypothesis"],
+    deps = [
+        "//ops/packages/tbhbops/src",
+        "@cli_pip//hypothesis",
+    ],
 )
 
 py_library(
@@ -74,8 +61,8 @@ py_library(
     # Share execution requirements with deployment_unit_test, which precompiles the same sources.
     tags = ["block-network"],
     deps = [
-        ":tests",
         "//ops/packages/tbhbops/src",
+        "//ops/packages/tbhbops/src/tbhbops/testing",
         "@cli_pip//pytest",
     ],
 )
@@ -88,8 +75,8 @@ TEST_DATA = glob(["testdata/**"]) + [
 
 TEST_DEPS = [
     ":conftest",
-    ":tests",
     "//ops/packages/tbhbops/src",
+    "//ops/packages/tbhbops/src/tbhbops/testing",
     "@cli_pip//ansible_core",
     "@cli_pip//hypothesis",
     "@cli_pip//jinja2",

@@ -5,7 +5,6 @@ from itertools import permutations
 from typing import TYPE_CHECKING, cast
 
 import pytest
-
 from tbhbops import tailnet_addresses as ta
 
 if TYPE_CHECKING:

@@ -10,6 +10,8 @@ lazy from collections.abc import Mapping, Sequence
 
 from tbhbops.o11y import init, smoke
 from tbhbops.o11y import smoke_access as access
+lazy from tbhbops.o11y.validate import Document
+
 from tbhbops_cli import cli
 from tbhbops_cli.o11y.runner import Result
 from tbhbops_cli.o11y.smoke import (
@@ -18,10 +20,15 @@ from tbhbops_cli.o11y.smoke import (
     transport,
 )
 from tbhbops_cli.o11y.smoke import setup as setup_stage
-from test_o11y_cli import Fake
-from test_receipt import Http as ReceiptHttp
-from unit.o11y.smoke.runtime_fixture import ARTIFACTS, HOST, OUT, Engine, make_system
-lazy from tbhbops.o11y.validate import Document
+from tbhbops_cli.testing.o11y_fixture import Fake
+from tbhbops_cli.testing.receipt_fixture import Http as ReceiptHttp
+from tbhbops_cli.testing.runtime_fixture import (
+    ARTIFACTS,
+    HOST,
+    OUT,
+    Engine,
+    make_system,
+)
 
 
 def packed(data: object) -> bytes:
