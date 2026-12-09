@@ -672,7 +672,7 @@ def collector(status: int = 200) -> Generator[tuple[str, list[dict[str, str]]]]:
     received: list[dict[str, str]] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: V107 -- http.server calls this by name.
+        def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             record = body["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
             line = {a["key"]: a["value"]["stringValue"] for a in record["attributes"]}
@@ -680,7 +680,7 @@ def collector(status: int = 200) -> Generator[tuple[str, list[dict[str, str]]]]:
             self.send_response(status)
             self.end_headers()
 
-        @override  # noqa: V105
+        @override
         def log_message(self, format: str, *args: object) -> None:
             pass
 
