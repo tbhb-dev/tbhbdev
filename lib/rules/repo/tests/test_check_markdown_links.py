@@ -8,6 +8,7 @@ from pathlib import Path
 lazy import subprocess
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from repo.tests import check_markdown_links as checker
 
@@ -352,9 +353,7 @@ def test_tracked_files_walk(tmp_path: Path) -> None:
     assert checker.tracked_files(tmp_path, None) == {"a.md", "d/b.md"}
 
 
-def test_tracked_files_git_output(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_tracked_files_git_output(tmp_path: Path, mocker: MockerFixture) -> None:
     calls: list[list[str]] = []
 
     def fake_run(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
@@ -363,7 +362,7 @@ def test_tracked_files_git_output(
             command, 0, stdout=b"a.md\0d/b.md\0", stderr=b""
         )
 
-    monkeypatch.setattr(checker.subprocess, "run", fake_run)
+    mocker.patch.object(checker.subprocess, "run", autospec=True, side_effect=fake_run)
     assert checker.tracked_files(tmp_path, "git") == {"a.md", "d/b.md"}
     assert calls == [["git", "ls-files", "-z"]]
 
@@ -452,13 +451,13 @@ def test_check_fails_when_nothing_is_scanned(tmp_path: Path) -> None:
 
 def test_check_fails_on_empty_git_listing(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def fake_run(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
 
-    monkeypatch.setattr(checker.subprocess, "run", fake_run)
+    mocker.patch.object(checker.subprocess, "run", autospec=True, side_effect=fake_run)
     message = f"{tmp_path}: no tracked Markdown files to check"
     assert checker.check(tmp_path, "git") == [message]
     assert checker.main([str(tmp_path), "--git=git"]) == 1

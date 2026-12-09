@@ -16,6 +16,7 @@ COMPOSE = APP / "compose.yaml"
 
 IMAGE_DIGEST_RE = re.compile(r"[^@]+@sha256:[0-9a-f]{64}")
 LOCALLY_BUILT_SERVICES = {"postgres"}
+LOCAL_IMAGE_RE = re.compile(r"^shared-postgres:[A-Za-z0-9_.-]+$")
 
 
 @pytest.fixture
@@ -66,6 +67,9 @@ def test_no_image_pins_an_all_zero_digest(compose: dict[str, Any]) -> None:
 def test_postgres_uses_the_locally_built_image_tag(compose: dict[str, Any]) -> None:
     postgres = compose["services"]["postgres"]
     assert postgres["image"] == "shared-postgres:17"
+    assert LOCAL_IMAGE_RE.fullmatch(postgres["image"])
+    assert "@" not in postgres["image"]
+    assert postgres["pull_policy"] == "never"
     assert postgres["user"] == "999:999"
 
 

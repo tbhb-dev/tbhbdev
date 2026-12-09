@@ -37,6 +37,14 @@ def live_in(mocker: MockerFixture, top: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_mise_binary(mocker: MockerFixture) -> None:
+    """Hide mise, which resolve would otherwise find under /usr/local/bin and run."""
+    mocker.patch.object(
+        cr.pinned_resolve, "_find_mise", autospec=True, return_value=None
+    )
+
+
+@pytest.fixture(autouse=True)
 def pinned_data_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "empty"))
     monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))

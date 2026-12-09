@@ -194,6 +194,7 @@ cli_py_library(
     deps = [
         ":content_vet",
         ":issue_check",
+        ":issue_edit",
         ":issue_help",
         ":issue_ids",
         ":issue_import",
@@ -236,6 +237,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_edit",
+    srcs = ["issue_edit.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":content_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_edit",
+        "//factory/cli/src/tbhbdev/content:issue_read",
+        "//factory/cli/src/tbhbdev/support:exit_codes",
+    ],
+)
+
+cli_py_library(
     name = "issue_move_touches",
     srcs = ["issue_move_touches.py"],
     imports = [".."],
@@ -246,7 +261,9 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content:issue_journal",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/support:exit_codes",
+        "//factory/cli/src/tbhbdev/support:tools",
     ],
 )
 
@@ -258,11 +275,13 @@ cli_py_library(
     deps = [
         ":content_vet",
         "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issue_read",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content:org_fields",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
     ],
 )
 
@@ -339,7 +358,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":userconfig",
-        "@cli_pip//tbhb_telemetry",
+        "//lib/telemetry/src/tbhb_telemetry",
     ],
 )
 

@@ -20,7 +20,7 @@ def test_issue_help_lists_every_dispatched_command(
     flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     expected = (
-        "amend block check close comment create decision expire export ids import "
+        "amend block check close comment create decision edit expire export ids import "
         "link link-sub list lint move move-touches pickup record-audit "
         "refresh relations-audit reopen replay restore show supersede unblock "
         "unlink-sub update view withdraw"
