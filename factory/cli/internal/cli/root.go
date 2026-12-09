@@ -52,23 +52,6 @@ type CommandInvocation struct {
 // Command runs a classified subcommand and returns its exit status.
 type Command func(ctx context.Context, inv CommandInvocation) int
 
-// Observer runs one named command and returns its exit status.
-type Observer func(ctx context.Context, name string, run func(context.Context) int) int
-
-// Instrument routes every command through the observer. The arguments and
-// streams reach the command as before, and the observer sees only its name.
-func Instrument(commands map[string]Command, observe Observer) map[string]Command {
-	wrapped := make(map[string]Command, len(commands))
-
-	for name, cmd := range commands {
-		wrapped[name] = func(ctx context.Context, inv CommandInvocation) int {
-			return observe(ctx, name, func(ctx context.Context) int { return cmd(ctx, inv) })
-		}
-	}
-
-	return wrapped
-}
-
 // Run executes the root command or dispatches a named command using the caller's context and streams.
 func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
 	ctxErr := ctx.Err()

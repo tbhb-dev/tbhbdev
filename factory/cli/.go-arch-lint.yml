@@ -32,11 +32,11 @@ components:
 deps:
   cli: {mayDependOn: [cli, worktree]}
   credential: {mayDependOn: [credential]}
-  e2e: {mayDependOn: [e2e], canUse: [testscript, otlp_proto]}
-  e2e_main: {mayDependOn: [e2e_main, cli, telemetry]}
+  e2e: {mayDependOn: [e2e], canUse: [testscript]}
+  e2e_main: {mayDependOn: [e2e_main, cli]}
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
-  main: {mayDependOn: [main, cli, telemetry]}
+  main: {mayDependOn: [main, cli]}
   releaseverify: {mayDependOn: [releaseverify]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
   telemetry: {mayDependOn: [telemetry], canUse: [otel, otlp_proto]}

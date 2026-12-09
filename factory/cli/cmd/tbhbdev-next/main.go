@@ -10,12 +10,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(telemetry.ParentFromEnv(context.Background(), nil), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := cli.Run(ctx, cli.Invocation{
 		Args:        os.Args[1:],
 		Stdin:       os.Stdin,
@@ -23,7 +22,7 @@ func main() {
 		Stderr:      os.Stderr,
 		RunLog:      os.Getenv("TBHBDEV_RUN_LOG"),
 		RunStampDir: os.Getenv("TBHBDEV_RUN_STAMP_DIR"),
-	}, cli.Instrument(nil, telemetry.NewExporter().Observe))
+	}, nil)
 
 	stop()
 	os.Exit(code)

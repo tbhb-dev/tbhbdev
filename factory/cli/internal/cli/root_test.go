@@ -137,39 +137,3 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 		t.Errorf("args = %q, want %q", gotArgs, wantArgs)
 	}
 }
-
-func TestInstrumentObservesNamedCommands(t *testing.T) {
-	t.Parallel()
-
-	var seen []string
-
-	observe := func(ctx context.Context, name string, run func(context.Context) int) int {
-		seen = append(seen, name)
-
-		return run(ctx)
-	}
-	commands := cli.Instrument(map[string]cli.Command{
-		hookCmd: func(context.Context, cli.CommandInvocation) int { return 2 },
-	}, observe)
-
-	inv := cli.Invocation{
-		Args:        []string{hookCmd},
-		Stdin:       strings.NewReader(""),
-		Stdout:      io.Discard,
-		Stderr:      io.Discard,
-		RunLog:      "",
-		RunStampDir: "",
-	}
-	if code := cli.Run(t.Context(), inv, commands); code != 2 {
-		t.Errorf("exit = %d, want 2", code)
-	}
-
-	inv.Args = []string{"unknown-SENTINEL"}
-	if code := cli.Run(t.Context(), inv, commands); code != 1 {
-		t.Errorf("unknown exit = %d, want 1", code)
-	}
-
-	if len(seen) != 1 || seen[0] != hookCmd {
-		t.Errorf("observed = %q, want only the registered name", seen)
-	}
-}

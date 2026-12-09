@@ -17,10 +17,7 @@ go_library(
         "//factory/cli/go_checks:__pkg__",
         "//factory/cli/internal/e2e:__pkg__",
     ],
-    deps = [
-        "//factory/cli/internal/adapters/telemetry",
-        "//factory/cli/internal/cli",
-    ],
+    deps = ["//factory/cli/internal/cli"],
 )
 
 go_binary(
