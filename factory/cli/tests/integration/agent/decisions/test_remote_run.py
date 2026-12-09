@@ -5,11 +5,13 @@ import shlex
 import subprocess
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tbhbdev.agent import transport
-from tbhbdev.agent.decisions import remote_host, remote_run
+from tbhbdev.agent.decisions import remote_host
+from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import LINUX, settings
 from tbhbdev.testing.builders.agent_driver import write_standalone_fake
@@ -19,6 +21,9 @@ from tbhbdev.testing.builders.remote_script import (
     no_session,
     with_test_paths,
 )
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.parametrize("error", ["unrelated failure", "missing"])
@@ -75,7 +80,7 @@ def test_session_is_checked_before_exit_code(host: Path, suffix: str) -> None:
 )
 def test_untrusted_run_files(
     host: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     case: tuple[str, bytes | None, bool, str | None],
 ) -> None:
     suffix, content, answer, expected = case
@@ -92,7 +97,7 @@ def test_untrusted_run_files(
     else:
         path.write_bytes(content)
 
-    monkeypatch.setattr(ssh, "execute", execute_ssh)
+    mocker.patch.object(ssh, "execute", execute_ssh)
     if expected is None:
         with pytest.raises((ValueError, ssh.TransportError)):
             transport.read(

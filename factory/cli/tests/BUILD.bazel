@@ -255,7 +255,6 @@ filegroup(
         "//factory/cli/tests/unit:test_escalate.py",
         "//factory/cli/tests/unit:test_issue.py",
         "//factory/cli/tests/unit:test_plugins.py",
-        "//factory/cli/tests/unit:test_pr_loop_review_brief.py",
         "//factory/cli/tests/unit:test_runner.py",
         "//factory/cli/tests/unit:test_secret.py",
         "//factory/cli/tests/unit:test_secrets.py",
@@ -357,30 +356,6 @@ cli_py_library(
     ],
 )
 
-filegroup(
-    name = "identity_testdata",
-    srcs = glob(["testdata/identity/**"]),
-    visibility = [
-        "//factory/cli/tests/unit/guard/gh_pr:__pkg__",
-        "//factory/cli/tests/unit/identity:__pkg__",
-    ],
-)
-
-filegroup(
-    name = "pull_request_testdata",
-    srcs = glob(["testdata/pull_request/**"]),
-    visibility = [
-        "//factory/cli/tests/unit/merge:__pkg__",
-        "//factory/cli/tests/unit/pull_request:__pkg__",
-    ],
-)
-
-filegroup(
-    name = "agy_testdata",
-    srcs = glob(["data/agy/**"]),
-    visibility = ["//factory/cli/tests/integration/agent/run_host:__pkg__"],
-)
-
 cli_py_library(
     name = "cue_fixtures",
     srcs = ["cue_fixtures.py"],
@@ -474,11 +449,4 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/testing/builders:credential_values",
         "@cli_pip//pytest",
     ],
-)
-
-# The Markdown the prose tests lint here; a glob stops at package boundaries.
-filegroup(
-    name = "markdown",
-    srcs = glob(["**/*.md"]),
-    visibility = ["//factory/cli:__pkg__"],
 )

@@ -398,7 +398,7 @@ def test_transfer_error_checks_owner_before_retaining_metadata(
 
 def test_lost_start_reply_keeps_unreachable_run_reachable(
     remote: Remote,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     original = transport.call
@@ -418,9 +418,8 @@ def test_lost_start_reply_keeps_unreachable_run_reachable(
             raise ssh.TransportError(message)
         return reply
 
-    with monkeypatch.context() as patch:
-        patch.setattr(transport, "call", lost_reply)
-        result = launch(remote)
+    mocker.patch.object(transport, "call", autospec=True, side_effect=lost_reply)
+    result = launch(remote)
     assert metadata.metadata_path("sample").exists()
     assert result == 75
     assert capsys.readouterr() == (

@@ -10,9 +10,9 @@ from tempfile import mkdtemp
 
 import pytest
 
-from tbhbdev.agent.decisions import (
+from tbhbdev.agent.decisions import remote_host
+from tbhbdev.agent.decisions.remote import (
     remote_cleanup,
-    remote_host,
     remote_inspection,
     remote_run,
     remote_shell,

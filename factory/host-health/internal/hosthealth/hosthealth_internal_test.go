@@ -30,16 +30,18 @@ import (
 const (
 	pollTimeout = 30 * time.Second
 	pollWait    = 50 * time.Millisecond
+	testHost    = "build-1"
+	hostFlag    = "-host"
 )
 
-func TestRunPollsSharedQueue(t *testing.T) {
+func TestRunPollsBothQueues(t *testing.T) {
 	t.Parallel()
 
-	testPollsSharedQueue(t, false)
-	testPollsSharedQueue(t, true)
+	testPollsBothQueues(t, false)
+	testPollsBothQueues(t, true)
 }
 
-func testPollsSharedQueue(t *testing.T, mutualTLS bool) {
+func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	t.Helper()
 
 	var options testsuite.DevServerOptions
@@ -52,7 +54,7 @@ func testPollsSharedQueue(t *testing.T, mutualTLS bool) {
 
 	t.Cleanup(func() { require.NoError(t, server.Stop(), "stop dev server") })
 
-	args := []string{"-address", server.FrontendHostPort()}
+	args := []string{hostFlag, testHost, "-address", server.FrontendHostPort()}
 	if mutualTLS {
 		args = mutualTLSFlags(t, server.FrontendHostPort())
 	}
@@ -63,11 +65,19 @@ func testPollsSharedQueue(t *testing.T, mutualTLS bool) {
 	done := make(chan int, 1)
 	go func() { done <- Run(ctx, args, t.Output()) }()
 
-	require.Eventually(t, func() bool {
-		desc, describeErr := server.Client().DescribeTaskQueue(ctx, taskQueue, enumspb.TASK_QUEUE_TYPE_WORKFLOW)
+	polled := func(queue string, kind enumspb.TaskQueueType) bool {
+		desc, describeErr := server.Client().DescribeTaskQueue(ctx, queue, kind)
 
 		return describeErr == nil && len(desc.GetPollers()) != 0
+	}
+
+	require.Eventually(t, func() bool {
+		return polled(taskQueue, enumspb.TASK_QUEUE_TYPE_WORKFLOW)
 	}, pollTimeout, pollWait, "no workflow poller on %q with mutual TLS set to %t", taskQueue, mutualTLS)
+	require.Eventually(t, func() bool {
+		return polled(hostQueue+testHost, enumspb.TASK_QUEUE_TYPE_ACTIVITY)
+	}, pollTimeout, pollWait, "no activity poller on %q with mutual TLS set to %t", hostQueue+testHost, mutualTLS)
+	require.False(t, polled(hostQueue+testHost, enumspb.TASK_QUEUE_TYPE_WORKFLOW), "workflow poller on the host queue")
 
 	stop()
 	require.Equal(t, exitOK, <-done)
@@ -100,6 +110,7 @@ func mutualTLSFlags(t *testing.T, frontend string) []string {
 	dir := t.TempDir()
 
 	return []string{
+		hostFlag, testHost,
 		"-address", server.Listener.Addr().String(),
 		"-tls-ca", write(t, filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{
 			Type: "CERTIFICATE", Bytes: server.Certificate().Raw, Headers: nil,
@@ -112,7 +123,14 @@ func mutualTLSFlags(t *testing.T, frontend string) []string {
 func TestRunRejectsBadFlags(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"extra"}, {"-nope"}, {"-tls-cert", "c"}, {"-tls-key", "k"}} {
+	for _, args := range [][]string{
+		{},
+		{hostFlag, ""},
+		{"-nope"},
+		{hostFlag, "h", "extra"},
+		{hostFlag, "h", "-tls-cert", "c"},
+		{hostFlag, "h", "-tls-key", "k"},
+	} {
 		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output()), "Run(%q)", args)
 	}
 }

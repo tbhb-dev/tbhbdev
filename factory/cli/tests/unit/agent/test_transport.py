@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, TypedDict
 import pytest
 
 from tbhbdev.agent import model, transport
-from tbhbdev.agent.decisions import remote_run
+from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import LINUX, settings, trusted_executables
 

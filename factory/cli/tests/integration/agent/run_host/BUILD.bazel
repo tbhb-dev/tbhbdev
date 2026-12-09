@@ -39,7 +39,7 @@ cli_py_library(
 cli_py_test(
     name = "test_agy_io",
     srcs = ["test_agy_io.py"],
-    data = ["//factory/cli/tests:agy_testdata"],
+    data = glob(["testdata/**"]),
     imports = ["../../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [

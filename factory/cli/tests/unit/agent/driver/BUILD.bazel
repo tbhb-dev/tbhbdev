@@ -122,6 +122,7 @@ cli_py_test(
     name = "test_launcher_io",
     srcs = ["test_launcher_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:metadata",
@@ -150,7 +151,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
+        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/src/tbhbdev/support:ssh",
@@ -244,6 +245,7 @@ cli_py_test(
     name = "test_version_heal_io",
     srcs = ["test_version_heal_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -302,6 +304,7 @@ cli_py_test(
     name = "test_hosts_io",
     srcs = ["test_hosts_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",
@@ -322,12 +325,14 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/agent/launch:launcher",
         "//factory/cli/src/tbhbdev/agent/launch:ship",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/src/tbhbdev/testing/builders:agent",
         "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:conftest",
+        "//factory/cli/tests:driver_scenarios",
         "@cli_pip//pytest",
     ],
 )
