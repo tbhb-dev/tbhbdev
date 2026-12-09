@@ -4,6 +4,7 @@ import hashlib
 import io
 import sys
 import tarfile
+from typing import TYPE_CHECKING
 
 import pytest
 from agent_example import LINUX, settings
@@ -11,12 +12,15 @@ from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import request
-from tbhbdev.agent.driver.decisions.metadata import Run
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
+from tbhbdev.agent.launch.decisions.metadata import Run
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.transport import Inputs
 from tbhbdev.support import ssh
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 DIGEST = "a" * 64
 SCAN = '[[rules]]\nid = "tbhb-private-canary"\n'
@@ -30,21 +34,15 @@ def sample_run(digest: str | None = DIGEST) -> Run:
 
 @pytest.mark.parametrize("schema", [None, '{"type":"object"}'])
 def test_send_streams_owner_inputs_and_bundle(
-    monkeypatch: pytest.MonkeyPatch, schema: str | None
+    mocker: MockerFixture, schema: str | None
 ) -> None:
     cfg, run, bundle = settings(), sample_run(), b"packed-cli-bytes"
     inputs = Inputs('{"v":2}', "brief text\n", schema, run.owner)
-    calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
-
-    def fake_shell(*args: object, **kwargs: object) -> str:
-        calls.append((args, kwargs))
-        return ""
-
-    monkeypatch.setattr(transport, "shell", fake_shell)
+    shell = mocker.patch.object(transport, "shell", autospec=True, return_value="")
     ship.send(cfg, LINUX, run, bundle, inputs, 42.5, SCAN)
 
-    assert len(calls) == 1
-    args, kwargs = calls[0]
+    shell.assert_called_once()
+    args, kwargs = shell.call_args
     py = f"{sys.version_info.major}.{sys.version_info.minor}"
     scan_sha256 = hashlib.sha256(SCAN.encode()).hexdigest()
     script = bootstrap.receive(
@@ -75,24 +73,16 @@ def test_send_streams_owner_inputs_and_bundle(
 @pytest.mark.parametrize(
     "error", [ssh.TransportError("offline"), transport.CollisionError("taken")]
 )
-def test_send_surfaces_transport_failure(
-    monkeypatch: pytest.MonkeyPatch, error: OSError
-) -> None:
-    def fail(*_a: object, **_kw: object) -> str:
-        raise error
-
-    monkeypatch.setattr(transport, "shell", fail)
+def test_send_surfaces_transport_failure(mocker: MockerFixture, error: OSError) -> None:
+    mocker.patch.object(transport, "shell", autospec=True, side_effect=error)
     inputs = Inputs("{}", "b", None, "o")
     with pytest.raises(type(error)) as caught:
         ship.send(settings(), LINUX, sample_run(), b"b", inputs, 1.0, SCAN)
     assert caught.value is error
 
 
-def test_send_requires_cli_digest(monkeypatch: pytest.MonkeyPatch) -> None:
-    def forbid(*_a: object, **_kw: object) -> str:
-        raise AssertionError
-
-    monkeypatch.setattr(transport, "shell", forbid)
+def test_send_requires_cli_digest(mocker: MockerFixture) -> None:
+    shell = mocker.patch.object(transport, "shell", autospec=True)
     with pytest.raises(Invalid, match="cli_sha256"):
         ship.send(
             settings(),
@@ -103,3 +93,4 @@ def test_send_requires_cli_digest(monkeypatch: pytest.MonkeyPatch) -> None:
             1.0,
             SCAN,
         )
+    shell.assert_not_called()

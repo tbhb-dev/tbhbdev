@@ -1,17 +1,24 @@
 """Every run-host state directory follows the absolute XDG state contract."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import constant, make_run
+from agent_host_example import make_run
 
 from tbhbdev.agent import runfiles, settings, worktree_mirror
 from tbhbdev.agent.run_host import dispatcher, paths
 
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
 
 @pytest.mark.parametrize("value", [None, "", "relative/state", "absolute"])
 def test_run_host_state_requires_an_absolute_override(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    value: str | None,
 ) -> None:
     run = make_run(tmp_path)
     monkeypatch.setenv("HOME", str(run.home))
@@ -34,8 +41,8 @@ def test_run_host_state_requires_an_absolute_override(
         created.append(str(path))
         return private_dir(path)
 
-    monkeypatch.setattr(runfiles, "private_dir", record)
-    monkeypatch.setattr(settings, "load", constant(run.settings))
+    mocker.patch.object(runfiles, "private_dir", autospec=True, side_effect=record)
+    mocker.patch.object(settings, "load", autospec=True, return_value=run.settings)
     assert (
         dispatcher.main(
             ["example", str(tmp_path / "missing-request"), "--host", run.host.name],

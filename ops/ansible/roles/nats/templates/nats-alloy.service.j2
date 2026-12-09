@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Alloy for the NATS server's metrics and logs
+Wants=nats-exporter.service
+After=nats.service nats-exporter.service
+
+# The host's own Alloy listens on the default address, 127.0.0.1:12345.
+[Service]
+User={{ nats_user }}
+StateDirectory={{ nats_alloy_state_name }}
+ExecStart={{ nats_alloy_binary }} run {{ nats_alloy_config }} --server.http.listen-addr={{ nats_alloy_listen }} --storage.path={{ nats_alloy_state_dir }} --disable-reporting
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

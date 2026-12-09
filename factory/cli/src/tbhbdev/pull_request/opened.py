@@ -16,6 +16,7 @@ The guard reads the ledger with no network call.
 """
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev.identity.antigravity.session import agy_brain_root, agy_root
@@ -26,8 +27,7 @@ from tbhbdev.identity.sessions import load_record
 from tbhbdev.identity.storage import locked, user_store, write_private_json
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
-    from pathlib import Path
+    from collections.abc import Callable, Iterable, Mapping
 
     from tbhbdev.identity.models import Ident
 
@@ -76,7 +76,12 @@ def read_ledger(root: str) -> set[str]:
     return {str(ref) for ref in refs}
 
 
-def record_opened(root: str, refs: Iterable[str]) -> None:
+def record_opened(
+    root: str,
+    refs: Iterable[str],
+    *,
+    replace: Callable[[Path, Path], object] = Path.replace,
+) -> None:
     """Add ``owner/repo#N`` entries to a root session's ledger.
 
     Raises:
@@ -84,7 +89,9 @@ def record_opened(root: str, refs: Iterable[str]) -> None:
     """
     with locked(user_store() / LEDGER):
         known = read_ledger(root)
-        write_private_json(ledger_path(root), {"prs": sorted(known.union(refs))})
+        write_private_json(
+            ledger_path(root), {"prs": sorted(known.union(refs))}, replace=replace
+        )
 
 
 def agy_root_hash(cid: str, brain: Path | None) -> str | None:

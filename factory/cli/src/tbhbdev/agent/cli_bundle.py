@@ -36,7 +36,9 @@ def _pin(dist: metadata.Distribution) -> str:
     commit = (record.get("vcs_info") or {}).get("commit_id")
     if commit:
         source = url if url.startswith("git+") else f"git+{url}"
-        return f"{dist.name} @ {source}@{commit}"
+        subdirectory = record.get("subdirectory")
+        suffix = f"#subdirectory={subdirectory}" if subdirectory else ""
+        return f"{dist.name} @ {source}@{commit}{suffix}"
     return f"{dist.name} @ {url}"
 
 

@@ -35,6 +35,25 @@ cli_py_test(
     ],
 )
 
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests/unit/agent/driver:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_steering",
+    srcs = ["test_steering.py"],
+    imports = ["../../../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/agent/driver:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
 cli_py_test(
     name = "test_lifecycle",
     srcs = ["test_lifecycle.py"],
@@ -73,65 +92,16 @@ cli_py_test(
     ],
 )
 
-filegroup(
-    name = "package_files",
-    srcs = glob(["*.py"]),
-    visibility = ["//factory/cli/tests/unit/agent/driver:__pkg__"],
-)
-
-cli_py_test(
-    name = "test_metadata",
-    srcs = ["test_metadata.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:limits",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
-        "//factory/cli/tests:agent_example",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:driver_run_example",
-        "//factory/cli/tests/unit/agent/driver:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
 cli_py_test(
     name = "test_reviews",
     srcs = ["test_reviews.py"],
     imports = ["../../../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:metadata",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:reviews",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:driver_run_example",
-        "//factory/cli/tests/unit/agent/driver:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_steering",
-    srcs = ["test_steering.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests/unit/agent/driver:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_hosts",
-    srcs = ["test_hosts.py"],
-    imports = ["../../../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/driver/decisions:hosts",
-        "//factory/cli/tests:agent_example",
-        "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/agent/driver:conftest",
         "@cli_pip//pytest",
     ],

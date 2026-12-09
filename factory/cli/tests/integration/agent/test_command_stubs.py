@@ -3,9 +3,9 @@
 from typing import TYPE_CHECKING
 
 import pytest
-import tbhb_telemetry
 from agent_cli_example import run_agent
 from agent_example import LINUX, settings
+from tbhb_telemetry import exporter
 
 from tbhbdev import secrets, userconfig
 from tbhbdev.agent import cli_bundle, transport
@@ -31,7 +31,7 @@ def _record_spans(monkeypatch: pytest.MonkeyPatch) -> list[ReadableSpan]:
         "OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector.example.test:4318"
     )
     monkeypatch.setenv("TBHB_TELEMETRY_ALLOW_HOSTS", "collector.example.test")
-    monkeypatch.setattr(tbhb_telemetry, "_export", capture)
+    monkeypatch.setattr(exporter, "export", capture)
     return exported
 
 
@@ -106,18 +106,12 @@ def test_launch_invalid_exports_failed_span(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     spans = _record_spans(monkeypatch)
-    assert run_agent(["launch"]) == 1
-    assert capsys.readouterr().err.endswith(
-        "tbhbdev agent launch: --host is required\n"
-    )
+    argv = ["launch", "--model", "m", "--effort", "high", "--profile", "scratch"]
+    assert run_agent([*argv, "bad name", "brief.md"]) == 1
+    assert capsys.readouterr().err.startswith("tbhbdev agent launch: ")
     assert len(spans) == 1
     attrs = dict(spans[0].attributes or {})
     assert attrs["tbhb.agent.outcome"] == "failed"
-
-
-def test_launch_command_requires_host(capsys: pytest.CaptureFixture[str]) -> None:
-    assert run_agent(["launch"]) == 1
-    assert capsys.readouterr().err == "tbhbdev agent launch: --host is required\n"
 
 
 def test_run_command_needs_a_run_name(capsys: pytest.CaptureFixture[str]) -> None:
