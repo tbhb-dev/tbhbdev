@@ -8,9 +8,7 @@ from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.guard import (
     agent_model,
     gh_config_dir,
-    ops_no_lazy_stop,
     pre_push_guard,
-    sendmessage_clock,
     state,
 )
 from tbhbdev.guard.gh_poll import command as guard_gh_poll
@@ -49,14 +47,12 @@ __all__ = [
     "merge",
     "merge_queue_remove",
     "monorepo",
-    "ops_no_lazy_stop",
     "pre_push_guard",
     "pull_request",
     "repo_bootstrap",
     "rerun",
     "review",
     "run_stop_hook",
-    "sendmessage_clock",
     "session_context",
     "state",
     "verify_range",

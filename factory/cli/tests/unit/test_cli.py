@@ -109,58 +109,27 @@ def test_the_secret_command_is_registered() -> None:
     assert cli.TOOLS["secret"] is secret.main
 
 
-# Events from factory/cli/tests/unit/bazel/testdata/cached.jsonl.
-BAZEL_EVENTS = (
-    '{"started":{"command":"test"}}\n'
-    '{"structuredCommandLine":{"commandLineLabel":"original","sections":'
-    '[{"sectionLabel":"residual","chunkList":{"chunk":'
-    '["//factory/cli/tests/unit:small"]}}]}}\n'
-    '{"testSummary":{"totalRunCount":1,"overallStatus":"PASSED","totalNumCached":1}}\n'
-    '{"finished":{"exitCode":{"name":"SUCCESS"}}}\n'
+@pytest.mark.parametrize(
+    "name",
+    ["adr", "bazel", "escalate", "guard-sendmessage-clock", "guard-ops-no-lazy-stop"],
 )
+def test_a_removed_command_is_an_unknown_tool(
+    name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main([name]) == 2
+    assert f"unknown tool {name!r}" in capsys.readouterr().err
 
 
 def test_secret_is_a_tool() -> None:
     assert "secret" in cli.TOOLS
 
 
-def test_bazel_is_a_tool() -> None:
-    assert "bazel" in cli.TOOLS
-
-
 def test_bazel_wrapper_is_a_tool() -> None:
     assert "bazel-wrapper" in cli.TOOLS
 
 
-def test_bazel_summarizes_a_build_event_file(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    path = tmp_path / "events.jsonl"
-    path.write_text(BAZEL_EVENTS, encoding="utf-8")
-
-    assert cli.main(["bazel", str(path)]) == 0
-
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    assert len(captured.out.splitlines()) == 1
-    summary = json.loads(captured.out)
-    assert summary["command"] == "test"
-    assert summary["patterns"] == ["//factory/cli/tests/unit:small"]
-
-
-def test_bazel_without_a_path_names_the_tool_in_usage(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    with pytest.raises(SystemExit) as exit_info:
-        cli.main(["bazel"])
-
-    assert exit_info.value.code == 2
-    assert capsys.readouterr().err.startswith("usage: tbhbdev bazel ")
-
-
 def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> None:
     forbidden = (
-        "tbhbdev.adr",
         "tbhbdev.agent.command",
         "tbhbdev.content.issues",
         "tbhbdev.cue_runtime",
@@ -188,7 +157,6 @@ def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> N
 def test_help_does_not_import_any_tool_modules(tmp_path: Path) -> None:
     forbidden = (
         "tbhbdev.admin",
-        "tbhbdev.adr",
         "tbhbdev.agent.run_host.agy",
         "tbhbdev.bazel",
         "tbhbdev.cue_runtime",
