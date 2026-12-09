@@ -22,3 +22,7 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Go boundaries standard](standards/go-boundaries.md) — Go package layering, module placement, and import rules.
 - [Time standard](standards/time.md) — Stored times in UTC, monotonic durations, and display in the operator's zone.
 - [Security standard](standards/security.md) — Credential references, scans, inbound checks, timeouts, file modes, and security debt.
+
+### Runbooks
+
+- [Read agent account usage from Mimir](runbooks/agent-account-usage-from-mimir.md) — Query plan window usage with Grafana Explore or its HTTP API.
