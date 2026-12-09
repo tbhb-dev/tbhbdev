@@ -3,7 +3,7 @@
 import json
 import os
 import shlex
-import subprocess
+import subprocess  # nosec B404
 import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -302,7 +302,7 @@ def write_standalone_fake(script: Path, body: str) -> None:
 
 
 def git_in(clone: Path, *args: str) -> str:
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603
         ["/usr/bin/git", "-C", str(clone), *args],
         check=True,
         capture_output=True,

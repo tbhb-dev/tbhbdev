@@ -8,8 +8,6 @@ from unittest.mock import Mock
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import Remote, setup
-from agent_example import LINUX, MARKER, settings
 
 from tbhbdev import secrets, telemetry, userconfig, version
 from tbhbdev.agent import admission, cli_bundle, metadata, transport
@@ -21,6 +19,8 @@ from tbhbdev.agent.launch import command, launcher, ship
 from tbhbdev.agent.model import Host, Invalid, Profile, Settings
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent import LINUX, MARKER, noop, settings
+from tbhbdev.testing.builders.agent_driver import Remote, setup
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,10 +36,6 @@ SCAN_TEXT = '[[rules]]\nid = "tbhb-private-canary"\n'
 
 def forbid(*_args: object, **_kwargs: object) -> None:
     raise AssertionError
-
-
-def noop(*_args: object, **_kwargs: object) -> str:
-    return ""
 
 
 def scan_text(*_args: object, **_kwargs: object) -> str:
