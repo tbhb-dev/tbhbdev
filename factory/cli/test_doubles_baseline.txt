@@ -47,8 +47,6 @@ factory/cli/tests/integration/review/test_review_prompt.py
 factory/cli/tests/integration/support/test_ssh_io.py
 factory/cli/tests/integration/test_content_review.py
 factory/cli/tests/run_host_fixtures.py
-factory/cli/tests/runfile_fixtures.py
-factory/cli/tests/stub_fixtures.py
 factory/cli/tests/test_admin.py
 factory/cli/tests/test_admin_audit.py
 factory/cli/tests/test_admin_audit_receiver.py
@@ -91,10 +89,7 @@ factory/cli/tests/unit/agent/test_shims.py
 factory/cli/tests/unit/agent/test_ssh_serve.py
 factory/cli/tests/unit/agent/test_sweep_io.py
 factory/cli/tests/unit/agent/test_transport.py
-factory/cli/tests/unit/analytics/test_catalog.py
 factory/cli/tests/unit/analytics/test_cli.py
-factory/cli/tests/unit/analytics/test_database.py
-factory/cli/tests/unit/analytics/test_settings.py
 factory/cli/tests/unit/bazel/test_wrapper_io.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
@@ -157,7 +152,6 @@ factory/cli/tests/unit/loop_conform/test_checks_kit_io.py
 factory/cli/tests/unit/loop_conform/test_command.py
 factory/cli/tests/unit/merge/test_command_io.py
 factory/cli/tests/unit/merge/test_github_io.py
-factory/cli/tests/unit/merge/test_remove_io.py
 factory/cli/tests/unit/monorepo/test_worktree_sweep.py
 factory/cli/tests/unit/pinned_tools/test_pins_io.py
 factory/cli/tests/unit/pull_request/test_close.py
