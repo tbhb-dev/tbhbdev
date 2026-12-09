@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cue_runtime
 
@@ -14,6 +15,6 @@ _REVIEW_CUE = Path(shutil.which("cue") or cue_runtime.resolve())
 
 
 @pytest.fixture
-def review_cue(monkeypatch: pytest.MonkeyPatch) -> None:
+def review_cue(mocker: MockerFixture) -> None:
     # Bazel supplies the pinned tool on PATH in its test sandbox.
-    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: _REVIEW_CUE)
+    mocker.patch.object(cue_runtime, "resolve", autospec=True, return_value=_REVIEW_CUE)

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import content_review, cue_runtime
 from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
@@ -20,6 +20,7 @@ from tbhbdev.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
+from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings
@@ -29,6 +30,7 @@ pytestmark = pytest.mark.usefixtures("review_cue")  # noqa: V107
 
 HEAD = "a" * 40
 MINTED = "minted"
+_RESOLVE = cue_runtime.resolve
 
 
 def draft(event: str = "COMMENT", head: str = HEAD, *, findings: bool = False) -> str:
@@ -470,7 +472,11 @@ def test_host_accepts_ordinary_prose_in_summary(summary: str, tmp_path: Path) ->
 
 @pytest.mark.parametrize("schema_two", [False, True])
 def test_validate_finds_the_pinned_cue_outside_a_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, schema_two: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    *,
+    schema_two: bool,
 ) -> None:
     checkout = tmp_path / "ws"
     checkout.mkdir()
@@ -486,7 +492,7 @@ def test_validate_finds_the_pinned_cue_outside_a_checkout(
         return pinned()
 
     monkeypatch.chdir(outside)
-    monkeypatch.setattr(cue_runtime, "resolve", resolve)
+    mocker.patch.object(cue_runtime, "resolve", autospec=_RESOLVE, side_effect=resolve)
     text = document() if schema_two else draft("APPROVE")
     sub = review_post.Submission(
         "github.com/o/r", 7, text, HEAD, STAMP, checkout, document=schema_two

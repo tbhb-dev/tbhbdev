@@ -4,7 +4,6 @@ from subprocess import CompletedProcess
 from typing import TYPE_CHECKING
 
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import prose as pr_prose
@@ -13,6 +12,7 @@ from tbhbdev.pull_request.prose import lint as lint_review_prose
 from tbhbdev.review import review as cli
 from tbhbdev.review import review_doc as review
 from tbhbdev.review.review_doc import Existing, ReviewDoc
+from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 if TYPE_CHECKING:
     from pathlib import Path

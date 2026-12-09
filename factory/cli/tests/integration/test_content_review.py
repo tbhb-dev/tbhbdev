@@ -4,10 +4,11 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cue_runtime
 from tbhbdev.content_review import check_review
+from tbhbdev.testing.fixtures.cue import review_cue as review_cue  # noqa: PLC0414
 
 _RESOLVE = cue_runtime.resolve
 
@@ -304,19 +305,19 @@ def test_check_review_reports_normalization_refusal() -> None:
     ]
 
 
-def test_check_review_reports_missing_cue(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_review_reports_missing_cue(mocker: MockerFixture) -> None:
     def missing(_root: Path | None = None) -> Path:
         message = "cue 0.18.0 is not installed"
         raise cue_runtime.CUEError(message)
 
-    monkeypatch.setattr(cue_runtime, "resolve", missing)
+    mocker.patch.object(cue_runtime, "resolve", autospec=_RESOLVE, side_effect=missing)
     assert check_review(SUMMARY + VERIFICATION) == [
         "Review validation could not run: cue 0.18.0 is not installed"
     ]
 
 
 def test_check_review_runs_the_cue_the_checkout_pins(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, tmp_path: Path
 ) -> None:
     real = Path(cue_runtime.resolve())
     top = tmp_path / "checkout"
@@ -328,12 +329,14 @@ def test_check_review_runs_the_cue_the_checkout_pins(
     monkeypatch.chdir(top)
     monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "empty"))
-    monkeypatch.setattr(cue_runtime, "resolve", _RESOLVE)
+    mocker.patch.object(cue_runtime, "resolve", autospec=_RESOLVE, side_effect=_RESOLVE)
     assert cue_runtime.resolve() == installed
     assert check_review(SUMMARY + VERIFICATION) == []
 
 
-def test_check_review_reports_silent_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_review_reports_silent_failure(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
     def quiet(*_args: object, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert kwargs["stdout"] == subprocess.PIPE
         assert kwargs["stderr"] == subprocess.PIPE
@@ -341,16 +344,22 @@ def test_check_review_reports_silent_failure(monkeypatch: pytest.MonkeyPatch) ->
         assert kwargs["timeout"] == 10
         return subprocess.CompletedProcess(["cue"], 1, stdout=b"", stderr=b"\n")
 
-    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: Path("cue"))
+    mocker.patch.object(
+        cue_runtime, "resolve", autospec=_RESOLVE, return_value=Path("cue")
+    )
     monkeypatch.setattr("tbhbdev.support.process.subprocess.run", quiet)
     assert check_review(SUMMARY + VERIFICATION) == ["Review validation failed"]
 
 
-def test_check_review_reports_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_review_reports_timeout(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
     def slow(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
         raise subprocess.TimeoutExpired(argv, 10)
 
-    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: Path("cue"))
+    mocker.patch.object(
+        cue_runtime, "resolve", autospec=_RESOLVE, return_value=Path("cue")
+    )
     monkeypatch.setattr("tbhbdev.support.process.subprocess.run", slow)
     assert check_review(SUMMARY + VERIFICATION) == [
         "Review validation could not run: cue timed out after 10 seconds"
@@ -358,14 +367,16 @@ def test_check_review_reports_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_check_review_reports_missing_executable(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     def missing(
         *_args: object, **_kwargs: object
     ) -> subprocess.CompletedProcess[bytes]:
         raise FileNotFoundError
 
-    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: Path("cue"))
+    mocker.patch.object(
+        cue_runtime, "resolve", autospec=_RESOLVE, return_value=Path("cue")
+    )
     monkeypatch.setattr("tbhbdev.support.process.subprocess.run", missing)
     assert check_review(SUMMARY + VERIFICATION) == [
         "Review validation could not run: cue was not found"
