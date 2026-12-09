@@ -1,0 +1,18 @@
+---
+- name: Prepare two source repositories
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Create a source repository with one commit
+      ansible.builtin.command:  # noqa: command-instead-of-module
+        argv:
+          - /bin/sh
+          - -ec
+          - >-
+              git init --quiet --bare --initial-branch=main /srv/$0.git &&
+              git clone --quiet /srv/$0.git /tmp/$0 &&
+              git -C /tmp/$0 -c user.name=t -c user.email=t@example.invalid commit --quiet --allow-empty -m first &&
+              git -C /tmp/$0 push --quiet origin main
+          - "{{ item }}"
+        creates: "/srv/{{ item }}.git/refs/heads/main"
+      loop: [public, private]
