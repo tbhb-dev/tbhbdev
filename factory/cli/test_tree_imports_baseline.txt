@@ -5,7 +5,7 @@ factory/cli/tests/conftest.py
 factory/cli/tests/driver_scenarios.py
 factory/cli/tests/host_fixtures.py
 factory/cli/tests/integration/agent/conftest.py
-factory/cli/tests/integration/agent/decisions/conftest.py
+factory/cli/tests/integration/agent/decisions/remote/conftest.py
 factory/cli/tests/integration/agent/decisions/remote/test_remote_cleanup.py
 factory/cli/tests/integration/agent/decisions/remote/test_remote_host.py
 factory/cli/tests/integration/agent/decisions/remote/test_remote_inspection.py
