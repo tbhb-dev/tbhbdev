@@ -25,7 +25,7 @@ def _defaults() -> dict[str, object]:
 
 
 def _rules(variables: dict[str, object]) -> list[str]:
-    environment = jinja2.Environment(  # noqa: S701 - nftables text, not HTML
+    environment = jinja2.Environment(
         loader=jinja2.FileSystemLoader(ROLE / "templates"),
         undefined=jinja2.StrictUndefined,
     )

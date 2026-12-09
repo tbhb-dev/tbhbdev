@@ -19,7 +19,6 @@ from agent_host_example import (
     run_request,
 )
 from run_host_fixtures import HOST_FIXTURES
-from unit.agent.test_settings import EXAMPLE
 
 from tbhbdev.agent import build_info, host_tools, process_group, runfiles
 from tbhbdev.agent.decisions import request
@@ -32,6 +31,7 @@ from tbhbdev.agent.run_host import dispatcher as host_dispatcher
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import state
+from tbhbdev.testing.builders.agent_config import EXAMPLE
 
 __all__ = ["pytestmark"]
 

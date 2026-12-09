@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_host_example import bounded_file_reads
-from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import request
@@ -22,6 +21,7 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
+from tbhbdev.testing.builders.run_request import BUILD
 
 if TYPE_CHECKING:
     from collections.abc import Generator

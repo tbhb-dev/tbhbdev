@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from unit.o11y.smoke.metrics_fixture import RULES
+from tbhbops_cli.testing.metrics_fixture import RULES
 
 HOST_RULES = [
     "host-fs-space-high",

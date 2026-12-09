@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[tool.importlinter]
+root_packages = ["tbhbops", "tbhbops_cli"]
+
+[[tool.importlinter.contracts]]
+id = "ops-testing"
+name = "Ops testing packages are private to tests"
+type = "protected"
+protected_modules = ["tbhbops.testing", "tbhbops_cli.testing"]
+allowed_importers = []

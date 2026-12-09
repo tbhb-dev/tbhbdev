@@ -8,6 +8,7 @@ import pytest
 from tbhbdev.agent import model
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.run_request import BUILD, CLAUDE
 
 type Data = dict[str, object]
 
@@ -17,37 +18,8 @@ COMMIT_256 = COMMIT + "89abcdef0123456789abcdef"
 NAME_RULE = "[A-Za-z0-9][A-Za-z0-9_-]{0,63}"
 REASON = "must be one printable line of up to 200 characters"
 
-BUILD: Data = {
-    "v": 2,
-    "kind": "exec",
-    "repo": "example-org/example-repo",
-    "commit": None,
-    "harness": "codex",
-    "model": "example-model-1",
-    "effort": "high",
-    "profile": "build",
-    "claude_profile": None,
-    "reason": None,
-    "account": "agent",
-    "timeout": None,
-    "class": None,
-    "variant": None,
-    "role": None,
-    "unsandboxed": False,
-    "authorized_by": None,
-    "startup_deadline_seconds": 120,
-    "fetch_refs": [],
-    "max_concurrent_runs": None,
-    "expect_commit": False,
-}
 REVIEW: Data = {**BUILD, "profile": "review", "commit": COMMIT}
 SCRATCH: Data = {**BUILD, "profile": "scratch", "repo": ""}
-CLAUDE: Data = {
-    **BUILD,
-    "harness": "claude",
-    "claude_profile": "primary",
-    "reason": "swift-macos",
-}
 AGY: Data = {**BUILD, "harness": "agy", "timeout": 900}
 FULL: Data = {
     **REVIEW,

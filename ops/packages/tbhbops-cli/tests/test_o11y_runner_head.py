@@ -98,7 +98,7 @@ def setup(monkeypatch: pytest.MonkeyPatch, content: bytes) -> Process:
         (b"x" * 70001, 70000, 200, runner.Result(0, "x" * 70000), [65536, 4464]),
     ],
 )
-def test_read_head_contract(  # noqa: PLR0913, PLR0917  # table of independent stream limits
+def test_read_head_contract(  # table of independent stream limits
     content: bytes,
     byte_limit: int,
     line_limit: int,

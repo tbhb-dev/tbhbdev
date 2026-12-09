@@ -128,3 +128,12 @@ filegroup(
     srcs = glob(["**/*.md"]),
     visibility = ["//factory/cli:__pkg__"],
 )
+
+cli_py_library(
+    name = "review_eval",
+    srcs = ["review_eval.py"],
+    data = [":prompt_data"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:go_activation"],
+)

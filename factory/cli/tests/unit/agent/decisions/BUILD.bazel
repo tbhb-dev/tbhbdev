@@ -58,10 +58,10 @@ cli_py_test(
     name = "test_request",
     srcs = ["test_request.py"],
     imports = ["../../.."],
-    tags = ["imported"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/testing/builders:run_request",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

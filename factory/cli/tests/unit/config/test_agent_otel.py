@@ -1,17 +1,18 @@
 """The agent config `[otel]` table names where runs export telemetry."""
 
 import pytest
-from unit.config.test_agent import GOOD, NON_BLANK, Table
 
 from tbhbdev.config import agent as config
 from tbhbdev.support.model import Invalid
+from tbhbdev.testing.builders.agent_table import GOOD, NON_BLANK
+lazy from tbhbdev.support.json import Json
 
 OTEL_SHAPE = "must be an http or https URL with no credentials, path, query or fragment"
 OTEL_UNLISTED = "host must be listed in [agent.sandbox] network_domains"
 OTEL_HOST = "otlp.example.net"
 
 
-def with_otel(table: Table) -> Table:
+def with_otel(table: Json) -> Json:
     sandbox = GOOD["sandbox"]
     assert isinstance(sandbox, dict)
     return GOOD | {
@@ -82,7 +83,7 @@ def test_otel_endpoint(endpoint: str) -> None:
         ({}, "is required"),
     ],
 )
-def test_otel_endpoint_refuses_invalid_values(table: Table, reason: str) -> None:
+def test_otel_endpoint_refuses_invalid_values(table: Json, reason: str) -> None:
     with pytest.raises(Invalid) as caught:
         config.parse(with_otel(table))
     assert str(caught.value) == f"[agent.otel] endpoint {reason}"
