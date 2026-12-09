@@ -301,8 +301,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_roll_up",
         "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/self_improve:command",
-        "//factory/cli/src/tbhbdev/self_improve:records",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
