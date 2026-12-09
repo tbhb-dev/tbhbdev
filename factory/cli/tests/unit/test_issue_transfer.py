@@ -366,7 +366,7 @@ def test_offline_list_resolves_local_github_origin_without_repo(
     monkeypatch.setattr("tbhbdev.content.issue.read_snapshot.git", git_mock)
     fail = Mock(side_effect=AssertionError("GitHub should not be called"))
     monkeypatch.setattr("tbhbdev.content.issue.client.GitHubClient.graphql", fail)
-    monkeypatch.setattr("tbhbdev.pull_request.close.gh", fail)
+    monkeypatch.setattr("tbhbdev.support.tools.gh", fail)
 
     out = _issue_json(capsys, "list", "--offline")
     assert [row["title"] for row in out["issues"]] == ["Alpha one"]

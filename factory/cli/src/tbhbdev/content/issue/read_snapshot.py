@@ -36,6 +36,14 @@ _NAME_WITH_OWNER = re.compile(
 )
 
 
+def issue_repository(text: str) -> str:
+    """Return ``text`` when it names a repository as ``owner/repo``."""
+    if not _NAME_WITH_OWNER.fullmatch(text):
+        message = "expected owner/repo"
+        raise argparse.ArgumentTypeError(message)
+    return text
+
+
 class SnapshotReadOps(NamedTuple):
     """Callbacks shared with live issue reads."""
 

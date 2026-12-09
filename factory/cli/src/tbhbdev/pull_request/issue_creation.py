@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import subprocess  # nosec B404
 import sys
 from typing import cast
 from uuid import UUID, uuid4
@@ -10,11 +11,8 @@ from uuid import UUID, uuid4
 from tbhbdev import issue_check
 from tbhbdev.content import issues as content
 from tbhbdev.content import task_parent
-from tbhbdev.content.issue import client as issue_client
-from tbhbdev.content.issue import create as issue_create
-from tbhbdev.content.issue import journal as issue_journal
-from tbhbdev.content.issue.client import GitHubClient, visibility
-from tbhbdev.content.issues import _outgoing_body
+from tbhbdev.content.issues import GitHubClient, _outgoing_body
+from tbhbdev.content.issues import _visibility as visibility
 from tbhbdev.pull_request import close
 
 _PUBLIC_REPO = "tbhb-dev/tbhbdev"
@@ -82,9 +80,9 @@ def _create_on_github(args: argparse.Namespace, receipt: content.Json) -> None:
 
     request_id = cast("str", receipt["request_id"])
     pending = cast("list[str]", receipt["pending_steps"])
-    journal = issue_journal.IssueJournal()
+    journal = content.issue_journal.IssueJournal()
     with journal.request(request_id):
-        ref = issue_create.create_issue(
+        ref = content.issue_create.create_issue(
             (api, _PUBLIC_REPO, payload, caller), (None, None)
         )
     receipt["issue_id"] = ref.issue_id
@@ -144,7 +142,7 @@ def main(argv: list[str], prog: str) -> int:
             msg = f"{args.type} issues use a separate app"
             raise content.Refused(msg)
         _create_on_github(args, receipt)
-    except issue_client.CalledProcessError as exc:
+    except subprocess.CalledProcessError as exc:
         print(exc.stderr, end="", file=sys.stderr)
         return exc.returncode
     except (
@@ -152,7 +150,7 @@ def main(argv: list[str], prog: str) -> int:
         RuntimeError,
         TypeError,
         ValueError,
-        issue_client.SubprocessError,
+        subprocess.SubprocessError,
     ) as exc:
         print(exc, file=sys.stderr)
         return 1

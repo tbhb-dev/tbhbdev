@@ -258,7 +258,7 @@ def test_live_issue_reads(
         def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:
             return SimpleNamespace(returncode=0, stdout=repo)
 
-        monkeypatch.setattr("tbhbdev.pull_request.close.gh", gh)
+        monkeypatch.setattr("tbhbdev.support.tools.gh", gh)
         responses = iter(requests)
         assert cli.main(["issue", *argv]) == status, argv
         output = capsys.readouterr()
