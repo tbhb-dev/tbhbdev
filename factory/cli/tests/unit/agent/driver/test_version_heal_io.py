@@ -359,7 +359,9 @@ def test_driver_sync_execs_the_same_argv_once(
         raise SystemExit(1)
 
     mocker.patch.object(sys, "argv", autospec=False, new=argv)
-    restart = mocker.patch.object(os, "execv", autospec=True, side_effect=execv)
+    restart = mocker.patch.object(
+        version_heal.os, "execv", autospec=True, side_effect=execv
+    )
     run = mocker.patch.object(
         subprocess, "run", autospec=True, side_effect=[ORIGIN, INSTALLED]
     )
@@ -421,7 +423,10 @@ def test_module_restart_uses_switched_entry_point(
         sys, "argv", autospec=False, new=["/example/tbhbdev/__main__.py", *args]
     )
     restart = mocker.patch.object(
-        os, "execv", autospec=True, side_effect=FileNotFoundError("Python missing")
+        version_heal.os,
+        "execv",
+        autospec=True,
+        side_effect=FileNotFoundError("Python missing"),
     )
     with pytest.raises(FileNotFoundError, match="Python missing"):
         version_heal.restart("original mismatch")
