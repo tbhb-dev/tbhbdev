@@ -35,6 +35,11 @@ MACOS = model.Host(  # noqa: S604 -- a config key, not a subprocess flag
 )
 
 
+def noop(*_args: object, **_kwargs: object) -> str:
+    """Stand in for a call whose result no test reads."""
+    return ""
+
+
 def settings(
     *,
     sandbox: model.Sandbox = SANDBOX,
@@ -87,7 +92,8 @@ def trusted_executables(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep argv tests independent of the host's installed executables."""
 
     def which(name: str, *, path: str) -> str:
-        assert path.startswith("/usr/bin:/bin:/usr/sbin:/sbin")
+        if not path.startswith("/usr/bin:/bin:/usr/sbin:/sbin"):
+            raise AssertionError(path)
         return f"/usr/bin/{name}"
 
     monkeypatch.setattr(ssh.shutil, "which", which)

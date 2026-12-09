@@ -6,12 +6,8 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_driver_example import (
-    Remote,
-    git_in,
-)
-from driver_run_example import BUILD
 from driver_scenarios import (
+    CONFIG,
     PREPARE,
     command,
     launch,
@@ -22,6 +18,11 @@ from tbhbdev.agent import cleanup, metadata, model, runfiles, transport
 from tbhbdev.agent.decisions import request, runfiles_names
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_driver import (
+    Remote,
+    git_in,
+)
+from tbhbdev.testing.builders.driver_run import BUILD
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -163,22 +164,25 @@ def finish_run_files(remote: Remote) -> None:
             remote.file(suffix, "finished" if suffix == ".phase" else "0")
 
 
-def test_clean_moves_every_run_file_with_one_utc_stamp(
-    remote: Remote, mocker: MockerFixture
-) -> None:
+def test_clean_moves_every_run_file_with_one_utc_stamp(remote: Remote) -> None:
     assert launch(remote) == 0
     remote.configure(session=False)
     finish_run_files(remote)
     (remote.state / "index.jsonl").write_text("preserve\n")
 
-    clock = mocker.patch.object(cleanup, "datetime", autospec=True)
-    clock.now.return_value = dt.datetime(2026, 11, 9, 1, 2, 3, 456789, tzinfo=dt.UTC)
+    zones: list[dt.tzinfo | None] = []
+
+    def now(tz: dt.tzinfo | None) -> dt.datetime:
+        zones.append(tz)
+        return dt.datetime(2026, 11, 9, 1, 2, 3, 456789, tzinfo=dt.UTC)
+
+    run = metadata.load(CONFIG, "sample")
     previous = os.umask(0)
     try:
-        assert command("clean", "--force") == 0
+        cleanup.clean(CONFIG, run, force=True, now=now)
     finally:
         os.umask(previous)
-    clock.now.assert_called_with(dt.UTC)
+    assert zones == [dt.UTC]
     stamp = "20261109T010203456789Z"
     local = remote.local / "tbhbdev/agent-runs/trash" / stamp
     assert "trash" in {entry.name for entry in metadata.directory().iterdir()}

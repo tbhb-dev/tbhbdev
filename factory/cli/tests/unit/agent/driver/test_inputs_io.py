@@ -4,11 +4,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import (
-    BODY,
-    Remote,
-    write_standalone_fake,
-)
 from driver_scenarios import (
     COMMIT,
     arguments,
@@ -17,6 +12,11 @@ from driver_scenarios import (
 
 from tbhbdev import telemetry
 from tbhbdev.agent import metadata
+from tbhbdev.testing.builders.agent_driver import (
+    BODY,
+    Remote,
+    write_standalone_fake,
+)
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
