@@ -286,6 +286,9 @@ def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -
     run.files.write("log", CODEX_LOG)
     run.files.write("branch", "agent/example")
     run.files.write("pr", "example-org/example-repo#12")
+    run.setup_steps.update(
+        cli_bundle=0.5, worktree=0.6, hooks=0.3, caches=0.3, harness_start=0.2
+    )
     run.setup_seconds, run.model_seconds, run.publication_seconds = 1.5, 20.0, 0.25
     assert host_completion.finish(run, prepared, None, 0) == 0
     row = end_row(run)
@@ -299,7 +302,16 @@ def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -
         "cost_usd": NOT_REPORTED,
         "source": "codex log",
     }
-    assert row["phase_seconds"] == {"setup": 1.5, "model": 20.0, "publication": 0.25}
+    assert row["phase_seconds"] == {
+        "setup": 2.0,
+        "cli_bundle": 0.5,
+        "worktree": 0.6,
+        "hooks": 0.3,
+        "caches": 0.3,
+        "harness_start": 0.2,
+        "model": 20.0,
+        "publication": 0.25,
+    }
     assert row["published"] == {"branch": "agent/example", "pr": 12}
 
 
@@ -307,9 +319,30 @@ def test_end_record_sums_the_bazel_counts_of_every_invocation(tmp_path: Path) ->
     run = make_run(tmp_path)
     run.files.write(
         "bazel-counts",
-        json.dumps({"remote_hits": 2, "disk_hits": 1, "executed": 3, "cacheable": 6})
+        json.dumps(
+            {
+                "remote_hits": 2,
+                "disk_hits": 1,
+                "executed": 3,
+                "cacheable": 6,
+                "started_ns": 20,
+                "wall_seconds": 0.5,
+                "server_start_seconds": 0.0,
+            }
+        )
         + "\n"
-        + json.dumps({"remote_hits": 4, "disk_hits": 0, "executed": 1, "cacheable": 5})
+        + json.dumps(
+            {
+                "remote_hits": 4,
+                "disk_hits": 0,
+                "executed": 1,
+                "cacheable": 5,
+                "started_ns": 10,
+                "wall_seconds": 4.0,
+                "server_start_seconds": 1.25,
+                "analysis_seconds": 0.25,
+            }
+        )
         + "\n",
     )
     assert host_completion.finish(run, None, None, 0) == 0
@@ -318,6 +351,11 @@ def test_end_record_sums_the_bazel_counts_of_every_invocation(tmp_path: Path) ->
         "disk_hits": 1,
         "executed": 4,
         "cacheable": 11,
+    }
+    assert end_row(run)["first_bazel"] == {
+        "wall_seconds": 4.0,
+        "server_start_seconds": 1.25,
+        "analysis_seconds": 0.25,
     }
 
 

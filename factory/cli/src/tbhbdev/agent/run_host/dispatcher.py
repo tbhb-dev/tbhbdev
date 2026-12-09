@@ -1,6 +1,8 @@
 """Claim a run and record failures at the host command boundary."""
 
 import argparse
+import math
+import os
 import signal
 import socket
 import sys
@@ -83,6 +85,10 @@ def _execute(args: argparse.Namespace, build: str | None) -> int:
     temporary = tempfile.TemporaryDirectory()
     try:
         run, text = intake.load(args, Path(temporary.name).resolve())
+        with suppress(ValueError):
+            bundle_seconds = float(os.environ.get("TBHBDEV_CLI_BUNDLE_SECONDS", ""))
+            if 0 <= bundle_seconds < math.inf:
+                run.setup_steps["cli_bundle"] = bundle_seconds
         if build is not None:
             run.files.write("build", build)
         run.files.write("log", build_info.line() + "\n")

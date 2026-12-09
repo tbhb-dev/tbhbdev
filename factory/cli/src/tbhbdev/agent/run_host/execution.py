@@ -56,7 +56,8 @@ def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
                 run.request.profile,
                 run.request.max_concurrent_runs,
             )
-            sweep_first.run_sweep(run)
+            with run.measure_setup("caches"):
+                sweep_first.run_sweep(run)
             try:
                 stack.enter_context(admission.reserve(*slot))
             except admission.SlotFullError as exc:
@@ -97,6 +98,7 @@ def _execute(
             run.deadline,
             run.settings.kill_grace_seconds,
         )
+        run.setup_steps.update(prepared.setup_steps)
         completion.record_index(run, prepared, None)
         run.files.write("phase", "workspace")
         worktree = Path(prepared.paths.worktree)
@@ -187,4 +189,6 @@ def build_shims(run: Run, workspace: Path) -> None:
     )
     tool = shutil.which("bazelisk", path=search) or shutil.which("bazel", path=search)
     shims.build(workspace, tool)
-    run.deadline += time.monotonic() - started
+    elapsed = time.monotonic() - started
+    run.setup_steps["hooks"] = run.setup_steps.get("hooks", 0.0) + elapsed
+    run.deadline += elapsed

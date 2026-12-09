@@ -46,8 +46,8 @@ if TYPE_CHECKING:
 def run_harness(
     run: Run, prepared: Prepared, stack: ExitStack, *, preflight_only: bool = False
 ) -> int:
-    paths = prepared.paths
-    value, executable = preflight.resolve_harness(run, paths)
+    starting = time.monotonic()
+    value, executable = preflight.resolve_harness(run, prepared.paths)
     env = (
         value.env
         | prepared.delivery.env
@@ -70,17 +70,18 @@ def run_harness(
     )
     command = harness_command(run, prepared, value, executable)
     if preflight_only:
-        log_hook_tools(run, paths)
+        log_hook_tools(run, prepared.paths)
         run.files.write("log", f"preflight ok: {executable}\n")
         return 0
     log_argv(run, command)
     if run.steer:
         socket = app_server.socket_path(run.files.root, run.files.name)
         command = app_server.launch_command(command, socket)
-    context = run_stop_hook.run_context(
-        run.request, paths.worktree, run.files, run.tmpdir, prepared.start
+    env[run_stop_hook.ENV] = json.dumps(
+        run_stop_hook.run_context(
+            run.request, prepared.paths.worktree, run.files, run.tmpdir, prepared.start
+        )
     )
-    env[run_stop_hook.ENV] = json.dumps(context)
     out = stack.enter_context(run.files.path("out").open("w"))
     events = (
         stack.enter_context(
@@ -107,6 +108,7 @@ def run_harness(
         child = value
         launched = time.monotonic()
         run.setup_seconds = launched - run.begun
+        run.setup_steps["harness_start"] = launched - starting
         process_group.record(run.files, child.pid)
         run.files.write("launched", "\n")
 
@@ -118,9 +120,9 @@ def run_harness(
     start = time.time_ns()
     try:
         with process_group.defer_signals():
-            _record_review_launch(run, Path(paths.worktree))
+            _record_review_launch(run, Path(prepared.paths.worktree))
             child = process_group.launch_owned(
-                process_group.Launch(command, env, paths.worktree, streams),
+                process_group.Launch(command, env, prepared.paths.worktree, streams),
                 started=started,
             )
         run.files.write("phase", "running")

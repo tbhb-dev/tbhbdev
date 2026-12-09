@@ -155,8 +155,9 @@ def _execute(args: argparse.Namespace) -> int:
     body = json.dumps(request.to_dict(run.request))
     inputs = transport.Inputs(body, prompt_text, schema_text, run.owner)
     try:
-        left = deadline - time.monotonic()
-        ship.send(loaded, run.host, run, bundle, inputs, left, scan.text)
+        shipping = time.monotonic()
+        ship.send(loaded, run.host, run, bundle, inputs, deadline - shipping, scan.text)
+        owner = transport.Stdin(run.owner, f"{time.monotonic() - shipping}\n".encode())
         cmd = bootstrap.start(
             run.name,
             loaded.sockets_dir,
@@ -164,7 +165,6 @@ def _execute(args: argparse.Namespace) -> int:
             (run.cli_sha256, scan.sha256),
             steer=args.steer,
         )
-        owner = transport.Stdin(run.owner)
         transport.call(
             loaded, run.host, cmd, owner, timeout=deadline - time.monotonic()
         )
