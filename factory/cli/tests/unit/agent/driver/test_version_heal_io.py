@@ -11,7 +11,6 @@ from pwd import getpwuid
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import commit, git
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import remote_host
@@ -21,6 +20,7 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import settings
+from tbhbdev.testing.builders.agent_host_example import commit, git
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

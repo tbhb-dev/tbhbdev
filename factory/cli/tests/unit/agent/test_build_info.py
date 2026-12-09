@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from agent_host_example import build_provenance, constant
 
 from tbhbdev.agent import build_info
+from tbhbdev.testing.builders.agent_host_example import build_provenance, constant
 
 if TYPE_CHECKING:
     from pathlib import Path

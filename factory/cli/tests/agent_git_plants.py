@@ -3,7 +3,7 @@
 import shlex
 lazy from pathlib import Path
 
-from agent_host_example import commit, git
+from tbhbdev.testing.builders.agent_host_example import commit, git
 
 PLANTS = ("config", "gitlink", "gitdir", "modules", "worktree", "commondir")
 

@@ -14,7 +14,14 @@ lazy from pathlib import Path
 
 import httpx2
 import pytest
-from agent_host_example import (
+from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
+from run_host_fixtures import preparation
+
+from tbhbdev.agent import process_group, push, rescue, runfiles
+from tbhbdev.agent.model import Profile
+from tbhbdev.agent.run_host import completion, draft_pr, harness, state
+from tbhbdev.guard import pre_push_guard
+from tbhbdev.testing.builders.agent_host_example import (
     commit,
     constant,
     git,
@@ -23,13 +30,6 @@ from agent_host_example import (
     repository,
     run_request,
 )
-from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
-from run_host_fixtures import preparation
-
-from tbhbdev.agent import process_group, push, rescue, runfiles
-from tbhbdev.agent.model import Profile
-from tbhbdev.agent.run_host import completion, draft_pr, harness, state
-from tbhbdev.guard import pre_push_guard
 
 BRANCH = "agent/example"
 REF = f"refs/heads/{BRANCH}"

@@ -5,10 +5,10 @@ import subprocess
 lazy from pathlib import Path
 
 import pytest
-from agent_host_example import constant
 
 from tbhbdev.agent import host_tools, worktree_errors, worktree_git
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.agent_host_example import constant
 
 
 @pytest.mark.parametrize(

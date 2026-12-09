@@ -474,11 +474,15 @@ sh_test(
     }),
 )
 
-# B101 flags every assert, and asserts are pytest's API.
+# B101 flags every assert, and asserts are pytest's API: the tests and the
+# testing package, which holds test code, are out of scope.
 bandit_test(
     name = "bandit_test",
     srcs = CLI_CHECK_INPUTS,
-    exclude = ["factory/cli/tests/*"],
+    exclude = [
+        "factory/cli/src/tbhbdev/testing/*",
+        "factory/cli/tests/*",
+    ],
 )
 
 # deptry checks pyproject.toml's dependencies against the Python under src.
