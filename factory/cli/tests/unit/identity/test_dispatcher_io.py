@@ -10,14 +10,6 @@ from typing import cast
 lazy from pathlib import Path
 
 import pytest
-from unit.identity.identity_examples import (
-    GOOD,
-    HAIKU,
-    MAIN,
-    OPUS,
-    SESSION_HASH,
-    SONNET,
-)
 from unit.identity.identity_fixtures import (
     CLAUDE_COMMIT_ENV,
     CLAUDE_E2E,
@@ -54,6 +46,14 @@ from tbhbdev.identity import dispatcher, records, sessions, storage
 from tbhbdev.identity.commit import claims as commit_claims
 from tbhbdev.identity.commit import hooks as commit_hooks
 from tbhbdev.identity.commit import policy as commit_policy
+from tbhbdev.testing.builders.identity import (
+    GOOD,
+    HAIKU,
+    MAIN,
+    OPUS,
+    SESSION_HASH,
+    SONNET,
+)
 
 
 @pytest.mark.parametrize("harness", ["claude", "codex", "antigravity"])

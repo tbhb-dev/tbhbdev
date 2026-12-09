@@ -7,15 +7,6 @@ import dataclasses
 import subprocess
 lazy from pathlib import Path
 
-from unit.identity.identity_examples import (
-    CHILD,
-    MAIN,
-    OTHER,
-    ROOT,
-    Json,
-    make_ident,
-    make_receipt,
-)
 from unit.identity.identity_fixtures import (
     edit_by,
     hook_env,
@@ -29,6 +20,15 @@ lazy import pytest
 from tbhbdev.identity import models, receipts, records, sessions, storage
 from tbhbdev.identity.claude import commands as claude_commands
 from tbhbdev.support import git as git_repo
+from tbhbdev.testing.builders.identity import (
+    CHILD,
+    MAIN,
+    OTHER,
+    ROOT,
+    make_ident,
+    make_receipt,
+)
+lazy from tbhbdev.support.json import JSON
 
 
 def test_rel_to_repo(repo: Path, plain_checkout: Path, tmp_path: Path) -> None:
@@ -155,7 +155,7 @@ def test_store_is_read_from_the_same_names(
     assert seen == [repo / ".git" / "worktrees"]
     paths: list[Path] = []
 
-    def spy(path: Path) -> Json:
+    def spy(path: Path) -> JSON:
         paths.append(path)
         return {}
 

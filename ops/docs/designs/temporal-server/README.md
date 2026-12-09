@@ -40,7 +40,7 @@ The operator decided D1, D2, and D3, and ops decided D4 to D14, all on 2026-11-2
 - [D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services): one process runs all four services.
 - [D5](D-decisions.md#d5-how-do-schema-setup-and-upgrades-run): a schema job runs before the server on every deploy, and upgrades move one minor version at a time.
 - [D6](D-decisions.md#d6-how-does-the-web-ui-serve-the-operator): the Web UI answers through an HTTPS proxy and a Tailscale Service, read-only.
-- [D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them): ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, and `workflows` holds the `host-health` task queue.
+- [D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them): ops creates `workflows` with 14 days of retention and `sandbox` and `host-health` with 1 day each. The `host-health` namespace holds the `host-health` task queue.
 - [D8](D-decisions.md#d8-how-are-the-databases-backed-up): the shared instance's nightly encrypted dump covers both databases and keeps 7 daily and 4 weekly copies, and a dump precedes every upgrade.
 - [D9](D-decisions.md#d9-where-does-the-temporal-database-live): the databases live in the shared Postgres instance, with no second instance.
 - [D10](D-decisions.md#d10-where-do-the-credentials-live): credentials live in a new vault, and git holds only references.
@@ -106,7 +106,7 @@ The UI answers at `<ui-domain>` and at the tailnet label `<ui-service-name>`, as
 
 ### Namespaces and schema
 
-ops creates `workflows` with 14 days of retention and `sandbox` with 1 day, through a one-shot job ([D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them)). The first deploy runs the `init` profile once. Every later deploy runs `schema` first, and the server starts only after it exits with success. Upgrades move one minor version at a time ([D5](D-decisions.md#d5-how-do-schema-setup-and-upgrades-run)).
+ops creates `workflows` with 14 days of retention and `sandbox` and `host-health` with 1 day each, through a one-shot job ([D7](D-decisions.md#d7-which-namespaces-exist-and-who-creates-them)). The first deploy runs the `init` profile once. Every later deploy runs `schema` first, and the server starts only after it exits with success. Upgrades move one minor version at a time ([D5](D-decisions.md#d5-how-do-schema-setup-and-upgrades-run)).
 
 ### Observability
 

@@ -233,10 +233,10 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/config:agent",
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
-        "//factory/cli/src/tbhbdev/support:github_refresh",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/src/tbhbdev/support/github:refresh",
         "@cli_pip//pyyaml",
     ],
 )
@@ -250,7 +250,7 @@ cli_py_library(
         ":credentials",
         ":model",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/support:github_refresh",
+        "//factory/cli/src/tbhbdev/support/github:refresh",
     ],
 )
 
@@ -313,7 +313,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
-        "//factory/cli/src/tbhbdev/support:github_tls",
+        "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
     ],
 )

@@ -10,24 +10,11 @@ lazy from pathlib import Path
 
 import jsonschema
 import yaml
-from unit.identity.identity_examples import (
-    CLAUDE_TRAILER_ATTRS,
-    HAIKU,
-    MAIN,
-    OPUS,
-    OTHER,
-    SESSION_HASH,
-    Json,
-    document,
-    make_receipt,
-    patch_call,
-)
 from unit.identity.identity_fixtures import (
     AGENT,
     CLAUDE_COMMIT_ENV,
     DATA,
     ROOT_THREAD,
-    committed_as,
     edit_by,
     loaded,
     meta,
@@ -43,7 +30,20 @@ lazy import pytest
 
 from tbhbdev.identity import models, records, sessions, storage, trailers
 from tbhbdev.identity.documents import hooks as documents_hooks
+from tbhbdev.testing.builders.identity import (
+    CLAUDE_TRAILER_ATTRS,
+    HAIKU,
+    MAIN,
+    OPUS,
+    OTHER,
+    SESSION_HASH,
+    committed_as,
+    document,
+    make_receipt,
+    patch_call,
+)
 lazy from tbhbdev.identity.documents.frontmatter import Entry
+lazy from tbhbdev.support.json import JSON
 
 SCHEMA = loaded(DATA / "frontmatter.schema.json")
 
@@ -53,11 +53,11 @@ VALIDATOR = jsonschema.Draft202012Validator(
 )
 
 
-def front_of(text: str) -> Json:
+def front_of(text: str) -> JSON:
     """The parsed frontmatter, checked against the repo's schema."""
     data = yaml.safe_load(text.split("---\n")[1])
     VALIDATOR.validate(data)
-    return cast("Json", data)
+    return cast("JSON", data)
 
 
 WRITER = models.Ident(
@@ -123,7 +123,7 @@ def test_delegating_root_knows_only_claude(repo: Path) -> None:
     )
 
 
-def receipt_of(who: models.Ident, path: str, ts: float) -> Json:
+def receipt_of(who: models.Ident, path: str, ts: float) -> JSON:
     return make_receipt(path, who, None, ts)
 
 

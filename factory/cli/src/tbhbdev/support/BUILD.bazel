@@ -46,7 +46,7 @@ filegroup(
     srcs = glob(
         ["**"],
         exclude = ["BUILD.bazel"],
-    ),
+    ) + ["//factory/cli/src/tbhbdev/support/github:package_files"],
     visibility = ["//factory/cli:__pkg__"],
 )
 
@@ -72,29 +72,8 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "github_graphql",
-    srcs = ["github_graphql.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "gh_command",
     srcs = ["gh_command.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "github",
-    srcs = ["github.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "github_auth",
-    srcs = ["github_auth.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
 )
@@ -111,18 +90,6 @@ cli_py_library(
     srcs = ["exit_codes.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "github_rest",
-    srcs = ["github_rest.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":github_auth",
-        ":github_tls",
-        "@cli_pip//httpx2",
-    ],
 )
 
 cli_py_library(
@@ -179,13 +146,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "github_refresh",
-    srcs = ["github_refresh.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "resolve",
     srcs = ["resolve.py"],
     imports = ["../.."],
@@ -208,8 +168,8 @@ cli_py_library(
     deps = [
         ":gh_command",
         ":git",
-        ":github_refresh",
         ":resolve",
+        "//factory/cli/src/tbhbdev/support/github:refresh",
     ],
 )
 
@@ -218,14 +178,6 @@ cli_py_library(
     srcs = ["locks.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "github_tls",
-    srcs = ["github_tls.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["@cli_pip//certifi"],
 )
 
 cli_py_library(

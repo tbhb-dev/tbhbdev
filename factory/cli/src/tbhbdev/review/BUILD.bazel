@@ -31,7 +31,7 @@ cli_py_library(
     deps = [
         ":review_doc",
         ":review_policy",
-        ":review_threads",
+        ":threads",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:body",
@@ -53,7 +53,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":review_inline",
+        ":inline",
         "//factory/cli/src/tbhbdev:content_review",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
@@ -65,17 +65,8 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "review_eval",
-    srcs = ["review_eval.py"],
-    data = [":review_prompt_data"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:go_activation"],
-)
-
-cli_py_library(
-    name = "review_inline",
-    srcs = ["review_inline.py"],
+    name = "inline",
+    srcs = ["inline.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev:content_model"],
@@ -109,13 +100,13 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "review_threads",
-    srcs = ["review_threads.py"],
+    name = "threads",
+    srcs = ["threads.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":review_doc",
-        "//factory/cli/src/tbhbdev/support:github_graphql",
+        "//factory/cli/src/tbhbdev/support/github:graphql",
     ],
 )
 
@@ -136,4 +127,13 @@ filegroup(
     name = "markdown",
     srcs = glob(["**/*.md"]),
     visibility = ["//factory/cli:__pkg__"],
+)
+
+cli_py_library(
+    name = "review_eval",
+    srcs = ["review_eval.py"],
+    data = [":review_prompt_data"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:go_activation"],
 )

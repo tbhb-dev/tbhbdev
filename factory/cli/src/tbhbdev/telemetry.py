@@ -12,9 +12,12 @@ from threading import Lock
 from typing import TYPE_CHECKING
 
 from tbhbdev import userconfig
+from tbhbdev.userconfig_model import TELEMETRY_EXPORT_KEYS, ConfigError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from tbhbdev.userconfig_model import TelemetryConfig
 
 type AttributeValue = str | int | float
 
@@ -43,7 +46,7 @@ _NUMERIC_KEYS = frozenset(
     }
 )
 
-_KEYS = userconfig.TELEMETRY_EXPORT_KEYS
+_KEYS = TELEMETRY_EXPORT_KEYS
 _MANAGED_SETTINGS = {
     "darwin": Path("/Library/Application Support/ClaudeCode/managed-settings.json"),
     "linux": Path("/etc/claude-code/managed-settings.json"),
@@ -84,7 +87,7 @@ def _apply_settings(path: Path, source: str, sources: dict[str, str]) -> None:
                 sources[key] = source
 
 
-def _resolve_settings(config: userconfig.TelemetryConfig) -> None:
+def _resolve_settings(config: TelemetryConfig) -> None:
     if config.endpoint_override is not None:
         userconfig.set_telemetry_export_value(_KEYS[0], config.endpoint_override)
     if config.disabled:
@@ -95,7 +98,8 @@ def _resolve_settings(config: userconfig.TelemetryConfig) -> None:
         _apply_settings(managed, "managed", sources)
     if len(sources) < len(_KEYS):
         with suppress(RuntimeError):  # Path.home() can fail for an unknown account.
-            config_dir = config.claude_config_dir or Path.home() / ".claude"
+            directory = config.claude_config_dir
+            config_dir = Path(directory) if directory else Path.home() / ".claude"
             _apply_settings(config_dir / "settings.json", "user", sources)
 
     _report(sources)
@@ -159,7 +163,7 @@ def attributes(**values: AttributeValue) -> None:
 def command(main: Callable[[], int]) -> int:
     try:
         config = userconfig.load_telemetry()
-    except userconfig.ConfigError as exc:
+    except ConfigError as exc:
         _write_diagnostic(f"telemetry: {exc}\n")
         return main()
 

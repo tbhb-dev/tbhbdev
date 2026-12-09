@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from tbhbdev.gh_app import args as gh_app_args
-from tbhbdev.support import github_auth
+from tbhbdev.support.github import auth as github_auth
 
 REPO = "acme/widget"
 TOKEN = "ghs" + "_FakeInstallationToken0123456789"
