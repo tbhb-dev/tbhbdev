@@ -39,4 +39,5 @@ Each root has its own `go.mod`, and `go.work` at the repository root uses all th
 | --- | --- |
 | `factory/cli` | The `tbhbdev-next` command and its domain packages. |
 | `factory/config` | Shared factory configuration. |
-| `factory/x` | Experimental Go packages for factory tools. |
+| `factory/support` | The home of new shared Go packages for factory tools. |
+| `factory/x` | Existing experimental Go packages for factory tools. It takes no new packages. |

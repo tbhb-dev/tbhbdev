@@ -10,7 +10,7 @@ status: draft
 
 ## Go modules
 
-Each module has its own `go.mod` and `go.sum`. The root `go.work` includes `factory/cli`, `factory/config`, and `factory/x` alongside the repository's other Go modules and supplies the pinned toolchain and module graph to Bazel. Keep the command and its domain code under `factory/cli/cmd` and `factory/cli/internal`. Put shared configuration in `factory/config` and experimental factory packages in `factory/x`.
+Each module has its own `go.mod` and `go.sum`. The root `go.work` includes `factory/cli`, `factory/config`, and `factory/x` alongside the repository's other Go modules and supplies the pinned toolchain and module graph to Bazel. Keep the command and its domain code under `factory/cli/cmd` and `factory/cli/internal`. Put shared configuration in `factory/config` and new shared code in `factory/support`, or in the module of its own domain. Add no new package to `factory/x`.
 
 Bazel builds sibling dependencies from source in the same checkout. A standalone build resolves them from the versions and checksums in its own `go.mod` and `go.sum`. Keep those pins valid even when the workspace can resolve a sibling locally. The tidy and module scan checks use `GOWORK=off` and each module's declared dependency proxy.
 

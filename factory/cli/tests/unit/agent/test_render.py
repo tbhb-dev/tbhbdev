@@ -1,5 +1,6 @@
 """Report text is a pure function of literal facts."""
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
@@ -146,3 +147,13 @@ def test_an_active_review_without_a_base_keeps_the_generic_brief() -> None:
     assert go_sections.evaluation(review, active=True) is None
     based = _go_request(Profile.REVIEW, **{"tbhb.brief.go-base": "main"})
     assert go_sections.evaluation(based, active=True) == ("review", "main")
+
+
+def test_a_change_under_the_support_module_gets_the_command_line_pages() -> None:
+    section = go_sections.render(
+        "build",
+        Path(),
+        ["factory/support/example.go"],
+        ["factory/support/example.go", "factory/support/go.mod"],
+    )
+    assert "`docs/standards/ux-cli-human.md`" in section
