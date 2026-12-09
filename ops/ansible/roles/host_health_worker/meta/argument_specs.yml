@@ -52,6 +52,28 @@ argument_specs:
         type: path
         default: ""
         description: Root file of a renewed chain. Set it together with the renew endpoint.
+      host_health_worker_enroll_ca_url:
+        type: str
+        default: ""
+        description: >-
+          URL of the CA that signs the client leaf. Empty turns enrollment off.
+          Set all five enroll settings together.
+      host_health_worker_enroll_root:
+        type: path
+        default: ""
+        description: Root file on the host that the leaf chain verifies against.
+      host_health_worker_enroll_controller_root:
+        type: path
+        default: ""
+        description: Root file on the controller, for `step ca token`.
+      host_health_worker_enroll_provisioner:
+        type: str
+        default: ""
+        description: Provisioner that serves the client leaf template.
+      host_health_worker_enroll_password_file:
+        type: path
+        default: ""
+        description: Provisioner password file on the controller.
       host_health_worker_repo:
         type: path
         description: Path to the monorepo root on the controller.

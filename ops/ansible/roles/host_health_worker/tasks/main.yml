@@ -8,6 +8,10 @@
       - host_health_worker_uid | int > 0
       - host_health_worker_gid | int > 0
       - (host_health_worker_renew_url | length > 0) == (host_health_worker_renew_root | length > 0)
+      - >-
+        [host_health_worker_enroll_ca_url, host_health_worker_enroll_root,
+        host_health_worker_enroll_controller_root, host_health_worker_enroll_provisioner,
+        host_health_worker_enroll_password_file] | select('equalto', '') | list | length in [0, 5]
     quiet: true
 
 # One read of the account database, before any change, so a clash leaves the host alone.
@@ -78,6 +82,12 @@
         group: "{{ 'root' if ansible_facts.system == 'Linux' else 'wheel' }}"
         mode: "0755"
       notify: "Restart host-health worker on {{ 'Linux' if ansible_facts.system == 'Linux' else 'macOS' }}"
+
+    - name: Enroll the client leaf
+      ansible.builtin.include_tasks: enroll.yml
+      when:
+        - host_health_worker_enroll_ca_url | length > 0
+        - not ansible_check_mode
 
     - name: Install the Linux unit
       ansible.builtin.template:

@@ -19,6 +19,11 @@
         path: /var/lib/temporal-health
       register: host_health_worker_state
 
+    - name: Stat the enrollment token file
+      ansible.builtin.stat:
+        path: /var/lib/temporal-health/enroll.token
+      register: host_health_worker_token
+
     - name: Read the unit
       ansible.builtin.slurp:
         src: /etc/systemd/system/host-health-worker.service
@@ -45,6 +50,7 @@
           - host_health_worker_shadow.stdout.split(':')[1] is match('^[!*]')
           - host_health_worker_state.stat.mode == '0700'
           - host_health_worker_state.stat.uid == 24401
+          - not host_health_worker_token.stat.exists
           - "'ProtectHome=yes' in unit"
           - "'MemoryMax=64M' in unit"
           - unit | select('match', '^ExecStart=/usr/local/bin/host-health -host host-a ') | list | length == 1

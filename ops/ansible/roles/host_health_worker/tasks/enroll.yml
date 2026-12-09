@@ -1,0 +1,74 @@
+---
+# Enrolls the host's client leaf. A valid leaf and its key are left alone.
+- name: enroll | Read the state of the client leaf
+  ansible.builtin.command:
+    argv:
+      - "{{ host_health_worker_binary }}"
+      - certificate
+      - status
+      - -host
+      - "{{ host_health_worker_host }}"
+      - -state-dir
+      - "{{ host_health_worker_state_dir }}"
+      - -root
+      - "{{ host_health_worker_enroll_root }}"
+  register: host_health_worker_leaf
+  check_mode: false
+  changed_when: false
+
+- name: enroll | Enroll a leaf that is not usable
+  when: host_health_worker_leaf.stdout | trim != 'valid'
+  block:
+    # The token is one-time and names the host's one URI. It stays out of every log.
+    - name: enroll | Create the token on the controller
+      ansible.builtin.command:
+        argv:
+          - step
+          - ca
+          - token
+          - "spiffe://host-health/host/{{ host_health_worker_host }}"
+          - --ca-url
+          - "{{ host_health_worker_enroll_ca_url }}"
+          - --root
+          - "{{ host_health_worker_enroll_controller_root }}"
+          - --provisioner
+          - "{{ host_health_worker_enroll_provisioner }}"
+          - --provisioner-password-file
+          - "{{ host_health_worker_enroll_password_file }}"
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      no_log: true
+      register: host_health_worker_token
+
+    - name: enroll | Write the token file
+      ansible.builtin.copy:
+        content: "{{ host_health_worker_token.stdout | trim }}\n"
+        dest: "{{ host_health_worker_state_dir }}/enroll.token"
+        owner: "{{ host_health_worker_uid }}"
+        group: "{{ host_health_worker_gid }}"
+        mode: "0600"
+      no_log: true
+
+    - name: enroll | Enroll the host
+      ansible.builtin.command:
+        argv:
+          - "{{ host_health_worker_binary }}"
+          - enroll
+          - -host
+          - "{{ host_health_worker_host }}"
+          - -state-dir
+          - "{{ host_health_worker_state_dir }}"
+          - -root
+          - "{{ host_health_worker_enroll_root }}"
+          - -token-file
+          - "{{ host_health_worker_state_dir }}/enroll.token"
+      no_log: true
+      notify: "Restart host-health worker on {{ 'Linux' if ansible_facts.system == 'Linux' else 'macOS' }}"
+      changed_when: true
+  always:
+    - name: enroll | Delete the token file
+      ansible.builtin.file:
+        path: "{{ host_health_worker_state_dir }}/enroll.token"
+        state: absent

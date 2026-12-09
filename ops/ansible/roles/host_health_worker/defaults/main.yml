@@ -8,3 +8,9 @@ host_health_worker_renew_url: ""
 host_health_worker_renew_root: ""
 host_health_worker_repo: "{{ role_path }}/../../../.."
 host_health_worker_run: true
+# All five empty leaves enrollment off.
+host_health_worker_enroll_ca_url: ""
+host_health_worker_enroll_root: ""
+host_health_worker_enroll_controller_root: ""
+host_health_worker_enroll_provisioner: ""
+host_health_worker_enroll_password_file: ""
