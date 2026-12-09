@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 
 import tbhbdev
-from tbhbdev.admin import policy, policy_ruleset
+from tbhbdev.admin.policy import rules, ruleset
 
 RULESET_PATH = "/repos/tbhb-dev/widget/rulesets"
 RELEASE_RULESET_PATH = "/repos/tbhb-dev/tbhbdev/rulesets"
@@ -41,7 +41,7 @@ def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
         "rules": [{"type": "update"}, {"type": "deletion"}],
         "bypass_actors": actors,
     }
-    assert policy.check("POST", RELEASE_RULESET_PATH, body).allowed
+    assert rules.check("POST", RELEASE_RULESET_PATH, body).allowed
 
 
 @pytest.mark.parametrize(
@@ -65,7 +65,7 @@ def test_module_tag_updates_and_deletions_may_be_blocked_for_everyone(
 def test_other_module_tag_rulesets_are_refused(
     release_ruleset: dict[str, object], changes: dict[str, object]
 ) -> None:
-    verdict = policy.check(
+    verdict = rules.check(
         "POST",
         RELEASE_RULESET_PATH,
         {**release_ruleset, **changes},
@@ -79,7 +79,7 @@ def test_the_release_app_gets_no_bypass_on_other_repositories_or_branches(
 ) -> None:
     branch = {**live_ruleset(), "bypass_actors": [RELEASE_APP]}
     for path, body in [(RULESET_PATH, release_ruleset), (RELEASE_RULESET_PATH, branch)]:
-        verdict = policy.check("POST", path, body, release_app_id=RELEASE_APP_ID)
+        verdict = rules.check("POST", path, body, release_app_id=RELEASE_APP_ID)
         assert verdict.code == "protection_weakening"
 
 
@@ -151,12 +151,12 @@ def status_checks(*entries: object) -> dict[str, object]:
 
 
 def test_the_live_ruleset_shape_may_be_created() -> None:
-    assert policy.check("POST", RULESET_PATH, live_ruleset()).allowed
+    assert rules.check("POST", RULESET_PATH, live_ruleset()).allowed
 
 
 def test_a_check_and_a_pull_request_rule_may_leave_the_optional_fields_out() -> None:
     body = with_rules(pull_request(1), status_checks({"context": "conclusion"}))
-    assert policy.check("POST", RULESET_PATH, body).allowed
+    assert rules.check("POST", RULESET_PATH, body).allowed
 
 
 @pytest.mark.parametrize(
@@ -171,7 +171,7 @@ def test_a_pull_request_rule_may_carry_the_live_review_options(
     parameters: dict[str, object],
 ) -> None:
     body = with_rules(pull_request_with(**parameters))
-    assert policy.check("POST", RULESET_PATH, body).allowed
+    assert rules.check("POST", RULESET_PATH, body).allowed
 
 
 def test_a_pull_request_rule_may_carry_every_live_review_option() -> None:
@@ -185,14 +185,14 @@ def test_a_pull_request_rule_may_carry_every_live_review_option() -> None:
         require_extra_approval_for_unattributed_changes=True,
         allowed_merge_methods=["squash"],
     )
-    assert set(rule["parameters"]) == policy_ruleset.RULESET_REVIEW_KEYS  # type: ignore[arg-type]
-    assert policy.check("POST", RULESET_PATH, with_rules(rule)).allowed
+    assert set(rule["parameters"]) == ruleset.RULESET_REVIEW_KEYS  # type: ignore[arg-type]
+    assert rules.check("POST", RULESET_PATH, with_rules(rule)).allowed
 
 
 def test_a_ruleset_may_hold_fewer_rules_and_no_conditions() -> None:
     body = with_rules({"type": "deletion"})
     del body["conditions"]
-    assert policy.check("POST", RULESET_PATH, body).allowed
+    assert rules.check("POST", RULESET_PATH, body).allowed
 
 
 @pytest.mark.parametrize(
@@ -305,8 +305,8 @@ def test_a_ruleset_may_hold_fewer_rules_and_no_conditions() -> None:
     ],
 )
 def test_other_ruleset_creates_are_refused(body: dict[str, object]) -> None:
-    decision = policy.check("POST", RULESET_PATH, body)
-    assert decision == policy.Decision(
+    decision = rules.check("POST", RULESET_PATH, body)
+    assert decision == rules.Decision(
         allowed=False, code="protection_weakening", path=RULESET_PATH
     )
 
@@ -324,14 +324,14 @@ def test_other_ruleset_creates_are_refused(body: dict[str, object]) -> None:
 def test_the_create_rule_covers_only_a_repository_ruleset(
     method: str, path: str, code: str
 ) -> None:
-    assert policy.check(method, path, live_ruleset()).code == code
+    assert rules.check(method, path, live_ruleset()).code == code
 
 
 @pytest.mark.parametrize(
     "methods", [["merge"], ["squash"], ["merge", "squash"], ["squash", "merge"]]
 )
 def test_a_ruleset_may_allow_merge_or_squash_or_both(methods: list[str]) -> None:
-    assert policy.check(
+    assert rules.check(
         "POST", RULESET_PATH, with_rules(pull_request_methods(methods))
     ).allowed
 
@@ -344,8 +344,13 @@ def test_policy_module_imports() -> None:
     with patch.dict(sys.modules), patch.object(tbhbdev, "admin", None, create=True):
         for name in admin_modules() | {"tbhbdev.admin"}:
             sys.modules.pop(name, None)
-        paths = import_module("tbhbdev.admin.policy_paths")
-        assert admin_modules() == {paths.__name__}
+        package = "tbhbdev.admin.policy"
+        loaded_paths = import_module(f"{package}.paths")
+        assert admin_modules() == {package, loaded_paths.__name__}
 
-        ruleset = import_module("tbhbdev.admin.policy_ruleset")
-        assert admin_modules() == {paths.__name__, ruleset.__name__}
+        loaded_ruleset = import_module(f"{package}.ruleset")
+        assert admin_modules() == {
+            package,
+            loaded_paths.__name__,
+            loaded_ruleset.__name__,
+        }
