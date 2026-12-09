@@ -106,7 +106,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":review_doc",
-        "//factory/cli/src/tbhbdev/support:github_graphql",
+        "//factory/cli/src/tbhbdev/support/github:graphql",
     ],
 )
 

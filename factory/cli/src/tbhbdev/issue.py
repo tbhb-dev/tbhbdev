@@ -33,7 +33,7 @@ from tbhbdev.content.issue import client, read, relations, restore
 from tbhbdev.content.issue.client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.content.issue.plans import members
 from tbhbdev.support import locks
-from tbhbdev.userconfig import ConfigError
+from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 
@@ -223,7 +223,7 @@ def _run_write(args: argparse.Namespace) -> str:
 
 
 def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
-    return userconfig.load_issue().store or Path(default)
+    return Path(userconfig.load_issue().store or default)
 
 
 def _check_version(args: argparse.Namespace, version: object) -> None:

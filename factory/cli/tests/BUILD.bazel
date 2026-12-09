@@ -499,7 +499,6 @@ cli_py_library(
     deps = [
         ":agent_driver_example",
         ":agent_example",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
     ],
 )
 

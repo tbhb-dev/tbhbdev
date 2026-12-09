@@ -31,7 +31,7 @@ from tbhbdev.merge.rules import (
     required_checks,
 )
 from tbhbdev.pull_request.metadata import NAME_WITH_OWNER, target_of_pr
-from tbhbdev.support.github_graphql import GraphQLError, graphql
+from tbhbdev.support.github.graphql import GraphQLError, graphql
 from tbhbdev.support.tools import gh
 
 VIEW_FIELDS = (

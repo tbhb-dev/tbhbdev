@@ -9,7 +9,7 @@ from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.run_host import publication_plan, republish
 from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
 from tbhbdev.pull_request.draft import DRAFT
-from tbhbdev.support import github_tls
+from tbhbdev.support.github import tls as github_tls
 
 NO_COMMIT = 6
 

@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import credentials
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
-from tbhbdev.support import github_refresh
-from tbhbdev.support.github_refresh import FRESH_REFUSAL, OK, SOCKET_NAME, TIMEOUT
+from tbhbdev.support.github import refresh as github_refresh
+from tbhbdev.support.github.refresh import FRESH_REFUSAL, OK, SOCKET_NAME, TIMEOUT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

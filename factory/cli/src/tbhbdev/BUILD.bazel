@@ -171,6 +171,7 @@ cli_py_library(
         ":issue_status",
         ":issue_title",
         ":userconfig",
+        ":userconfig_model",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content/issue:client",
         "//factory/cli/src/tbhbdev/content/issue:plans",
@@ -321,6 +322,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":userconfig",
+        ":userconfig_model",
         "//lib/telemetry/src/tbhb_telemetry",
     ],
 )
@@ -330,7 +332,17 @@ cli_py_library(
     srcs = ["userconfig.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:base_dirs"],
+    deps = [
+        ":userconfig_model",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
+    ],
+)
+
+cli_py_library(
+    name = "userconfig_model",
+    srcs = ["userconfig_model.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
