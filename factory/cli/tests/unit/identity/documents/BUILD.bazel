@@ -64,7 +64,6 @@ cli_py_test(
     srcs = ["test_staging_io.py"],
     imports = ["../../.."],
     deps = [
-        "//factory/cli/src/tbhbdev/identity/documents:frontmatter",
         "//factory/cli/src/tbhbdev/identity/documents:staging",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/tests:conftest",
