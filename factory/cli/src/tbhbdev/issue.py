@@ -30,8 +30,7 @@ from tbhbdev import (
 )
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue import read, relations, restore
-from tbhbdev.content.issue.plans import members
+from tbhbdev.content.issue import plans, read, relations, restore
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.support import locks
 from tbhbdev.userconfig_model import ConfigError
@@ -164,7 +163,7 @@ def _run_read(args: argparse.Namespace) -> str:
     issues = cast("list[dict[str, object]]", store["issues"])
     if args.verb == "list":
         end = args.cursor + args.limit if args.limit is not None else None
-        page = members(issues, args.plan)[args.cursor : end]
+        page = plans.members(issues, args.plan)[args.cursor : end]
         if args.json:
             return json.dumps({"issues": page})
         rows = (
