@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
-    from tbhbdev.agent.driver.decisions.metadata import Run
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 
 def test_default_launch_sends_unsandboxed_request(
