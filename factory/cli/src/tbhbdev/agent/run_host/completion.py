@@ -23,6 +23,7 @@ from tbhbdev.agent.run_host import (
 )
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.agent.run_host.paths import planned_paths
+from tbhbdev.agent.run_host.state import SETUP_STEPS
 from tbhbdev.bazel import build_events
 
 if TYPE_CHECKING:
@@ -146,14 +147,19 @@ def record_index(
 
 def run_outcome(run: Run, rc: int) -> dict[str, object]:
     """The end record's usage, phases, published state, limit and error tail."""
-    phases: dict[str, object] = {
-        "setup": run.setup_seconds,
-        "model": run.model_seconds,
-        "publication": run.publication_seconds,
-    }
-    if phases["setup"] is None:
+    setup = run.setup_seconds
+    if setup is None:
         # The run raised in setup: that is how long it ran before it stopped.
-        phases["setup"] = time.monotonic() - run.begun
+        setup = time.monotonic() - run.begun
+    phases = (
+        dict.fromkeys(SETUP_STEPS)
+        | run.setup_steps
+        | {
+            "setup": setup + run.setup_steps.get("cli_bundle", 0.0),
+            "model": run.model_seconds,
+            "publication": run.publication_seconds,
+        }
+    )
     usage: dict[str, object] = dict(run_usage.unreported())
     notice: dict[str, str | None] | None = None
     tail: list[str] = []
@@ -189,13 +195,15 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
             "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
         }
-    bazel: dict[str, object] = dict.fromkeys(build_events.COUNT_KEYS, 0)
+    bazel = dict.fromkeys(build_events.COUNT_KEYS, 0)
+    first_bazel = None
     with suppress(OSError):
         lines = run.files.path(build_events.COUNTS_SUFFIX).read_text().splitlines()
-        bazel = dict(build_events.add_counts(lines))
+        bazel, first_bazel = build_events.run_summary(lines)
     outcome: dict[str, object] = {
         "usage": usage,
         "bazel": bazel,
+        "first_bazel": first_bazel,
         "phase_seconds": phases,
         "published": published,
         "end_reason": _end_reason(run.end_reason, rc, tail, notice),

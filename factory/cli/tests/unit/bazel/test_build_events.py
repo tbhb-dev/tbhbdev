@@ -18,6 +18,7 @@ def test_cached_run() -> None:
             "class": "narrow",
             "exit_code": 0,
             "wall_ms": None,
+            "server_start_ms": None,
             "analysis_ms": None,
             "execution_ms": None,
             "actions_executed": 3,
@@ -98,12 +99,14 @@ def test_counts_add_up_over_invocations() -> None:
         json.dumps({"remote_hits": 1, "disk_hits": 0, "executed": 4, "cacheable": 5}),
     ]
 
-    assert build_events.add_counts(lines) == {
+    counts, first = build_events.run_summary(lines)
+    assert counts == {
         "remote_hits": 3,
         "disk_hits": 1,
         "executed": 7,
         "cacheable": 11,
     }
+    assert first is None
 
 
 def test_failed_build() -> None:
@@ -123,6 +126,7 @@ def test_interrupted_run() -> None:
             "class": "narrow",
             "exit_code": None,
             "wall_ms": None,
+            "server_start_ms": None,
             "analysis_ms": None,
             "execution_ms": None,
             "actions_executed": None,

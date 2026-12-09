@@ -699,9 +699,11 @@ def test_main_logs_build_provenance(
 ) -> None:
     run = make_run(tmp_path)
     expected = build_provenance(tmp_path, monkeypatch, present=present)
+    monkeypatch.setenv("TBHBDEV_CLI_BUNDLE_SECONDS", "1.25")
     monkeypatch.setattr(host_intake, "load", constant((run, "task")))
     monkeypatch.setattr(host_execution, "execute", constant(7))
     assert host_dispatcher.main(["example"], "run-host") == 7
+    assert run.setup_steps["cli_bundle"] == 1.25
     assert run.files.path("log").read_text() == (
         f"tbhbdev tools_commit={expected['tools_commit']} "
         f"wheel_commit={expected['wheel_commit']}\n"

@@ -3,12 +3,19 @@
 import os
 import re
 import subprocess  # nosec B404
+import time
 import unicodedata
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 lazy from collections.abc import Generator
 
 from tbhbdev.agent.model import Invalid
+
+# When a caller measures checkout, collect only the steps it names.
+step_seconds: ContextVar[dict[str, float] | None] = ContextVar(
+    "step_seconds", default=None
+)
 
 PREPARATION_CAUSE_LIMIT = 200
 STDERR_LINES = 3
@@ -46,11 +53,16 @@ def preparation_category(
 
 @contextmanager
 def preparation_step(step: str) -> Generator[None]:
+    measurements = step_seconds.get()
+    started = time.monotonic()
     try:
         yield
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         message = f"run preparation failed at {step}: {preparation_cause(exc)}"
         raise PreparationError(message, category=preparation_category(exc)) from None
+    finally:
+        if measurements is not None and step in measurements:
+            measurements[step] += time.monotonic() - started
 
 
 def preparation_cause(exc: OSError | ValueError | subprocess.SubprocessError) -> str:
