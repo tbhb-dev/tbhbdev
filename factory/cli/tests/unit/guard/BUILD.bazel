@@ -48,7 +48,10 @@ cli_py_test(
     name = "test_payload",
     srcs = ["test_payload.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/support:hook_input"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/support:hook_input",
+        "@cli_pip//pytest_mock",
+    ],
     deps = [
         "//factory/cli/src/tbhbdev/guard:payload",
         "//factory/cli/src/tbhbdev/run_telemetry:records",  # keep: the test patches its send
@@ -89,6 +92,7 @@ cli_py_test(
     name = "test_agent_model",
     srcs = ["test_agent_model.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:agent_model",
         "//factory/cli/tests:conftest",
@@ -100,6 +104,7 @@ cli_py_test(
     name = "test_gh_config_dir",
     srcs = ["test_gh_config_dir.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:gh_config_dir",
         "//factory/cli/tests:conftest",
@@ -123,6 +128,7 @@ cli_py_test(
     name = "test_ops_no_lazy_stop",
     srcs = ["test_ops_no_lazy_stop.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
         "//factory/cli/tests:conftest",
@@ -134,6 +140,7 @@ cli_py_test(
     name = "test_sendmessage_clock",
     srcs = ["test_sendmessage_clock.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
         "//factory/cli/tests:conftest",
@@ -156,6 +163,7 @@ cli_py_test(
     name = "test_state",
     srcs = ["test_state.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/guard:state",
         "//factory/cli/tests:conftest",

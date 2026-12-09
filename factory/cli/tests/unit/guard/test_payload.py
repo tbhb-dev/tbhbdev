@@ -12,6 +12,8 @@ from tbhbdev.guard.payload import Refusal, command_of, decision, deny, tool_of
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from pytest_mock import MockerFixture
+
     from tbhbdev.support.hook_input import Json
 
 
@@ -41,14 +43,16 @@ def test_denial_payloads() -> None:
     }
 
 
-def test_denial_sends_no_record(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_denial_sends_no_record(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector")
     sent: list[str] = []
 
     def stub(_endpoint: str | None, _keys: Mapping[str, str], body: str) -> None:
         sent.append(body)
 
-    monkeypatch.setattr("tbhbdev.run_telemetry.records.send", stub)
+    mocker.patch("tbhbdev.run_telemetry.records.send", autospec=True, side_effect=stub)
 
     assert decision("blocked", antigravity=True) == {
         "decision": "deny",
