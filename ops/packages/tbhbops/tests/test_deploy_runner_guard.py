@@ -341,7 +341,7 @@ def test_git_runs_with_a_pinned_ssh_command_and_no_prompt(
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     monkeypatch.setattr(guard, "_run", _record)
-    guard._git(_settings(tmp_path), Path("/some/key"), "fetch")  # noqa: SLF001
+    guard._git(_settings(tmp_path), Path("/some/key"), "fetch")
     env = cast("dict[str, str]", captured["env"])
     command = env["GIT_SSH_COMMAND"]
     assert command.startswith("ssh -F /dev/null -i /some/key ")
@@ -702,7 +702,7 @@ def test_checks_its_parent_again_just_before_it_writes_the_keys(
     job.cache.mkdir(parents=True)
     git = _Git({})
     monkeypatch.setattr(guard, "_run", git)
-    real = guard._check_shim  # noqa: SLF001
+    real = guard._check_shim
     checks: list[int] = []
 
     def _second_fails(shim: int) -> None:
@@ -726,7 +726,7 @@ def test_the_guard_refuses_to_tie_its_life_to_the_shim_off_linux(
     module = _load()
     monkeypatch.setattr(module, "sys", types.SimpleNamespace(platform="darwin"))
     with pytest.raises(module.RefusalError, match="this platform"):
-        module._die_with_parent()  # noqa: SLF001
+        module._die_with_parent()
 
 
 def test_the_guard_refuses_when_prctl_fails(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -744,7 +744,7 @@ def test_the_guard_refuses_when_prctl_fails(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(module.ctypes, "CDLL", native)
     with pytest.raises(module.RefusalError, match="PR_SET_PDEATHSIG"):
-        module._die_with_parent()  # noqa: SLF001
+        module._die_with_parent()
 
 
 def test_tying_to_the_shim_requests_the_death_signal_and_then_checks() -> None:
@@ -759,7 +759,7 @@ def test_tying_to_the_shim_requests_the_death_signal_and_then_checks() -> None:
 
     module.__dict__["_die_with_parent"] = die
     module.__dict__["_check_shim"] = check
-    module._tie_to_shim(42)  # noqa: SLF001
+    module._tie_to_shim(42)
     assert calls == ["die", "check 42"]
 
 
@@ -795,7 +795,7 @@ def test_the_death_signal_is_sigkill_after_the_guard_asks_for_it() -> None:
 def test_the_fetch_key_sits_in_a_memory_file_only_the_process_reaches() -> None:
 
     key = b"DUMMY KEY\n" * 100_000
-    with guard._memory_key(key) as path:  # noqa: SLF001
+    with guard._memory_key(key) as path:
         assert re.fullmatch(rf"/proc/{os.getpid()}/fd/\d+", str(path))
         assert path.read_bytes() == key
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -820,7 +820,7 @@ def test_the_fetch_key_closes_when_the_block_raises() -> None:
     paths: list[Path] = []
 
     def _use() -> None:
-        with guard._memory_key(b"x") as path:  # noqa: SLF001
+        with guard._memory_key(b"x") as path:
             paths.append(path)
             message = "stop"
             raise RuntimeError(message)
@@ -837,15 +837,13 @@ def test_the_fetch_key_refuses_where_there_is_no_memfd(
     monkeypatch.setattr(module, "sys", types.SimpleNamespace(platform="darwin"))
     with (
         pytest.raises(module.RefusalError, match="memfd_create"),
-        module._memory_key(  # noqa: SLF001
-            b"x"
-        ),
+        module._memory_key(b"x"),
     ):
         pytest.fail("the block must not run")
 
 
 def test_run_captures_the_output_and_status() -> None:
-    result = guard._run(  # noqa: SLF001
+    result = guard._run(
         ["sh", "-c", "echo out; echo err >&2; exit 3"], {"PATH": os.environ["PATH"]}
     )
     assert (result.returncode, result.stdout, result.stderr) == (3, "out\n", "err\n")
@@ -878,7 +876,7 @@ def test_run_kills_the_whole_group_when_git_times_out(
     pidfile = tmp_path / "pid"
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        guard._run(  # noqa: SLF001
+        guard._run(
             ["sh", "-c", 'sleep 300 & echo $! >"$1"; wait', "sh", str(pidfile)],
             {"PATH": os.environ["PATH"]},
         )
@@ -888,7 +886,7 @@ def test_run_kills_the_whole_group_when_git_times_out(
 
 def test_run_kills_what_git_leaves_behind_when_it_exits(tmp_path: Path) -> None:
     pidfile = tmp_path / "pid"
-    result = guard._run(  # noqa: SLF001
+    result = guard._run(
         [
             "sh",
             "-c",
@@ -907,7 +905,7 @@ def test_run_has_no_stdin_and_its_own_session() -> None:
         "import os, sys; sys.stdin.read(); "
         "print(os.getsid(0), os.getpgid(0), os.getpid())"
     )
-    result = guard._run(  # noqa: SLF001
+    result = guard._run(
         [sys.executable, "-I", "-c", code], {"PATH": os.environ["PATH"]}
     )
     assert result.returncode == 0, result.stderr

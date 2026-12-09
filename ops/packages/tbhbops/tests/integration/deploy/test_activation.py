@@ -14,10 +14,9 @@ from tbhbops.deploy.compose import Engine
 from tbhbops.deploy.protocol import Json, RefusalError, Request, pack
 from tbhbops.deploy.receiver import Receiver
 from tbhbops.deploy.transaction import Transaction
-
-from ...deploy_fakes import FakeCommand
-from ...deploy_model import RELEASE
-from ...deploy_receiver import (
+from tbhbops.testing.deploy_fakes import FakeCommand
+from tbhbops.testing.deploy_model import RELEASE
+from tbhbops.testing.deploy_receiver import (
     PREVIOUS,
     RetryCommand,
     align_secret_group,
