@@ -435,3 +435,43 @@ def test_the_ancestry_lookup_failure_is_reported(tools: Tools) -> None:
     tools.view()
     amend(tools, compare_rc=1, compare_err="no\nbase\n")
     assert run_main("12") == "gh commit ancestry lookup failed: no base"
+
+
+def many_commits(count: int) -> list[dict[str, object]]:
+    """The view's first 100 commits, ending at a head the view can't hold."""
+    return [commit(f"{index:040x}", "a@b.c") for index in range(count)]
+
+
+def test_a_pr_with_over_100_commits_is_read_in_full(tools: Tools) -> None:
+    tools.view(commits=many_commits(100))
+    rows = [*many_commits(109), commit(APPROVED_HEAD, "a@b.c")]
+    amend(
+        tools,
+        commits_out="".join(f"{json.dumps(row)}\n" for row in rows),
+        compare_out=APPROVED_HEAD,
+    )
+    assert run_main("12") == 0
+    asked = json.loads((tools.bin / "gh.commits.log").read_text())
+    assert asked["argv"][:3] == [
+        "api",
+        "--paginate",
+        f"repos/{TARGET}/pulls/12/commits",
+    ]
+
+
+def test_a_commit_list_it_cannot_read_in_full_names_the_count_and_limit(
+    tools: Tools,
+) -> None:
+    tools.view(commits=many_commits(100))
+    rows = [*many_commits(249), commit(APPROVED_HEAD, "a@b.c")]
+    amend(tools, commits_out="".join(f"{json.dumps(row)}\n" for row in rows))
+    assert run_main("12") == (
+        "not merging PR #12: the PR has at least 250 commits, "
+        "and GitHub lists at most 250"
+    )
+
+
+def test_the_commit_list_lookup_failure_is_reported(tools: Tools) -> None:
+    tools.view(commits=many_commits(100))
+    amend(tools, commits_rc=1, commits_err="no\nlist\n")
+    assert run_main("12") == "gh commit list lookup failed: no list"

@@ -23,7 +23,7 @@ cli_py_library(
     name = "command",
     srcs = ["command.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/install:model"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
 )
 

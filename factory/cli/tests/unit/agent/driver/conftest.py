@@ -4,22 +4,22 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_driver_example import setup
 from driver_scenarios import CONFIG, PREPARE, ticking
 
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import version_heal
+from tbhbdev.testing.builders.agent_driver import setup
 
 if TYPE_CHECKING:
     import argparse
     from pathlib import Path
 
-    from agent_driver_example import Remote
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent import model
     from tbhbdev.agent.launch.decisions.metadata import Run
+    from tbhbdev.testing.builders.agent_driver import Remote
 
 
 @pytest.fixture(autouse=True)

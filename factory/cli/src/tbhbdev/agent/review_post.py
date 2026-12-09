@@ -27,6 +27,7 @@ from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.review import review, review_doc
 from tbhbdev.support.github import tls as github_tls
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
@@ -74,7 +75,7 @@ def find_draft(workspace: Path) -> tuple[int, str, bool]:
     return number, runfiles.read_owned(path, DRAFT_LIMIT, "review draft"), document
 
 
-def validate_document(sub: Submission) -> tuple[dict[str, object], str]:
+def validate_document(sub: Submission) -> tuple[JSON, str]:
     """Check a schema 2 draft against the pull request and pinned head."""
     try:
         doc = review.parse_document(sub.text, sub.number)
@@ -94,7 +95,7 @@ def validate_document(sub: Submission) -> tuple[dict[str, object], str]:
     return {**doc.metadata, "event": event}, body
 
 
-def validate(sub: Submission) -> tuple[dict[str, object], str]:
+def validate(sub: Submission) -> tuple[JSON, str]:
     """Check the draft host-side and return (frontmatter, body).
 
     Raises:
@@ -115,7 +116,7 @@ def validate(sub: Submission) -> tuple[dict[str, object], str]:
         message = f"the draft fails its checks: line {line}: {why}"
         raise PostRefusedError(message)
     meta, body = parse_frontmatter(sub.text)
-    fields = cast("dict[str, object]", meta)
+    fields = cast("JSON", meta)
     if str(fields["commit_id"]).lower() != sub.commit.lower():
         message = "the draft's commit_id isn't the commit the run reviewed"
         raise PostRefusedError(message)
@@ -123,9 +124,7 @@ def validate(sub: Submission) -> tuple[dict[str, object], str]:
     return fields, f"{prose}\n\n{sub.stamp}\n"
 
 
-def api(
-    method: str, url: str, token: str, payload: dict[str, object] | None = None
-) -> object:
+def api(method: str, url: str, token: str, payload: JSON | None = None) -> object:
     """One GitHub API call; any 2xx is success.
 
     Raises:

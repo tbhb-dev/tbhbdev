@@ -28,6 +28,7 @@ target=$(git rev-parse --verify "${commit}^{commit}")
 if git remote get-url origin >/dev/null 2>&1; then
   git fetch --no-tags origin \
     'refs/tags/factory/config/v*:refs/tags/factory/config/v*' \
+    'refs/tags/factory/support/v*:refs/tags/factory/support/v*' \
     'refs/tags/factory/x/v*:refs/tags/factory/x/v*'
 fi
 
@@ -35,7 +36,7 @@ mkdir -p "$(dirname "$out")"
 tmp=$(mktemp "${out}.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 
-for mod in config x; do
+for mod in config support x; do
   prefix="factory/$mod"
   best_maj=-1 best_min=-1 best_pat=-1 best_peeled=""
   refs=$(git for-each-ref --format='%(refname) %(objecttype) %(*objectname)' "refs/tags/$prefix/v*")

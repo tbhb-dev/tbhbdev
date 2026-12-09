@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from tbhbdev.merge.review_gate import HEAD_SHA, Check, Review
+lazy from tbhbdev.support.json import JSON
 
 PASSING_STATES = frozenset({"CLEAN", "HAS_HOOKS"})
 FAILED_CONCLUSIONS = (
@@ -66,7 +67,7 @@ def refusals(request: PullRequest) -> list[str]:
 
 def failed_name(entry: object) -> str | None:
     """The name of a failed statusCheckRollup entry, or None."""
-    fields = cast("dict[str, object]", entry) if isinstance(entry, dict) else {}
+    fields = cast("JSON", entry) if isinstance(entry, dict) else {}
     if (
         fields.get("conclusion") in FAILED_CONCLUSIONS
         or fields.get("state") in FAILED_STATES
@@ -90,7 +91,7 @@ def view_entries(value: object, field: str) -> list[object]:
 
 
 def check_entry(entry: object) -> Check:
-    match cast("dict[str, object]", entry):
+    match cast("JSON", entry):
         case {
             "name": str(name),
             "status": str(status),
@@ -115,7 +116,7 @@ def commit_messages(entries: list[object], head: str) -> list[str]:
     messages: list[str] = []
     oid = ""
     for entry in entries:
-        match cast("dict[str, object]", entry):
+        match cast("JSON", entry):
             case {
                 "oid": str(oid),
                 "messageHeadline": str(title),
@@ -177,9 +178,9 @@ def app_reviews(rows: list[object]) -> list[Review]:
     return reviews
 
 
-def review_snapshot(data: dict[str, object], head: str) -> list[Review]:
+def review_snapshot(data: JSON, head: str) -> list[Review]:
     """Decode the complete review list for the expected head."""
-    connection: dict[str, object] = data
+    connection: JSON = data
     for key in ("repository", "pullRequest"):
         connection = object_fields(connection.get(key)) or {}
     if not connection:
@@ -214,9 +215,9 @@ def approval_reasons(request: PullRequest, expected: str | None) -> list[str]:
     return []
 
 
-def object_fields(value: object) -> dict[str, object] | None:
+def object_fields(value: object) -> JSON | None:
     """Return the fields of a JSON object, if present."""
-    return cast("dict[str, object]", value) if isinstance(value, dict) else None
+    return cast("JSON", value) if isinstance(value, dict) else None
 
 
 def parse_pull_request(output: str, agent_email: str) -> PullRequest:

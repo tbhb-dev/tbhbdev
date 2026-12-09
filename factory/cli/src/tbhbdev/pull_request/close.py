@@ -51,6 +51,8 @@ from tbhbdev.pull_request.tools import gh
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from tbhbdev.support.json import JSON
+
 CLOSE_COMMENT_PATH = Path(".github") / "PULL_REQUEST_CLOSE_COMMENT.md"
 REASONS = {"completed": "completed", "not-planned": "not planned"}
 ISSUE_TYPES = issue_import.TYPES | {"Research", "Decision"}
@@ -62,7 +64,7 @@ RELATIONSHIP_WRITES = {
 }
 
 
-def view(kind: str, number: int, repo: str | None = None) -> dict[str, object]:
+def view(kind: str, number: int, repo: str | None = None) -> JSON:
     """The ``state``, ``url`` and ``body`` of a pull request or an issue.
 
     A pull request also reports ``author``, ``headRefName`` and

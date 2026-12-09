@@ -436,6 +436,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "affected-targets",
         "bazel",
         "cli-coverage",
+        "content-parity",
         "gazelle-current",
         "design-report",
         "pr-size",
@@ -469,6 +470,7 @@ def test_ci_go_module_publisher_requires_an_authorized_app(
                 "ref_name": {
                     "include": [
                         "refs/tags/factory/config/v*",
+                        "refs/tags/factory/support/v*",
                         "refs/tags/factory/x/v*",
                     ],
                     "exclude": (),

@@ -42,28 +42,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "adr",
-    srcs = ["adr.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":adr_decision",
-        ":runner",
-        "//factory/cli/src/tbhbdev/content:decision_record",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/guard:secret_scan",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
-        "//factory/cli/src/tbhbdev/pull_request:prose",
-        "//factory/cli/src/tbhbdev/pull_request:repository",
-        "//factory/cli/src/tbhbdev/repo:bootstrap",
-        "//factory/cli/src/tbhbdev/support:git",
-        "//factory/cli/src/tbhbdev/support:locks",
-        "//factory/cli/src/tbhbdev/support:resolve",
-    ],
-)
-
-cli_py_library(
     name = "adr_decision_trail",
     srcs = ["adr_decision_trail.py"],
     imports = [".."],
@@ -89,17 +67,14 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":adr",
         ":command",
         ":command_table",
         ":cue_runtime",
-        ":escalate",
         ":issue",
         ":secret",
         ":version",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/agent/bundle:stamp",
-        "//factory/cli/src/tbhbdev/bazel:command",
         "//factory/cli/src/tbhbdev/bazel:wrapper",
         "//factory/cli/src/tbhbdev/run_telemetry:tool_calls",
         "//factory/cli/src/tbhbdev/session_archive:fetch",
@@ -115,14 +90,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:base_dirs",
         "//factory/cli/src/tbhbdev/support:resolve",
     ],
-)
-
-cli_py_library(
-    name = "escalate",
-    srcs = ["escalate.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [":runner"],
 )
 
 cli_py_library(
@@ -379,9 +346,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/guard:agent_model",
         "//factory/cli/src/tbhbdev/guard:gh_config_dir",
-        "//factory/cli/src/tbhbdev/guard:ops_no_lazy_stop",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/src/tbhbdev/guard:sendmessage_clock",
         "//factory/cli/src/tbhbdev/guard:state",
         "//factory/cli/src/tbhbdev/guard/gh_poll:command",
         "//factory/cli/src/tbhbdev/guard/gh_pr:command",

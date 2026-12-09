@@ -5,6 +5,8 @@
 import json
 from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
+lazy from tbhbdev.support.json import JSON
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -18,7 +20,7 @@ class RestTransport(Protocol):
     """REST client capable of posting to the GitHub GraphQL endpoint."""
 
     def request(
-        self, method: str, path: str, payload: dict[str, object] | None = None
+        self, method: str, path: str, payload: JSON | None = None
     ) -> object: ...
 
 
@@ -39,7 +41,7 @@ type GhTransport = Callable[[Sequence[str]], GhResult]
 type Transport = RestTransport | GhTransport
 
 
-def _gh_call(run: GhTransport, query: str, variables: dict[str, object]) -> object:
+def _gh_call(run: GhTransport, query: str, variables: JSON) -> object:
     argv = ["api", "graphql", "-f", f"query={query}"]
     for key, value in variables.items():
         flag = "-f" if isinstance(value, str) else "-F"
@@ -58,7 +60,7 @@ def _gh_call(run: GhTransport, query: str, variables: dict[str, object]) -> obje
 def _error_message(errors: object) -> str:
     if isinstance(errors, list):
         parts = [
-            str(cast("dict[str, object]", item).get("message", item))
+            str(cast("JSON", item).get("message", item))
             if isinstance(item, dict)
             else str(item)
             for item in cast("list[object]", errors)
@@ -67,7 +69,7 @@ def _error_message(errors: object) -> str:
     return str(errors)
 
 
-def graphql(transport: Transport, query: str, **variables: object) -> dict[str, object]:
+def graphql(transport: Transport, query: str, **variables: object) -> JSON:
     """Send a GraphQL query with variables and return its data object."""
     if isinstance(transport, RestTransport):
         response = transport.request(
@@ -78,11 +80,11 @@ def graphql(transport: Transport, query: str, **variables: object) -> dict[str, 
     if not isinstance(response, dict):
         message = "GitHub returned no GraphQL data"
         raise GraphQLError(message)
-    typed = cast("dict[str, object]", response)
+    typed = cast("JSON", response)
     if errors := typed.get("errors"):
         raise GraphQLError(_error_message(errors))
     data = typed.get("data")
     if not isinstance(data, dict):
         message = "GitHub returned no GraphQL data"
         raise GraphQLError(message)
-    return cast("dict[str, object]", data)
+    return cast("JSON", data)

@@ -36,7 +36,7 @@ jobs:
   publish-go-modules:
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (vars.GO_CONFIG_FIRST_RELEASE != '' || vars.GO_X_FIRST_RELEASE != '')
+      (vars.GO_CONFIG_FIRST_RELEASE != '' || vars.GO_SUPPORT_FIRST_RELEASE != '' || vars.GO_X_FIRST_RELEASE != '')
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-publish
     runs-on: ubuntu-26.04
@@ -73,7 +73,11 @@ jobs:
               .target == "tag" and .enforcement == "active" and
               .current_user_can_bypass == $bypass and
               .conditions.ref_name.exclude == [] and
-              (.conditions.ref_name.include | sort) == ["refs/tags/factory/config/v*", "refs/tags/factory/x/v*"] and
+              (.conditions.ref_name.include | sort) == [
+                "refs/tags/factory/config/v*",
+                "refs/tags/factory/support/v*",
+                "refs/tags/factory/x/v*"
+              ] and
               ($rules - [.rules[].type] | length) == 0' >/dev/null || {
               echo "Module tag ruleset $id does not enforce the required protection." >&2
               return 1
@@ -87,11 +91,15 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.release-token.outputs.token }}
           CONFIG_FIRST: ${{ vars.GO_CONFIG_FIRST_RELEASE }}
+          SUPPORT_FIRST: ${{ vars.GO_SUPPORT_FIRST_RELEASE }}
           X_FIRST: ${{ vars.GO_X_FIRST_RELEASE }}
         run: |
           gh auth setup-git
           if [[ -n $CONFIG_FIRST ]]; then
             bash factory/go-vanity/publish_module.sh config "$CONFIG_FIRST"
+          fi
+          if [[ -n $SUPPORT_FIRST ]]; then
+            bash factory/go-vanity/publish_module.sh support "$SUPPORT_FIRST"
           fi
           if [[ -n $X_FIRST ]]; then
             bash factory/go-vanity/publish_module.sh x "$X_FIRST"
@@ -735,6 +743,34 @@ jobs:
           # A stacked diff can use a synthetic base tree. Read policy from the actual base.
           PR_SIZE_POLICY_BASE="$BASE_SHA" bazel run --config=ci @tbhb_rules//lint:pr_size -- "$base" "$head"
 
+  content-parity:
+    name: content-parity
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The generator reads the Python writers at a pinned commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: false
+          targets: ""
+
+      - name: Regenerate the Python golden fixtures
+        run: bazel run --config=ci //factory/cli/scripts:generate_content_fixtures_bin
+
+      - name: Fail on any difference from the committed fixtures
+        run: |
+          git add --intent-to-add -- factory/content/testdata/python
+          git diff --exit-code -- factory/content/testdata/python
+
   design-report:
     name: design-report
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -810,6 +846,7 @@ jobs:
       - affected-targets
       - bazel
       - cli-coverage
+      - content-parity
       - design-report
       - gazelle-current
       - pr-size

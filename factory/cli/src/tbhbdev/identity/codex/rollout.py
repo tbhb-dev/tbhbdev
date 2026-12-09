@@ -20,7 +20,6 @@ from tbhbdev.identity.codex.payload import (
 from tbhbdev.identity.models import CODEX, Committer
 from tbhbdev.identity.receipts import write_edit
 from tbhbdev.identity.records import (
-    Json,
     as_dict,
     as_str,
     hx,
@@ -28,6 +27,7 @@ from tbhbdev.identity.records import (
     sha256_64,
 )
 from tbhbdev.identity.storage import Repo, locked, read_tail, stores, write_json
+lazy from tbhbdev.support.json import JSON
 
 CODEX_TAIL = 1024 * 1024
 
@@ -78,7 +78,7 @@ def rollout_turn_context(path: Path | None) -> tuple[str | None, str | None]:
     return None, None
 
 
-def rollout_meta(path: Path) -> Json:
+def rollout_meta(path: Path) -> JSON:
     """The ``session_meta`` payload on a rollout's first line, or an empty dict."""
     try:
         with path.open() as handle:
@@ -119,7 +119,7 @@ def rollout_patch_edits(
     return edits, start + end
 
 
-def codex_threads(root_raw: str, env: Mapping[str, str]) -> list[tuple[Path, Json]]:
+def codex_threads(root_raw: str, env: Mapping[str, str]) -> list[tuple[Path, JSON]]:
     """(rollout path, meta) for the root session's rollouts: root and child threads."""
     out = []
     now = time.time()

@@ -15,6 +15,7 @@ from tbhbdev.agent.model import NAME, Invalid
 from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
 from tbhbdev.support.base_dirs import load_base_dirs
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -161,7 +162,7 @@ def exit_code_path(root: Path, name: str) -> Path:
     return root / f"{name}{runfiles_names.LEGACY_EXIT_CODE}"
 
 
-def canonical_record(line: dict[str, object]) -> dict[str, object]:
+def canonical_record(line: JSON) -> JSON:
     """Read the legacy exit code while preserving an explicit new value."""
     legacy_key = runfiles_names.LEGACY_EXIT_CODE.removeprefix(".")
     if legacy_key in line:
@@ -170,18 +171,18 @@ def canonical_record(line: dict[str, object]) -> dict[str, object]:
     return line
 
 
-def append(root: Path, line: dict[str, object]) -> None:
+def append(root: Path, line: JSON) -> None:
     """Open the index only after acquiring its stable lock."""
     with locked(root / INDEX_LOCK):
         append_text(root / INDEX, json.dumps(line) + "\n")
 
 
-def index_entries(text: str) -> dict[str, dict[str, object]]:
+def index_entries(text: str) -> dict[str, JSON]:
     rows = map(json.loads, text.splitlines())
     return {str(row["run"]): canonical_record(row) for row in rows}
 
 
-def latest(root: Path) -> dict[str, dict[str, object]]:
+def latest(root: Path) -> dict[str, JSON]:
     """Reduce the index to its last line per run, without rewriting it."""
     with locked(root / INDEX_LOCK):
         text = support_files.read_text(root / INDEX)
