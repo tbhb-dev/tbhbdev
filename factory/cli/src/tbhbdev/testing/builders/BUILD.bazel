@@ -34,5 +34,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:models",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity/documents:frontmatter",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )

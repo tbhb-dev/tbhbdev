@@ -9,6 +9,7 @@ from dataclasses import replace
 
 from tbhbdev.identity import models, records
 from tbhbdev.identity.documents import frontmatter as documents_frontmatter
+lazy from tbhbdev.support import json as support_json
 
 H = "sha-256-64:"
 
@@ -20,9 +21,6 @@ CHILD = H + "c" * 16
 
 
 OTHER = H + "d" * 16
-
-
-type Json = dict[str, object]
 
 
 def make_ident(
@@ -40,7 +38,7 @@ def make_receipt(
     who: models.Ident,
     blob: str | None = None,
     ts: float = 1,
-) -> Json:
+) -> support_json.JSON:
     return {
         "root": who.root,
         "subagent": who.subagent,
@@ -58,11 +56,15 @@ def make_receipt(
 SESSION_HASH = records.sha256_64("session-raw")
 
 
-def patch_call(*paths: str) -> Json:
+def patch_call(*paths: str) -> support_json.JSON:
     body = "*** Begin Patch\n" + "".join(f"*** Add File: {p}\n+x\n" for p in paths)
     patch = json.dumps(body + "*** End Patch")
     code = f"const patch = {patch};\nawait tools.apply_patch(patch);"
-    payload: Json = {"type": "custom_tool_call", "name": "exec", "input": code}
+    payload: support_json.JSON = {
+        "type": "custom_tool_call",
+        "name": "exec",
+        "input": code,
+    }
     return {"type": "response_item", "payload": payload}
 
 
@@ -84,10 +86,7 @@ AT1 = "2026-11-02T10:00:00Z"
 AT2 = "2026-11-02T11:00:00Z"
 
 
-type Entry = dict[str, str]
-
-
-def entry(**fields: str) -> Entry:
+def entry(**fields: str) -> documents_frontmatter.Entry:
     base = {
         "role": "generated",
         "harness": "claude-code:2.1.316",
@@ -172,7 +171,7 @@ def committed_as(
     return models.Committer(models.CLAUDE, who, root or who)
 
 
-def listing(*entries: Entry, indent: int = 2) -> list[str]:
+def listing(*entries: documents_frontmatter.Entry, indent: int = 2) -> list[str]:
     return [
         line for e in entries for line in documents_frontmatter.render_entry(e, indent)
     ]

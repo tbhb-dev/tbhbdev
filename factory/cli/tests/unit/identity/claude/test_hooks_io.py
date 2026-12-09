@@ -40,8 +40,8 @@ from tbhbdev.testing.builders.identity import (
     SESSION_HASH,
     SONNET,
     VERSIONED_MAIN,
-    Json,
 )
+lazy from tbhbdev.support.json import JSON
 
 
 def test_record_child_stores_hashes_only(repo: Path) -> None:
@@ -104,7 +104,7 @@ def test_claude_ident_main_and_child(repo: Path) -> None:
     ids=["record-model", "payload-model", "none-anywhere"],
 )
 def test_claude_ident_main_falls_back_to_the_record_model(
-    repo: Path, recorded: Json, expected: str | None
+    repo: Path, recorded: JSON, expected: str | None
 ) -> None:
     data = claude_data(repo)
     # A transcript tail with no assistant entry, such as after a large tool result.
@@ -387,7 +387,7 @@ MOVED_TO_BACKGROUND = (
 
 @pytest.mark.parametrize("response", MOVED_TO_BACKGROUND)
 def test_a_command_moved_to_the_background_stays_pending(
-    repo: Path, response: Json
+    repo: Path, response: JSON
 ) -> None:
     child = claude_data(repo, "claude-pretooluse-bash-child.json")
     claude_hooks.handle_claude(child, CLAUDE_HOOK_ENV)

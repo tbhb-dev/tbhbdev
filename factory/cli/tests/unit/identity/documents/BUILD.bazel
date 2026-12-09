@@ -30,6 +30,7 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/identity/documents:frontmatter",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "@cli_pip//hypothesis",
         "@cli_pip//pytest",
@@ -49,6 +50,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/documents:frontmatter",
         "//factory/cli/src/tbhbdev/identity/documents:hooks",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/testing/builders:identity",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/identity:conftest",

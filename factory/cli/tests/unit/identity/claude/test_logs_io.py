@@ -33,8 +33,8 @@ from tbhbdev.testing.builders.identity import (
     OPUS,
     SESSION_HASH,
     SONNET,
-    Json,
 )
+lazy from tbhbdev.support.json import JSON
 
 
 def test_transcript_model_reads_the_last_real_model(tmp_path: Path) -> None:
@@ -92,7 +92,7 @@ def test_transcript_entry_reads_the_last_real_reply_and_its_time(
 
 def test_main_model_order(tmp_path: Path) -> None:
     transcript = str(write_transcript(tmp_path / "t.jsonl", reply(OPUS)))
-    switch: Json = {"switch_model": SONNET, "switch_at": EARLIER_TS + 1}
+    switch: JSON = {"switch_model": SONNET, "switch_at": EARLIER_TS + 1}
     # The newer of the switch and the transcript's last reply.
     assert claude_logs.main_model({"transcript": transcript, **switch}) == SONNET
     older = {"switch_model": SONNET, "switch_at": EARLIER_TS - 1}
@@ -113,7 +113,7 @@ def test_main_model_order(tmp_path: Path) -> None:
     assert claude_logs.main_model(switch) == SONNET
     assert claude_logs.main_model({"transcript": transcript, "model": HAIKU}) == OPUS
     gone = str(tmp_path / "gone.jsonl")
-    hooks: Json = {"transcript": gone, "model": HAIKU, "payload_model": SONNET}
+    hooks: JSON = {"transcript": gone, "model": HAIKU, "payload_model": SONNET}
     assert claude_logs.main_model(hooks) == HAIKU
     assert (
         claude_logs.main_model({"transcript": gone, "payload_model": SONNET}) == SONNET
@@ -122,7 +122,7 @@ def test_main_model_order(tmp_path: Path) -> None:
     assert claude_logs.main_model({}) is None
 
 
-def finished(stop: str | None = "end_turn") -> Json:
+def finished(stop: str | None = "end_turn") -> JSON:
     return {"type": "assistant", "message": {"model": HAIKU, "stop_reason": stop}}
 
 
@@ -147,7 +147,7 @@ def test_a_running_subagent_refuses_a_commit_without_hook_records(
     os.utime(stale, (now - claude_matching.CMD_WINDOW - 1,) * 2)
     assert not claude_logs.subagent_running("session-raw", env, now)
     # A recent transcript that doesn't end its turn means a subagent is working.
-    unfinished: tuple[Json, ...] = (finished("tool_use"), {"type": "user"})
+    unfinished: tuple[JSON, ...] = (finished("tool_use"), {"type": "user"})
     for last in unfinished:
         write_transcript(done, last)
         assert claude_logs.subagent_running("session-raw", env, now)
@@ -176,7 +176,7 @@ def test_a_running_subagent_refuses_a_commit_without_hook_records(
     assert claude_logs.session_model("../session-raw", env) is None
 
 
-def main_hook(repo: Path, event: str, transcript: Path, **kw: object) -> Json:
+def main_hook(repo: Path, event: str, transcript: Path, **kw: object) -> JSON:
     """A main-agent hook payload without a model, as Claude Code sends."""
     return stdin_fixture(
         "claude-pretooluse-bash-main.json",

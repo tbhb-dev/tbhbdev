@@ -25,10 +25,10 @@ from tbhbdev.testing.builders.identity import (
     MAIN,
     OTHER,
     ROOT,
-    Json,
     make_ident,
     make_receipt,
 )
+lazy from tbhbdev.support.json import JSON
 
 
 def test_rel_to_repo(repo: Path, plain_checkout: Path, tmp_path: Path) -> None:
@@ -155,7 +155,7 @@ def test_store_is_read_from_the_same_names(
     assert seen == [repo / ".git" / "worktrees"]
     paths: list[Path] = []
 
-    def spy(path: Path) -> Json:
+    def spy(path: Path) -> JSON:
         paths.append(path)
         return {}
 

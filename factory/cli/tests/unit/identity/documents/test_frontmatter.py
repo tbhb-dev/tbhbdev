@@ -18,13 +18,13 @@ from tbhbdev.testing.builders.identity import (
     CHILD,
     HEAD,
     OTHER,
-    Entry,
     H,
-    Json,
     document,
     entry,
     listing,
 )
+lazy from tbhbdev.identity.documents.frontmatter import Entry
+lazy from tbhbdev.support.json import JSON
 
 VERIFIED = 'verified:\n  by: human:tony\n  at: "2026-01-01T00:00:00Z"\n'
 
@@ -32,10 +32,10 @@ VERIFIED = 'verified:\n  by: human:tony\n  at: "2026-01-01T00:00:00Z"\n'
 SESSION = H + "1" * 16
 
 
-def front_of(text: str) -> Json:
+def front_of(text: str) -> JSON:
     """The parsed frontmatter."""
     data = yaml.safe_load(text.split("---\n")[1])
-    return cast("Json", data)
+    return cast("JSON", data)
 
 
 def test_valid_entry() -> None:

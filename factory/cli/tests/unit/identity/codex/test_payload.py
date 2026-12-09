@@ -11,7 +11,10 @@ from hypothesis import strategies as st
 
 from tbhbdev.identity import models, records
 from tbhbdev.identity.codex import payload as codex_payload
-from tbhbdev.testing.builders.identity import Json, patch_call
+from tbhbdev.testing.builders.identity import (
+    patch_call,
+)
+lazy from tbhbdev.support.json import JSON
 
 RAW_PATCH = (
     "*** Begin Patch\n*** Add File: a.txt\n+x\n*** Update File: dir/b.py\n@@\n-1\n+2\n"
@@ -63,7 +66,7 @@ def test_patch_paths_round_trip(paths: list[str]) -> None:
 
 
 def test_tool_call_paths() -> None:
-    def call(**payload: object) -> Json:
+    def call(**payload: object) -> JSON:
         return {"type": "response_item", "payload": payload}
 
     assert codex_payload.tool_call_paths(patch_call("a.txt")) == ["a.txt"]
@@ -99,7 +102,7 @@ def test_tool_call_paths() -> None:
         )
         == []
     )
-    other: Json = {
+    other: JSON = {
         "type": "event_msg",
         "payload": {"type": "custom_tool_call", "input": RAW_PATCH},
     }
@@ -114,7 +117,7 @@ def test_codex_ident_defaults() -> None:
     env: dict[str, str] = {}
     got = codex_payload.codex_ident(ROOT_THREAD, {}, (None, None), env)
     assert got == models.Ident(records.sha256_64(ROOT_THREAD), "codex")
-    meta_: Json = {"id": CHILD_THREAD, "cli_version": "1.2.3", "source": "cli"}
+    meta_: JSON = {"id": CHILD_THREAD, "cli_version": "1.2.3", "source": "cli"}
     got = codex_payload.codex_ident(ROOT_THREAD, meta_, (None, None), env)
     assert got.subagent == records.sha256_64(CHILD_THREAD)
     assert (got.harness, got.surface) == ("codex:1.2.3", "cli")
