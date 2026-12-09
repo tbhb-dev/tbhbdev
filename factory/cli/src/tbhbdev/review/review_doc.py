@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from tbhbdev.content_review import check_review
-from tbhbdev.guard import secret_scan
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request import frontmatter
@@ -116,13 +115,7 @@ def scan_post(text: str, what: str) -> None:
         ReviewError: gitleaks flags the text, or the scan cannot run.
     """
     try:
-        secret_scan.scan(
-            text,
-            what,
-            root=tools.root(),
-            gitleaks=tools.find_tool("gitleaks", unwrapped=True),
-            visibility="",
-        )
+        pr_prose.scan_secrets(text, what)
     except SystemExit as exc:
         raise ReviewError(str(exc)) from None
     except OSError, UnicodeError, subprocess.TimeoutExpired:

@@ -514,5 +514,7 @@ SAFE_ENVIRONMENT: dict[str, object] = {
 @pytest.fixture
 def stub_gitleaks(mocker: MockerFixture) -> MockType:
     """Clear every review post's secret scan; the mock is the scan itself."""
-    mocker.patch("tbhbdev.review.review_doc.tools.find_tool", return_value="gitleaks")
-    return mocker.patch("tbhbdev.review.review_doc.secret_scan.scan")
+    mocker.patch(
+        "tbhbdev.pull_request.publish.pr_tools.find_tool", return_value="gitleaks"
+    )
+    return mocker.patch("tbhbdev.pull_request.publish.secret_scan.scan")

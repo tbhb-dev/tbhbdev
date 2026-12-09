@@ -22,8 +22,6 @@ from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
 
 if TYPE_CHECKING:
-    from pytest_mock import MockerFixture, MockType
-
     from tbhbdev.agent.model import Settings
     from tbhbdev.agent.run_host import state
 
@@ -911,20 +909,3 @@ def test_review_launch_and_post_share_the_effort_rule(  # noqa: PLR0913, PLR0917
     else:
         requests.validate(run.request)
         assert expected in review_post.stamp(run, tmp_path / "ws")
-
-
-def test_create_refuses_a_flagged_review_before_any_request(
-    tmp_path: Path, mocker: MockerFixture, stub_gitleaks: MockType
-) -> None:
-    stub_gitleaks.side_effect = review_doc.secret_scan.FindingRefusal(
-        "the review", [(2, "canary")]
-    )
-    mocker.patch.object(
-        review_post, "validate", autospec=True, return_value=({"event": "APPROVE"}, "")
-    )
-    mocker.patch.object(review_doc.tools, "root", return_value=tmp_path)
-    request = mocker.patch.object(review_post.httpx2, "request", autospec=True)
-    sub = review_post.Submission("github.com/o/r", 7, "", HEAD, "stamp", tmp_path)
-    with pytest.raises(review_doc.ReviewError, match="rule canary on line"):
-        review_post.create(sub, "minted", Mock())
-    request.assert_not_called()

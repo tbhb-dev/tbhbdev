@@ -739,3 +739,19 @@ def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
         assert "push failed: cannot verify topic on origin" in (
             run.files.path("log").read_text().splitlines()
         )
+
+
+def test_create_refuses_a_flagged_review_before_any_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refusal = review_post.review_doc.ReviewError("rule canary on line 2")
+    scan = Mock(side_effect=refusal)
+    request = Mock()
+    monkeypatch.setattr(review_post, "validate", Mock(return_value=({}, "body")))
+    monkeypatch.setattr(review_post.review_doc, "scan_post", scan)
+    monkeypatch.setattr(review_post, "api", request)
+    sub = review_post.Submission("github.com/o/r", 7, "", "a" * 40, "stamp", tmp_path)
+    with pytest.raises(review_post.review_doc.ReviewError, match="rule canary"):
+        review_post.create(sub, "token", Mock())
+    scan.assert_called_once_with("body", "the review")
+    request.assert_not_called()

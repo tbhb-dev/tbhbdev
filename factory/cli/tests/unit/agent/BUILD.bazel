@@ -255,10 +255,7 @@ cli_py_test(
     name = "test_review_post",
     srcs = ["test_review_post.py"],
     imports = ["../.."],
-    pyi_deps = [
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "@cli_pip//pytest_mock",
-    ],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/run_host:state"],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev:content_review",

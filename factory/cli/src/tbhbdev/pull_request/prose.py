@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Run the prose linters and synchronize missing Vale styles."""
+"""Run the prose linters, scan text for secrets, and synchronize Vale styles."""
 
 import tempfile
 from pathlib import Path
@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from tbhbdev.pull_request.body import Problem
+from tbhbdev.pull_request import publish
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.pull_request.prose_output import (
@@ -143,3 +144,12 @@ def run_linter(
     """Run one linter on ``path`` in ``work``; its findings, or why it failed."""
     done = pr_tools.run([*argv, str(path)], cwd=work)
     return lint_findings(name, parse, done.returncode, done.stdout, done.stderr)
+
+
+def scan_secrets(text: str, what: str) -> None:
+    """Refuse text that gitleaks flags under the full private config.
+
+    The visibility of the repository the text goes to is not known to a review,
+    so no name rules are skipped.
+    """
+    publish.scan_secrets(text, what, "")
