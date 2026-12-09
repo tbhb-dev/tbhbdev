@@ -69,6 +69,7 @@ cli_py_library(
     srcs = ["check_results.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -197,7 +198,10 @@ cli_py_library(
     srcs = ["github.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":tools"],
+    deps = [
+        ":tools",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -264,6 +268,7 @@ cli_py_library(
     imports = ["../.."],
     pyi_deps = [":body"],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
@@ -340,6 +345,7 @@ cli_py_library(
         ":metadata",
         ":run_results",
         ":tools",
+        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -409,7 +415,10 @@ cli_py_library(
     srcs = ["publication.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":metadata"],
+    deps = [
+        ":metadata",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
 )
 
 cli_py_library(
@@ -417,6 +426,7 @@ cli_py_library(
     srcs = ["run_results.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(
