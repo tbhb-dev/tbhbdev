@@ -65,6 +65,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "review_eval",
+    srcs = ["review_eval.py"],
+    data = [":review_prompt_data"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":review_doc",
+        "//factory/cli/src/tbhbdev/support:files",
+    ],
+)
+
+cli_py_library(
     name = "review_inline",
     srcs = ["review_inline.py"],
     imports = ["../.."],
