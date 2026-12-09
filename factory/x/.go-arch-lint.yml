@@ -15,12 +15,6 @@ components:
   output: {in: "output"}
   process: {in: "process"}
   processtest: {in: "process/processtest"}
-  testkit: {in: testkit}
-
-vendors:
-  cobra: {in: github.com/spf13/cobra}
-  pflag: {in: github.com/spf13/pflag}
-  testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   x: {mayDependOn: [x]}
@@ -28,6 +22,3 @@ deps:
   output: {mayDependOn: [errs, output]}
   process: {mayDependOn: [process]}
   processtest: {mayDependOn: [process, processtest]}
-  testkit:
-    mayDependOn: [testkit]
-    canUse: [cobra, pflag, testscript]

@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_go//go:def.bzl", "go_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
@@ -18,8 +19,10 @@ filegroup(
     name = "module_files",
     srcs = [
         ":repo_files",
+        "//factory/support/fixtures/badtestkit:repo_files",
         "//factory/support/fixtures/illegal:repo_files",
         "//factory/support/fixtures/legal:repo_files",
+        "//factory/support/testkit:repo_files",
     ],
 )
 
@@ -30,13 +33,18 @@ go_library(
     visibility = ["//factory:__subpackages__"],
 )
 
-SUPPORT_GO_TARGETS = [":support"]
+SUPPORT_GO_TARGETS = [
+    ":support",
+    "//factory/support/testkit",
+]
+
+SUPPORT_TEST_TARGETS = ["//factory/support/testkit:testkit_test"]
 
 # The module passes, with a package that imports only what it allows.
 go_arch_lint_test(
     name = "go_arch_lint_test",
     size = "small",
-    srcs = SUPPORT_GO_TARGETS + ["//factory/support/fixtures/legal"],
+    srcs = SUPPORT_GO_TARGETS + SUPPORT_TEST_TARGETS + ["//factory/support/fixtures/legal"],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
 )
@@ -59,7 +67,7 @@ expect_failure_test(
 
 go_fix_test(
     name = "go_fix_test",
-    srcs = SUPPORT_GO_TARGETS,
+    srcs = SUPPORT_GO_TARGETS + SUPPORT_TEST_TARGETS,
     go_mod = "go.mod",
     go_sum = "go.sum",
     proxy = "@support_go_mod_proxy//:proxy",
@@ -67,14 +75,14 @@ go_fix_test(
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = SUPPORT_GO_TARGETS,
+    srcs = SUPPORT_GO_TARGETS + SUPPORT_TEST_TARGETS,
     expect_linted = [":module_files"],
     expect_linted_exclude = ["factory/support/fixtures/*"],
 )
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [":module_files"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@support_go_mod_proxy//:proxy",
@@ -82,7 +90,7 @@ go_mod_scan_test(
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [":module_files"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@support_go_mod_proxy//:proxy",
@@ -114,4 +122,33 @@ format_test(
     ],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/support",
+)
+
+golangci_lint_test(
+    name = "proof_badtestkit",
+    srcs = ["//factory/support/fixtures/badtestkit"],
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_badtestkit_fails",
+    pattern = "\\(depguard\\)",
+    test = ":proof_badtestkit",
+)
+
+genquery(
+    name = "testkit_attrs_query",
+    testonly = True,
+    expression = "//factory/support/testkit:testkit",
+    opts = ["--output=xml"],
+    scope = ["//factory/support/testkit"],
+)
+
+sh_test(
+    name = "testkit_testonly_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["testkit_testonly_test.sh"],
+    args = ["$(rootpath :testkit_attrs_query)"],
+    data = [":testkit_attrs_query"],
 )

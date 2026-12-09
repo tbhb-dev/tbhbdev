@@ -12,13 +12,20 @@ components:
   # The fixtures under fixtures/ are checked as part of support: the legal one
   # passes and the illegal one fails on the vendors below.
   support: {in: [".", "fixtures/*"]}
+  testkit: {in: testkit}
 
 # The factory modules the support module must never import. No component
 # lists them in canUse.
 vendors:
+  cobra: {in: github.com/spf13/cobra}
+  pflag: {in: github.com/spf13/pflag}
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
   cli: {in: go.tbhb.dev/tbhbdev/factory/cli/**}
   config: {in: go.tbhb.dev/tbhbdev/factory/config/**}
   x: {in: go.tbhb.dev/tbhbdev/factory/x/**}
 
 deps:
   support: {mayDependOn: [support]}
+  testkit:
+    mayDependOn: [testkit]
+    canUse: [cobra, pflag, testscript]
