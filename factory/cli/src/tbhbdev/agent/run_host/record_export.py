@@ -15,17 +15,18 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tbhbdev.agent.run_host.state import Run
+    from tbhbdev.support.json import JSON
 
 _SERVICE_NAME = "tbhbdev-run-host"
 _SEND_TIMEOUT_SECONDS = 0.25
 _EXPORT_FAILURE_LOG = "run record telemetry export failed\n"
 
 
-def _string_attr(key: str, value: str) -> dict[str, object]:
+def _string_attr(key: str, value: str) -> JSON:
     return {"key": key, "value": {"stringValue": value}}
 
 
-def _attr(key: str, value: object) -> dict[str, object]:
+def _attr(key: str, value: object) -> JSON:
     match value:
         case bool():
             return {"key": key, "value": {"boolValue": value}}
@@ -35,7 +36,7 @@ def _attr(key: str, value: object) -> dict[str, object]:
             return _string_attr(key, str(value))
 
 
-def _sanitize(entry: dict[str, object]) -> dict[str, object]:
+def _sanitize(entry: JSON) -> JSON:
     exported = dict(entry)
     tail = exported.pop("error_tail", None)
     if isinstance(tail, list):
@@ -45,7 +46,7 @@ def _sanitize(entry: dict[str, object]) -> dict[str, object]:
 
 def _payload(
     resource: Mapping[str, str],
-    entry: dict[str, object],
+    entry: JSON,
     own_end: Mapping[str, str | bool | float],
 ) -> bytes:
     exit_code = entry.get("exit_code")
@@ -87,7 +88,7 @@ def _payload(
 def _send(
     endpoint: str,
     resource: Mapping[str, str],
-    entry: dict[str, object],
+    entry: JSON,
     own_end: Mapping[str, str | bool | float],
 ) -> None:
     response = httpx2.post(
@@ -99,7 +100,7 @@ def _send(
     response.raise_for_status()
 
 
-def append(run: Run, entry: dict[str, object]) -> None:
+def append(run: Run, entry: JSON) -> None:
     """Append ENTRY to the run index and export a redacted copy if configured.
 
     An ended run's copy also carries the end record attributes, which only the
@@ -124,7 +125,7 @@ def append(run: Run, entry: dict[str, object]) -> None:
         run.files.write("log", _EXPORT_FAILURE_LOG)
 
 
-def append_ended(root: Path, endpoint: str | None, entry: dict[str, object]) -> None:
+def append_ended(root: Path, endpoint: str | None, entry: JSON) -> None:
     """Append ENTRY to the index in ROOT and export it to ENDPOINT, if set.
 
     The sweep has no run, so the entry's own host, account, and run name stand in.

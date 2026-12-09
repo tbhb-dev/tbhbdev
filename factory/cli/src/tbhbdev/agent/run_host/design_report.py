@@ -16,6 +16,7 @@ from tbhbdev.support.github import tls as github_tls
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Run
+    from tbhbdev.support.json import JSON
 
 _ARTIFACT_NAME = "design-report"
 _REPORT_FILE = "design-report.md"
@@ -101,7 +102,7 @@ def _resolve_pr(
     return _pr_identity(open_prs[0]) if len(open_prs) == 1 else None
 
 
-def _pr_identity(record: dict[str, object]) -> tuple[int, str] | None:
+def _pr_identity(record: JSON) -> tuple[int, str] | None:
     number, base = record.get("number"), record.get("base")
     sha = base.get("sha") if isinstance(base, dict) else None
     ok = isinstance(number, int) and not isinstance(number, bool) and number > 0
@@ -137,7 +138,7 @@ def _find_artifact_id(
     return None
 
 
-def _matches_run(wr: dict[str, object], pr: tuple[int, str], head_sha: str) -> bool:
+def _matches_run(wr: JSON, pr: tuple[int, str], head_sha: str) -> bool:
     pr_number, base_sha = pr
     pull_requests = wr.get("pull_requests")
     if (
