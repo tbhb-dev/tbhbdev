@@ -38,7 +38,7 @@ from pathlib import Path
 
 import yaml
 
-from tbhbdev.content_model import normalize
+from tbhbdev.content.model import normalize
 
 SHARED = Path("factory/cli/schemas")
 PM = Path("factory/cli/src/tbhbdev/pm/schemas")
