@@ -2,7 +2,6 @@
 import socket
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
-from unittest.mock import patch
 
 import jinja2
 import pytest
@@ -13,6 +12,7 @@ from ansible.plugins.loader import filter_loader, init_plugin_loader
 from ansible.template import Templar
 from ansible.vars.manager import VariableManager
 from jinja2.nativetypes import NativeEnvironment
+from pytest_mock import MockerFixture
 from tbhbops import dsm_accounts as da
 from tbhbops.authorized_lines import authorized_lines
 from tbhbops.tailnet_addresses import RANGES
@@ -238,7 +238,9 @@ def test_ops_keys_preserves_existing_lines_and_ssh_directory() -> None:
 
 
 @needs_inventory
-def test_ops_keys_renders_two_restricted_lines_with_ansible() -> None:
+def test_ops_keys_renders_two_restricted_lines_with_ansible(
+    mocker: MockerFixture,
+) -> None:
     # Load the real NAS host vars and filter plugin without contacting a host.
     # Only DNS is stubbed, so this also runs offline in the Bazel sandbox.
     init_plugin_loader()
@@ -253,10 +255,10 @@ def test_ops_keys_renders_two_restricted_lines_with_ansible() -> None:
         str(ROLE / "tasks" / "ops_keys.yml"), trusted_as_template=True
     )
     address = (socket.AF_INET, socket.SOCK_STREAM, 6, "", (str(RANGES[0][1]), 0))
-    with patch("socket.getaddrinfo", return_value=[address]) as resolve:
-        rendered = Templar(loader=loader, variables=variables).template(
-            task["ansible.posix.authorized_key"]["key"]
-        )
+    resolve = mocker.patch("socket.getaddrinfo", autospec=True, return_value=[address])
+    rendered = Templar(loader=loader, variables=variables).template(
+        task["ansible.posix.authorized_key"]["key"]
+    )
 
     # Keep key bodies and from= addresses out of pytest's failure output.
     lines = rendered.splitlines()

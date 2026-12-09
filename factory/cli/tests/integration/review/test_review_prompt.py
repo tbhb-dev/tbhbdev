@@ -15,6 +15,8 @@ from tbhbdev.review.review_doc import ReviewError
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
     from tbhbdev.review.review_doc import Tier, Variant
 
 HEAD = "192837465a" * 4
@@ -213,7 +215,7 @@ def test_design_report_missing_shown_explicitly(*, go: bool, delta: bool) -> Non
 
 
 def test_archive_preserves_resource_names_and_encoding(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    mocker: MockerFixture, tmp_path: Path
 ) -> None:
     package = files("tbhbdev.review")
     archive_path = tmp_path / "resources.zip"
@@ -240,15 +242,19 @@ def test_archive_preserves_resource_names_and_encoding(
             assert encoding is not None
             return read_text(resource, encoding=encoding)
 
-        monkeypatch.setattr(review_prompt, "files", package_files)
-        monkeypatch.setattr(zipfile.Path, "read_text", read_resource)
+        mocker.patch.object(
+            review_prompt, "files", autospec=True, side_effect=package_files
+        )
+        mocker.patch.object(
+            zipfile.Path, "read_text", autospec=True, side_effect=read_resource
+        )
         fields = FIELDS | {"base_reviewed": BASE_REVIEWED}
         prompt = review_prompt.render(2, delta=True, variant="b", fields=fields)
         assert prompt.startswith(f"Base-reviewed: {BASE_REVIEWED}\n")
         assert "- FE9 Check the release boundary.\n" in prompt
 
 
-def test_missing_packaged_lens(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_missing_packaged_lens(mocker: MockerFixture, tmp_path: Path) -> None:
     resources = tmp_path / "review_prompt_data"
     resources.mkdir()
     for name in ("common", "tier-1", "correctness"):
@@ -257,7 +263,9 @@ def test_missing_packaged_lens(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     def package_files(_package: str) -> Path:
         return tmp_path
 
-    monkeypatch.setattr(review_prompt, "files", package_files)
+    mocker.patch.object(
+        review_prompt, "files", autospec=True, side_effect=package_files
+    )
     with pytest.raises(
         ReviewError, match=r"^Missing review prompt resource: security\.txt$"
     ):
@@ -301,14 +309,14 @@ def test_unsupported_selection(tier: Tier, variant: Variant) -> None:
     ],
 )
 def test_invalid_template_placeholder(
-    monkeypatch: pytest.MonkeyPatch, placeholder: str, message: str
+    mocker: MockerFixture, placeholder: str, message: str
 ) -> None:
     common = _resource("common").replace("${provider}", placeholder)
 
     def load(_name: str) -> str:
         return common
 
-    monkeypatch.setattr(review_prompt, "_load", load)
+    mocker.patch.object(review_prompt, "_load", autospec=True, side_effect=load)
     with pytest.raises(ReviewError, match=rf"^{message}$"):
         review_prompt.skeleton(1, delta=False, variant="a", fields=FIELDS)
 

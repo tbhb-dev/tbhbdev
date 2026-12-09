@@ -2,7 +2,6 @@
 
 import json
 from typing import TYPE_CHECKING
-from unittest.mock import patch
 
 import pytest
 
@@ -10,6 +9,8 @@ from tbhbdev.review import review, review_policy
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 GOOD_TEMPLATE = (
     "## Summary\n\n<!-- Required, at most 60 words. -->\n\n"
@@ -162,10 +163,12 @@ def test_a_path_that_is_not_a_directory_exits_two(
 
 
 def test_a_floor_that_fails_to_load_exits_two(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
-    with patch.object(review_policy, "floor_required", side_effect=OSError("gone")):
-        assert review_policy.main(["check", str(tmp_path)], "p") == 2
+    mocker.patch.object(
+        review_policy, "floor_required", autospec=True, side_effect=OSError("gone")
+    )
+    assert review_policy.main(["check", str(tmp_path)], "p") == 2
     assert "cannot load the floor: gone" in capsys.readouterr().err
 
 
@@ -191,7 +194,9 @@ def test_a_required_floor_section_cannot_be_marked_optional(tmp_path: Path) -> N
     assert rules(tmp_path) == ["template-floor-section"]
 
 
-def test_a_floor_file_that_is_missing_exits_two(tmp_path: Path) -> None:
+def test_a_floor_file_that_is_missing_exits_two(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
     real = review_policy.files
 
     def broken(package: str) -> object:
@@ -208,12 +213,12 @@ def test_a_floor_file_that_is_missing_exits_two(tmp_path: Path) -> None:
             },
         )()
 
-    with patch.object(review_policy, "files", broken):
-        assert review_policy.main(["check", str(tmp_path)], "p") == 2
+    mocker.patch.object(review_policy, "files", autospec=True, side_effect=broken)
+    assert review_policy.main(["check", str(tmp_path)], "p") == 2
 
 
 def test_json_output_stays_valid_on_each_exit_two_path(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
 ) -> None:
     assert review_policy.main(["check", str(tmp_path / "none"), "--json"], "p") == 2
     assert json.loads(capsys.readouterr().out) == {
@@ -221,8 +226,10 @@ def test_json_output_stays_valid_on_each_exit_two_path(
         "error": "not-a-directory",
         "message": f"{tmp_path / 'none'} is not a directory",
     }
-    with patch.object(review_policy, "floor_required", side_effect=OSError("gone")):
-        assert review_policy.main(["check", str(tmp_path), "--json"], "p") == 2
+    mocker.patch.object(
+        review_policy, "floor_required", autospec=True, side_effect=OSError("gone")
+    )
+    assert review_policy.main(["check", str(tmp_path), "--json"], "p") == 2
     assert json.loads(capsys.readouterr().out) == {
         "ok": False,
         "error": "floor-load",

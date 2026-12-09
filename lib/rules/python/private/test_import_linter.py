@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from private import import_linter
 
@@ -37,7 +38,7 @@ def test_problems(output: str, expected: list[str]) -> None:
 
 
 def fake_run(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     code: int,
     stdout: str,
 ) -> list[tuple[list[str], dict[str, object]]]:
@@ -47,15 +48,15 @@ def fake_run(
         calls.append((command, kwargs))
         return subprocess.CompletedProcess(command, code, stdout, "err\n")
 
-    monkeypatch.setattr(import_linter.subprocess, "run", run)
+    mocker.patch.object(import_linter.subprocess, "run", autospec=True, side_effect=run)
     return calls
 
 
 def test_main_passes_a_run_that_checked_contracts(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    calls = fake_run(monkeypatch, 0, KEPT)
+    calls = fake_run(mocker, 0, KEPT)
     assert import_linter.main(["--config", "x.toml"]) == 0
     assert calls == [
         (
@@ -74,20 +75,20 @@ def test_main_passes_a_run_that_checked_contracts(
 
 
 def test_main_returns_the_status_of_a_failed_run(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fake_run(monkeypatch, 3, "")
+    fake_run(mocker, 3, "")
     assert import_linter.main([]) == 3
     assert capsys.readouterr() == ("", "err\n")
 
 
 def test_main_fails_a_run_that_checked_nothing(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     out = "Analyzed 4 files, 1 dependencies.\nContracts: 0 kept, 0 broken.\n"
-    fake_run(monkeypatch, 0, out)
+    fake_run(mocker, 0, out)
     assert import_linter.main([]) == 1
     assert capsys.readouterr() == (
         out,
@@ -96,10 +97,10 @@ def test_main_fails_a_run_that_checked_nothing(
 
 
 def test_main_names_every_problem(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fake_run(monkeypatch, 0, "")
+    fake_run(mocker, 0, "")
     assert import_linter.main([]) == 1
     assert capsys.readouterr().err.endswith(
         "import_linter: FAIL: no module was analysed, no contract is defined\n",

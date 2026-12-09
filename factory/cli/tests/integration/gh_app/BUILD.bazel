@@ -30,6 +30,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -60,6 +61,7 @@ cli_py_test(
         "@cli_pip//cryptography",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 
@@ -87,6 +89,7 @@ cli_py_test(
     name = "test_runtime",
     srcs = ["test_runtime.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev:secrets",

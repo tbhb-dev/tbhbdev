@@ -307,7 +307,10 @@ cli_py_test(
         "//factory/cli/tests:pull_request_testdata",
     ],
     imports = ["../.."],
-    path_tools = ["@tbhb_rules_cog//:cog"],
+    path_tools = [
+        "@tbhb_rules_cog//:cog",
+        "@tbhb_rules_gitleaks//:gitleaks",
+    ],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":pr_draft_samples",

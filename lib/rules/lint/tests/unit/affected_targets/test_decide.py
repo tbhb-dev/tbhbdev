@@ -4,7 +4,6 @@
 import importlib
 import json
 import string
-import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,7 +16,7 @@ if TYPE_CHECKING:
 @pytest.fixture
 def decide(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     action = Path.cwd() / ".github/actions/affected-targets"
-    monkeypatch.setattr(sys, "path", [str(action), *sys.path])
+    monkeypatch.syspath_prepend(str(action))
     return importlib.import_module("affected_targets.decide")
 
 
