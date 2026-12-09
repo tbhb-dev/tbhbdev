@@ -52,7 +52,9 @@ factory/cli/tests/integration/support/test_ssh_io.py
 factory/cli/tests/integration/test_content_review.py
 factory/cli/tests/remote_script_example.py
 factory/cli/tests/run_host_fixtures.py
-factory/cli/tests/unit/admin/test_command.py
+factory/cli/tests/test_admin.py
+factory/cli/tests/test_bazel_test_setup_io.py
+factory/cli/tests/test_conftest.py
 factory/cli/tests/unit/admin/test_policy_cases.py
 factory/cli/tests/unit/admin/test_request.py
 factory/cli/tests/unit/admin/test_request_release.py
@@ -193,5 +195,3 @@ factory/cli/tests/unit/test_secret.py
 factory/cli/tests/unit/test_secrets.py
 factory/cli/tests/unit/test_secrets_token.py
 factory/cli/tests/unit/test_telemetry.py
-factory/cli/tests/unit/testing/test_bazel_test_setup_io.py
-factory/cli/tests/unit/testing/test_conftest.py

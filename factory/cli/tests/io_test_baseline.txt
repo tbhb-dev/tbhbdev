@@ -11,7 +11,7 @@
 //factory/cli/tests/unit/agent:test_runfiles
 //factory/cli/tests/unit/agent:test_ssh_serve
 //factory/cli/tests/unit:test_cli
-//factory/cli/tests/unit/testing:test_conftest
+//factory/cli/tests:test_conftest
 //factory/cli/tests/unit:test_content_vet
 //factory/cli/tests/unit:test_secret
 //factory/cli/tests/unit:test_secrets

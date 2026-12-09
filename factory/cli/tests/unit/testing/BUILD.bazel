@@ -29,26 +29,3 @@ cli_py_test(
     imports = ["../.."],
     deps = ["@cli_pip//pytest"],
 )
-
-cli_py_test(
-    name = "test_bazel_test_setup_io",
-    srcs = ["test_bazel_test_setup_io.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/tests:bazel_test_io",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_conftest",
-    srcs = ["test_conftest.py"],
-    imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest"],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:stub_fixtures",
-    ],
-)
