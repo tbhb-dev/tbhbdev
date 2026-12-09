@@ -23,14 +23,20 @@ go_library(
 go_arch_lint_test(
     name = "go_arch_lint_test",
     size = "small",
-    srcs = [":content"],
+    srcs = [
+        ":content",
+        "//factory/content/doc:doc_test",
+    ],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
 )
 
 go_fix_test(
     name = "go_fix_test",
-    srcs = [":content"],
+    srcs = [
+        ":content",
+        "//factory/content/doc:doc_test",
+    ],
     go_mod = "go.mod",
     go_sum = "go.sum",
     proxy = "@content_go_mod_proxy//:proxy",
@@ -38,7 +44,10 @@ go_fix_test(
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = [":content"],
+    srcs = [
+        ":content",
+        "//factory/content/doc:doc_test",
+    ],
     expect_linted = [":repo_files"],
 )
 
@@ -60,7 +69,10 @@ go_mod_tidy_test(
 
 govulncheck(
     name = "govulncheck",
-    srcs = [":content"],
+    srcs = [
+        ":content",
+        "//factory/content/doc",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@content_go_mod_proxy//:proxy",
@@ -68,7 +80,10 @@ govulncheck(
 
 govulncheck_test(
     name = "govulncheck_test",
-    srcs = [":content"],
+    srcs = [
+        ":content",
+        "//factory/content/doc",
+    ],
     cacheable = True,
     go_mod = ":go.mod",
     go_sum = ":go.sum",

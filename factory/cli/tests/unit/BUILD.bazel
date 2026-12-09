@@ -27,7 +27,6 @@ exports_files([
     "test_command_table.py",
     "test_escalate.py",
     "test_plugins.py",
-    "test_pr_loop_review_brief.py",
     "test_runner.py",
     "test_telemetry.py",
     "test_testing.py",
@@ -66,17 +65,6 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:runner",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_pr_loop_review_brief",
-    srcs = ["test_pr_loop_review_brief.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:pr_loop_review_brief",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

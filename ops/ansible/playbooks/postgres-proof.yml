@@ -34,6 +34,8 @@
           for example postgres.<tailnet>.ts.net.
         quiet: true
 
+    # timeout bounds connect and read, so a stalled exporter fails the attempt
+    # and `retries` starts instead of the proof hanging on the first one.
     - name: Read pg_up from the Postgres exporter
       ansible.builtin.command:
         argv:
@@ -42,6 +44,8 @@
           - exec
           - -T
           - postgres
+          - timeout
+          - "10"
           - bash
           - -c
           - |

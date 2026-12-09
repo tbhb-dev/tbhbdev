@@ -15,6 +15,19 @@ repo_files(
 )
 
 filegroup(
+    name = "testdata",
+    srcs = glob(["testdata/**"]),
+    visibility = ["//factory/cli/tests/unit/merge:__pkg__"],
+)
+
+# The Markdown the prose tests lint here; a glob stops at package boundaries.
+filegroup(
+    name = "markdown",
+    srcs = glob(["**/*.md"]),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+filegroup(
     name = "package_files",
     testonly = False,
     srcs = glob(["*.py"]),
@@ -243,8 +256,8 @@ cli_py_test(
     name = "test_draft_io",
     srcs = ["test_draft_io.py"],
     data = [
+        ":testdata",
         "//:cli_check_inputs",
-        "//factory/cli/tests:pull_request_testdata",
     ],
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest"],
@@ -303,8 +316,8 @@ cli_py_test(
     name = "test_prose_io",
     srcs = ["test_prose_io.py"],
     data = [
+        ":testdata",
         "//:cli_check_inputs",
-        "//factory/cli/tests:pull_request_testdata",
     ],
     imports = ["../.."],
     path_tools = [

@@ -4,7 +4,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent import transport
-from tbhbdev.agent.decisions import remote_inspection, remote_run
+from tbhbdev.agent.decisions.remote import remote_inspection, remote_run
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.support.terminal import terminal_text
 

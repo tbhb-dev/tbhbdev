@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions import runfiles_names as files
-from tbhbdev.agent.decisions.remote_shell import (
+from tbhbdev.agent.decisions.remote.remote_shell import (
     HELPERS,
     OWNER_MATCH,
     owned,
