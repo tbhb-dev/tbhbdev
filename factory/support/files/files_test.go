@@ -67,12 +67,12 @@ func runCounterWorker(dir string) int {
 	return 0
 }
 
-func readFile(t testing.TB, dir string) string {
-	t.Helper()
+func readFile(tb testing.TB, dir string) string {
+	tb.Helper()
 
 	raw, err := fs.ReadFile(os.DirFS(dir), "data")
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	return string(raw)
