@@ -4,10 +4,9 @@ import gzip
 import io
 import json
 import tarfile
-from unittest.mock import Mock, patch
 
 import pytest
-
+from pytest_mock import MockerFixture
 from tbhbops.deploy import protocol as wire
 
 REQUEST = wire.Request("o11y", "a" * 40, "123")
@@ -179,7 +178,7 @@ def test_member_refusals(
     assert str(caught.value) == reason
 
 
-def test_missing_and_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_and_limits(mocker: MockerFixture) -> None:
     data = archive(members())
     for stream, names, limit in (
         (data, {"token"}, len(data) - 1),
@@ -190,7 +189,7 @@ def test_missing_and_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         with pytest.raises(wire.RefusalError):
             wire.unpack(stream, REQUEST, names, limit)
-    monkeypatch.setattr(wire, "MEMBERS", 2)
+    mocker.patch.multiple(wire, MEMBERS=2)
     with pytest.raises(wire.RefusalError, match=r"^member limit$"):
         wire.unpack(data, REQUEST, {"token"}, 65536)
 
@@ -377,8 +376,8 @@ def test_stream_limit_reason() -> None:
         wire.unpack(data, REQUEST, {"token"}, len(data) - 1)
 
 
-def test_exact_member_count_limit_is_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(wire, "MEMBERS", 3)
+def test_exact_member_count_limit_is_allowed(mocker: MockerFixture) -> None:
+    mocker.patch.multiple(wire, MEMBERS=3)
     data = archive(members())
     assert wire.unpack(data, REQUEST, {"token"}, len(data)).files == {
         "release/config": b"config"
@@ -400,28 +399,30 @@ def test_both_allowed_pax_fields_are_accepted() -> None:
 
 
 @pytest.mark.parametrize("body_kind", ["complete", "missing", "short"])
-def test_member_body_boundary_and_read_contract(body_kind: str) -> None:
+def test_member_body_boundary_and_read_contract(
+    body_kind: str, mocker: MockerFixture
+) -> None:
     body = manifest(files={}, secrets={}).ljust(1024, b" ")
     limit = len(body)
     member = tarfile.TarInfo("manifest.json")
     member.size = limit
-    stream = Mock()
+    stream = mocker.create_autospec(io.BytesIO, instance=True)
     stream.read.return_value = body if body_kind == "complete" else body[:-1]
-    with patch.object(tarfile, "open") as opened:
-        selected = opened.return_value.__enter__.return_value
-        selected.offset = 0
-        selected.__iter__.return_value = iter([member])
-        selected.extractfile.return_value = None if body_kind == "missing" else stream
-        if body_kind == "complete":
-            assert wire.unpack(bytes(1024), REQUEST, set(), 1024) == wire.Release(
-                {}, {}, wire.sha256(b"{}")
-            )
-        else:
-            with pytest.raises(wire.RefusalError) as caught:
-                wire.unpack(b"archive", REQUEST, set(), limit)
-            assert str(caught.value) == (
-                "missing member body" if body_kind == "missing" else "member size"
-            )
+    opened = mocker.patch.object(tarfile, "open", autospec=True)
+    selected = opened.return_value.__enter__.return_value
+    selected.offset = 0
+    selected.__iter__.return_value = iter([member])
+    selected.extractfile.return_value = None if body_kind == "missing" else stream
+    if body_kind == "complete":
+        assert wire.unpack(bytes(1024), REQUEST, set(), 1024) == wire.Release(
+            {}, {}, wire.sha256(b"{}")
+        )
+    else:
+        with pytest.raises(wire.RefusalError) as caught:
+            wire.unpack(b"archive", REQUEST, set(), limit)
+        assert str(caught.value) == (
+            "missing member body" if body_kind == "missing" else "member size"
+        )
     selected.extractfile.assert_called_once_with(member)
     if body_kind == "missing":
         stream.read.assert_not_called()
@@ -430,21 +431,25 @@ def test_member_body_boundary_and_read_contract(body_kind: str) -> None:
 
 
 @pytest.mark.parametrize("size", [-1, 65537])
-def test_member_size_is_bounded_before_extracting(size: int) -> None:
+def test_member_size_is_bounded_before_extracting(
+    size: int, mocker: MockerFixture
+) -> None:
     member = tarfile.TarInfo("manifest.json")
     member.size = size
-    with patch.object(tarfile, "open") as opened:
-        selected = opened.return_value.__enter__.return_value
-        selected.offset = 0
-        selected.__iter__.return_value = iter([member])
-        with pytest.raises(wire.RefusalError, match=r"^file limit$"):
-            wire.unpack(b"archive", REQUEST, set(), 65536)
+    opened = mocker.patch.object(tarfile, "open", autospec=True)
+    selected = opened.return_value.__enter__.return_value
+    selected.offset = 0
+    selected.__iter__.return_value = iter([member])
+    with pytest.raises(wire.RefusalError, match=r"^file limit$"):
+        wire.unpack(b"archive", REQUEST, set(), 65536)
     selected.extractfile.assert_not_called()
 
 
-def test_pack_explicitly_selects_pax_output() -> None:
-    with patch.object(tarfile, "open", wraps=tarfile.open) as opened:
-        wire.pack(REQUEST, {}, {})
+def test_pack_explicitly_selects_pax_output(mocker: MockerFixture) -> None:
+    opened = mocker.patch.object(
+        tarfile, "open", autospec=True, side_effect=tarfile.open
+    )
+    wire.pack(REQUEST, {}, {})
     writing = opened.call_args_list[0]
     assert set(writing.kwargs) == {"fileobj", "mode", "format"}
     assert isinstance(writing.kwargs["fileobj"], io.BytesIO)
@@ -488,12 +493,10 @@ def test_chained_pax_headers_refuse_without_uncaught_recursion() -> None:
     "failure", [ValueError, IndexError, OverflowError, RecursionError]
 )
 def test_tar_parser_exceptions_are_controlled_refusals(
-    failure: type[Exception],
+    failure: type[Exception], mocker: MockerFixture
 ) -> None:
-    with (
-        patch.object(tarfile, "open", side_effect=failure),
-        pytest.raises(wire.RefusalError, match=r"^invalid tar stream$"),
-    ):
+    mocker.patch.object(tarfile, "open", autospec=True, side_effect=failure)
+    with pytest.raises(wire.RefusalError, match=r"^invalid tar stream$"):
         wire.unpack(b"", REQUEST, set(), 0)
 
 

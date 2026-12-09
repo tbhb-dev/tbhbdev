@@ -44,6 +44,7 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import metadata as pr_metadata
 from tbhbdev.pull_request import opened
 from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.pull_request import publish as pr_publish
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.tools import gh
 
@@ -190,20 +191,21 @@ def opener_note(data: Mapping[str, object], env: Mapping[str, str]) -> str:
 def close_comment(reason: str, note: str, line: str, repo: str) -> str:
     """The final comment: a note, the reason, then the trailer.
 
-    The whole text passes the secret scan before anything is sent. Vale reads
-    only the note and the reason: the trailer line isn't prose, and its
-    semicolons would trip the semicolon rule.
+    Run the secret rules common to all destinations and lint the prose before
+    looking up the repository. The destination check also scans the full text.
+    Vale reads only the note and the reason.
 
     Raises:
         SystemExit: The scan or Vale refuses the text, or can't run.
     """
     prose = f"{note}{reason}"
     text = f"{prose}\n\n{line}\n"
+    what = "close comment"
     try:
-        api = content.resolve_client(None, repo)
-        content.check_outgoing(api, text, "close comment", repo)
-    except content.Refused as exc:
-        raise SystemExit(str(exc)) from exc
+        pr_publish.scan_secrets(text, what, visibility="PRIVATE")
+    except (OSError, UnicodeError) as exc:
+        message = f"cannot scan {what} for secrets"
+        raise SystemExit(message) from exc
     try:
         problems = pr_prose.lint(
             prose.splitlines(),
@@ -219,6 +221,11 @@ def close_comment(reason: str, note: str, line: str, repo: str) -> str:
         found = "; ".join(f"line {number}: {why}" for number, why in problems)
         message = f"refusing close comment: {found}"
         raise SystemExit(message)
+    try:
+        api = content.resolve_client(None, repo)
+        content.check_outgoing(api, text, what, repo)
+    except content.Refused as exc:
+        raise SystemExit(str(exc)) from exc
     return text
 
 
