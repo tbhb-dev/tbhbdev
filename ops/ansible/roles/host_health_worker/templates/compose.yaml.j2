@@ -1,0 +1,61 @@
+# {{ ansible_managed }}
+name: host-health
+services:
+  worker:
+    image: {{ host_health_worker_image }}
+    entrypoint: [{{ host_health_worker_binary }}]
+    command:
+      - -host
+      - {{ host_health_worker_host }}
+      - -address
+      - {{ host_health_worker_address }}
+      - -tls-ca
+      - {{ host_health_worker_tls_ca }}
+      - -tls-cert
+      - {{ host_health_worker_state_dir }}/client.crt
+      - -tls-key
+      - {{ host_health_worker_state_dir }}/client.key
+      - -health-address
+      - {{ host_health_worker_health_address }}
+{% if host_health_worker_renew_url | length > 0 %}
+      - -renew-url
+      - {{ host_health_worker_renew_url }}
+      - -renew-root
+      - {{ host_health_worker_renew_root }}
+{% endif %}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [health]
+{% if host_health_worker_extra_hosts %}
+    extra_hosts:
+{% for name, address in host_health_worker_extra_hosts.items() %}
+      {{ name }}: {{ address }}
+{% endfor %}
+{% endif %}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://{{ host_health_worker_health_address }}/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - type: bind
+        source: {{ host_health_worker_binary }}
+        target: {{ host_health_worker_binary }}
+        read_only: true
+      - type: bind
+        source: {{ host_health_worker_state_dir }}
+        target: {{ host_health_worker_state_dir }}
+      - type: bind
+        source: {{ host_health_worker_tls_ca }}
+        target: {{ host_health_worker_tls_ca }}
+        read_only: true
+      - type: bind
+        source: {{ host_health_worker_volume }}
+        target: {{ host_health_worker_volume }}
+        read_only: true
+networks:
+  health:
+    driver: bridge

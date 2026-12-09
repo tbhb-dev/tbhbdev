@@ -17,3 +17,12 @@
     - ansible_facts.system == 'Darwin'
     - host_health_worker_run
     - not ansible_check_mode
+
+- name: Restart host-health worker container
+  community.docker.docker_compose_v2:
+    definition: "{{ host_health_worker_definition | from_yaml }}"
+    state: restarted
+  when:
+    - host_health_worker_container
+    - host_health_worker_run
+    - not ansible_check_mode

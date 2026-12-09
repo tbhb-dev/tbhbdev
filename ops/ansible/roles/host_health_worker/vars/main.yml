@@ -1,0 +1,10 @@
+---
+# One definition serves the long-running container and both one-shot containers.
+host_health_worker_definition: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
+# The one-shot containers take the worker's image, entrypoint, user, mounts, and network from it.
+host_health_worker_one_shot: >-
+  {{ ['docker', 'compose', '--file', '-', 'run', '--rm', '-T', '--no-deps', 'worker']
+  if host_health_worker_container else [host_health_worker_binary] }}
+host_health_worker_restart_handler: >-
+  Restart host-health worker {{ 'container' if host_health_worker_container
+  else 'on Linux' if ansible_facts.system == 'Linux' else 'on macOS' }}

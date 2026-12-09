@@ -8,6 +8,19 @@ status: draft
 
 The `host_health_worker` role runs the host-health worker under its own account. It builds the binary on the controller and installs a systemd unit on Linux or a LaunchDaemon on macOS.
 
+## Container mode
+
+On a storage host, set `host_health_worker_container: true` and `host_health_worker_image` to run the worker as the Compose project `host-health`, and the role doesn't install a unit or a LaunchDaemon.
+The role passes `community.docker.docker_compose_v2` an inline definition, and every setting is a flag in its `command`.
+The role stops with `host_health_worker: docker compose is missing` when `docker compose version` fails.
+
+- The container joins one bridge network of its own, and `host_health_worker_extra_hosts` maps the names that the bridge doesn't resolve.
+- Its entrypoint is the mounted binary. The mounts are the binary and the CA file read-only, the state folder read-write, and the storage volume read-only.
+- It runs as 65532:65532 with all capabilities dropped and a read-only root, so both account IDs must be 65532.
+- `enroll` and `certificate status` run as `docker compose run` one-shot containers from the same definition. The roots have to be files inside the state folder, because no other mount holds them.
+
+Before a first run, check that a container on a bridge network can call the private services by name.
+
 ## Enrollment
 
 Turn enrollment on by setting all five `host_health_worker_enroll_*` settings. Leave them empty to keep it off.
