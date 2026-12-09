@@ -25,7 +25,7 @@ from tbhbdev.support import locks
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-DISK_ALERT, END_RC, END_REASON = 90, 137, "process gone"
+DISK_ALERT, END_RC, END_REASON, GRACE = 90, 137, "process gone", 5.0
 MIN_AGE, _MIN_WORKTREE_PARTS, _MIRROR_PARTS = 2 * 3600, 4, 6
 RUN_FILES_RETENTION, _CHECKOUT_DIRS = 7 * 24 * 3600, ("Code", ".worktrees")
 
@@ -126,9 +126,7 @@ class _Sweeper:
     def _inspect_one(self, name: str, entry: dict[str, object] | None) -> None:
         wt = _worktree(entry)
         raw_end = entry.get("ended") if entry is not None else None
-        ended_at = None
-        if isinstance(raw_end, int | float):
-            ended_at = float(raw_end)
+        ended_at = float(raw_end) if isinstance(raw_end, int | float) else None
         try:
             d = self.runs_dir
             if _lock_held(d / f"{name}.run.lock") or _group_alive(d / f"{name}.pgid"):
@@ -179,7 +177,10 @@ class _Sweeper:
             self._inspect_one(name, index.get(name))
 
     def _stop(self, base: Path, srv: bazel_servers.Server) -> bool:
-        if self.dry_run or (out := bazel_servers.stop(base, srv)) == "exit_code=0":
+        out = "exit_code=0"
+        if not self.dry_run:
+            out = bazel_servers.stop_tree(base, srv, GRACE)[0]
+        if out == "exit_code=0":
             self._say("stop bazel server", f"{srv.pid} ({base})")
             self.servers += 1
             return True
@@ -195,7 +196,8 @@ class _Sweeper:
     ) -> set[Path]:
         stopped: set[Path] = set()
         for b, (srv, p) in list(self.srvs.items()):
-            if b not in prot and (b in cands or any(p.is_relative_to(w) for w in ew)):
+            lost = _checkout_anchor(self.home, self.runs_dir, p) is not None
+            if b not in prot and (b in cands or lost or any(map(p.is_relative_to, ew))):
                 cands.setdefault(b, b)
                 if self._stop(b, srv):
                     stopped.add(b)
@@ -450,8 +452,7 @@ def main(argv: list[str], prog: str) -> int:
         s.ended_runs, home=home, runs_dir=s.runs_dir, live=s.live, dry_run=args.dry_run
     )
     s.prune_run_files()
-    u = shutil.disk_usage(home)
-    disk = (u.used * 100) // max(u.total, 1)
+    disk = (u := shutil.disk_usage(home)).used * 100 // max(u.total, 1)
     ch = f"checkouts_removed={c.removed} checkouts_kept_unpushed={c.kept_unpushed}"
     tail = f"outputs_removed={s.outputs} {ch} checkouts_kept_other={c.kept_other}"
     print(

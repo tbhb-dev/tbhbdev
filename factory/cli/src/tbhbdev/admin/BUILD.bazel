@@ -54,7 +54,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/gh_app:api",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/support:base_dirs",
-        "//factory/cli/src/tbhbdev/support:github_tls",
+        "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
     ],
 )

@@ -11,20 +11,20 @@ import pytest
 from agent_cli_example import run_agent
 from agent_driver_example import (
     commit_in,
-    execution_arguments,
     git_in,
+    launch_arguments,
     mirror_in,
     write_standalone_fake,
 )
 from agent_example import settings
-from remote_script_example import cleanup, clone_in, execute, execute_ssh, no_session
+from remote_script_example import clone_in, execute, execute_ssh, no_session
 
 from tbhbdev.agent import metadata
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions import remote_inspection
-from tbhbdev.agent.driver import arguments as agent_arguments
+from tbhbdev.agent.decisions import remote_cleanup, remote_inspection
 from tbhbdev.agent.driver.inspection import inspect
 from tbhbdev.agent.driver.launch import prepare
+from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
@@ -40,8 +40,8 @@ def inspect_output(
     unsandboxed: bool = False,
 ) -> str:
     monkeypatch.setattr(ssh, "execute", execute_ssh)
-    args = agent_arguments.parser("example").parse_args(
-        execution_arguments("example.md")
+    args = launch_command.build_parser("example").parse_args(
+        launch_arguments("example.md")[1:]
     )
     run = prepare(settings(), args)
     run.request = replace(run.request, unsandboxed=unsandboxed)
@@ -337,7 +337,13 @@ def test_run_clone_config_never_executes(host: Path, verb: str) -> None:
     )
     no_session(host)
     script = (
-        cleanup()
+        remote_cleanup.clean(
+            "example-org/example-repo",
+            "sample",
+            "stamp",
+            settings().sockets_dir,
+            force=False,
+        )
         if verb == "clean"
         else remote_inspection.inspect(
             "example-org/example-repo",
@@ -708,8 +714,8 @@ def reset_then_add(tree: Path, content: bytes) -> str:
 def mock_agent_run_for_diff(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ssh, "execute", execute_ssh)
     config = settings()
-    request_args = agent_arguments.parser("example").parse_args(
-        execution_arguments("example.md")
+    request_args = launch_command.build_parser("example").parse_args(
+        launch_arguments("example.md")[1:]
     )
     run = prepare(config, request_args)
     run.owner = "example-owner"

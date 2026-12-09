@@ -14,13 +14,11 @@ from tbhbdev import cli, secret
 from tbhbdev.content import issue_client, issue_roll_up, issues
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json
-from tbhbdev.self_improve import command as self_improve
-from tbhbdev.self_improve import records
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pytest_mock import MockerFixture, MockType
+    from pytest_mock import MockerFixture
 
 USAGE = cli.usage(cli.TOOLS)
 
@@ -100,6 +98,10 @@ def test_every_tool_resolves_to_a_callable() -> None:
         assert callable(cli.TOOLS[name])
 
 
+def test_the_secret_command_is_registered() -> None:
+    assert cli.TOOLS["secret"] is secret.main
+
+
 # Events from factory/cli/tests/unit/bazel/testdata/cached.jsonl.
 BAZEL_EVENTS = (
     '{"started":{"command":"test"}}\n'
@@ -109,6 +111,10 @@ BAZEL_EVENTS = (
     '{"testSummary":{"totalRunCount":1,"overallStatus":"PASSED","totalNumCached":1}}\n'
     '{"finished":{"exitCode":{"name":"SUCCESS"}}}\n'
 )
+
+
+def test_secret_is_a_tool() -> None:
+    assert "secret" in cli.TOOLS
 
 
 def test_bazel_is_a_tool() -> None:
@@ -143,176 +149,6 @@ def test_bazel_without_a_path_names_the_tool_in_usage(
 
     assert exit_info.value.code == 2
     assert capsys.readouterr().err.startswith("usage: tbhbdev bazel ")
-
-
-@pytest.mark.parametrize(
-    ("args", "usage"),
-    [
-        (["conform"], "loop conform LOOP"),
-        (["self-improve", "--bogus"], "loop self-improve"),
-    ],
-)
-def test_factory_loop_usage(
-    args: list[str], usage: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert cli.main(["factory", "loop", *args]) == 64
-    assert usage in capsys.readouterr().err
-
-
-LOKI = "http://loki.invalid"
-NOW = "2026-12-01T00:00:00Z"
-LATER = "2026-12-02T00:00:00Z"
-SIGNAL: records.Signal = {
-    "trigger": "repeated-failure",
-    "subject": "//factory/cli:Lint",
-    "count": 3,
-}
-RECORD_ID = "repeated-failure-factory-cli-lint"
-
-
-@pytest.fixture
-def loki_post(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> MockType:
-    monkeypatch.setenv("TBHBDEV_LOKI_URL", LOKI)
-    return mocker.patch.object(self_improve.httpx2, "post", autospec=True)
-
-
-def run_self_improve(path: Path, *flags: str) -> int:
-    return cli.main(
-        [
-            "factory",
-            "loop",
-            "self-improve",
-            *flags,
-            "--signals",
-            str(path / "signals.json"),
-            "--records",
-            str(path / "records"),
-        ]
-    )
-
-
-def test_self_improve_candidate_lifecycle(
-    tmp_path: Path, mocker: MockerFixture, loki_post: MockType
-) -> None:
-    now = mocker.patch.object(self_improve, "now", autospec=True, return_value=NOW)
-    mocker.patch.object(self_improve.time, "time_ns", autospec=True, return_value=42)
-    signals = tmp_path / "signals.json"
-    signals.write_text(json.dumps([SIGNAL, {**SIGNAL, "subject": "tests", "count": 2}]))
-    directory = tmp_path / "records"
-    opened = {
-        "id": RECORD_ID,
-        "trigger": SIGNAL["trigger"],
-        "subject": SIGNAL["subject"],
-        "state": "candidate",
-        "opened_at": NOW,
-        "updated_at": NOW,
-        "evidence": 3,
-    }
-    assert run_self_improve(tmp_path, "--once") == 0
-    assert (directory / f"{RECORD_ID}.json").is_file()
-    assert records.load(directory) == [opened]
-    event = {
-        "id": RECORD_ID,
-        "trigger": SIGNAL["trigger"],
-        "subject": SIGNAL["subject"],
-    }
-    loki_post.assert_called_once_with(
-        f"{LOKI}/loki/api/v1/push",
-        json={
-            "streams": [
-                {
-                    "stream": {"job": "self-improve"},
-                    "values": [
-                        ["42", json.dumps({**event, "from": "none", "to": "candidate"})]
-                    ],
-                }
-            ]
-        },
-        timeout=self_improve.TIMEOUT,
-    )
-    loki_post.return_value.raise_for_status.assert_called_once_with()
-    assert run_self_improve(tmp_path) == run_self_improve(tmp_path, "--check") == 0
-    assert records.load(directory) == [opened]
-    assert loki_post.call_count == 1
-
-    signals.write_text("[]")
-    now.return_value = LATER
-    assert run_self_improve(tmp_path) == 0
-    assert records.load(directory) == [
-        {**opened, "state": "withdrawn", "updated_at": LATER}
-    ]
-    signals.write_text(json.dumps([{**SIGNAL, "count": 4}]))
-    reopened_at = "2026-12-03T00:00:00Z"
-    now.return_value = reopened_at
-    assert run_self_improve(tmp_path) == 0
-    assert records.load(directory) == [
-        {**opened, "updated_at": reopened_at, "evidence": 4}
-    ]
-    entries = [
-        json.loads(call.kwargs["json"]["streams"][0]["values"][0][1])
-        for call in loki_post.call_args_list
-    ]
-    assert entries[1:] == [
-        {**event, "from": "candidate", "to": "withdrawn"},
-        {**event, "from": "withdrawn", "to": "candidate"},
-    ]
-
-
-@pytest.mark.parametrize("mode", [("--dry-run", 0), ("--check", 1)])
-def test_self_improve_read_only(
-    mode: tuple[str, int],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    loki_post: MockType,
-) -> None:
-    flag, status = mode
-    (tmp_path / "signals.json").write_text(json.dumps([SIGNAL]))
-    assert run_self_improve(tmp_path, flag) == status
-    monkeypatch.delenv("TBHBDEV_LOKI_URL")
-    assert run_self_improve(tmp_path, flag) == status
-    assert capsys.readouterr().out == f"{RECORD_ID} none -> candidate\n" * 2
-    assert not (tmp_path / "records").exists()
-    loki_post.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    ("signals", "error"), [(None, "cannot read input"), ("vibes", "unknown trigger")]
-)
-def test_self_improve_unreadable_input(
-    signals: str | None, error: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    if signals:
-        (tmp_path / "signals.json").write_text(
-            json.dumps([{**SIGNAL, "trigger": signals}])
-        )
-    assert run_self_improve(tmp_path, "--check") == 2
-    assert error in capsys.readouterr().err
-
-
-def test_self_improve_missing_loki_url(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.delenv("TBHBDEV_LOKI_URL", raising=False)
-    assert run_self_improve(tmp_path) == 2
-    assert "TBHBDEV_LOKI_URL is not set" in capsys.readouterr().err
-    assert not (tmp_path / "records").exists()
-
-
-def test_self_improve_failed_send_keeps_record_unwritten(
-    tmp_path: Path, loki_post: MockType, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (tmp_path / "signals.json").write_text(json.dumps([SIGNAL]))
-    loki_post.side_effect = OSError
-    assert run_self_improve(tmp_path) == 2
-    assert "Loki event failed" in capsys.readouterr().err
-    assert not (tmp_path / "records").exists()
-
-
-def test_self_improve_rejects_invalid_record_transition() -> None:
-    record = records.open_candidate(SIGNAL, NOW)
-    with pytest.raises(ValueError, match="no row candidate -> candidate"):
-        records.move(record, "candidate", LATER)
 
 
 def test_identity_trailer_does_not_import_unrelated_modules(tmp_path: Path) -> None:
@@ -578,6 +414,44 @@ def test_vault_write_without_request_id_preserves_previous_id(
     )
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(("update", "title", True), id="title-vale"),
+        pytest.param(("update", "title", False), id="title-secret"),
+        pytest.param(("comment", "body", False), id="body-secret"),
+    ],
+)
+def test_vault_refuses_text_before_writing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, str, bool],
+) -> None:
+    verb, field, vale_refusal = case
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    vale = mocker.patch("tbhbdev.issue_title.refuse_vale", autospec=True)
+    scan = mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
+    guard = vale if vale_refusal else scan
+    guard.side_effect = issues.Refused("Issue text refused.")
+    note = tmp_path / "2.md"
+    before = b"---\nstate: open\n---\nIssue text.\n"
+    note.write_bytes(before)
+
+    text = "Proposed text."
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", verb, "2", f"--{field}", text, "--if-sha", digest]) == 1
+    assert "Issue text refused." in capsys.readouterr().err
+    assert note.read_bytes() == before
+    vale.assert_called_once_with(text if field == "title" else None)
+    if vale_refusal:
+        scan.assert_not_called()
+    else:
+        scan.assert_called_once_with(text, f"issue {field}", "PUBLIC")
+
+
 def test_github_close_dry_run_validates_without_patching(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
@@ -627,6 +501,7 @@ def test_writer_selects_one_store(
     note.write_bytes(before)
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
     client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
     mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
     mocker.patch("tbhbdev.issue_title.visibility", autospec=True, return_value="PUBLIC")

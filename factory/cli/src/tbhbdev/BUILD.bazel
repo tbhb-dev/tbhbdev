@@ -6,10 +6,6 @@ load("//factory/cli:python.bzl", "cli_py_library")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
-exports_files([
-    "schemas/loop_criteria.cue",
-])
-
 filegroup(
     name = "module_entrypoint",
     srcs = [
@@ -96,9 +92,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/analytics:command",
         "//factory/cli/src/tbhbdev/bazel:command",
         "//factory/cli/src/tbhbdev/bazel:wrapper",
-        "//factory/cli/src/tbhbdev/loop_conform:command",
         "//factory/cli/src/tbhbdev/run_telemetry:tool_calls",
-        "//factory/cli/src/tbhbdev/self_improve:command",
         "//factory/cli/src/tbhbdev/session_archive:fetch",
     ],
 )
@@ -160,21 +154,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "gitleaks_check",
-    srcs = ["gitleaks_check.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/guard:secret_scan"],
-)
-
-cli_py_library(
-    name = "host_tokens",
-    srcs = ["host_tokens.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
     name = "issue",
     srcs = ["issue.py"],
     imports = [".."],
@@ -188,9 +167,11 @@ cli_py_library(
         ":issue_import",
         ":issue_move_touches",
         ":issue_record_audit",
+        ":issue_rehearse",
         ":issue_status",
         ":issue_title",
         ":userconfig",
+        ":userconfig_model",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_plans",
         "//factory/cli/src/tbhbdev/content:issue_read",
@@ -280,6 +261,21 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_rehearse",
+    srcs = ["issue_rehearse.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":issue_undo"],
+)
+
+cli_py_library(
+    name = "issue_undo",
+    srcs = ["issue_undo.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "issue_import",
     srcs = ["issue_import.py"],
     imports = [".."],
@@ -292,17 +288,6 @@ cli_py_library(
     srcs = ["plugins.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "prose_check",
-    srcs = ["prose_check.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/pull_request:draft",
-        "//factory/cli/src/tbhbdev/pull_request:prose",
-    ],
 )
 
 cli_py_library(
@@ -345,6 +330,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":userconfig",
+        ":userconfig_model",
         "//lib/telemetry/src/tbhb_telemetry",
     ],
 )
@@ -354,7 +340,17 @@ cli_py_library(
     srcs = ["userconfig.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:base_dirs"],
+    deps = [
+        ":userconfig_model",
+        "//factory/cli/src/tbhbdev/support:base_dirs",
+    ],
+)
+
+cli_py_library(
+    name = "userconfig_model",
+    srcs = ["userconfig_model.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
@@ -457,20 +453,6 @@ cli_py_library(
 cli_py_library(
     name = "command_table",
     srcs = ["command_table.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "pr_loop_behind",
-    srcs = ["pr_loop_behind.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "pr_loop_refusals",
-    srcs = ["pr_loop_refusals.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
 )

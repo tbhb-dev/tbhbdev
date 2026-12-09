@@ -11,7 +11,8 @@ from tbhbdev.agent import credentials
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import design_report as design_report_format
-from tbhbdev.support import github_rest, github_tls
+from tbhbdev.support.github import rest as github_rest
+from tbhbdev.support.github import tls as github_tls
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Run
