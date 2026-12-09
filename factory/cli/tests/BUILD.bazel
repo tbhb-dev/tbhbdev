@@ -317,6 +317,7 @@ filegroup(
         "//factory/cli/tests/unit:test_secrets.py",
         "//factory/cli/tests/unit:test_secrets_token.py",
         "//factory/cli/tests/unit:test_telemetry.py",
+        "//factory/cli/tests/unit:test_testing.py",
         "//factory/cli/tests/unit:test_userconfig.py",
         "//factory/cli/tests/unit:test_version.py",
         "//factory/cli/tests/unit/admin:package_files",

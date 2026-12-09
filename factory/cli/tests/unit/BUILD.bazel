@@ -39,6 +39,7 @@ exports_files([
     "test_prose_check.py",
     "test_runner.py",
     "test_telemetry.py",
+    "test_testing.py",
     "test_userconfig.py",
     "test_version.py",
 ])
