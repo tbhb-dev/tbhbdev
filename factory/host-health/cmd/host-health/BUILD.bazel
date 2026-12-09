@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/host-health:__subpackages__"])
+
+go_library(
+    name = "host-health_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/host-health/cmd/host-health",
+    visibility = ["//visibility:private"],
+    deps = ["//factory/host-health/internal/hosthealth"],
+)
+
+go_binary(
+    name = "host-health",
+    embed = [":host-health_lib"],
+    pure = "on",
+    visibility = ["//factory/host-health:__subpackages__"],
+)

@@ -29,6 +29,11 @@ if TYPE_CHECKING:
 
 TOKEN = "fake-installation-value"  # noqa: S105  # Stub credential.
 
+W = "tbhb-dev/widget"
+OWNER = "tbhb-dev"
+REPO = f"/repos/{W}"
+ORG = f"/orgs/{OWNER}"
+
 
 @dataclass
 class Fake:
@@ -163,55 +168,40 @@ def test_no_io_on_refusal(
 @pytest.mark.parametrize(
     ("method", "path", "target", "permissions"),
     [
-        ("GET", "/repos/tbhb-dev/widget", "tbhb-dev/widget", {"metadata": "read"}),
-        (
-            "PATCH",
-            "/repos/tbhb-dev/widget",
-            "tbhb-dev/widget",
-            {"administration": "write"},
-        ),
+        ("GET", "/repos/tbhb-dev/widget", W, {"metadata": "read"}),
+        ("PATCH", "/repos/tbhb-dev/widget", W, {"administration": "write"}),
         (
             "GET",
-            "/orgs/tbhb-dev/actions/secrets/build",
-            "tbhb-dev",
+            f"{ORG}/actions/secrets/build",
+            OWNER,
             {"organization_secrets": "read"},
         ),
-        (
-            "GET",
-            "/orgs/tbhb-dev/issue-fields",
-            "tbhb-dev",
-            {"issue_fields": "read"},
-        ),
-        (
-            "GET",
-            "/orgs/tbhb-dev/issue-types",
-            "tbhb-dev",
-            {"issue_types": "read"},
-        ),
+        ("GET", f"{ORG}/issue-fields", OWNER, {"issue_fields": "read"}),
+        ("GET", f"{ORG}/issue-types", OWNER, {"issue_types": "read"}),
         (
             "PUT",
-            "/orgs/tbhb-dev/actions/secrets/build/repositories/8",
-            "tbhb-dev",
+            f"{ORG}/actions/secrets/build/repositories/8",
+            OWNER,
             {"organization_secrets": "write"},
         ),
+        ("GET", f"{REPO}/contents/file", W, {"contents": "read"}),
+        ("GET", f"{REPO}/environments/test", W, {"administration": "read"}),
+        ("POST", f"{REPO}/actions/variables", W, {"actions_variables": "write"}),
+        ("GET", f"{REPO}/actions/variables", W, {"actions_variables": "read"}),
         (
             "GET",
-            "/repos/tbhb-dev/widget/contents/file",
-            "tbhb-dev/widget",
-            {"contents": "read"},
+            f"{ORG}/actions/variables",
+            OWNER,
+            {"organization_actions_variables": "read"},
         ),
-        (
-            "GET",
-            "/repos/tbhb-dev/widget/environments/test",
-            "tbhb-dev/widget",
-            {"environments": "read"},
-        ),
+        ("PUT", f"{REPO}/environments/test/secrets/build", W, {"secrets": "write"}),
         (
             "POST",
-            "/repos/tbhb-dev/widget/pulls",
-            "tbhb-dev/widget",
-            {"pull_requests": "write"},
+            f"{REPO}/environments/test/variables",
+            W,
+            {"actions_variables": "write"},
         ),
+        ("POST", f"{REPO}/pulls", W, {"pull_requests": "write"}),
     ],
 )
 def test_scope_and_real_mint(
@@ -256,6 +246,18 @@ def test_scope_and_real_mint(
     assert entries[0]["reason"] == "test"
     assert len({r["id"] for r in entries}) == 2
     assert repr(fake.runtime).find(fake.key) == -1
+
+
+@pytest.mark.parametrize("status", [403, 422])
+def test_github_refusal_reaches_the_caller(fake: Fake, status: int) -> None:
+    path = "/repos/tbhb-dev/widget/actions/variables"
+    fake.by_path["POST", path] = httpx2.Response(
+        status, json={"message": "Resource not accessible"}
+    )
+    assert request.call(fake.runtime, "POST", path, {"name": "N"}, "test") == (
+        status,
+        '{"message":"Resource not accessible"}',
+    )
 
 
 @pytest.mark.parametrize(

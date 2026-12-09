@@ -17,7 +17,7 @@ Run-host runs git in a run clone only during `clone_run` and `create`, before la
 
 Run-host checks out `agent/NAME` for a build and leaves upstream tracking unset. Each run clone gets a `reference-transaction` hook pinned to the run branch and starting commit. In prepared transactions, it refuses updates to other local branches. Each new run branch tip must descend from the start unless the build uses `--start-ref`. Git's files backend can rename a branch without reporting a prepared transaction. The reference-transaction hook permits deletion of the run branch. It also permits updates to tags, remote-tracking refs, the stash, and detached `HEAD`. The pre-push hook allows the run branch as the branch destination, or the branch that `--start-ref` specifies. Run-host turns off hooks for its own Git commands.
 
-Every `agent exec` or `agent launch` run has the account’s full access. It can read the 1Password Connect token for the account. The run can read or write anything that the account can read or write. Codex, Claude and agy use this behavior for both build and review profiles. The agent account supplies the boundary. A child can leave the process group and keep running after the run ends.
+Every `agent launch` run has the account’s full access. It can read the 1Password Connect token for the account. The run can read or write anything that the account can read or write. Codex, Claude and agy use this behavior for both build and review profiles. The agent account supplies the boundary. A child can leave the process group and keep running after the run ends.
 
 - A run can read other runs' temp directories.
 - Build runs have access to the account's `gh` token and Docker config.

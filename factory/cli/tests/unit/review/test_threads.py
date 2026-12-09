@@ -9,7 +9,7 @@ from integration.review.test_review_doc import FakeApi
 
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.review import review, threads
-from tbhbdev.support import github_graphql
+from tbhbdev.support.github import graphql as github_graphql
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

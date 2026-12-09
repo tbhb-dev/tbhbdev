@@ -24,7 +24,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/gh_app:args",
-        "//factory/cli/src/tbhbdev/support:github_auth",
+        "//factory/cli/src/tbhbdev/support/github:auth",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
