@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 from typing import cast
+lazy from pathlib import Path
 
 from tbhbdev.agent import go_sections, render
 from tbhbdev.agent.model import Harness, Profile, RunRequest
@@ -146,3 +147,12 @@ def test_an_active_review_without_a_base_keeps_the_generic_brief() -> None:
     assert go_sections.evaluation(review, active=True) is None
     based = _go_request(Profile.REVIEW, **{"tbhb.brief.go-base": "main"})
     assert go_sections.evaluation(based, active=True) == ("review", "main")
+
+
+def test_go_briefs_treat_factory_support_as_a_command_line_module(
+    tmp_path: Path,
+) -> None:
+    tracked = ["factory/support/go.mod", "factory/support/a.go"]
+    section = go_sections.render("build", tmp_path, ["factory/support/a.go"], tracked)
+    assert "Read the command-line architecture guidance." in section
+    assert "- `factory/support/go.mod`" in section

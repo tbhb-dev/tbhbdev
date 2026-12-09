@@ -829,7 +829,7 @@ jobs:
             @tbhb_rules//lint/private/design_report -- --drift go.work \
             factory/cli/docs/architecture/workspace.dsl factory/cli/.go-arch-lint.yml \
             factory/cli/docs/architecture/05-building-block-view.md \
-            factory/cli factory/config factory/x >> design-report.md
+            factory/cli factory/config factory/support factory/x >> design-report.md
 
       - name: Upload design report
         if: ${{ !cancelled() && hashFiles('design-report.md') != '' }}
