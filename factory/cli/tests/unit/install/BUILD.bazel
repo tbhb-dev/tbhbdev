@@ -17,24 +17,13 @@ filegroup(
 )
 
 cli_py_library(
-    name = "expectations",
-    srcs = ["expectations.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/gh_app:shim",
-        "//factory/cli/src/tbhbdev/install:hooks",
-        "//factory/cli/src/tbhbdev/install:trust",
-    ],
-)
-
-cli_py_library(
     name = "conftest",
     testonly = True,
     srcs = ["conftest.py"],
     imports = ["../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
@@ -58,9 +47,9 @@ cli_py_test(
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
-        ":expectations",
         "//factory/cli/src/tbhbdev/install:config",
         "//factory/cli/src/tbhbdev/install:files",
+        "//factory/cli/src/tbhbdev/testing/builders:install_expectations",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -72,10 +61,11 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":expectations",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install:command",
         "//factory/cli/src/tbhbdev/install:hooks",
+        "//factory/cli/src/tbhbdev/testing/builders:install_expectations",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -91,10 +81,10 @@ cli_py_test(
     ],
     deps = [
         ":conftest",
-        ":expectations",
         "//factory/cli/src/tbhbdev/install:config",
         "//factory/cli/src/tbhbdev/install:files",
         "//factory/cli/src/tbhbdev/install:hooks",
+        "//factory/cli/src/tbhbdev/testing/builders:install_expectations",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -160,6 +150,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install:session",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -186,10 +177,11 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":expectations",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install:scripts",
         "//factory/cli/src/tbhbdev/install:shims",
+        "//factory/cli/src/tbhbdev/testing/builders:install_expectations",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -217,6 +209,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:check_tools",
         "//factory/cli/src/tbhbdev/install:version_check",
         "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",

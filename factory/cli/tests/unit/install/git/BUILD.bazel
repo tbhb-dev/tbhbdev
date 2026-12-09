@@ -20,6 +20,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:scripts",
         "//factory/cli/src/tbhbdev/install/git:hooks",
         "//factory/cli/src/tbhbdev/install/git:lock",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/unit/install:conftest",
         "@cli_pip//pytest",
@@ -45,6 +46,7 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/install/git:prek",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "//factory/cli/tests/unit/install:conftest",
@@ -62,6 +64,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install/git:hooks",
         "//factory/cli/src/tbhbdev/install/git:shims",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/src/tbhbdev/testing/builders:origin_urls",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
