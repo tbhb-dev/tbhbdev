@@ -24,6 +24,7 @@ from tbhbdev.agent.run_host import (
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.bazel import build_events
+lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
     from tbhbdev.agent.run_host.state import Prepared, Run
@@ -144,9 +145,9 @@ def record_index(
     record_export.append(run, index_entry(facts, rc, ended=ended) | details)
 
 
-def run_outcome(run: Run, rc: int) -> dict[str, object]:
+def run_outcome(run: Run, rc: int) -> JSON:
     """The end record's usage, phases, published state, limit and error tail."""
-    phases: dict[str, object] = {
+    phases: JSON = {
         "setup": run.setup_seconds,
         "model": run.model_seconds,
         "publication": run.publication_seconds,
@@ -154,7 +155,7 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
     if phases["setup"] is None:
         # The run raised in setup: that is how long it ran before it stopped.
         phases["setup"] = time.monotonic() - run.begun
-    usage: dict[str, object] = dict(run_usage.unreported())
+    usage: JSON = dict(run_usage.unreported())
     notice: dict[str, str | None] | None = None
     tail: list[str] = []
     with suppress(Exception):
@@ -183,17 +184,17 @@ def run_outcome(run: Run, rc: int) -> dict[str, object]:
                 for line in log.splitlines()
                 if line.strip() and not line.startswith(_BAZEL_LOG_PREFIXES)
             ][-_ERROR_TAIL_LINES:]
-    published: dict[str, object] = {"branch": None, "pr": None}
+    published: JSON = {"branch": None, "pr": None}
     with suppress(Exception):
         published = {
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
             "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
         }
-    bazel: dict[str, object] = dict.fromkeys(build_events.COUNT_KEYS, 0)
+    bazel: JSON = dict.fromkeys(build_events.COUNT_KEYS, 0)
     with suppress(OSError):
         lines = run.files.path(build_events.COUNTS_SUFFIX).read_text().splitlines()
         bazel = dict(build_events.add_counts(lines))
-    outcome: dict[str, object] = {
+    outcome: JSON = {
         "usage": usage,
         "bazel": bazel,
         "phase_seconds": phases,
