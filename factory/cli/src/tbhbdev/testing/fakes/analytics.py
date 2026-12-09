@@ -37,6 +37,18 @@ class FakeConnection:
             raise ValueError(message)
         if statement.startswith("CREATE TABLE IF NOT EXISTS meta.migration"):
             self.exists = True
+        if statement.startswith("INSERT INTO meta.migration"):
+            self._record_version(statement, parameters)
+        return self._answer(statement, parameters)
+
+    def _record_version(
+        self, statement: str, parameters: Sequence[object] | None
+    ) -> None:
+        if parameters is None or not isinstance(parameters[0], int):
+            raise ValueError(statement)
+        self.versions.append(parameters[0])
+
+    def _answer(self, statement: str, parameters: Sequence[object] | None) -> Rows:
         if statement == "SELECT to_regclass('meta.migration')":
             return Rows([("meta.migration" if self.exists else None,)])
         if statement == "SELECT version FROM meta.migration":
@@ -45,11 +57,6 @@ class FakeConnection:
             if parameters is None:
                 raise ValueError(statement)
             return Rows([(1,)] if parameters[0] in self.roles else [])
-        if statement.startswith("INSERT INTO meta.migration"):
-            if parameters is None or not isinstance(parameters[0], int):
-                raise ValueError(statement)
-            version = parameters[0]
-            self.versions.append(version)
         if statement.startswith("WITH schemas AS"):
             return Rows([(self.catalog,)])
         return Rows()
