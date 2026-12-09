@@ -33,13 +33,13 @@ from tbhbops_cli.o11y.smoke import (
 )
 from tbhbops_cli.o11y.smoke import capacity as cap
 from tbhbops_cli.o11y.smoke import setup as setup_stage
-from test_o11y_cli import SOURCE
-from unit.o11y.smoke.grafana_fixture import (
+from tbhbops_cli.testing.grafana_fixture import (
     Http,
     execute,
     setup_b,
 )
-from unit.o11y.smoke.runtime_fixture import (
+from tbhbops_cli.testing.o11y_fixture import SOURCE
+from tbhbops_cli.testing.runtime_fixture import (
     ARTIFACTS,
     HOST,
     OUT,
@@ -49,8 +49,8 @@ from unit.o11y.smoke.runtime_fixture import (
     prepared,
     run,
 )
-from unit.o11y.smoke.stack_fixture import SOURCE as STACK_SOURCE
-from unit.o11y.smoke.stack_fixture import instance_c
+from tbhbops_cli.testing.stack_fixture import SOURCE as STACK_SOURCE
+from tbhbops_cli.testing.stack_fixture import instance_c
 
 
 @pytest.mark.usefixtures("early_stages")

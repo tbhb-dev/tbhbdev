@@ -210,10 +210,12 @@ cli_py_test(
     name = "test_check_tools_io",
     srcs = ["test_check_tools_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/install:check_tools",
         "//factory/cli/src/tbhbdev/install:version_check",
+        "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",

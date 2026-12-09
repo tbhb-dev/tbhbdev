@@ -7,7 +7,6 @@ import tarfile
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent import transport
 from tbhbdev.agent.decisions import request
@@ -18,6 +17,7 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.transport import Inputs
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.run_request import BUILD
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

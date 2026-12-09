@@ -5,11 +5,11 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
-from integration.review.test_review_doc import FakeApi
 
 from tbhbdev.pull_request import repository as pr_repository
-from tbhbdev.review import review, review_threads
+from tbhbdev.review import review, threads
 from tbhbdev.support.github import graphql as github_graphql
+from tbhbdev.testing.fakes.review_api import FakeAPI
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -45,7 +45,7 @@ OUTDATED = OPEN | {
     "isResolved": True,
     "comments": {"nodes": [{"fullDatabaseId": None, "author": None, "body": ""}]},
 }
-NO_COMMENTS: list[review_threads.Comment] = []
+NO_COMMENTS: list[threads.Comment] = []
 FILE = OPEN | {
     "id": "PRRT_file", "line": None, "originalLine": None,
     "comments": {"nodes": NO_COMMENTS},
@@ -64,8 +64,8 @@ def reply(**data: object) -> dict[str, object]:
     return {"data": data}
 
 
-def setup_api(mocker: MockerFixture, *responses: object) -> FakeApi:
-    api = FakeApi(*responses)
+def setup_api(mocker: MockerFixture, *responses: object) -> FakeAPI:
+    api = FakeAPI(*responses)
     mocker.patch.object(review, "GhApi", autospec=True, return_value=api)
     mocker.patch.object(
         pr_repository, "origin_repository", autospec=True, return_value=REPO
@@ -79,7 +79,7 @@ def graphql_call(query: str, **variables: object) -> tuple[str, str, dict[str, o
 
 def read_page(after: str | None = None) -> tuple[str, str, dict[str, object]]:
     return graphql_call(
-        review_threads.THREADS, owner="tbhb-dev", repo="tbhbdev", pr=NUMBER, after=after
+        threads.THREADS, owner="tbhb-dev", repo="tbhbdev", pr=NUMBER, after=after
     )
 
 
@@ -125,7 +125,7 @@ def test_set_thread_state(
     assert review.main([command, "7", THREAD], "review") == 0
     assert capsys.readouterr() == (f"{command}d {THREAD}\n", "")
     assert api.calls == [
-        graphql_call(review_threads.THREAD_TARGET, id=THREAD),
+        graphql_call(threads.THREAD_TARGET, id=THREAD),
         mutate(command),
     ]
 
@@ -183,12 +183,12 @@ def test_refusals_stop_before_mutation(
         [page(cursor="next", more=True), page(cursor="next", more=True)]],
 )  # fmt: skip
 def test_invalid_thread_pages(bad_pages: list[object]) -> None:
-    api = FakeApi(*bad_pages)
+    api = FakeAPI(*bad_pages)
     with pytest.raises(
-        review_threads.ReviewError,
+        threads.ReviewError,
         match=r"^GitHub returned no usable review thread page$",
     ):
-        list(review_threads.list_rows(api, REPO, NUMBER, unresolved=False))
+        list(threads.list_rows(api, REPO, NUMBER, unresolved=False))
 
 
 @pytest.mark.parametrize(
@@ -196,11 +196,11 @@ def test_invalid_thread_pages(bad_pages: list[object]) -> None:
         {"id": "PRRT_other", "isResolved": True}, {"id": THREAD, "isResolved": 1}],
 )  # fmt: skip
 def test_mutation_must_confirm_the_requested_state(changed: object) -> None:
-    api = FakeApi(reply(node=NODE), reply(resolveReviewThread={"thread": changed}))
+    api = FakeAPI(reply(node=NODE), reply(resolveReviewThread={"thread": changed}))
     with pytest.raises(
-        review_threads.ReviewError, match=f"did not confirm resolve for thread {THREAD}"
+        threads.ReviewError, match=f"did not confirm resolve for thread {THREAD}"
     ):
-        review_threads.update(api, REPO, NUMBER, THREAD, "resolve")
+        threads.update(api, REPO, NUMBER, THREAD, "resolve")
 
 
 class FakeRest:

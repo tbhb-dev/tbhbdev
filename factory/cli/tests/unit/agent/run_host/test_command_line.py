@@ -6,12 +6,12 @@ import json
 import tomllib
 
 import pytest
-from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.agent.run_host import command_line, environment
 from tbhbdev.testing.builders.agent import LINUX, paths, settings
+from tbhbdev.testing.builders.run_request import BUILD
 
 
 @pytest.mark.parametrize("harness", Harness)

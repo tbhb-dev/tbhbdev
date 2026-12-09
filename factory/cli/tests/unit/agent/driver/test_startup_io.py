@@ -161,6 +161,27 @@ def test_owner_lost_during_launch_poll(
     assert not metadata.metadata_path("sample").exists()
 
 
+def test_unconfirmed_launch_stops_its_own_session(
+    remote: Remote,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    remote.configure(kill_rc="124\n")
+    mocker.patch.object(
+        transport,
+        "read",
+        autospec=True,
+        side_effect=[
+            ssh.TransportError("lost poll"),
+            transport.Reading("finished", 124, launched=False, session=False, text=""),
+        ],
+    )
+    assert launch(remote) == 1
+    assert "phase=unreachable" in capsys.readouterr().out
+    assert (remote.state / "sample.exit_code").read_text() == "124\n"
+    assert any("kill-session" in str(r) for r in remote.records("tmux"))
+
+
 def test_owner_lost_during_unconfirmed_shutdown(
     remote: Remote,
     mocker: MockerFixture,

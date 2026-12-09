@@ -56,3 +56,9 @@ argument_specs:
         type: str
         required: true
         description: Controller op:// reference for the pgbouncer_exporter password.
+      postgres_ts_authkey_ref:
+        type: str
+        required: true
+        description: >-
+          Controller op:// reference for the pre-authorized tag:postgres Tailscale auth key
+          that the ts sidecar reads from a file on first start.

@@ -8,15 +8,16 @@ lazy from collections.abc import Mapping, Sequence
 import yaml
 from tbhbops.o11y import smoke
 from tbhbops.o11y import smoke_capacity as capacity
+
 from tbhbops_cli.o11y.runner import Result
 from tbhbops_cli.o11y.smoke import (
     alerts,
     runtime,
 )
-from test_o11y_cli import Fake
-from unit.o11y.smoke.grafana_fixture import EngineB, instance_b
-from unit.o11y.smoke.metrics_fixture import ROOT, HttpC
-from unit.o11y.smoke.runtime_fixture import OUT
+from tbhbops_cli.testing.grafana_fixture import EngineB, instance_b
+from tbhbops_cli.testing.metrics_fixture import ROOT, HttpC
+from tbhbops_cli.testing.o11y_fixture import Fake
+from tbhbops_cli.testing.runtime_fixture import OUT
 
 SOURCE = Path("/stack")
 

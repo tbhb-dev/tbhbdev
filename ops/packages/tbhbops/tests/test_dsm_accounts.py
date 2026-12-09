@@ -16,8 +16,7 @@ from pytest_mock import MockerFixture
 from tbhbops import dsm_accounts as da
 from tbhbops.authorized_lines import authorized_lines
 from tbhbops.tailnet_addresses import RANGES
-
-from .ssh_argv import SSH_NO_AGENT_ARGV
+from tbhbops.testing.ssh_argv import SSH_NO_AGENT_ARGV
 
 if TYPE_CHECKING:
     from ansible.inventory.host import Host

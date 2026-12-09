@@ -11,7 +11,7 @@ from tbhbops_cli import cli
 from tbhbops_cli.o11y import filesystem
 from tbhbops_cli.o11y import validate as validation
 from tbhbops_cli.o11y.runner import Result
-from test_o11y_cli import Fake, world
+from tbhbops_cli.testing.o11y_fixture import Fake, world
 from test_o11y_cli_validate import ValidationRunner, validate_run, validation_fixture
 
 

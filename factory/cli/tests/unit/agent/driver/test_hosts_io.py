@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
@@ -312,6 +313,77 @@ def test_the_refusal_names_the_host_and_the_heal_cause(
     _stale_shell(monkeypatch, fail_host="host-1")
     args = Mock(os=LINUX.os, ignore_limits=False, profile="build", account=None)
     with pytest.raises(Invalid, match=r"host limits; host-1: network down"):
+        hosts.select_exec_host(config, args, 1e9)
+
+
+@pytest.mark.parametrize("mismatch", [None, "version mismatch"])
+def test_host_limits_refuse_when_healing_fails(
+    monkeypatch: pytest.MonkeyPatch, mismatch: str | None
+) -> None:
+    monkeypatch.setattr(
+        version_heal, "heal_candidate", Mock(return_value=(mismatch, "network down"))
+    )
+    shell = Mock(side_effect=AssertionError("limits probed after failed heal"))
+    monkeypatch.setattr(transport, "shell", shell)
+    with pytest.raises(hosts.RefusalError, match="heal failed: network down") as caught:
+        hosts.check_limits(CONFIG, CONFIG.hosts[0], Profile.BUILD, ignore=True)
+    detail = f"{mismatch}; " if mismatch else ""
+    assert str(caught.value) == f"example-linux: {detail}heal failed: network down"
+    assert caught.value.reason == "heal"
+    assert caught.value.reading is None
+
+
+@pytest.mark.parametrize("ticks", [[10.0], [9.0, 10.0]])
+def test_rank_hosts_skips_probes_after_the_deadline(
+    monkeypatch: pytest.MonkeyPatch, ticks: list[float]
+) -> None:
+    monkeypatch.setattr(
+        hosts, "time", SimpleNamespace(monotonic=Mock(side_effect=ticks))
+    )
+    shell = Mock(side_effect=AssertionError("probe started after deadline"))
+    monkeypatch.setattr(transport, "shell", shell)
+    args = Mock(profile="build", account=None)
+    assert hosts.rank_hosts(CONFIG, [LINUX], args, 10, heal=False) == ([], [], None)
+    assert hosts.slot_is_full(CONFIG, LINUX, Profile.BUILD, 0) is None
+
+
+@pytest.mark.parametrize("full_slot", [False, True])
+def test_healing_named_host_refusal_lists_alternatives(
+    host_pool: Remote, full_slot: bool
+) -> None:
+    host_pool.configure(limits_by_host={}, limits=QUIET)
+    assert launch(host_pool) == 0
+    config = agent_settings.load()
+    run = metadata.load(config, "sample")
+    args = Mock(profile="build", account=None)
+    if full_slot:
+        host_pool.configure(full_slot_hosts=[run.host.name])
+        with pytest.raises(Invalid, match="no free slot; available alternatives:"):
+            hosts.check_named_host(config, args, run, 1e9)
+    else:
+        host_pool.configure(
+            limits_by_host={run.host.name: "24 32 33554432 16777216 100 0 - -"}
+        )
+        with pytest.raises(
+            hosts.RefusalError, match=r"load 24.*available alternatives:.*example-idle"
+        ) as caught:
+            hosts.check_named_host(config, args, run, 1e9)
+        assert caught.value.reason == "load"
+        assert caught.value.reading is not None
+
+
+def test_auto_selection_warns_about_an_unfit_host(
+    host: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    candidate = dataclasses.replace(LINUX, auto_select=True)
+    config = dataclasses.replace(CONFIG, hosts=(candidate,))
+    host.configure(unfit_hosts=[candidate.name])
+    args = Mock(os=LINUX.os, ignore_limits=False, profile="build", account=None)
+    assert hosts.select_exec_host(config, args, 1e9)[0] == candidate
+    assert "host fitness check failed" in capsys.readouterr().err
+
+    args.ignore_limits = True
+    with pytest.raises(Invalid, match="--ignore-limits requires --host"):
         hosts.select_exec_host(config, args, 1e9)
 
 

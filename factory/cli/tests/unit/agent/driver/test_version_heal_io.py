@@ -156,6 +156,49 @@ def test_heal_ignores_path_overrides_and_root_git_config(
     ]
 
 
+def test_expired_candidate_heal_preserves_the_mismatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shell = Mock(return_value=OLD_LINE)
+    monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(version_heal.version, "line", lambda: NEW_LINE)
+    mismatch = f"version mismatch: driver {NEW_LINE!r}; host {OLD_LINE!r}"
+    assert version_heal.heal_candidate(CONFIG, HOST, 30, 0) == (
+        mismatch,
+        "launch deadline exceeded",
+    )
+    shell.assert_called_once()
+
+
+def test_driver_install_cannot_restart_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(RETRY, "original mismatch")
+    monkeypatch.setattr(version_check, "latest", Mock(return_value=HEAD))
+    run = Mock(side_effect=AssertionError("second install attempted"))
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(OSError, match="driver already restarted once"):
+        version_heal.sync(CONFIG, HOST, UNSTAMPED_LINE, NEW_LINE)
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize("heal_first", [False, True])
+def test_version_check_retries_a_successful_host_sync_only_once(
+    monkeypatch: pytest.MonkeyPatch, heal_first: bool
+) -> None:
+    shell = Mock(side_effect=[OLD_LINE, SUMMARY] if heal_first else [SUMMARY])
+    monkeypatch.setattr(transport, "shell", shell)
+    monkeypatch.setattr(version_heal.version, "line", lambda: NEW_LINE)
+    mismatch = f"version mismatch: driver {NEW_LINE!r}; host {OLD_LINE!r}"
+    if heal_first:
+        assert version_heal.heal_candidate(CONFIG, HOST, 30) is None
+        with pytest.raises(Invalid) as caught:
+            version_heal.check(CONFIG, HOST, NEW_LINE, OLD_LINE)
+        assert str(caught.value) == f"{mismatch} (after one sync)"
+        assert shell.call_count == 2
+    else:
+        assert version_heal.check(CONFIG, HOST, NEW_LINE, OLD_LINE) == mismatch
+        shell.assert_called_once()
+
+
 def test_versions_match_without_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     unexpected = Mock(side_effect=AssertionError("unexpected sync"))
     monkeypatch.setattr(subprocess, "run", unexpected)

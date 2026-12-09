@@ -26,6 +26,7 @@ def write_installation(root: Path) -> list[PathDistribution]:
     files = {
         "tbhbdev/__init__.py": b"",
         "tbhbdev/cli.py": b"# CLI\n",
+        "tbhbdev/loose.pyc": b"cache",
         "tbhbdev/__pycache__/cli.cpython-315.pyc": b"cache",
         "tbhbdev-0.dist-info/METADATA": b"Name: tbhbdev\nVersion: 0\n",
         "tbhbdev-0.dist-info/direct_url.json": json.dumps(
@@ -193,3 +194,18 @@ def test_bundle_of_the_running_package_holds_only_tbhbdev_entries(
     assert names
     assert all(name.startswith("tbhbdev/") for name in names)
     assert len(bundle) < 5_000_000
+
+
+def test_installed_propagates_a_walk_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    distributions = write_installation(tmp_path)
+    package = tmp_path / "tbhbdev"
+    monkeypatch.setattr(cli_bundle, "PACKAGE", package)
+    monkeypatch.setattr(
+        cli_bundle.metadata, "distribution", Mock(return_value=distributions[0])
+    )
+    monkeypatch.setattr(cli_bundle.metadata, "distributions", lambda: distributions)
+    package.rename(tmp_path / "unavailable")
+    with pytest.raises(FileNotFoundError, match="tbhbdev"):
+        cli_bundle.installed()

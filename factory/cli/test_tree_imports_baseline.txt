@@ -48,7 +48,6 @@ factory/cli/tests/run_host_fixtures.py
 factory/cli/tests/test_admin.py
 factory/cli/tests/test_bazel_test_setup_io.py
 factory/cli/tests/test_conftest.py
-factory/cli/tests/test_tools.py
 factory/cli/tests/unit/admin/test_policy_cases.py
 factory/cli/tests/unit/admin/test_request.py
 factory/cli/tests/unit/admin/test_request_release.py
@@ -70,7 +69,6 @@ factory/cli/tests/unit/agent/launch/test_ship.py
 factory/cli/tests/unit/agent/run_host/test_command_line.py
 factory/cli/tests/unit/agent/run_host/test_end_record.py
 factory/cli/tests/unit/agent/run_host/test_environment.py
-factory/cli/tests/unit/agent/run_host/test_index.py
 factory/cli/tests/unit/agent/run_host/test_record_export_io.py
 factory/cli/tests/unit/agent/run_host/test_telemetry.py
 factory/cli/tests/unit/agent/test_agent_credentials.py
@@ -92,9 +90,6 @@ factory/cli/tests/unit/agent/test_send_failures.py
 factory/cli/tests/unit/agent/test_ssh_serve.py
 factory/cli/tests/unit/agent/test_state_home.py
 factory/cli/tests/unit/agent/test_sweep_io.py
-factory/cli/tests/unit/config/test_agent_credentials.py
-factory/cli/tests/unit/config/test_agent_hosts.py
-factory/cli/tests/unit/config/test_agent_otel.py
 factory/cli/tests/unit/content/test_issues.py
 factory/cli/tests/unit/content/test_org_fields.py
 factory/cli/tests/unit/gh_app/test_shim.py
@@ -175,7 +170,6 @@ factory/cli/tests/unit/repo/test_bootstrap_create.py
 factory/cli/tests/unit/repo/test_bootstrap_gh.py
 factory/cli/tests/unit/repo/test_bootstrap_log.py
 factory/cli/tests/unit/repo/test_settings.py
-factory/cli/tests/unit/review/test_review_threads.py
 factory/cli/tests/unit/support/test_tools_io.py
 factory/cli/tests/unit/test_issue_export.py
 factory/cli/tests/unit/test_issue_transfer.py
