@@ -6,6 +6,8 @@ from pathlib import Path
 lazy from collections.abc import Callable
 
 import pytest
+lazy from tbhbops.o11y.validate import Document
+
 from tbhbops_cli.o11y.runner import Result
 from tbhbops_cli.o11y.smoke import (
     alerts,
@@ -18,14 +20,13 @@ from tbhbops_cli.o11y.smoke import (
     telemetry,
 )
 from tbhbops_cli.o11y.smoke import capacity as cap
-from test_o11y_cli import Fake
-from unit.o11y.smoke.grafana_fixture import instance_b
-from unit.o11y.smoke.metrics_fixture import HttpC
-from unit.o11y.smoke.runtime_fixture import OUT
-from unit.o11y.smoke.stack_fixture import SOURCE, AdminC, EngineC, instance_c
-lazy from tbhbops.o11y.validate import Document
+from tbhbops_cli.testing.grafana_fixture import instance_b
+from tbhbops_cli.testing.metrics_fixture import HttpC
+from tbhbops_cli.testing.o11y_fixture import Fake
+from tbhbops_cli.testing.runtime_fixture import OUT
+from tbhbops_cli.testing.stack_fixture import SOURCE, AdminC, EngineC, instance_c
 
-TESTDATA = Path(__file__).parents[3] / "testdata"
+TESTDATA = Path(__file__).parents[3] / "tests/testdata"
 
 
 def export_contract(stage: str) -> Document:

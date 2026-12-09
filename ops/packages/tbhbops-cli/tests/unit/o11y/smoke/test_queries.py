@@ -9,8 +9,8 @@ from tbhbops_cli.o11y.smoke import (
     safety,
     transport,
 )
-from unit.o11y.smoke.grafana_fixture import packed
-from unit.o11y.smoke.metrics_fixture import (
+from tbhbops_cli.testing.grafana_fixture import packed
+from tbhbops_cli.testing.metrics_fixture import (
     DASHBOARD,
     HEALTH,
     RULES,
@@ -18,7 +18,7 @@ from unit.o11y.smoke.metrics_fixture import (
     table_frames,
     windows,
 )
-from unit.o11y.smoke.stack_fixture import instance_c
+from tbhbops_cli.testing.stack_fixture import instance_c
 
 
 @pytest.mark.parametrize(

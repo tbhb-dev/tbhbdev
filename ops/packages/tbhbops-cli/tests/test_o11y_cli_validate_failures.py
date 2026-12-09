@@ -15,7 +15,7 @@ from tbhbops_cli.common import CliError
 from tbhbops_cli.o11y import render as command
 from tbhbops_cli.o11y import validate as validation
 from tbhbops_cli.o11y.runner import Result
-from test_o11y_cli import SOURCE, Fake, world
+from tbhbops_cli.testing.o11y_fixture import SOURCE, Fake, world
 from test_o11y_cli_validate import (
     STABILITY_LOG,
     ValidationRunner,

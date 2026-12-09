@@ -10,6 +10,8 @@ from typing import NoReturn
 lazy from collections.abc import Mapping, Sequence
 
 from tbhbops.o11y import init, smoke
+lazy from tbhbops.o11y.validate import Document
+
 from tbhbops_cli import cli
 from tbhbops_cli.o11y import render
 from tbhbops_cli.o11y.runner import Result
@@ -17,8 +19,7 @@ from tbhbops_cli.o11y.smoke import (
     runtime,
 )
 from tbhbops_cli.o11y.smoke import setup as setup_stage
-from test_o11y_cli import SOURCE, Fake, render_fixture, world
-lazy from tbhbops.o11y.validate import Document
+from tbhbops_cli.testing.o11y_fixture import SOURCE, Fake, render_fixture, world
 
 OUT = Path("/output")
 
