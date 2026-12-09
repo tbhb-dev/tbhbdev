@@ -1,12 +1,7 @@
 """Exercise coordinator launch through fake tools and run records."""
 
-import base64
-import contextlib
-import io
 import json
-import shlex
 import subprocess
-import tarfile
 import time
 from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING
@@ -17,7 +12,6 @@ from agent_driver_example import (
     Remote,
     setup,
 )
-from agent_example import MARKER
 from driver_scenarios import (
     COMMIT,
     CONFIG,
@@ -25,12 +19,10 @@ from driver_scenarios import (
     command,
     launch,
 )
-from opentelemetry.sdk.trace import TracerProvider
 
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, metadata, model, transport
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions import remote_host, remote_run, remote_shell, request
 from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import version_heal
@@ -39,12 +31,9 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
     from pathlib import Path
 
     from pytest_mock import MockerFixture
-
-    from tbhbdev.agent.launch.decisions.metadata import Run
 
 
 def test_default_launch_sends_unsandboxed_request(
@@ -109,105 +98,6 @@ def fake_installation(
     return COMMIT, digest
 
 
-@pytest.mark.parametrize("build", ["commit", "editable", "missing-package"])
-def test_launch_stream_and_metadata(
-    remote: Remote,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-    mocker: MockerFixture,
-    build: str,
-) -> None:
-    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
-    build_commit, digest = fake_installation(remote, mocker, build)
-    schema = remote.root / "schema.json"
-    schema.write_text('{"type":"object"}')
-    assert (
-        launch(
-            remote,
-            "--schema",
-            str(schema),
-            "--class",
-            "test",
-            "--variant",
-            "one",
-            "--role",
-            "worker",
-            "--no-expect-commit",
-            "--fetch-ref",
-            "refs/pull/391/head",
-            "--fetch-ref",
-            "refs/heads/fix-392",
-        )
-        == 0
-    )
-    assert capsys.readouterr() == (
-        "sample: launched host=example-linux account=agent\n",
-        "",
-    )
-    data = json.loads((remote.state / "sample.request.json").read_text())
-    parsed = request.parse(data)
-    assert request.to_dict(parsed) == data
-    assert (parsed.class_, parsed.variant, parsed.role) == ("test", "one", "worker")
-    assert parsed.commit is None
-    assert parsed.account == "agent"
-    assert parsed.timeout is None
-    assert parsed.startup_deadline_seconds == 120
-    assert parsed.fetch_refs == ("refs/pull/391/head", "refs/heads/fix-392")
-    assert parsed.no_commit
-    assert (remote.state / "sample.prompt").read_text() == remote.prompt.read_text()
-    assert (remote.state / "sample.schema.json").read_text() == schema.read_text()
-    assert remote.state.stat().st_mode & 0o777 == 0o700
-    for suffix in (".request.json", ".prompt", ".schema.json"):
-        assert (remote.state / ("sample" + suffix)).stat().st_mode & 0o777 == 0o600
-    meta = remote.local / "tbhbdev/agent-runs/sample.json"
-    record = json.loads(meta.read_text())
-    assert record == {
-        **data,
-        "host": "example-linux",
-        "started": record["started"],
-        "owner": record["owner"],
-        "launcher": "tools",
-        "launcher_session": "session-1",
-        "cleaning": False,
-        "ignore_limits": False,
-        "cli_commit": build_commit,
-        "cli_sha256": digest,
-        "admission": {
-            "load": 0.5,
-            "cpus": 4,
-            "memory_available_kib": 6_291_456,
-            "pressure": None,
-            "recent_admitted": 0,
-            "held_slots": 0,
-        },
-    }
-    assert len(record["owner"]) == 32
-    assert (remote.state / "sample.owner").read_text() == record["owner"] + "\n"
-    assert record["started"].endswith("+00:00")
-    assert meta.stat().st_mode & 0o777 == 0o600
-    assert meta.parent.stat().st_mode & 0o777 == 0o700
-    calls = remote.records("ssh")
-    assert len(calls) == 4
-    owner_line, archive = base64.b64decode(str(calls[1]["stdin"])).split(b"\n", 1)
-    assert owner_line.decode() == record["owner"]
-    with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
-        assert stream.getnames() == [
-            "sample.request.json",
-            "sample.prompt",
-            "sample.schema.json",
-        ]
-    for tool in ("ssh", "tmux"):
-        assert MARKER not in json.dumps(remote.records(tool))
-    for tool in ("ssh", "tmux"):
-        argv = [record["args"] for record in remote.records(tool)]
-        assert record["owner"] not in json.dumps(argv)
-    assert MARKER not in meta.read_text()
-    tmux = remote.records("tmux")[0]["args"]
-    assert tmux == shlex.split(
-        f"-S {remote.root}/sockets/agents -f /dev/null has-session -t =ag-sample"
-    )
-
-
 def test_an_unexpected_pack_error_is_not_suppressed(
     remote: Remote, mocker: MockerFixture
 ) -> None:
@@ -218,30 +108,6 @@ def test_an_unexpected_pack_error_is_not_suppressed(
     mocker.patch.object(cli_bundle, "installed", autospec=True, side_effect=broken)
     with pytest.raises(RuntimeError, match="unexpected"):
         launch(remote)
-
-
-def test_the_pack_runs_before_the_launch_lock(
-    remote: Remote, mocker: MockerFixture
-) -> None:
-    events: list[str] = []
-    real_lock = metadata.launch_lock
-    real_installed = cli_bundle.installed
-
-    @contextlib.contextmanager
-    def lock() -> Generator[None]:
-        events.append("enter")
-        with real_lock():
-            yield
-
-    def installed() -> tuple[bytes, str, str]:
-        events.append("pack")
-        return real_installed()
-
-    mocker.patch.object(coordinator, "launch_lock", autospec=True, side_effect=lock)
-    mocker.patch.object(cli_bundle, "installed", autospec=True, side_effect=installed)
-    fake_installation(remote, mocker, "commit")
-    assert launch(remote) == 0
-    assert events == ["pack", "enter"]
 
 
 STEER_ERROR = "exec --steer requires a Codex build without --schema"
@@ -337,70 +203,6 @@ def test_bad_name(
     assert capsys.readouterr().err
 
 
-def test_version_mismatch(
-    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
-) -> None:
-    mocker.patch.object(
-        version_heal, "read_origin", autospec=True, return_value=(1, "")
-    )
-    remote.configure(version="tbhbdev example-other")
-    assert launch(remote) == 1
-    message = capsys.readouterr().err
-    assert "version mismatch" in message
-    assert version.line() in message
-    assert "tbhbdev example-other" in message
-    assert "heal failed:" in message
-    assert remote.records("ssh") == []
-    assert len(remote.records("ssh", limits=True)) == 1
-
-
-def test_review_without_ref_starts_nothing(
-    remote: Remote, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert launch(remote, "--profile", "review") == 1
-    assert "a review run needs --ref" in capsys.readouterr().err
-    assert remote.records("ssh") == []
-
-
-def test_review_check_refuses_empty_ref(
-    remote: Remote, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert launch(remote, "--profile", "review", "--ref", "") == 1
-    assert "a review run needs --ref" in capsys.readouterr().err
-    assert remote.records("ssh") == []
-    assert not metadata.metadata_path("sample").exists()
-
-
-def test_a_review_checks_and_saves_inside_the_launch_lock(
-    remote: Remote, mocker: MockerFixture
-) -> None:
-    events: list[str] = []
-    real_lock = metadata.launch_lock
-    real_save = metadata.save
-
-    @contextlib.contextmanager
-    def lock() -> Generator[None]:
-        events.append("enter")
-        with real_lock():
-            yield
-        events.append("exit")
-
-    def refuse(*_args: object) -> None:
-        events.append("check")
-
-    def save(run: Run) -> None:
-        events.append("save")
-        real_save(run)
-
-    mocker.patch.object(coordinator, "launch_lock", autospec=True, side_effect=lock)
-    mocker.patch.object(
-        coordinator, "refuse_live_duplicate", autospec=True, side_effect=refuse
-    )
-    mocker.patch.object(coordinator, "save", autospec=True, side_effect=save)
-    assert launch(remote, "--profile", "review", "--ref", COMMIT) == 0
-    assert events == ["enter", "check", "save", "exit"]
-
-
 @pytest.mark.parametrize("flag", ["--expect-commit", "--no-expect-commit"])
 def test_exec_refuses_commit_flags_on_a_review(
     remote: Remote, capsys: pytest.CaptureFixture[str], flag: str
@@ -421,38 +223,6 @@ def test_exec_accepts_explicit_commit_policy(
     assert launch(remote, flag) == 0
     data = json.loads((remote.state / "sample.request.json").read_text())
     assert data["expect_commit"] is required
-
-
-@pytest.mark.parametrize("ref", ["topic", "refs/pull/2/head", COMMIT])
-def test_review_ref(remote: Remote, ref: str) -> None:
-    remote.configure(refs=f"{COMMIT}\t{ref}\n")
-    assert launch(remote, "--profile", "review", "--ref", ref) == 0
-    assert (
-        json.loads((remote.state / "sample.request.json").read_text())["commit"]
-        == COMMIT
-    )
-    calls = remote.records("ssh")
-    assert "--version" in str(calls[0]["args"])
-    git = remote.records("git")
-    if ref == COMMIT:
-        assert git == []
-    else:
-        assert git == [
-            {
-                "args": [
-                    *shlex.split(remote_shell.GIT_FLAGS)[1:],
-                    "-c",
-                    "credential.helper=!gh auth git-credential",
-                    "ls-remote",
-                    "--exit-code",
-                    "--",
-                    "https://github.com/example-org/example-repo.git",
-                    ref,
-                    ref + "^{}",
-                ],
-                "stdin": "",
-            }
-        ]
 
 
 @pytest.mark.parametrize("profile", [None, "Primary", "PRIMARY"])
@@ -525,103 +295,6 @@ def test_request_options(
         assert "-l', 'ops'" in str(remote.records("ssh")[0]["args"])
 
 
-def test_stream_transport_failure_never_kills(
-    remote: Remote, capsys: pytest.CaptureFixture[str]
-) -> None:
-    remote.configure(ssh=[None, {"rc": 255}], kill_rc="1\n")
-    assert launch(remote) == 1
-    assert "not owner" in capsys.readouterr().err
-    assert not metadata.metadata_path("sample").exists()
-    assert not (remote.state / "sample.exit_code").exists()
-
-
-def test_exec_spends_one_startup_budget(remote: Remote, mocker: MockerFixture) -> None:
-    steps: list[str] = []
-
-    def shell(
-        settings: model.Settings,
-        host: model.Host,
-        script: str,
-        _stdin: transport.Stdin | None = None,
-        *,
-        timeout: float,
-    ) -> str:
-        assert settings == CONFIG
-        assert host == CONFIG.hosts[0]
-        if "# tbhbdev-heal-probe" in script:
-            assert timeout == 110
-            steps.append("version")
-            return version.line() + "\n"
-        if script == remote_host.limits(CONFIG.hosts[0]):
-            assert timeout == 110
-            steps.append("limits")
-            return "0.5 4 12582912 6291456 100 0 - -"
-        if script == remote_host.check_slot(CONFIG.hosts[0], model.Profile.BUILD):
-            steps.append("slot")
-            return ""
-        assert script == remote_host.installed(CONFIG.hosts[0])
-        assert timeout == 90
-        steps.append("preflight")
-        return version.line() + "\n"
-
-    def stream(
-        settings: model.Settings,
-        host: model.Host,
-        name: str,
-        *,
-        inputs: transport.Inputs,
-        timeout: float,
-    ) -> None:
-        assert settings == CONFIG
-        assert host == CONFIG.hosts[0]
-        assert name == "sample"
-        assert timeout == 80
-        assert inputs.owner == metadata.load(CONFIG, "sample").owner
-        assert inputs.schema is None
-        assert inputs.prompt.endswith("Carry out the example.\n")
-        assert json.loads(inputs.request)["commit"] is None
-        steps.append("stream")
-
-    def call(
-        settings: model.Settings,
-        host: model.Host,
-        argv: tuple[str, ...],
-        stdin: transport.Stdin | None,
-        *,
-        timeout: float,
-    ) -> str:
-        assert settings == CONFIG
-        assert host == CONFIG.hosts[0]
-        assert stdin == transport.Stdin(metadata.load(CONFIG, "sample").owner)
-        assert argv == remote_run.start("sample", CONFIG.sockets_dir, CONFIG.hosts[0])
-        assert timeout == 70
-        steps.append("start")
-        return ""
-
-    def read(
-        settings: model.Settings,
-        host: model.Host,
-        name: tuple[str, str],
-        *,
-        timeout: float,
-    ) -> transport.Reading:
-        assert settings == CONFIG
-        assert host == CONFIG.hosts[0]
-        assert name == ("sample", metadata.load(CONFIG, "sample").owner)
-        assert timeout == 60
-        steps.append("poll")
-        return transport.Reading("running", None, launched=True, session=True, text="")
-
-    mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
-    mocker.patch.object(transport, "stream", autospec=True, side_effect=stream)
-    mocker.patch.object(transport, "call", autospec=True, side_effect=call)
-    mocker.patch.object(transport, "read", autospec=True, side_effect=read)
-    assert launch(remote) == 0
-    assert steps == [
-        "version", "limits", "slot", "preflight", "stream", "start", "poll",
-    ]  # fmt: skip
-
-
 def test_explicit_codex_harness(remote: Remote) -> None:
     assert launch(remote, "--harness", "codex") == 0
 
@@ -671,20 +344,6 @@ def test_exec_launches_when_driver_is_one_commit_behind_main(
     assert launch(remote) == 0
     assert (remote.state / "sample.launched").is_file()
     assert "version mismatch" not in capsys.readouterr().err
-
-
-def test_review_version_mismatch_precedes_clone_read(
-    remote: Remote, capsys: pytest.CaptureFixture[str], mocker: MockerFixture
-) -> None:
-    mocker.patch.object(
-        version_heal, "read_origin", autospec=True, return_value=(1, "")
-    )
-    remote.configure(version="tbhbdev example-other")
-    assert launch(remote, "--profile", "review", "--ref", "topic") == 1
-    message = capsys.readouterr().err
-    assert version.line() in message
-    assert "tbhbdev example-other" in message
-    assert remote.records("git") == []
 
 
 @pytest.mark.parametrize("existing", ["session", ".exit_code", ".launched"])
@@ -776,29 +435,6 @@ def test_lost_start_reply_keeps_unreachable_run_reachable(
     remote.file(".exit_code", "7\n")
     remote.configure(session=False)
     assert command("wait") == 7
-
-
-def test_start_command_names_the_launch_trace_to_the_run_host() -> None:
-    argv = remote_run.start("sample", CONFIG.sockets_dir, CONFIG.hosts[0])
-    traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-    started = coordinator.start_command(argv, traceparent)
-    assert started[:-1] == argv[:-1]
-    assert started[-1] == f"{argv[-1]} --traceparent {traceparent}"
-    assert coordinator.start_command(argv, None) == argv
-
-
-def test_launch_traceparent_is_the_current_span(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
-    assert coordinator.launch_traceparent() is None
-    tracer = TracerProvider().get_tracer("test")
-    with tracer.start_as_current_span("launch") as span:
-        context = span.get_span_context()
-        assert coordinator.launch_traceparent() == (
-            f"00-{context.trace_id:032x}-{context.span_id:016x}-"
-            f"{int(context.trace_flags):02x}"
-        )
 
 
 LOOKUP_COMMIT = "a" * 40

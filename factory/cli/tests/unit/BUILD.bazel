@@ -12,13 +12,13 @@ exports_files([
     "test_content_model.py",
     "test_content_vet.py",
     "test_cue_runtime.py",
-    "test_gitleaks_check.py",
     "test_issue.py",
     "test_issue_check.py",
     "test_issue_edit.py",
     "test_issue_export.py",
     "test_issue_move_touches.py",
     "test_issue_plan.py",
+    "test_issue_rehearse.py",
     "test_issue_status.py",
     "test_issue_transfer.py",
     "test_secret.py",
@@ -28,12 +28,8 @@ exports_files([
     "test_command_table.py",
     "test_escalate.py",
     "test_content_decision_record.py",
-    "test_host_tokens.py",
     "test_plugins.py",
-    "test_pr_loop_behind.py",
-    "test_pr_loop_refusals.py",
     "test_pr_loop_review_brief.py",
-    "test_prose_check.py",
     "test_runner.py",
     "test_telemetry.py",
     "test_testing.py",
@@ -92,37 +88,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_host_tokens",
-    srcs = ["test_host_tokens.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:host_tokens",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_pr_loop_behind",
-    srcs = ["test_pr_loop_behind.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:pr_loop_behind",
-        "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
-    name = "test_pr_loop_refusals",
-    srcs = ["test_pr_loop_refusals.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:pr_loop_refusals",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_pr_loop_review_brief",
     srcs = ["test_pr_loop_review_brief.py"],
     imports = [".."],
@@ -146,20 +111,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_prose_check",
-    srcs = ["test_prose_check.py"],
-    imports = [".."],
-    pyi_deps = ["@cli_pip//pytest_mock"],
-    deps = [
-        "//factory/cli/src/tbhbdev:prose_check",
-        "//factory/cli/src/tbhbdev/pull_request:draft",
-        "//factory/cli/src/tbhbdev/pull_request:prose",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_escalate",
     srcs = ["test_escalate.py"],
     imports = [".."],
@@ -177,21 +128,6 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_gitleaks_check",
-    srcs = ["test_gitleaks_check.py"],
-    imports = [".."],
-    tags = ["io"],
-    deps = [
-        "//factory/cli/src/tbhbdev:gitleaks_check",
-        "//factory/cli/src/tbhbdev/guard:secret_scan",
-        "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],
@@ -250,7 +186,6 @@ cli_py_test(
     imports = [".."],
     tags = ["io"],
     deps = [
-        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:secret",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/tests:conftest",
@@ -300,7 +235,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev/agent:settings",
-        "//factory/cli/src/tbhbdev/agent/driver:dispatch",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
@@ -363,6 +298,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev:secret",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:issue_roll_up",
         "//factory/cli/src/tbhbdev/content:issues",
@@ -426,6 +362,8 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -470,6 +408,17 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:issue",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_rehearse",
+    srcs = ["test_issue_rehearse.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

@@ -102,6 +102,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/support:gh_command",
+        "//factory/cli/src/tbhbdev/support:vale",
     ],
 )
 

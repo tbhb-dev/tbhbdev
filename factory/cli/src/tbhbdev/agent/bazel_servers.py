@@ -159,7 +159,11 @@ def _scan(processes: dict[int, Process]) -> dict[Path, tuple[int, Path, str]]:
 def running() -> tuple[dict[Path, tuple[Server, Path]], tuple[str, ...]]:
     processes = _processes(os.getuid())
     found = _scan(processes).items()
-    servers = {b: (Server(p, belongs=True, started=s), w) for b, (p, w, s) in found}
+    children = _children(processes)
+    servers = {
+        b: (Server(p, belongs=True, started=s, below=_below(children, p)), w)
+        for b, (p, w, s) in found
+    }
     return servers, tuple(p.command for p in processes.values())
 
 

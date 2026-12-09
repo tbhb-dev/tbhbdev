@@ -36,6 +36,7 @@ _COMMANDS: tuple[tuple[str, str], ...] = (
     ("record-audit", "Compare open imported issues against their record blocks."),
     ("refresh", "Apply event gateway changes to the issue snapshot."),
     ("relations-audit", "Audit issue relations on a snapshot."),
+    ("rehearse", "Rehearse the writer switch from a scenario."),
     ("reopen", "Reopen a closed issue."),
     ("restore", "Check or apply a restore of exported issues."),
     ("show", "Show one issue."),

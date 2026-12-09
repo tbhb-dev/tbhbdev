@@ -60,6 +60,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/src/tbhbdev/support:vale",
     ],
 )
 

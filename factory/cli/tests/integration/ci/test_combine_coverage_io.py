@@ -119,18 +119,20 @@ def test_cli_coverage_combines_cached_results(
 ) -> None:
     cli = tmp_path / "factory/cli"
     (cli / "src/tbhbdev/nested").mkdir(parents=True)
+    (cli / "src/tbhbdev/testing").mkdir()
     (cli / ".coveragerc").write_text("[run]\nrelative_files = true\n")
     (cli / "src/tbhbdev/first.py").write_text(
         "value = 1\nuncovered = 2\n" if uncovered else "value = 1\n"
     )
     (cli / "src/tbhbdev/second.py").write_text("value = 1\n")
     (cli / "src/tbhbdev/nested/third.py").write_text("value = 1\n")
+    (cli / "src/tbhbdev/testing/fake.py").write_text("value = 1\n")
     events: list[dict[str, object]] = [
         # A cached result from before a deletion still records the deleted module.
         _write_coverage_event(
             tmp_path, name, f"src/tbhbdev/{name}.py", [(-1, 1), (1, -1)]
         )
-        for name in ("first", "second", "nested/third", "deleted")
+        for name in ("first", "second", "nested/third", "testing/fake", "deleted")
     ]
     baseline = tmp_path / "coverage-packages.json"
     extra_env = {"GITHUB_EVENT_NAME": event}
@@ -231,6 +233,9 @@ def test_cli_coverage_checks_patch_lines_at_merge_base(tmp_path: Path) -> None:
     (cli / "src/tbhbdev/mod.py").write_text(
         "kept = 1\nuntouched_untested = 2\nchanged_line = 3\n"
     )
+    helper = cli / "src/tbhbdev/testing/fake.py"
+    helper.parent.mkdir()
+    helper.write_text("value = 1\n")
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-q", "-m", "pr")
 
