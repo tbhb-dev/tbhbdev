@@ -81,6 +81,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":scan_config_path",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//tomlkit",
     ],
@@ -192,6 +193,7 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
     ],
