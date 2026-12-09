@@ -7,7 +7,6 @@ from types import SimpleNamespace
 lazy from pathlib import Path
 
 import pytest
-from analytics_fakes import FakeConnection, answer, packaged
 from hypothesis import given
 from hypothesis import strategies as st
 lazy from pytest_mock import MockerFixture
@@ -15,6 +14,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.analytics import database
 from tbhbdev.analytics.decisions import roles, scram
 from tbhbdev.analytics.model import ConfigError, Migration, Settings
+from tbhbdev.testing.fakes.analytics import FakeConnection, answer, packaged
 
 
 @pytest.fixture

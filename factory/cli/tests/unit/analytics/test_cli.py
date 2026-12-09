@@ -1,11 +1,11 @@
 """Command dispatch closes connections and reports failures without credentials."""
 
 import pytest
-from analytics_fakes import FakeConnection, answer
 
 from tbhbdev.analytics import catalog, database, settings
 from tbhbdev.analytics import command as analytics
 from tbhbdev.analytics.model import Catalog, ConfigError, Migration, Settings
+from tbhbdev.testing.fakes.analytics import FakeConnection, answer
 
 
 @pytest.mark.parametrize(

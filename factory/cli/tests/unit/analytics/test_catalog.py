@@ -6,11 +6,11 @@ from importlib.resources import files
 from typing import cast
 
 import pytest
-from analytics_fakes import FakeConnection, packaged
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev.analytics import catalog
 from tbhbdev.analytics.model import Catalog, Relation
+from tbhbdev.testing.fakes.analytics import FakeConnection, packaged
 
 DATA: catalog.CatalogData = {
     "schemas": ["z", "a"],

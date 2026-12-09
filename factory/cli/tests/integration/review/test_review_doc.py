@@ -14,6 +14,7 @@ from tbhbdev.review import review as cli
 from tbhbdev.review import review_doc as review
 from tbhbdev.review.review_doc import Existing, ReviewDoc
 from tbhbdev.support import vale
+from tbhbdev.testing.fakes.review_api import FakeAPI
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -102,18 +103,6 @@ def test_is_dismissed() -> None:
     )
 
 
-class FakeApi:
-    def __init__(self, *responses: object) -> None:
-        self.responses = iter(responses)
-        self.calls: list[tuple[str, str, dict[str, object] | None]] = []
-
-    def request(
-        self, method: str, path: str, payload: dict[str, object] | None = None
-    ) -> object:
-        self.calls.append((method, path, payload))
-        return next(self.responses)
-
-
 def test_find_existing_uses_latest_active_match_across_pages() -> None:
     ignored = [
         DECISION_ROW | {"user": {"login": "other"}},
@@ -128,7 +117,7 @@ def test_find_existing_uses_latest_active_match_across_pages() -> None:
         DECISION_ROW | {"body": f"SUPERSEDED: reason\n{MARKER}"},
     ]
     first = [DECISION_ROW, *ignored, *([None] * 90)]
-    api = FakeApi(
+    api = FakeAPI(
         first,
         [
             DECISION_ROW | {"id": 22},
@@ -148,13 +137,13 @@ def test_find_existing_uses_latest_active_match_across_pages() -> None:
 def test_find_existing_refuses_non_list() -> None:
     with pytest.raises(review.ReviewError, match=r"^expected a list of reviews$"):
         review.find_existing(
-            FakeApi({}), REPO, 384, HEAD, DOC.run, EXISTING.author, state="APPROVED"
+            FakeAPI({}), REPO, 384, HEAD, DOC.run, EXISTING.author, state="APPROVED"
         )
 
 
 @pytest.mark.usefixtures("review_cue")
 def test_post_refuses_moved_head() -> None:
-    api = FakeApi({"head": {"sha": "f" * 40}})
+    api = FakeAPI({"head": {"sha": "f" * 40}})
     with pytest.raises(review.ReviewError, match=r"^pull request head has moved$"):
         review.post(api, DOC, author=EXISTING.author, identity_value=IDENTITY)
     assert api.calls == [("GET", PULL, None)]
@@ -195,13 +184,13 @@ def test_post_and_cli_send_the_verdict_as_event(  # noqa: PLR0913, PLR0917
         ("GET", PAGE + "1", None),
         ("POST", REVIEWS, {"commit_id": HEAD, "body": body, "event": event}),
     ]
-    api = FakeApi(LIVE, [], response)
+    api = FakeAPI(LIVE, [], response)
     assert review.post(api, doc, author=EXISTING.author, identity_value=IDENTITY) == (
         "posted",
         expected,
     )
     assert api.calls == calls
-    api = FakeApi(USER, LIVE, [], response)
+    api = FakeAPI(USER, LIVE, [], response)
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     draft.with_name("review-384.md").write_text("Invalid standard draft.\n")
     draft.write_text(PREAMBLE.replace("NO-GO", doc.verdict) + doc.body)
@@ -227,14 +216,14 @@ def test_cli_can_retry_and_dismiss_a_posted_decision(
 ) -> None:
     draft.write_text(PREAMBLE.replace("NO-GO", doc.verdict) + doc.body)
     args = ["post", "384", "--author", EXISTING.author]
-    api = FakeApi(LIVE, [], {"id": 942})
+    api = FakeAPI(LIVE, [], {"id": 942})
     github = mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(args, "review") == 0
     assert capsys.readouterr() == ("posted 942\n", "")
     payload = api.calls[-1][2]
     assert payload is not None
     row = ROW | {"state": state, "body": payload["body"]}
-    api = FakeApi(LIVE, [row], row, {})
+    api = FakeAPI(LIVE, [row], row, {})
     github.return_value = api
     assert cli.main(args, "review") == 0
     assert capsys.readouterr() == ("exists 942\n", "")
@@ -255,7 +244,7 @@ def test_cli_posts_a_checked_document_without_vale_config(
 ) -> None:
     mocker.patch.object(review.tools, "root", autospec=True, return_value=draft.parent)
     stub_vale.side_effect = lint_review_prose
-    api = FakeApi(LIVE, [], {"id": 16})
+    api = FakeAPI(LIVE, [], {"id": 16})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     draft.write_text(PREAMBLE + BODY)
     assert cli.main(["check", "384", "--no-lint"], "review") == 0
@@ -282,7 +271,7 @@ def test_cli_refuses_an_invalid_rendered_review(
 ) -> None:
     draft.write_text(PREAMBLE + BODY)
     posting.return_value = f"{IDENTITY} text"
-    api = FakeApi(LIVE, [], {"id": 16})
+    api = FakeAPI(LIVE, [], {"id": 16})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["check", "384", "--no-lint"], "review") == 0
     assert cli.main(["post", "384", "--author", EXISTING.author], "review") == 1
@@ -303,7 +292,7 @@ def test_post_cli_uses_draft_event(
     standard.write_text(
         f"---\npr: 384\ncommit_id: {HEAD.upper()}\nevent: {event}\n---\n{body}"
     )
-    api = FakeApi(LIVE, {"id": 16})
+    api = FakeAPI(LIVE, {"id": 16})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["post", "384"], "review") == 0
     assert capsys.readouterr() == ("posted 16\n", "")
@@ -339,7 +328,7 @@ def test_post_cli_refuses_a_draft_without_a_valid_decision(  # noqa: PLR0913, PL
     mocker.patch.object(
         review, "lint_post", autospec=True, return_value=["Vale refused"]
     )
-    api = FakeApi()
+    api = FakeAPI()
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["post", "384"], "review") == 1
     assert capsys.readouterr().err.startswith(f"{standard}: {problem}")
@@ -363,7 +352,7 @@ def test_post_cli_refuses_an_unavailable_or_invalid_identity(
 ) -> None:
     value, message = case
     draft.write_text(PREAMBLE + BODY)
-    api = FakeApi(USER, LIVE, [])
+    api = FakeAPI(USER, LIVE, [])
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     posting.return_value = value
     assert cli.main(["post", "384"], "review") == 1
@@ -381,7 +370,7 @@ def test_post_cli_exists_and_refusals(
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    api = FakeApi(LIVE, [DECISION_ROW], {})
+    api = FakeAPI(LIVE, [DECISION_ROW], {})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     args = ["post", "384", "--author", EXISTING.author]
     assert cli.main(args, "review") == 1
@@ -436,7 +425,7 @@ def test_check_and_post_prefer_the_same_document(
     standard.write_text(
         f"---\npr: 384\ncommit_id: {HEAD}\nevent: APPROVE\n---\n{GO.body}"
     )
-    api = FakeApi()
+    api = FakeAPI()
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     check = ["check", "384", "--no-lint"]
     assert cli.main(check, "review") == 0
@@ -464,7 +453,7 @@ def test_post_cli_refuses_wrong_repository(
 ) -> None:
     other = "other/tools"
     draft.write_text(PREAMBLE.replace(REPO, other) + BODY)
-    api = FakeApi(USER, LIVE, [], {"id": 16})
+    api = FakeAPI(USER, LIVE, [], {"id": 16})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     assert cli.main(["post", "384"], "review") == 1
     message = f"draft repo {other} differs from origin repo {REPO}"
@@ -511,7 +500,7 @@ def test_gh_api(
 
 @pytest.mark.parametrize("reason", ["x" * 201, "x\ny", "x\r", MARKER, ""])
 def test_dismiss_refuses_invalid_reason(reason: str) -> None:
-    api = FakeApi()
+    api = FakeAPI()
     with pytest.raises(review.ReviewError, match=r"^reason must be one line"):
         review.dismiss(api, REPO, DOC.pr, 942, reason)
     assert api.calls == []
@@ -522,7 +511,7 @@ def test_dismiss_refuses_invalid_reason(reason: str) -> None:
     [{"body": ""}, {"state": "PENDING"}],
 )
 def test_dismiss_refuses_wrong_review(changes: dict[str, str]) -> None:
-    api = FakeApi(ROW | changes)
+    api = FakeAPI(ROW | changes)
     with pytest.raises(review.ReviewError, match="expected a submitted review"):
         review.dismiss(api, REPO, DOC.pr, 942, "stale")
     assert api.calls == [("GET", f"{REVIEWS}/942", None)]
@@ -534,7 +523,7 @@ def test_dismiss_cli_and_idempotence(
 ) -> None:
     reason = "r" * 200
     body = f"SUPERSEDED: {reason}\n{MARKER}"
-    api = FakeApi(ROW, {}, ROW | {"body": body}, ROW | {"state": "DISMISSED"}, {})
+    api = FakeAPI(ROW, {}, ROW | {"body": body}, ROW | {"state": "DISMISSED"}, {})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     mocker.patch.object(
         pr_repository, "origin_repository", autospec=True, return_value=REPO
@@ -550,7 +539,7 @@ def test_dismiss_cli_and_idempotence(
 
 
 def test_reply_cli(mocker: MockerFixture, capsys: pytest.CaptureFixture[str]) -> None:
-    api = FakeApi({"commit_id": HEAD}, {"id": 12})
+    api = FakeAPI({"commit_id": HEAD}, {"id": 12})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
     mocker.patch.object(
         pr_repository, "origin_repository", autospec=True, return_value=REPO
@@ -573,7 +562,7 @@ def test_reply_cli(mocker: MockerFixture, capsys: pytest.CaptureFixture[str]) ->
     ],
 )
 def test_reply_refusals(text: str, responses: tuple[object, ...], problem: str) -> None:
-    api = FakeApi(*responses)
+    api = FakeAPI(*responses)
     with pytest.raises(review.ReviewError, match=f"^{problem}$"):
         review.reply(api, REPO, DOC.pr, 942, text)
     assert len(api.calls) == len(responses)
@@ -583,7 +572,7 @@ def test_dismiss_refuses_a_vale_error_before_the_write(mocker: MockerFixture) ->
     lint = mocker.patch.object(
         review, "lint_post", autospec=True, return_value=["line 1: Vale refused"]
     )
-    api = FakeApi(ROW)
+    api = FakeAPI(ROW)
     with pytest.raises(review.ReviewError, match=r"^line 1: Vale refused$"):
         review.dismiss(api, REPO, DOC.pr, 942, "stale")
     lint.assert_called_once_with("SUPERSEDED: stale")
@@ -607,7 +596,7 @@ def test_dismiss_lints_only_the_added_line_not_the_trailer(
 
     stub_vale.side_effect = semicolon_rule
     body = f"{BODY}\n{TRAILER}\n{MARKER}\n"
-    api = FakeApi(ROW | {"body": body}, {})
+    api = FakeAPI(ROW | {"body": body}, {})
     review.dismiss(api, REPO, DOC.pr, 942, "stale")
     assert api.calls == [
         ("GET", f"{REVIEWS}/942", None),
@@ -619,7 +608,7 @@ def test_reply_refuses_a_vale_error_before_the_write(mocker: MockerFixture) -> N
     lint = mocker.patch.object(
         review, "lint_post", autospec=True, return_value=["line 1: Vale refused"]
     )
-    api = FakeApi({"commit_id": HEAD})
+    api = FakeAPI({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match=r"^line 1: Vale refused$"):
         review.reply(api, REPO, DOC.pr, 942, "Retested.")
     lint.assert_called_once_with("Re review 942 (head 01234567): Retested.\n")

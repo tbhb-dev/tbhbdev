@@ -42,12 +42,14 @@ class FakeConnection:
         if statement == "SELECT version FROM meta.migration":
             return Rows([(version,) for version in self.versions])
         if statement.startswith("SELECT 1 FROM pg_roles"):
-            assert parameters is not None
+            if parameters is None:
+                raise ValueError(statement)
             return Rows([(1,)] if parameters[0] in self.roles else [])
         if statement.startswith("INSERT INTO meta.migration"):
-            assert parameters is not None
-            assert isinstance(parameters[0], int)
-            self.versions.append(parameters[0])
+            if parameters is None or not isinstance(parameters[0], int):
+                raise ValueError(statement)
+            version = parameters[0]
+            self.versions.append(version)
         if statement.startswith("WITH schemas AS"):
             return Rows([(self.catalog,)])
         return Rows()
@@ -83,13 +85,15 @@ class Resource:
 
     def joinpath(self, *parts: str) -> Traversable:
         # Check case explicitly even when the filesystem ignores it.
-        assert parts == self.parts
+        if parts != self.parts:
+            raise FileNotFoundError(parts)
         return self.path
 
 
 def packaged(path: Traversable, *parts: str) -> Callable[[str], Resource]:
     def locate(package: str) -> Resource:
-        assert package == "tbhbdev.analytics"
+        if package != "tbhbdev.analytics":
+            raise ModuleNotFoundError(package)
         return Resource(path, parts)
 
     return locate

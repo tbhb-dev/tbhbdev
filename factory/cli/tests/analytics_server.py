@@ -14,9 +14,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from analytics_fakes import answer
 
 from tbhbdev.analytics import database, settings
+from tbhbdev.testing.fakes.analytics import answer
 
 if TYPE_CHECKING:
     from pathlib import Path

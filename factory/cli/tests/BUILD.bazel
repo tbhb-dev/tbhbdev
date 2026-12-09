@@ -113,19 +113,13 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "analytics_fakes",
-    srcs = ["analytics_fakes.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-)
-
-cli_py_library(
     name = "analytics_server",
     srcs = ["analytics_server.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":analytics_fakes",
         "//factory/cli/src/tbhbdev/analytics:database",
         "//factory/cli/src/tbhbdev/analytics:settings",
+        "//factory/cli/src/tbhbdev/testing/fakes:analytics",
         "@cli_pip//pytest",
     ],
 )

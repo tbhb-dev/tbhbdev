@@ -4,12 +4,12 @@ from dataclasses import asdict
 lazy from pathlib import Path
 
 import pytest
-from analytics_fakes import answer
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev import userconfig
 from tbhbdev.analytics import settings
 from tbhbdev.analytics.model import ConfigError, Settings
+from tbhbdev.testing.fakes.analytics import answer
 
 
 @pytest.mark.parametrize("present", [False, True])
