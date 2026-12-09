@@ -63,10 +63,9 @@ def fingerprint(*standards: str) -> str:
 
 def live(root: Path, path: Path | None = None) -> bool:
     """Report whether the Go briefs are on for the standards in this checkout."""
-    names = go_brief_sections.STANDARDS + go_brief_sections.CLI_STANDARDS
     texts = (
         support_files.read_text(root / "docs" / "standards" / name) or ""
-        for name in names
+        for name in go_brief_sections.STANDARDS + go_brief_sections.CLI_STANDARDS
     )
     return is_active(state_path() if path is None else path, fingerprint(*texts))
 

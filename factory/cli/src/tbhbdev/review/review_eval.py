@@ -1,7 +1,7 @@
 """Score generic and Go briefs on a frozen tree and gate the Go activation."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from importlib.resources import files
 from typing import TYPE_CHECKING
 
@@ -54,10 +54,7 @@ def compare(frozen: str, digest: str, runs: Iterable[Run]) -> Comparison:
     for arm in sorted(arms - by_arm.keys()):
         message = f"Missing runs for arm: {arm}"
         raise EvalError(message)
-    counts = {
-        frozenset(Counter(r.task for r in arm_runs).items())
-        for arm_runs in by_arm.values()
-    }
+    counts = {frozenset(Counter(r.task for r in rs).items()) for rs in by_arm.values()}
     if len(counts) != 1:
         message = "Every arm must score the same tasks the same number of times"
         raise EvalError(message)
@@ -84,11 +81,7 @@ def compare(frozen: str, digest: str, runs: Iterable[Run]) -> Comparison:
 
 
 def _total(runs: list[Run]) -> Totals:
-    return Totals(
-        sum(r.violations for r in runs),
-        sum(r.rounds for r in runs),
-        sum(r.tokens for r in runs),
-    )
+    return Totals(*(sum(getattr(r, f.name) for r in runs) for f in fields(Totals)))
 
 
 def save(path: Path, comparison: Comparison) -> None:
