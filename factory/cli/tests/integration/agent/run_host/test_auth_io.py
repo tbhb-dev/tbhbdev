@@ -3,6 +3,7 @@
 import dataclasses
 import re
 import stat
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import subprocess
@@ -80,6 +81,15 @@ def test_refused_auth_is_moved_whole_to_private_recovery(tmp_path: Path) -> None
     assert all(re.fullmatch(r"example-\d{8}T\d{6}\.\d{6}Z", name) for name in names)
     assert source.read_text() == prepared.auth_before
     assert "fixture-live-token" not in run.files.path("log").read_text()
+
+
+def test_recovery_dir_steps_past_a_taken_stamp(tmp_path: Path) -> None:
+    instant = datetime(2026, 1, 1, tzinfo=UTC)
+    first = host_auth.claim_recovery_dir(tmp_path, "example", instant)
+    second = host_auth.claim_recovery_dir(tmp_path, "example", instant)
+    assert first.name == "example-20260101T000000.000000Z"
+    assert second.name == "example-20260101T000000.000001Z"
+    assert stat.S_IMODE(second.stat().st_mode) == 0o700
 
 
 @pytest.mark.parametrize("failure", [False, True])
