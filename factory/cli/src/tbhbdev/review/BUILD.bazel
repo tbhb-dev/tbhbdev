@@ -27,6 +27,7 @@ cli_py_library(
     srcs = ["review.py"],
     data = [":data"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":review_doc",
@@ -51,6 +52,7 @@ cli_py_library(
     srcs = ["review_doc.py"],
     data = [":data"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":inline",
@@ -68,6 +70,7 @@ cli_py_library(
     name = "inline",
     srcs = ["inline.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev:content_model"],
 )
@@ -77,6 +80,7 @@ cli_py_library(
     srcs = ["review_policy.py"],
     data = [":data"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
