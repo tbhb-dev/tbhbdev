@@ -23,6 +23,7 @@ REFS = [
     "postgres_password_ref",
     "postgres_pgbouncer_userlist_ref",
     "postgres_pgbouncer_exporter_password_ref",
+    "postgres_ts_authkey_ref",
 ]
 PROVISIONED = [
     "temporal",
@@ -178,7 +179,7 @@ def test_render_copies_the_project_files_before_compose_runs() -> None:
 
 def test_secret_files_are_closed_and_the_userlist_is_readable_by_pgbouncer() -> None:
     copies = _file_tasks()
-    assert len(copies) == 5
+    assert len(copies) == 6
     for task in copies:
         copy = task["ansible.builtin.copy"]
         if copy["dest"].endswith("/pgbouncer_userlist"):
@@ -229,10 +230,26 @@ def test_the_secrets_directory_is_closed_to_others() -> None:
 
 def test_every_task_that_handles_a_secret_value_sets_no_log() -> None:
     handling = [t for t in _tasks("render.yml") if "lookup(" in str(t)]
-    assert len(handling) == 4
+    assert len(handling) == 5
     for task in handling:
         assert task["no_log"] is True
         assert task["diff"] is False
+
+
+def test_the_auth_key_file_is_closed_and_compose_only_names_its_path() -> None:
+    (task,) = (
+        t
+        for t in _file_tasks()
+        if t["ansible.builtin.copy"]["dest"].endswith("/.secrets/ts_authkey")
+    )
+    copy = task["ansible.builtin.copy"]
+    assert copy["mode"] == "0600"
+    assert task["no_log"] is True
+    assert "postgres_ts_authkey_ref" in copy["content"]
+    compose = yaml.safe_load((APP / "compose.yaml").read_text())["services"]["ts"]
+    assert compose["environment"]["TS_AUTHKEY"] == "file:/run/secrets/ts_authkey"
+    assert "./.secrets/ts_authkey:/run/secrets/ts_authkey:ro" in compose["volumes"]
+    assert "ts_authkey_ref" not in str(compose)
 
 
 def test_the_environment_file_holds_no_secret_and_every_secret_is_looked_up() -> None:
@@ -288,6 +305,7 @@ def test_rendered_secret_files_use_lookup_and_expected_destinations() -> None:
         ".secrets/pgbouncer_userlist",
         ".secrets/postgres-exporter.env",
         ".secrets/pgbouncer-exporter.env",
+        ".secrets/ts_authkey",
     }
 
 
