@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_python//:defs.bzl", "import_linter_test")
 
 # gazelle:python_extension enabled
 # gazelle:resolve py ansible @cli_pip//ansible_core
@@ -16,4 +17,25 @@ repo_files()
 exports_files(
     glob(["*/pyproject.toml"]),
     visibility = [":__subpackages__"],
+)
+
+filegroup(
+    name = "test_tree_inputs",
+    srcs = glob(["*/test_tree_imports_baseline.txt"]) + [
+        "//ops/packages/tbhbops-cli/tests:repo_files",
+        "//ops/packages/tbhbops/tests:repo_files",
+    ],
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+# Read both source trees in one graph to catch imports across distributions.
+import_linter_test(
+    name = "testing_import_linter_test",
+    srcs = [
+        "testing.importlinter.toml",
+        "//ops/packages/tbhbops-cli/src:repo_files",
+        "//ops/packages/tbhbops/src:repo_files",
+    ],
+    chdir = "ops/packages",
+    config = "testing.importlinter.toml",
 )

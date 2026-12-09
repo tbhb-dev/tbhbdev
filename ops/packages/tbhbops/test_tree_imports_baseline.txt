@@ -1,0 +1,38 @@
+ops/packages/tbhbops/tests/__init__.py: has an __init__.py
+ops/packages/tbhbops/tests/deploy_fakes.py: from .deploy_model import minimal
+ops/packages/tbhbops/tests/deploy_receiver.py: from .deploy_fakes import FakeCommand
+ops/packages/tbhbops/tests/deploy_receiver.py: from .deploy_model import RELEASE, minimal
+ops/packages/tbhbops/tests/integration/__init__.py: has an __init__.py
+ops/packages/tbhbops/tests/integration/deploy/__init__.py: has an __init__.py
+ops/packages/tbhbops/tests/integration/deploy/conftest.py: from ...deploy_receiver import receiver, retry_receiver
+ops/packages/tbhbops/tests/integration/deploy/conftest.py: from ...test_deploy_config import deploy_service
+ops/packages/tbhbops/tests/integration/deploy/conftest.py: from ...test_deploy_filesystem import trusted_tree
+ops/packages/tbhbops/tests/integration/deploy/test_activation.py: from ...deploy_fakes import FakeCommand
+ops/packages/tbhbops/tests/integration/deploy/test_activation.py: from ...deploy_model import RELEASE
+ops/packages/tbhbops/tests/integration/deploy/test_activation.py: from ...deploy_receiver import PREVIOUS, RetryCommand, align_secret_group, engine, result, seed_previous, use_health_clock
+ops/packages/tbhbops/tests/integration/deploy/test_receiver.py: from ...deploy_fakes import FakeCommand
+ops/packages/tbhbops/tests/integration/deploy/test_receiver.py: from ...deploy_model import RELEASE, minimal
+ops/packages/tbhbops/tests/integration/deploy/test_receiver.py: from ...deploy_receiver import PREVIOUS, ReceiveEngine, engine, result, seed_previous
+ops/packages/tbhbops/tests/integration/deploy/test_receiver.py: from ...test_deploy_protocol import chained_pax
+ops/packages/tbhbops/tests/integration/deploy/test_staging.py: from ...deploy_fakes import FakeCommand
+ops/packages/tbhbops/tests/integration/deploy/test_staging.py: from ...deploy_model import RELEASE
+ops/packages/tbhbops/tests/integration/deploy/test_staging.py: from ...deploy_receiver import PREVIOUS, engine, result, seed_previous
+ops/packages/tbhbops/tests/test_deploy_config.py: from .test_deploy_filesystem import trusted_tree as trusted_tree
+ops/packages/tbhbops/tests/test_deploy_transaction.py: from .test_deploy_config import deploy_service as deploy_service
+ops/packages/tbhbops/tests/test_deploy_transaction.py: from .test_deploy_filesystem import trusted_tree as trusted_tree
+ops/packages/tbhbops/tests/test_dsm_accounts.py: from .ssh_argv import SSH_NO_AGENT_ARGV
+ops/packages/tbhbops/tests/test_o11y_capacity_queries.py: from .test_o11y_capacity import AGE, GROUP, KEYS, PANELS, RESET, UTIL, check_promtool, series
+ops/packages/tbhbops/tests/test_o11y_capacity_rules.py: from .test_o11y_capacity import GROUP, RESET, UTIL, assertion, check_promtool, series, translate
+ops/packages/tbhbops/tests/test_o11y_capacity_smoke.py: from .test_o11y_capacity import AGE, GROUP, PANELS, RESET, UTIL, UTIL_FRESH, assertion, check_promtool, series, translate
+ops/packages/tbhbops/tests/unit/__init__.py: has an __init__.py
+ops/packages/tbhbops/tests/unit/deploy/__init__.py: has an __init__.py
+ops/packages/tbhbops/tests/unit/deploy/conftest.py: from ...deploy_fakes import engine
+ops/packages/tbhbops/tests/unit/deploy/conftest.py: from ...test_deploy_config import deploy_service
+ops/packages/tbhbops/tests/unit/deploy/conftest.py: from ...test_deploy_filesystem import trusted_tree
+ops/packages/tbhbops/tests/unit/deploy/test_compose.py: from ...deploy_fakes import RELEASE, FakeCommand
+ops/packages/tbhbops/tests/unit/deploy/test_compose.py: from ...deploy_model import minimal
+ops/packages/tbhbops/tests/unit/deploy/test_daemon.py: from ...deploy_fakes import FakeCommand
+ops/packages/tbhbops/tests/unit/deploy/test_entrypoint.py: from ...deploy_model import RELEASE
+ops/packages/tbhbops/tests/unit/deploy/test_model.py: from ...deploy_model import RELEASE, changed_kitchen, kitchen, minimal
+ops/packages/tbhbops/tests/unit/deploy/test_model_fields.py: from ...deploy_model import changed_kitchen, minimal
+ops/packages/tbhbops/tests/unit/deploy/test_mounts.py: from ...deploy_model import RELEASE, changed_kitchen, kitchen, minimal

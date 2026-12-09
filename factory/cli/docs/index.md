@@ -21,7 +21,6 @@ okf_version: "0.2"
 * [Frontmatter reference](reference/frontmatter.md) - The frontmatter fields of a Markdown file, their values, and how they map to commit trailers.
 * [Config](reference/config.md) - The user configuration file and deployment settings.
 * [Environment reference](reference/environment.md) - Environment variable bindings, defaults, owners, secret flags, and planned ports generated from the schema registry.
-* [Analytics](reference/analytics.md) - Database migrations, catalog checks, connection settings, and server tests.
 * [Secrets](reference/secrets.md) - Secret storage, access, and item management through 1Password.
 * [Agent hosts](reference/agent-hosts.md) - Config and credentials for agent hosts.
 * [Content writes](reference/content.md) - Shared GitHub content validation and writes for plugins.

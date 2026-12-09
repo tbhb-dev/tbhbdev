@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_python//python:defs.bzl", "py_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+# gazelle:python_extension disabled
+
+repo_files()
+
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["__init__.py"],
+    imports = ["../.."],
+    visibility = ["//ops/packages/tbhbops-cli/tests:__subpackages__"],
+)
+
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//ops/packages/tbhbops-cli/src:__pkg__"],
+)

@@ -181,6 +181,7 @@ def create(sub: Submission, token: str, run: Run) -> int | None:
         PostRefusedError: A check fails, an approval's head moved, or GitHub refuses.
     """
     fields, body = validate(sub)
+    review_doc.scan_post(body, "the review")
     _, owner, name = repo.parts(sub.repository)
     base = f"https://api.github.com/repos/{owner}/{name}/pulls/{sub.number}"
     event = str(fields["event"])
