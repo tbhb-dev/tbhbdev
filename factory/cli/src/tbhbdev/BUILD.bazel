@@ -122,6 +122,7 @@ cli_py_library(
     deps = [
         ":content_model",
         ":cue_runtime",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )
@@ -315,6 +316,7 @@ cli_py_library(
     deps = [
         ":secrets_connect",
         ":userconfig",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/src/tbhbdev/support:process",
         "@cli_pip//cryptography",
@@ -462,6 +464,7 @@ cli_py_library(
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/support:json",
         "@cli_pip//httpx",
         "@cli_pip//httpx2",
         "@cli_pip//onepasswordconnectsdk",
