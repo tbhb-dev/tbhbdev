@@ -5,8 +5,6 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_driver_example import launch_arguments
-from agent_example import settings
 from agent_host_example import run_request
 from unit.agent.decisions.test_request import BUILD
 
@@ -15,6 +13,8 @@ from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.agent_driver_example import launch_arguments
+from tbhbdev.testing.builders.agent_example import settings
 
 if TYPE_CHECKING:
     from pathlib import Path

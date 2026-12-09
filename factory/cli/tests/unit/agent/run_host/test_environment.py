@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 import pytest
-from agent_example import LINUX, MACOS, paths, settings
 from unit.agent.decisions.test_request import BUILD
 
 from tbhbdev.agent.bundle import home, stamp
@@ -20,6 +19,7 @@ from tbhbdev.agent.model import (
     WebSearch,
 )
 from tbhbdev.agent.run_host import environment
+from tbhbdev.testing.builders.agent_example import LINUX, MACOS, paths, settings
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

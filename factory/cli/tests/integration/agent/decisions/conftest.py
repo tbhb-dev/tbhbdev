@@ -3,7 +3,8 @@
 lazy from pathlib import Path
 
 import pytest
-from agent_example import trusted_executables
+
+from tbhbdev.testing.builders.agent_example import trusted_executables
 
 
 @pytest.fixture

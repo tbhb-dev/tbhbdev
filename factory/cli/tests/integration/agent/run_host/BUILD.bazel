@@ -384,7 +384,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent/run_host:execution",
         "//factory/cli/src/tbhbdev/agent/run_host:intake",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/tests:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:run_host_fixtures",

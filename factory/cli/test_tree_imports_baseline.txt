@@ -51,7 +51,6 @@ factory/cli/tests/integration/review/test_review_doc.py
 factory/cli/tests/integration/review/test_review_prompt.py
 factory/cli/tests/integration/support/test_ssh_io.py
 factory/cli/tests/integration/test_content_review.py
-factory/cli/tests/remote_script_example.py
 factory/cli/tests/run_host_fixtures.py
 factory/cli/tests/test_admin.py
 factory/cli/tests/test_bazel_test_setup_io.py

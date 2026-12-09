@@ -484,6 +484,22 @@ def stop_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return switch
 
 
+STOP_CONFIGS = {
+    "no config file": None,
+    "no operator section": '[agent]\nname = "example"\n',
+    "operator section": '[operator]\nstate_dir = "/var/lib/example/state"\n',
+    "empty operator section": "[operator]\n",
+}
+
+
+@pytest.fixture(params=list(STOP_CONFIGS))
+def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
+    """Write each user config the stop switch must ignore, or none."""
+    text = STOP_CONFIGS[request.param]
+    if text is not None:
+        config_file.write_text(text)
+
+
 @pytest.fixture
 def config(config_file: Path) -> Callable[[list[str] | None], None]:
     """Write a user config of example values that lists the endpoints URLS."""

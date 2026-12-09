@@ -1,12 +1,6 @@
 """Exercise coordinator inspection through fake tools and run records."""
 
 import pytest
-from agent_driver_example import (
-    Remote,
-    git_in,
-    mirror_in,
-    write_standalone_fake,
-)
 from driver_scenarios import (
     COMMIT,
     CONFIG,
@@ -15,6 +9,12 @@ from driver_scenarios import (
 )
 
 from tbhbdev.agent import metadata
+from tbhbdev.testing.builders.agent_driver_example import (
+    Remote,
+    git_in,
+    mirror_in,
+    write_standalone_fake,
+)
 
 
 @pytest.mark.parametrize(("verb", "profile"), [("log", "build"), ("diff", "review")])

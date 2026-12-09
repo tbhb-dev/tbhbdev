@@ -20,8 +20,8 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/src/tbhbdev/support:ssh",
-        "//factory/cli/tests:agent_driver_example",
-        "//factory/cli/tests:agent_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_driver_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

@@ -24,3 +24,68 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
 )
+
+cli_py_library(
+    name = "agent_example",
+    srcs = ["agent_example.py"],
+    imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/support:ssh",
+    ],
+)
+
+cli_py_library(
+    name = "agent_driver_example",
+    srcs = ["agent_driver_example.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+        "@cli_pip//pytest",
+    ],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/agent:cli_bundle",
+        "//factory/cli/src/tbhbdev/agent:settings",
+        "//factory/cli/src/tbhbdev/agent:transport",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
+        "//factory/cli/src/tbhbdev/agent/launch:ship",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
+        "//factory/cli/src/tbhbdev/support:ssh",
+    ],
+)
+
+cli_py_library(
+    name = "remote_script_example",
+    srcs = ["remote_script_example.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent_driver_example",
+        ":agent_example",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_cleanup",
+    ],
+)
+
+cli_py_library(
+    name = "driver_run_example",
+    srcs = ["driver_run_example.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/agent:model"],
+)
+
+filegroup(
+    name = "agent_example_sources",
+    srcs = [
+        "agent_driver_example.py",
+        "agent_example.py",
+    ],
+    visibility = ["//factory/cli/tests:__pkg__"],
+)

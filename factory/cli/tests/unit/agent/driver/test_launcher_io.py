@@ -6,13 +6,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import Remote, launch_arguments, setup
-from agent_example import settings
 
 from tbhbdev.agent import metadata
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.launch import launcher
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.agent_driver_example import (
+    Remote,
+    launch_arguments,
+    setup,
+)
+from tbhbdev.testing.builders.agent_example import settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable

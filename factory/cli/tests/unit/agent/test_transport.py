@@ -7,11 +7,11 @@ import tarfile
 from typing import TYPE_CHECKING, TypedDict
 
 import pytest
-from agent_example import LINUX, settings, trusted_executables
 
 from tbhbdev.agent import model, transport
 from tbhbdev.agent.decisions import remote_run
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_example import LINUX, settings, trusted_executables
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable

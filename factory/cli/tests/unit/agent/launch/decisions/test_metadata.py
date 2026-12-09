@@ -5,8 +5,6 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from agent_example import LINUX, MACOS, settings
-from driver_run_example import BUILD
 
 from tbhbdev.agent.decisions.limits import AdmissionReading
 from tbhbdev.agent.launch.decisions.metadata import (
@@ -16,6 +14,8 @@ from tbhbdev.agent.launch.decisions.metadata import (
     record_fields,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.testing.builders.agent_example import LINUX, MACOS, settings
+from tbhbdev.testing.builders.driver_run_example import BUILD
 
 
 @pytest.mark.parametrize("name", ["sample", "1", "A-z_0", "a" * 64])

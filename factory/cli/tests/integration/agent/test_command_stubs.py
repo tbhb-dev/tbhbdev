@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from agent_example import LINUX, settings
 from tbhb_telemetry import exporter
 
 from tbhbdev import secrets, userconfig
@@ -12,6 +11,7 @@ from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import startup
 from tbhbdev.agent.launch import ship
+from tbhbdev.testing.builders.agent_example import LINUX, settings
 
 if TYPE_CHECKING:
     from pathlib import Path

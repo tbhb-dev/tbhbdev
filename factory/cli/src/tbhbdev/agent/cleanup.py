@@ -19,12 +19,20 @@ from tbhbdev.agent.metadata import (
 from tbhbdev.agent.model import Invalid
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import tzinfo
+
     from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 
 def clean(
-    settings: Settings, run: Run, *, force: bool, archived: Path | None = None
+    settings: Settings,
+    run: Run,
+    *,
+    force: bool,
+    archived: Path | None = None,
+    now: Callable[[tzinfo], datetime] = datetime.now,
 ) -> str:
     path = metadata_path(run.name) if archived is None else archived
     # An archived record may only recover a missing claim. The host still
@@ -38,7 +46,7 @@ def clean(
         else:
             check_clean(reading.exit_code, session=reading.session, force=force)
             ownerless_only = False
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     moved = transport.shell(
         settings,
         run.host,

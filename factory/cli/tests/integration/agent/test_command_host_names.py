@@ -5,10 +5,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from agent_driver_example import launch_arguments, setup
-from agent_example import settings
 
 from tbhbdev.agent import settings as agent_settings
+from tbhbdev.testing.builders.agent_driver_example import launch_arguments, setup
+from tbhbdev.testing.builders.agent_example import settings
 
 if TYPE_CHECKING:
     from pathlib import Path

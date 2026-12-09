@@ -17,10 +17,10 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from agent_driver_example import Remote
     from pytest_mock import MockerFixture
 
     from tbhbdev.agent.model import Host
+    from tbhbdev.testing.builders.agent_driver_example import Remote
 
 
 @pytest.mark.parametrize(
@@ -367,21 +367,6 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
         f"example-macos: before {new}",
         f"example-macos: after {new}",
     ]
-
-
-STOP_CONFIGS = {
-    "no config file": None,
-    "no operator section": '[agent]\nname = "example"\n',
-    "operator section": '[operator]\nstate_dir = "/var/lib/example/state"\n',
-    "empty operator section": "[operator]\n",
-}
-
-
-@pytest.fixture(params=list(STOP_CONFIGS))
-def stop_config(request: pytest.FixtureRequest, config_file: Path) -> None:
-    text = STOP_CONFIGS[request.param]
-    if text is not None:
-        config_file.write_text(text)
 
 
 @pytest.mark.usefixtures("stop_config")

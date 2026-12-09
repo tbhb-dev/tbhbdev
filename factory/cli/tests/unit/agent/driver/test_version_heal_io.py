@@ -11,7 +11,6 @@ from pwd import getpwuid
 from unittest.mock import Mock
 
 import pytest
-from agent_example import settings
 from agent_host_example import commit, git
 
 from tbhbdev.agent import transport
@@ -21,6 +20,7 @@ from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
 from tbhbdev.install import cli_build, version_check
 from tbhbdev.support import ssh
+from tbhbdev.testing.builders.agent_example import settings
 
 CONFIG = settings()
 HOST = CONFIG.hosts[0]

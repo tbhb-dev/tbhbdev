@@ -45,8 +45,8 @@ def test_source_and_fixtures_are_independent() -> None:
     root = Path(__file__).resolve().parents[4]
     paths = [
         *(root / "src/tbhbdev/agent").rglob("*.py"),
-        root / "tests/agent_example.py",
-        root / "tests/agent_driver_example.py",
+        root / "src/tbhbdev/testing/builders/agent_example.py",
+        root / "src/tbhbdev/testing/builders/agent_driver_example.py",
     ]
     forbidden = re.compile(r"peer-(?:agent|run)\.sh|run.book|PEER_")
     for path in paths:

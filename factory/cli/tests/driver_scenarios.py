@@ -6,8 +6,6 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from agent_cli_example import run_agent
-from agent_driver_example import launch_arguments
-from agent_example import MARKER, settings
 
 from tbhbdev.agent import lifecycle, metadata
 from tbhbdev.agent.decisions import repo
@@ -15,12 +13,15 @@ from tbhbdev.agent.driver import hosts, startup, version_heal
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.support import polling
+from tbhbdev.testing.builders.agent_driver_example import launch_arguments
+from tbhbdev.testing.builders.agent_example import MARKER, settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
-    from agent_driver_example import Remote
+
+    from tbhbdev.testing.builders.agent_driver_example import Remote
 
 
 CONFIG = settings(reference=f"{MARKER}/{MARKER}/{MARKER}")
