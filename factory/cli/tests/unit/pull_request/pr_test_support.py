@@ -22,7 +22,6 @@ from fake_tool import (
     write_private_config,
     write_test_hooks,
 )
-from unit.pull_request.pr_draft_samples import BASE
 
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import ancestry
@@ -33,6 +32,7 @@ from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.testing.builders.pr_draft_samples import BASE
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 from fake_tool import PR_ORIGIN as ORIGIN
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import BASE
 from unit.pull_request.pr_test_support import (
     REAL_GIT,
     REAL_RUN,
@@ -31,6 +30,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.testing.builders.pr_draft_samples import BASE
 
 host_names = pr_test_support.host_names
 world = pr_test_support.world

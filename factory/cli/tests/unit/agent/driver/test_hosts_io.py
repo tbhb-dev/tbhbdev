@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from driver_scenarios import set_clock
 
 from tbhbdev import secrets, telemetry, userconfig, version
 from tbhbdev.agent import admission, cli_bundle, metadata, transport
@@ -22,6 +21,7 @@ from tbhbdev.install import version_check
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import LINUX, MARKER, noop, settings
 from tbhbdev.testing.builders.agent_driver import Remote, setup
+from tbhbdev.testing.builders.driver_scenarios import set_clock
 
 if TYPE_CHECKING:
     from collections.abc import Callable

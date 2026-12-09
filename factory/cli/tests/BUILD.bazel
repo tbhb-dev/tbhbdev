@@ -376,28 +376,11 @@ cli_py_library(
     name = "agent_cli_example",
     srcs = ["agent_cli_example.py"],
     extra_deps = ["//factory/cli/src/tbhbdev/agent:command"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:cli"],
-)
-
-cli_py_library(
-    name = "driver_scenarios",
-    srcs = ["driver_scenarios.py"],
-    pyi_deps = ["@cli_pip//pytest"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/testing/builders:agent_driver"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":agent_cli_example",
-        "//factory/cli/src/tbhbdev/agent:lifecycle",
-        "//factory/cli/src/tbhbdev/agent:metadata",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/driver:hosts",
-        "//factory/cli/src/tbhbdev/agent/driver:launch",
-        "//factory/cli/src/tbhbdev/agent/driver:startup",
-        "//factory/cli/src/tbhbdev/agent/driver:version_heal",
-        "//factory/cli/src/tbhbdev/agent/launch:command",
-        "//factory/cli/src/tbhbdev/support:polling",
-        "//factory/cli/src/tbhbdev/testing/builders:agent",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/testing/builders:driver_scenarios",
     ],
 )
 

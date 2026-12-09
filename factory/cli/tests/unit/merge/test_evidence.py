@@ -6,9 +6,9 @@
 import json
 
 import pytest
-from unit.merge.examples import RENOVATE_AUTHOR
 
 from tbhbdev.merge.evidence import PullRequest, failing_checks, parse_pull_request
+from tbhbdev.testing.builders.merge_examples import RENOVATE_AUTHOR
 
 AGENT_EMAIL = "agent@example.com"
 TARGET = "owner/repository"

@@ -15,15 +15,6 @@ lazy from collections.abc import Mapping
 
 import pytest
 from fake_tool import pythonpath
-from unit.merge.examples import (
-    ASSIST,
-    GEN,
-    OPENED,
-    RENDERED,
-    RENOVATE_AUTHOR,
-    RENOVATE_BODY,
-    SECTIONS,
-)
 from unit.merge.fake_github import (
     APPROVED_HEAD,
     OTHER_HEAD,
@@ -44,6 +35,15 @@ from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command
 from tbhbdev.merge.command import main
 from tbhbdev.merge.github import QUEUE_QUERY, VIEW_FIELDS
+from tbhbdev.testing.builders.merge_examples import (
+    ASSIST,
+    GEN,
+    OPENED,
+    RENDERED,
+    RENOVATE_AUTHOR,
+    RENOVATE_BODY,
+    SECTIONS,
+)
 
 SRC = Path(command.__file__).parents[2]
 

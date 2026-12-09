@@ -1,7 +1,6 @@
 factory/cli/tests/agent_host_example.py
 factory/cli/tests/conftest.py
 factory/cli/tests/cue_fixtures.py
-factory/cli/tests/driver_scenarios.py
 factory/cli/tests/host_fixtures.py
 factory/cli/tests/integration/agent/conftest.py
 factory/cli/tests/integration/agent/decisions/test_remote_inspection.py

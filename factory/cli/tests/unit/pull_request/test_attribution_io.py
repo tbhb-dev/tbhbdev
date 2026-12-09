@@ -10,14 +10,6 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import (
-    BASE,
-    FALLBACK,
-    GEN,
-    GEN_LINE,
-    OTHER,
-    H,
-)
 from unit.pull_request.pr_test_support import (
     OPENER,
     POSTING,
@@ -48,6 +40,14 @@ from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.testing.builders.pr_draft_samples import (
+    BASE,
+    FALLBACK,
+    GEN,
+    GEN_LINE,
+    OTHER,
+    H,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

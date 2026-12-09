@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import BASE
 lazy from pytest_mock import MockerFixture, MockType
 
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
+from tbhbdev.testing.builders.pr_draft_samples import BASE
 
 if TYPE_CHECKING:
     from unit.pull_request.pr_test_support import World
