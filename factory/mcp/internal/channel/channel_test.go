@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -24,11 +25,13 @@ type capture struct {
 	received  chan<- *jsonrpc.Request
 }
 
-//nolint:ireturn // Implement mcp.Transport.
 func (c capture) Connect(ctx context.Context) (mcp.Connection, error) {
 	conn, err := c.transport.Connect(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("connect test transport: %w", err)
+	}
 
-	return captureConn{Connection: conn, received: c.received}, err //nolint:wrapcheck // Pass through the SDK error.
+	return captureConn{Connection: conn, received: c.received}, nil
 }
 
 type captureConn struct {
@@ -37,14 +40,17 @@ type captureConn struct {
 	received chan<- *jsonrpc.Request
 }
 
-//nolint:ireturn // Implement mcp.Connection.
 func (c captureConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 	msg, err := c.Connection.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read test connection: %w", err)
+	}
+
 	if request, ok := msg.(*jsonrpc.Request); ok && request.Method == channel.Method {
 		c.received <- request
 	}
 
-	return msg, err //nolint:wrapcheck // Pass through the SDK error.
+	return msg, nil
 }
 
 // pingToolset has one tool that sends the meta and content it is given.
@@ -52,8 +58,11 @@ func pingToolset(name string, meta map[string]string, content string) channel.To
 	return channel.Toolset{
 		Name: name,
 		Register: func(server *mcp.Server, notifier *channel.Notifier) {
-			//nolint:exhaustruct_v5 // Only the tool name and input schema are needed.
-			mcp.AddTool(server, &mcp.Tool{Name: name, InputSchema: json.RawMessage(`{"type":"object"}`)},
+			tool := new(mcp.Tool)
+			tool.Name = name
+			tool.InputSchema = json.RawMessage(`{"type":"object"}`)
+
+			mcp.AddTool(server, tool,
 				func(ctx context.Context, _ *mcp.CallToolRequest, _ json.RawMessage) (*mcp.CallToolResult, any, error) {
 					return nil, nil, notifier.Notify(ctx, meta, content)
 				})
@@ -74,7 +83,6 @@ func connect(t *testing.T, toolsets ...channel.Toolset) (*mcp.ClientSession, <-c
 	go func() { done <- channel.Serve(ctx, slog.New(slog.DiscardHandler), serverTransport, "test", toolsets) }()
 
 	received := make(chan *jsonrpc.Request, 1)
-	//nolint:exhaustruct_v5 // Use SDK defaults for the test client.
 	client := mcp.NewClient(&mcp.Implementation{Name: "claude-code", Version: "test"}, nil)
 
 	session, err := client.Connect(ctx, capture{transport: clientTransport, received: received}, nil)
@@ -101,8 +109,10 @@ func connect(t *testing.T, toolsets ...channel.Toolset) (*mcp.ClientSession, <-c
 func call(t *testing.T, session *mcp.ClientSession, tool string) {
 	t.Helper()
 
-	//nolint:exhaustruct_v5 // Only the tool name is needed.
-	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: tool})
+	params := new(mcp.CallToolParams)
+	params.Name = tool
+
+	result, err := session.CallTool(t.Context(), params)
 	if err != nil || result.IsError {
 		t.Fatalf("call %s: %v %+v", tool, err, result)
 	}

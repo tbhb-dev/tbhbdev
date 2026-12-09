@@ -105,10 +105,21 @@ linters:
     exhaustruct_v5:
       ignore-patterns:
         - 'github\.com/spf13/cobra\.Command$'
+        - 'github\.com/modelcontextprotocol/go-sdk/mcp\.[A-Za-z]+$'
 
     funlen:
       lines: 100
       statements: 50
+
+    ireturn:
+      # The SDK's transport interface returns its connection interface.
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        - github.com/modelcontextprotocol/go-sdk/mcp.Connection
+        - github.com/modelcontextprotocol/go-sdk/jsonrpc.Message
 
     gochecksumtype:
       default-signifies-exhaustive: false

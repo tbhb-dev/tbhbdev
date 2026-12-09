@@ -80,16 +80,17 @@ func Serve(
 ) error {
 	notifier := &Notifier{inner: transport, conn: nil, mu: sync.Mutex{}}
 
-	//nolint:exhaustruct_v5 // Keep SDK defaults for unused protocol features.
-	server := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: version}, &mcp.ServerOptions{
-		Logger: logger,
-		Capabilities: &mcp.ServerCapabilities{
-			Experimental: map[string]any{Capability: map[string]any{}},
-			Tools:        &mcp.ToolCapabilities{},
-		},
-		// These versions use initialize, which supplies the client's name.
-		SupportedProtocolVersions: []string{"2025-11-25", "2025-06-18", "2025-03-26"},
-	})
+	// Keep SDK defaults for the options this server does not set.
+	options := new(mcp.ServerOptions)
+	options.Logger = logger
+	options.Capabilities = &mcp.ServerCapabilities{
+		Experimental: map[string]any{Capability: map[string]any{}},
+		Tools:        &mcp.ToolCapabilities{},
+	}
+	// These versions use initialize, which supplies the client's name.
+	options.SupportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26"}
+
+	server := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: version}, options)
 
 	for _, toolset := range toolsets {
 		toolset.Register(server, notifier)
@@ -113,8 +114,6 @@ type Notifier struct {
 }
 
 // Connect implements mcp.Transport and keeps the connection.
-//
-//nolint:ireturn // Implement mcp.Transport.
 func (n *Notifier) Connect(ctx context.Context) (mcp.Connection, error) {
 	conn, err := n.inner.Connect(ctx)
 	if err != nil {
@@ -135,11 +134,13 @@ func (n *Notifier) Notify(ctx context.Context, meta map[string]string, content s
 		clipped[key] = clip(value, MaxMeta)
 	}
 
-	//nolint:errcheck,errchkjson // Strings and string maps cannot fail to encode.
-	params, _ := json.Marshal(struct {
+	params, err := json.Marshal(struct {
 		Meta    map[string]string `json:"meta"`
 		Content string            `json:"content"`
 	}{Meta: clipped, Content: clip(content, MaxContent)})
+	if err != nil {
+		return fmt.Errorf("encode channel notification: %w", err)
+	}
 
 	n.mu.Lock()
 	conn := n.conn
@@ -149,8 +150,12 @@ func (n *Notifier) Notify(ctx context.Context, meta map[string]string, content s
 		return errNoConnection
 	}
 
-	//nolint:wrapcheck // Preserve the connection's write error.
-	return conn.Write(ctx, &jsonrpc.Request{ID: jsonrpc.ID{}, Method: Method, Params: params, Extra: nil})
+	err = conn.Write(ctx, &jsonrpc.Request{ID: jsonrpc.ID{}, Method: Method, Params: params, Extra: nil})
+	if err != nil {
+		return fmt.Errorf("write channel notification: %w", err)
+	}
+
+	return nil
 }
 
 // clip cuts value to at most limit bytes without splitting a character.
