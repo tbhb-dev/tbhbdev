@@ -187,7 +187,11 @@ class Tools:
             "url": f"https://github.com/{TARGET}/pull/12",
         }
         data.update(fields)
+        rollup = data["statusCheckRollup"]
+        count = data.pop("rollup_total", len(rollup) if isinstance(rollup, list) else 0)
+        last = {"commit": {"statusCheckRollup": {"contexts": {"totalCount": count}}}}
         pull = {
+            "commits": {"nodes": [last]},
             "headRefOid": head,
             "reviewDecision": data["reviewDecision"],
             "reviews": {

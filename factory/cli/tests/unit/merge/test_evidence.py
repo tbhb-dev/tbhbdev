@@ -7,7 +7,13 @@ import json
 
 import pytest
 
-from tbhbdev.merge.evidence import PullRequest, failing_checks, parse_pull_request
+from tbhbdev.merge.evidence import (
+    EvidenceError,
+    PullRequest,
+    failing_checks,
+    parse_pull_request,
+    rollup_total,
+)
 from tbhbdev.testing.builders.merge_examples import RENOVATE_AUTHOR
 
 AGENT_EMAIL = "agent@example.com"
@@ -21,6 +27,15 @@ AGENT_COMMITS = [
 def test_a_clean_pr_with_odd_rollup_entries_is_fine() -> None:
     assert failing_checks("nope") == []
     assert failing_checks(["x", {"conclusion": "SUCCESS"}]) == []
+
+
+@pytest.mark.parametrize(
+    "connection",
+    [{}, {"commits": {"nodes": []}}, {"commits": {"nodes": [{"commit": None}]}}],
+)
+def test_a_missing_check_count_is_refused(connection: dict[str, object]) -> None:
+    with pytest.raises(EvidenceError, match="no usable check count"):
+        rollup_total(connection)
 
 
 @pytest.mark.parametrize("agent", [False, True])
