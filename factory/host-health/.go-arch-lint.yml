@@ -18,11 +18,10 @@ vendors:
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
   testify: {in: github.com/stretchr/testify/**}
-  testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   cmd:
     mayDependOn: [cmd, hosthealth]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [temporal, testify, testscript]
+    canUse: [temporal, testify]

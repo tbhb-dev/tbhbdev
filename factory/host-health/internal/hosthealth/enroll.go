@@ -28,18 +28,11 @@ import (
 )
 
 const (
-	certFileName    = "cert.pem"
-	keyFileName     = "key.pem"
-	pemCertType     = "CERTIFICATE"
-	signPath        = "/1.0/sign"
-	enrollUsage     = "usage: host-health enroll --ca FILE --ca-url URL --state-dir DIR --token-file FILE --uri URI"
-	certStatusUsage = "usage: host-health certificate status --ca FILE --state-dir DIR [--uri URI]"
-
-	statusValid   = "valid"
-	statusMissing = "missing"
-	statusExpired = "expired"
-	statusWrong   = "wrong"
-
+	certFileName      = "cert.pem"
+	keyFileName       = "key.pem"
+	pemCertType       = "CERTIFICATE"
+	signPath          = "/1.0/sign"
+	enrollUsage       = "usage: host-health enroll --ca FILE --ca-url URL --state-dir DIR --token-file FILE --uri URI"
 	minChainCerts     = 2
 	maxResponseBytes  = 1 << 20
 	enrollHTTPTimeout = 30 * time.Second
@@ -61,12 +54,6 @@ type enrollConfig struct {
 	stateDir  string
 	tokenFile string
 	uri       string
-}
-
-type statusConfig struct {
-	ca       string
-	stateDir string
-	uri      string
 }
 
 type signRequest struct {
@@ -105,34 +92,6 @@ func runEnroll(ctx context.Context, args []string, stderr io.Writer) int {
 
 		return exitFailure
 	}
-
-	return exitOK
-}
-
-func runCertStatus(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	var cfg statusConfig
-
-	flags := flag.NewFlagSet("certificate status", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	flags.StringVar(&cfg.ca, "ca", "", "PEM file of the trusted root CA")
-	flags.StringVar(&cfg.stateDir, "state-dir", "", "directory containing the client key and certificate")
-	flags.StringVar(&cfg.uri, "uri", "", "expected URI SAN of the client certificate")
-
-	err := flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || cfg.ca == "" || cfg.stateDir == "" {
-		_, _ = fmt.Fprintln(stderr, certStatusUsage)
-
-		return exitUsage
-	}
-
-	status, err := certStatus(cfg)
-	if err != nil {
-		slog.New(slog.NewJSONHandler(stderr, nil)).ErrorContext(ctx, "certificate status failed", "error", err)
-
-		return exitFailure
-	}
-
-	_, _ = fmt.Fprintln(stdout, status)
 
 	return exitOK
 }
@@ -178,11 +137,7 @@ func enroll(ctx context.Context, cfg enrollConfig) error {
 		return err
 	}
 
-	if len(certs) < minChainCerts {
-		return errNoChain
-	}
-
-	err = verifyClientChain(certs, rootPool, time.Now())
+	err = verifyClientChain(certs, rootPool)
 	if err != nil {
 		return err
 	}
@@ -191,96 +146,37 @@ func enroll(ctx context.Context, cfg enrollConfig) error {
 		return errKeyMismatch
 	}
 
-	if !hasURI(certs[0], uri.String()) {
+	if !slices.ContainsFunc(certs[0].URIs, func(item *url.URL) bool { return item.String() == uri.String() }) {
 		return errURIMismatch
 	}
 
 	return writeState(cfg.stateDir, key, certs)
 }
 
-func certStatus(cfg statusConfig) (string, error) {
-	rootPool, err := loadRootPool(cfg.ca)
+func readFile(path string) ([]byte, error) {
+	dir, name := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+
+	file, err := os.OpenInRoot(dir, name)
 	if err != nil {
-		return "", err
+		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
+	defer file.Close()
 
-	certPath := filepath.Join(cfg.stateDir, certFileName)
-	keyPath := filepath.Join(cfg.stateDir, keyFileName)
-
-	missing, err := anyMissing(certPath, keyPath)
+	data, err := io.ReadAll(file)
 	if err != nil {
-		return "", err
+		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
 
-	if missing {
-		return statusMissing, nil
-	}
-
-	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
-	if err != nil || len(pair.Certificate) == 0 {
-		return statusWrong, nil //nolint:nilerr // Corrupt or mismatched pair reports wrong state.
-	}
-
-	certs, err := parseDERChain(pair.Certificate)
-	if err != nil {
-		return statusWrong, nil //nolint:nilerr // Unparseable certificate reports wrong state.
-	}
-
-	if cfg.uri != "" && !hasURI(certs[0], cfg.uri) {
-		return statusWrong, nil
-	}
-
-	err = verifyClientChain(certs, rootPool, time.Now())
-	if err == nil {
-		return statusValid, nil
-	}
-
-	var invErr x509.CertificateInvalidError
-	if errors.As(err, &invErr) && invErr.Reason == x509.Expired {
-		if verifyClientChain(certs, rootPool, certs[0].NotAfter) == nil {
-			return statusExpired, nil
-		}
-	}
-
-	return statusWrong, nil
-}
-
-func anyMissing(paths ...string) (bool, error) {
-	for _, path := range paths {
-		_, err := os.Stat(path)
-		if err == nil {
-			continue
-		}
-
-		if errors.Is(err, os.ErrNotExist) {
-			return true, nil
-		}
-
-		return false, fmt.Errorf("stat state file: %w", err)
-	}
-
-	return false, nil
-}
-
-func parseDERChain(raw [][]byte) ([]*x509.Certificate, error) {
-	certs := make([]*x509.Certificate, 0, len(raw))
-
-	for _, der := range raw {
-		cert, err := x509.ParseCertificate(der)
-		if err != nil {
-			return nil, fmt.Errorf("parse certificate: %w", err)
-		}
-
-		certs = append(certs, cert)
-	}
-
-	return certs, nil
+	return data, nil
 }
 
 func loadRootPool(path string) (*x509.CertPool, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // Reads operator-configured CA path.
+	data, err := readFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read CA file: %w", err)
+		return nil, err
 	}
 
 	pool := x509.NewCertPool()
@@ -314,13 +210,12 @@ func parseCAURL(raw string) (string, error) {
 }
 
 func readAndRemoveToken(path string) (string, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // Reads operator-configured token file path.
+	data, err := readFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read token file: %w", err)
+		return "", err
 	}
 
-	removeErr := os.Remove(path)
-	if removeErr != nil {
+	if removeErr := os.Remove(path); removeErr != nil {
 		return "", fmt.Errorf("remove token file: %w", removeErr)
 	}
 
@@ -410,8 +305,7 @@ func decodeChain(rawChain []string) ([]*x509.Certificate, error) {
 	certs := make([]*x509.Certificate, 0, len(rawChain))
 
 	for _, entry := range rawChain {
-		rest := []byte(entry)
-		for len(rest) > 0 {
+		for rest := []byte(entry); len(rest) > 0; {
 			var block *pem.Block
 
 			block, rest = pem.Decode(rest)
@@ -435,7 +329,7 @@ func decodeChain(rawChain []string) ([]*x509.Certificate, error) {
 	return certs, nil
 }
 
-func verifyClientChain(certs []*x509.Certificate, rootPool *x509.CertPool, checkTime time.Time) error {
+func verifyClientChain(certs []*x509.Certificate, rootPool *x509.CertPool) error {
 	if len(certs) < minChainCerts {
 		return errNoChain
 	}
@@ -449,7 +343,6 @@ func verifyClientChain(certs []*x509.Certificate, rootPool *x509.CertPool, check
 
 	opts.Roots = rootPool
 	opts.Intermediates = interPool
-	opts.CurrentTime = checkTime
 	opts.KeyUsages = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 
 	_, err := certs[0].Verify(opts)
@@ -468,12 +361,6 @@ func samePublicKey(left, right crypto.PublicKey) bool {
 	return ok && eq.Equal(right)
 }
 
-func hasURI(cert *x509.Certificate, want string) bool {
-	return slices.ContainsFunc(cert.URIs, func(u *url.URL) bool {
-		return u.String() == want
-	})
-}
-
 func writeState(stateDir string, key crypto.Signer, certs []*x509.Certificate) error {
 	err := os.MkdirAll(stateDir, 0o700)
 	if err != nil {
@@ -485,14 +372,8 @@ func writeState(stateDir string, key crypto.Signer, certs []*x509.Certificate) e
 		return fmt.Errorf("marshal private key: %w", err)
 	}
 
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER, Headers: nil})
-
-	var chainBuf bytes.Buffer
-	for _, cert := range certs {
-		chainBuf.Write(pem.EncodeToMemory(&pem.Block{Type: pemCertType, Bytes: cert.Raw, Headers: nil}))
-	}
-
 	keyPath := filepath.Join(stateDir, keyFileName)
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER, Headers: nil})
 
 	err = os.WriteFile(keyPath, keyPEM, 0o600)
 	if err != nil {
@@ -502,6 +383,11 @@ func writeState(stateDir string, key crypto.Signer, certs []*x509.Certificate) e
 	err = os.Chmod(keyPath, 0o600)
 	if err != nil {
 		return fmt.Errorf("chmod key file: %w", err)
+	}
+
+	var chainBuf bytes.Buffer
+	for _, cert := range certs {
+		chainBuf.Write(pem.EncodeToMemory(&pem.Block{Type: pemCertType, Bytes: cert.Raw, Headers: nil}))
 	}
 
 	err = os.WriteFile(filepath.Join(stateDir, certFileName), chainBuf.Bytes(), 0o600)

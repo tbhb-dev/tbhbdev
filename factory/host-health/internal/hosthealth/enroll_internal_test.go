@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rogpeppe/go-internal/testscript"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,7 +49,7 @@ func newTestCA(t *testing.T) *testCA {
 	var rootTmpl x509.Certificate
 
 	rootTmpl.SerialNumber = big.NewInt(1)
-	rootTmpl.NotBefore = time.Now().Add(-24 * time.Hour)
+	rootTmpl.NotBefore = time.Now().Add(-time.Hour)
 	rootTmpl.NotAfter = time.Now().Add(24 * time.Hour)
 	rootTmpl.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign
 	rootTmpl.BasicConstraintsValid = true
@@ -68,7 +67,7 @@ func newTestCA(t *testing.T) *testCA {
 	var interTmpl x509.Certificate
 
 	interTmpl.SerialNumber = big.NewInt(2)
-	interTmpl.NotBefore = time.Now().Add(-24 * time.Hour)
+	interTmpl.NotBefore = time.Now().Add(-time.Hour)
 	interTmpl.NotAfter = time.Now().Add(24 * time.Hour)
 	interTmpl.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign
 	interTmpl.BasicConstraintsValid = true
@@ -116,19 +115,14 @@ func (c *testCA) serverTLS(t *testing.T) tls.Certificate {
 	return cert
 }
 
-func (c *testCA) signLeaf(
-	t *testing.T,
-	pub crypto.PublicKey,
-	uri *url.URL,
-	notBefore, notAfter time.Time,
-) []byte {
+func (c *testCA) signLeaf(t *testing.T, pub crypto.PublicKey, uri *url.URL) []byte {
 	t.Helper()
 
 	var tmpl x509.Certificate
 
 	tmpl.SerialNumber = big.NewInt(4)
-	tmpl.NotBefore = notBefore
-	tmpl.NotAfter = notAfter
+	tmpl.NotBefore = time.Now().Add(-time.Minute)
+	tmpl.NotAfter = time.Now().Add(time.Hour)
 	tmpl.KeyUsage = x509.KeyUsageDigitalSignature
 	tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 	tmpl.URIs = []*url.URL{uri}
@@ -142,8 +136,7 @@ func (c *testCA) signLeaf(
 func startFakeCA(
 	t *testing.T,
 	authority *testCA,
-	wantToken string,
-	responseMode string,
+	wantToken, responseMode string,
 	includeIntermediate bool,
 ) *httptest.Server {
 	t.Helper()
@@ -166,8 +159,7 @@ func startFakeCA(
 func handleSignRequest(
 	t *testing.T,
 	authority *testCA,
-	wantToken string,
-	responseMode string,
+	wantToken, responseMode string,
 	includeIntermediate bool,
 	writer http.ResponseWriter,
 	req *http.Request,
@@ -203,13 +195,7 @@ func handleSignRequest(
 		return
 	}
 
-	leafPEM := authority.signLeaf(
-		t,
-		csr.PublicKey,
-		csr.URIs[0],
-		time.Now().Add(-time.Minute),
-		time.Now().Add(time.Hour),
-	)
+	leafPEM := authority.signLeaf(t, csr.PublicKey, csr.URIs[0])
 
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(http.StatusCreated)
@@ -234,30 +220,34 @@ func handleSignRequest(
 	}
 }
 
-func TestEnrollAndMutualTLS(t *testing.T) {
+func TestEnroll(t *testing.T) {
 	t.Parallel()
 
 	for _, responseMode := range []string{modeChain, modeCrtCA} {
-		t.Run(responseMode, func(t *testing.T) {
+		t.Run("success/"+responseMode, func(t *testing.T) {
 			t.Parallel()
-			runEnrollSuccessCase(t, responseMode)
+			runEnrollCase(t, responseMode, true)
+		})
+		t.Run("missing-intermediate/"+responseMode, func(t *testing.T) {
+			t.Parallel()
+			runEnrollCase(t, responseMode, false)
 		})
 	}
 }
 
-func runEnrollSuccessCase(t *testing.T, responseMode string) {
+func runEnrollCase(t *testing.T, responseMode string, includeIntermediate bool) {
 	t.Helper()
 
 	authority := newTestCA(t)
 	token := "one-time-secret-token"
-	caServer := startFakeCA(t, authority, token, responseMode, true)
+	caServer := startFakeCA(t, authority, token, responseMode, includeIntermediate)
 
 	dir := t.TempDir()
 	caPath := write(t, filepath.Join(dir, "ca.pem"), authority.rootPEM)
 	tokenPath := write(t, filepath.Join(dir, "token"), []byte(token+"\n"))
 	stateDir := filepath.Join(dir, "state")
 
-	var stdout, stderr bytes.Buffer
+	var stderr bytes.Buffer
 
 	code := Run(t.Context(), []string{
 		"enroll",
@@ -266,13 +256,23 @@ func runEnrollSuccessCase(t *testing.T, responseMode string) {
 		"--state-dir", stateDir,
 		"--token-file", tokenPath,
 		"--uri", testURI,
-	}, &stdout, &stderr)
-	require.Equal(t, exitOK, code, "stderr: %s", stderr.String())
+	}, &stderr)
 
 	_, err := os.Stat(tokenPath)
 	require.ErrorIs(t, err, os.ErrNotExist)
-	require.NotContains(t, stdout.String()+stderr.String(), token)
-	require.NotContains(t, stdout.String()+stderr.String(), "PRIVATE KEY")
+	require.NotContains(t, stderr.String(), token)
+	require.NotContains(t, stderr.String(), "PRIVATE KEY")
+
+	certPath := filepath.Join(stateDir, certFileName)
+	if !includeIntermediate {
+		require.Equal(t, exitFailure, code)
+		_, err = os.Stat(certPath)
+		require.ErrorIs(t, err, os.ErrNotExist)
+
+		return
+	}
+
+	require.Equal(t, exitOK, code, "stderr: %s", stderr.String())
 
 	keyPath := filepath.Join(stateDir, keyFileName)
 
@@ -280,8 +280,7 @@ func runEnrollSuccessCase(t *testing.T, responseMode string) {
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
-	certPath := filepath.Join(stateDir, certFileName)
-	certBytes, err := os.ReadFile(certPath) //nolint:gosec // Reads test output file in t.TempDir().
+	certBytes, err := readFile(certPath)
 	require.NoError(t, err)
 
 	first, rest := pem.Decode(certBytes)
@@ -348,133 +347,4 @@ func assertRootOnlyMutualTLS(t *testing.T, authority *testCA, caPath, certPath, 
 	require.NoError(t, resp.Body.Close())
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	require.Equal(t, testURI, gotURI)
-}
-
-func TestEnrollWithoutIntermediateFails(t *testing.T) {
-	t.Parallel()
-
-	for _, responseMode := range []string{modeChain, modeCrtCA} {
-		t.Run(responseMode, func(t *testing.T) {
-			t.Parallel()
-
-			authority := newTestCA(t)
-			token := "one-time-secret-token"
-			caServer := startFakeCA(t, authority, token, responseMode, false)
-
-			dir := t.TempDir()
-			caPath := write(t, filepath.Join(dir, "ca.pem"), authority.rootPEM)
-			tokenPath := write(t, filepath.Join(dir, "token"), []byte(token))
-			stateDir := filepath.Join(dir, "state")
-
-			var stdout, stderr bytes.Buffer
-
-			code := Run(t.Context(), []string{
-				"enroll",
-				"--ca", caPath,
-				"--ca-url", caServer.URL,
-				"--state-dir", stateDir,
-				"--token-file", tokenPath,
-				"--uri", testURI,
-			}, &stdout, &stderr)
-			require.Equal(t, exitFailure, code)
-
-			_, err := os.Stat(tokenPath)
-			require.ErrorIs(t, err, os.ErrNotExist)
-			_, err = os.Stat(filepath.Join(stateDir, certFileName))
-			require.ErrorIs(t, err, os.ErrNotExist)
-			require.NotContains(t, stdout.String()+stderr.String(), token)
-			require.NotContains(t, stdout.String()+stderr.String(), "PRIVATE KEY")
-		})
-	}
-}
-
-func TestCertificateStatusScript(t *testing.T) {
-	t.Parallel()
-
-	bin := os.Getenv("HOST_HEALTH_BIN")
-	if bin != "" && !filepath.IsAbs(bin) {
-		bin = filepath.Join(os.Getenv("TEST_SRCDIR"), bin)
-	}
-
-	var params testscript.Params
-
-	params.Dir = "testdata"
-	params.Setup = func(env *testscript.Env) error {
-		env.Setenv("HOST_HEALTH_BIN", bin)
-		setupStatusFixtures(t, env.WorkDir)
-
-		return nil
-	}
-
-	testscript.Run(t, params)
-}
-
-func setupStatusFixtures(t *testing.T, workDir string) {
-	t.Helper()
-
-	authority := newTestCA(t)
-	otherCA := newTestCA(t)
-
-	write(t, filepath.Join(workDir, "ca.pem"), authority.rootPEM)
-	require.NoError(t, os.MkdirAll(filepath.Join(workDir, "missing"), 0o700))
-
-	uri, err := url.Parse(testURI)
-	require.NoError(t, err)
-
-	otherURI, err := url.Parse("spiffe://example.org/host/other")
-	require.NoError(t, err)
-
-	now := time.Now()
-	cases := []struct {
-		ca       *testCA
-		uri      *url.URL
-		dir      string
-		startOff time.Duration
-		endOff   time.Duration
-	}{
-		{ca: authority, uri: uri, dir: "valid", startOff: -time.Hour, endOff: time.Hour},
-		{ca: authority, uri: uri, dir: "expired", startOff: -2 * time.Hour, endOff: -time.Hour},
-		{ca: otherCA, uri: uri, dir: "wrong-ca", startOff: -time.Hour, endOff: time.Hour},
-		{ca: authority, uri: otherURI, dir: "wrong-uri", startOff: -time.Hour, endOff: time.Hour},
-	}
-
-	for _, item := range cases {
-		writeStatePair(
-			t,
-			filepath.Join(workDir, item.dir),
-			item.ca,
-			item.uri,
-			now.Add(item.startOff),
-			now.Add(item.endOff),
-		)
-	}
-}
-
-func writeStatePair(
-	t *testing.T,
-	dir string,
-	authority *testCA,
-	uri *url.URL,
-	notBefore, notAfter time.Time,
-) {
-	t.Helper()
-
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
-
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	require.NoError(t, err)
-
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER, Headers: nil})
-	leafPEM := authority.signLeaf(t, key.Public(), uri, notBefore, notAfter)
-
-	var chain bytes.Buffer
-
-	chain.Write(leafPEM)
-	chain.Write(authority.interPEM)
-
-	write(t, filepath.Join(dir, keyFileName), keyPEM)
-	write(t, filepath.Join(dir, certFileName), chain.Bytes())
 }

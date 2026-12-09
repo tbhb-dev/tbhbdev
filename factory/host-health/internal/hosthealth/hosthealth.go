@@ -43,20 +43,9 @@ type config struct {
 }
 
 // Run dispatches subcommands or serves until ctx ends and returns the process exit code.
-func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "enroll":
-			return runEnroll(ctx, args[1:], stderr)
-		case "certificate":
-			if len(args) > 1 && args[1] == "status" {
-				return runCertStatus(ctx, args[2:], stdout, stderr)
-			}
-
-			_, _ = fmt.Fprintln(stderr, certStatusUsage)
-
-			return exitUsage
-		}
+func Run(ctx context.Context, args []string, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "enroll" {
+		return runEnroll(ctx, args[1:], stderr)
 	}
 
 	return runServe(ctx, args, stderr)

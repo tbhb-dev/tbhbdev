@@ -41,18 +41,11 @@ go_test(
         "enroll_internal_test.go",
         "hosthealth_internal_test.go",
     ],
-    data = [
-        ":temporal_cli",
-        "//factory/host-health/cmd/host-health",
-    ] + glob(["testdata/**"]),
+    data = [":temporal_cli"],
     embed = [":hosthealth"],
-    env = {
-        "HOST_HEALTH_BIN": "$(rlocationpath //factory/host-health/cmd/host-health)",
-        "TEMPORAL_CLI": "$(rlocationpath :temporal_cli)",
-    },
+    env = {"TEMPORAL_CLI": "$(rlocationpath :temporal_cli)"},
     visibility = ["//factory/host-health:__pkg__"],
     deps = [
-        "@com_github_rogpeppe_go_internal//testscript",
         "@com_github_stretchr_testify//require",
         "@io_temporal_go_api//enums/v1:enums",
         "@io_temporal_go_sdk//client",
