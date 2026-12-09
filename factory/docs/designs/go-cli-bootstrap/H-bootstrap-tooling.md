@@ -33,7 +33,7 @@ D1a is complete. The design-report job in `.github/workflows/ci.yml` appends the
 | Issue | `blocked_by` | Touches and verification |
 | --- | --- | --- |
 | B1. Stage Go loop sections | [S1, S2, S3, S4, S5, S6] | Loop scripts and three templates. Default off. Test generic live output and opt-in Go-only, mixed and non-Go selection with exact page paths and Bazel labels. |
-| B2. Stage Go review lens | [S1, S2, S3, S4, S5, S6] | Add `review_prompt_data/go.txt` and opt-in selection in the Python review renderer. Verify no live lens by default and one set of review instructions per eligible evaluation review. |
+| B2. Stage Go review lens | [S1, S2, S3, S4, S5, S6] | Add `prompt_data/go.txt` and opt-in selection in the Python review renderer. Verify no live lens by default and one set of review instructions per eligible evaluation review. |
 | B3. Test and activate | [B1, B2, 16, 12a, T2, T3, U1, T6] | In the evaluation tool, score both arms on the frozen tree and ablate sections. Activate only on a passing comparison. Rerun on standard or template changes. [Tasks, scores, and gate](R-go-briefs.md) |
 
 ## Test tooling and shared packages

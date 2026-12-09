@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
-_PROMPTS = "review_prompt_data"
+_PROMPTS = "prompt_data"
 _ABLATION = "without-"
 # The Go arm may spend at most 1.5 times the generic tokens: 3 / 2.
 _TOKEN_NUMERATOR, _TOKEN_DENOMINATOR = 3, 2

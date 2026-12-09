@@ -43,7 +43,7 @@ H1_ALERT = "rumdl: [MD041] First line in file should be a level 1 heading"
 HEAD = re.compile(r"[0-9a-fA-F]{40}")
 TEMPLATE = (
     files("tbhbdev.review")
-    .joinpath("review_data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
+    .joinpath("data", "PULL_REQUEST_REVIEW_TEMPLATE.md")
     .read_text(encoding="utf-8")
 )
 
