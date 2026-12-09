@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-005-py
+language: Python
+severity: error
+message: Iterate the file or iterable directly; do not build a list that is used once.
+rule:
+  any:
+    - pattern: $FILE.readlines()
+    - all:
+        - pattern: list($$$ARGS)
+        - inside:
+            kind: for_statement
+            field: right
+    - all:
+        - pattern: list($$$ARGS)
+        - inside:
+            kind: argument_list
+            inside:
+              kind: call
+              has:
+                field: function
+                regex: '^(sorted|sum|min|max|any|all|set|tuple|frozenset)$'

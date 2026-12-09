@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-003-go
+language: Go
+severity: error
+message: Do not sleep inside a loop over items; wait on an event or batch the work.
+ignores:
+  - "**/*_test.go"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    pattern:
+      context: time.Sleep()
+      selector: selector_expression
+  inside:
+    kind: for_statement
+    stopBy:
+      any:
+        - kind: function_declaration
+        - kind: func_literal
