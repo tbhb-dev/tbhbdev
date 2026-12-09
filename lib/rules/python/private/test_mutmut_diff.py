@@ -471,7 +471,7 @@ def runs(
         out = "    pkg.other.x_f__mutmut_1: survived\n" if args[0] == "results" else ""
         return subprocess.CompletedProcess(args, 0, out, "")
 
-    mutmut_double.configure_mock(side_effect=fake)
+    mutmut_double.mock.configure_mock(side_effect=fake)
     return calls
 
 
@@ -644,7 +644,7 @@ def scripted(mutmut_double: MockType, runs: list[list[str]]) -> dict[str, object
         out = script["results"] if args[0] == "results" else ""
         return subprocess.CompletedProcess(args, codes.get(args[0], 0), str(out), "")
 
-    mutmut_double.configure_mock(side_effect=fake)
+    mutmut_double.mock.configure_mock(side_effect=fake)
     return script
 
 

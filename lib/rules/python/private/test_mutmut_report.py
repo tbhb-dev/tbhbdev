@@ -130,7 +130,7 @@ def test_max_children_compares_with_the_cpu_count(
 ) -> None:
     (tmp_path / "cpu.max").write_text("200000 100000\n")
     mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "cpu.max")
-    cpu_count.configure_mock(return_value=cpus)
+    cpu_count.mock.configure_mock(return_value=cpus)
     assert mr.max_children() == expected
 
 
