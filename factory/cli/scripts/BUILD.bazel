@@ -21,6 +21,11 @@ py_binary(
     srcs = ["generate_content_fixtures.py"],
     main = "generate_content_fixtures.py",
     visibility = ["//factory/cli:__subpackages__"],
+    # The pinned writers import these.
+    deps = [
+        "@cli_pip//markdown_it_py",
+        "@cli_pip//mdit_py_plugins",
+    ],
 )
 
 cli_py_library(
