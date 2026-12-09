@@ -5,6 +5,9 @@
 id: test-double-fake-world
 valid:
   - mocker.patch("pkg.mod.func", autospec=True)
+  - mocker.patch.object(transport, "read", autospec=True)
+  - mocker.patch.object(startup, "parse", autospec=True)
+  - patch.object(mod, "parse", "os", autospec=True)
   - clock.advance(5)
   - import time
   - "def test_it(clock, fs_port): ..."
@@ -19,6 +22,10 @@ invalid:
   - mocker.patch("pathlib.Path.exists", autospec=True)
   - patch("builtins.open", autospec=True)
   - mocker.patch.object(time, "time", autospec=True)
+  - patch.object(os, "getcwd", autospec=True)
+  - mocker.patch.object(startup, "time", autospec=True)
+  - mocker.patch.object(cleanup, "datetime", autospec=True)
+  - patch.object(mod, "os", autospec=True)
   - "def test_it(fs): ..."
   - mocker.patch.object(host_auth, "datetime", autospec=True)
   - mocker.patch.object(mod, "time", autospec=True)

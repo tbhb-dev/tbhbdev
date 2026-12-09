@@ -7,7 +7,7 @@ import json
 import os
 import shutil
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fake_tool import (
@@ -476,6 +476,16 @@ def test_check_outgoing_scans_and_refuses(scans: list[tuple[str, str]]) -> None:
     assert client.calls == []
 
 
+def outgoing_check() -> MockType:
+    """Return the check the gh fixture put in place of the content guard."""
+    return cast("MockType", close.content.check_outgoing)
+
+
+def vale_lint() -> MockType:
+    """Return the lint the gh fixture put in place of the prose check."""
+    return cast("MockType", pr_prose.lint)
+
+
 REPO = "example/demo"
 TRAILER = "Closed-by: worker/example"
 
@@ -560,12 +570,8 @@ def test_close_comment_applies_public_scan_rules_after_lookup(
     ]
 
 
-def test_close_refuses_a_flagged_comment_without_closing(
-    gh: Gh, mocker: MockerFixture
-) -> None:
-    mocker.patch.object(
-        close.content, "check_outgoing", side_effect=cw.Refused("secret")
-    )
+def test_close_refuses_a_flagged_comment_without_closing(gh: Gh) -> None:
+    outgoing_check().side_effect = cw.Refused("secret")
     with pytest.raises(SystemExit, match="secret"):
         close.main(["issue", "close", "3", "--reason", "completed"], env=ENV)
     assert [call[1] for call in gh.calls] == ["view"]
@@ -587,10 +593,8 @@ def test_close_comment_refuses_when_the_secret_scan_cannot_run(
     resolve.assert_not_called()
 
 
-def test_close_comment_refuses_when_vale_cannot_run(
-    gh: Gh, mocker: MockerFixture
-) -> None:
-    mocker.patch.object(pr_prose, "lint", side_effect=OSError("no vale"))
+def test_close_comment_refuses_when_vale_cannot_run(gh: Gh) -> None:
+    vale_lint().side_effect = OSError("no vale")
     with pytest.raises(SystemExit, match="Vale could not run: no vale"):
         close.close_comment("Done.", "", trailer_line(), "tbhb-dev/tbhbdev")
     assert gh.calls == []
@@ -612,12 +616,12 @@ CLOSE_COMMANDS = [
 
 @pytest.mark.parametrize(("argv", "prose"), CLOSE_COMMANDS)
 def test_close_sends_vale_the_prose_and_everything_else_the_full_text(
-    gh: Gh, mocker: MockerFixture, argv: list[str], prose: str
+    gh: Gh, argv: list[str], prose: str
 ) -> None:
     line = trailer_line()
     assert ";" in line
-    outgoing = mocker.patch.object(close.content, "check_outgoing")
-    lint = mocker.patch.object(pr_prose, "lint", return_value=[])
+    outgoing = outgoing_check()
+    lint = vale_lint()
     assert close.main(argv, env=ENV) == 0
     full = f"{prose}\n\n{line}\n"
     assert lint.call_args.args[:2] == (prose.splitlines(), 1)
@@ -628,10 +632,10 @@ def test_close_sends_vale_the_prose_and_everything_else_the_full_text(
 
 @pytest.mark.parametrize(("argv", "prose"), CLOSE_COMMANDS)
 def test_a_vale_finding_on_the_prose_stops_the_close(
-    gh: Gh, mocker: MockerFixture, argv: list[str], prose: str
+    gh: Gh, argv: list[str], prose: str
 ) -> None:
     del prose
-    mocker.patch.object(pr_prose, "lint", return_value=[(1, "vale x.Y: bad")])
+    vale_lint().return_value = [(1, "vale x.Y: bad")]
     with pytest.raises(SystemExit, match=r"line 1: vale x\.Y: bad"):
         close.main(argv, env=ENV)
     assert [call[1] for call in gh.calls] == ["view"]
