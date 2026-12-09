@@ -17,7 +17,7 @@ from tbhbops.o11y import validate as model_validate
 from tbhbops_cli import cli
 from tbhbops_cli.o11y import filesystem
 from tbhbops_cli.o11y import render as command
-from test_o11y_cli import SOURCE, Fake, render_fixture, world
+from tbhbops_cli.testing.o11y_fixture import SOURCE, Fake, render_fixture, world
 
 OUTPUT = Path("/output")
 RENDER_ENV = {

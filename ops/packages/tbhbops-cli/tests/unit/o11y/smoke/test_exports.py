@@ -14,9 +14,9 @@ from tbhbops_cli.o11y.smoke import (
     readiness,
     safety,
 )
-from unit.o11y.smoke.grafana_fixture import instance_b
-from unit.o11y.smoke.runtime_fixture import HOST, OUT
-from unit.o11y.smoke.stage_contracts import check_export_protocol
+from tbhbops_cli.testing.grafana_fixture import instance_b
+from tbhbops_cli.testing.runtime_fixture import HOST, OUT
+from tbhbops_cli.testing.stage_contracts import check_export_protocol
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
