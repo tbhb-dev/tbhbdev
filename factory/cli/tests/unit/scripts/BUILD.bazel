@@ -4,6 +4,10 @@
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
+# gazelle:resolve py scripts //factory/cli/scripts:__init__
+# gazelle:resolve py scripts.generate_content_fixtures //factory/cli/scripts:generate_content_fixtures_bin
+# gazelle:resolve py scripts.generate_content_fixtures.load_writers //factory/cli/scripts:generate_content_fixtures_bin
+
 package(default_testonly = True)
 
 repo_files(
@@ -23,7 +27,7 @@ cli_py_test(
     srcs = ["test_generate_content_fixtures.py"],
     imports = ["../../.."],
     deps = [
-        "//factory/cli/scripts:generate_content_fixtures",
+        "//factory/cli/scripts:generate_content_fixtures_bin",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],

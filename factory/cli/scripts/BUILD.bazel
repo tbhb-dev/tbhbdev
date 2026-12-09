@@ -16,19 +16,15 @@ filegroup(
     visibility = ["//factory/cli:__pkg__"],
 )
 
-cli_py_library(
-    name = "generate_content_fixtures",
-    srcs = ["generate_content_fixtures.py"],
-    imports = [".."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
 py_binary(
     name = "generate_content_fixtures_bin",
     srcs = ["generate_content_fixtures.py"],
     main = "generate_content_fixtures.py",
-    deps = [
-        "@cli_pip//markdown_it_py",
-        "@cli_pip//mdit_py_plugins",
-    ],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    visibility = ["//:__subpackages__"],
 )

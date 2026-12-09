@@ -9,7 +9,7 @@ later change or removal of the Python source cannot move a fixture.
 
 import json
 import os
-import subprocess
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 lazy from collections.abc import Callable
@@ -54,7 +54,7 @@ CASES: dict[str, dict[str, dict[str, object]]] = {
 
 def pinned_source(commit: str, repo: Path) -> str:
     """Return the writer module's source at `commit` in the git repo `repo`."""
-    return subprocess.run(  # noqa: S603 -- Fixed git arguments.
+    return subprocess.run(  # noqa: S603  # nosec B603 B607 -- Fixed git arguments.
         ["git", "show", f"{commit}:{WRITER_PATH}"],  # noqa: S607 -- PATH lookup.
         check=True,
         cwd=repo,
@@ -66,7 +66,7 @@ def pinned_source(commit: str, repo: Path) -> str:
 def load_writers(source: str) -> ModuleType:
     """Import the writer module from its source text."""
     module = ModuleType("pinned_content_model")
-    exec(compile(source, WRITER_PATH, "exec"), module.__dict__)  # noqa: S102 -- Pinned repository source.
+    exec(compile(source, WRITER_PATH, "exec"), module.__dict__)  # noqa: S102  # nosec B102 -- Pinned repository source.
     return module
 
 
