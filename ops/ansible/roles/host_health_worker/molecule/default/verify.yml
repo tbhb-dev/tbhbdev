@@ -1,0 +1,51 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Read the account record
+      ansible.builtin.getent:
+        database: passwd
+        key: temporal-health
+
+    - name: Read the shadow record
+      ansible.builtin.command:
+        argv: [getent, shadow, temporal-health]
+      register: host_health_worker_shadow
+      changed_when: false
+
+    - name: Stat the state folder
+      ansible.builtin.stat:
+        path: /var/lib/temporal-health
+      register: host_health_worker_state
+
+    - name: Read the unit
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/host-health-worker.service
+      register: host_health_worker_unit
+
+    - name: List the state folder as the account
+      ansible.builtin.command:
+        argv: [setpriv, --reuid=24401, --regid=24401, --clear-groups, ls, --, /var/lib/temporal-health]
+      changed_when: false
+
+    - name: Read the state folder as another account
+      ansible.builtin.command:
+        argv: [setpriv, --reuid=nobody, --regid=nogroup, --clear-groups, ls, --, /var/lib/temporal-health]
+      register: host_health_worker_other
+      changed_when: false
+      failed_when: host_health_worker_other.rc == 0
+
+    - name: Check the account, the folder, and the unit
+      vars:
+        unit: "{{ (host_health_worker_unit.content | b64decode).splitlines() }}"
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.getent_passwd['temporal-health'][1] == '24401'
+          - host_health_worker_shadow.stdout.split(':')[1] is match('^[!*]')
+          - host_health_worker_state.stat.mode == '0700'
+          - host_health_worker_state.stat.uid == 24401
+          - "'ProtectHome=yes' in unit"
+          - "'MemoryMax=64M' in unit"
+          - unit | select('match', '^ExecStart=/usr/local/bin/host-health -host host-a ') | list | length == 1
+        quiet: true

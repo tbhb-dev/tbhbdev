@@ -181,6 +181,8 @@ RUN useradd --create-home --shell /bin/bash ops \
 
 FROM base AS agent_capacity
 
+FROM base AS host_health_worker
+
 FROM base AS nats
 # The storage host class needs no packages beyond the base: the tests put a Docker fixture
 # in /usr/local/bin and a loopback listener where the server's health check looks.

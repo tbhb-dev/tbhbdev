@@ -1,0 +1,23 @@
+---
+- name: build | Build the worker for this host on the controller
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  block:
+    - name: build | Create a temporary build directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: host-health-
+      register: host_health_worker_workdir
+      changed_when: false
+
+    - name: build | Build a static worker binary
+      ansible.builtin.command:
+        argv: [go, build, -trimpath, -o, "{{ host_health_worker_workdir.path }}/host-health", ./cmd/host-health]
+        chdir: "{{ host_health_worker_repo }}/factory/host-health"
+      environment:
+        CGO_ENABLED: "0"
+        GOOS: "{{ {'Linux': 'linux', 'Darwin': 'darwin'}[ansible_facts.system] }}"
+        GOARCH: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64'}[ansible_facts.architecture] }}"
+        PATH: "{{ lookup('env', 'HOME') }}/.local/share/mise/shims:{{ lookup('env', 'PATH') }}"
+      changed_when: false
