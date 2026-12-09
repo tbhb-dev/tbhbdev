@@ -224,7 +224,8 @@ func TestWrapChainsKeepKindCauseAndOneExitClass(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
-		kind := rapid.SampledFrom([]errs.ExitClass{errs.ExitFailure, errs.ExitRefused, errs.ExitAuth}).Draw(draw, "kind")
+		kind := rapid.SampledFrom([]errs.ExitClass{errs.ExitFailure, errs.ExitRefused, errs.ExitAuth}).
+			Draw(draw, "kind")
 		reported := rapid.Bool().Draw(draw, "reported")
 		kindErr := &errs.Error{Cause: errSample, Code: "", Message: "", Hint: "", ExitClass: kind, Reported: reported}
 
