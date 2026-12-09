@@ -69,18 +69,6 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(expects_commit, {r: r in _COMMITTING for r in expects_commit})
         self.assertEqual(len(expects_commit), 5)
 
-    def test_host_health_keys_are_metric_labels_and_the_target_is_an_identifier(self):
-        attrs = {
-            a["key"]: a for a in _load("tbhb/attributes/host_health.yaml")["attributes"]
-        }
-        target = attrs["tbhb.host_health.target"]
-        check = attrs["tbhb.host_health.check"]
-        self.assertIs(target["annotations"]["identifier"], True)
-        self.assertIs(target["annotations"]["metrics"], True)
-        self.assertIs(check["annotations"]["metrics"], True)
-        values = [m["value"] for m in check["type"]["members"]]
-        self.assertEqual(values, ["reachable", "disk", "memory"])
-
     def test_deprecated_names_replace_every_live_agent_name(self):
         known = {a["key"] for a in _live()} | set(_imported())
         deprecated = _load("deprecated.yaml")["attributes"]

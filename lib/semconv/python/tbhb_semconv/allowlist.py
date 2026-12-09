@@ -24,8 +24,6 @@ ATTRIBUTES = frozenset(
         "tbhb.cli.command",
         "tbhb.export.dropped",
         "tbhb.fault.type",
-        "tbhb.host_health.check",
-        "tbhb.host_health.target",
         "tbhb.run.effort",
         "tbhb.run.finished_reason",
         "tbhb.run.harness",
@@ -51,8 +49,6 @@ ATTRIBUTES = frozenset(
 METRIC_ATTRIBUTES = frozenset(
     {
         "tbhb.fault.type",
-        "tbhb.host_health.check",
-        "tbhb.host_health.target",
         "tbhb.run.effort",
         "tbhb.run.finished_reason",
         "tbhb.run.harness",
