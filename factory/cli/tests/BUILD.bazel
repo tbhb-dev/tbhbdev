@@ -49,14 +49,14 @@ cli_py_library(
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
         ":agent_example",
+        "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev:version",
         "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions:remote_run",
-        "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/agent/launch:ship",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
-        "//factory/cli/src/tbhbdev/scan_config:source",
         "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )

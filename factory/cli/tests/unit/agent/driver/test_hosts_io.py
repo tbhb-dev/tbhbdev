@@ -124,21 +124,6 @@ def test_ignore_limits_skips_the_named_host_slot_check(host: Remote) -> None:
     assert metadata.metadata_path("sample").exists()
 
 
-def assert_pool_probes(host: Remote) -> None:
-    probes: list[str] = []
-    for record in host.records("ssh", limits=True):
-        args = record["args"]
-        assert isinstance(args, list)
-        command: list[object] = args
-        script = command[-1]
-        assert isinstance(script, str)
-        if "# tbhbdev-limits" in script:
-            name = command[-2]
-            assert isinstance(name, str)
-            probes.append(name)
-    assert probes == ["example-linux", "example-active", "example-idle"]
-
-
 def test_full_swap_with_low_pressure_launches_with_a_warning_end_to_end(
     host: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:

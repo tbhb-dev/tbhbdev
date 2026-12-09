@@ -10,12 +10,11 @@ from typing import TYPE_CHECKING
 
 from agent_example import settings
 
-from tbhbdev import version
+from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent.decisions import remote_run
-from tbhbdev.agent.launch import command, ship
+from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
-from tbhbdev.scan_config import source
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
@@ -275,7 +274,15 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:
     monkeypatch.setattr(cli_bundle, "installed", lambda: (b"", "0" * 40, "0" * 64))
     monkeypatch.setattr(ship, "send", send_inputs)
     monkeypatch.setattr(bootstrap, "start", start_run)
-    monkeypatch.setattr(command, "_scan_config", lambda _profile: source.public())
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    config = userconfig.path()
+    config.parent.mkdir(parents=True)
+    config.write_text('[scan]\nconfig = "vault/item/scan"\n')
+
+    def scan_text(_reference: str, **_kwargs: object) -> str:
+        return '[[rules]]\nid = "tbhb-private-canary"\n'
+
+    monkeypatch.setattr(secrets, "read", scan_text)
     (root / "control.json").write_text(json.dumps({"version": version.line()}))
     monkeypatch.setenv("EXAMPLE_REMOTE", str(root))
     monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])

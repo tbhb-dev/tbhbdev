@@ -30,7 +30,7 @@ Steering requires a build without `--schema`. If the run is unknown or its threa
 
 ## Version and launch options
 
-`agent launch` ships its own command-line tool bundle to the run host, so it judges a host's limits, admitted runs and slots but never heals the host. Run `agent heal HOST...` to bring a host to the latest build on `main`.
+`agent launch` transfers its command-line tool bundle to the run host and checks the host's limits, admitted runs, and slots. Run `agent heal HOST...` to update a host to the latest build on `main`.
 
 `tbhbdev agent launch --fetch-ref REF` makes `refs/heads/<branch>` available as `origin/fetched/heads/<branch>` and `refs/pull/N/head` as `origin/fetched/pull/N/head`.
 Repeat `--fetch-ref` up to eight times with either profile.
