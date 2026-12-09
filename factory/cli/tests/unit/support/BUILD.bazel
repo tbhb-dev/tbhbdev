@@ -26,8 +26,8 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:hook_input",
+        "//factory/cli/src/tbhbdev/testing/builders:origin_urls",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:origin_urls",
         "@cli_pip//pytest",
     ],
 )
@@ -63,6 +63,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/support:tools",
+        "//factory/cli/src/tbhbdev/support:vale",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "//factory/cli/tests/unit/pull_request:pr_test_support",

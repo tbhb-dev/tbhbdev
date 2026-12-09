@@ -202,16 +202,13 @@ factory/cli/tests/unit/pull_request/test_repository_io.py
 factory/cli/tests/unit/pull_request/test_rerun_io.py
 factory/cli/tests/unit/pull_request/test_retitle_io.py
 factory/cli/tests/unit/pull_request/test_sizing_io.py
-factory/cli/tests/unit/read/test_github.py
 factory/cli/tests/unit/repo/test_bootstrap.py
 factory/cli/tests/unit/repo/test_bootstrap_create.py
 factory/cli/tests/unit/repo/test_bootstrap_gh.py
 factory/cli/tests/unit/repo/test_bootstrap_log.py
 factory/cli/tests/unit/repo/test_settings.py
 factory/cli/tests/unit/review/test_review_threads.py
-factory/cli/tests/unit/support/test_git_io.py
 factory/cli/tests/unit/support/test_tools_io.py
-factory/cli/tests/unit/test_gitleaks_check.py
 factory/cli/tests/unit/test_issue_export.py
 factory/cli/tests/unit/test_issue_transfer.py
 factory/cli/tests/unit/test_plugins.py

@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from origin_urls import OTHER_URLS, TBHB_DEV_URLS
 
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import hook_input
+from tbhbdev.testing.builders.origin_urls import OTHER_URLS, TBHB_DEV_URLS
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

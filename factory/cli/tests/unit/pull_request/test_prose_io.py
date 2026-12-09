@@ -31,6 +31,7 @@ from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import close, opened
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import prose as pr_prose
+from tbhbdev.support import vale
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -272,7 +273,7 @@ for name in SYNCED:
 
 def test_vale_styles_names_each_style_once(draft_world: World) -> None:
     styled(draft_world)
-    assert pr_prose.vale_styles(draft_world.root) == [
+    assert vale.vale_styles(draft_world.root) == [
         "Google",
         "extra",
         "project",
@@ -283,7 +284,7 @@ def test_vale_styles_names_each_style_once(draft_world: World) -> None:
 def test_vale_styles_split_at_the_first_equals(draft_world: World) -> None:
     # Vale's ini parser splits a key from its value at the first "=".
     (draft_world.root / ".vale.ini").write_text("BasedOnStyles = odd=name\n")
-    assert pr_prose.vale_styles(draft_world.root) == ["odd=name"]
+    assert vale.vale_styles(draft_world.root) == ["odd=name"]
 
 
 def test_synced_styles_need_no_sync(draft_world: World) -> None:

@@ -52,6 +52,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
+        "//factory/cli/src/tbhbdev/support:vale",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:cue_fixtures",
         "@cli_pip//pytest",

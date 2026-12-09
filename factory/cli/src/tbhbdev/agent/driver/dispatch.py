@@ -10,11 +10,9 @@ from tbhbdev.agent import metadata, runfiles, transport
 from tbhbdev.agent.cleanup import clean, clean_archived, keep
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.inspection import export_patch, inspect
-from tbhbdev.agent.driver.launch import execute
 from tbhbdev.agent.driver.steering import send
 from tbhbdev.agent.metadata import not_owner
 from tbhbdev.agent.model import Invalid
-from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 
 if TYPE_CHECKING:
     import argparse
@@ -54,24 +52,6 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
     version_heal.reset()
     if args.verb == "heal":
         return version_heal.heal_hosts(settings, args.hosts)
-    if args.verb == "exec":
-        stopped = refuse_while_stopped()
-        if stopped is not None:
-            return stopped
-        result = execute(settings, args)
-        outcomes = {
-            0: {"tbhb.agent.outcome": "ok"},
-            SLOT_FULL: {
-                "tbhb.agent.outcome": "refused",
-                "tbhb.agent.reason": "slot-full",
-            },
-            REVIEW_RESERVE: {
-                "tbhb.agent.outcome": "refused",
-                "tbhb.agent.reason": "reserve",
-            },
-        }
-        telemetry.attributes(**outcomes.get(result, {"tbhb.agent.outcome": "failed"}))
-        return result
     try:
         run = metadata.load(settings, args.name)
     except FileNotFoundError as missing:
