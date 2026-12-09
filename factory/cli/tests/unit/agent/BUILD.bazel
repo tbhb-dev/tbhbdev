@@ -36,6 +36,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/tests:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
@@ -97,6 +98,7 @@ cli_py_test(
     name = "test_build_fetch",
     srcs = ["test_build_fetch.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/agent:credentials",
@@ -203,6 +205,7 @@ cli_py_test(
     name = "test_ownership",
     srcs = ["test_ownership.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     tags = ["io"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:ownership",
@@ -353,6 +356,7 @@ cli_py_test(
     name = "test_state_home",
     srcs = ["test_state_home.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:settings",
@@ -387,11 +391,11 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent:app_server",
         "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:settings",
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/driver:arguments",
         "//factory/cli/src/tbhbdev/agent/driver:launch",
-        "//factory/cli/src/tbhbdev/agent/driver:metadata",
         "//factory/cli/tests:agent_cli_example",
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
@@ -450,6 +454,7 @@ cli_py_test(
     name = "test_gh_refresh_io",
     srcs = ["test_gh_refresh_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:gh_refresh",

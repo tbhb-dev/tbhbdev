@@ -14,6 +14,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 
 def run_files(tmp_path: Path) -> runfiles.RunFiles:
     return runfiles.RunFiles(tmp_path / "runs", "example")
@@ -82,12 +84,12 @@ def test_unusable_owner_is_refused(
 
 
 def test_owner_of_another_user_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     files = run_files(tmp_path)
     regular(files.path("owner"))
     other = os.getuid() + 1
-    monkeypatch.setattr(ownership.os, "getuid", lambda: other)
+    mocker.patch.object(ownership.os, "getuid", autospec=True, return_value=other)
     with pytest.raises(ownership.RunExistsError, match="different owner"):
         ownership.claim(files, owned=True)
 

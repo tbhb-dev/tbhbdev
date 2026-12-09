@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from private import ansible_check
 
@@ -21,7 +22,7 @@ type Call = tuple[list[str], dict[str, str], Path | None]
 
 
 @pytest.fixture
-def calls(monkeypatch: pytest.MonkeyPatch) -> list[Call]:
+def calls(mocker: MockerFixture) -> list[Call]:
     """Record each tool command instead of running it.
 
     A command fails when its last argument names `bad`.
@@ -39,7 +40,9 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[Call]:
         recorded.append((list(command), dict(env), cwd))
         return Done(1 if "bad" in command[-1] else 0)
 
-    monkeypatch.setattr(ansible_check.subprocess, "run", fake_run)
+    mocker.patch.object(
+        ansible_check.subprocess, "run", autospec=True, side_effect=fake_run
+    )
     return recorded
 
 
@@ -157,7 +160,7 @@ def test_main_syntax(calls: list[Call]) -> None:
 
 
 def test_main_lint_runs_offline_with_the_chosen_config(
-    tree: Path, monkeypatch: pytest.MonkeyPatch
+    tree: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     watched: list[tuple[list[str], dict[str, str], float]] = []
 
@@ -167,7 +170,9 @@ def test_main_lint_runs_offline_with_the_chosen_config(
         watched.append((list(command), dict(env), timeout))
         return 0
 
-    monkeypatch.setattr(ansible_check, "run_watched", fake_run_watched)
+    mocker.patch.object(
+        ansible_check, "run_watched", autospec=True, side_effect=fake_run_watched
+    )
     monkeypatch.delenv("TBHB_ANSIBLE_CHECK_TIMEOUT", raising=False)
     monkeypatch.setenv("TEST_TIMEOUT", "100")
     assert ansible_check.main(["lint", "roles/"]) == 0
@@ -217,7 +222,7 @@ posix_only = pytest.mark.skipif(
 
 
 @pytest.fixture
-def watchdog_diagnostics(monkeypatch: pytest.MonkeyPatch) -> None:
+def watchdog_diagnostics(mocker: MockerFixture) -> None:
     """Keep real child groups without depending on host diagnostic commands."""
     outputs = {
         "ps": "PID table\n",
@@ -228,12 +233,14 @@ def watchdog_diagnostics(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(command, 0, stdout=outputs[command[0]])
 
-    monkeypatch.setattr(ansible_check.subprocess, "run", fake_run)
+    mocker.patch.object(
+        ansible_check.subprocess, "run", autospec=True, side_effect=fake_run
+    )
 
 
 @pytest.mark.usefixtures("watchdog_diagnostics")
 def test_watchdog_ends_the_group_with_sigterm_then_sigkill(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Runs on every platform, with the group calls faked (no groups on Windows)."""
     sent: list[int] = []
@@ -244,8 +251,8 @@ def test_watchdog_ends_the_group_with_sigterm_then_sigkill(
             raise ProcessLookupError  # the child is gone already
         os.kill(pid, signal.SIGTERM)
 
-    monkeypatch.setattr(os, "killpg", fake_killpg, raising=False)
-    monkeypatch.setattr(signal, "SIGKILL", 9, raising=False)
+    mocker.patch.object(os, "killpg", create=True, side_effect=fake_killpg)
+    mocker.patch.object(signal, "SIGKILL", 9, create=True)
     code = ansible_check.run_watched([sys.executable, "-c", HANG], dict(os.environ), 1)
     assert code == 124
     assert sent == [signal.SIGTERM, 9]
@@ -291,9 +298,9 @@ def test_watchdog_never_prints_the_command_line_after_the_header(
 @posix_only
 @pytest.mark.usefixtures("watchdog_diagnostics")
 def test_watchdog_kills_a_child_that_ignores_sigterm(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(ansible_check, "GRACE", 0.5)
+    mocker.patch.object(ansible_check, "GRACE", 0.5)
     stubborn = "import signal;signal.signal(signal.SIGTERM,signal.SIG_IGN);" + HANG
     assert (
         ansible_check.run_watched([sys.executable, "-c", stubborn], dict(os.environ), 1)
@@ -349,7 +356,7 @@ def test_watchdog_timeout(environ: dict[str, str], expected: float) -> None:
 
 
 def test_process_table_falls_back_without_forest(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     seen: list[list[str]] = []
 
@@ -362,7 +369,9 @@ def test_process_table_falls_back_without_forest(
         seen.append(command)
         return Done(1 if "--forest" in command else 0)
 
-    monkeypatch.setattr(ansible_check.subprocess, "run", fake_run)
+    mocker.patch.object(
+        ansible_check.subprocess, "run", autospec=True, side_effect=fake_run
+    )
     assert ansible_check.process_table() == "PID table"
     assert "--forest" in seen[0]
     assert "--forest" not in seen[1]
@@ -373,7 +382,7 @@ def test_process_table_falls_back_without_forest(
 
 
 def test_process_table_reports_a_failing_or_missing_ps(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     class Failed:
         returncode = 1
@@ -382,19 +391,21 @@ def test_process_table_reports_a_failing_or_missing_ps(
     def failed(*_: object, **__: object) -> Failed:
         return Failed()
 
-    monkeypatch.setattr(ansible_check.subprocess, "run", failed)
+    run = mocker.patch.object(
+        ansible_check.subprocess, "run", autospec=True, side_effect=failed
+    )
     assert ansible_check.process_table() == "ps failed"
 
     def missing(*_: object, **__: object) -> None:
         msg = "ps"
         raise FileNotFoundError(msg)
 
-    monkeypatch.setattr(ansible_check.subprocess, "run", missing)
+    run.side_effect = missing
     assert "ps is unavailable" in ansible_check.process_table()
 
 
 def test_host_load_says_when_a_binary_is_missing(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     class Done:
         stdout = "up 1 day\n"
@@ -405,5 +416,7 @@ def test_host_load_says_when_a_binary_is_missing(
             raise FileNotFoundError(msg)
         return Done()
 
-    monkeypatch.setattr(ansible_check.subprocess, "run", fake_run)
+    mocker.patch.object(
+        ansible_check.subprocess, "run", autospec=True, side_effect=fake_run
+    )
     assert ansible_check.host_load() == "up 1 day\nnproc unavailable"

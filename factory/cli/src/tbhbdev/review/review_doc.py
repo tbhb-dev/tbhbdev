@@ -333,7 +333,8 @@ def dismiss(
     """Edit a marked review to prefix its body with `SUPERSEDED: <reason>`.
 
     Require a plain-text reason of at most 200 characters with no markers.
-    Preserve the original marker.
+    Preserve the original marker. Lint only the added line: the old body was
+    linted when posted and ends with a trailer that Vale would refuse.
     """
     one_line = reason.splitlines() == [reason]
     if not one_line or len(reason) > _REASON_LIMIT or _MARKER_SYNTAX.search(reason):
@@ -350,8 +351,10 @@ def dismiss(
         }:
             if parse_marker(body) is not None:
                 if not _dismissed(state, body):
-                    body = f"SUPERSEDED: {reason}\n{body}"
-                    api.request("PUT", path, {"body": body})
+                    superseded = f"SUPERSEDED: {reason}"
+                    if problems := lint_post(superseded):
+                        raise ReviewError("\n".join(problems))
+                    api.request("PUT", path, {"body": f"{superseded}\n{body}"})
                 return
         case _:  # pragma: no mutate -- falls through to the same refusal
             pass
@@ -382,6 +385,8 @@ def reply(
         case _:
             message = "review lacks a 40-hex commit ID"
             raise ReviewError(message)
+    if problems := lint_post(body):
+        raise ReviewError("\n".join(problems))
     body += f"<!-- tbhb-reply v1 review={review_id} -->"
     response = api.request("POST", f"repos/{repo}/issues/{pr}/comments", {"body": body})
     match cast("dict[str, object] | None", response):  # pragma: no mutate -- cast

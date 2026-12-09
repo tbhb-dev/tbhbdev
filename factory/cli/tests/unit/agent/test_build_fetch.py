@@ -18,6 +18,8 @@ from tbhbdev.gh_app import runtime as gh_app_runtime
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 PR_APP_STUB = "stub-pr-app-minted"
 REVIEWS_APP_STUB = "stub-reviews-app-minted"
 REVIEW_SCOPES = {"contents", "pull_requests", "checks", "statuses", "actions"}
@@ -44,9 +46,9 @@ class RecordingStore:
 
 
 @pytest.fixture(autouse=True)
-def store(monkeypatch: pytest.MonkeyPatch) -> RecordingStore:
+def store(mocker: MockerFixture) -> RecordingStore:
     recorder = RecordingStore()
-    monkeypatch.setattr(secrets, "read", recorder.read)
+    mocker.patch.object(secrets, "read", autospec=True, side_effect=recorder.read)
     return recorder
 
 
@@ -55,7 +57,7 @@ REVIEWS_REFERENCES = ("example/app/client", "example/app/pem")
 
 
 @pytest.fixture
-def split_apps(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+def split_apps(mocker: MockerFixture) -> list[dict[str, object]]:
     """Mint stub that records each request and answers per calling App."""
     seen: list[dict[str, object]] = []
 
@@ -64,7 +66,7 @@ def split_apps(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
         reviews = keywords["app_id"] == VALUES["example/app/client"]
         return gh_app_api.Minted(REVIEWS_APP_STUB if reviews else PR_APP_STUB, 2000)
 
-    monkeypatch.setattr(gh_app_api, "mint_token", mint)
+    mocker.patch.object(gh_app_api, "mint_token", autospec=True, side_effect=mint)
     return seen
 
 

@@ -9,16 +9,9 @@ from importlib import metadata as pkg
 from typing import TYPE_CHECKING
 
 from tbhbdev import secrets, telemetry, userconfig
-from tbhbdev.agent import cli_bundle, host_tools, settings, transport
+from tbhbdev.agent import cli_bundle, host_tools, metadata, settings, transport
 from tbhbdev.agent.decisions import request
-from tbhbdev.agent.driver import (
-    arguments,
-    dispatch,
-    hosts,
-    metadata,
-    reviews,
-    startup,
-)
+from tbhbdev.agent.driver import arguments, dispatch, hosts, reviews, startup
 from tbhbdev.agent.driver import inputs as brief_inputs
 from tbhbdev.agent.driver import launch as driver_launch
 from tbhbdev.agent.launch import ship, usage
