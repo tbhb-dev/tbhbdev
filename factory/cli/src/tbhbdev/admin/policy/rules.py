@@ -84,13 +84,12 @@ FAMILIES = (
     ),
     (
         rf"{ORG}/actions/variables(?:/{_PART})?(?:/repositories(?:/[0-9]+)?)?",
-        "organization_variables",
+        "organization_actions_variables",
     ),
-    (rf"{_REPO}/actions/variables(?:/{_PART})?", "variables"),
-    (
-        rf"{_REPO}/environments(?:/{_PART})?(?:/(?:secrets|variables)(?:/{_PART})?)?",
-        "environments",
-    ),
+    (rf"{_REPO}/actions/variables(?:/{_PART})?", "actions_variables"),
+    (rf"{_REPO}/environments(?:/{_PART})?", "administration"),
+    (rf"{_REPO}/environments/{_PART}/secrets(?:/{_PART})?", "secrets"),
+    (rf"{_REPO}/environments/{_PART}/variables(?:/{_PART})?", "actions_variables"),
     (
         rf"{_REPO}/actions/runners(?:/[0-9]+)?",
         "administration",
