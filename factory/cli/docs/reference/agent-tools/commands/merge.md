@@ -17,3 +17,7 @@ type: Reference
 # Merge
 
 `merge` merges an approved pull request, with a merge commit when the repository allows one and a squash otherwise.
+
+## The merge queue and the message
+
+`gh pr merge --subject` and `--body-file` don't reach a merge queue. The queue builds the merge commit from the pull request's body, not from the message that `merge` passes. When the branch requires a queue, `merge` first sets the pull request body to the composed message body with `gh pr edit`, then enqueues. The composed body has no `Opened-by` line, so the PR body loses it. A merge that bypasses the queue sends the subject and message to the merge API instead. `--dry-run` prints the `gh pr edit` command before the merge command.

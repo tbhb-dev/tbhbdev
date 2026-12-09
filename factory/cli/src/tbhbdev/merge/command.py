@@ -3,6 +3,7 @@
 """Preview or perform a pull request merge with a clean commit message."""
 
 import os
+import shlex
 import sys
 from typing import TYPE_CHECKING
 
@@ -25,7 +26,7 @@ from tbhbdev.merge.github import (
     verify_head,
 )
 from tbhbdev.merge.message import require_clean_message
-from tbhbdev.merge.options import build_parser, merge_args, preview
+from tbhbdev.merge.options import build_parser, edit_args, merge_args, preview
 from tbhbdev.merge.queue import queue_removal, queue_result
 from tbhbdev.merge.renovate import renovate_body
 from tbhbdev.merge.review_gate import approving_review, caller_refusal, check_run_ids
@@ -161,8 +162,9 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     require_clean_message(message, number)
     if not request.renovate:
         require_final_body(request.body)
-    # A MERGE queue keeps the explicit subject and body. Remember the last
-    # removal so a previous event cannot be mistaken for this merge result.
+    # The queue ignores the subject and body passed to gh pr merge: it builds the
+    # merge commit from the PR body. Remember the last removal so a previous
+    # event cannot be mistaken for this merge result.
     previous_removal = queue_removal(queue_state(target, number))[0] if queued else ""
     scan_secrets(
         message.text(), f"the commit message for PR #{number}", repo_visibility(target)
@@ -171,10 +173,20 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     if args.dry_run:
         if args.bypass:
             print(f"would bypass the merge queue for PR #{number} at {request.head}")
+        if queued:
+            print(shlex.join([GH, *edit_args(number)]))
         print(preview([GH, *gh_args], message), end="")
         return 0
     if args.bypass:
         return bypass_merge(request, target, number, caller, message)
+    if queued:
+        edited = write.gh_write(
+            "merge-body", (target, number), edit_args(number), stdin=message.body
+        )
+        if edited.returncode:
+            print(edited.stdout, end="")
+            print(edited.stderr, end="", file=sys.stderr)
+            return edited.returncode
     done = write.gh_write("merge", (target, number), gh_args, stdin=message.body)
     if queued and done.returncode == 0:
         print(done.stderr, end="", file=sys.stderr)
