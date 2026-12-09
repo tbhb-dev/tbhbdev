@@ -1,7 +1,7 @@
 """A temporary HOME, a bin of fakes and a repository for installer tests."""
 
 import json
-import subprocess
+import subprocess  # nosec B404
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -38,7 +38,7 @@ class World:
 
 
 def git(cwd: Path, *args: str) -> str:
-    return subprocess.run(
+    return subprocess.run(  # nosec B603 B607
         ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
     ).stdout.strip()
 
