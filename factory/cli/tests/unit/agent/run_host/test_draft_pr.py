@@ -38,13 +38,15 @@ def test_title_uses_the_first_valid_work_subject(
 
 
 def test_title_shortens_subjects_that_are_all_too_long(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
     def problems(title: str, *, cwd: Path) -> list[str]:
         assert cwd == tmp_path
         return ["too long"] if len(title) > draft_pr.pr_title.MAX_TITLE else []
 
-    monkeypatch.setattr(draft_pr.pr_title, "title_problems", problems)
+    mocker.patch.object(
+        draft_pr.pr_title, "title_problems", autospec=True, side_effect=problems
+    )
     newest = "feat(cli): " + "describe the rescue draft title in much detail " * 2
     older = "fix(cli): " + "older subject that is also far too long " * 2
 
