@@ -7,7 +7,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev import cli, issue
 
 if TYPE_CHECKING:
-    from tbhbdev.content.issue_decision_validity import Change
+    from tbhbdev.content.issue.decision_validity import Change
 
 RULING = "example/demo#7"
 SUCCESSOR = "example/demo#9"

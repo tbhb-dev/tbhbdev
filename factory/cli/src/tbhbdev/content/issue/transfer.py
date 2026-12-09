@@ -5,9 +5,9 @@ import json
 from typing import cast
 lazy from collections.abc import Callable
 
-from tbhbdev.content import issue_read
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
+from tbhbdev.content.issue import read as issue_read
+from tbhbdev.content.issue.read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
 lazy from tbhbdev.pull_request import close
 
 

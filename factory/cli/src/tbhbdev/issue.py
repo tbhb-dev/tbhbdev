@@ -27,14 +27,19 @@ from tbhbdev import (
     issue_title,
     userconfig,
 )
-from tbhbdev.content import issue_client, issue_read, issue_relations, issue_restore
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, SubprocessError
-from tbhbdev.content.issue_plans import members
+from tbhbdev.content.issue import client as issue_client
+from tbhbdev.content.issue import read as issue_read
+from tbhbdev.content.issue import relations as issue_relations
+from tbhbdev.content.issue import restore as issue_restore
+from tbhbdev.content.issue.client import GitHubClient, SubprocessError
+from tbhbdev.content.issue.plans import members
 from tbhbdev.content.issues import IssueRef, WorkNote
 from tbhbdev.support import locks
 from tbhbdev.userconfig import ConfigError
-lazy from tbhbdev.content import issue_pickup, issue_read_snapshot, issue_ruling
+lazy from tbhbdev.content.issue import pickup as issue_pickup
+lazy from tbhbdev.content.issue import read_snapshot as issue_read_snapshot
+lazy from tbhbdev.content.issue import ruling as issue_ruling
 lazy from tbhbdev.pull_request import close, issue_creation
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)

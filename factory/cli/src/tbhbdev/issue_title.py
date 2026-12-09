@@ -3,11 +3,11 @@
 from typing import TYPE_CHECKING
 
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, visibility
+from tbhbdev.content.issue.client import GitHubClient, visibility
 from tbhbdev.pull_request import prose as pr_prose
 
 if TYPE_CHECKING:
-    from tbhbdev.content.issue_client import IssueRef
+    from tbhbdev.content.issue.client import IssueRef
 
 
 def refuse_vale(title: str | None) -> None:

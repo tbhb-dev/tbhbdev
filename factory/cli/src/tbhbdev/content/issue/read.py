@@ -9,8 +9,8 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
-from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
-from tbhbdev.content.issue_read_snapshot import SnapshotReadOps, run_snapshot_read
+from tbhbdev.content.issue.client import GitHubClient, IssueRef, SubprocessError
+from tbhbdev.content.issue.read_snapshot import SnapshotReadOps, run_snapshot_read
 from tbhbdev.content_model import Refused, split_issue_record
 lazy from tbhbdev.pull_request import close
 

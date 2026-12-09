@@ -9,7 +9,7 @@ lazy import pytest
 lazy import pytest_mock
 
 from tbhbdev import cli
-from tbhbdev.content import issue_pickup
+from tbhbdev.content.issue import pickup as issue_pickup
 
 _FIXTURE = Path(__file__).parent / "testdata" / "issue_pickup.json"
 

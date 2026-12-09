@@ -10,7 +10,7 @@ import httpx2
 import pytest
 from unit.content import snapshot_cases as sc
 
-from tbhbdev.content import issue_snapshot as snap
+from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content_model import Refused
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.read import github

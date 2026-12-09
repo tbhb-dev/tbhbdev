@@ -2,9 +2,9 @@
 
 from typing import TYPE_CHECKING
 
-from tbhbdev.content import issue_journal
-from tbhbdev.content.issue_client import CheckText, Client, IssueRef
-from tbhbdev.content.issue_client import audit as _audit
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue.client import CheckText, Client, IssueRef
+from tbhbdev.content.issue.client import audit as _audit
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:

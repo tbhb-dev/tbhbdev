@@ -9,8 +9,9 @@ from unittest.mock import Mock, call
 import pytest
 
 from tbhbdev import cli, issue_status
-from tbhbdev.content import issue_client, issues
-from tbhbdev.content import issue_link_checks as checks
+from tbhbdev.content import issues
+from tbhbdev.content.issue import client as issue_client
+from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content_model import Json, Refused
 
 LEGACY_NOTES = (
@@ -251,7 +252,7 @@ def test_live_issue_reads(
             raise OSError
         return replies[reply]
 
-    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+    monkeypatch.setattr("tbhbdev.content.issue.client.GitHubClient.graphql", graphql)
     for argv, repo, status, stdout, stderr, requests in cases:
 
         def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:
@@ -549,7 +550,7 @@ def link_api(monkeypatch: pytest.MonkeyPatch) -> Mock:
     api.rest.side_effect = rest
     monkeypatch.setattr(issues, "GitHubClient", lambda: api)
     monkeypatch.setattr("tbhbdev.content.issues._audit", Mock())
-    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue.relationships.audit", Mock())
     return api
 
 
@@ -631,7 +632,7 @@ def test_issue_unblock_accepts_githubs_empty_delete_response(
         assert (method, path) == ("DELETE", f"{LINK_ISSUE}/dependencies/blocked_by/123")
         return subprocess.CompletedProcess(argv, 0, stdout="")
 
-    monkeypatch.setattr("tbhbdev.content.issue_relationships.audit", Mock())
+    monkeypatch.setattr("tbhbdev.content.issue.relationships.audit", Mock())
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GH_TOKEN", "test-token")
     monkeypatch.setattr(subprocess, "run", run)

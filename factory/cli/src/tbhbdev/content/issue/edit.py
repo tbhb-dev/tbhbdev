@@ -7,10 +7,11 @@ from urllib.parse import urlparse
 
 from markdown_it import MarkdownIt
 
-from tbhbdev.content import issue_journal, issues
-from tbhbdev.content.issue_client import Client, IssueRef
-from tbhbdev.content.issue_client import audit as _audit
-from tbhbdev.content.issue_client import visibility as _visibility
+from tbhbdev.content import issues
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue.client import Client, IssueRef
+from tbhbdev.content.issue.client import audit as _audit
+from tbhbdev.content.issue.client import visibility as _visibility
 from tbhbdev.content_model import Json, Refused, render_issue_body, split_issue_record
 from tbhbdev.content_vet import WORK_VARIANTS, format_refusal, lint
 

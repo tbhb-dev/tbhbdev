@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from tbhbdev import cli
-from tbhbdev.content import issue_client, issue_roll_up, issues
+from tbhbdev.content import issues
+from tbhbdev.content.issue import client as issue_client
+from tbhbdev.content.issue import roll_up as issue_roll_up
 from tbhbdev.content.issues import TransitionContext
 from tbhbdev.content_model import Json
 from tbhbdev.self_improve import command as self_improve
@@ -624,7 +626,7 @@ def test_writer_selects_one_store(
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
-    mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
+    mocker.patch("tbhbdev.content.issue.client.audit", autospec=True)
     mocker.patch("tbhbdev.issue_title.visibility", autospec=True, return_value="PUBLIC")
     mocker.patch("tbhbdev.issue_title.content.check_text", autospec=True)
     mocker.patch("tbhbdev.issue_title.pr_prose.lint", autospec=True, return_value=[])

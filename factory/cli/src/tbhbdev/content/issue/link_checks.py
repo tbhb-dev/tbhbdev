@@ -7,13 +7,13 @@ issue number, so each check reads both endpoints and returns their IDs.
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
-from tbhbdev.content import issue_client
+from tbhbdev.content.issue import client as issue_client
 from tbhbdev.content_model import Json, Refused
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from tbhbdev.content.issue_client import Client, IssueRef
+    from tbhbdev.content.issue.client import Client, IssueRef
 
 MAX_DEPTH = 8
 MAX_CHILDREN = 100

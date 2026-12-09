@@ -8,9 +8,12 @@ from typing import cast
 from uuid import UUID, uuid4
 
 from tbhbdev import issue_check
-from tbhbdev.content import issue_client, issue_create, issue_journal, task_parent
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, visibility
+from tbhbdev.content import task_parent
+from tbhbdev.content.issue import client as issue_client
+from tbhbdev.content.issue import create as issue_create
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue.client import GitHubClient, visibility
 from tbhbdev.content.issues import _outgoing_body
 from tbhbdev.pull_request import close
 

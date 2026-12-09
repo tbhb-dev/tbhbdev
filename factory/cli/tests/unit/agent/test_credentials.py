@@ -11,7 +11,8 @@ import pytest
 from tbhbdev import secrets
 from tbhbdev.agent import credentials, host_tools
 from tbhbdev.agent.model import Invalid
-from tbhbdev.content import issue_client, issues
+from tbhbdev.content import issues
+from tbhbdev.content.issue import client as issue_client
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 

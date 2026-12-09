@@ -2,8 +2,8 @@
 
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content import issue_journal
-from tbhbdev.content.issue_client import (
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue.client import (
     CalledProcessError,
     IssueRef,
     SubprocessError,
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from tbhbdev.content.issue_client import Client
+    from tbhbdev.content.issue.client import Client
     from tbhbdev.content_model import Json
 
 

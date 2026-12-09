@@ -10,12 +10,12 @@ from pathlib import Path, PurePosixPath
 from typing import NotRequired, TypedDict, cast
 lazy from collections.abc import Iterator
 
-from tbhbdev.content.issue_client import GitHubClient, SubprocessError
-from tbhbdev.content.issue_journal import IssueJournal
-from tbhbdev.content.issue_link_edges import satisfied
-from tbhbdev.content.issue_read import qualified_ref
-from tbhbdev.content.issue_read_snapshot import behind_gateway, gateway_checkpoint
-from tbhbdev.content.issue_snapshot import IssueSnapshotStore, SnapshotScope
+from tbhbdev.content.issue.client import GitHubClient, SubprocessError
+from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.content.issue.link_edges import satisfied
+from tbhbdev.content.issue.read import qualified_ref
+from tbhbdev.content.issue.read_snapshot import behind_gateway, gateway_checkpoint
+from tbhbdev.content.issue.snapshot import IssueSnapshotStore, SnapshotScope
 from tbhbdev.content_model import Json, Refused, split_issue_record
 from tbhbdev.support.touches import parse_touches
 

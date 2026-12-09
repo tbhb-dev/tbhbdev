@@ -6,11 +6,11 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from tbhbdev.content import issue_journal
 from tbhbdev.content import issues as content
-from tbhbdev.content.issue_client import GitHubClient, SubprocessError
-from tbhbdev.content.issue_client import audit as _audit
-from tbhbdev.content.issue_client import visibility as _visibility
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue.client import GitHubClient, SubprocessError
+from tbhbdev.content.issue.client import audit as _audit
+from tbhbdev.content.issue.client import visibility as _visibility
 from tbhbdev.content.issues import IssueRef
 from tbhbdev.content_model import Json, render_issue_body, split_issue_record
 from tbhbdev.pull_request import prose as pr_prose

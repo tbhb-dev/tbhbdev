@@ -11,11 +11,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content import issue_journal, issue_link_checks
-from tbhbdev.content.issue_client import CheckText, Client, IssueRef
-from tbhbdev.content.issue_client import audit as _audit
-from tbhbdev.content.issue_client import visibility as _visibility
-from tbhbdev.content.issue_work_notes import find_comment_by_marker
+from tbhbdev.content.issue import journal as issue_journal
+from tbhbdev.content.issue import link_checks as issue_link_checks
+from tbhbdev.content.issue.client import CheckText, Client, IssueRef
+from tbhbdev.content.issue.client import audit as _audit
+from tbhbdev.content.issue.client import visibility as _visibility
+from tbhbdev.content.issue.work_notes import find_comment_by_marker
 from tbhbdev.content_model import Json, Refused, render_issue_body, split_issue_record
 
 if TYPE_CHECKING:

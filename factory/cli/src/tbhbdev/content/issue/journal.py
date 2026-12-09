@@ -19,7 +19,7 @@ from tbhbdev.support import locks
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 
-    from tbhbdev.content.issue_client import Client, IssueRef
+    from tbhbdev.content.issue.client import Client, IssueRef
     from tbhbdev.content_model import Json
 
 
