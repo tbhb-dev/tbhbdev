@@ -9,7 +9,7 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 cli_py_test(
     name = "test_command",
     srcs = ["test_command.py"],
-    data = ["//factory/cli/tests:identity_testdata"],
+    data = ["//factory/cli/tests/unit/identity:testdata"],
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev:command",

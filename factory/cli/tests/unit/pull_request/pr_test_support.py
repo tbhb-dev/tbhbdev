@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 REAL = Path(__file__).resolve().parents[3]
 WORKSPACE = next(parent.parent for parent in REAL.parents if parent.name == "factory")
 SRC = Path(pr_tools.__file__).parents[2]
-DATA = Path(__file__).parents[2] / "testdata" / "pull_request"
+DATA = Path(__file__).with_name("testdata")
 FIXTURE = DATA / "passing-draft.md"
 TEMPLATE = WORKSPACE / ".github" / "PULL_REQUEST_TEMPLATE.md"
 FAKE = """import json, os, sys
