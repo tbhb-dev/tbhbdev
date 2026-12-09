@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  # The fixtures under fixtures/ are checked as part of support: the legal one
+  # passes and the illegal one fails on the vendors below.
+  support: {in: [".", "fixtures/*"]}
+
+# The factory modules the support module must never import. No component
+# lists them in canUse.
+vendors:
+  cli: {in: go.tbhb.dev/tbhbdev/factory/cli/**}
+  config: {in: go.tbhb.dev/tbhbdev/factory/config/**}
+  x: {in: go.tbhb.dev/tbhbdev/factory/x/**}
+
+deps:
+  support: {mayDependOn: [support]}

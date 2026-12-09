@@ -10,6 +10,7 @@ use (
 	./factory/event-gateway
 	./factory/github-metrics
 	./factory/host-health
+	./factory/support
 	./factory/x
 	./ops/apps/temporal/claimmapper
 	./tools/lint
