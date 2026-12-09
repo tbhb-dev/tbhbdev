@@ -1,5 +1,4 @@
 factory/cli/tests/agent_git_plants.py
-factory/cli/tests/agent_host_example.py
 factory/cli/tests/conftest.py
 factory/cli/tests/driver_scenarios.py
 factory/cli/tests/host_fixtures.py
@@ -65,10 +64,7 @@ factory/cli/tests/unit/agent/driver/test_reviews_io.py
 factory/cli/tests/unit/agent/driver/test_startup_io.py
 factory/cli/tests/unit/agent/driver/test_steering_io.py
 factory/cli/tests/unit/agent/driver/test_version_heal_io.py
-factory/cli/tests/unit/agent/launch/test_ship.py
-factory/cli/tests/unit/agent/run_host/test_command_line.py
 factory/cli/tests/unit/agent/run_host/test_end_record.py
-factory/cli/tests/unit/agent/run_host/test_environment.py
 factory/cli/tests/unit/agent/run_host/test_record_export_io.py
 factory/cli/tests/unit/agent/run_host/test_telemetry.py
 factory/cli/tests/unit/agent/test_agent_credentials.py
