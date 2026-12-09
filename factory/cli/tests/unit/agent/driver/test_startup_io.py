@@ -1,6 +1,5 @@
 """Exercise coordinator startup through fake tools and run records."""
 
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -103,8 +102,7 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
     run = metadata.load(CONFIG, "sample")
     ticks = iter([0, 1, 1, 2])
     sleeps: list[float] = []
-    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
-    mocker.patch.object(startup, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: next(ticks), "sleep": sleeps.append}
     outcomes = iter([False, True])
     timeouts: list[float] = []
 
@@ -124,7 +122,7 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
         )
 
     mocker.patch.object(transport, "read", autospec=True, side_effect=read)
-    assert startup.poll_launch(CONFIG, run, 120) == 0
+    assert startup.poll_launch(CONFIG, run, 120, **clock) == 0
     assert timeouts == [120, 119]
     assert sleeps == [0.5]
 
@@ -139,8 +137,7 @@ def test_shims_extend_launch_poll_budget(
     run = metadata.load(CONFIG, "sample")
     ticks = iter([119, 120, 121, 720])
     sleeps: list[float] = []
-    clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=sleeps.append)
-    mocker.patch.object(startup, "time", autospec=False, new=clock)
+    clock = {"monotonic": lambda: next(ticks), "sleep": sleeps.append}
     phases = [
         transport.Reading("shims", None, launched=False, session=True, text=""),
         transport.Reading(
@@ -155,7 +152,7 @@ def test_shims_extend_launch_poll_budget(
     unconfirmed = mocker.patch.object(
         startup, "unconfirmed", autospec=True, return_value=1
     )
-    assert startup.poll_launch(CONFIG, run, 120) == (0 if launched else 1)
+    assert startup.poll_launch(CONFIG, run, 120, **clock) == (0 if launched else 1)
     assert [call.kwargs["timeout"] for call in read.call_args_list] == [1, 599]
     assert sleeps == [0.5]
     if launched:
