@@ -248,7 +248,7 @@ cli_py_test(
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_host",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/driver:inputs",
         "//factory/cli/src/tbhbdev/agent/driver:version_heal",
         "//factory/cli/src/tbhbdev/install:cli_build",

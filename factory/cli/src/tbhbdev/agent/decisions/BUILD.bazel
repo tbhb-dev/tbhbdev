@@ -14,6 +14,15 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "remote_host",
+    srcs = ["remote_host.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent:model"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/agent/decisions/remote:remote_shell"],
+)
+
+cli_py_library(
     name = "auth",
     srcs = ["auth.py"],
     imports = ["../.."],

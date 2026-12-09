@@ -271,7 +271,7 @@ filegroup(
         "//factory/cli/tests/integration:test_content_review.py",
         "//factory/cli/tests/integration:test_issue.py",
         "//factory/cli/tests/integration/agent:package_files",
-        "//factory/cli/tests/integration/agent/decisions/remote:package_files",
+        "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
         "//factory/cli/tests/integration/bazel:package_files",
         "//factory/cli/tests/integration/ci:package_files",

@@ -36,7 +36,7 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/decisions:limits",
-        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_host",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/tests:agent_driver_example",
         "//factory/cli/tests:agent_example",
         "//factory/cli/tests:conftest",
@@ -83,7 +83,7 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_host",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/tests:agent_driver_example",
@@ -101,8 +101,8 @@ cli_py_test(
     imports = ["../../../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_cleanup",
-        "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_inspection",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_shell",

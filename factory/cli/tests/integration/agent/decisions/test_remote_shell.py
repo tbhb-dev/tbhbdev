@@ -13,9 +13,9 @@ from agent_driver_example import write_standalone_fake
 from agent_example import LINUX, settings
 from remote_script_example import execute, no_session
 
+from tbhbdev.agent.decisions import remote_host
 from tbhbdev.agent.decisions.remote import (
     remote_cleanup,
-    remote_host,
     remote_inspection,
     remote_run,
     remote_shell,

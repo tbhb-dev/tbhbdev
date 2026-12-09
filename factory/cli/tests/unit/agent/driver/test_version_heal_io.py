@@ -15,7 +15,7 @@ from agent_example import settings
 from agent_host_example import commit, git
 
 from tbhbdev.agent import transport
-from tbhbdev.agent.decisions.remote import remote_host
+from tbhbdev.agent.decisions import remote_host
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.inputs import checked_prompt
 from tbhbdev.agent.model import Invalid
