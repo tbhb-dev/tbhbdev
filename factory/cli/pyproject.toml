@@ -408,7 +408,7 @@ ignore-docstrings = true
   "tbhbdev.install.model",
   "tbhbdev.merge.loop_queue",
   "tbhbdev.repo.settings",
-  "tbhbdev.review.review_threads",
+  "tbhbdev.review.threads",
   "tbhbdev.secrets_connect",
   "tbhbdev.support.hook_input",
   "tbhbdev.support.json",
