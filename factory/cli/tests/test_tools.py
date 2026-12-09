@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from unit.agent.test_settings import EXAMPLE
 
 import tbhbdev.guard.agent_model as guard_agent_model
 import tbhbdev.guard.gh_config_dir as guard_gh_config_dir
@@ -36,6 +35,7 @@ from tbhbdev.pull_request import close, rerun
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.repo import bootstrap as repo_bootstrap
 from tbhbdev.review import review
+from tbhbdev.testing.builders.agent_config import EXAMPLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable

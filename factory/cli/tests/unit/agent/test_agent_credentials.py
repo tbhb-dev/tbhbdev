@@ -22,6 +22,7 @@ from tbhbdev import secrets
 from tbhbdev.agent import credentials
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.gh_app import api, runtime, signing
+from tbhbdev.testing.builders.credential_values import VALUES, reader
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,26 +41,12 @@ REVIEW_TOKEN = "example-review-token"  # noqa: S105 -- stub credential
 REVIEW_PERMISSIONS = dict.fromkeys(
     ("contents", "pull_requests", "checks", "statuses", "actions"), "read"
 )
-VALUES = {
-    "example/gh/value": "example-gh-credential",
-    "example/docker/value": (
-        '{"auths":{"example.com":{"auth":"example-docker-credential"}}}'
-    ),
-    "example/signing/key": "example-signing",
-    "example/primary/token": "example-claude",
-    "example/app/client": "example-client",
-}
 
 
 @pytest.fixture(autouse=True)
 def fake_reader(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     calls: list[str] = []
-
-    def read(reference: str, **_kwargs: object) -> str:
-        calls.append(reference)
-        return VALUES[reference]
-
-    monkeypatch.setattr(secrets, "read", read)
+    monkeypatch.setattr(secrets, "read", reader(VALUES, calls))
     return calls
 
 

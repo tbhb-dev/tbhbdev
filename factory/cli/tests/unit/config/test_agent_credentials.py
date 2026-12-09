@@ -1,23 +1,34 @@
 """Agent config credential references, signing keys and the Apps."""
 
 import copy
+import dataclasses
 from typing import cast
 
 import pytest
-from unit.config.test_agent import (
+
+from tbhbdev.config import agent as config
+from tbhbdev.config import model
+from tbhbdev.support.model import Invalid
+from tbhbdev.testing.builders.agent_table import (
     GH_REFERENCE,
     GOOD,
     GOOD_ACCOUNT,
     PATHS,
     REFERENCE,
-    REFERENCE_KEYS,
-    Table,
     edited,
     gh_only,
-    refused,
 )
+lazy from tbhbdev.support.json import Json
 
-from tbhbdev.config import agent as config
+REFERENCE_KEYS = [
+    f.name for f in dataclasses.fields(model.Credentials) if f.name != "account"
+]
+
+
+def refused(table: Json) -> str:
+    with pytest.raises(Invalid) as caught:
+        config.parse(table)
+    return str(caught.value)
 
 
 def test_reference_parts_may_hold_dots_underscores_and_hyphens() -> None:
@@ -37,8 +48,8 @@ def test_reviews_app_references_are_parsed() -> None:
 
 def test_reviews_app_references_are_optional() -> None:
     table = copy.deepcopy(GOOD)
-    accounts = cast("Table", table["credentials"])
-    account = cast("Table", accounts["agent"])
+    accounts = cast("Json", table["credentials"])
+    account = cast("Json", accounts["agent"])
     for key in ("reviews_app_client_id", "reviews_app_pem"):
         del account[key]
     parsed = config.parse(table)
@@ -49,8 +60,8 @@ def test_reviews_app_references_are_optional() -> None:
 @pytest.mark.parametrize("present", ["reviews_app_client_id", "reviews_app_pem"])
 def test_partial_reviews_app_configuration_is_refused(present: str) -> None:
     table = copy.deepcopy(GOOD)
-    accounts = cast("Table", table["credentials"])
-    account = cast("Table", accounts["agent"])
+    accounts = cast("Json", table["credentials"])
+    account = cast("Json", accounts["agent"])
     for key in ("reviews_app_client_id", "reviews_app_pem"):
         if key != present:
             del account[key]
@@ -134,7 +145,7 @@ def test_signing_refuses_unsafe_key_path(value: str) -> None:
 
 def test_pull_requests_app_references_are_optional() -> None:
     table = edited("credentials", "agent", "pull_requests_app_client_id")
-    account = cast("Table", cast("Table", table["credentials"])["agent"])
+    account = cast("Json", cast("Json", table["credentials"])["agent"])
     del account["pull_requests_app_pem"]
     parsed = config.parse(table).credentials[0]
     assert parsed.pull_requests_app_client_id is None
@@ -171,7 +182,7 @@ def test_issues_app_references_are_optional() -> None:
     cred = config.parse(GOOD).credentials[0]
     assert (cred.issues_app_client_id, cred.issues_app_pem) == (None, None)
     table = edited("credentials", "agent", "issues_app_client_id", value="v/i/c")
-    account = cast("Table", cast("Table", table["credentials"])["agent"])
+    account = cast("Json", cast("Json", table["credentials"])["agent"])
     account["issues_app_pem"] = "v/i/p"
     cred = config.parse(table).credentials[0]
     assert (cred.issues_app_client_id, cred.issues_app_pem) == ("v/i/c", "v/i/p")
@@ -196,7 +207,7 @@ def test_requests_app_references_are_a_pair() -> None:
     assert (cred.requests_app_client_id, cred.requests_app_pem) == (None, None)
     table = edited("credentials", "agent", "requests_app_client_id", value="v/r/c")
     assert refused(table) == "[agent.credentials.agent] requests_app_pem is required"
-    account = cast("Table", cast("Table", table["credentials"])["agent"])
+    account = cast("Json", cast("Json", table["credentials"])["agent"])
     account["requests_app_pem"] = "v/r/p"
     cred = config.parse(table).credentials[0]
     assert (cred.requests_app_client_id, cred.requests_app_pem) == ("v/r/c", "v/r/p")
