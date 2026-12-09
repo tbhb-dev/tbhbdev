@@ -39,7 +39,6 @@ exports_files([
     "test_prose_check.py",
     "test_runner.py",
     "test_telemetry.py",
-    "test_testing.py",
     "test_userconfig.py",
     "test_version.py",
 ])
@@ -360,6 +359,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/testing:__init__",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -521,15 +521,5 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:issue",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_testing",
-    srcs = ["test_testing.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev/testing:__init__",
-        "//factory/cli/tests:conftest",
     ],
 )
