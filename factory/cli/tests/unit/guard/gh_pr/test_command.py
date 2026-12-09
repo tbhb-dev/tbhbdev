@@ -104,6 +104,20 @@ def test_claude_and_codex_deny_contract(
     }
 
 
+def test_run_refuses_gh_pr_create_outside_a_tbhb_dev_origin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A run's checkout may not name a tbhb-dev origin; the run marker still blocks."""
+    monkeypatch.setattr(hook, "in_tbhb_dev", lambda _cwd=None: False)
+    stdin = json.dumps(with_command(CLAUDE_PAYLOAD, "gh pr create --draft"))
+    monkeypatch.delenv("TBHBDEV_AGENT_RUN", raising=False)
+    assert run_main(monkeypatch, capsys, stdin) == (0, "", "")
+    monkeypatch.setenv("TBHBDEV_AGENT_RUN", "1")
+    code, out, err = run_main(monkeypatch, capsys, stdin)
+    assert (code, err) == (0, "")
+    assert CREATE in json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+
+
 def test_antigravity_deny_contract(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
