@@ -51,4 +51,4 @@ def test_a_date_the_test_exports_reaches_the_commit(
 
     git(tmp_path, "commit", "--allow-empty", "-qm", "base")
 
-    assert git(tmp_path, "log", "-1", "--format=%cI") == "2026-01-01T00:00:00+00:00"
+    assert git(tmp_path, "log", "-1", "--format=%ct") == "1767225600"
