@@ -60,7 +60,7 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	roots, err := loadRoots(cfg)
+	roots, err := loadRoots(cfg.root)
 	if err == nil {
 		var state string
 
@@ -77,15 +77,15 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-func loadRoots(cfg certConfig) (*x509.CertPool, error) {
-	data, err := os.ReadFile(cfg.root)
+func loadRoots(path string) (*x509.CertPool, error) {
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("read the root: %w", err)
 	}
 
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(data) {
-		return nil, fmt.Errorf("%w: %s", errNoCertificate, cfg.root)
+		return nil, fmt.Errorf("%w: %s", errNoCertificate, path)
 	}
 
 	return roots, nil

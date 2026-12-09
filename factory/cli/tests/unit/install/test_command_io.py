@@ -9,8 +9,10 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.install.conftest import make_repo
-from unit.install.expectations import (
+
+from tbhbdev.gh_app import shim as gh_shim
+from tbhbdev.install import command, hooks
+from tbhbdev.testing.builders.install_expectations import (
     FOREIGN_CONFIG,
     THEIRS,
     marked,
@@ -19,14 +21,12 @@ from unit.install.expectations import (
     trust_hash,
     trusted_in,
 )
-
-from tbhbdev.gh_app import shim as gh_shim
-from tbhbdev.install import command, hooks
+from tbhbdev.testing.builders.install_world import make_repo
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from unit.install.conftest import World
+    from tbhbdev.testing.builders.install_world import World
 
 
 def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:

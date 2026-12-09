@@ -14,11 +14,15 @@ components:
   support: {in: [".", "fixtures/*"]}
   files: {in: "files"}
   filestest: {in: "files/filestest"}
+  testkit: {in: testkit}
   errs: {in: errs}
 
 # The factory modules the support module must never import. No component
 # lists them in canUse.
 vendors:
+  cobra: {in: github.com/spf13/cobra}
+  pflag: {in: github.com/spf13/pflag}
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
   rapid: {in: pgregory.net/rapid}
   cli: {in: go.tbhb.dev/tbhbdev/factory/cli/**}
   config: {in: go.tbhb.dev/tbhbdev/factory/config/**}
@@ -30,4 +34,7 @@ deps:
     mayDependOn: [files]
     canUse: [rapid]
   filestest: {mayDependOn: [filestest]}
+  testkit:
+    mayDependOn: [testkit]
+    canUse: [cobra, pflag, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}

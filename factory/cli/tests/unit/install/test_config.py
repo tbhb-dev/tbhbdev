@@ -5,10 +5,10 @@ import os
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from unit.install.expectations import THEIRS, marked
 
 from tbhbdev.install import config as harness_config
 from tbhbdev.install import files, hooks
+from tbhbdev.testing.builders.install_expectations import THEIRS, marked
 
 if TYPE_CHECKING:
     from pathlib import Path

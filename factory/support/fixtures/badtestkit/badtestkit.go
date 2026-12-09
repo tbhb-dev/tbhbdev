@@ -7,7 +7,7 @@ package badtestkit
 import (
 	"testing"
 
-	"go.tbhb.dev/tbhbdev/factory/x/testkit"
+	"go.tbhb.dev/tbhbdev/factory/support/testkit"
 )
 
 // Isolate calls testkit.IsolatedHome from a non-test file to exercise depguard rejection.

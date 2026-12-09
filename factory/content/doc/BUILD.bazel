@@ -11,6 +11,8 @@ go_library(
     name = "doc",
     srcs = [
         "doc.go",
+        "marker.go",
+        "record.go",
         "section.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/content/doc",
@@ -19,7 +21,11 @@ go_library(
 
 go_test(
     name = "doc_test",
-    srcs = ["doc_test.go"],
+    srcs = [
+        "doc_test.go",
+        "record_test.go",
+    ],
+    data = ["//factory/content:testdata"],
     visibility = ["//factory/content:__pkg__"],
     deps = [":doc"],
 )

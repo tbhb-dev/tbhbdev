@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_go//go:def.bzl", "go_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
@@ -21,8 +22,10 @@ filegroup(
         "//factory/support/errs:repo_files",
         "//factory/support/files:repo_files",
         "//factory/support/files/filestest:repo_files",
+        "//factory/support/fixtures/badtestkit:repo_files",
         "//factory/support/fixtures/illegal:repo_files",
         "//factory/support/fixtures/legal:repo_files",
+        "//factory/support/testkit:repo_files",
     ],
 )
 
@@ -38,12 +41,14 @@ SUPPORT_GO_TARGETS = [
     "//factory/support/errs",
     "//factory/support/files",
     "//factory/support/files/filestest",
+    "//factory/support/testkit",
 ]
 
 SUPPORT_TEST_TARGETS = [
     "//factory/support/errs:errs_test",
     "//factory/support/files:files_test",
     "//factory/support/files/filestest:filestest_test",
+    "//factory/support/testkit:testkit_test",
 ]
 
 # The module passes, with a package that imports only what it allows.
@@ -88,7 +93,7 @@ golangci_lint_test(
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [":module_files"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@support_go_mod_proxy//:proxy",
@@ -96,7 +101,7 @@ go_mod_scan_test(
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [":module_files"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@support_go_mod_proxy//:proxy",
@@ -128,4 +133,33 @@ format_test(
     ],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/support",
+)
+
+golangci_lint_test(
+    name = "proof_badtestkit",
+    srcs = ["//factory/support/fixtures/badtestkit"],
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_badtestkit_fails",
+    pattern = "\\(depguard\\)",
+    test = ":proof_badtestkit",
+)
+
+genquery(
+    name = "testkit_attrs_query",
+    testonly = True,
+    expression = "//factory/support/testkit:testkit",
+    opts = ["--output=xml"],
+    scope = ["//factory/support/testkit"],
+)
+
+sh_test(
+    name = "testkit_testonly_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["testkit_testonly_test.sh"],
+    args = ["$(rootpath :testkit_attrs_query)"],
+    data = [":testkit_attrs_query"],
 )
