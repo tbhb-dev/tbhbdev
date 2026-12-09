@@ -10,8 +10,8 @@ lazy from pathlib import Path
 import pytest
 from unit.content.issue_create_cases import RECOVERY_CASES, RecoveryClient
 
-from tbhbdev.content import issue_relationships as ir
 from tbhbdev.content import issues as cw
+from tbhbdev.content.issue import relationships as ir
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 
