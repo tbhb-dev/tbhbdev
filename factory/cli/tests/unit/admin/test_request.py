@@ -18,8 +18,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tbhbdev import secrets
 from tbhbdev.admin import command as admin
-from tbhbdev.admin import policy, request
+from tbhbdev.admin import request
 from tbhbdev.admin.audit import Audit, RefusedError
+from tbhbdev.admin.policy import rules
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 
@@ -230,7 +231,7 @@ def test_scope_and_real_mint(
     if "/" in target:
         expected["repositories"] = ["widget"]
     assert json.loads(fake.requests[1].content) == expected
-    decision = policy.check(method, path)
+    decision = rules.check(method, path)
     assert request.scope(decision, method) == (target, permissions)
     jwt = fake.requests[0].headers["authorization"].split()[1]
     assert (
@@ -865,7 +866,7 @@ def test_graphql_request_scope_and_audit(fake: Fake) -> None:
         "query": 'mutation C { createProjectV2(input: {title: "W"}) { id } }',
         "variables": {"o": "O_1"},
     }
-    decision = policy.check("POST", "/graphql", body)
+    decision = rules.check("POST", "/graphql", body)
     assert request.scope(decision, "POST") == (
         "tbhb-dev",
         {"organization_projects": "write"},

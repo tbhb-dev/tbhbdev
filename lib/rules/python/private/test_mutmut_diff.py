@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 from typing import cast
 
 import pytest
+lazy from pytest_mock import MockerFixture, MockType
 
 from private import mutmut_report as mr
 
@@ -446,11 +447,22 @@ def test_choose(unit: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def runs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[list[str]]:
+def mutmut_double(mocker: MockerFixture) -> MockType:
+    """The mock that stands in for `mutmut`; a fixture sets what it does."""
+    return mocker.patch.object(mr, "mutmut", autospec=True)
+
+
+@pytest.fixture
+def runs(
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    mutmut_double: MockType,
+    tmp_path: Path,
+) -> list[list[str]]:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(mr.os, "cpu_count", lambda: 16)
+    mocker.patch.object(mr.os, "cpu_count", autospec=True, return_value=16)
     for name in ("CPU_MAX", "V1_QUOTA", "V1_PERIOD"):
-        monkeypatch.setattr(mr, name, Path("/nonexistent") / name)
+        mocker.patch.dict(vars(mr), {name: Path("/nonexistent") / name})
     calls: list[list[str]] = []
 
     def fake(args: list[str], log: Path) -> subprocess.CompletedProcess[str]:
@@ -459,7 +471,7 @@ def runs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[list[str]]:
         out = "    pkg.other.x_f__mutmut_1: survived\n" if args[0] == "results" else ""
         return subprocess.CompletedProcess(args, 0, out, "")
 
-    monkeypatch.setattr(mr, "mutmut", fake)
+    mutmut_double.mock.configure_mock(side_effect=fake)
     return calls
 
 
@@ -475,12 +487,12 @@ def test_run_diff(runs: list[list[str]], capsys: pytest.CaptureFixture[str]) -> 
 
 def test_run_diff_caps_the_workers_at_the_cpu_quota(
     runs: list[list[str]],
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / "cpu.max").write_text("200000 100000\n")
-    monkeypatch.setattr(mr, "CPU_MAX", tmp_path / "cpu.max")
+    mocker.patch.dict(vars(mr), CPU_MAX=tmp_path / "cpu.max")
     mr.run_diff(Path("log"), mr.Selection(globs=["pkg.other.x_f__mutmut_*"]), 0)
     assert runs[0] == ["run", "--max-children", "2", "pkg.other.x_f__mutmut_*"]
     assert capsys.readouterr().err == (
@@ -582,10 +594,11 @@ def test_main_overrides_the_worker_cap_in_a_diff(
     unit: Path,
     runs: list[list[str]],
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.chdir(unit)
-    monkeypatch.setattr(mr, "max_children", None)
+    mocker.patch.dict(vars(mr), max_children=None)
     (unit / "pyproject.toml").write_text('[tool.mutmut]\nsource_paths = ["src"]\n')
     changes = changes_file(unit, {"cli/src/pkg/other.py": [[2, 2]]})
     assert mr.main(["report", "log", "7", str(changes), "cli"]) == 0
@@ -618,9 +631,7 @@ def test_main_skips_only_with_the_source_paths_attribute(
 
 
 @pytest.fixture
-def scripted(
-    monkeypatch: pytest.MonkeyPatch, runs: list[list[str]]
-) -> dict[str, object]:
+def scripted(mutmut_double: MockType, runs: list[list[str]]) -> dict[str, object]:
     """Script what the fake mutmut prints for `results` and how each command exits."""
     script: dict[str, object] = {"results": "", "codes": {}}
 
@@ -633,7 +644,7 @@ def scripted(
         out = script["results"] if args[0] == "results" else ""
         return subprocess.CompletedProcess(args, codes.get(args[0], 0), str(out), "")
 
-    monkeypatch.setattr(mr, "mutmut", fake)
+    mutmut_double.mock.configure_mock(side_effect=fake)
     return script
 
 

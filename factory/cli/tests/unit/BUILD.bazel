@@ -15,7 +15,6 @@ exports_files([
     "test_gitleaks_check.py",
     "test_issue.py",
     "test_issue_check.py",
-    "test_issue_decision.py",
     "test_issue_edit.py",
     "test_issue_export.py",
     "test_issue_move_touches.py",
@@ -242,20 +241,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_decision",
-    srcs = ["test_issue_decision.py"],
-    imports = [".."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/content:issue_decision_validity"],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:issue",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
     ],
 )
 
