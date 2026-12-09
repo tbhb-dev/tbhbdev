@@ -42,7 +42,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_threads",
-        "//factory/cli/src/tbhbdev/support:github_graphql",
+        "//factory/cli/src/tbhbdev/support/github:graphql",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests/integration/review:test_review_doc_support",
         "@cli_pip//pytest",

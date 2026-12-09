@@ -31,7 +31,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/support:gh_command",
-        "//factory/cli/src/tbhbdev/support:github_rest",
+        "//factory/cli/src/tbhbdev/support/github:rest",
         "@cli_pip//httpx2",
     ],
 )

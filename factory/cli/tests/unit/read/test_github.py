@@ -14,7 +14,8 @@ from tbhbdev.content import issue_snapshot as snap
 from tbhbdev.content_model import Refused
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.read import github
-from tbhbdev.support import gh_command, github_rest
+from tbhbdev.support import gh_command
+from tbhbdev.support.github import rest as github_rest
 
 if TYPE_CHECKING:
     from pathlib import Path

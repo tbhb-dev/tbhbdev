@@ -8,7 +8,8 @@ import httpx2
 
 from tbhbdev import userconfig
 from tbhbdev.gh_app import shim as gh_shim
-from tbhbdev.support import gh_command, github_rest
+from tbhbdev.support import gh_command
+from tbhbdev.support.github import rest as github_rest
 
 HOST = "github.com"
 TIMEOUT = 20

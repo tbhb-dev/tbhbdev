@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, override
 
 from tbhbdev.gh_app.state import parse_epoch
-from tbhbdev.support.github import valid_repo
+from tbhbdev.support.github.repo import valid_repo
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
