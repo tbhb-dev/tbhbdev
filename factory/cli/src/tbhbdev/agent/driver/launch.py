@@ -3,11 +3,13 @@
 import errno
 import locale
 import os
+import re
 import secrets
 import shlex
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+from uuid import uuid7
 
 from tbhbdev import telemetry
 from tbhbdev.agent import worktree_errors
@@ -31,6 +33,9 @@ if TYPE_CHECKING:
 
 
 _LOOKUP_SECONDS = 30
+_LABEL_LIMIT = 63
+_ID_DIGITS = 8
+_NOT_LABEL = re.compile(r"[^a-z0-9]+")
 # The launching account's HTTPS credential: `gh` reads its own config.
 _CREDENTIAL_HELPER = "credential.helper=!gh auth git-credential"
 _LOOKUP_ENV = (
@@ -93,6 +98,14 @@ def listing(repository: str, ref: str) -> str:
     return done.stdout.decode(encoding)
 
 
+def run_slug(name: str, run_id: str) -> str:
+    """A DNS label: the shortened NAME and the random tail of RUN_ID."""
+    tail = run_id.replace("-", "")[-_ID_DIGITS:]
+    room = _LABEL_LIMIT - _ID_DIGITS - 1
+    short = _NOT_LABEL.sub("-", name.lower()).strip("-")[:room].rstrip("-")
+    return f"{short or 'run'}-{tail}"
+
+
 def prepare(
     settings: Settings, args: argparse.Namespace, *, host: Host | None = None
 ) -> Run:
@@ -119,6 +132,8 @@ def prepare(
         datetime.now(UTC).isoformat(),
         secrets.token_hex(16),
     )
+    result.run_id = str(uuid7())
+    result.run_slug = run_slug(args.name, result.run_id)
     result.launched_by = launched_by
     result.ignore_limits = args.ignore_limits
     return result
