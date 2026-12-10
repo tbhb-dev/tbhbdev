@@ -74,4 +74,4 @@ When a `factory/cli` package starts to import `factory/config` or `factory/x`, a
 
 ## C4 workspace
 
-[workspace.dsl](workspace.dsl) extends the root workspace at `docs/architecture/workspace.dsl`. It has one container for each Go module, `factory/cli`, `factory/config`, and `factory/x`, and one component for each row of the components section and of the config and shared packages table. Its relationships are the allowed edges and nothing else. The workspace has a component view for each container, and a context view and a container view for the tool.
+[workspace.dsl](workspace.dsl) extends the [root workspace](../../../docs/architecture/factory/workspace.dsl). It has one container for each Go module, `factory/cli`, `factory/config`, and `factory/x`, and one component for each row of the components section and of the config and shared packages table. Its relationships are the allowed edges and nothing else. The workspace has a component view for each container, and a context view and a container view for the tool.

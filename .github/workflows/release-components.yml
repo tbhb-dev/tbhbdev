@@ -10,9 +10,8 @@ name: release-components
 # GitHub release with the merged pull requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
 #
-# The image job selects by release state, not by run event. It reads the newest
-# `factory/api/v*` tag and publishes only when that tag's GitHub release has no
-# `release-image.json`; otherwise it logs a skip and succeeds. It builds and
+# Each image job selects the newest tag of its component and publishes only
+# when that tag's GitHub release has no `release-image.json`. It builds and
 # hashes at `refs/tags/$tag`, so a rerun never builds newer code than the
 # release. It builds the image, pushes it by digest, attests the digest, adds
 # the version tags and uploads release-image.json (the digest and Compose hash)
@@ -22,6 +21,7 @@ name: release-components
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -32,7 +32,7 @@ concurrency:
 jobs:
   release:
     name: Release the changed components
-    if: vars.RELEASE_COMPONENTS != ''
+    if: github.ref == 'refs/heads/main' && vars.RELEASE_COMPONENTS != ''
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: component-release
@@ -71,9 +71,12 @@ jobs:
           done
 
   image:
-    name: Publish the API image
+    name: Publish the ${{ matrix.service }} image
     needs: release
-    if: vars.RELEASE_COMPONENTS != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api, events]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -83,9 +86,9 @@ jobs:
       id-token: write
       packages: write
     env:
-      COMPONENT: factory/api
-      REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-api
-      COMPOSE: ops/apps/api/compose.yaml
+      COMPONENT: factory/${{ matrix.service }}
+      REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service }}
+      COMPOSE: ops/apps/${{ matrix.service }}/compose.yaml
     steps:
       - name: Checkout the triggering commit with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -132,7 +135,7 @@ jobs:
       - name: Build the image index
         if: steps.release.outputs.tag != ''
         shell: bash
-        run: bazelisk build --config=ci //factory/api/container:image_multiarch
+        run: bazelisk build --config=ci "//${COMPONENT}/container:image_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
@@ -150,8 +153,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bazelisk run --config=ci //factory/api/container:image_push
-          layout="$(bazelisk cquery --config=ci --output=files //factory/api/container:image_multiarch 2>/dev/null)"
+          bazelisk run --config=ci "//${COMPONENT}/container:image_push"
+          layout="$(bazelisk cquery --config=ci --output=files "//${COMPONENT}/container:image_multiarch" 2>/dev/null)"
           digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
           {
             echo "layout=$layout"
@@ -189,8 +192,8 @@ jobs:
           pushed=$(docker buildx imagetools inspect "$REPOSITORY@$DIGEST" --format '{{.Manifest.Digest}}')
           verified=$(gh attestation verify "oci://$REPOSITORY@$DIGEST" --owner tbhb-dev --format json)
           attested=$(jq -r '.[0].verificationResult.statement.subject[0].digest.sha256 | "sha256:" + .' <<<"$verified")
-          bash factory/api/container/release_image.sh "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" \
-            "$RUNNER_TEMP/release-image.json" "$COMPOSE"
+          git show "$GITHUB_SHA:.github/release-image.sh" |
+            bash -s -- "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" "$RUNNER_TEMP/release-image.json" "$COMPOSE"
           gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
 
       - name: Pull the image anonymously

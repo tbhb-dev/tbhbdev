@@ -12,6 +12,7 @@ import jinja2
 import jinja2.nativetypes
 import pytest
 import yaml
+from ansible.plugins.filter.core import to_bool
 
 ANSIBLE = next(
     path / "ansible"
@@ -93,11 +94,17 @@ def _assertions() -> list[str]:
     return task["ansible.builtin.assert"]["that"]
 
 
-def _passes(inputs: dict[str, object]) -> bool:
+def _environment() -> jinja2.Environment:
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.filters["bool"] = to_bool
     environment.tests["match"] = lambda value, pattern: bool(
         isinstance(value, str) and re.match(pattern, value)
     )
+    return environment
+
+
+def _passes(inputs: dict[str, object]) -> bool:
+    environment = _environment()
     return all(
         environment.compile_expression(expression)(**inputs)
         for expression in _assertions()
@@ -276,7 +283,7 @@ def test_the_environment_file_holds_no_secret_and_every_secret_is_looked_up() ->
 
 def test_rendered_env_file_sets_all_compose_variables() -> None:
     (env_task,) = (t for t in _file_tasks() if "lookup(" not in str(t))
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment = _environment()
     rendered = environment.from_string(
         env_task["ansible.builtin.copy"]["content"]
     ).render(**INPUTS)
@@ -289,9 +296,7 @@ def test_rendered_env_file_sets_all_compose_variables() -> None:
 
 def _storage_env_lines(inputs: dict[str, object]) -> list[str]:
     (env_task,) = (t for t in _file_tasks() if "lookup(" not in str(t))
-    environment = jinja2.Environment(
-        undefined=jinja2.StrictUndefined, trim_blocks=True, lstrip_blocks=True
-    )
+    environment = _environment().overlay(trim_blocks=True, lstrip_blocks=True)
     rendered = environment.from_string(
         env_task["ansible.builtin.copy"]["content"]
     ).render(**inputs)
@@ -304,6 +309,7 @@ def test_default_storage_keeps_the_host_bind_mounts() -> None:
         "POSTGRES_DATA_DIR=/var/lib/postgres",
         "POSTGRES_LOG_DIR=/var/log/postgres",
         "POSTGRES_OTLP_ENDPOINT=http://o11y.internal:4318",
+        "COMPOSE_PROFILES=tailscale",
         "POSTGRES_OVERLAY_HOST=postgres-prod",
         "POSTGRES_ENVIRONMENT=production",
     ]
@@ -344,18 +350,34 @@ def test_docker_storage_gives_the_volumes_to_the_image_owner() -> None:
     assert argv[argv.index("--cap-add") + 1] == "CHOWN"
 
 
-def test_rendered_secret_files_use_lookup_and_expected_destinations() -> None:
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
-    environment.globals["lookup"] = lambda *_: "fake-secret"
+@pytest.mark.parametrize("enabled", [True, False])
+def test_rendered_secret_files_use_lookup_and_expected_destinations(
+    enabled: bool,
+) -> None:
+    inputs = INPUTS.copy()
+    if not enabled:
+        inputs["postgres_tailscale_enabled"] = False
+        del inputs["postgres_overlay_host"], inputs["postgres_ts_authkey_ref"]
+    assert _passes(inputs)
+    environment = _environment()
+    lookups = []
+
+    def lookup(_plugin: str, command: str) -> str:
+        lookups.append(command)
+        return "fake-secret"
+
+    environment.globals["lookup"] = lookup
     environment.filters["quote"] = shlex.quote
     environment.filters["urlencode"] = lambda value: str(value)
     dests = set()
     for task in _file_tasks():
+        if not environment.compile_expression(task.get("when", "true"))(**inputs):
+            continue
         copy = task["ansible.builtin.copy"]
-        dest = environment.from_string(copy["dest"]).render(**INPUTS)
+        dest = environment.from_string(copy["dest"]).render(**inputs)
         dests.add(dest.removeprefix("/opt/postgres/"))
         if "lookup(" in copy["content"]:
-            rendered = environment.from_string(copy["content"]).render(**INPUTS)
+            rendered = environment.from_string(copy["content"]).render(**inputs)
             assert "fake-secret" in rendered
     exporter = (
         environment.from_string(
@@ -376,21 +398,29 @@ def test_rendered_secret_files_use_lookup_and_expected_destinations() -> None:
         ".secrets/pgbouncer_userlist",
         ".secrets/postgres-exporter.env",
         ".secrets/pgbouncer-exporter.env",
-        ".secrets/ts_authkey",
-    }
+    } | ({".secrets/ts_authkey"} if enabled else set())
+    auth_key = INPUTS["postgres_ts_authkey_ref"]
+    assert any(command.endswith(f" {auth_key}") for command in lookups) is enabled
 
 
 def test_the_specs_require_every_variable_the_tasks_check() -> None:
     options = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())[
         "argument_specs"
     ]["main"]["options"]
-    optional = {"postgres_storage", "postgres_data_dir", "postgres_log_dir"}
+    optional = {
+        "postgres_storage",
+        "postgres_data_dir",
+        "postgres_log_dir",
+        "postgres_overlay_host",
+        "postgres_ts_authkey_ref",
+    }
     required = {name for name, option in options.items() if option.get("required")}
     assert required == set(INPUTS) - optional
     assert not any(options[name].get("required") for name in optional)
     assert set(options) - required == optional | {
         "postgres_limits",
         "postgres_environment",
+        "postgres_tailscale_enabled",
     }
 
 
@@ -420,6 +450,7 @@ def test_proof_playbook_checks_pg_up_databases_and_each_login() -> None:
         tailscale["name"]
     ]
     assert tailscale["when"] == "postgres_service_host is defined"
+    assert not _environment().compile_expression(tailscale["when"])()
     assert tailscale["no_log"] is True
     argv = tailscale["ansible.builtin.command"]["argv"]
     assert argv[argv.index("-h") + 1] == "{{ postgres_service_host }}"
@@ -509,6 +540,7 @@ def _run_up(
     *,
     image: bool = True,
     networks: tuple[str, ...] = (),
+    **inputs: object,
 ) -> Run:
     if ps is None:
         ps = _lines([_container(service) for service in SERVICES])
@@ -520,11 +552,15 @@ def _run_up(
     build.chmod(build.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "log"
     log.touch()
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment = _environment()
     environment.filters["from_json"] = json.loads
     native = jinja2.nativetypes.NativeEnvironment(undefined=jinja2.StrictUndefined)
-    native.filters["from_json"] = json.loads
-    variables: dict = {"postgres_root": str(tmp_path), "postgres_storage": "host"}
+    native.filters.update(environment.filters)
+    variables: dict = {
+        "postgres_root": str(tmp_path),
+        "postgres_storage": "host",
+        **inputs,
+    }
     failed = False
     for task in _tasks("up.yml"):
         if "ansible.builtin.command" not in task:
@@ -601,6 +637,21 @@ def test_up_starts_compose_and_waits_for_all_services(tmp_path: Path) -> None:
         "ps --all --format json",
         "exec -T postgres pg_isready -U postgres -d postgres",
     ]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_tailscale_profile_controls_the_running_services(
+    tmp_path: Path, enabled: bool
+) -> None:
+    inputs = {} if enabled else {"postgres_tailscale_enabled": False}
+    services = _services(_env_lines(**inputs))
+    assert set(services) == set(SERVICES) - (set() if enabled else {"ts"})
+    run = _run_up(tmp_path, _lines([_container(s) for s in services]), **inputs)
+    assert not run.failed
+    if not enabled:
+        assert run.commands.index("--profile tailscale rm --stop --force ts") < (
+            run.commands.index("up -d --wait --remove-orphans")
+        )
 
 
 def test_up_creates_a_missing_network_before_compose_starts(tmp_path: Path) -> None:
@@ -692,10 +743,7 @@ DEFAULT_LIMITS = {
 
 
 def _env_lines(**extra: object) -> list[str]:
-    (task,) = (t for t in _file_tasks() if "lookup(" not in str(t))
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True)
-    content = task["ansible.builtin.copy"]["content"]
-    return environment.from_string(content).render(**INPUTS, **extra).splitlines()
+    return _storage_env_lines(INPUTS | extra)
 
 
 def _services(lines: list[str]) -> dict[str, dict]:
@@ -708,7 +756,13 @@ def _services(lines: list[str]) -> dict[str, dict]:
     text = re.sub(
         r"\$\{(\w+)(?::[-?]([^}]*))?\}", value, (APP / "compose.yaml").read_text()
     )
-    return yaml.safe_load(text)["services"]
+    profiles = values.get("COMPOSE_PROFILES", "").split(",")
+    return {
+        name: service
+        for name, service in yaml.safe_load(text)["services"].items()
+        if not service.get("profiles")
+        or set(service["profiles"]).intersection(profiles)
+    }
 
 
 def test_limits_from_the_input_cap_every_service() -> None:

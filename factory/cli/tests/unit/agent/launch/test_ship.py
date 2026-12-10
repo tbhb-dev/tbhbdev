@@ -32,12 +32,15 @@ def sample_run(digest: str | None = DIGEST) -> Run:
     return run
 
 
-@pytest.mark.parametrize("schema", [None, '{"type":"object"}'])
+@pytest.mark.parametrize(
+    ("schema", "designs"),
+    [(None, None), ('{"type":"object"}', '{"sample.md":"notes"}')],
+)
 def test_send_streams_owner_inputs_and_bundle(
-    mocker: MockerFixture, schema: str | None
+    mocker: MockerFixture, schema: str | None, designs: str | None
 ) -> None:
     cfg, run, bundle = settings(), sample_run(), b"packed-cli-bytes"
-    inputs = Inputs('{"v":2}', "brief text\n", schema, run.owner)
+    inputs = Inputs('{"v":2}', "brief text\n", schema, run.owner, designs=designs)
     shell = mocker.patch.object(transport, "shell", autospec=True, return_value="")
     ship.send(cfg, LINUX, run, bundle, inputs, 42.5, SCAN)
 
@@ -67,6 +70,8 @@ def test_send_streams_owner_inputs_and_bundle(
     }
     if schema is not None:
         expected["sample.schema.json"] = (0o600, schema.encode())
+    if designs is not None:
+        expected["sample.designs.json"] = (0o600, designs.encode())
     assert contents == expected
 
 

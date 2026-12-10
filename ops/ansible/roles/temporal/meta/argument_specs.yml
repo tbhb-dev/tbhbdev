@@ -12,10 +12,13 @@ argument_specs:
         type: path
         required: true
         description: Absolute directory of the Compose project; the role writes .env and .secrets beneath it.
+      temporal_tailscale_enabled:
+        type: bool
+        default: true
+        description: Run the Tailscale sidecar and advertise the Temporal tag.
       temporal_overlay_host:
         type: str
-        required: true
-        description: Tailnet host name of the server, the TEMPORAL_OVERLAY_HOST of the project.
+        description: Tailnet host name of the server. Required when the Tailscale sidecar is enabled.
       temporal_otlp_endpoint:
         type: str
         required: true
