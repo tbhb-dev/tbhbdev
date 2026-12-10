@@ -48,7 +48,11 @@ def review_key(run: Run) -> tuple[str, str | None, Profile]:
     return canonical_repo(run.request.repo), run.request.commit, run.request.profile
 
 
-def check_live_review(run: Run, other: Run, live: int) -> None:
+def probe_note(failure: str | None) -> str:
+    return "" if failure is None else f" (host probe failed: {failure})"
+
+
+def check_live_review(run: Run, other: Run, live: int, failure: str | None) -> None:
     if live >= MAX_LIVE_REVIEWS:
         message = (
             f"{run.name}: {run.request.repo}@{run.request.commit} already has "
@@ -61,7 +65,8 @@ def check_live_review(run: Run, other: Run, live: int) -> None:
     message = (
         f"{run.name}: run {other.name} already reviews "
         f"{run.request.repo}@{run.request.commit} with the "
-        f"{run.request.profile.value} profile and hasn't ended. "
+        f"{run.request.profile.value} profile and hasn't ended"
+        f"{probe_note(failure)}. "
         f"Check `tbhbdev agent status {other.name}` and use "
         f"`tbhbdev agent clean --force {other.name}` once it ends. "
         "For concurrent reviewers, launch both with distinct --variant values"
