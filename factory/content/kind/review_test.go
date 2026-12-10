@@ -17,9 +17,12 @@ func TestReviewBodies(t *testing.T) {
 	t.Parallel()
 
 	const (
-		draft = "## Summary\n\nThe cache can retain stale entries.\n\n## Verification\n\n- Ran cache tests.\n"
-		reply = "Re review 12 (head 01234567): Fixed the cache."
-		mark  = "<!-- tbhb-reply v1 review=12 -->"
+		subject = "feat(content): add the commit kind"
+		merged  = subject + " (#7)"
+		title   = "# Use one kind per format\n\nWe chose it.\n"
+		draft   = "## Summary\n\nThe cache can retain stale entries.\n\n## Verification\n\n- Ran cache tests.\n"
+		reply   = "Re review 12 (head 01234567): Fixed the cache."
+		mark    = "<!-- tbhb-reply v1 review=12 -->"
 	)
 
 	for _, test := range []struct {
@@ -36,6 +39,14 @@ func TestReviewBodies(t *testing.T) {
 		{kind.ReviewDismissal(), strings.Repeat("é", 200), []string{
 			"", "Superseded.\n", "Two\u2028lines.", strings.Repeat("é", 201), "Superseded. " + mark,
 		}, doc.Text},
+		{kind.Commit(), subject + "\r\n\nBody.\n", []string{
+			"", "update", "feat: wip", "fixup! " + subject, "rescue: " + subject, "fix: fix", "Add a thing",
+			"feat: " + strings.Repeat("a", 70),
+		}, doc.Text},
+		{kind.MergeCommit(), merged + "\n\nBody.\n", []string{merged, subject + "\n\nBody.\n", merged + "\n\n \n"}, doc.Text},
+		{kind.DecisionRecord(), "\n" + title + "\n## Context\n\nWhy.\n", []string{
+			"", "No title.\n", "## Context\n\n" + title, title + "\n# Second\n", "#\n",
+		}, doc.Markdown},
 	} {
 		t.Run(test.content.Name, func(t *testing.T) {
 			t.Parallel()
@@ -60,14 +71,19 @@ func TestReviewBodies(t *testing.T) {
 func TestReviewProfiles(t *testing.T) {
 	t.Parallel()
 
+	const valeConfig = ".vale.ini"
+
 	draft := kind.LintProfile{
-		ValePath:    ".vale.ini",
+		ValePath:    valeConfig,
 		ValeSection: ".github/PULL_REQUEST_REVIEW_DRAFT.md",
 		CSpell:      false,
 		Rumdl:       false,
 	}
 
 	var plain kind.LintProfile
+
+	message := kind.LintProfile{ValePath: valeConfig, ValeSection: "COMMIT_EDITMSG", CSpell: false, Rumdl: false}
+	record := kind.LintProfile{ValePath: valeConfig, ValeSection: "DECISION_RECORD.md", CSpell: true, Rumdl: true}
 
 	for _, test := range []struct {
 		content  kind.Kind
@@ -79,6 +95,9 @@ func TestReviewProfiles(t *testing.T) {
 		{kind.ReviewVerdict(), "review-verdict", "verdict", draft},
 		{kind.ReviewReply(), "review-reply", "", plain},
 		{kind.ReviewDismissal(), "review-dismissal", "", plain},
+		{kind.Commit(), "commit", "", message},
+		{kind.MergeCommit(), "merge-commit", "", message},
+		{kind.DecisionRecord(), "decision-record", "", record},
 	} {
 		if test.content.Name != test.name || test.content.Lint != test.profile {
 			t.Errorf("%s: got name %q and profile %+v", test.name, test.content.Name, test.content.Lint)
