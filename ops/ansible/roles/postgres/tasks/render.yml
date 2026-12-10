@@ -84,8 +84,14 @@
 - name: render | Write the Compose environment file
   ansible.builtin.copy:
     content: |
+      {% if postgres_storage == 'docker_volumes' %}
+      POSTGRES_STORAGE_TYPE=volume
+      POSTGRES_DATA_SOURCE=postgres-data
+      POSTGRES_LOG_SOURCE=postgres-logs
+      {% else %}
       POSTGRES_DATA_DIR={{ postgres_data_dir }}
       POSTGRES_LOG_DIR={{ postgres_log_dir }}
+      {% endif %}
       POSTGRES_OTLP_ENDPOINT={{ postgres_otlp_endpoint }}
       POSTGRES_OVERLAY_HOST={{ postgres_overlay_host }}
     dest: "{{ postgres_root }}/.env"

@@ -31,6 +31,29 @@
   changed_when: true
   when: postgres_image.rc != 0
 
+# The volumes start root-owned and the postgres container drops every
+# capability, so set the image's postgres owner (999:999) before it starts.
+- name: up | Set the owner of the Docker volumes
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --runtime=runc
+      - --user=0:0
+      - --cap-drop=ALL
+      - --cap-add=CHOWN
+      - --entrypoint=chown
+      - --volume=postgres-data:/data
+      - --volume=postgres-logs:/logs
+      - "shared-postgres:17"
+      - "999:999"
+      - /data
+      - /logs
+    chdir: "{{ postgres_root }}"
+  changed_when: false
+  when: postgres_storage == 'docker_volumes'
+
 # compose.yaml declares these networks external, so Compose fails on a host
 # that lacks them. Create each one only when its inspect fails.
 - name: up | Look for the external Docker networks

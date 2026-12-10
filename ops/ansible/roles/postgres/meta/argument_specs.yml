@@ -12,14 +12,27 @@ argument_specs:
         type: path
         required: true
         description: Absolute directory of the Compose project; the role writes .env and .secrets beneath it.
+      postgres_storage:
+        type: str
+        required: false
+        default: host_directories
+        choices: [host_directories, docker_volumes]
+        description: >-
+          Where data and logs live: host_directories binds the two host directories below;
+          docker_volumes uses the named Docker volumes postgres-data and postgres-logs, which the
+          role makes owned by the image's postgres user (999:999).
       postgres_data_dir:
         type: path
-        required: true
-        description: Absolute host directory for Postgres data, the POSTGRES_DATA_DIR of the project.
+        required: false
+        description: >-
+          Absolute host directory for Postgres data, the POSTGRES_DATA_DIR of the project.
+          Required when postgres_storage is host_directories; unused otherwise.
       postgres_log_dir:
         type: path
-        required: true
-        description: Absolute host directory for Postgres logs, the POSTGRES_LOG_DIR of the project.
+        required: false
+        description: >-
+          Absolute host directory for Postgres logs, the POSTGRES_LOG_DIR of the project.
+          Required when postgres_storage is host_directories; unused otherwise.
       postgres_otlp_endpoint:
         type: str
         required: true

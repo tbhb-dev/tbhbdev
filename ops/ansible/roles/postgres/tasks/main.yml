@@ -3,8 +3,9 @@
   ansible.builtin.assert:
     that:
       - postgres_root is match('^/[A-Za-z0-9_/-]+\Z')
-      - postgres_data_dir is match('^/[A-Za-z0-9_/-]+\Z')
-      - postgres_log_dir is match('^/[A-Za-z0-9_/-]+\Z')
+      - postgres_storage in ['host_directories', 'docker_volumes']
+      - postgres_storage == 'docker_volumes' or postgres_data_dir is match('^/[A-Za-z0-9_/-]+\Z')
+      - postgres_storage == 'docker_volumes' or postgres_log_dir is match('^/[A-Za-z0-9_/-]+\Z')
       - postgres_otlp_endpoint is match('^https?://[A-Za-z0-9.:/_-]+\Z')
       - postgres_overlay_host is match('^[A-Za-z0-9-]+\Z')
       - postgres_secrets_vault is match('^[A-Za-z0-9_-]+\Z')

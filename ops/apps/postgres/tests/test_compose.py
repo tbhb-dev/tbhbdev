@@ -181,14 +181,14 @@ def test_host_paths_are_required_and_file_mounts_are_read_only(
     volumes = compose["services"]["postgres"]["volumes"]
     binds = {bind["target"]: bind for bind in volumes if isinstance(bind, dict)}
     assert re.fullmatch(
-        r"\$\{POSTGRES_DATA_DIR:\?[^}]*\}/pgdata",
+        r"\$\{POSTGRES_DATA_SOURCE:-\$\{POSTGRES_DATA_DIR:\?[^}]*\}/pgdata\}",
         binds["/var/lib/postgresql/data/pgdata"]["source"],
     )
     assert binds["/var/lib/postgresql/data/pgdata"]["bind"] == {
         "create_host_path": False
     }
     assert re.fullmatch(
-        r"\$\{POSTGRES_LOG_DIR:\?[^}]*\}",
+        r"\$\{POSTGRES_LOG_SOURCE:-\$\{POSTGRES_LOG_DIR:\?[^}]*\}\}",
         binds["/var/log/postgresql"]["source"],
     )
     assert binds["/var/log/postgresql"]["bind"] == {"create_host_path": False}
@@ -197,6 +197,24 @@ def test_host_paths_are_required_and_file_mounts_are_read_only(
         for volume in service.get("volumes", []):
             if isinstance(volume, str):
                 assert volume.endswith(":ro")
+
+
+def test_the_storage_type_defaults_to_bind_and_volumes_are_named(
+    compose: dict[str, Any],
+) -> None:
+    mounts = [
+        v
+        for name in ("postgres", "alloy")
+        for v in compose["services"][name]["volumes"]
+        if isinstance(v, dict) and v["target"] == "/var/log/postgresql"
+    ] + [
+        v
+        for v in compose["services"]["postgres"]["volumes"]
+        if isinstance(v, dict) and v["target"].endswith("/pgdata")
+    ]
+    assert len(mounts) == 3
+    assert {m["type"] for m in mounts} == {"${POSTGRES_STORAGE_TYPE:-bind}"}
+    assert {"postgres-data", "postgres-logs"} <= set(compose["volumes"])
 
 
 def test_proof_reads_the_exporter_by_a_name_postgres_resolves(
