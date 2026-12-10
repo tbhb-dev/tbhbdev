@@ -278,19 +278,9 @@ func waitLogin(ctx context.Context, sys system, cmd *exec.Cmd) error {
 	// descendants are listed for as long as it runs instead, and killed by process ID after a canceled login ends.
 	// One listing at the cancel would miss the children of a child that the same terminal signal already ended.
 	tracker := &process{
-		sys:        sys,
-		cmd:        cmd,
-		done:       nil,
-		terminal:   nil,
-		drained:    nil,
-		ended:      make(chan struct{}),
-		swept:      make(chan struct{}),
-		cleaned:    nil,
-		members:    nil,
-		mutex:      sync.Mutex{},
-		reaped:     atomic.Bool{},
-		listFailed: atomic.Bool{},
-		unread:     map[int]bool{},
+		sys: sys, cmd: cmd, done: nil, terminal: nil, drained: nil, ended: make(chan struct{}),
+		swept: make(chan struct{}), cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{},
+		listFailed: atomic.Bool{}, unread: map[int]bool{},
 	}
 
 	go tracker.sweepWhileRunning()

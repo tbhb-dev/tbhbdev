@@ -372,19 +372,9 @@ func stateFor(t *testing.T, fixtureValue fixture) *running {
 // terminalProcess returns a process around a running command with the given terminal side and an open drain.
 func terminalProcess(cmd *exec.Cmd, reader *os.File) *process {
 	return &process{
-		sys:        testSystem(),
-		cmd:        cmd,
-		done:       make(chan error, 1),
-		terminal:   reader,
-		drained:    make(chan struct{}),
-		ended:      nil,
-		swept:      nil,
-		cleaned:    nil,
-		members:    nil,
-		mutex:      sync.Mutex{},
-		reaped:     atomic.Bool{},
-		listFailed: atomic.Bool{},
-		unread:     map[int]bool{},
+		sys: testSystem(), cmd: cmd, done: make(chan error, 1), terminal: reader, drained: make(chan struct{}),
+		ended: nil, swept: nil, cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{},
+		listFailed: atomic.Bool{}, unread: map[int]bool{},
 	}
 }
 
@@ -394,19 +384,8 @@ func finished(err error) *process {
 	done <- err
 
 	return &process{
-		sys:        testSystem(),
-		cmd:        nil,
-		done:       done,
-		terminal:   nil,
-		drained:    nil,
-		ended:      nil,
-		swept:      nil,
-		cleaned:    nil,
-		members:    nil,
-		mutex:      sync.Mutex{},
-		reaped:     atomic.Bool{},
-		listFailed: atomic.Bool{},
-		unread:     map[int]bool{},
+		sys: testSystem(), cmd: nil, done: done, terminal: nil, drained: nil, ended: nil, swept: nil, cleaned: nil,
+		members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{}, unread: map[int]bool{},
 	}
 }
 
@@ -700,7 +679,7 @@ func TestLoginRefusalAndVendorFailure(t *testing.T) {
 
 	out.Reset()
 
-	exit := login(context.Background(), fixtureValue.options, slave, &out, &diagnostic)
+	exit := Login(context.Background(), fixtureValue.options, slave, &out, &diagnostic)
 	if exit != 1 || strings.Contains(out.String(), "login finished") {
 		t.Fatal("vendor failure reported as success")
 	}
@@ -1908,7 +1887,7 @@ func TestLoginEndsWhenContextEnds(t *testing.T) {
 
 			var out, diagnostic bytes.Buffer
 
-			go func() { result <- login(ctx, fixtureValue.options, slave, &out, &diagnostic) }()
+			go func() { result <- Login(ctx, fixtureValue.options, slave, &out, &diagnostic) }()
 
 			fixtureValue.until(t, func() bool { return len(fixtureValue.calls(t)) == 1 })
 
@@ -1950,7 +1929,7 @@ func TestLoginStartFailure(t *testing.T) {
 	defer slave.Close()
 
 	var out, diagnostic bytes.Buffer
-	if login(context.Background(), options, slave, &out, &diagnostic) != 1 {
+	if Login(context.Background(), options, slave, &out, &diagnostic) != 1 {
 		t.Fatal("missing binary reported as success")
 	}
 }
@@ -1982,7 +1961,7 @@ func TestLoginRejectsLinkedSubdirectories(t *testing.T) {
 
 			var out, diagnostic bytes.Buffer
 
-			got := login(context.Background(), fixtureValue.options, slave, &out, &diagnostic)
+			got := Login(context.Background(), fixtureValue.options, slave, &out, &diagnostic)
 			if got != refusalExit ||
 				strings.Contains(out.String(), "login finished") ||
 				len(fixtureValue.calls(t)) != 0 {
@@ -2170,7 +2149,7 @@ func TestLoginEndsWhenGrandchildHoldsOutput(t *testing.T) {
 
 	var out, diagnostic bytes.Buffer
 
-	go func() { result <- login(ctx, fixtureValue.options, slave, &out, &diagnostic) }()
+	go func() { result <- Login(ctx, fixtureValue.options, slave, &out, &diagnostic) }()
 
 	fixtureValue.until(t, func() bool {
 		_, statErr := os.Stat(grandchildFile)
@@ -2214,7 +2193,7 @@ func TestLoginSucceedsWhenGrandchildHoldsOutputAfterCleanExit(t *testing.T) {
 
 	var out, diagnostic bytes.Buffer
 
-	got := login(context.Background(), fixtureValue.options, slave, &out, &diagnostic)
+	got := Login(context.Background(), fixtureValue.options, slave, &out, &diagnostic)
 	if got != 0 || !strings.Contains(out.String(), "login finished") {
 		t.Fatal(got, out.String(), diagnostic.String())
 	}

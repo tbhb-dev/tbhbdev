@@ -46,6 +46,7 @@ go_test(
         "session_test.go",
         "starttime_darwin_test.go",
         "starttime_linux_test.go",
+        "system_internal_test.go",
     ],
     embed = [":session"],
     visibility = ["//factory/agent-capacity:__pkg__"],

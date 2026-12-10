@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -72,26 +71,6 @@ func TestMain(m *testing.M) {
 	syscall.Umask(0)
 
 	os.Exit(m.Run())
-}
-
-// testSystem returns the real system with calls that record the process IDs the runner signals and ends.
-func testSystem() system {
-	sys := realSystem()
-	sys.exited = func(pid int) { exitedPIDs.Store(pid, true) }
-	sys.signal = func(pid int, signal syscall.Signal) error {
-		signalTargets.Add(int64(pid))
-
-		return syscall.Kill(pid, signal)
-	}
-
-	return sys
-}
-
-// login runs Login with the test system and the real user.
-func login(ctx context.Context, options Options, input *os.File, output, diagnostic io.Writer) int {
-	uid, sys := os.Getuid(), testSystem()
-
-	return loginAs(ctx, options, input, output, diagnostic, uid, sys)
 }
 
 // exitAsFakeVendor exits outside TestMain because the coverage tool rewrites os.Exit calls in TestMain.
@@ -584,7 +563,7 @@ func TestUnapprovedNeverRunsVendor(t *testing.T) {
 	defer input.Close()
 
 	var out, diagnostic bytes.Buffer
-	if got := login(context.Background(), fixtureValue.options, input, &out, &diagnostic); got != 2 {
+	if got := Login(context.Background(), fixtureValue.options, input, &out, &diagnostic); got != 2 {
 		t.Fatal("login accepted", got)
 	}
 
@@ -610,7 +589,7 @@ func TestLoginDirectoryAndTerminal(t *testing.T) {
 
 	defer input.Close()
 
-	if login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
+	if Login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
 		t.Fatal("accepted no terminal")
 	}
 
@@ -621,7 +600,7 @@ func TestLoginDirectoryAndTerminal(t *testing.T) {
 	setMode(t, fixtureValue.options.directory(), 0o755)
 	diagnostic.Reset()
 
-	if login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
+	if Login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
 		t.Fatal("accepted public directory")
 	}
 
@@ -707,7 +686,7 @@ func TestLoginForwardsVendorAndUsesAliasEnvironment(t *testing.T) {
 			defer slave.Close()
 
 			var out, diagnostic bytes.Buffer
-			if login(context.Background(), fixtureValue.options, slave, &out, &diagnostic) != 0 {
+			if Login(context.Background(), fixtureValue.options, slave, &out, &diagnostic) != 0 {
 				t.Fatal("login failed")
 			}
 
@@ -1106,9 +1085,9 @@ func TestChildEnvironmentOmitsAPIKeys(t *testing.T) {
 func checkRunnerExit(t *testing.T, fixtureValue fixture, want int) {
 	t.Helper()
 
-	got := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(
-		context.Background(),
-	)
+	runner := Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}
+
+	got := runner.Run(context.Background())
 	if got != want {
 		t.Fatalf("exit = %d, want %d", got, want)
 	}
