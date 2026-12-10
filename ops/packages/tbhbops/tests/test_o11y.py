@@ -579,6 +579,12 @@ def _rule_proof_line(stdout: str, rc: int = 0) -> str:
     (play,) = yaml.safe_load((ANSIBLE / "playbooks" / "o11y-proof.yml").read_text())
     env = jinja2.nativetypes.NativeEnvironment()
     env.filters["from_json"] = json.loads
+    # Ansible's `bool` filter is not part of Jinja2; mirror its string handling.
+    env.filters["bool"] = lambda value: (
+        value
+        if isinstance(value, bool)
+        else str(value).strip().lower() in {"1", "true", "t", "yes", "y", "on"}
+    )
     context = dict(play["vars"]) | {
         "o11y_proof_read": {"rc": rc, "stdout": stdout},
         "inventory_hostname": "o11y-a",
