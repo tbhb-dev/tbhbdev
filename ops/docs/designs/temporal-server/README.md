@@ -137,7 +137,7 @@ The nightly encrypted dump job of the shared Postgres instance covers both Tempo
 | 5 | `<app-directory>`, built by a Codex build run. The run writes the Compose file, the proxy and sidecar configuration, the Alloy configuration, the runtime settings file of the server, the dashboard, and offline tests | The repository's gates pass and two reviews clear the exact head | ops |
 | 6 | Tailscale Services for the frontend and the UI, after step 1 merges | Both services list the sidecar as their host | Administrator role |
 | 7 | DNS record for `<ui-domain>` through the usual DNS path, with an internal DNS alias to the `svc:<ui-service-name>` service address | The name resolves on the tailnet to the UI service | DNS maintainer |
-| 8 | Deploy from merged main once the Postgres 17 gate has a result, following D12 | The deployment health check passes, rerunning the schema job succeeds, and `temporal operator cluster health` succeeds through the frontend service | ops |
+| 8 | Deploy from merged main once the Postgres 17 gate has a result, following D12 | The deployment passes its health check, rerunning the schema job succeeds, and `temporal operator cluster health` succeeds through the frontend service | ops |
 | 9 | Certificate renewal timers, Temporal alert rules, and the first restore drill | The drill's scratch server lists the workflows of the restored dump | ops |
 | 10 | The gateway's Temporal target connects | Step 11b of the plan for the event gateway passes against this server | Gateway maintainer |
 
