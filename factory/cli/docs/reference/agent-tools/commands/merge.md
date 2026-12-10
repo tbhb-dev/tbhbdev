@@ -20,4 +20,4 @@ type: Reference
 
 ## The merge queue and the message
 
-A merge queue ignores `gh pr merge --subject` and `--body-file`. It builds the merge commit from the body of the pull request. When the branch requires a queue, `merge` first writes the composed message body into the PR with `gh pr edit`, then enqueues. That edit drops the `Opened-by` line from the PR. A bypass merge skips the queue and sends the subject and message to the merge API. `--dry-run` prints the `gh pr edit` command ahead of the merge command.
+A merge queue ignores `gh pr merge --subject` and `--body-file`. It builds the merge commit from the body of the pull request. When the branch requires a queue, `merge` leaves a matching body alone, because an edit restarts CI. A body that differs, such as a Renovate update list, goes in first through `gh pr edit`. Then `merge` enqueues. A bypass merge skips the queue and sends the subject and message to the merge API. `--dry-run` prints the `gh pr edit` command ahead of the merge command when an edit is due. Pending checks with auto-merge armed print `auto-merge armed, waiting on checks` and exit 0.
