@@ -1,4 +1,0 @@
----
-temporal_worker_repo_url: https://github.com/tbhb-dev/tbhbdev.git
-temporal_worker_namespace: workflows
-temporal_worker_task_queue: coordination

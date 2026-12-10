@@ -12,6 +12,7 @@ components:
   attribute: {in: "attribute"}
   content: {in: "."}
   doc: {in: "doc"}
+  draft: {in: "draft"}
   edit: {in: "edit"}
   kind: {in: "kind"}
   ref: {in: "ref"}
@@ -22,6 +23,7 @@ deps:
   attribute: {mayDependOn: [attribute, doc]}
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
+  draft: {mayDependOn: [draft, doc, write]}
   edit: {mayDependOn: [edit, doc]}
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
