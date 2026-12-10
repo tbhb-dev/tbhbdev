@@ -201,27 +201,40 @@ func mutualTLSFlags(t *testing.T, frontend string) []string {
 func TestRunRejectsBadFlags(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{
-		{},
-		{hostFlag, ""},
-		{"--nope"},
-		{"-host", "h"},
-		{hostFlag, "h", "extra"},
-		{hostFlag, "h", "--tls-cert", "c"},
-		{hostFlag, "h", "--tls-key", "k"},
-		{scheduleCommand, applyCommand},
-		{scheduleCommand, applyCommand, hostsFlag, "h", hostFlag, "h"},
-		{certificateCommand, statusCommand},
-		{hostFlag, "h", "--renew-url", "u"},
-		{hostFlag, "h", "--renew-root", "r"},
-		{hostFlag, "h", "--renew-url", "u", "--renew-root", "r"},
-		{certificateCommand, statusCommand, "--nope"},
+	for diagnostic, cases := range map[string][][]string{
+		usage: {
+			{},
+			{hostFlag, ""},
+			{"--nope"},
+			{hostFlag, "h", "extra"},
+			{hostFlag, "h", "-tls-cert", "c"},
+			{hostFlag, "h", "-tls-key", "k"},
+			{"--help"},
+			{"--version"},
+			{"help", certificateCommand, statusCommand},
+			{"completion", "bash"},
+			{hostFlag, "h", "--json"},
+			{hostFlag, "h", certificateCommand, statusCommand},
+			{scheduleCommand, applyCommand},
+			{scheduleCommand, "--", applyCommand},
+			{scheduleCommand, applyCommand, hostsFlag, "h", hostFlag, "h"},
+			{hostFlag, "h", "-renew-url", "u"},
+			{hostFlag, "h", "-renew-root", "r"},
+			{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
+		},
+		certUsage: {
+			{certificateCommand, statusCommand},
+			{certificateCommand, statusCommand, "-nope=private-argument"},
+			{certificateCommand, statusCommand, "--help"},
+		},
 	} {
-		var stderr bytes.Buffer
+		for _, args := range cases {
+			var stdout, stderr bytes.Buffer
 
-		require.Equal(t, 2, Run(t.Context(), args, t.Output(), &stderr), "Run(%q)", args)
-		require.Contains(t, stderr.String(), "usage: host-health ", "Run(%q)", args)
-		require.NotContains(t, stderr.String(), "-nope", "Run(%q)", args)
+			require.Equal(t, exitUsage, Run(t.Context(), args, &stdout, &stderr), "Run(%q)", args)
+			require.Empty(t, stdout.String(), "Run(%q)", args)
+			require.Equal(t, diagnostic+"\n", stderr.String(), "Run(%q)", args)
+		}
 	}
 }
 
@@ -254,7 +267,7 @@ func TestCertificateStatusWritesResultAndDiagnostic(t *testing.T) {
 
 	var stdout, stderr stringStream
 
-	args := []string{certificateCommand, statusCommand, hostFlag, testHost, "--state-dir", dir, "--root", root}
+	args := []string{certificateCommand, statusCommand, "-host", "-host-value", "--state-dir=" + dir, "-root", root}
 	require.Equal(t, 0, Run(t.Context(), args, &stdout, &stderr))
 	require.Equal(t, "missing\n", stdout.String())
 	require.Empty(t, stderr.String())
