@@ -1285,11 +1285,12 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
     target = "@tbhb_rules//lint/private/design_report"
     tested = next(c for c in events if c[:3] == preflight.BAZEL_TEST)
     runs = [c for c in events if c[:3] == preflight.BAZEL_RUN]
-    collected, generated = runs[:-1], runs[-1]
+    *collected, generated, services = runs
     assert tested == (*preflight.BAZEL_TEST, f"{target}:design_report_test")
     # The head's collector measures the base and then the head directory.
     assert [c[3:5] for c in collected] == [(preflight.GO_METRICS, "--")] * 2
     assert [Path(str(c[5])) for c in collected] == [tmp_path / "base", Path.cwd()]
+    assert services[3:] == ("//tools/lint/servicecheck", "--", tmp_path)
     assert f"--run_under=cd {tmp_path} &&" in generated
     paths = generated[generated.index("--") + 1 :]
     assert [Path(str(path)).is_absolute() for path in paths[:2]] == [True, True]
@@ -1299,7 +1300,8 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
     assert events.index(tested) < events.index(generated)
     assert not any("-m" in command or "PYTHONPATH" in command for command in events)
     assert not any(envs)
-    assert (tmp_path / "design-report.md").read_text(encoding="utf-8") == "report\n"
+    output = tmp_path / "design-report.md"
+    assert output.read_text(encoding="utf-8") == "report\nreport\n"
     assert not any("bash" in command for command in events)
 
 
