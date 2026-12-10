@@ -467,7 +467,7 @@ func billing() config.Module {
 			testKey("billing.url", config.KindString, "https://billing.example.com", false),
 			testKey("billing.token_file", config.KindString, nil, true),
 		},
-		Env: []config.Binding{{Env: "BILLING_URL", Key: "billing.url", Parse: nil}},
+		Env: []config.Binding{{Env: "BILLING_URL", Flag: "", Key: "billing.url", Parse: nil}},
 	}
 }
 
@@ -481,7 +481,7 @@ func TestRegistryRefusesDuplicatesAndUnboundKeys(t *testing.T) {
 		t.Errorf("duplicate key error = %v; want one naming %s", err, timeoutKey)
 	}
 
-	unbound := config.Module{Keys: nil, Env: []config.Binding{{Env: "LONELY", Key: "lonely.key", Parse: nil}}}
+	unbound := config.Module{Keys: nil, Env: []config.Binding{{Env: "LONELY", Flag: "", Key: "lonely.key", Parse: nil}}}
 
 	_, err = config.NewRegistry(unbound)
 	if err == nil || !strings.Contains(err.Error(), "LONELY") {

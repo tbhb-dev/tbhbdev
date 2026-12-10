@@ -16,7 +16,7 @@ func TestAckStopsNotifyInEveryKeyAndUnknownIDIsRefused(t *testing.T) {
 
 	dir, out := t.TempDir(), new(sink)
 	answers := filepath.Join(dir, "session-acks.jsonl")
-	src := fakeSource{item(1, "q", false), item(2, "q", false)}
+	src := fakeSource{item(1, false), item(2, false)}
 	tools := escalations.Toolset{Source: src, AnswersPath: answers}
 
 	err := tools.Ack(t.Context(), 9, "")
@@ -30,8 +30,8 @@ func TestAckStopsNotifyInEveryKeyAndUnknownIDIsRefused(t *testing.T) {
 	}
 
 	// A key that never saw the items is told of the unanswered one only.
-	err = escalations.New(escalations.Config{
-		Source: src, Sender: out, Key: "other", AnswersPath: answers,
+	_, err = escalations.New(escalations.Config{
+		Source: src, Sender: out, Key: "other", AnswersPath: answers, Now: at(0).Now,
 		StatePath: filepath.Join(dir, "state.json"), LogPath: filepath.Join(dir, "send.jsonl"),
 	}).Poll(t.Context())
 	if err != nil || len(out.sent) != 1 || out.sent[0]["ids"] != "2" {

@@ -109,14 +109,14 @@ def run_request(**changes: object) -> model.RunRequest:
 
 
 def local_mirror_fetches(monkeypatch: pytest.MonkeyPatch, origin: Path) -> None:
-    original = worktree_git.git
+    original = worktree_git.run
 
     def git(path: Path, *args: str, token: str | None = None) -> str:
         if path.name == "example-repo.git" and args[0] in ("fetch", "ls-remote"):
             args = tuple(str(origin) if value == "origin" else value for value in args)
         return original(path, *args, token=token)
 
-    monkeypatch.setattr(worktree_git, "git", git)
+    monkeypatch.setattr(worktree_git, "run", git)
 
 
 def host_settings() -> model.Settings:

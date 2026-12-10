@@ -15,8 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/backfill"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/budget"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 )
 
@@ -36,7 +37,7 @@ func newClient(t *testing.T, handler http.HandlerFunc) (*ghclient.Client, *httpt
 	client, err := ghclient.New(
 		server.URL,
 		server.Client(),
-		budget.New(),
+		budget.New(ghclient.CollectorRates()),
 		fakeTokens{},
 		ghclient.NewETags(),
 	)

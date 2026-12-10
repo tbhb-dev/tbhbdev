@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/appauth"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/appauth"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/budget"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
@@ -34,6 +34,13 @@ const (
 	apiURLEnv         = "GITHUB_API_URL"
 	defaultGitHubAPI  = "https://api.github.com"
 )
+
+// collectorPermissions limits the installation token to what the collector reads.
+func collectorPermissions() map[string]string {
+	const read = "read"
+
+	return map[string]string{"actions": read, "metadata": read, "pull_requests": read}
+}
 
 var (
 	errMissingReconcilerConfig = errors.New("missing reconciler configuration")
@@ -178,7 +185,7 @@ func newReconciler(
 
 	source, err := appauth.New(appauth.Config{
 		HTTPClient: nil, Now: nil, Logger: log, BaseURL: base.String(), PrivateKeyPEM: key,
-		AppID: cfg.appID, InstallationID: cfg.installationID,
+		AppID: cfg.appID, InstallationID: cfg.installationID, Permissions: collectorPermissions(),
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("create installation token source: %w", err)
@@ -186,7 +193,9 @@ func newReconciler(
 
 	tags := ghclient.NewETags()
 
-	client, err := ghclient.New(base.String(), http.DefaultClient, budget.New(), source, tags)
+	limiter := budget.New(ghclient.CollectorRates())
+
+	client, err := ghclient.New(base.String(), http.DefaultClient, limiter, source, tags)
 	if err != nil {
 		return nil, nil, errInvalidBaseURL
 	}
