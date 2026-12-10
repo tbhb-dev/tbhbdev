@@ -8,38 +8,38 @@ commit = "d247c02422275d914ad40a0721302f2669bc3fd1"
 dest = "factory/github-metrics"
 
 [copy]
-"docs/architecture/01-introduction-and-goals.md" = "factory/github-metrics/docs/architecture/01-introduction-and-goals.md"
-"docs/architecture/03-context-and-scope.md" = "factory/github-metrics/docs/architecture/03-context-and-scope.md"
-"docs/architecture/04-solution-strategy.md" = "factory/github-metrics/docs/architecture/04-solution-strategy.md"
-"docs/architecture/05-building-block-view.md" = "factory/github-metrics/docs/architecture/05-building-block-view.md"
-"docs/architecture/06-runtime-view.md" = "factory/github-metrics/docs/architecture/06-runtime-view.md"
-"docs/architecture/08-crosscutting-concepts.md" = "factory/github-metrics/docs/architecture/08-crosscutting-concepts.md"
-"docs/architecture/09-architecture-decisions.md" = "factory/github-metrics/docs/architecture/09-architecture-decisions.md"
-"docs/architecture/10-quality-requirements.md" = "factory/github-metrics/docs/architecture/10-quality-requirements.md"
-"docs/architecture/12-glossary.md" = "factory/github-metrics/docs/architecture/12-glossary.md"
-"docs/architecture/appendix-a-trace-and-metric-catalog.md" = "factory/github-metrics/docs/architecture/appendix-a-trace-and-metric-catalog.md"
-"docs/architecture/appendix-b-app-permissions-and-events.md" = "factory/github-metrics/docs/architecture/appendix-b-app-permissions-and-events.md"
-"docs/architecture/appendix-d-alternatives-considered.md" = "factory/github-metrics/docs/architecture/appendix-d-alternatives-considered.md"
-"docs/architecture/appendix-e-budget-dedupe-and-retention.md" = "factory/github-metrics/docs/architecture/appendix-e-budget-dedupe-and-retention.md"
-"docs/architecture/decisions/0001-may-tbhb-dev-create-the-read-only-github-app-and.md" = "factory/github-metrics/docs/architecture/decisions/0001-may-tbhb-dev-create-the-read-only-github-app-and.md"
-"docs/architecture/decisions/0002-may-the-webhook-path-face-the-public-internet-th.md" = "factory/github-metrics/docs/architecture/decisions/0002-may-the-webhook-path-face-the-public-internet-th.md"
-"docs/architecture/decisions/0003-trace-and-span-ids-derive-from-the-pr-s-graphql.md" = "factory/github-metrics/docs/architecture/decisions/0003-trace-and-span-ids-derive-from-the-pr-s-graphql.md"
-"docs/architecture/decisions/0004-the-service-stores-its-state-in-a-small-bbolt-fi.md" = "factory/github-metrics/docs/architecture/decisions/0004-the-service-stores-its-state-in-a-small-bbolt-fi.md"
-"docs/architecture/decisions/0005-child-spans-export-when-complete-and-the-root-ex.md" = "factory/github-metrics/docs/architecture/decisions/0005-child-spans-export-when-complete-and-the-root-ex.md"
-"docs/architecture/decisions/0006-webhooks-answer-2xx-after-verification-dedupe-an.md" = "factory/github-metrics/docs/architecture/decisions/0006-webhooks-answer-2xx-after-verification-dedupe-an.md"
-"docs/architecture/decisions/0007-reconciliation-is-the-only-healer.md" = "factory/github-metrics/docs/architecture/decisions/0007-reconciliation-is-the-only-healer.md"
-"docs/architecture/decisions/0008-the-service-reads-github-through-rest-with-condi.md" = "factory/github-metrics/docs/architecture/decisions/0008-the-service-reads-github-through-rest-with-condi.md"
-"docs/architecture/decisions/0009-export-over-http-with-protobuf-to-the-host-s-col.md" = "factory/github-metrics/docs/architecture/decisions/0009-export-over-http-with-protobuf-to-the-host-s-col.md"
-"docs/architecture/decisions/0010-repository-and-author-type-are-the-only-metric-a.md" = "factory/github-metrics/docs/architecture/decisions/0010-repository-and-author-type-are-the-only-metric-a.md"
-"docs/architecture/decisions/0011-checks-issue-comments-pushes-and-review-threads.md" = "factory/github-metrics/docs/architecture/decisions/0011-checks-issue-comments-pushes-and-review-threads.md"
-"docs/architecture/decisions/0012-telemetry-contains-no-pr-titles-bodies-comment-t.md" = "factory/github-metrics/docs/architecture/decisions/0012-telemetry-contains-no-pr-titles-bodies-comment-t.md"
-"docs/architecture/decisions/0013-the-boundary-with-the-organization-collector-pen.md" = "factory/github-metrics/docs/architecture/decisions/0013-the-boundary-with-the-organization-collector-pen.md"
-"docs/architecture/decisions/0014-the-service-records-every-duration-itself-not-from-s.md" = "factory/github-metrics/docs/architecture/decisions/0014-the-service-records-every-duration-itself-not-from-s.md"
-"docs/architecture/decisions/0015-histograms-are-exponential-with-an-explicit-fallba.md" = "factory/github-metrics/docs/architecture/decisions/0015-histograms-are-exponential-with-an-explicit-fallba.md"
-"docs/architecture/diagrams/structurizr-Components.svg" = "factory/github-metrics/docs/architecture/diagrams/structurizr-Components.svg"
-"docs/architecture/diagrams/structurizr-Containers.svg" = "factory/github-metrics/docs/architecture/diagrams/structurizr-Containers.svg"
-"docs/architecture/diagrams/structurizr-SystemContext.svg" = "factory/github-metrics/docs/architecture/diagrams/structurizr-SystemContext.svg"
-"docs/architecture/workspace.dsl" = "factory/github-metrics/docs/architecture/workspace.dsl"
+"docs/architecture/01-introduction-and-goals.md" = "factory/docs/architecture/github-metrics/01-introduction-and-goals.md"
+"docs/architecture/03-context-and-scope.md" = "factory/docs/architecture/github-metrics/03-context-and-scope.md"
+"docs/architecture/04-solution-strategy.md" = "factory/docs/architecture/github-metrics/04-solution-strategy.md"
+"docs/architecture/05-building-block-view.md" = "factory/docs/architecture/github-metrics/05-building-block-view.md"
+"docs/architecture/06-runtime-view.md" = "factory/docs/architecture/github-metrics/06-runtime-view.md"
+"docs/architecture/08-crosscutting-concepts.md" = "factory/docs/architecture/github-metrics/08-crosscutting-concepts.md"
+"docs/architecture/09-architecture-decisions.md" = "factory/docs/architecture/github-metrics/09-architecture-decisions.md"
+"docs/architecture/10-quality-requirements.md" = "factory/docs/architecture/github-metrics/10-quality-requirements.md"
+"docs/architecture/12-glossary.md" = "factory/docs/architecture/github-metrics/12-glossary.md"
+"docs/architecture/appendix-a-trace-and-metric-catalog.md" = "factory/docs/architecture/github-metrics/appendix-a-trace-and-metric-catalog.md"
+"docs/architecture/appendix-b-app-permissions-and-events.md" = "factory/docs/architecture/github-metrics/appendix-b-app-permissions-and-events.md"
+"docs/architecture/appendix-d-alternatives-considered.md" = "factory/docs/architecture/github-metrics/appendix-d-alternatives-considered.md"
+"docs/architecture/appendix-e-budget-dedupe-and-retention.md" = "factory/docs/architecture/github-metrics/appendix-e-budget-dedupe-and-retention.md"
+"docs/architecture/decisions/0001-may-tbhb-dev-create-the-read-only-github-app-and.md" = "factory/docs/architecture/github-metrics/decisions/0001-may-tbhb-dev-create-the-read-only-github-app-and.md"
+"docs/architecture/decisions/0002-may-the-webhook-path-face-the-public-internet-th.md" = "factory/docs/architecture/github-metrics/decisions/0002-may-the-webhook-path-face-the-public-internet-th.md"
+"docs/architecture/decisions/0003-trace-and-span-ids-derive-from-the-pr-s-graphql.md" = "factory/docs/architecture/github-metrics/decisions/0003-trace-and-span-ids-derive-from-the-pr-s-graphql.md"
+"docs/architecture/decisions/0004-the-service-stores-its-state-in-a-small-bbolt-fi.md" = "factory/docs/architecture/github-metrics/decisions/0004-the-service-stores-its-state-in-a-small-bbolt-fi.md"
+"docs/architecture/decisions/0005-child-spans-export-when-complete-and-the-root-ex.md" = "factory/docs/architecture/github-metrics/decisions/0005-child-spans-export-when-complete-and-the-root-ex.md"
+"docs/architecture/decisions/0006-webhooks-answer-2xx-after-verification-dedupe-an.md" = "factory/docs/architecture/github-metrics/decisions/0006-webhooks-answer-2xx-after-verification-dedupe-an.md"
+"docs/architecture/decisions/0007-reconciliation-is-the-only-healer.md" = "factory/docs/architecture/github-metrics/decisions/0007-reconciliation-is-the-only-healer.md"
+"docs/architecture/decisions/0008-the-service-reads-github-through-rest-with-condi.md" = "factory/docs/architecture/github-metrics/decisions/0008-the-service-reads-github-through-rest-with-condi.md"
+"docs/architecture/decisions/0009-export-over-http-with-protobuf-to-the-host-s-col.md" = "factory/docs/architecture/github-metrics/decisions/0009-export-over-http-with-protobuf-to-the-host-s-col.md"
+"docs/architecture/decisions/0010-repository-and-author-type-are-the-only-metric-a.md" = "factory/docs/architecture/github-metrics/decisions/0010-repository-and-author-type-are-the-only-metric-a.md"
+"docs/architecture/decisions/0011-checks-issue-comments-pushes-and-review-threads.md" = "factory/docs/architecture/github-metrics/decisions/0011-checks-issue-comments-pushes-and-review-threads.md"
+"docs/architecture/decisions/0012-telemetry-contains-no-pr-titles-bodies-comment-t.md" = "factory/docs/architecture/github-metrics/decisions/0012-telemetry-contains-no-pr-titles-bodies-comment-t.md"
+"docs/architecture/decisions/0013-the-boundary-with-the-organization-collector-pen.md" = "factory/docs/architecture/github-metrics/decisions/0013-the-boundary-with-the-organization-collector-pen.md"
+"docs/architecture/decisions/0014-the-service-records-every-duration-itself-not-from-s.md" = "factory/docs/architecture/github-metrics/decisions/0014-the-service-records-every-duration-itself-not-from-s.md"
+"docs/architecture/decisions/0015-histograms-are-exponential-with-an-explicit-fallba.md" = "factory/docs/architecture/github-metrics/decisions/0015-histograms-are-exponential-with-an-explicit-fallba.md"
+"docs/architecture/diagrams/structurizr-Components.svg" = "factory/docs/architecture/github-metrics/diagrams/structurizr-Components.svg"
+"docs/architecture/diagrams/structurizr-Containers.svg" = "factory/docs/architecture/github-metrics/diagrams/structurizr-Containers.svg"
+"docs/architecture/diagrams/structurizr-SystemContext.svg" = "factory/docs/architecture/github-metrics/diagrams/structurizr-SystemContext.svg"
+"docs/architecture/workspace.dsl" = "factory/docs/architecture/github-metrics/workspace.dsl"
 "internal/appauth/concurrent_test.go" = "factory/github-metrics/internal/appauth/concurrent_test.go"
 "internal/appauth/export_test.go" = "factory/github-metrics/internal/appauth/export_test.go"
 "internal/ghclient/fuzz_internal_test.go" = "factory/github-metrics/internal/ghclient/fuzz_internal_test.go"
@@ -1190,7 +1190,7 @@ func newConsumers(
 ]
 
 [rewrite."docs/architecture/02-constraints.md"]
-dest = "factory/github-metrics/docs/architecture/02-constraints.md"
+dest = "factory/docs/architecture/github-metrics/02-constraints.md"
 replace = [
   [
     """
@@ -1219,7 +1219,7 @@ replace = [
 ]
 
 [rewrite."docs/architecture/07-deployment-view.md"]
-dest = "factory/github-metrics/docs/architecture/07-deployment-view.md"
+dest = "factory/docs/architecture/github-metrics/07-deployment-view.md"
 replace = [
   [
     """
@@ -1324,7 +1324,7 @@ After a rollback to a version that records metrics without durable claims, set `
 ]
 
 [rewrite."docs/architecture/11-risks-and-technical-debt.md"]
-dest = "factory/github-metrics/docs/architecture/11-risks-and-technical-debt.md"
+dest = "factory/docs/architecture/github-metrics/11-risks-and-technical-debt.md"
 replace = [
   [
     """
@@ -1377,7 +1377,7 @@ Tech debt: CI history backfill caps run and job pages without a cursor to contin
 ]
 
 [rewrite."docs/architecture/README.md"]
-dest = "factory/github-metrics/docs/architecture/README.md"
+dest = "factory/docs/architecture/github-metrics/README.md"
 replace = [
   [
     """
@@ -1428,7 +1428,7 @@ The architecture pages display the SVG diagrams. Regenerate and commit the updat
 ]
 
 [rewrite."docs/architecture/appendix-c-github-limit-evidence.md"]
-dest = "factory/github-metrics/docs/architecture/appendix-c-github-limit-evidence.md"
+dest = "factory/docs/architecture/github-metrics/appendix-c-github-limit-evidence.md"
 replace = [
   [
     """
