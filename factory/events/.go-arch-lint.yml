@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Import contracts for the events Go module: four layers, each importing
+# only the layers below it.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+components:
+  # Wiring: main and the process binding.
+  wiring: {in: [cmd/*, internal/cli]}
+  # Command leaves: one package per leaf.
+  leaf: {in: internal/cmd/*}
+  # Adapters: transport implementations.
+  adapter: {in: internal/adapters/*}
+  # Domain: state and policy with no transport.
+  domain: {in: internal/domain/*}
+
+deps:
+  wiring: {mayDependOn: [wiring, leaf]}
+  leaf: {mayDependOn: [adapter]}
+  adapter: {mayDependOn: [adapter, domain]}
+  domain: {mayDependOn: [domain]}

@@ -23,6 +23,7 @@ filegroup(
         "//factory/config:repo_files",
         "//factory/content:repo_files",
         "//factory/event-gateway:repo_files",
+        "//factory/events:repo_files",
         "//factory/github-metrics:repo_files",
         "//factory/go-vanity:repo_files",
         "//factory/host-health:repo_files",

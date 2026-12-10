@@ -9,6 +9,7 @@ use (
 	./factory/config
 	./factory/content
 	./factory/event-gateway
+	./factory/events
 	./factory/github-metrics
 	./factory/host-health
 	./factory/mcp
