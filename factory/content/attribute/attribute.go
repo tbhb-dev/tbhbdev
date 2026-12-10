@@ -116,7 +116,18 @@ func rank(line Trailer) int {
 	return 1
 }
 
-// paragraph appends line as a paragraph of its own.
+// paragraph appends line as a paragraph of its own. A final record block stays
+// last: the paragraph goes before it.
 func paragraph(text []byte, line string) []byte {
-	return slices.Concat(bytes.TrimRight(text, "\r\n"), []byte("\n\n"+line+"\n"))
+	prose, record, ok := doc.CutRecord(string(text))
+	if !ok {
+		return slices.Concat(bytes.TrimRight(text, "\r\n"), []byte("\n\n"+line+"\n"))
+	}
+
+	head := strings.TrimRight(prose, "\r\n")
+	if head != "" {
+		head += "\n\n"
+	}
+
+	return []byte(head + line + "\n\n" + record)
 }

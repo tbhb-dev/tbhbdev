@@ -226,3 +226,32 @@ func TestMarkers(t *testing.T) {
 		t.Errorf("Markers() = %v, want %v", got, want)
 	}
 }
+
+func TestCutRecord(t *testing.T) {
+	t.Parallel()
+
+	record := "```json tbhbdev-record\n{\"version\": 1, \"values\": {}}\n```\n"
+
+	tests := []struct {
+		name, text, prose, tail string
+		found                   bool
+	}{
+		{"no record", "# T\n\ntext\n", "# T\n\ntext\n", "", false},
+		{"other fence last", "text\n\n```go\nx\n```\n", "text\n\n```go\nx\n```\n", "", false},
+		{"final record", "text\n\n" + record, "text\n\n", record, true},
+		{"record then blank lines", "text\n\n" + record + "\n\n", "text\n\n", record + "\n\n", true},
+		{"text after record", record + "tail\n", record + "tail\n", "", false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			prose, tail, found := doc.CutRecord(test.text)
+			if prose != test.prose || tail != test.tail || found != test.found {
+				t.Errorf("CutRecord = (%q, %q, %v), want (%q, %q, %v)",
+					prose, tail, found, test.prose, test.tail, test.found)
+			}
+		})
+	}
+}
