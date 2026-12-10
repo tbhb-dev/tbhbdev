@@ -4,6 +4,11 @@ status: stable
 tags: [formal-methods, bazel]
 title: TLA+ macro reference
 type: Reference
+generated:
+  - role: generated
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    at: "2026-12-10T21:59:40Z"
 ---
 
 # TLA+ macro reference
@@ -41,8 +46,8 @@ TLC runs as `tlc2.TLC -deadlock -workers auto`. The `-deadlock` flag turns deadl
 | `expect` | TLC exit | Meaning |
 | --- | --- | --- |
 | `"ok"` | 0 | The model holds. |
-| `"invariant"` | 12 | An invariant is violated. |
-| `"property"` | 13 | A temporal property is violated. |
+| `"invariant"` | 12 | TLC found a violation of an invariant. |
+| `"property"` | 13 | TLC found a violation of a temporal property. |
 
 Any other exit, or a different one, fails the test. The failure prints the expected and actual exit, then the full TLC output.
 
