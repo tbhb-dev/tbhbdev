@@ -8,15 +8,15 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
-	"flag"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
@@ -47,17 +47,15 @@ type certConfig struct {
 }
 
 // runStatus runs the certificate status leaf: it prints one state word.
-func runStatus(args []string, writer output.Writer) int {
+func runStatus(cmd *cobra.Command, args []string, writer output.Writer) int {
 	var cfg certConfig
 
-	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
+	flags := cmd.Flags()
 	flags.StringVar(&cfg.host, "host", "", "host name in the URI of the leaf")
 	flags.StringVar(&cfg.stateDir, "state-dir", "", "folder of the client key and leaf")
 	flags.StringVar(&cfg.root, "root", "", "PEM file of the only root that the chain verifies against")
 
-	err := flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
+	if !parseFlags(cmd, args) || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
 		return report(writer, errCertUsage, exitUsage)
 	}
 
@@ -70,10 +68,10 @@ func runStatus(args []string, writer output.Writer) int {
 	}
 
 	if err != nil {
-		return report(writer, fmt.Errorf("host-health: %w", err), exitFailure)
+		return report(writer, fmt.Errorf("host-health: %w", err), errs.ExitCode(err).Int())
 	}
 
-	return exitOK
+	return errs.ExitOK.Int()
 }
 
 func loadRoots(path string) (*x509.CertPool, error) {

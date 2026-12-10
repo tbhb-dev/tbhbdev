@@ -15,7 +15,10 @@ go_library(
     ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool",
     visibility = ["//factory/agent-capacity:__subpackages__"],
-    deps = ["//factory/agent-capacity/internal/capacity"],
+    deps = [
+        "//factory/agent-capacity/internal/capacity",
+        "//factory/support/files",
+    ],
 )
 
 go_test(

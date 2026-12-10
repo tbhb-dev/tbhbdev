@@ -9,15 +9,15 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"debug/elf"
 	"debug/macho"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files/digest"
 )
 
 const (
@@ -131,9 +131,7 @@ func verifyAsset(root *os.Root, target asset, want, version string) error {
 		return fmt.Errorf("read: %w", err)
 	}
 
-	sum := sha256.Sum256(data)
-
-	got := hex.EncodeToString(sum[:])
+	got := digest.SHA256(data)
 	if got != want {
 		return fmt.Errorf("%w: got %s, want %q", errDigest, got, want)
 	}

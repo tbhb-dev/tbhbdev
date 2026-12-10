@@ -7,7 +7,9 @@ uv.lock -diff linguist-generated
 
 *.pb.go linguist-generated
 factory/api-clients/go/client.gen.go linguist-generated
+factory/api-clients/python/factory_api_client/** linguist-generated
 factory/api/internal/gen/api.gen.go linguist-generated
+factory/bff-clients/typescript/src/schema.d.ts linguist-generated
 *_string.go linguist-generated
 mock_*.go linguist-generated
 lib/semconv/python/tbhb_semconv/*.py linguist-generated
