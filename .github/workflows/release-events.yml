@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: release-events
+
+# Builds the events service image and pushes it to GitHub Container Registry
+# by digest, with no tag. Each merge to main that changes the module runs it,
+# and it can be started by hand. The digest is printed in the log and in the
+# run summary.
+on:
+  push:
+    branches: [main]
+    paths:
+      - factory/events/**
+      - '!factory/events/README.md'
+      - .github/workflows/release-events.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: publish the events image
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+
+      - name: Build the image index
+        shell: bash
+        run: bazelisk build --config=ci //factory/events/container:image_multiarch
+
+      - name: Log in to GitHub Container Registry
+        shell: bash
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Push the image by digest
+        shell: bash
+        run: bazelisk run --config=ci //factory/events/container:push
+
+      - name: Print the digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          layout="$(bazelisk cquery --config=ci --output=files //factory/events/container:image_multiarch 2>/dev/null)"
+          digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
+          echo "Published ghcr.io/tbhb-dev/tbhbdev-events@${digest}"
+          echo "Published \`ghcr.io/tbhb-dev/tbhbdev-events@${digest}\`" >>"$GITHUB_STEP_SUMMARY"

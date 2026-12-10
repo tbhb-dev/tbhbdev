@@ -35,6 +35,7 @@ GO_TARGETS = [
     "//factory/events/envelope:envelope_test",
     "//factory/events/internal/adapters/httpserver",
     "//factory/events/internal/cli",
+    "//factory/events/internal/cli:cli_test",
     "//factory/events/internal/cmd/healthcheck",
     "//factory/events/internal/cmd/serve",
     "//factory/events/internal/cmd/version",
