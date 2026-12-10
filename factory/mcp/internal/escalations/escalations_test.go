@@ -205,29 +205,3 @@ func TestCeilingHoldsUntilASlotFreesAndOnlyAPageTakesTheFourth(t *testing.T) {
 		t.Fatalf("freed: %+v %v", held, out.sent)
 	}
 }
-
-func TestElevenItemDigestShowsTenLinesAndKeepsAllIDs(t *testing.T) {
-	t.Parallel()
-
-	dir, out := t.TempDir(), new(sink)
-	src := make(fakeSource, 0, 11)
-
-	for id := int64(1); id <= 11; id++ {
-		src = append(src, item(id, "page", false))
-	}
-
-	pollAt(t, dir, src, out, at(0))
-
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = root.Close() }()
-
-	raw, err := root.ReadFile("send.jsonl")
-	if err != nil || !strings.Contains(string(raw), `"ids":[1,2,3,4,5,6,7,8,9,10,11]`) ||
-		len(strings.Split(out.texts[0], "\n")) != 11 || !strings.HasSuffix(out.texts[0], "and 1 more") {
-		t.Fatalf("send row %q text %q: %v", raw, out.texts, err)
-	}
-}

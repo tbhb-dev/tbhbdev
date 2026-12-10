@@ -32,8 +32,6 @@ const (
 
 	// otherLimit is the sends per rolling hour that a repeat may follow; a new page may be one more.
 	otherLimit = 3
-	// maxLines is the most item lines in one notification.
-	maxLines = 10
 )
 
 // Item is one row of the inbox.
@@ -302,27 +300,20 @@ func (sent sendState) pages(items []Item, now time.Time) ([]Item, bool) {
 }
 
 // send notifies for the notice and appends the send row.
-// A notification shows at most maxLines lines, and the row keeps every id.
 func (i *Inbox) send(ctx context.Context, due notice, now time.Time, sent sendState) error {
-	ids, lines := make([]string, 0, len(due.items)), make([]string, 0, maxLines+1)
+	ids, lines := make([]string, 0, len(due.items)), make([]string, 0, len(due.items))
 	row := Row{Time: now, Key: i.hash, Class: due.class, IDs: make([]int64, 0, len(due.items))}
 
-	for index, item := range due.items {
+	for _, item := range due.items {
 		idText := strconv.FormatInt(item.ID, 10)
 		ids, row.IDs = append(ids, idText), append(row.IDs, item.ID)
 
-		if index < maxLines {
-			line := "#" + idText + " " + item.Summary
-			if !item.Due.IsZero() && now.After(item.Due) {
-				line += " (overdue)"
-			}
-
-			lines = append(lines, line)
+		line := "#" + idText + " " + item.Summary
+		if !item.Due.IsZero() && now.After(item.Due) {
+			line += " (overdue)"
 		}
-	}
 
-	if len(due.items) > maxLines {
-		lines = append(lines, fmt.Sprintf("and %d more", len(due.items)-maxLines))
+		lines = append(lines, line)
 	}
 
 	meta := map[string]string{"class": due.class, "ids": strings.Join(ids, ",")}
