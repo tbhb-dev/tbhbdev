@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Import contracts for the workflow-worker Go module.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+components:
+  cmd: {in: cmd/*}
+
+vendors:
+  testify: {in: github.com/stretchr/testify/**}
+  temporal:
+    in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
+
+deps:
+  cmd:
+    mayDependOn: [cmd]
+    canUse: [temporal, testify]

@@ -1,7 +1,6 @@
 """Check the versions of tools used by commits and pull requests."""
 
 import errno
-import json
 import os
 import re
 import shutil
@@ -17,8 +16,6 @@ from tbhbdev.support.resolve import installed_executable
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-VERSIONS = Path(__file__).with_name("pr-tool-versions.json")
-PINNED = frozenset({"cspell", "gitleaks", "rumdl", "scc", "vale"})
 CHECK_TOOLS = {
     "node": "node",
     "cspell": "cspell",
@@ -169,18 +166,3 @@ def reported_version(
 ) -> str:
     done = tool_command([path, "--version"], env=env, cwd=cwd)
     return done.stdout if done.returncode == 0 else ""
-
-
-def pinned_version(name: str) -> str:
-    try:
-        versions = cast(
-            "dict[str, object]", json.loads(VERSIONS.read_text(encoding="utf-8"))
-        )
-        version = versions[name]
-    except (KeyError, OSError, TypeError, ValueError) as exc:
-        message = f"cannot read the {name} version pin from {VERSIONS}"
-        raise SystemExit(message) from exc
-    if not isinstance(version, str) or not version:
-        message = f"invalid {name} version pin in {VERSIONS}"
-        raise SystemExit(message)
-    return version

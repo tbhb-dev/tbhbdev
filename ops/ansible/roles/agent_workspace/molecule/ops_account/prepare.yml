@@ -20,6 +20,13 @@
         - /home/ops/fixture/tbhbdev
         - /home/ops/fixture/no-mise
         - "{{ ['/home/ops/.config', 'tbhbdev', 'secrets'] | join('/') }}"
+        - "{{ ['/home/ops/.config', 'gitleaks'] | join('/') }}"
+    - name: Leave the old host scan config in ops's home
+      ansible.builtin.copy:
+        dest: "{{ ['/home/ops/.config', 'gitleaks', 'private.toml'] | join('/') }}"
+        content: old host copy
+        owner: ops
+        mode: '0600'
     - name: Install command fixtures
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../default/files/{{ item }}"

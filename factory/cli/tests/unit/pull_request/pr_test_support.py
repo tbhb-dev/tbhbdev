@@ -25,7 +25,6 @@ from fake_tool import (
 
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import ancestry
-from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.pull_request import baseline as pr_baseline
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import prose as pr_prose
@@ -86,7 +85,7 @@ sys.exit(spec["rc"])
 """
 
 
-TOOL_VERSIONS = {name: tool_pins.pinned_version(name) for name in tool_pins.PINNED}
+TOOL_VERSIONS = dict.fromkeys(("cspell", "gitleaks", "rumdl", "scc", "vale"), "1.2.3")
 TARGET = "tbhb-dev/public-target"
 PR_COMMITS_CALL = ["api", "--hostname", "github.com", "--paginate", "--slurp"]
 BRANCH_LOOKUP = (

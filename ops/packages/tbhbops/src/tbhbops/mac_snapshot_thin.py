@@ -43,7 +43,7 @@ def thin(dates: list[str]) -> tuple[int, float]:
     recent = []
     for date in dates:
         # tmutil prints local wall time. timestamp() interprets it in the host's zone.
-        if datetime.strptime(date, SNAPSHOT_DATE).timestamp() < cutoff:  # noqa: DTZ007
+        if datetime.strptime(date, SNAPSHOT_DATE).timestamp() < cutoff:
             command(TMUTIL, "deletelocalsnapshots", date)
         else:
             recent.append(date)

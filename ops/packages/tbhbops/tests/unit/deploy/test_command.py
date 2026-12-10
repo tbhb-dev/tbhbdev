@@ -8,6 +8,7 @@ import sys
 
 import pytest
 from pytest_mock import MockerFixture
+
 from tbhbops.deploy import command as command_module
 from tbhbops.deploy.command import Command, CommandError
 from tbhbops.deploy.protocol import RefusalError

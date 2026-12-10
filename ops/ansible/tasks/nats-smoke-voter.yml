@@ -1,0 +1,76 @@
+---
+# One voter of the NATS smoke test: restart it, then check the stream kept every
+# acknowledged message. The unit's stop signal puts the server in lame duck mode.
+- name: nats-smoke-voter | Restart one voter and check the stream
+  vars:
+    nats_smoke_voter_addr: "{{ hostvars[nats_smoke_voter].nats_bind_addr }}"
+  block:
+    - name: nats-smoke-voter | Restart the voter
+      ansible.builtin.systemd_service:
+        name: nats.service
+        state: restarted
+      delegate_to: "{{ nats_smoke_voter }}"
+
+    - name: nats-smoke-voter | Check the voter health
+      ansible.builtin.uri:
+        url: http://{{ nats_smoke_voter_addr }}:8222/healthz?js-enabled-only=true
+        status_code: 200
+      delegate_to: "{{ nats_smoke_voter }}"
+      register: nats_smoke_health
+      until: nats_smoke_health.status == 200
+      retries: 30
+      delay: 2
+
+    - name: nats-smoke-voter | Read the stream from the voter
+      ansible.builtin.command:
+        argv:
+          - nats
+          - --server
+          - nats://{{ nats_smoke_voter_addr }}:4222
+          - --creds
+          - "{{ nats_smoke_dir.path }}/user.creds"
+          - stream
+          - info
+          - "{{ nats_smoke_stream }}"
+          - --json
+      register: nats_smoke_stream_info
+      changed_when: false
+      until: >-
+        (nats_smoke_stream_info.stdout | from_json).cluster.replicas
+        | selectattr('current', 'true') | list | length == 2
+      retries: 30
+      delay: 2
+
+    - name: nats-smoke-voter | Parse the stream state
+      ansible.builtin.set_fact:
+        nats_smoke_info: "{{ nats_smoke_stream_info.stdout | from_json }}"
+
+    - name: nats-smoke-voter | Check no acknowledged message is missing
+      ansible.builtin.assert:
+        that: nats_smoke_info.state.messages >= nats_smoke_acked | int
+        fail_msg: The stream lost acknowledged messages after the restart of {{ nats_smoke_voter }}.
+        quiet: true
+
+    - name: nats-smoke-voter | Publish one more acknowledged message
+      ansible.builtin.command:
+        argv:
+          - nats
+          - --server
+          - nats://{{ nats_smoke_voter_addr }}:4222
+          - --creds
+          - "{{ nats_smoke_dir.path }}/user.creds"
+          - pub
+          - smoke.stream
+          - message
+          - --jetstream
+      changed_when: true
+
+    - name: nats-smoke-voter | Count the acknowledged message
+      ansible.builtin.set_fact:
+        nats_smoke_acked: "{{ nats_smoke_acked | int + 1 }}"
+  always:
+    - name: nats-smoke-voter | Start the voter again
+      ansible.builtin.systemd_service:
+        name: nats.service
+        state: started
+      delegate_to: "{{ nats_smoke_voter }}"

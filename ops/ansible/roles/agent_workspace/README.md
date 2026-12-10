@@ -16,7 +16,7 @@ generated:
 
 <!-- cspell:words pathlib pyproject runpy tbhbops -->
 
-`agent-workspace.yml` selects `agent_hosts` from inventory and connects as ops. The role maintains the workspace with `become_user: {{ agent_workspace_user }}`, which defaults to `agent`, and installs that account's private `gitleaks` configuration.
+`agent-workspace.yml` selects `agent_hosts` from inventory and connects as ops. The role maintains the workspace with `become_user: {{ agent_workspace_user }}`, which defaults to `agent`. It installs the `gitleaks` binary and deletes the old private scan config file from that account's home. The scan config now arrives in each launch's payload, so provisioning doesn't install one.
 
 ## Deployment vars
 
@@ -181,8 +181,8 @@ Running the script takes `ssh` to the Mac and password-free `sudo` to `ops`. `--
 | Upgrade clones | Moved to `agent_workspace`, as agent. |
 | Upgrade host token and vault check | Moved to `agent_workspace`, using the host credential. |
 | Upgrade recorded token name and 14 day expiry warning | Later, if expiring tokens remain. The plan recommends tokens without expiry. Expired credentials fail the live check. |
-| Upgrade private `gitleaks` lookup and validation | Moved to the controller lookup and TOML validation before writing. |
-| Upgrade agent `gitleaks` install | Moved to `agent_workspace`, at 0600 under 0700. |
+| Upgrade private `gitleaks` lookup and validation | Removed. The scan config now travels in the launch payload. |
+| Upgrade agent `gitleaks` install | The binary moved to `agent_workspace`. The role removes the old config file. |
 | Upgrade operator `gitleaks` install | Dropped: ops roles no longer write into the operator's home. |
 | Bootstrap 5 server and vault creation, including grants | Later operator provisioning. Reapply reads the existing item without writing it. |
 | Bootstrap 5 creation | `tbhbops connect token-commands` prints the script, and @tbhb runs it. |
@@ -192,7 +192,7 @@ Running the script takes `ssh` to the Mac and password-free `sudo` to `ops`. `--
 | Bootstrap 5 vault reach check | `tbhbops connect check`. |
 | Bootstrap 6 deployment configuration | Moved to the `agent_account` template and deployment vars. |
 
-Bootstrap steps 1 to 4 remain in `agent_account`. Step 7's `gitleaks` generator waits for later `tbhbops` work, while step 8 becomes the workspace playbook. Tools retains `tbhbdev host` until the migration finishes.
+Bootstrap steps 1 to 4 remain in `agent_account`. Step 7's `gitleaks` generator no longer exists, while step 8 becomes the workspace playbook. Tools retains `tbhbdev host` until the migration finishes.
 
 ## Verification scope
 

@@ -33,6 +33,13 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_hashing",
+    srcs = ["test_hashing.py"],
+    imports = ["../.."],
+    deps = ["//factory/cli/src/tbhbdev/support:hashing"],
+)
+
+cli_py_test(
     name = "test_preflight_gate_io",
     srcs = ["test_preflight_gate_io.py"],
     imports = ["../.."],
@@ -53,6 +60,16 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:resolve",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_timestamps",
+    srcs = ["test_timestamps.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:timestamps",
+        "//factory/cli/tests:conftest",
     ],
 )
 

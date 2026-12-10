@@ -11,6 +11,7 @@ from typing import BinaryIO, TypedDict, Unpack, override
 
 import pytest
 from pytest_mock import MockerFixture
+
 from tbhbops.deploy.command import Command, CommandError
 
 

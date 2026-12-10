@@ -122,6 +122,13 @@ linters:
         shadow:
           strict: true
 
+    tagliatelle:
+      case:
+        rules:
+          # The GitHub API, which the githubapp packages read, names its JSON
+          # fields in snake case.
+          json: snake
+
     mnd:
       ignored-functions:
         - args.Error

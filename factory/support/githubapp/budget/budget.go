@@ -27,19 +27,23 @@ const (
 	Backfill
 )
 
-const (
-	// Interval is the time between new tokens: 2,500 an hour, half of the
-	// 5,000 an hour floor.
-	Interval = 1440 * time.Millisecond
+// Rates sets the pace of a limiter. A caller picks the rates from the
+// allowance of its own token.
+type Rates struct {
+	// Interval is the time between new tokens. An hourly rate of N is
+	// time.Hour / N.
+	Interval time.Duration
 	// Burst is the most tokens the bucket holds.
-	Burst = 60
+	Burst int
 	// Spacing is the least time between two requests, which keeps the
-	// secondary limit at 240 points a minute at most.
-	Spacing = 250 * time.Millisecond
+	// secondary limit in check.
+	Spacing time.Duration
 	// Floor is the `x-ratelimit-remaining` value under which all work stops
 	// until the reset.
-	Floor = 500
+	Floor int
+}
 
+const (
 	// CoreResource is the `x-ratelimit-resource` value of the budget this
 	// limiter guards. Headers of any other resource are ignored.
 	CoreResource = "core"
@@ -69,11 +73,13 @@ type Limiter struct {
 	seq         uint64
 	tokens      int
 	backoff     time.Duration
+	rates       Rates
 }
 
-// New returns a limiter with a full bucket.
-func New() *Limiter {
+// New returns a limiter with a full bucket and the given rates.
+func New(rates Rates) *Limiter {
 	return &Limiter{
+		rates:       rates,
 		refilled:    time.Now(),
 		nextAllowed: time.Time{},
 		blockedTill: time.Time{},
@@ -81,7 +87,7 @@ func New() *Limiter {
 		queue:       nil,
 		mu:          sync.Mutex{},
 		seq:         0,
-		tokens:      Burst,
+		tokens:      rates.Burst,
 		backoff:     0,
 	}
 }
@@ -134,7 +140,7 @@ func (l *Limiter) Wait(ctx context.Context, priority Priority) error {
 // than CoreResource are ignored, because their limits are far below the
 // floor. An empty resource counts as core.
 func (l *Limiter) Observe(resource string, remaining int, reset time.Time) {
-	if remaining >= Floor || (resource != "" && resource != CoreResource) {
+	if remaining >= l.rates.Floor || (resource != "" && resource != CoreResource) {
 		return
 	}
 
@@ -203,16 +209,16 @@ func (l *Limiter) blockUntil(t time.Time) {
 
 // refill adds the tokens that have accrued since the last refill.
 func (l *Limiter) refill(now time.Time) {
-	accrued := int(now.Sub(l.refilled) / Interval)
+	accrued := int(now.Sub(l.refilled) / l.rates.Interval)
 	if accrued <= 0 {
 		return
 	}
 
 	l.tokens += accrued
-	l.refilled = l.refilled.Add(time.Duration(accrued) * Interval)
+	l.refilled = l.refilled.Add(time.Duration(accrued) * l.rates.Interval)
 
-	if l.tokens >= Burst {
-		l.tokens = Burst
+	if l.tokens >= l.rates.Burst {
+		l.tokens = l.rates.Burst
 		l.refilled = now
 	}
 }
@@ -238,7 +244,7 @@ func (l *Limiter) readyAt(now time.Time) time.Time {
 	ready := now
 
 	if l.tokens < 1 {
-		ready = l.refilled.Add(Interval)
+		ready = l.refilled.Add(l.rates.Interval)
 	}
 
 	ready = laterOf(ready, l.nextAllowed)
@@ -260,12 +266,12 @@ func laterOf(a, b time.Time) time.Time {
 }
 
 func (l *Limiter) take(now time.Time, taker *waiter) {
-	if l.tokens >= Burst {
+	if l.tokens >= l.rates.Burst {
 		l.refilled = now
 	}
 
 	l.tokens--
-	l.nextAllowed = now.Add(Spacing)
+	l.nextAllowed = now.Add(l.rates.Spacing)
 	l.remove(taker)
 }
 

@@ -1,7 +1,10 @@
 """Git commands and the GitHub `tbhb-dev` origin check."""
 
+import base64
+import os
 import re
 import subprocess  # nosec B404
+from functools import partial
 lazy from pathlib import Path
 
 # git@github.com:tbhb-dev/x, ssh://git@github.com/tbhb-dev/x(.git) and
@@ -42,6 +45,109 @@ def git(
     except OSError:
         return 128, ""
     return result.returncode, result.stdout.strip("\n")
+
+
+GIT_OVERRIDES = (
+    "gc.auto=0",
+    "transfer.fsckObjects=true",
+    "maintenance.auto=false",
+    "core.hooksPath=/dev/null",
+    "core.fsmonitor=false",
+    "core.sshCommand=ssh",
+    "protocol.ext.allow=never",
+    "core.pager=cat",
+    "credential.helper=",
+    "core.askPass=",
+    "protocol.file.allow=user",
+    "remote.origin.uploadpack=git-upload-pack",
+    "fetch.recurseSubmodules=false",
+    "submodule.recurse=false",
+)
+
+
+def git_token_env(token: str | None) -> dict[str, str]:
+    """Pass an HTTP token to Git without exposing it in the argument list."""
+    if token is None:
+        return {}
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.extraheader",
+        "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}",
+    }
+
+
+# Git must fail rather than ask a person for credentials.
+NO_PROMPT = {"GIT_TERMINAL_PROMPT": "0"}
+
+
+def hardened_env(path: str) -> dict[str, str]:
+    """A Git child environment with no prompts, system or global config."""
+    env = {key: os.environ[key] for key in ("HOME", "LANG") if key in os.environ}
+    env.update(NO_PROMPT)
+    env.update(
+        PATH=path,
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL="/dev/null",
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_NO_LAZY_FETCH="1",
+        GIT_ASKPASS="/bin/false",
+        SSH_ASKPASS="/bin/false",
+    )
+    return env
+
+
+def run_git(
+    clone: Path, *args: str, executable: str, path: str, token: str | None = None
+) -> str:
+    """Run `executable` as Git on `clone` with hardened options; return stdout."""
+    env = hardened_env(path)
+    env.update(git_token_env(token))
+    command = [executable]
+    command += [item for value in GIT_OVERRIDES for item in ("-c", value)]
+    directory = clone / ".git"
+    command += (
+        ["--git-dir", str(directory), "--work-tree", str(clone)]
+        if directory.is_dir()
+        else ["--git-dir", str(clone)]
+    )
+    # A moved repository answers with a redirect, and the owner gate checks only
+    # the requested name, so an online command never follows one.
+    offline = [*command, "-c", "protocol.allow=never"]
+    online = args[0] in ("fetch", "ls-remote")
+    invocation = [*command, "-c", "http.followRedirects=false"] if online else offline
+    output = partial(
+        subprocess.check_output,
+        env=env,
+        cwd="/",
+        text=True,
+        stderr=subprocess.PIPE,
+        timeout=30,
+    )
+    timeout = 300 if args[0] in ("fetch", "clone") else 30
+    if args[0] == "init":
+        return output([*invocation, *args]).strip()
+    query = ("config", "--null", "--name-only", "--get-regexp", r"^(filter|merge)\.")
+    try:
+        keys = output([*offline, *query])
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 1:
+            raise
+        keys = ""
+    invocation.extend((*driver_overrides(keys), *args))
+    return output(invocation, timeout=timeout).strip()
+
+
+def driver_overrides(keys: str) -> list[str]:
+    values: list[str] = []
+    for key in dict.fromkeys(keys.split("\0")):
+        group, _, field = key.rpartition(".")
+        if group.startswith("filter."):
+            values.extend(f"{group}.{name}=" for name in ("smudge", "clean", "process"))
+            values.append(f"{group}.required=false")
+        elif group.startswith("merge.") and field == "driver":
+            values.append(f"{group}.driver=")
+    return [item for value in dict.fromkeys(values) for item in ("-c", value)]
 
 
 def is_tbhb_dev_url(url: str) -> bool:
