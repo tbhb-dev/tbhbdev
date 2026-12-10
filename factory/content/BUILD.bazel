@@ -32,6 +32,8 @@ go_arch_lint_test(
     srcs = [
         ":content",
         "//factory/content/doc:doc_test",
+        "//factory/content/kind:kind_test",
+        "//factory/content/ref:ref_test",
     ],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
@@ -42,6 +44,8 @@ go_fix_test(
     srcs = [
         ":content",
         "//factory/content/doc:doc_test",
+        "//factory/content/kind:kind_test",
+        "//factory/content/ref:ref_test",
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
@@ -53,6 +57,8 @@ golangci_lint_test(
     srcs = [
         ":content",
         "//factory/content/doc:doc_test",
+        "//factory/content/kind:kind_test",
+        "//factory/content/ref:ref_test",
     ],
     expect_linted = [":repo_files"],
 )
@@ -78,6 +84,8 @@ govulncheck(
     srcs = [
         ":content",
         "//factory/content/doc",
+        "//factory/content/kind",
+        "//factory/content/ref",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
@@ -89,6 +97,8 @@ govulncheck_test(
     srcs = [
         ":content",
         "//factory/content/doc",
+        "//factory/content/kind",
+        "//factory/content/ref",
     ],
     cacheable = True,
     go_mod = ":go.mod",
