@@ -10,4 +10,4 @@ cp .bazel-bin/factory/bff-clients/typescript/rendered_schema.d.ts factory/bff-cl
 bazelisk test //factory/bff-clients/typescript:all
 ```
 
-The Swift package for the native apps is not here yet.
+The Swift package for the native apps isn't here yet.
