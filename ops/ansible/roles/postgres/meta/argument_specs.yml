@@ -71,3 +71,16 @@ argument_specs:
         description: >-
           Controller op:// reference for the pre-authorized tag:postgres Tailscale auth key
           that the ts sidecar reads from a file on first start.
+      postgres_limits:
+        type: dict
+        required: false
+        default: {}
+        description: >-
+          Memory and CPU limits per service of the Compose project, keyed by service name. Each value may set
+          mem_limit (for example 4g) and cpus (for example 1.5). A service or value left out keeps today's
+          memory limit and no CPU cap.
+      postgres_environment:
+        type: str
+        required: false
+        default: production
+        description: Value of the environment label that Alloy adds to the project's telemetry.

@@ -8,7 +8,7 @@ otelcol.receiver.otlp "server" {
 		endpoint = "0.0.0.0:4318"
 	}
 	output {
-		traces = [otelcol.exporter.otlphttp.stack.input]
+		traces = [otelcol.processor.attributes.environment.input]
 	}
 }
 
@@ -19,7 +19,7 @@ prometheus.scrape "temporal" {
 
 otelcol.receiver.prometheus "default" {
 	output {
-		metrics = [otelcol.exporter.otlphttp.stack.input]
+		metrics = [otelcol.processor.attributes.environment.input]
 	}
 }
 
@@ -39,7 +39,22 @@ loki.source.docker "project" {
 
 otelcol.receiver.loki "default" {
 	output {
-		logs = [otelcol.exporter.otlphttp.stack.input]
+		logs = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+// Every signal carries the deployment's environment, so dev telemetry stays
+// apart from production's.
+otelcol.processor.attributes "environment" {
+	action {
+		key    = "environment"
+		value  = sys.env("TEMPORAL_ENVIRONMENT")
+		action = "upsert"
+	}
+	output {
+		metrics = [otelcol.exporter.otlphttp.stack.input]
+		logs    = [otelcol.exporter.otlphttp.stack.input]
+		traces  = [otelcol.exporter.otlphttp.stack.input]
 	}
 }
 

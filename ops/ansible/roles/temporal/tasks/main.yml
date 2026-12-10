@@ -8,6 +8,16 @@
       - temporal_postgres_host is match('^[A-Za-z0-9.-]+\Z')
       - temporal_secrets_vault is match('^[A-Za-z0-9_-]+\Z')
       - temporal_app_ref is match('^op://' ~ temporal_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - >-
+        temporal_limits | default({}) | list
+        | reject('in', 'schema temporal namespaces ui ui-tls alloy ts'.split()) | list | length == 0
+      - >-
+        (temporal_limits | default({})).values() | map(attribute='mem_limit', default='1g')
+        | reject('match', '^[0-9]+[bkmg]?\Z') | list | length == 0
+      - >-
+        (temporal_limits | default({})).values() | map(attribute='cpus', default=0)
+        | map('string') | reject('match', '^[0-9]+([.][0-9]+)?\Z') | list | length == 0
+      - temporal_environment | default('production') is match('^[A-Za-z0-9_-]+\Z')
     quiet: true
 
 - name: Render the environment and secret files

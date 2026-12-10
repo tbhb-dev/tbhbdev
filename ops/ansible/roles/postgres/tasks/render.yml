@@ -95,6 +95,15 @@
       {% endif %}
       POSTGRES_OTLP_ENDPOINT={{ postgres_otlp_endpoint }}
       POSTGRES_OVERLAY_HOST={{ postgres_overlay_host }}
+      POSTGRES_ENVIRONMENT={{ postgres_environment | default('production') }}
+      {% for service, limit in postgres_limits | default({}) | dictsort %}
+      {% if limit.mem_limit is defined %}
+      POSTGRES_{{ service | upper | replace('-', '_') }}_MEM_LIMIT={{ limit.mem_limit }}
+      {% endif %}
+      {% if limit.cpus is defined %}
+      POSTGRES_{{ service | upper | replace('-', '_') }}_CPUS={{ limit.cpus }}
+      {% endif %}
+      {% endfor %}
     dest: "{{ postgres_root }}/.env"
     owner: root
     group: root

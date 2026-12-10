@@ -28,6 +28,9 @@ def _tasks(name: str) -> dict:
 MAIN = _tasks("main.yml")
 RESTART = _tasks("restart.yml")
 ROLE_VARS = LOADER.load_from_file(str(ROLE / "vars/main.yml"), trusted_as_template=True)
+ROLE_DEFAULTS = LOADER.load_from_file(
+    str(ROLE / "defaults/main.yml"), trusted_as_template=True
+)
 
 
 def _templar(**variables: object) -> Templar:
@@ -35,7 +38,12 @@ def _templar(**variables: object) -> Templar:
 
 
 def _render(text: str, **overrides: object) -> object:
-    variables = {"ansible_managed": "managed", **ROLE_VARS, **overrides}
+    variables = {
+        "ansible_managed": "managed",
+        **ROLE_DEFAULTS,
+        **ROLE_VARS,
+        **overrides,
+    }
     return _templar(**variables).template(trust_as_template(text))
 
 
