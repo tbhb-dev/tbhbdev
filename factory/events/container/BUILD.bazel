@@ -39,7 +39,7 @@ oci_image_index(
 
 # Pushes the index by digest, with no tag. The release workflow runs it.
 oci_push(
-    name = "push",
+    name = "image_push",
     image = ":image_multiarch",
     repository = "ghcr.io/tbhb-dev/tbhbdev-events",
 )

@@ -85,11 +85,11 @@ TEST_DEPS = [
     "@cli_pip//uv",
 ]
 
-API_COMPOSE_TEST = "integration/deploy/test_compose.py"
+DEPLOY_COMPOSE_TEST = "integration/deploy/test_compose.py"
 
 DEPLOYMENT_INTEGRATION_TESTS = glob(
     ["integration/**/test_*.py"],
-    exclude = [API_COMPOSE_TEST],
+    exclude = [DEPLOY_COMPOSE_TEST],
 )
 
 ops_py_test(
@@ -107,14 +107,14 @@ DOCKER_COMPOSE = select({
 })
 
 ops_py_test(
-    name = "api_compose_test",
-    srcs = [API_COMPOSE_TEST],
+    name = "deploy_compose_test",
+    srcs = [DEPLOY_COMPOSE_TEST],
     data = ["//ops:deployment_fixtures"] + DOCKER_COMPOSE,
     env = select({
         "@platforms//cpu:aarch64": {"TBHB_COMPOSE": "$(rlocationpath @docker_compose_linux_arm64//file)"},
         "//conditions:default": {"TBHB_COMPOSE": "$(rlocationpath @docker_compose_linux_amd64//file)"},
     }),
-    paths = [API_COMPOSE_TEST],
+    paths = [DEPLOY_COMPOSE_TEST],
     target_compatible_with = ["@platforms//os:linux"],
     deps = TEST_DEPS,
 )
