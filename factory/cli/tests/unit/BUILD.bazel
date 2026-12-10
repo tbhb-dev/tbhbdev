@@ -100,7 +100,7 @@ cli_py_test(
     srcs = ["test_dependency_allowance.py"],
     data = ["//factory/cli:dependency_allowance.json"],
     imports = [".."],
-    deps = ["@cli_pip//pytest"],
+    deps = ["//factory/cli/tests:conftest"],
 )
 
 cli_py_test(
