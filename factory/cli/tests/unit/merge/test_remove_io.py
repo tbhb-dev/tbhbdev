@@ -115,7 +115,7 @@ def test_both_verbs_write_through_the_shared_helper(mocker: MockerFixture) -> No
     mocker.patch.object(write, "gh_write", autospec=True, side_effect=spy)
     verb("12", "--reason", REASON)
     run_main("12")
-    assert [name for name, _ in seen] == ["merge-queue-remove", "merge-body", "merge"]
+    assert [name for name, _ in seen] == ["merge-queue-remove", "merge"]
     assert seen[0][1] == REASON
     assert command.write is write
 

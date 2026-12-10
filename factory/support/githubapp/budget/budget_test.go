@@ -11,8 +11,19 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 )
+
+// testRates are 2,500 requests an hour, the pace of a collector that uses half
+// of the 5,000 an hour floor.
+func testRates() budget.Rates {
+	return budget.Rates{
+		Interval: 1440 * time.Millisecond,
+		Burst:    60,
+		Spacing:  250 * time.Millisecond,
+		Floor:    500,
+	}
+}
 
 func mustWait(t *testing.T, lim *budget.Limiter, p budget.Priority) {
 	t.Helper()
@@ -27,7 +38,7 @@ func mustWait(t *testing.T, lim *budget.Limiter, p budget.Priority) {
 func drain(t *testing.T, lim *budget.Limiter) {
 	t.Helper()
 
-	for range budget.Burst {
+	for range testRates().Burst {
 		mustWait(t, lim, budget.Backfill)
 	}
 }
@@ -39,7 +50,7 @@ func TestRollingHourStaysUnderCap(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		start := time.Now()
 
 		var times []time.Time
@@ -51,7 +62,7 @@ func TestRollingHourStaysUnderCap(t *testing.T) {
 		}
 
 		for i := 1; i < len(times); i++ {
-			if gap := times[i].Sub(times[i-1]); gap < budget.Spacing {
+			if gap := times[i].Sub(times[i-1]); gap < testRates().Spacing {
 				t.Fatalf("requests %d and %d are %v apart", i-1, i, gap)
 			}
 		}
@@ -71,13 +82,36 @@ func TestRollingHourStaysUnderCap(t *testing.T) {
 	})
 }
 
+// TestRatesSetThePace gives a limiter 200 requests an hour and expects it to
+// hold to that pace and not the pace of the rates above.
+func TestRatesSetThePace(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		slow := budget.Rates{Interval: 18 * time.Second, Burst: 5, Spacing: time.Second, Floor: 100}
+		lim := budget.New(slow)
+		start := time.Now()
+		sent := 0
+
+		for time.Since(start) < time.Hour {
+			mustWait(t, lim, budget.Sweep)
+
+			sent++
+		}
+
+		if sent < 200 || sent > 200+slow.Burst {
+			t.Fatalf("%d requests in an hour, want about 200", sent)
+		}
+	})
+}
+
 // TestHigherPriorityGoesFirst queues a backfill request ahead of a webhook
 // request and expects the webhook request to go first.
 func TestHigherPriorityGoesFirst(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		drain(t, lim)
 
 		order := make(chan budget.Priority, 2)
@@ -108,7 +142,7 @@ func TestAllPrioritiesGoInOrder(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		drain(t, lim)
 
 		order := make(chan budget.Priority, 4)
@@ -138,10 +172,10 @@ func TestShortBackoffKeepsTheLongerReset(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		reset := time.Now().Add(20 * time.Minute)
 
-		lim.Observe(budget.CoreResource, budget.Floor-1, reset)
+		lim.Observe(budget.CoreResource, testRates().Floor-1, reset)
 		lim.Backoff(time.Second)
 		mustWait(t, lim, budget.Webhook)
 
@@ -156,13 +190,13 @@ func TestLowRemainingStopsUntilReset(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		reset := time.Now().Add(20 * time.Minute)
 
-		lim.Observe(budget.CoreResource, budget.Floor, reset)
+		lim.Observe(budget.CoreResource, testRates().Floor, reset)
 		mustWait(t, lim, budget.Webhook)
 
-		lim.Observe(budget.CoreResource, budget.Floor-1, reset)
+		lim.Observe(budget.CoreResource, testRates().Floor-1, reset)
 		mustWait(t, lim, budget.Webhook)
 
 		if now := time.Now(); now.Before(reset) {
@@ -177,7 +211,7 @@ func TestSecondaryBackoff(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		waited := func(call func()) time.Duration {
 			call()
 
@@ -221,7 +255,7 @@ func TestCancelledWaitLeavesTheQueue(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		drain(t, lim)
 
 		ctx, cancel := context.WithCancel(t.Context())
@@ -247,7 +281,7 @@ func TestFarFutureResetIsCapped(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		lim := budget.New()
+		lim := budget.New(testRates())
 		start := time.Now()
 
 		lim.Observe("search", 0, start.Add(48*time.Hour))
@@ -257,7 +291,7 @@ func TestFarFutureResetIsCapped(t *testing.T) {
 			t.Fatalf("another resource stopped work for %v", waited)
 		}
 
-		lim.Observe(budget.CoreResource, budget.Floor-1, start.Add(48*time.Hour))
+		lim.Observe(budget.CoreResource, testRates().Floor-1, start.Add(48*time.Hour))
 		mustWait(t, lim, budget.Webhook)
 
 		waited := time.Since(start)

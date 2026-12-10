@@ -37,7 +37,7 @@ def queue_removal(state: JSON) -> tuple[str, str | None]:
 
 
 def queue_result(state: JSON, number: int, previous_removal: str) -> str:
-    """Describe a successful merge or enqueue, or report a queue failure."""
+    """Describe a merge, an enqueue or armed auto-merge, or report a queue failure."""
     if state.get("state") == "MERGED":
         commit = object_fields(state.get("mergeCommit")) or {}
         sha = commit.get("oid")
@@ -49,6 +49,8 @@ def queue_result(state: JSON, number: int, previous_removal: str) -> str:
     if event and event != previous_removal:
         error = f"PR #{number} dequeued: {reason or 'GitHub supplied no reason'}"
         raise SystemExit(error)
+    if state.get("state") == "OPEN" and state.get("autoMergeRequest"):
+        return f"PR #{number}: auto-merge armed, waiting on checks"
     message = (
         f"PR #{number}: GitHub reports no merge commit, queue entry, or new removal"
     )

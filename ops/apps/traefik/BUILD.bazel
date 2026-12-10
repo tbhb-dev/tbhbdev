@@ -1,0 +1,31 @@
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+py_test(
+    name = "traefik_tests",
+    srcs = ["tests/test_render.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/traefik/tests",
+    ],
+    data = [
+        "compose.yaml",
+        "render.py",
+    ],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = [
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)

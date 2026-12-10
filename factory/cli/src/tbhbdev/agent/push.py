@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import host_tools, runfiles
 from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES
 from tbhbdev.agent.model import Profile
-from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.agent.worktree import mirror as worktree_mirror
+from tbhbdev.support import git as git_repo
 from tbhbdev.support import process
 
 if TYPE_CHECKING:
@@ -194,7 +194,7 @@ def outside_history(
 
 def remote_git(directory: Path, *args: str, token: str | None) -> str:
     """Use the same protected metadata for authenticated remote Git operations."""
-    env = worktree_git.git_token_env(token)
+    env = git_repo.git_token_env(token)
     return history_git(directory, "--no-replace-objects", *args, extra_env=env).strip()
 
 

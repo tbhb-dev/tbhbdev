@@ -17,7 +17,7 @@
 | Component | Package | Status |
 | --- | --- | --- |
 | Webhook receiver | `internal/receiver` | Verifies the signature, checks the delivery and event headers, and syncs the delivery to the store queue before it answers `202`. It answers `400` for a bad request, `500` when the enqueue fails, and `503` when busy. It processes nothing itself |
-| Request budget | `internal/budget` | Built. It ranks callers as webhook, incremental, sweep, then backfill |
+| Request budget | `factory/support/githubapp/budget` | Built. It ranks callers as webhook, incremental, sweep, then backfill |
 | GitHub client | `internal/ghclient` | Built. Conditional requests, paging, token renewal, backoff |
 | Worker | planned | Turns reconciled state into spans and observations |
 | Reconciler | planned | Incremental, nightly, and backfill walks |

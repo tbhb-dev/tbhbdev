@@ -37,7 +37,7 @@ def mirror_path(home: Path, argument: str) -> Path:
 
 def configure_mirror(mirror: Path, url: str) -> None:
     if not (mirror / "config").exists():
-        worktree_git.git(mirror, "init", "--bare", "--template=")
+        worktree_git.run(mirror, "init", "--bare", "--template=")
     # All values come from validated repository names, never a checkout.
     runfiles.atomic(mirror / "config", MIRROR_CONFIG.format(url=url))
 
@@ -45,13 +45,13 @@ def configure_mirror(mirror: Path, url: str) -> None:
 def default_branch(mirror: Path, token: str | None = None) -> str:
     query = ("ls-remote", "--symref", "--end-of-options", "origin", "HEAD")
     listing = (
-        worktree_git.git(mirror, *query)
+        worktree_git.run(mirror, *query)
         if token is None
-        else worktree_git.git(mirror, *query, token=token)
+        else worktree_git.run(mirror, *query, token=token)
     )
     for line in listing.splitlines():
         if match := re.fullmatch(r"ref: (refs/heads/[^\s]+)\tHEAD", line):
-            worktree_git.git(
+            worktree_git.run(
                 mirror,
                 "check-ref-format",
                 "--branch",
@@ -68,7 +68,7 @@ def fetched_ref(ref: str) -> str:
 
 def start_reference(mirror: Path, ref: str, default: str) -> str:
     try:
-        worktree_git.git(mirror, "check-ref-format", ref)
+        worktree_git.run(mirror, "check-ref-format", ref)
     except subprocess.CalledProcessError:
         message = f"--start-ref is not a valid Git ref: {ref!r}"
         raise Invalid(message) from None
@@ -97,12 +97,12 @@ def fetch_commit(mirror: Path, request: RunRequest, token: str | None = None) ->
         references.append(f"+{request.commit}:refs/heads/tbhbdev-review")
     fetch = ("fetch", *options, "--no-prune", "origin", *references)
     if token is None:
-        worktree_git.git(mirror, *fetch)
+        worktree_git.run(mirror, *fetch)
     else:
-        worktree_git.git(mirror, *fetch, token=token)
+        worktree_git.run(mirror, *fetch, token=token)
     # Run checkouts learn the default branch from the mirror's HEAD.
-    worktree_git.git(mirror, "symbolic-ref", "HEAD", branch)
-    commit = worktree_git.git(
+    worktree_git.run(mirror, "symbolic-ref", "HEAD", branch)
+    commit = worktree_git.run(
         mirror, "rev-parse", "--verify", "--end-of-options", f"{reference}^{{commit}}"
     )
     if re.fullmatch(r"[0-9a-f]{40}", commit) is None:

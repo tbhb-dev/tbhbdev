@@ -3,7 +3,7 @@
   hosts: all
   become: true
   tasks:
-    - name: Inspect the private config, the root and each clone
+    - name: Inspect the old scan config, the root and each clone
       ansible.builtin.stat:
         path: "{{ item }}"
       loop:
@@ -16,11 +16,10 @@
     - name: Check ownership and mode
       ansible.builtin.assert:
         that:
-          - agent_workspace_fixture_paths.results[0].stat.mode == '0600'
-          - agent_workspace_fixture_paths.results[0].stat.pw_name == 'agent'
+          - not agent_workspace_fixture_paths.results[0].stat.exists
           - agent_workspace_fixture_paths.results[1].stat.mode == '0700'
-          - agent_workspace_fixture_paths.results | map(attribute='stat.pw_name') | unique | list == ['agent']
-          - agent_workspace_fixture_paths.results | map(attribute='stat.gr_name') | unique | list == ['devel']
+          - agent_workspace_fixture_paths.results[1:] | map(attribute='stat.pw_name') | unique | list == ['agent']
+          - agent_workspace_fixture_paths.results[1:] | map(attribute='stat.gr_name') | unique | list == ['devel']
           - agent_workspace_fixture_paths.results[2:4] | map(attribute='stat.isdir') | unique | list == [true]
           - agent_workspace_fixture_paths.results[4].stat.executable
     - name: Create a worktrees folder in the monorepo clone and list what git reports

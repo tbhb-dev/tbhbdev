@@ -39,7 +39,10 @@ cli_py_library(
     srcs = ["git.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/agent:host_tools"],
+    deps = [
+        "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/support:git",
+    ],
 )
 
 cli_py_library(
