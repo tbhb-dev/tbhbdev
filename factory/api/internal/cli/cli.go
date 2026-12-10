@@ -29,8 +29,8 @@ const (
 	listenEnv     = "TBHBDEV_API_LISTEN"
 )
 
-// Run executes the API command and returns its process status.
-func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// Run executes the API command and returns its shared exit class.
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.ExitClass {
 	streams := output.Streams{Stdout: stdout, Stderr: stderr}
 	env := make(map[string]string)
 	for _, key := range []string{"TBHBDEV_OUTPUT", "AI_AGENT", "CLAUDECODE", "TERM", "NO_COLOR", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", listenEnv} {
@@ -81,7 +81,12 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	})
 	root.Args = cobra.NoArgs
 	root.RunE = func(*cobra.Command, []string) error {
-		return &errs.Error{Code: "usage", Message: "a command is required", Hint: "Run tbhbdev-api --help."}
+		return &errs.Error{
+			Code:      "usage",
+			Message:   "a command is required",
+			Hint:      "Run tbhbdev-api --help.",
+			ExitClass: errs.ExitFailure,
+		}
 	}
 	root.SetArgs(args)
 	root.SetOut(stdout)
@@ -118,7 +123,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	err := root.ExecuteContext(ctx)
 	if diagnosticErr := writer.Diagnostic(err); diagnosticErr != nil {
-		return errs.ExitFailure.Int()
+		return errs.ExitFailure
 	}
-	return errs.ExitCode(err).Int()
+	return errs.ExitCode(err)
 }

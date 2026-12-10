@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.temporal.io/sdk/testsuite"
 
 	enumspb "go.temporal.io/api/enums/v1"
@@ -36,6 +37,7 @@ const (
 	pollWait    = 50 * time.Millisecond
 	testHost    = "build-1"
 	hostFlag    = "--host"
+	hostsFlag   = "--hosts"
 	addressFlag = "--address"
 )
 
@@ -209,17 +211,31 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "h", "--tls-cert", "c"},
 		{hostFlag, "h", "--tls-key", "k"},
 		{scheduleCommand, applyCommand},
-		{scheduleCommand, applyCommand, "--hosts", "h", hostFlag, "h"},
+		{scheduleCommand, applyCommand, hostsFlag, "h", hostFlag, "h"},
 		{certificateCommand, statusCommand},
 		{hostFlag, "h", "--renew-url", "u"},
 		{hostFlag, "h", "--renew-root", "r"},
 		{hostFlag, "h", "--renew-url", "u", "--renew-root", "r"},
 		{certificateCommand, statusCommand, "--nope"},
 	} {
+		var stderr bytes.Buffer
+
 		var usageErr *UsageError
 
-		require.ErrorAs(t, Run(t.Context(), args, t.Output(), t.Output()), &usageErr, "Run(%q)", args)
+		require.ErrorAs(t, Run(t.Context(), args, t.Output(), &stderr), &usageErr, "Run(%q)", args)
+		require.Contains(t, stderr.String(), "usage: host-health ", "Run(%q)", args)
+		require.NotContains(t, stderr.String(), "-nope", "Run(%q)", args)
 	}
+}
+
+func TestRunReportsFailure(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+
+	args := []string{hostFlag, testHost, "--tls-ca", filepath.Join(t.TempDir(), "missing.pem")}
+	require.Equal(t, 1, errs.ExitCode(Run(t.Context(), args, t.Output(), &stderr)).Int())
+	require.Contains(t, stderr.String(), "configure TLS")
 }
 
 // stringStream exposes the string-writing path used by shared text output.
