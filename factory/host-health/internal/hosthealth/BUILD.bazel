@@ -22,7 +22,9 @@ go_library(
     importpath = "github.com/tbhb-dev/tbhbdev/factory/host-health/internal/hosthealth",
     visibility = ["//factory/host-health:__subpackages__"],
     deps = [
+        "//factory/support/command",
         "//factory/support/output",
+        "@com_github_spf13_cobra//:cobra",
         "@io_opentelemetry_go_otel//attribute",
         "@io_opentelemetry_go_otel_metric//:metric",
         "@io_temporal_go_api//common/v1:common",

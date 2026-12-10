@@ -9,13 +9,15 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 
+	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/support/command"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	sdk "go.temporal.io/sdk/client"
@@ -72,53 +74,66 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return report(writer, err, exitFailure)
 	}
 
-	if isCommand(args, certificateCommand, statusCommand) {
-		return runStatus(args[2:], writer)
-	}
+	root := command.NewRoot(
+		command.Options{Load: nil, Name: "host-health", Short: "Run the host health worker", Version: ""},
+	)
+	// Deployment callers use a fixed set of flags and diagnostics.
+	root.ResetFlags()
+
+	schedule := &cobra.Command{Use: scheduleCommand}
+	sweep := &cobra.Command{Use: applyCommand}
+	certificate := &cobra.Command{Use: certificateCommand}
+	status := &cobra.Command{Use: statusCommand}
+
+	schedule.AddCommand(sweep)
+	certificate.AddCommand(status)
+	root.AddCommand(schedule, certificate)
 
 	var cfg config
 
-	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
-	// Flag parsing errors can quote argument values.
-	flags.SetOutput(io.Discard)
-	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
-	flags.StringVar(&cfg.tlsCA, "tls-ca", "", "PEM file of the CA that signed the Temporal frontend")
-	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with -tls-key")
-	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with -tls-cert")
+	cfg.bindTemporalFlags(root)
+	cfg.bindTemporalFlags(sweep)
 
-	applying := isCommand(args, scheduleCommand, applyCommand)
-	if applying {
-		args = args[2:]
+	workerFlags := root.Flags()
+	workerFlags.StringVar(&cfg.health, "health-address", "127.0.0.1:8080", "loopback address for /healthz and /readyz")
+	workerFlags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
+	workerFlags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with -renew-root and -tls-cert")
+	workerFlags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
 
-		flags.StringVar(&cfg.hosts, "hosts", "", "comma-separated host names of the sweep")
-		flags.StringVar(&cfg.path, "path", "/", "path whose disk each host reads")
-	} else {
-		flags.StringVar(
-			&cfg.health,
-			"health-address",
-			"127.0.0.1:8080",
-			"loopback address that serves /healthz and /readyz",
-		)
-		flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
-		flags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with -renew-root and -tls-cert")
-		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
+	sweepFlags := sweep.Flags()
+	sweepFlags.StringVar(&cfg.hosts, "hosts", "", "comma-separated host names of the sweep")
+	sweepFlags.StringVar(&cfg.path, "path", "/", "path whose disk each host reads")
+
+	logger := slog.New(slog.NewJSONHandler(stderr, nil))
+	root.RunE = func(*cobra.Command, []string) error { return serve(ctx, logger, cfg) }
+	sweep.RunE = func(*cobra.Command, []string) error { return apply(ctx, cfg, writer) }
+
+	// Only leading words select a command. Flag values can also be command names.
+	words := args
+	if end := slices.IndexFunc(
+		args,
+		func(arg string) bool { return arg == "" || strings.HasPrefix(arg, "-") },
+	); end >= 0 {
+		words = args[:end]
 	}
 
-	err = flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
+	cmd, remaining, err := root.Find(words)
+	if err != nil {
+		return report(writer, errUsage, exitUsage)
+	}
+
+	args = args[len(words)-len(remaining):]
+	if cmd == status {
+		return runStatus(cmd, args, writer)
+	}
+
+	if cmd.RunE == nil || !parseFlags(cmd, args) || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
 		(cfg.hosts == "" && cfg.host == "") ||
 		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
 		return report(writer, errUsage, exitUsage)
 	}
 
-	logger := slog.New(slog.NewJSONHandler(stderr, nil))
-
-	if applying {
-		err = apply(ctx, cfg, writer)
-	} else {
-		err = serve(ctx, logger, cfg)
-	}
-
+	err = cmd.RunE(cmd, nil)
 	if err != nil {
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
 
@@ -126,6 +141,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	return exitOK
+}
+
+func (cfg *config) bindTemporalFlags(cmd *cobra.Command) {
+	flags := cmd.Flags()
+	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
+	flags.StringVar(&cfg.tlsCA, "tls-ca", "", "PEM file of the CA that signed the Temporal frontend")
+	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with -tls-key")
+	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with -tls-cert")
 }
 
 func report(writer output.Writer, err error, code int) int {
@@ -137,9 +160,32 @@ func report(writer output.Writer, err error, code int) int {
 	return code
 }
 
-// isCommand reports whether args start with the two command words.
-func isCommand(args []string, first, second string) bool {
-	return len(args) >= 2 && args[0] == first && args[1] == second
+// parseFlags accepts the single-dash long options used by deployment callers.
+// Every option takes a string, which may itself start with a dash.
+func parseFlags(cmd *cobra.Command, args []string) bool {
+	args = slices.Clone(args)
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" || arg == "-" || !strings.HasPrefix(arg, "-") {
+			break
+		}
+
+		if !strings.HasPrefix(arg, "--") {
+			args[index] = "-" + arg
+		}
+
+		if !strings.Contains(arg, "=") {
+			index++
+		}
+	}
+
+	flags := cmd.Flags()
+	flags.SetInterspersed(false)
+
+	// Flag parsing errors can quote argument values. Callers print fixed usage instead.
+	flags.SetOutput(io.Discard)
+
+	return flags.Parse(args) == nil && flags.NArg() == 0
 }
 
 func apply(ctx context.Context, cfg config, writer output.Writer) error {
