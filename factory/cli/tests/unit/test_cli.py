@@ -342,7 +342,8 @@ def test_relations_audit_unreadable_snapshot_returns_2(
         ("unknown", "2", [], "TBHBDEV_ISSUE_WRITER must be vault or github"),
         ("github", "2", [], "GitHub writes require owner/repo#N"),
         ("github", "example/demo#2", ["--lock-held"], "accept no vault flags"),
-        (None, "2", ["--if-sha", "hash"], "require TBHBDEV_ISSUE_WRITER=vault"),
+        (None, "2", [], "set TBHBDEV_ISSUE_WRITER to vault or github"),
+        (None, "2", ["--if-sha", "hash"], "set TBHBDEV_ISSUE_WRITER"),
         ("vault", "../outside", [], "the issue note must be inside the vault"),
     ],
 )
