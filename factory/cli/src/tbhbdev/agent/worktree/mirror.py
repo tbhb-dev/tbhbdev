@@ -4,10 +4,11 @@ import re
 import subprocess  # nosec B404
 lazy from pathlib import Path
 
-from tbhbdev.agent import runfiles, worktree_git
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.request import check_fetch_refs, check_start_ref
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
+from tbhbdev.agent.worktree import git as worktree_git
 
 MIRROR_CONFIG = """\
 [core]

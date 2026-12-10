@@ -19,12 +19,12 @@ from tbhbdev.agent import (
     run_stop_hook,
     runfiles,
     worktree_checkout,
-    worktree_clone,
-    worktree_git,
     worktree_hooks,
-    worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import clone as worktree_clone
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.testing.builders.agent_host_example import (

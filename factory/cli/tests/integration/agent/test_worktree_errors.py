@@ -6,8 +6,10 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.agent import host_tools, worktree_errors, worktree_git
+from tbhbdev.agent import host_tools
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import errors as worktree_errors
+from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.testing.builders.agent_host_example import constant
 
 

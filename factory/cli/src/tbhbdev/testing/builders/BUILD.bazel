@@ -196,9 +196,9 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:build_info",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent:worktree_git",
         "//factory/cli/src/tbhbdev/agent/decisions:request",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/agent/worktree:git",
         "@cli_pip//pytest",
     ],
 )
