@@ -159,6 +159,7 @@ def test_the_compose_environment_file_holds_the_variables_compose_requires() -> 
         "TEMPORAL_OVERLAY_HOST": "fake-host",
         "DOCKER_GID": "998",
         "TEMPORAL_OTLP_ENDPOINT": "https://otlp.example.test/otlp",
+        "TEMPORAL_ENVIRONMENT": "production",
     }
     assert copy["mode"] == "0600"
 
@@ -210,8 +211,9 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
     options = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())[
         "argument_specs"
     ]["main"]["options"]
-    assert all(option["required"] for option in options.values())
-    assert set(INPUTS) | {"temporal_lookup_command"} == set(options)
+    required = {name for name, option in options.items() if option["required"]}
+    assert required == set(INPUTS) | {"temporal_lookup_command"}
+    assert set(options) - required == {"temporal_limits", "temporal_environment"}
 
 
 def test_playbook_applies_the_role_to_the_temporal_group() -> None:

@@ -8,6 +8,19 @@ prometheus.scrape "postgres" {
 
 otelcol.receiver.prometheus "default" {
 	output {
+		metrics = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+// Every metric carries the deployment's environment, so dev telemetry stays
+// apart from production's.
+otelcol.processor.attributes "environment" {
+	action {
+		key    = "environment"
+		value  = sys.env("POSTGRES_ENVIRONMENT")
+		action = "upsert"
+	}
+	output {
 		metrics = [otelcol.exporter.otlphttp.default.input]
 	}
 }
