@@ -12,6 +12,7 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 go_library(
     name = "cli",
     srcs = [
+        "exit.go",
         "root.go",
         "stamp.go",
     ],
@@ -19,6 +20,7 @@ go_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/internal/adapters/worktree",
+        "//factory/cli/internal/contentports",
         "//factory/support/command",
         "//factory/support/output",
         "@com_github_spf13_cobra//:cobra",
@@ -28,9 +30,12 @@ go_library(
 go_test(
     name = "cli_test",
     srcs = [
+        "exit_test.go",
+        "export_test.go",
         "root_test.go",
         "stamp_test.go",
     ],
+    embed = [":cli"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = [":cli"],
+    deps = ["//factory/cli/internal/contentports"],
 )
