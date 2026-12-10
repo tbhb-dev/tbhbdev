@@ -5,22 +5,22 @@ services:
     image: {{ host_health_worker_image }}
     entrypoint: [{{ host_health_worker_binary }}]
     command:
-      - -host
+      - --host
       - {{ host_health_worker_host }}
-      - -address
+      - --address
       - {{ host_health_worker_address }}
-      - -tls-ca
+      - --tls-ca
       - {{ host_health_worker_tls_ca }}
-      - -tls-cert
+      - --tls-cert
       - {{ host_health_worker_state_dir }}/client.crt
-      - -tls-key
+      - --tls-key
       - {{ host_health_worker_state_dir }}/client.key
-      - -health-address
+      - --health-address
       - {{ host_health_worker_health_address }}
 {% if host_health_worker_renew_url | length > 0 %}
-      - -renew-url
+      - --renew-url
       - {{ host_health_worker_renew_url }}
-      - -renew-root
+      - --renew-root
       - {{ host_health_worker_renew_root }}
 {% endif %}
     restart: unless-stopped

@@ -44,7 +44,7 @@ func TestProviderEnvironment(t *testing.T) {
 		t.Setenv("OTEL_SERVICE_NAME", "test-service")
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=test")
 
-		provider, err := export.NewProvider(t.Context())
+		provider, err := export.NewProvider(t.Context(), "")
 		if testCase.valid {
 			require.NoError(t, err)
 			require.NoError(t, provider.Shutdown(context.Background()))
@@ -55,10 +55,28 @@ func TestProviderEnvironment(t *testing.T) {
 	}
 
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
-	provider, err := export.NewProvider(t.Context())
+	provider, err := export.NewProvider(t.Context(), "")
 	require.ErrorIs(t, err, resource.ErrPartialResource)
 	require.ErrorContains(t, err, "create resource")
 	assert.Nil(t, provider)
+}
+
+func TestProviderEndpoint(t *testing.T) {
+	const malformedEndpoint = "http://["
+
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", httpProtocol)
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
+
+	provider, err := export.NewProvider(t.Context(), malformedEndpoint)
+	require.ErrorContains(t, err, "join shared endpoint path")
+	assert.Nil(t, provider)
+
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
+	provider, err = export.NewProvider(t.Context(), malformedEndpoint)
+	require.NoError(t, err)
+	require.NoError(t, provider.Shutdown(t.Context()))
 }
 
 type recordingExporter struct {

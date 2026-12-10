@@ -99,7 +99,9 @@ def main(argv: list[str]) -> int:
     repo = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
     generate(
         load_writers(pinned_source(PINNED_COMMIT, repo)),
-        Path(argv[0]) if argv else repo / "factory/content/testdata/python",
+        Path(argv[0])
+        if argv
+        else repo / "factory/content/testdata/record-compatibility",
     )
     return 0
 
