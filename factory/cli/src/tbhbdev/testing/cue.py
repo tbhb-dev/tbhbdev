@@ -16,7 +16,9 @@ CUE = Path(shutil.which("cue") or cue_runtime.resolve())
 
 
 def use_cue(mocker: MockerFixture) -> None:
-    """Resolve cue to the sandbox's executable."""
+    """Resolve cue to the sandbox's executable, once per test."""
+    if hasattr(cue_runtime.resolve, "assert_called"):
+        return
     mocker.patch.object(cue_runtime, "resolve", autospec=True, return_value=CUE)
 
 
