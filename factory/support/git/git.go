@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package git reads and writes repositories for factory tools. It uses go-git
-// for everything go-git does and calls the git binary, through the process
-// package, only for these operations:
+// Package git reads and writes repositories for factory tools. Every operation
+// runs the git binary through the process package, so the adapter needs no git
+// library.
 //
-//   - WorktreeAdd: go-git cannot create a linked worktree.
-//   - Merge: go-git cannot merge two diverged histories.
-//
-// Every failure, from go-git or from the binary, is an *errs.Error whose Code is
-// one of CodeNotFound, CodeFailed, or CodeCanceled.
+// Every failure is an *errs.Error whose Code is one of CodeNotFound,
+// CodeFailed, or CodeCanceled.
 package git
 
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
-	"time"
-
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
-
-	gogit "github.com/go-git/go-git/v5"
 
 	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/process"
@@ -34,9 +24,9 @@ import (
 const (
 	// CodeNotFound marks a missing repository or reference.
 	CodeNotFound = "git.not_found"
-	// CodeFailed marks any other go-git or git binary failure.
+	// CodeFailed marks any other git failure.
 	CodeFailed = "git.failed"
-	// CodeCanceled marks a git binary stopped by its context.
+	// CodeCanceled marks a git command stopped by its context.
 	CodeCanceled = "git.canceled"
 )
 
@@ -55,120 +45,99 @@ type Runner interface {
 // it; Repo is the implementation.
 type Repository interface {
 	// Head returns the commit hash HEAD points at.
-	Head() (string, error)
+	Head(ctx context.Context) (string, error)
 	// CommitAll stages every change in the worktree and commits it.
-	CommitAll(message string) (string, error)
+	CommitAll(ctx context.Context, message string) (string, error)
 	// Branch creates a branch at HEAD.
-	Branch(name string) error
+	Branch(ctx context.Context, name string) error
 	// WorktreeAdd creates a linked worktree at path on a new branch.
 	WorktreeAdd(ctx context.Context, path, branch string) error
 	// Merge merges a branch into the current branch, with a merge commit.
 	Merge(ctx context.Context, branch string) error
 }
 
-// Repo is a repository backed by go-git and the git binary.
+// Repo is a repository backed by the git binary.
 type Repo struct {
-	repository *gogit.Repository
-	runner     Runner
-	path       string
-	who        Identity
+	runner Runner
+	path   string
+	who    Identity
 }
 
 var _ Repository = (*Repo)(nil)
 
-// Init creates a repository at path. Binary operations run through runner.
-func Init(path string, who Identity, runner Runner) (*Repo, error) {
-	repository, err := gogit.PlainInit(path, false)
+// Init creates a repository at path. Git runs through runner.
+func Init(ctx context.Context, path string, who Identity, runner Runner) (*Repo, error) {
+	repo := &Repo{runner: runner, path: path, who: who}
+
+	_, err := repo.run(ctx, "init", "init", "-q", path)
 	if err != nil {
-		return nil, wrap("init", err)
+		return nil, err
 	}
 
-	return &Repo{repository: repository, runner: runner, path: path, who: who}, nil
+	return repo, nil
 }
 
-// Open opens the repository at path. Binary operations run through runner.
-func Open(path string, who Identity, runner Runner) (*Repo, error) {
-	repository, err := gogit.PlainOpen(path)
+// Open opens the repository at path. Git runs through runner.
+func Open(ctx context.Context, path string, who Identity, runner Runner) (*Repo, error) {
+	repo := &Repo{runner: runner, path: path, who: who}
+
+	_, err := repo.run(ctx, "open", "rev-parse", "--git-dir")
 	if err != nil {
-		return nil, wrap("open", err)
+		return nil, err
 	}
 
-	return &Repo{repository: repository, runner: runner, path: path, who: who}, nil
+	return repo, nil
 }
 
 // Head returns the commit hash HEAD points at.
-func (r *Repo) Head() (string, error) {
-	head, err := r.repository.Head()
-	if err != nil {
-		return "", wrap("head", err)
-	}
-
-	return head.Hash().String(), nil
+func (r *Repo) Head(ctx context.Context) (string, error) {
+	return r.run(ctx, "head", "rev-parse", "--verify", "HEAD")
 }
 
 // CommitAll stages every change in the worktree and commits it.
-func (r *Repo) CommitAll(message string) (string, error) {
-	tree, err := r.repository.Worktree()
+func (r *Repo) CommitAll(ctx context.Context, message string) (string, error) {
+	_, err := r.run(ctx, "commit", "add", "-A")
 	if err != nil {
-		return "", wrap("commit", err)
+		return "", err
 	}
 
-	err = tree.AddWithOptions(&gogit.AddOptions{All: true, Path: "", Glob: "", SkipStatus: false})
+	_, err = r.run(ctx, "commit", "commit", "-q", "-m", message)
 	if err != nil {
-		return "", wrap("commit", err)
+		return "", err
 	}
 
-	hash, err := tree.Commit(message, &gogit.CommitOptions{
-		All:               false,
-		AllowEmptyCommits: false,
-		Author:            &object.Signature{Name: r.who.Name, Email: r.who.Email, When: time.Now()},
-		Committer:         nil,
-		Parents:           nil,
-		SignKey:           nil,
-		Signer:            nil,
-		Amend:             false,
-	})
-	if err != nil {
-		return "", wrap("commit", err)
-	}
-
-	return hash.String(), nil
+	return r.Head(ctx)
 }
 
 // Branch creates a branch at HEAD.
-func (r *Repo) Branch(name string) error {
-	head, err := r.repository.Head()
-	if err != nil {
-		return wrap("branch", err)
-	}
+func (r *Repo) Branch(ctx context.Context, name string) error {
+	_, err := r.run(ctx, "branch", "branch", name, "HEAD")
 
-	err = r.repository.Storer.SetReference(
-		plumbing.NewHashReference(plumbing.NewBranchReferenceName(name), head.Hash()),
-	)
-	if err != nil {
-		return wrap("branch", err)
-	}
-
-	return nil
+	return err
 }
 
 // WorktreeAdd creates a linked worktree at path on a new branch.
 func (r *Repo) WorktreeAdd(ctx context.Context, path, branch string) error {
-	return r.binary(ctx, "worktree add", "worktree", "add", "-b", branch, path)
+	_, err := r.run(ctx, "worktree add", "worktree", "add", "-b", branch, path)
+
+	return err
 }
 
 // Merge merges a branch into the current branch, with a merge commit.
 func (r *Repo) Merge(ctx context.Context, branch string) error {
-	return r.binary(ctx, "merge", "merge", "--no-ff", "--no-edit", branch)
+	_, err := r.run(ctx, "merge", "merge", "--no-ff", "--no-edit", branch)
+
+	return err
 }
 
-// binary runs git in the repository with a fixed identity and no user config.
-func (r *Repo) binary(ctx context.Context, operation string, args ...string) error {
-	var stderr bytes.Buffer
+// run runs git in the repository with a fixed identity and no user config. It
+// returns the trimmed standard output.
+func (r *Repo) run(ctx context.Context, operation string, args ...string) (string, error) {
+	var stdout, stderr bytes.Buffer
 
 	err := r.runner.Run(ctx, process.Command{
 		Stdin:  nil,
-		Stdout: nil,
+		Stdout: &stdout,
 		Stderr: &stderr,
 		Path:   "git",
 		Args:   append([]string{"-C", r.path}, args...),
@@ -178,33 +147,43 @@ func (r *Repo) binary(ctx context.Context, operation string, args ...string) err
 			"GIT_COMMITTER_NAME="+r.who.Name, "GIT_COMMITTER_EMAIL="+r.who.Email),
 	})
 	if err == nil {
-		return nil
+		return strings.TrimSpace(stdout.String()), nil
 	}
 
+	message := strings.TrimSpace(stderr.String())
+
 	code := CodeFailed
-	if ctx.Err() != nil {
+
+	switch {
+	case ctx.Err() != nil:
 		code = CodeCanceled
-	}
-
-	return failure(code, fmt.Sprintf("git %s: %s", operation, strings.TrimSpace(stderr.String())), err)
-}
-
-func wrap(operation string, err error) error {
-	code := CodeFailed
-	if errors.Is(err, gogit.ErrRepositoryNotExists) || errors.Is(err, plumbing.ErrReferenceNotFound) {
+	case isNotFound(message):
 		code = CodeNotFound
 	}
 
-	return failure(code, fmt.Sprintf("git %s: %v", operation, err), err)
-}
-
-func failure(code, message string, cause error) error {
-	return &errs.Error{
-		Cause:     cause,
+	return "", &errs.Error{
+		Cause:     err,
 		Code:      code,
-		Message:   message,
+		Message:   fmt.Sprintf("git %s: %s", operation, message),
 		Hint:      "",
 		ExitClass: errs.ExitFailure,
 		Reported:  false,
 	}
+}
+
+// isNotFound reports whether a git message means a repository or reference is missing.
+func isNotFound(message string) bool {
+	for _, needle := range []string{
+		"not a git repository",
+		"cannot change to",
+		"not a valid object name",
+		"unknown revision",
+		"Needed a single revision",
+	} {
+		if strings.Contains(message, needle) {
+			return true
+		}
+	}
+
+	return false
 }

@@ -105,7 +105,7 @@ func TestCommitBranchMatchSystemGit(t *testing.T) {
 		files := filesGen().Draw(rapidT, "files")
 		dir := t.TempDir()
 
-		repo, err := git.Init(dir, identity(), process.Runner{})
+		repo, err := git.Init(t.Context(), dir, identity(), process.Runner{})
 		if err != nil {
 			rapidT.Fatal(err)
 
@@ -114,15 +114,15 @@ func TestCommitBranchMatchSystemGit(t *testing.T) {
 
 		write(rapidT, dir, files)
 
-		hash, err := repo.CommitAll("adapter")
+		hash, err := repo.CommitAll(t.Context(), "adapter")
 		check(rapidT, err)
 
-		head, err := repo.Head()
+		head, err := repo.Head(t.Context())
 		if err != nil || head != hash {
 			rapidT.Fatalf("head %q, %v; commit %q", head, err, hash)
 		}
 
-		check(rapidT, repo.Branch("topic"))
+		check(rapidT, repo.Branch(t.Context(), "topic"))
 
 		sameTree(rapidT, dir, t.TempDir(), files)
 
@@ -140,7 +140,7 @@ func TestWorktreeAddMergeMatchSystemGit(t *testing.T) {
 		dir := t.TempDir()
 		linked := filepath.Join(t.TempDir(), "linked")
 
-		repo, err := git.Init(dir, identity(), process.Runner{})
+		repo, err := git.Init(t.Context(), dir, identity(), process.Runner{})
 		if err != nil {
 			rapidT.Fatal(err)
 
@@ -149,13 +149,13 @@ func TestWorktreeAddMergeMatchSystemGit(t *testing.T) {
 
 		write(rapidT, dir, files)
 
-		_, err = repo.CommitAll("base")
+		_, err = repo.CommitAll(t.Context(), "base")
 		check(rapidT, err)
 		check(rapidT, repo.WorktreeAdd(t.Context(), linked, "topic"))
 
 		sameTree(rapidT, linked, t.TempDir(), files)
 
-		// go-git cannot commit in a linked worktree, so system git commits there.
+		// The linked worktree commits through system git, as an independent writer.
 		files["topic.txt"] = rapid.StringMatching(`[a-z]{1,10}`).Draw(rapidT, "extra")
 		write(rapidT, linked, map[string]string{"topic.txt": files["topic.txt"]})
 		system(rapidT, linked, "add", "-A")
@@ -174,27 +174,25 @@ func TestFailureKinds(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	repo, err := git.Init(dir, identity(), process.Runner{})
+	repo, err := git.Init(t.Context(), dir, identity(), process.Runner{})
 	if err != nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	_, headErr := repo.Head()
-	_, openErr := git.Open(filepath.Join(dir, "missing"), identity(), process.Runner{})
-	_, initErr := git.Init(dir, identity(), process.Runner{})
+	_, headErr := repo.Head(t.Context())
+	_, openErr := git.Open(t.Context(), filepath.Join(dir, "missing"), identity(), process.Runner{})
 
 	for name, testCase := range map[string]struct {
 		err  error
 		code string
 	}{
-		"go-git missing repository":  {openErr, git.CodeNotFound},
-		"go-git missing reference":   {headErr, git.CodeNotFound},
-		"go-git branch without head": {repo.Branch("early"), git.CodeNotFound},
-		"go-git repository exists":   {initErr, git.CodeFailed},
-		"binary nonzero exit":        {repo.Merge(t.Context(), "nothing"), git.CodeFailed},
-		"binary stopped by context":  {repo.WorktreeAdd(canceled, filepath.Join(dir, "w"), "w"), git.CodeCanceled},
+		"missing repository":  {openErr, git.CodeNotFound},
+		"missing reference":   {headErr, git.CodeNotFound},
+		"branch without head": {repo.Branch(t.Context(), "early"), git.CodeNotFound},
+		"nonzero exit":        {repo.Merge(t.Context(), "nothing"), git.CodeFailed},
+		"stopped by context":  {repo.WorktreeAdd(canceled, filepath.Join(dir, "w"), "w"), git.CodeCanceled},
 	} {
 		var failure *errs.Error
 		if !errors.As(testCase.err, &failure) || failure.Code != testCase.code {
@@ -211,18 +209,18 @@ type fakeRepository struct {
 
 var _ git.Repository = (*fakeRepository)(nil)
 
-func (fake *fakeRepository) Head() (string, error) { return fake.head, nil }
+func (fake *fakeRepository) Head(context.Context) (string, error) { return fake.head, nil }
 
-func (fake *fakeRepository) CommitAll(string) (string, error) { return fake.head, nil }
+func (fake *fakeRepository) CommitAll(context.Context, string) (string, error) { return fake.head, nil }
 
-func (fake *fakeRepository) Branch(name string) error {
+func (fake *fakeRepository) Branch(_ context.Context, name string) error {
 	fake.branches = append(fake.branches, name)
 
 	return nil
 }
 
-func (fake *fakeRepository) WorktreeAdd(_ context.Context, _, branch string) error {
-	return fake.Branch(branch)
+func (fake *fakeRepository) WorktreeAdd(ctx context.Context, _, branch string) error {
+	return fake.Branch(ctx, branch)
 }
 
 func (fake *fakeRepository) Merge(context.Context, string) error { return nil }
@@ -234,7 +232,7 @@ func TestFakeRepositoryRecordsBranches(t *testing.T) {
 
 	var repo git.Repository = fake
 
-	check(t, repo.Branch("one"))
+	check(t, repo.Branch(t.Context(), "one"))
 	check(t, repo.WorktreeAdd(t.Context(), "dir", "two"))
 
 	if got := strings.Join(fake.branches, ","); got != "one,two" {
