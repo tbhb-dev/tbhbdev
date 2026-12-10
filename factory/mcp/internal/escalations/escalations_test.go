@@ -43,8 +43,12 @@ func poll(t *testing.T, dir string, src escalations.Source, out *sink) {
 	t.Helper()
 
 	err := escalations.New(escalations.Config{
-		Source: src, Sender: out, Key: "k",
-		StatePath: filepath.Join(dir, "state.json"), LogPath: filepath.Join(dir, "send.jsonl"), AnswersPath: filepath.Join(dir, "session-acks.jsonl"),
+		Source:      src,
+		Sender:      out,
+		Key:         "k",
+		StatePath:   filepath.Join(dir, "state.json"),
+		LogPath:     filepath.Join(dir, "send.jsonl"),
+		AnswersPath: filepath.Join(dir, "session-acks.jsonl"),
 	}).Poll(t.Context())
 	if err != nil {
 		t.Fatal(err)
