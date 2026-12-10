@@ -342,7 +342,8 @@ def test_relations_audit_unreadable_snapshot_returns_2(
         ("unknown", "2", [], "TBHBDEV_ISSUE_WRITER must be vault or github"),
         ("github", "2", [], "GitHub writes require owner/repo#N"),
         ("github", "example/demo#2", ["--lock-held"], "accept no vault flags"),
-        (None, "2", ["--if-sha", "hash"], "require TBHBDEV_ISSUE_WRITER=vault"),
+        (None, "2", [], "set TBHBDEV_ISSUE_WRITER to vault or github"),
+        (None, "2", ["--if-sha", "hash"], "set TBHBDEV_ISSUE_WRITER"),
         ("vault", "../outside", [], "the issue note must be inside the vault"),
     ],
 )
@@ -392,6 +393,32 @@ def test_vault_writer_requires_frontmatter(
     digest = sha256(before).hexdigest()
     assert cli.main(["issue", "reopen", "2", "--if-sha", digest]) == 1
     assert "the issue note needs YAML frontmatter" in capsys.readouterr().err
+    assert note.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("argv", "error"),
+    [
+        (["--if-version", "5"], "version mismatch: expected 5, got 1"),
+        ([], "issue 2 is already open"),
+    ],
+)
+def test_vault_refuses_stale_version_and_open_reopen(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    error: str,
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    note = tmp_path / "2.md"
+    before = b"---\nstate: open\nversion: 1\n---\nIssue text.\n"
+    note.write_bytes(before)
+
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", "reopen", "2", "--if-sha", digest, *argv]) == 1
+    assert error in capsys.readouterr().err
     assert note.read_bytes() == before
 
 

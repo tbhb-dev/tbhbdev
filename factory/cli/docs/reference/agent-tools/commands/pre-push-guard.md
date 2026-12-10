@@ -34,4 +34,4 @@ From a detected agent session, every branch creation or update must target a rem
 Agents may delete only `agent/` branches.
 The guard names each refused ref.
 
-For an agent push to a branch, the guard checks for a passing preflight record for the commit being pushed when that commit includes preflight. The gate logs its decision without blocking the push. CI is the full check, so a run does not start the whole local check to record a result.
+For an agent push to a branch, the guard checks for a passing preflight record for the commit being pushed when that commit includes preflight. The gate logs its decision (`would refuse` when no passing record exists) and never blocks the push, whether the push is a run's own or the launcher's publish. CI is the full check, so a run does not start the whole local check to record a result.

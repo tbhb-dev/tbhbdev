@@ -32,7 +32,7 @@ On failure the job logs its error and leaves settings unchanged.
 
 ## Configuration folder
 
-By default the job is `<clone>/tony/reconverge.sh --account <account>`. With a non-empty `agent_reconverge_config_dir`, the job is `<clone>/<config_dir>/tony/reconverge.sh --account <account> --repo <clone>/<config_dir>`. The role asserts that the folder matches the clone pattern and has no `..` segment. The role still never clones or fetches. A host switches checkouts by pointing `agent_reconverge_clone` and `agent_reconverge_config_dir` at the new checkout and applying. Keep the old checkout until one clean pass.
+By default the job is `<clone>/tony/reconverge.sh --account <account>`. With a non-empty `agent_reconverge_config_dir`, the job is `<clone>/<config_dir>/tony/reconverge.sh --account <account>`. The Linux unit passes no `--repo` and converges from the checkout it runs in. The macOS daemon still adds `--repo <clone>/<config_dir>`. Folder names must match the clone pattern and have no `..` segment, which the role asserts. Cloning and fetching stay out of the role. A host switches checkouts by pointing `agent_reconverge_clone` and `agent_reconverge_config_dir` at the new checkout and applying. Keep the old checkout until one clean pass.
 
 ## Linux timer
 
