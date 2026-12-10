@@ -5,8 +5,8 @@
 
 from typing import TYPE_CHECKING
 
+import cue_fixtures
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
 from tbhbdev import cue_runtime
 from tbhbdev.identity.trailers import format_value
@@ -21,6 +21,7 @@ from tbhbdev.testing.builders.pr_draft_samples import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+review_cue = cue_fixtures.review_cue
 pytestmark = pytest.mark.usefixtures("review_cue")
 
 

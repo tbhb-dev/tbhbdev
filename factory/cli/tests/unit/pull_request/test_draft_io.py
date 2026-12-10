@@ -3,8 +3,8 @@
 
 """Tests for pull request draft io."""
 
+import cue_fixtures
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import FIXTURE, World, run_main
 
@@ -14,6 +14,7 @@ from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import frontmatter
 from tbhbdev.testing.builders.pr_draft_samples import structure
 
+review_cue = cue_fixtures.review_cue
 pytestmark = pytest.mark.usefixtures("review_cue")
 
 draft_world = pr_test_support.draft_world
