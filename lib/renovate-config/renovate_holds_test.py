@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Keep the two deliberate Renovate holds in default.json5."""
+"""Keep the deliberate Renovate holds in default.json5 and renovate.json5."""
 
 import unittest
 from pathlib import Path
@@ -41,6 +41,16 @@ class HoldsTest(unittest.TestCase):
         )
         self.assertEqual(len(found), 1, found)
         self.assertEqual(found[0].get("allowedVersions"), "<7")
+
+    def test_storybook_astro_framework_held_below_2(self):
+        root = parse_preset((ROOT.parents[1] / "renovate.json5").read_text())
+        found = [
+            r
+            for r in root.get("packageRules", [])
+            if r.get("matchPackageNames") == ["@storybook-astro/framework"]
+        ]
+        self.assertEqual(len(found), 1, found)
+        self.assertEqual(found[0].get("allowedVersions"), "<2")
 
 
 if __name__ == "__main__":

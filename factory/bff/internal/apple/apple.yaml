@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+openapi: 3.0.3
+info:
+  title: Apple frontend backend
+  version: 1.0.0
+servers:
+  - url: /bff/{platform}/v1
+    variables:
+      platform:
+        default: ios
+        enum: [ios, macos]
+paths:
+  /version:
+    get:
+      operationId: getVersion
+      responses:
+        "200":
+          description: The build versions of the frontend backend and the API.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+        "502":
+          description: The API version is unavailable.
+components:
+  schemas:
+    Version:
+      type: object
+      required: [version, apiVersion]
+      properties:
+        version:
+          type: string
+        apiVersion:
+          type: string

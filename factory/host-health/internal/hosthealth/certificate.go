@@ -29,11 +29,14 @@ const (
 	stateMissing = "missing"
 	stateExpired = "expired"
 	stateWrong   = "wrong"
+
+	certUsage = "usage: host-health certificate status -host NAME -state-dir DIR -root FILE"
 )
 
 var (
 	errNoChain   = errors.New("the file carries no certificate")
 	errWrongHost = errors.New("the leaf does not carry the URI of the host")
+	errCertUsage = &UsageError{message: certUsage}
 )
 
 type certConfig struct {
@@ -42,47 +45,32 @@ type certConfig struct {
 	root     string
 }
 
-// statusError marks a failure of the certificate status leaf, which Run reports as a text diagnostic.
-type statusError struct{ err error }
-
-func (e statusError) Error() string { return e.err.Error() }
-
-func (e statusError) Unwrap() error { return e.err }
-
-// statusLeaf returns the certificate status leaf: it prints one state word.
-func statusLeaf(writer output.Writer) *cobra.Command {
+// runStatus runs the certificate status leaf: it prints one state word.
+func runStatus(cmd *cobra.Command, args []string, writer output.Writer) error {
 	var cfg certConfig
 
-	leaf := new(cobra.Command)
-	leaf.Use = statusCommand
-	leaf.Short = "Print the state of the client certificate"
-	leaf.Args = noArgs
-	leaf.RunE = func(*cobra.Command, []string) error {
-		if cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
-			return errUsage
-		}
-
-		roots, err := loadRoots(cfg.root)
-		if err == nil {
-			var state string
-
-			state, err = leafState(cfg, roots, time.Now())
-			err = errors.Join(err, writer.Result(state, nil))
-		}
-
-		if err != nil {
-			return statusError{err: err}
-		}
-
-		return nil
-	}
-
-	flags := leaf.Flags()
+	flags := cmd.Flags()
 	flags.StringVar(&cfg.host, "host", "", "host name in the URI of the leaf")
 	flags.StringVar(&cfg.stateDir, "state-dir", "", "folder of the client key and leaf")
 	flags.StringVar(&cfg.root, "root", "", "PEM file of the only root that the chain verifies against")
 
-	return leaf
+	if !parseFlags(cmd, args) || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
+		return report(writer, errCertUsage)
+	}
+
+	roots, err := loadRoots(cfg.root)
+	if err == nil {
+		var state string
+
+		state, err = leafState(cfg, roots, time.Now())
+		err = errors.Join(err, writer.Result(state, nil))
+	}
+
+	if err != nil {
+		return report(writer, fmt.Errorf("host-health: %w", err))
+	}
+
+	return nil
 }
 
 func loadRoots(path string) (*x509.CertPool, error) {
