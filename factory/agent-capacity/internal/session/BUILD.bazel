@@ -47,6 +47,7 @@ go_library(
 go_test(
     name = "session_test",
     srcs = [
+        "account_internal_test.go",
         "launch_internal_test.go",
         "lifecycle_test.go",
         "logging_internal_test.go",
