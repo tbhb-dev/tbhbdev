@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -43,7 +44,7 @@ type key struct {
 
 // LoadKeys reads a secret file of "id:hex" lines, 32 bytes of hex each.
 func LoadKeys(path string) (Keys, error) {
-	raw, readErr := os.ReadFile(path) //nolint:gosec // the caller names the secret file.
+	raw, readErr := os.ReadFile(filepath.Clean(path))
 	if readErr != nil {
 		return Keys{list: nil}, fmt.Errorf("read session keys: %w", readErr)
 	}
