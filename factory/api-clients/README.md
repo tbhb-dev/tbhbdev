@@ -2,7 +2,7 @@
 
 <!-- cspell:words oapi oasdiff -->
 
-The Go module and Python package are generated from the [factory API contract](../api/openapi/api.yaml).
+Both client generators read the [factory API contract](../api/openapi/api.yaml).
 After changing the contract, regenerate both clients from the repository root.
 
 ```sh
@@ -18,7 +18,7 @@ bazelisk run //factory/api-clients/python:generator -- generate \
 ```
 
 Each client has a `diff_test` that compares the checked-in source with fresh output.
-To check a committed contract's compatibility, run the same oasdiff check as CI.
+To check a committed contract's compatibility, compare it with its merge base.
 
 ```sh
 bazelisk run //factory/api-clients:breaking -- origin/main HEAD
