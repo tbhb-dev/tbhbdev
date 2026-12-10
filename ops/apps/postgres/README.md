@@ -51,7 +51,6 @@ The `ts` sidecar joins the tailnet on first start with a pre-authorized
 sets `TS_AUTHKEY=file:/run/secrets/ts_authkey`. The key appears in no
 Compose file, `.env`, `docker inspect` output or command line. `TS_AUTH_ONCE`
 keeps a restart from using the key again once the node has joined.
-
 Set `postgres_tailscale_enabled: false` to use Docker networking alone. The role
 skips the auth-key lookup and removes any existing sidecar container. To run
 the Docker-network proof on its own, leave `postgres_service_host` unset.
