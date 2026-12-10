@@ -33,6 +33,8 @@ GO_TARGETS = [
     "//factory/events/cmd/tbhbdev-events",
     "//factory/events/envelope",
     "//factory/events/envelope:envelope_test",
+    "//factory/events/internal/adapters/httpin",
+    "//factory/events/internal/adapters/httpin:httpin_test",
     "//factory/events/internal/adapters/httpserver",
     "//factory/events/internal/cli",
     "//factory/events/internal/cli:cli_test",
@@ -40,6 +42,7 @@ GO_TARGETS = [
     "//factory/events/internal/cmd/serve",
     "//factory/events/internal/cmd/version",
     "//factory/events/internal/domain/health",
+    "//factory/events/internal/domain/intake",
 ]
 
 golangci_lint_test(
