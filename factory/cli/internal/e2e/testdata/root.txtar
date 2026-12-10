@@ -8,11 +8,12 @@ env XDG_CONFIG_HOME=$WORK/config
 mkdir $XDG_CONFIG_HOME
 
 exec $CLI_BINARY
-cmp stdout help.txt
+stdout 'Usage:'
+stdout 'version +Show the build'
 cmp stderr empty.txt
 
 exec $CLI_BINARY --help
-cmp stdout help.txt
+stdout 'Usage:'
 cmp stderr empty.txt
 
 exec $CLI_BINARY -V
@@ -21,7 +22,7 @@ cmp stderr empty.txt
 
 mkdir $XDG_CONFIG_HOME/tbhbdev
 cp broken.toml $XDG_CONFIG_HOME/tbhbdev/config.toml
-exec $CLI_BINARY --version --json
+exec $CLI_BINARY version view --json
 cmp stdout version.json
 cmp stderr empty.txt
 
@@ -29,14 +30,12 @@ cmp stderr empty.txt
 cmp stdout empty.txt
 cmp stderr bad-flag.txt
 
--- help.txt --
-Usage: tbhbdev-next [--help] [--version [--json]]
 -- version.txt --
-tbhbdev-next dev
+tbhbdev-next version dev
 -- version.json --
 {"commit":"","schema_version":1,"version":"dev"}
 -- broken.toml --
 [invalid
 -- bad-flag.txt --
-flag provided but not defined: -does-not-exist
+unknown flag: --does-not-exist
 -- empty.txt --

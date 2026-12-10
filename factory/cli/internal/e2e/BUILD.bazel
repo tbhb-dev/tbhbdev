@@ -11,11 +11,13 @@ go_test(
     srcs = ["root_test.go"],
     data = glob(["testdata/**"]) + [
         "//factory/cli/cmd/tbhbdev-next",
+        "//factory/cli/cmd/tbhbdev-next:tbhbdev-next-stamped",
         "//factory/cli/cmd/tbhbdev-next-e2e",
     ],
     env = {
         "TBHBDEV_NEXT_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next)",
         "TBHBDEV_NEXT_E2E_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next-e2e)",
+        "TBHBDEV_NEXT_STAMPED_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next:tbhbdev-next-stamped)",
     },
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = ["@com_github_rogpeppe_go_internal//testscript"],

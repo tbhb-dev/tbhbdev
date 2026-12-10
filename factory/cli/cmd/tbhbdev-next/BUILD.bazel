@@ -45,3 +45,13 @@ go_binary(
         "go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version": "{STABLE_TBHBDEV_VERSION}+{STABLE_TBHBDEV_COMMIT}",
     },
 )
+
+# The release build's stamp with fixed values, so a linked-binary test can check it.
+go_binary(
+    name = "tbhbdev-next-stamped",
+    embed = [":tbhbdev-next_lib"],
+    visibility = ["//factory/cli/internal/e2e:__pkg__"],
+    x_defs = {
+        "go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version": "1.2.3+abc1234",
+    },
+)

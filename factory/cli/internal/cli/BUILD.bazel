@@ -17,7 +17,12 @@ go_library(
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cli",
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/internal/adapters/worktree"],
+    deps = [
+        "//factory/cli/internal/adapters/worktree",
+        "//factory/support/command",
+        "//factory/support/output",
+        "@com_github_spf13_cobra//:cobra",
+    ],
 )
 
 go_test(

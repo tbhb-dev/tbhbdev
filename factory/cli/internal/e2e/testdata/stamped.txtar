@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
+[build-binary] exec go -C $CLI_MODULE build -ldflags '-X go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version=1.2.3+abc1234' -o $STAMPED_BINARY ./cmd/tbhbdev-next
+env HOME=$WORK/home
+env XDG_CONFIG_HOME=$WORK/config
+mkdir $XDG_CONFIG_HOME/tbhbdev
+cp broken.toml $XDG_CONFIG_HOME/tbhbdev/config.toml
+
+exec $STAMPED_BINARY version view --json
+cmp stdout version.json
+cmp stderr empty.txt
+
+exec $STAMPED_BINARY version view --plain
+stdout '^tbhbdev-next 1.2.3\+abc1234$'
+
+exec $STAMPED_BINARY --version
+stdout '^tbhbdev-next version 1.2.3\+abc1234$'
+
+-- broken.toml --
+[invalid
+-- version.json --
+{"commit":"abc1234","schema_version":1,"version":"1.2.3"}
+-- empty.txt --
