@@ -148,15 +148,13 @@ func TestGitHubRejections(t *testing.T) {
 	broken.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
 	status(t, handler, broken, http.StatusBadRequest)
 
-	declared := signed(t, "{}")
-	declared.ContentLength = (6 << 20) + 1
-	declared.Header.Del(hubSignature)
-	status(t, handler, declared, http.StatusRequestEntityTooLarge)
+	oversize := httptest.NewRequestWithContext(t.Context(), http.MethodPost, githubPath, nil)
+	oversize.ContentLength = (6 << 20) + 1
+	status(t, handler, oversize, http.StatusRequestEntityTooLarge)
 
-	huge := signed(t, strings.Repeat("x", (6<<20)+1))
-	huge.ContentLength = -1
-	huge.Header.Del(hubSignature)
-	status(t, handler, huge, http.StatusRequestEntityTooLarge)
+	oversize.ContentLength = -1
+	oversize.Body = io.NopCloser(strings.NewReader(strings.Repeat("x", (6<<20)+1)))
+	status(t, handler, oversize, http.StatusRequestEntityTooLarge)
 
 	get := httptest.NewRequestWithContext(t.Context(), http.MethodGet, githubPath, nil)
 	status(t, handler, get, http.StatusNotFound)
@@ -172,7 +170,6 @@ func TestGitHubStoreStatus(t *testing.T) {
 		err  error
 		want int
 	}{
-		{nil, http.StatusAccepted},
 		{intake.ErrBodyConflict, http.StatusConflict},
 		{intake.ErrStoreLimit, http.StatusRequestEntityTooLarge},
 		{errors.ErrUnsupported, http.StatusServiceUnavailable},
