@@ -5,12 +5,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import transport
+from tbhbdev.agent import lifecycle, transport
 from tbhbdev.agent.driver.decisions.reviews import (
     BRIEF_KEY,
     canonical_repo,
     check_live_review,
     past_time_limit,
+    probe_note,
     review_key,
 )
 from tbhbdev.agent.metadata import directory, load
@@ -42,8 +43,8 @@ def refuse_live_duplicate(settings: Settings, run: Run) -> None:
     """
     key = review_key(run)
     live = _live_runs(settings, lambda other: review_key(other) == key)
-    for count, other in enumerate(live, start=1):
-        check_live_review(run, other, count)
+    for count, (other, failure) in enumerate(live, start=1):
+        check_live_review(run, other, count, failure)
 
 
 def with_brief_name(attrs: list[str], profile: str, prompt_file: str) -> list[str]:
@@ -77,16 +78,20 @@ def refuse_live_duplicate_build(settings: Settings, run: Run) -> None:
             and dict(other.request.attributes).get(BRIEF_KEY) == brief
         )
 
-    for other in _live_runs(settings, same_brief):
+    for other, failure in _live_runs(settings, same_brief):
         message = (
             f"{run.name}: run {other.name} already runs brief {brief} and "
-            f"hasn't ended. Check `tbhbdev agent status {other.name}` and "
-            f"use `tbhbdev agent clean --force {other.name}` once it ends"
+            f"hasn't ended{probe_note(failure)}. Check `tbhbdev agent status "
+            f"{other.name}` and use `tbhbdev agent clean --force {other.name}` "
+            "once it ends"
         )
         raise Invalid(message)
 
 
-def _live_runs(settings: Settings, matches: Callable[[Run], bool]) -> Iterator[Run]:
+def _live_runs(
+    settings: Settings, matches: Callable[[Run], bool]
+) -> Iterator[tuple[Run, str | None]]:
+    """Yield each live run with the probe failure that kept it counted, if any."""
     for path in sorted(directory().glob("*.json")):
         try:
             other = load(settings, path.stem)
@@ -95,13 +100,12 @@ def _live_runs(settings: Settings, matches: Callable[[Run], bool]) -> Iterator[R
         if not matches(other) or past_time_limit(settings, other, datetime.now(UTC)):
             continue
         try:
-            ended = (
-                transport.read(
-                    settings, other.host, (other.name, other.owner)
-                ).exit_code
-                is not None
-            )
-        except ssh.TransportError:
-            ended = False
-        if not ended:
-            yield other
+            reading = transport.read(settings, other.host, (other.name, other.owner))
+            if reading.exit_code is not None or lifecycle.process_lost(
+                settings, other, reading
+            ):
+                continue
+        except ssh.TransportError as exc:
+            yield other, str(exc)
+        else:
+            yield other, None

@@ -114,3 +114,20 @@ def test_clean(rc: int | None, session: bool, force: bool, message: str | None) 
 @pytest.mark.parametrize(("rc", "label"), [(None, "unknown"), (0, "0"), (7, "7")])
 def test_answer_state(rc: int | None, label: str) -> None:
     assert lifecycle.answer_state(rc) == label
+
+
+@pytest.mark.parametrize(
+    ("phase", "rc", "session", "age", "lost"),
+    [
+        ("unknown", None, False, 121, True),
+        ("unknown", None, False, 120, False),
+        ("unknown", None, True, 121, False),
+        ("unknown", 1, False, 121, False),
+        ("running", None, False, 121, False),
+    ],
+)
+def test_lost(
+    phase: str, rc: int | None, session: bool, age: float, lost: bool
+) -> None:
+    result = lifecycle.lost(rc, phase=phase, session=session, age=age, deadline=120)
+    assert result is lost
