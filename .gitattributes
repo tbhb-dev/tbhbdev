@@ -6,6 +6,7 @@ MODULE.bazel.lock -diff linguist-generated
 uv.lock -diff linguist-generated
 
 *.pb.go linguist-generated
+factory/api-clients/go/client.gen.go linguist-generated
 factory/api/internal/gen/api.gen.go linguist-generated
 *_string.go linguist-generated
 mock_*.go linguist-generated
