@@ -19,17 +19,6 @@ filegroup(
 )
 
 cli_py_test(
-    name = "test_overlap",
-    srcs = ["test_overlap.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/build_launch:overlap",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_room",
     srcs = ["test_room.py"],
     imports = ["../.."],

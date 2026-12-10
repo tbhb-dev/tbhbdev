@@ -451,7 +451,6 @@ modules = [
   "admin/audit_receiver.py",
 ]
 re-export = [
-  "build_launch/overlap.py",
   "config/loader.py",
   "identity/records.py",
   "pull_request/tools.py",
