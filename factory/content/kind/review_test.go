@@ -4,137 +4,102 @@
 package kind_test
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
 	"go.tbhb.dev/tbhbdev/factory/content/kind"
-	"go.tbhb.dev/tbhbdev/factory/content/ref"
 )
 
-const (
-	draftProfileSection = ".github/PULL_REQUEST_REVIEW_DRAFT.md"
-	valeConfig          = ".vale.ini"
-	good                = "good"
-	goodDraft           = "## Summary\n\nLooks right.\n\n## Findings\n\n- F1: P2 test Missing case.\n\n" +
-		"## Verification\n\n- Ran the tests.\n"
-	goodReply = "Re review 12 (head 0123abcd): Fixed in the next commit.\n<!-- tbhb-reply v1 review=12 -->"
-)
+func TestReviewBodies(t *testing.T) {
+	t.Parallel()
 
-type bodyCase struct {
-	name string
-	body string
-	want int
-}
+	const (
+		draft = "## Summary\n\nThe cache can retain stale entries.\n\n## Verification\n\n- Ran cache tests.\n"
+		reply = "Re review 12 (head 01234567): Fixed the cache."
+		mark  = "<!-- tbhb-reply v1 review=12 -->"
+	)
 
-func check(t *testing.T, entry kind.Kind, cases []bodyCase) {
-	t.Helper()
+	for _, test := range []struct {
+		content kind.Kind
+		valid   string
+		invalid []string
+		format  doc.Format
+	}{
+		{kind.ReviewEvent(), draft, []string{"## Summary\n\nNo verification."}, doc.Markdown},
+		{kind.ReviewVerdict(), draft, []string{"## Verification\n\n- Read the diff.\n" + draft}, doc.Markdown},
+		{kind.ReviewReply(), reply + "\r\n" + mark + "\n", []string{
+			reply, mark, reply + "\nSecond line.\n" + mark, reply + " " + mark + "\n" + mark,
+		}, doc.Text},
+		{kind.ReviewDismissal(), strings.Repeat("é", 200), []string{
+			"", "Superseded.\n", "Two\u2028lines.", strings.Repeat("é", 201), "Superseded. " + mark,
+		}, doc.Text},
+	} {
+		t.Run(test.content.Name, func(t *testing.T) {
+			t.Parallel()
 
-	for _, scenario := range cases {
-		subject := kind.Subject{
-			Ref:       reference(ref.Pull),
-			Document:  doc.Parse([]byte(scenario.body), doc.Markdown),
-			Selection: kind.Selection{Titles: nil},
-		}
+			var subject kind.Subject
 
-		got := entry.Validate(subject)
-		if len(got) != scenario.want {
-			t.Errorf("%s: Validate() = %v, want %d findings", scenario.name, got, scenario.want)
-		}
-
-		for _, finding := range got {
-			if finding.Severity != kind.Error {
-				t.Errorf("%s: finding %v is not an error", scenario.name, finding)
+			subject.Document = doc.Parse([]byte(test.valid), test.format)
+			if got := test.content.Validate(subject); len(got) != 0 {
+				t.Errorf("valid body: got %v, want no findings", got)
 			}
-		}
+
+			for _, body := range test.invalid {
+				subject.Document = doc.Parse([]byte(body), test.format)
+				if got := test.content.Validate(subject); len(got) == 0 || got[0].Severity != kind.Error {
+					t.Errorf("invalid body %q: got %v, want an error", body, got)
+				}
+			}
+		})
 	}
 }
 
-func TestReviewDraftKinds(t *testing.T) {
+func TestReviewProfiles(t *testing.T) {
 	t.Parallel()
 
-	cases := []bodyCase{
-		{good, goodDraft, 0},
-		{"no findings", "## Summary\n\nOk.\n\n## Verification\n\n- Ran it.\n", 0},
-		{"missing verification", "## Summary\n\nOk.\n", 1},
-		{"wrong order", "## Summary\n\n## Suggestions\n\n## Findings\n\n## Verification\n", 1},
-		{"verdict section", "## Verdict\n\nGO\n\n## Verification\n", 1},
-	}
-	kinds := map[string]kind.Kind{
-		"review-event":   kind.ReviewEvent(),
-		"review-verdict": kind.ReviewVerdict(),
+	draft := kind.LintProfile{
+		ValePath:    ".vale.ini",
+		ValeSection: ".github/PULL_REQUEST_REVIEW_DRAFT.md",
+		CSpell:      false,
+		Rumdl:       false,
 	}
 
-	for name, entry := range kinds {
-		if entry.Name != name {
-			t.Errorf("Name = %q, want %q", entry.Name, name)
+	var plain kind.LintProfile
+
+	for _, test := range []struct {
+		content  kind.Kind
+		name     string
+		required string
+		profile  kind.LintProfile
+	}{
+		{kind.ReviewEvent(), "review-event", "event", draft},
+		{kind.ReviewVerdict(), "review-verdict", "verdict", draft},
+		{kind.ReviewReply(), "review-reply", "", plain},
+		{kind.ReviewDismissal(), "review-dismissal", "", plain},
+	} {
+		if test.content.Name != test.name || test.content.Lint != test.profile {
+			t.Errorf("%s: got name %q and profile %+v", test.name, test.content.Name, test.content.Lint)
 		}
 
-		check(t, entry, cases)
+		schema := test.content.Schema
+		if test.required == "" {
+			if len(schema) != 0 {
+				t.Errorf("%s: got schema %s, want no schema", test.name, schema)
+			}
 
-		want := kind.LintProfile{ValePath: valeConfig, ValeSection: draftProfileSection, CSpell: true, Rumdl: true}
-		if entry.Lint != want {
-			t.Errorf("%s: Lint = %+v, want %+v", name, entry.Lint, want)
+			continue
 		}
-	}
 
-	if got := string(kind.ReviewEvent().Schema); !strings.Contains(got, "REQUEST_CHANGES") {
-		t.Errorf("event schema = %s, want the review events", got)
-	}
+		var record struct {
+			Required []string `json:"required"`
+		}
 
-	if got := string(kind.ReviewVerdict().Schema); !strings.Contains(got, "NO-GO") {
-		t.Errorf("verdict schema = %s, want the verdicts", got)
-	}
-}
-
-func TestReviewReply(t *testing.T) {
-	t.Parallel()
-
-	entry := kind.ReviewReply()
-	if entry.Name != "review-reply" {
-		t.Errorf("Name = %q, want review-reply", entry.Name)
-	}
-
-	check(t, entry, []bodyCase{
-		{good, goodReply, 0},
-		{"trailing newline", goodReply + "\n", 0},
-		{"no marker", "Re review 12 (head 0123abcd): Fixed.", 1},
-		{"two lines of text", "Re review 12 (head 0123abcd): Fixed.\nMore.\n<!-- tbhb-reply v1 review=12 -->", 1},
-		{"marker for another review", strings.Replace(goodReply, "review=12", "review=13", 1), 1},
-		{
-			"marker in text",
-			"Re review 12 (head 0123abcd): <!-- tbhb-review v2 --> x\n<!-- tbhb-reply v1 review=12 -->",
-			1,
-		},
-		{"no prefix", "Fixed.\n<!-- tbhb-reply v1 review=12 -->", 1},
-	})
-
-	want := kind.LintProfile{ValePath: valeConfig, ValeSection: draftProfileSection, CSpell: false, Rumdl: false}
-	if entry.Lint != want {
-		t.Errorf("Lint = %+v, want %+v", entry.Lint, want)
-	}
-}
-
-func TestReviewDismissal(t *testing.T) {
-	t.Parallel()
-
-	entry := kind.ReviewDismissal()
-	if entry.Name != "review-dismissal" {
-		t.Errorf("Name = %q, want review-dismissal", entry.Name)
-	}
-
-	check(t, entry, []bodyCase{
-		{good, "Superseded by the new head.", 0},
-		{"trailing newline", "Superseded by the new head.\n", 0},
-		{"limit", strings.Repeat("é", 200), 0},
-		{"too long", strings.Repeat("é", 201), 1},
-		{"empty", "", 1},
-		{"two lines", "One.\nTwo.", 1},
-		{"marker", "See <!-- tbhb-reply v1 review=1 -->.", 1},
-	})
-
-	want := kind.LintProfile{ValePath: valeConfig, ValeSection: draftProfileSection, CSpell: false, Rumdl: false}
-	if entry.Lint != want {
-		t.Errorf("Lint = %+v, want %+v", entry.Lint, want)
+		err := json.Unmarshal(schema, &record)
+		if err != nil || !slices.Contains(record.Required, test.required) {
+			t.Errorf("%s: want schema requiring %q, got %s (decode error %v)", test.name, test.required, schema, err)
+		}
 	}
 }

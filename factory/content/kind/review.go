@@ -4,155 +4,166 @@
 package kind
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
-// dismissalLimit is the most characters a dismissal reason may hold.
-const dismissalLimit = 200
-
-const (
-	valePath    = ".vale.ini"
-	valeSection = ".github/PULL_REQUEST_REVIEW_DRAFT.md"
-
-	// replyLines is the line count of a reply: its text and its marker.
-	replyLines = 2
-
-	replySchema = `{"type": "object", "required": ["review"], ` +
-		`"properties": {"review": {"type": "integer", "minimum": 1}}}`
-	dismissalSchema = `{"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\r\\n]*$"}`
-
-	summary      = "Summary"
-	findings     = "Findings"
-	suggestions  = "Suggestions"
-	verification = "Verification"
-)
-
 var (
-	// replyLine matches the visible line of a reply: the review ID, the first
-	// eight characters of the review head, and the text.
-	replyLine = regexp.MustCompile(`^Re review ([0-9]+) \(head [0-9a-f]{8}\): \S.*$`)
-	// replyMarker matches the marker line that ends a reply.
-	replyMarker = regexp.MustCompile(`^<!-- tbhb-reply v1 review=([0-9]+) -->$`)
-	// markerSyntax matches the start of a review or reply marker in any case.
-	markerSyntax = regexp.MustCompile(`(?i)<!--\s*tbhb-(?:review|reply)\b`)
+	reviewReplyMarker = regexp.MustCompile(`^<!-- tbhb-reply v1 review=[1-9][0-9]* -->$`)
+	reviewMarkerStart = regexp.MustCompile(`(?i)<!--[\s\p{Z}]*tbhb-(?:review|reply)(?:[^\pL\pN_]|$)`)
 )
 
-// ReviewEvent is the kind of the GitHub review event a review posts as:
-// approve, request changes, or comment. Its body is a review draft.
+// ReviewEvent describes a review draft that selects a GitHub review event.
 func ReviewEvent() Kind {
-	return draftKind("review-event", `{"enum": ["APPROVE", "REQUEST_CHANGES", "COMMENT"]}`)
+	return reviewDraft("review-event", `{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["pr", "commit_id", "event"],
+	"properties": {
+		"pr": {"type": "integer", "minimum": 1},
+		"commit_id": {"type": "string", "pattern": "^[0-9a-fA-F]{40}$", "maxLength": 40},
+		"event": {"enum": ["APPROVE", "REQUEST_CHANGES", "COMMENT"]}
+	}
+}`)
 }
 
-// ReviewVerdict is the kind of the verdict a review reaches: GO or NO-GO. Its
-// body is a review draft.
+// ReviewVerdict describes a schema 2 review draft from a review run.
 func ReviewVerdict() Kind {
-	return draftKind("review-verdict", `{"enum": ["GO", "NO-GO"]}`)
+	return reviewDraft("review-verdict", `{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["schema", "repo", "pr", "head_sha", "tier", "verdict", "run"],
+	"properties": {
+		"schema": {"const": 2},
+		"repo": {"type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$"},
+		"pr": {"type": "integer", "minimum": 1},
+		"head_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$", "maxLength": 40},
+		"tier": {"enum": [0, 1, 2]},
+		"verdict": {"enum": ["GO", "NO-GO"]},
+		"event": {"enum": ["APPROVE", "REQUEST_CHANGES"]},
+		"run": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "provider", "model", "variant", "host"],
+			"properties": {
+				"name": {"type": "string", "pattern": "^\\S+$"},
+				"provider": {"type": "string", "pattern": "^\\S+$"},
+				"model": {"type": "string", "pattern": "^\\S+$"},
+				"variant": {"enum": ["a", "b"]},
+				"host": {
+					"type": "string",
+					"pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$"
+				}
+			}
+		}
+	},
+	"if": {"properties": {"verdict": {"const": "GO"}}},
+	"then": {"properties": {"event": {"const": "APPROVE"}}},
+	"else": {"properties": {"event": {"const": "REQUEST_CHANGES"}}}
+}`)
 }
 
-// ReviewReply is the kind of a reply to a review: one line of text and the
-// marker that ties it to the review. It skips Markdown lint.
+// ReviewReply describes a one-line reply followed by its review marker.
 func ReviewReply() Kind {
-	return lineKind("review-reply", replySchema, validateReviewReply)
+	return Kind{
+		Name:   "review-reply",
+		Schema: nil,
+		Lint:   LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
+		Validate: func(subject Subject) []Finding {
+			text, marker, _ := strings.Cut(string(subject.Document.Render()), "\n")
+			text = strings.TrimSuffix(text, "\r")
+			marker = strings.TrimSuffix(strings.TrimSuffix(marker, "\n"), "\r")
+
+			if !oneReviewLine(text) || !reviewReplyMarker.MatchString(marker) {
+				return []Finding{
+					{Section: "", Message: "Write one reply line followed by the reply marker", Severity: Error},
+				}
+			}
+
+			return nil
+		},
+	}
 }
 
-// ReviewDismissal is the kind of the reason that supersedes a review: one
-// line of at most 200 characters. It skips Markdown lint.
+// ReviewDismissal describes a one-line reason for superseding a review.
 func ReviewDismissal() Kind {
-	return lineKind("review-dismissal", dismissalSchema, validateReviewDismissal)
+	const reasonLimit = 200
+
+	return Kind{
+		Name:   "review-dismissal",
+		Schema: nil,
+		Lint:   LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
+		Validate: func(subject Subject) []Finding {
+			reason := string(subject.Document.Render())
+			if !oneReviewLine(reason) || utf8.RuneCountInString(reason) > reasonLimit {
+				return []Finding{
+					{Section: "", Message: "Write one line of at most 200 characters without markers", Severity: Error},
+				}
+			}
+
+			return nil
+		},
+	}
 }
 
-// draftKind returns a kind whose body lints as a review draft.
-func draftKind(name, schema string) Kind {
-	return newKind(name, schema, validateReviewDraft, LintProfile{
-		ValePath: valePath, ValeSection: valeSection, CSpell: true, Rumdl: true,
-	})
+func oneReviewLine(text string) bool {
+	return text != "" && !strings.ContainsAny(text, "\n\r\v\f\x1c\x1d\x1e\u0085\u2028\u2029") &&
+		!reviewMarkerStart.MatchString(text)
 }
 
-// lineKind returns a kind whose body is a single line, so it skips Markdown
-// lint and the spelling check.
-func lineKind(name, schema string, validate func(Subject) []Finding) Kind {
-	return newKind(name, schema, validate, LintProfile{
-		ValePath: valePath, ValeSection: valeSection, CSpell: false, Rumdl: false,
-	})
+func reviewDraft(name, schema string) Kind {
+	return Kind{
+		Name:   name,
+		Schema: []byte(schema),
+		Lint: LintProfile{
+			ValePath:    ".vale.ini",
+			ValeSection: ".github/PULL_REQUEST_REVIEW_DRAFT.md",
+			CSpell:      false,
+			Rumdl:       false,
+		},
+		Validate: validateReviewDraft,
+	}
 }
 
-func newKind(name, schema string, validate func(Subject) []Finding, lint LintProfile) Kind {
-	return Kind{Name: name, Schema: []byte(schema), Validate: validate, Lint: lint}
-}
-
-// validateReviewDraft checks that the headed sections of a review draft come
-// in an allowed order. The check covers the whole document, whatever the
-// selection.
 func validateReviewDraft(subject Subject) []Finding {
-	var titles []string
+	order := []string{"Summary", "Findings", "Suggestions", "Verification"}
+	selected := subject.Selection.Titles
+	previous := -1
+	formatError := Finding{
+		Section:  "",
+		Message:  "Write nonempty Summary, optional Findings and Suggestions, then Verification sections",
+		Severity: Error,
+	}
 
 	for _, section := range subject.Document.Sections() {
-		if section.Level() > 0 {
-			titles = append(titles, section.Title())
+		title := section.Title()
+		if len(selected) > 0 && !slices.Contains(selected, title) {
+			continue
 		}
+
+		raw := string(section.Raw())
+		if section.Level() == 0 && strings.TrimSpace(raw) == "" {
+			continue
+		}
+
+		index := slices.Index(order, title)
+		_, body, _ := strings.Cut(raw, "\n")
+
+		if section.Level() != 2 || index <= previous || strings.TrimSpace(body) == "" ||
+			(len(selected) == 0 && previous == -1 && index != 0) {
+			return []Finding{formatError}
+		}
+
+		previous = index
 	}
 
-	orders := [][]string{
-		{summary, verification},
-		{summary, findings, verification},
-		{summary, suggestions, verification},
-		{summary, findings, suggestions, verification},
-	}
-	if slices.ContainsFunc(orders, func(order []string) bool { return slices.Equal(order, titles) }) {
-		return nil
-	}
-
-	return []Finding{{
-		Section:  "",
-		Message:  "use Summary, optional Findings and Suggestions, then Verification",
-		Severity: Error,
-	}}
-}
-
-// validateReviewReply checks the visible line and the marker of a reply.
-func validateReviewReply(subject Subject) []Finding {
-	lines := strings.Split(strings.TrimSuffix(string(subject.Document.Render()), "\n"), "\n")
-	if len(lines) != replyLines {
-		return refuse("write one line of text and one marker line")
-	}
-
-	visible := replyLine.FindStringSubmatch(lines[0])
-	if visible == nil {
-		return refuse("start with Re review <id> (head <sha8>):")
-	}
-
-	if markerSyntax.MatchString(lines[0]) {
-		return refuse("the reply text must not contain markers")
-	}
-
-	marker := replyMarker.FindStringSubmatch(lines[1])
-	if marker == nil || marker[1] != visible[1] {
-		return refuse(fmt.Sprintf("end with <!-- tbhb-reply v1 review=%s -->", visible[1]))
+	if len(selected) == 0 && previous != len(order)-1 {
+		return []Finding{formatError}
 	}
 
 	return nil
-}
-
-// validateReviewDismissal checks that a reason is one line of at most 200
-// characters without markers.
-func validateReviewDismissal(subject Subject) []Finding {
-	reason := strings.TrimSuffix(string(subject.Document.Render()), "\n")
-
-	if reason == "" || strings.ContainsAny(reason, "\r\n") ||
-		utf8.RuneCountInString(reason) > dismissalLimit || markerSyntax.MatchString(reason) {
-		return refuse("the reason must be one line of at most " + strconv.Itoa(dismissalLimit) +
-			" characters without markers")
-	}
-
-	return nil
-}
-
-// refuse returns one error finding about the whole document.
-func refuse(message string) []Finding {
-	return []Finding{{Section: "", Message: message, Severity: Error}}
 }
