@@ -15,8 +15,9 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/agy"
@@ -26,8 +27,9 @@ import (
 
 // The usage command waits up to 100 seconds for its own answer.
 const (
-	probeTimeout = 2 * time.Minute
-	vendorClaude = "claude"
+	probeTimeout    = 2 * time.Minute
+	vendorClaude    = "claude"
+	probeEventsMode = 0o600
 )
 
 // usageWaitDelay bounds the wait for the output pipe after the deadline kills the command.
@@ -355,9 +357,9 @@ func (r Runtime) probeClaude(
 		return nil, capacity.ErrInvalidReading
 	}
 
-	err = writeClaudeEvents(path, events, os.CreateTemp)
+	err = files.WriteAtomic(path, events, probeEventsMode)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("write events file: %w", err)
 	}
 
 	registry, err := claude.RegisterTranscripts(path, account)
@@ -368,21 +370,4 @@ func (r Runtime) probeClaude(
 	readings, _ := registry.Read(ctx, now)
 
 	return readings, nil
-}
-
-func writeClaudeEvents(path string, events []byte, create func(string, string) (*os.File, error)) error {
-	file, err := create(filepath.Dir(path), ".events-*")
-	if err != nil {
-		return fmt.Errorf("create events file: %w", err)
-	}
-	defer os.Remove(file.Name())
-
-	_, writeErr := file.Write(events)
-
-	err = errors.Join(writeErr, file.Close())
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(os.Rename(file.Name(), path))
 }

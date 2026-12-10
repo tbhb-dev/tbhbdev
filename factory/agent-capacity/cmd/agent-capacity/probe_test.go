@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -226,7 +227,7 @@ const (
 func TestProbeClaude(t *testing.T) {
 	t.Setenv("AGENT_CAPACITY_SPOOL_DIR", "")
 	dir := t.TempDir()
-	path := filepath.Join(dir, "events.jsonl")
+	path := filepath.Join(dir, strings.Repeat("a", 240)+".jsonl")
 	require.NoError(t, os.WriteFile(path, []byte("previous\n"), 0o600))
 
 	otherEvent := `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`
@@ -241,10 +242,16 @@ func TestProbeClaude(t *testing.T) {
 
 	var out, logs bytes.Buffer
 
-	assert.Equal(t, 0, runtime.Run(
+	// The umask is process-wide, so this test runs serially.
+	mask := syscall.Umask(0o200)
+	code := runtime.Run(
 		t.Context(), []string{probeCommand, claudeProbeVendor, workFlag, eventsFileFlag + path},
 		&out, slog.New(slog.NewJSONHandler(&logs, nil)),
-	))
+	)
+
+	syscall.Umask(mask)
+
+	assert.Zero(t, code)
 	assert.Empty(t, out.String())
 	assert.Empty(t, logs.String())
 
@@ -337,37 +344,39 @@ func TestProbeClaudeArguments(t *testing.T) {
 	require.ErrorIs(t, runtime.probeUsage(t.Context(), args, time.Now(), nil), capacity.ErrInvalidReading)
 }
 
-func TestWriteClaudeEventsFailure(t *testing.T) {
+func TestProbeClaudeFailedWritePreservesEvents(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "events.jsonl")
-	events := []byte(claudeEvent + "\n")
-	missing := filepath.Join(dir, "missing", "events.jsonl")
-	require.ErrorIs(t, writeClaudeEvents(missing, events, os.CreateTemp), fs.ErrNotExist)
+	previous := []byte("previous events\n")
+	require.NoError(t, os.WriteFile(path, previous, 0o600))
 
-	require.NoError(t, os.WriteFile(path, events, 0o600))
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
 
-	writeClosed := func(dir, pattern string) (*os.File, error) {
-		file, err := os.CreateTemp(dir, pattern)
-		require.NoError(t, err)
-		require.NoError(t, file.Close())
+	mode := info.Mode().Perm()
 
-		return file, nil
-	}
-	require.ErrorIs(t, writeClaudeEvents(path, []byte("replacement"), writeClosed), fs.ErrClosed)
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, mode)) })
+	require.NoError(t, os.Chmod(dir, mode&^0o200))
+
+	var runtime Runtime
+
+	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
+	_, err = runtime.probeClaude(t.Context(), path, "work", time.Now())
+	require.ErrorIs(t, err, fs.ErrPermission)
 
 	stored, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Equal(t, events, stored)
+	assert.Equal(t, previous, stored)
 
-	target := filepath.Join(dir, "directory")
-	require.NoError(t, os.Mkdir(target, 0o700))
-	require.Error(t, writeClaudeEvents(target, events, os.CreateTemp))
+	info, err = os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	assert.Len(t, entries, 2)
+	assert.Len(t, entries, 1)
 }
 
 // TestRunClaudeUsage runs a stand-in command on PATH.
