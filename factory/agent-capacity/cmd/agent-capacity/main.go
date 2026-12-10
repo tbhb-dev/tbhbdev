@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
+	"go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/export"
@@ -90,7 +91,7 @@ func exportsLogs(args []string) bool {
 // exportLogs tees the logger into an OpenTelemetry log provider. If setup fails, it keeps the stderr logger.
 // The returned function flushes the provider.
 func exportLogs(ctx context.Context, stderr *slog.Logger) (*slog.Logger, func()) {
-	logs, err := export.NewLogProvider(ctx)
+	logs, err := export.NewLogProvider(ctx, sharedTelemetryEndpoint())
 	if err != nil {
 		stderr.ErrorContext(ctx, "log setup failed", "class", capacity.ErrorClass(err))
 
@@ -106,6 +107,17 @@ func exportLogs(ctx context.Context, stderr *slog.Logger) (*slog.Logger, func())
 			stderr.ErrorContext(ctx, "log shutdown failed", "class", capacity.ErrorClass(shutdownErr))
 		}
 	}
+}
+
+func sharedTelemetryEndpoint() string {
+	var options telemetry.Options
+
+	settings, err := telemetry.Resolve(options)
+	if err != nil || !settings.Allowed {
+		return ""
+	}
+
+	return settings.Endpoint
 }
 
 // collectorLogger writes JSON lines to stderr and sends each record to the OpenTelemetry log provider.
@@ -132,7 +144,9 @@ func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
 				{Name: capacity.CodexProbe, Source: codex.SpoolSource{Dir: dir, Logger: logger}},
 			}
 		},
-		NewProvider: func(ctx context.Context) (Provider, error) { return export.NewProvider(ctx) },
+		NewProvider: func(ctx context.Context) (Provider, error) {
+			return export.NewProvider(ctx, sharedTelemetryEndpoint())
+		},
 		Usage:       runUsage,
 		ClaudeUsage: runClaudeUsage,
 	}

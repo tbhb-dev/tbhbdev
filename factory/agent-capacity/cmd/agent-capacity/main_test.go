@@ -142,6 +142,7 @@ func TestParseInterval(t *testing.T) {
 func TestRuntimeSetup(t *testing.T) {
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "unknown")
+	t.Setenv("OTEL_SDK_DISABLED", "true")
 
 	previous := otel.GetErrorHandler()
 

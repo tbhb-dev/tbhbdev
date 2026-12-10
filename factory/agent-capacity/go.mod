@@ -19,6 +19,7 @@ require (
 	go.opentelemetry.io/otel/sdk/log v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/proto/otlp v1.11.1
+	go.tbhb.dev/tbhbdev/factory/support v0.1.2
 	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.36.12
 )
