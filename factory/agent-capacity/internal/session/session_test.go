@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -70,14 +71,25 @@ func TestMain(m *testing.M) {
 	// Clearing the file creation mask keeps the file mode assertions independent of the invoking shell.
 	syscall.Umask(0)
 
-	exited = func(pid int) { exitedPIDs.Store(pid, true) }
-	sendSignal = func(pid int, signal syscall.Signal) error {
+	os.Exit(m.Run())
+}
+
+// testSystem returns the real system with calls that record the process IDs the runner signals and ends.
+func testSystem() system {
+	sys := realSystem()
+	sys.exited = func(pid int) { exitedPIDs.Store(pid, true) }
+	sys.signal = func(pid int, signal syscall.Signal) error {
 		signalTargets.Add(int64(pid))
 
 		return syscall.Kill(pid, signal)
 	}
 
-	os.Exit(m.Run())
+	return sys
+}
+
+// login runs Login with the test system and the real user.
+func login(ctx context.Context, options Options, input *os.File, output, diagnostic io.Writer) int {
+	return loginAs(ctx, options, input, output, diagnostic, os.Getuid(), testSystem())
 }
 
 // exitAsFakeVendor exits outside TestMain because the coverage tool rewrites os.Exit calls in TestMain.
@@ -409,7 +421,7 @@ func (fixtureValue fixture) run(t *testing.T) (context.CancelFunc, <-chan int) {
 	go func() {
 		defer close(finished)
 
-		result <- (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(ctx)
+		result <- (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(ctx)
 	}()
 
 	t.Cleanup(func() {
@@ -570,7 +582,7 @@ func TestUnapprovedNeverRunsVendor(t *testing.T) {
 	defer input.Close()
 
 	var out, diagnostic bytes.Buffer
-	if got := Login(context.Background(), fixtureValue.options, input, &out, &diagnostic); got != 2 {
+	if got := login(context.Background(), fixtureValue.options, input, &out, &diagnostic); got != 2 {
 		t.Fatal("login accepted", got)
 	}
 
@@ -596,7 +608,7 @@ func TestLoginDirectoryAndTerminal(t *testing.T) {
 
 	defer input.Close()
 
-	if Login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
+	if login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
 		t.Fatal("accepted no terminal")
 	}
 
@@ -607,7 +619,7 @@ func TestLoginDirectoryAndTerminal(t *testing.T) {
 	setMode(t, fixtureValue.options.directory(), 0o755)
 	diagnostic.Reset()
 
-	if Login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
+	if login(context.Background(), fixtureValue.options, input, &out, &diagnostic) != 2 {
 		t.Fatal("accepted public directory")
 	}
 
@@ -636,7 +648,7 @@ func TestLoginDirectoryAndTerminal(t *testing.T) {
 
 	diagnostic.Reset()
 
-	if loginAs(context.Background(), fixtureValue.options, input, &out, &diagnostic, os.Getuid()+1) != 2 {
+	if loginAs(context.Background(), fixtureValue.options, input, &out, &diagnostic, os.Getuid()+1, testSystem()) != 2 {
 		t.Fatal("login accepted foreign ownership")
 	}
 
@@ -693,7 +705,7 @@ func TestLoginForwardsVendorAndUsesAliasEnvironment(t *testing.T) {
 			defer slave.Close()
 
 			var out, diagnostic bytes.Buffer
-			if Login(context.Background(), fixtureValue.options, slave, &out, &diagnostic) != 0 {
+			if login(context.Background(), fixtureValue.options, slave, &out, &diagnostic) != 0 {
 				t.Fatal("login failed")
 			}
 
@@ -811,6 +823,7 @@ func TestSixDayRestartWithFreshSnapshot(t *testing.T) {
 	t.Parallel()
 	fixtureValue := setup(t, vendorClaude)
 	state := new(running)
+	state.sys = testSystem()
 	state.options, state.clock = fixtureValue.options, fixtureValue.clock
 	root, err := spool.SessionRoot(fixtureValue.options.SpoolDir)
 	must(t, err)
@@ -1091,7 +1104,7 @@ func TestChildEnvironmentOmitsAPIKeys(t *testing.T) {
 func checkRunnerExit(t *testing.T, fixtureValue fixture, want int) {
 	t.Helper()
 
-	got := (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(context.Background())
+	got := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(context.Background())
 	if got != want {
 		t.Fatalf("exit = %d, want %d", got, want)
 	}
@@ -1146,10 +1159,10 @@ func (c *signalCounts) Count(pid int) int {
 	return c.counts[pid]
 }
 
-var signalTargets signalCounts //nolint:gochecknoglobals // The hook in process.go has no other way to report to a test.
+var signalTargets signalCounts //nolint:gochecknoglobals // The injected calls have no other way to report to a test.
 
 // exitedPIDs holds the process IDs whose results the runner's waiter has queued.
-var exitedPIDs sync.Map //nolint:gochecknoglobals // The hook in process.go has no other way to report to a test.
+var exitedPIDs sync.Map //nolint:gochecknoglobals // The injected calls have no other way to report to a test.
 
 // untilSignedOut moves the clock one status interval per status check. It advances only after the newest recorded
 // check's result is queued and the runner has then run two loop passes, so the runner has consumed that result. The

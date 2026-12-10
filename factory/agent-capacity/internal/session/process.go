@@ -34,16 +34,6 @@ const (
 	earlyWindow = 2 * time.Second
 )
 
-// exited runs after a process result is queued on done. Tests replace it to wait for that point.
-//
-//nolint:gochecknoglobals // A package-level hook is the only way to reach a process the runner starts.
-var exited = func(int) {}
-
-// Tests replace the signal function to see which signals a stop sends.
-//
-//nolint:gochecknoglobals // A package-level hook is the only way to observe signals sent to real processes.
-var sendSignal = syscall.Kill
-
 type warningDrain struct {
 	flag *atomic.Bool
 	tail string
@@ -65,6 +55,7 @@ func (w *warningDrain) Write(data []byte) (int, error) {
 }
 
 type process struct {
+	sys      system
 	cmd      *exec.Cmd
 	done     chan error
 	terminal *os.File
@@ -92,9 +83,9 @@ type member struct {
 	pid     int
 }
 
-func start(cmd *exec.Cmd, terminal bool, warning *atomic.Bool) (*process, error) {
+func (sys system) start(cmd *exec.Cmd, terminal bool, warning *atomic.Bool) (*process, error) {
 	child := &process{
-		cmd: cmd, done: make(chan error, 1), terminal: nil, drained: make(chan struct{}),
+		sys: sys, cmd: cmd, done: make(chan error, 1), terminal: nil, drained: make(chan struct{}),
 		ended: make(chan struct{}), swept: make(chan struct{}), cleaned: make(chan struct{}), members: nil,
 		mutex: sync.Mutex{}, reaped: atomic.Bool{},
 		listFailed: atomic.Bool{}, unread: map[int]bool{},
@@ -134,7 +125,7 @@ func start(cmd *exec.Cmd, terminal bool, warning *atomic.Bool) (*process, error)
 		// the window that the group-signal method describes. From the flag on, nothing signals or lists by the
 		// leader's ID.
 		//nolint:errcheck // The process group may already have exited.
-		_ = sendSignal(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = sys.signal(-cmd.Process.Pid, syscall.SIGKILL)
 
 		// The flag is set before any lock is taken, so a stop that comes in while a listing holds the lock still
 		// sees the reap. The sweep below takes the lock too, so it waits for a listing that began earlier.
@@ -150,7 +141,7 @@ func start(cmd *exec.Cmd, terminal bool, warning *atomic.Bool) (*process, error)
 
 		child.done <- err
 
-		exited(cmd.Process.Pid)
+		sys.exited(cmd.Process.Pid)
 	}()
 
 	return child, nil
@@ -169,9 +160,9 @@ func (p *process) signalGroup(signal syscall.Signal) {
 
 	// A leader that moved to another group leaves its first group empty. The leader gets the signal itself too.
 	//nolint:errcheck // The process group may already have exited.
-	_ = sendSignal(-p.cmd.Process.Pid, signal)
+	_ = p.sys.signal(-p.cmd.Process.Pid, signal)
 	//nolint:errcheck // The leader may already have exited.
-	_ = sendSignal(p.cmd.Process.Pid, signal)
+	_ = p.sys.signal(p.cmd.Process.Pid, signal)
 }
 
 func (p *process) closeTerminal() {
@@ -237,18 +228,13 @@ type snapshot struct {
 	children map[int][]int
 }
 
-// The listing program is a variable so that tests can point it at stand-ins that fail.
-//
-//nolint:gochecknoglobals // A package-level hook is the only way to fail the listing from a test.
-var psPath = "/bin/ps"
-
 // takeSnapshot lists every process with one ps run. The second result is false when ps failed, was stopped by the
 // timer, or gave an empty list, because the snapshot is then missing or partial and proves nothing about a process.
-func takeSnapshot() (snapshot, bool) {
+func (sys system) takeSnapshot() (snapshot, bool) {
 	var out strings.Builder
 
 	//nolint:noctx // A timer stops a stuck listing, which keeps the callers free of a context parameter.
-	cmd := exec.Command(psPath, "-A", "-o", "pid=,ppid=")
+	cmd := exec.Command(sys.psPath, "-A", "-o", "pid=,ppid=")
 	cmd.Stdout = &out
 
 	// A failed start makes Wait return at once, before the timer can fire. The timer never meets a missing process.
@@ -347,7 +333,7 @@ func unlessGone(err error) error {
 
 // refresh lists the processes and merges them into the members. A failed listing leaves the members as recorded.
 func (p *process) refresh() {
-	snap, ok := takeSnapshot()
+	snap, ok := p.sys.takeSnapshot()
 	if !ok {
 		p.listFailed.Store(true)
 
@@ -436,7 +422,7 @@ const (
 
 // stopListed stops each listed process that still shows its recorded start time and returns the ones that couldn't
 // be read. A failed read says nothing about the process, so the process is neither signaled nor taken as ended.
-func stopListed(listed []member, read func(int) (string, int, error)) []member {
+func (sys system) stopListed(listed []member, read func(int) (string, int, error)) []member {
 	var unknown []member
 
 	for _, entry := range listed {
@@ -452,7 +438,7 @@ func stopListed(listed []member, read func(int) (string, int, error)) []member {
 		}
 
 		//nolint:errcheck // The process may already have exited.
-		_ = sendSignal(entry.pid, syscall.SIGKILL)
+		_ = sys.signal(entry.pid, syscall.SIGKILL)
 	}
 
 	return unknown
@@ -494,7 +480,7 @@ func (p *process) sweepWith(read func(int) (string, int, error)) []member {
 			time.Sleep(sweepRetry)
 		}
 
-		listed = stopListed(listed, read)
+		listed = p.sys.stopListed(listed, read)
 		if len(listed) == 0 {
 			break
 		}
