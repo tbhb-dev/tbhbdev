@@ -320,10 +320,12 @@ def check(root: Path, base: str, head: str) -> list[str]:
     configs = read_configs(root, head)
     errors = added_draft(root, base, head) + entry_baseline_errors(root, base, head)
     for config in sorted(old_configs.keys() | configs.keys()):
-        if config not in configs:
-            errors.append(f"{config}: missing from {head}")
-            continue
         project, filename = config.rsplit("/", 1)
+        if config not in configs:
+            # A project deleted whole takes its config with it.
+            if git_output(root, "ls-tree", "-r", "--name-only", head, "--", project):
+                errors.append(f"{config}: missing from {head}")
+            continue
         is_python = filename == "pyproject.toml"
         after = configs[config]
         if config in old_configs:

@@ -22,7 +22,7 @@ Source paths on this page refer to `tbhbdev` at `ec917d3c48cf`.
 
 Python instruments agent launch and exec at the command boundary. At launch, the wrapper resolves the command path, records allowed attributes and preserves the result even if instrumentation fails. It looks for the `OTLP` endpoint and allowed destinations in the environment, then managed settings, then user settings. For trace correlation, the library accepts W3C parent context and records the exit code. See `factory/cli/src/tbhbdev/agent/command.py`, `factory/cli/src/tbhbdev/telemetry.py` and `lib/telemetry/src/tbhb_telemetry/instrumentation.py`.
 
-Services send logs to Loki. Alloy accepts `OTLP` over HTTP or gRPC and routes logs to Loki and traces to Tempo. The event gateway already shows how to pass a Go logger and providers into program code and bridge slog to OTel. See `ops/o11y/config/alloy/config.alloy`, `factory/event-gateway/cmd/event-gateway/telemetry.go` and `factory/event-gateway/cmd/event-gateway/otlp.go`.
+Services send logs to Loki. Alloy accepts `OTLP` over HTTP or gRPC and routes logs to Loki and traces to Tempo. See `ops/o11y/config/alloy/config.alloy`.
 
 ## Command boundary
 

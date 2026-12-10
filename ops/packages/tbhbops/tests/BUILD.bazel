@@ -142,7 +142,6 @@ HOST_AND_SERVICES_TESTS = [
     "test_deploy_runner_shim.py",
     "test_dns.py",
     "test_dns_smoke.py",
-    "test_event_gateway_deploy.py",
     "test_first_run.py",
     "test_host_hardening.py",
     "test_host_health_worker.py",

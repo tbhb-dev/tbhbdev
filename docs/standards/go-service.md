@@ -20,7 +20,7 @@ Stable rule IDs (`go-service-NNN`) let reviews and build briefs cite the same ob
 
 ## Scope
 
-This standard applies to every Go binary in this repository that serves requests or runs background work until stopped, such as `factory/event-gateway` and `factory/github-metrics`. It doesn't apply to short-lived command-line tools.
+This standard applies to every Go binary in this repository that serves requests or runs background work until stopped, such as `factory/github-metrics`. It doesn't apply to short-lived command-line tools.
 
 ## Rules
 

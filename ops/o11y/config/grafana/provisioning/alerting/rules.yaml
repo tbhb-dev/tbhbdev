@@ -22,6 +22,12 @@
 # The metrics query rule owns notifications for failed Mimir evaluations.
 apiVersion: 1
 
+# Grafana keeps provisioned rules in its database, so an upgrade deletes a
+# retired rule only when it is named here.
+deleteRules:
+  - orgId: 1
+    uid: event-gateway-store-unavailable
+
 groups:
   - orgId: 1
     name: o11y
@@ -1074,42 +1080,6 @@ groups:
                 ((max(last_over_time(ca_backup_last_run_failed{host="nas-a"}[26h])) or vector(0)) > bool 0)
                 + (time() - (max(last_over_time(ca_backup_last_success_or_start_timestamp_seconds{
                 host="nas-a"}[26h])) or vector(0)) >= bool 93600)
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: A
-              conditions:
-                - evaluator: {type: gt, params: [0]}
-
-  - orgId: 1
-    name: event-gateway
-    folder: o11y
-    interval: 1m
-    rules:
-      # Keep each failed delivery active across the default notification group's 10-minute interval.
-      - uid: event-gateway-store-unavailable
-        title: Gateway webhook storage failed
-        condition: C
-        for: 0s
-        noDataState: OK
-        execErrState: KeepLast
-        labels: {env: prd, service: event-gateway, severity: high}
-        annotations:
-          summary: "The gateway could not store {{ $labels.provider }} delivery {{ $labels.delivery }}."
-          description: The gateway returned HTTP 503 for the delivery. Check the gateway's event store.
-        data:
-          - refId: A
-            datasourceUid: loki
-            relativeTimeRange: {from: 900, to: 0}
-            model:
-              refId: A
-              queryType: instant
-              expr: >-
-                sum by (provider, delivery) (count_over_time({service_name="event-gateway"}
-                | json msg="msg", reason="reason", provider="provider", delivery="delivery"
-                | __error__="" | msg="webhook received" | reason="store_unavailable" [15m]))
           - refId: C
             datasourceUid: __expr__
             model:

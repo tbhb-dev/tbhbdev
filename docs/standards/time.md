@@ -43,7 +43,7 @@ When a reviewer finds a stored local time, a duration from wall-clock readings, 
 
 ## Exceptions
 
-Rule `time-003` has an exception. The repository has no shared timestamp helper yet. Code that converts the system clock to UTC in place may keep doing so until a helper exists in main. Examples are the backup archive name in `ops/apps/ca/backup/backup.py`, `stamp` in `ops/packages/tbhbops-cli/src/tbhbops_cli/token_policy.py`, and `time.Now().UTC()` in `factory/event-gateway/cmd/event-gateway/`. New code that stores a timestamp uses the helper once it exists, or links a follow-up issue.
+Rule `time-003` has an exception. The repository has no shared timestamp helper yet. Code that converts the system clock to UTC in place may keep doing so until a helper exists in main. Examples are the backup archive name in `ops/apps/ca/backup/backup.py`, and `stamp` in `ops/packages/tbhbops-cli/src/tbhbops_cli/token_policy.py`. New code that stores a timestamp uses the helper once it exists, or links a follow-up issue.
 
 Rule `time-004` has an exception. Code may compare the wall clock with a time that another system supplied. A file modification time and a token expiry are two examples. A monotonic reading means nothing outside its process. The age cutoffs in `ops/packages/tbhbops/src/tbhbops/mac_snapshot_thin.py` and `ops/packages/tbhbops/src/tbhbops/bazel_output_base_reaper.py` use it.
 

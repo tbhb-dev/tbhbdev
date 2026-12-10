@@ -287,22 +287,6 @@
       datasourceTemplate: "github-tags",
     },
 
-    // The event gateway client pin in its README. The module is tagged with a
-    // path prefix, so the version is the tag name without it:
-    //
-    //   go run github.com/tbhb-dev/tbhbdev/factory/event-gateway/cmd/event-gateway@v0.1.0
-    {
-      customType: "regex",
-      description: "Event gateway client pin: event-gateway@vX in its README",
-      managerFilePatterns: ["/^factory/event-gateway/README\\.md$/"],
-      matchStrings: [
-        "go run github\\.com/tbhb-dev/tbhbdev/factory/event-gateway/cmd/event-gateway@(?<currentValue>v\\d+\\.\\d+\\.\\d+)",
-      ],
-      depNameTemplate: "tbhb-dev/tbhbdev",
-      datasourceTemplate: "github-tags",
-      extractVersionTemplate: "^factory/event-gateway/(?<version>v.+)$",
-    },
-
     // Hosted runner labels in workflow matrices. The github-actions manager
     // reads a label only from a literal `runs-on:`, so a job with
     // `runs-on: ${{ matrix.os }}` keeps its old image when the others move.
