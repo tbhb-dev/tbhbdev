@@ -44,6 +44,7 @@
     argv: ["{{ lab_agent_gh_dir }}/gh", --version]
   register: lab_agent_gh_reported
   changed_when: false
+  when: not ansible_check_mode
 
 - name: gh | Require the pinned version
   ansible.builtin.assert:
@@ -51,6 +52,7 @@
     fail_msg: >-
       {{ lab_agent_gh_dir }}/gh reports {{ lab_agent_gh_reported.stdout_lines | first }}, not {{ lab_gh_version }}
     quiet: true
+  when: not ansible_check_mode
 
 # ssh shells put the local bin directory first on PATH.
 - name: gh | Link gh from the agent's local bin

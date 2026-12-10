@@ -60,6 +60,9 @@ def test_the_agent_bin_links_to_the_pinned_binary() -> None:
     check = tasks["gh | Require the pinned version"]["ansible.builtin.assert"]
     assert "lab_agent_gh_reported.stdout" in check["that"]
     assert "lab_gh_version" in check["that"]
+    # A check run skips the unpack, so there is no version output to assert on.
+    assert version["when"] == "not ansible_check_mode"
+    assert tasks["gh | Require the pinned version"]["when"] == "not ansible_check_mode"
 
 
 def test_molecule_verifies_gh_in_the_pinned_directory() -> None:
