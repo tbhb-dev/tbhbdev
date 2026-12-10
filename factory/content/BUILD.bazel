@@ -29,7 +29,7 @@ go_library(
 filegroup(
     name = "normalized_issue_fixture",
     testonly = True,
-    srcs = ["testdata/python/normalize/issue.output.json"],
+    srcs = ["testdata/record-compatibility/normalize/issue.output.json"],
     visibility = ["//factory/cli/internal/adapters/cuevet:__pkg__"],
 )
 
