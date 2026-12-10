@@ -40,7 +40,7 @@ The operator's decision record of 2026-11-27 (GitHub read commands: credential a
 - **Enforcement.** After deployment, agents must use the commands for reads they cover. The rule first records what it would refuse on each host. Then enable enforcement on that host. If the operator reverses the decision, keep the three existing `gh` hooks and make the commands voluntary.
 - The tool maintainer puts all reads under `read` and keeps the existing write commands. They maintain the output and cache defaults. [Agent command reference](../reference/agent-tools/commands.md)
 - Use the [event-first rule](../reference/agent-tools/github-polling.md) and the blocking interface of [agent wait](../reference/agent-tools/commands/agent.md) as precedents for the tool maintainer.
-- Use REST and share budget accounting with the shim. The tool maintainer follows the precedent for conditional requests in the [GitHub metrics decision](../../../github-metrics/docs/architecture/decisions/0008-the-service-reads-github-through-rest-with-condi.md).
+- Use REST and share budget accounting with the shim. The tool maintainer follows the precedent for conditional requests in the [GitHub metrics decision](../../../docs/architecture/github-metrics/decisions/0008-the-service-reads-github-through-rest-with-condi.md).
 
 ## Proposal
 

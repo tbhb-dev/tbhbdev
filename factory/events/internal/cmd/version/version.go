@@ -6,12 +6,13 @@ package version
 
 import (
 	"fmt"
-	"io"
+
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
-// Run prints version to stdout.
-func Run(stdout io.Writer, version string) error {
-	_, err := fmt.Fprintln(stdout, version)
+// Run writes version as a result: a text line, or a JSON object in JSON mode.
+func Run(writer output.Writer, version string) error {
+	err := writer.Result(version, map[string]string{"version": version})
 	if err != nil {
 		return fmt.Errorf("print version: %w", err)
 	}
