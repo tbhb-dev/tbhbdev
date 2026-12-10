@@ -42,6 +42,7 @@ SECTIONS = (
 SUMMARY_WORDS = 150
 BULLETS = ("Recommendation", "Why", "If yes", "If no", "Reversible")
 APPENDIX = re.compile(r"[A-Z]-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+LETTERED_REVIEW = re.compile(r"[A-Z]-(?:review|response)(?:-[a-z0-9]+)*\.md")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|$)", re.DOTALL)
 INLINE_CODE = re.compile(r"(`+)(?!`)(.*?)(?<!`)\1(?!`)", re.DOTALL)
@@ -217,6 +218,9 @@ def metadata(path: Path, data: dict[str, object]) -> list[str]:
     count = data.get("decisions_open")
     if type(count) is not int or count < 0:
         errors.append(problem(path, 1, "decisions_open must be a nonnegative integer"))
+    reviewers = data.get("reviewers")
+    if "reviewers" in data and (type(reviewers) is not int or reviewers <= 0):
+        errors.append(problem(path, 1, "reviewers must be a positive integer"))
     return errors
 
 
@@ -467,6 +471,8 @@ def check_appendix(
     errors = []
     if not APPENDIX.fullmatch(path.name):
         errors.append(problem(path, 1, "appendix name must be [A-Z]-<kebab>.md"))
+    elif LETTERED_REVIEW.fullmatch(path.name):
+        errors.append(problem(path, 1, "move design reviews and responses to reviews/"))
     if data.get("parent") != "README.md":
         errors.append(problem(path, 1, "appendix parent must be README.md"))
     if readme.resolve() not in targets:
@@ -481,9 +487,15 @@ def check(root: Path, forbidden_terms: list[str], max_lines: int = 250) -> list[
         for path, (_, data, _) in documents.items()
         if data.get("type") in ("Design Draft", "Design Appendix")
     }
+    review_dirs = {path.parent / "reviews" for path in designs}
+    documents = {
+        path: document
+        for path, document in documents.items()
+        if review_dirs.isdisjoint(path.parents)
+    }
     supporting = {
         target
-        for path in designs
+        for path in designs.intersection(documents)
         for target in links(path, prose(documents[path][0]))[0]
     }
     directories = sorted(
@@ -548,8 +560,8 @@ def render_index(
             errors.append(problem(directory, 1, "design slug must be kebab case"))
         errors.extend(
             problem(child, 1, "design directories cannot hold subdirectories")
-            for child in sorted(directory.iterdir())
-            if child.is_dir()
+            for child in sorted(directory.glob("*/"))
+            if child.name != "reviews"
         )
         failures = check_directory(directory, forbidden_terms, max_lines)
         errors.extend(failures)

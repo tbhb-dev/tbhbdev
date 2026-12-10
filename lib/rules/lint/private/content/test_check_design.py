@@ -34,6 +34,44 @@ def test_good(design: Path) -> None:
     assert checker.check(design, []) == []
 
 
+@pytest.mark.parametrize("reviewers", ["", "\nreviewers: 1", "\nreviewers: 2"])
+def test_reviews_folder(design: Path, reviewers: str) -> None:
+    readme = design / "README.md"
+    readme.write_text(
+        readme.read_text()
+        .split("## Appendices")[0]
+        .replace("decisions_open: 1", "decisions_open: 1" + reviewers)
+        .replace(
+            "Ship a check.", "Ship a check. [Response](reviews/response.md#response)."
+        )
+    )
+    for appendix in design.glob("[AB]-*.md"):
+        appendix.unlink()
+    reviews = design / "reviews"
+    reviews.mkdir()
+    (reviews / "README.md").write_text("# Review\n")
+    (reviews / "response.md").write_text(
+        "---\ntype: Design Appendix\n---\n# Response\n"
+    )
+
+    assert checker.check(design, []) == []
+    assert checker.render_index(design.parent, [])[1] == []
+
+
+@pytest.mark.parametrize(
+    "name", ["C-review.md", "C-review-response.md", "C-response.md"]
+)
+def test_lettered_review(design: Path, name: str) -> None:
+    shutil.copyfile(design / "A-evidence.md", design / name)
+    replace(design, "## Appendices", f"## Appendices\n\n- [Review]({name})")
+
+    assert checker.check(design, []) == [
+        checker.problem(
+            design / name, 1, "move design reviews and responses to reviews/"
+        )
+    ]
+
+
 @pytest.mark.parametrize(
     "contents",
     ["---\nnull\n---\n", "---\n[]\n---\n", "---\nx: [\n---\n", "no frontmatter"],
@@ -63,6 +101,11 @@ def test_unreadable(tmp_path: Path) -> None:
         ("updated", "20261111", "updated must use"),
         ("decisions_open", -1, "nonnegative integer"),
         ("decisions_open", True, "nonnegative integer"),
+        ("reviewers", 0, "reviewers must be a positive integer"),
+        ("reviewers", -1, "reviewers must be a positive integer"),
+        ("reviewers", True, "reviewers must be a positive integer"),
+        ("reviewers", "2", "reviewers must be a positive integer"),
+        ("reviewers", None, "reviewers must be a positive integer"),
     ],
 )
 def test_metadata(design: Path, key: str, value: object, message: str) -> None:
@@ -290,6 +333,14 @@ def test_index_frontmatter(design: Path) -> None:
         Path(__file__).resolve().parents[3] / "docs/schemas/frontmatter.schema.json"
     )
     jsonschema.validate(data, json.loads(schema.read_text()))
+
+
+def test_reviewers_frontmatter_schema(design: Path) -> None:
+    _, data, _ = checker.read(design / "README.md")
+    schema = (
+        Path(__file__).resolve().parents[3] / "docs/schemas/frontmatter.schema.json"
+    )
+    jsonschema.validate({**data, "reviewers": 2}, json.loads(schema.read_text()))
 
 
 def test_manifest_requires_index(
