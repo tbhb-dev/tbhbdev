@@ -19,6 +19,7 @@ components:
   processtest: {in: "process/processtest"}
   testkit: {in: testkit}
   errs: {in: errs}
+  output: {in: output}
   telemetry: {in: telemetry}
   git: {in: git}
   github: {in: github}
@@ -48,6 +49,7 @@ deps:
     mayDependOn: [testkit]
     canUse: [cobra, pflag, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}
+  output: {mayDependOn: [errs, output], canUse: [rapid]}
   telemetry: {mayDependOn: [telemetry]}
   git:
     mayDependOn: [git, errs, process]

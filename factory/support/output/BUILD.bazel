@@ -10,17 +10,18 @@ repo_files(visibility = ["//factory:__subpackages__"])
 go_library(
     name = "output",
     srcs = ["output.go"],
-    importpath = "go.tbhb.dev/tbhbdev/factory/x/output",
+    importpath = "go.tbhb.dev/tbhbdev/factory/support/output",
     visibility = ["//factory:__subpackages__"],
-    deps = ["//factory/x/errs"],
+    deps = ["//factory/support/errs"],
 )
 
 go_test(
     name = "output_test",
     srcs = ["output_test.go"],
-    visibility = ["//factory/x:__pkg__"],
+    visibility = ["//factory/support:__pkg__"],
     deps = [
         ":output",
-        "//factory/x/errs",
+        "//factory/support/errs",
+        "@net_pgregory_rapid//:rapid",
     ],
 )

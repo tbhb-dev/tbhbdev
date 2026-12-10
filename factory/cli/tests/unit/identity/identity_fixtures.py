@@ -614,7 +614,7 @@ def launch_file(repo: Path) -> Path:
     """The launch file a launcher writes before its harness starts."""
     path = repo / ".git" / "tbhbdev-state" / "launch.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"launch": LAUNCH, "started_at": EARLY}))
+    path.write_text(json.dumps({"run": LAUNCH, "started_at": EARLY}))
     return path
 
 

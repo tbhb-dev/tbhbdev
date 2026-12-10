@@ -150,13 +150,11 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_write_record_sets_once_fields_only_where_absent(repo: Path) -> None:
+    sessions.write_record(ROOT, {"model": "m"}, once={"started_at": EARLY, "run": None})
     sessions.write_record(
-        ROOT, {"model": "m"}, once={"started_at": EARLY, "launch": None}
+        ROOT, {"model": "n"}, once={"started_at": LATE, "run": LAUNCH}
     )
-    sessions.write_record(
-        ROOT, {"model": "n"}, once={"started_at": LATE, "launch": LAUNCH}
-    )
-    expected = {"model": "n", "started_at": EARLY, "launch": LAUNCH}
+    expected = {"model": "n", "started_at": EARLY, "run": LAUNCH}
     name = f"{'a' * 16}.json"
     assert loaded(repo / ".git" / "tbhbdev-state" / "sessions" / name) == expected
     assert loaded(storage.user_store() / name) == expected
@@ -165,7 +163,7 @@ def test_write_record_sets_once_fields_only_where_absent(repo: Path) -> None:
 
 
 def test_claim_launch_goes_to_the_first_root_session(launch_file: Path) -> None:
-    fields = {"launch": LAUNCH, "started_at": EARLY}
+    fields = {"run": LAUNCH, "started_at": EARLY}
     assert sessions.claim_launch(ROOT) == fields
     assert loaded(launch_file) == {**fields, "session": ROOT}
     assert not list(launch_file.parent.glob("*.tmp"))
@@ -177,10 +175,10 @@ def test_claim_launch_goes_to_the_first_root_session(launch_file: Path) -> None:
 @pytest.mark.parametrize(
     "content",
     [
-        {"launch": LAUNCH},
+        {"run": LAUNCH},
         {"started_at": EARLY},
-        {"launch": "nope", "started_at": EARLY},
-        {"launch": LAUNCH, "started_at": "2026-02-30T00:00:00Z"},
+        {"run": "nope", "started_at": EARLY},
+        {"run": LAUNCH, "started_at": "2026-02-30T00:00:00Z"},
     ],
 )
 def test_claim_launch_leaves_an_invalid_file_alone(
@@ -202,7 +200,7 @@ def test_claim_launch_without_a_file_or_a_repository(
 
 @pytest.mark.usefixtures("clock")
 def test_start_fields_for_a_root_and_a_subagent(launch_file: Path) -> None:
-    fields: dict[str, object] = {"launch": LAUNCH, "started_at": EARLY}
+    fields: dict[str, object] = {"run": LAUNCH, "started_at": EARLY}
     assert sessions.start_fields(ROOT, ROOT) == fields
     sessions.write_record(ROOT, {}, once=fields)
     assert sessions.start_fields(ROOT, ROOT) == {}
@@ -210,11 +208,11 @@ def test_start_fields_for_a_root_and_a_subagent(launch_file: Path) -> None:
     assert sessions.start_fields(OTHER, OTHER) == {"started_at": NOW_UTC}
     assert sessions.start_fields(CHILD, ROOT) == {
         "started_at": NOW_UTC,
-        "launch": LAUNCH,
+        "run": LAUNCH,
     }
     assert sessions.start_fields(CHILD, OTHER) == {
         "started_at": NOW_UTC,
-        "launch": None,
+        "run": None,
     }
     sessions.write_record(CHILD, {"root": ROOT}, once={"started_at": LATE})
     assert sessions.start_fields(CHILD, ROOT) == {}
@@ -226,12 +224,12 @@ def test_start_fields_claims_the_launch_for_a_root_that_began_elsewhere(
     launch_file: Path,
 ) -> None:
     sessions.write_record(ROOT, {}, once={"started_at": LATE})
-    assert sessions.start_fields(ROOT, ROOT) == {"launch": LAUNCH}
+    assert sessions.start_fields(ROOT, ROOT) == {"run": LAUNCH}
     assert loaded(launch_file)["session"] == ROOT
     # A subagent or a root that has its launch asks for nothing more.
     sessions.write_record(CHILD, {"root": ROOT}, once={"started_at": LATE})
     assert sessions.start_fields(CHILD, ROOT) == {}
-    sessions.write_record(ROOT, {}, once={"launch": LAUNCH})
+    sessions.write_record(ROOT, {}, once={"run": LAUNCH})
     assert sessions.start_fields(ROOT, ROOT) == {}
     # A start that is not a valid time counts as no start.
     sessions.write_record(OTHER, {}, once={"started_at": "0"})
@@ -255,15 +253,15 @@ def test_claude_hooks_copy_the_launch_fields_once(
     monkeypatch.setattr(time, "time", returning(NOW + 60))
     claude_event(repo, "one")  # a resumed session keeps its first values
     rec = sessions.load_record(first)
-    assert (rec["launch"], rec["started_at"]) == (LAUNCH, EARLY)
+    assert (rec["run"], rec["started_at"]) == (LAUNCH, EARLY)
     claude_event(repo, "two")
     assert sessions.load_record(later)["started_at"] == "2026-11-14T00:01:00Z"
-    assert "launch" not in sessions.load_record(later)
+    assert "run" not in sessions.load_record(later)
     claude_event(repo, "one", "kid")
     monkeypatch.setattr(time, "time", returning(NOW + 120))
     claude_event(repo, "one", "kid")
     kid = sessions.load_record(records.sha256_64("kid"))
-    assert (kid["launch"], kid["started_at"]) == (LAUNCH, "2026-11-14T00:01:00Z")
+    assert (kid["run"], kid["started_at"]) == (LAUNCH, "2026-11-14T00:01:00Z")
     assert loaded(launch_file)["session"] == first
 
 
@@ -272,4 +270,4 @@ def test_an_interactive_session_starts_at_its_first_hook_event() -> None:
     claude_event(Path.cwd(), "one")
     rec = sessions.load_record(records.sha256_64("one"))
     assert rec["started_at"] == NOW_UTC
-    assert "launch" not in rec
+    assert "run" not in rec

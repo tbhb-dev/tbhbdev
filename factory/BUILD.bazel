@@ -28,11 +28,10 @@ filegroup(
         "//factory/mcp:repo_files",
         "//factory/support:repo_files",
         "//factory/support/errs:repo_files",
+        "//factory/support/output:repo_files",
         "//factory/support/process:repo_files",
         "//factory/support/process/processtest:repo_files",
         "//factory/x:repo_files",
-        "//factory/x/errs:repo_files",
-        "//factory/x/output:repo_files",
     ],
     visibility = ["//:__pkg__"],
 )

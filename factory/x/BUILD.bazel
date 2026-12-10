@@ -23,8 +23,6 @@ filegroup(
     name = "module_files",
     srcs = [
         ":repo_files",
-        "//factory/x/errs:repo_files",
-        "//factory/x/output:repo_files",
     ],
 )
 
@@ -37,14 +35,9 @@ go_library(
 
 X_GO_TARGETS = [
     ":x",
-    "//factory/x/errs",
-    "//factory/x/output",
 ]
 
-X_TEST_TARGETS = [
-    "//factory/x/errs:errs_test",
-    "//factory/x/output:output_test",
-]
+X_TEST_TARGETS = []
 
 go_arch_lint_test(
     name = "go_arch_lint_test",

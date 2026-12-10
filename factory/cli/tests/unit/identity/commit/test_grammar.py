@@ -50,7 +50,7 @@ TRAILER_VALUE_CASES = [
         for effort in ("none", "minimal", "low", "medium", "high", "xhigh", "max")
     ],
     ("tbhbdev command=launch;version=1.2.3", None),
-    (f"tbhbdev class=tool;command=launch;launch={LAUNCH};version=1", None),
+    (f"tbhbdev class=tool;command=launch;run={LAUNCH};version=1", None),
     ("tbhbdev command=launch", "version required"),
     ("tbhbdev version=1.2.3", "command required"),
     ("tbhbdev", "need exactly one attribute blob"),
@@ -206,10 +206,10 @@ def test_check_message_orders_attributes_alphabetically() -> None:
     )
 
 
-def test_check_pair_validates_the_launch_fields() -> None:
+def test_check_pair_validates_the_run_fields() -> None:
     assert commit_grammar.check_pair(f"started_at={EARLY}") is None
-    assert commit_grammar.check_pair(f"launch={LAUNCH}") is None
-    assert commit_grammar.check_pair("launch=sha-256-64:XYZ") == "bad launch hash"
+    assert commit_grammar.check_pair(f"run={LAUNCH}") is None
+    assert commit_grammar.check_pair("run=sha-256-64:XYZ") == "bad run hash"
     bad = "2026-02-30T00:00:00Z"
     assert commit_grammar.check_pair(f"started_at={bad}") == f"bad started_at {bad}"
     assert commit_grammar.check_pair("started_at=2026-11-14t00:02:41z") is not None
