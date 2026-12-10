@@ -26,6 +26,13 @@ go_library(
     visibility = ["//factory:__subpackages__"],
 )
 
+filegroup(
+    name = "normalized_issue_fixture",
+    testonly = True,
+    srcs = ["testdata/python/normalize/issue.output.json"],
+    visibility = ["//factory/cli/internal/adapters/cuevet:__pkg__"],
+)
+
 go_arch_lint_test(
     name = "go_arch_lint_test",
     size = "small",

@@ -1,73 +1,64 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package schema chooses the CUE schema files and definition that check a
-// draft, as the Python content vet and review checks choose them. It names
-// files only; the adapter that runs cue finds them.
+// Package schema selects the CUE constraints for normalized content drafts.
 package schema
 
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 )
 
-// ErrUnknownType means no issue schema exists for the issue type.
-var ErrUnknownType = errors.New("no issue schema for the type")
+var errUnknownVariant = errors.New("no issue schema for variant")
 
-// Selection is the schema files to load, by file name, and the CUE definition
-// the draft must satisfy.
+// Selection names the files and definition to load together.
 type Selection struct {
 	Definition string
 	Files      []string
 }
 
-func work(variantFile, definition string) Selection {
-	return Selection{
-		Definition: "#Draft & (" + definition + ")",
-		Files:      []string{"core.cue", "issue.cue", "taxonomy.cue", "issue-sections.cue", variantFile},
-	}
-}
-
-// Issue selects the schema for an issue of the type. With metadata the draft
-// must be a typed issue. Without it only the blocks and metrics are checked,
-// and an incident also takes its body rules.
-func Issue(issueType string, withMetadata bool) (Selection, error) {
-	issueType = strings.ToLower(issueType)
-	known := []string{
-		"chore", "defect", "epic", "feature", "imported",
-		"incident", "initiative", "research", "spike", "task",
+// Issue selects the type schema for an issue. The variant names are the
+// shipped work types. Drafts with metadata use the full typed definition.
+func Issue(variant string, hasMetadata bool) (Selection, error) {
+	name := strings.ToLower(variant)
+	switch name {
+	case "chore", "defect", "epic", "feature", "imported", "incident", "initiative", "research", "spike", "task":
+	default:
+		return Selection{}, fmt.Errorf("%w %q", errUnknownVariant, variant)
 	}
 
-	if !slices.Contains(known, issueType) {
-		return Selection{}, fmt.Errorf("%w: %q", ErrUnknownType, issueType)
-	}
-
-	file := "issue." + issueType + ".cue"
+	definition := "#Draft & ({blocks: #Variant.blocks, metrics: #Variant.metrics, ...})"
 
 	switch {
-	case withMetadata:
-		return work(file, "#TypedIssue & #Variant"), nil
-	case issueType == "incident":
-		return work(file, "_IncidentBody"), nil
-	default:
-		return work(file, "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"), nil
+	case hasMetadata:
+		definition = "#Draft & (#TypedIssue & #Variant)"
+	case name == "incident":
+		definition = "#Draft & (_IncidentBody)"
 	}
+
+	return withVariant("issue."+name+".cue", definition), nil
 }
 
-// WorkNote selects the schema for a work note comment.
+// WorkNote selects the schema for a structured issue comment.
 func WorkNote() Selection {
-	return work("issue-comment.work-note.cue", "#Variant")
+	return withVariant("issue-comment.work-note.cue", "#Draft & (#Variant)")
 }
 
-// Review selects the schema for a review. A schema 1 review has no metadata
-// and selects the body definition. A schema 2 review selects with its metadata.
-func Review(withMetadata bool) Selection {
+// Review selects the body definition for a schema 1 review or the full
+// definition for a schema 2 verdict. The draft supplies the event and posted flag.
+func Review(hasMetadata bool) Selection {
 	definition := "#ReviewBody"
-	if withMetadata {
+	if hasMetadata {
 		definition = "#Review"
 	}
 
 	return Selection{Definition: definition, Files: []string{"core.cue", "issue.cue", "review.cue"}}
+}
+
+func withVariant(file, definition string) Selection {
+	return Selection{
+		Definition: definition,
+		Files:      []string{"core.cue", "issue.cue", "taxonomy.cue", "issue-sections.cue", file},
+	}
 }

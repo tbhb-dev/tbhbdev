@@ -1,56 +1,93 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package cuevet runs the pinned cue to check a JSON draft against a CUE
-// definition.
+// Package cuevet runs the pinned CUE executable for content validation.
 package cuevet
 
 import (
 	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
-	"os/exec"
+	"io"
+	"path/filepath"
+	"strings"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/process"
 )
 
-const timeout = 30 * time.Second
+const (
+	cueTimeout = 30 * time.Second
+	patterns   = `{
+		epic: #EpicShapeBan, feature: #FeatureShape, task: #TaskShape,
+		defect: #DefectShape, ci: #CIRestatement
+	}`
+)
 
-// RefusalError means cue ran and the draft did not satisfy the definition.
-type RefusalError struct {
-	Output string
+// Validator uses an absolute path to pinned CUE and a directory containing the
+// trusted schema files.
+type Validator struct {
+	Binary    string
+	SchemaDir string
 }
 
-func (r *RefusalError) Error() string {
-	return "cue refused the draft: " + r.Output
+// Vet checks the normalized JSON draft against the trusted files and definition.
+func (v Validator) Vet(ctx context.Context, files []string, definition string, draft []byte) error {
+	args := v.addFiles([]string{"vet", "--all-errors", "-c", "-d", definition}, files)
+	_, err := v.run(ctx, append(args, "json:", "-"), bytes.NewReader(draft))
+
+	return err
 }
 
-// Vet checks the JSON draft against the definition in the schema files, given
-// as paths. The binary is the pinned cue; the draft goes to its standard input.
-func Vet(ctx context.Context, binary, definition string, files []string, draft []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+// Patterns exports the issue patterns from the shared schema files.
+func (v Validator) Patterns(ctx context.Context, shared []string) (map[string]string, error) {
+	args := v.addFiles([]string{"export"}, shared)
+
+	out, err := v.run(ctx, append(args, "-e", patterns, "--out", "json"), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	var rules map[string]string
+
+	err = json.Unmarshal(out, &rules)
+	if err != nil {
+		return nil, fmt.Errorf("decode CUE patterns: %w", err)
+	}
+
+	return rules, nil
+}
+
+func (v Validator) addFiles(args, files []string) []string {
+	for _, file := range files {
+		args = append(args, filepath.Join(v.SchemaDir, file))
+	}
+
+	return args
+}
+
+func (v Validator) run(ctx context.Context, args []string, input io.Reader) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, cueTimeout)
 	defer cancel()
 
-	args := append([]string{"vet", "--all-errors", "-c", "-d", definition}, files...)
-	args = append(args, "json:", "-")
+	var stdout, stderr bytes.Buffer
 
-	var stderr bytes.Buffer
-
-	// #nosec G204 -- The binary is the pinned cue and the arguments are schema paths.
-	command := exec.CommandContext(ctx, binary, args...)
-	command.Stdin = bytes.NewReader(draft)
-	command.Stderr = &stderr
-
-	err := command.Run()
-
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && ctx.Err() == nil {
-		return &RefusalError{Output: stderr.String()}
-	}
-
+	err := (process.Runner{}).Run(ctx, process.Command{
+		Path:   v.Binary,
+		Args:   args,
+		Stdin:  input,
+		Stdout: &stdout,
+		Stderr: &stderr,
+		Env:    nil,
+	})
 	if err != nil {
-		return fmt.Errorf("run cue vet: %w", err)
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return nil, fmt.Errorf("cue %s: %w: %s", args[0], err, detail)
+		}
+
+		return nil, fmt.Errorf("cue %s: %w", args[0], err)
 	}
 
-	return nil
+	return stdout.Bytes(), nil
 }

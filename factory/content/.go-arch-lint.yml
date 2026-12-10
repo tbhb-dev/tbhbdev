@@ -21,5 +21,5 @@ deps:
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
   ref: {mayDependOn: [ref]}
-  schema: {mayDependOn: [schema]}
   kind: {mayDependOn: [kind, doc, ref]}
+  schema: {mayDependOn: [schema]}

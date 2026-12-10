@@ -4,8 +4,8 @@
 package cuevet_test
 
 import (
-	"context"
-	"errors"
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,38 +14,51 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/cuevet"
 )
 
-func pinnedCue(t *testing.T) string {
-	t.Helper()
-
-	return filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("CUE_BINARY"))
-}
-
-func TestVetRunsThePinnedCue(t *testing.T) {
+func TestPinnedCUE(t *testing.T) {
 	t.Parallel()
 
-	file := filepath.Join(t.TempDir(), "note.cue")
+	runfiles := os.Getenv("TEST_SRCDIR")
+	validator := cuevet.Validator{
+		Binary:    filepath.Join(runfiles, os.Getenv("CONTENT_CUE")),
+		SchemaDir: filepath.Dir(filepath.Join(runfiles, os.Getenv("CONTENT_CORE"))),
+	}
 
-	err := os.WriteFile(file, []byte("#Note: {text: string, count: int}\n"), 0o600)
+	data, err := os.ReadFile("factory/content/testdata/python/normalize/issue.output.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ctx := context.Background()
+	var draft struct {
+		Result json.RawMessage `json:"result"`
+	}
 
-	err = cuevet.Vet(ctx, pinnedCue(t), "#Note", []string{file}, []byte(`{"text": "a", "count": 1}`))
+	err = json.Unmarshal(data, &draft)
 	if err != nil {
-		t.Errorf("Vet(valid draft) = %v", err)
+		t.Fatal(err)
 	}
 
-	err = cuevet.Vet(ctx, pinnedCue(t), "#Note", []string{file}, []byte(`{"text": "a", "count": "x"}`))
+	files := []string{"core.cue", "issue.cue", "taxonomy.cue"}
 
-	var refusal *cuevet.RefusalError
-	if !errors.As(err, &refusal) || !strings.Contains(refusal.Output, "count") {
-		t.Errorf("Vet(invalid draft) = %v, want a refusal naming count", err)
+	err = validator.Vet(t.Context(), files, "#Draft", draft.Result)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	err = cuevet.Vet(ctx, filepath.Join(t.TempDir(), "missing"), "#Note", []string{file}, nil)
-	if err == nil || errors.As(err, &refusal) {
-		t.Errorf("Vet(missing binary) = %v, want a run error", err)
+	invalid := bytes.Replace(draft.Result, []byte(`"schemaVersion": 1`), []byte(`"schemaVersion": 2`), 1)
+
+	err = validator.Vet(t.Context(), files, "#Draft", invalid)
+	if err == nil || !strings.Contains(err.Error(), "schemaVersion") {
+		t.Errorf("Vet error = %v, want a schemaVersion diagnostic", err)
+	}
+
+	patterns, err := validator.Patterns(t.Context(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"epic", "feature", "task", "defect", "ci"} {
+		if patterns[name] == "" {
+			t.Errorf("missing exported %s pattern", name)
+		}
 	}
 }

@@ -12,6 +12,7 @@ go_library(
     srcs = ["files.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/support/files",
     visibility = ["//factory:__subpackages__"],
+    deps = ["//factory/support/files/digest"],
 )
 
 go_test(
@@ -22,5 +23,4 @@ go_test(
     ],
     embed = [":files"],
     visibility = ["//factory/support:__pkg__"],
-    deps = ["@net_pgregory_rapid//:rapid"],
 )
