@@ -44,13 +44,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 	root := command.NewRoot(command.Options{
 		Name:    "tbhbdev-api",
 		Short:   "Run the factory API",
-		Version: version,
+		Version: "", // Let RunE handle the version flag through the selected writer.
 		Load: func(cmd *cobra.Command, explicit []output.Mode) error {
 			resolved, err := output.Resolve(explicit, output.Plain, env, streams)
+			writer = resolved
 			if err != nil {
 				return &errs.Error{Code: "output", Cause: err}
 			}
-			writer = resolved
 
 			listen := cmd.Flags().Lookup("listen")
 			if listen == nil {
@@ -79,8 +79,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 			return nil
 		},
 	})
+	writeVersion := func(text string) error {
+		return writer.Result(text, map[string]string{"version": version})
+	}
 	root.Args = noArguments
-	root.RunE = func(*cobra.Command, []string) error {
+	root.RunE = func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Lookup("version").Value.String() == "true" {
+			return writeVersion(cmd.Name() + " version " + version)
+		}
 		return &errs.Error{
 			Code:      "usage",
 			Message:   "a command is required",
@@ -118,7 +124,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 	root.AddCommand(serve, healthcheck, &cobra.Command{
 		Use: "version", Short: "Print the build version", Args: noArguments,
 		RunE: func(*cobra.Command, []string) error {
-			return writer.Result(version, map[string]string{"version": version})
+			return writeVersion(version)
 		},
 	})
 
