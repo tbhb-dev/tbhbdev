@@ -7,7 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/json"
-	"expvar"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,7 +39,6 @@ type signedLock struct {
 type agent struct {
 	config
 	docker      func(image string, args ...string) ([]byte, error)
-	status      expvar.Map
 	last        string
 	rejectedDir string
 }
@@ -49,12 +48,58 @@ type result struct {
 	Check string `json:"check"`
 }
 
+type rollout struct {
+	Results  map[string]result
+	Rejected map[string]bool
+	Pending  *deployment
+}
+
+type deployment struct {
+	Name, Image, Previous, Rejection, Failure string
+}
+
+func (a *agent) load() (rollout, error) {
+	state := rollout{Results: map[string]result{}, Rejected: map[string]bool{}}
+	data, err := os.ReadFile(filepath.Join(a.rejectedDir, "status.json"))
+	if os.IsNotExist(err) {
+		err = nil
+	} else if err == nil {
+		err = json.Unmarshal(data, &state)
+	}
+	return state, err
+}
+
+func (a *agent) save(state rollout) error {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(a.rejectedDir, "status.json")
+	// Only the reconciliation loop writes. Status readers see the whole snapshot.
+	if err := os.WriteFile(path+".tmp", data, 0600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
 func (a *agent) serveStatus(w http.ResponseWriter, _ *http.Request) {
+	state, err := a.load()
+	if err != nil {
+		http.Error(w, "read rollout status", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = io.WriteString(w, a.status.String())
+	_ = json.NewEncoder(w).Encode(state.Results)
 }
 
 func (a *agent) reconcile() error {
+	state, err := a.load()
+	if err != nil {
+		return fmt.Errorf("read rollout state: %w", err)
+	}
+	if state.Pending != nil {
+		return a.rollback(state)
+	}
 	var signed signedLock
 	if err := get(a.LockURL, &signed); err != nil {
 		return err
@@ -80,33 +125,41 @@ func (a *agent) reconcile() error {
 			return fmt.Errorf("invalid image or missing configuration for %q", component)
 		}
 	}
-	rejection := filepath.Join(a.rejectedDir, fmt.Sprintf("%x", sha256.Sum256(signed.Payload)))
-	if _, err := os.Stat(rejection); err == nil {
+	rejection := fmt.Sprintf("%x", sha256.Sum256(signed.Payload))
+	if state.Rejected[rejection] {
 		return nil
-	} else if !os.IsNotExist(err) {
-		return fmt.Errorf("read rejected lock: %w", err)
 	}
-	order := []string{"db", "api", "workflows", "events", "frontend", "web"}
-	previous := make(map[string]string, len(lock.Images))
-	for _, name := range order {
+	// Empty directories from older agents still reject their locks.
+	if _, err := os.Stat(filepath.Join(a.rejectedDir, rejection)); !os.IsNotExist(err) {
+		return err
+	}
+	var plan []deployment
+	for _, name := range []string{"db", "api", "workflows", "events", "frontend", "web"} {
 		if image, ok := lock.Images[name]; ok {
 			ref, err := a.currentImage(name, image)
 			if err != nil {
 				return fmt.Errorf("discover %s: %w", name, err)
 			}
-			previous[name] = ref
+			plan = append(plan, deployment{Name: name, Image: image, Previous: ref, Rejection: rejection, Failure: "rollout interrupted"})
 		}
 	}
-	// Record the lock before changing services so a rollback stays in effect.
+	for _, step := range plan {
+		// Save the rollback target before Compose can replace the running image.
+		state.Pending = &step
+		if err := a.save(state); err != nil {
+			return err
+		}
+		if err := a.apply(step.Name, step.Image); err != nil {
+			step.Failure = err.Error()
+			state.Results[step.Name] = result{Check: step.Failure}
+			saveErr := a.save(state)
+			return fmt.Errorf("apply %s: %w", step.Name, errors.Join(err, saveErr, a.rollback(state)))
+		}
+		state.Results[step.Name] = result{Image: step.Image, Check: "passed"}
+		state.Pending = nil
+	}
 	a.last = string(signed.Payload)
-	for _, name := range order {
-		if image, ok := lock.Images[name]; ok {
-			if err := a.apply(name, image, previous[name], rejection); err != nil {
-				return fmt.Errorf("apply %s: %w", name, err)
-			}
-		}
-	}
-	return nil
+	return a.save(state)
 }
 
 func (a *agent) compose(name, image string, args ...string) ([]byte, error) {
@@ -123,36 +176,34 @@ func (a *agent) currentImage(name, image string) (string, error) {
 	return strings.TrimSpace(string(ref)), err
 }
 
-func (a *agent) apply(name, image, previous, rejection string) error {
-	up := []string{"up", "--wait", "--no-deps", name}
-	_, err := a.compose(name, image, up...)
-	if err == nil {
-		if name == "db" {
-			_, err = a.compose(name, image, "run", "--rm", "--no-deps", "check")
-		} else {
-			err = get(a.Checks[name], nil)
-		}
+func (a *agent) apply(name, image string) error {
+	if _, err := a.compose(name, image, "up", "--wait", "--no-deps", name); err != nil {
+		return err
 	}
-	if err == nil {
-		a.status.Set(name, expvar.Func(func() any { return result{Image: image, Check: "passed"} }))
-		return nil
+	if name != "db" {
+		return get(a.Checks[name], nil)
 	}
-	// Keep the lock rejected if the process stops during or after rollback.
-	if recordErr := os.Mkdir(rejection, 0700); recordErr != nil && !os.IsExist(recordErr) {
-		err = fmt.Errorf("%w; record rejected lock: %w", err, recordErr)
-	}
-	var rollback error
-	if previous == "" {
-		_, rollback = a.compose(name, image, "rm", "--stop", "--force", name)
-	} else {
-		_, rollback = a.compose(name, previous, up...)
-	}
-	if rollback != nil {
-		previous = ""
-		err = fmt.Errorf("%w; restore previous image: %w", err, rollback)
-	}
-	a.status.Set(name, expvar.Func(func() any { return result{Image: previous, Check: err.Error()} }))
+	_, err := a.compose(name, image, "run", "--rm", "--no-deps", "check")
 	return err
+}
+
+func (a *agent) rollback(state rollout) error {
+	step := state.Pending
+	var err error
+	if step.Previous == "" {
+		_, err = a.compose(step.Name, step.Image, "rm", "--stop", "--force", step.Name)
+	} else {
+		_, err = a.compose(step.Name, step.Previous, "up", "--wait", "--no-deps", step.Name)
+	}
+	if err == nil {
+		state.Results[step.Name] = result{Image: step.Previous, Check: step.Failure}
+		state.Rejected[step.Rejection] = true
+		state.Pending = nil
+	} else {
+		err = fmt.Errorf("restore %s: %w", step.Name, err)
+		state.Results[step.Name] = result{Check: step.Failure + "; " + err.Error()}
+	}
+	return errors.Join(err, a.save(state))
 }
 
 func get(url string, target any) error {
