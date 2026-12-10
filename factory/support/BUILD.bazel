@@ -24,6 +24,7 @@ exports_files(
         "//factory/cli/go_checks:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
     ],
 )
 
@@ -53,6 +54,7 @@ filegroup(
     visibility = [
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
     ],
 )
 

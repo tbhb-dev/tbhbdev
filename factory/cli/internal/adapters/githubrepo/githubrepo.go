@@ -58,6 +58,7 @@ func New(
 	api, err := githubsupport.New(githubsupport.Config{
 		Origin:     origin,
 		Roots:      pool,
+		Transport:  nil,
 		Reserve:    reserve,
 		Token:      token,
 		Timeout:    requestTimeout,

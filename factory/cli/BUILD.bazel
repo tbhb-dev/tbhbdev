@@ -59,7 +59,6 @@ filegroup(
         "//factory/cli/cmd/tbhbdev-next-e2e:repo_files",
         "//factory/cli/internal/adapters/credential:repo_files",
         "//factory/cli/internal/adapters/githubrepo:repo_files",
-        "//factory/cli/internal/adapters/telemetry:repo_files",
         "//factory/cli/internal/adapters/worktree:repo_files",
         "//factory/cli/internal/cli:repo_files",
         "//factory/cli/internal/domain/repo:repo_files",
