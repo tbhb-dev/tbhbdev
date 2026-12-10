@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+load("//factory/api-clients/go-tools:generate.bzl", "generate_client")
+
+# gazelle:go_visibility //factory:__subpackages__
+# gazelle:map_kind go_test go_test //factory:go.bzl
+
+repo_files(visibility = ["//factory/api-clients:__pkg__"])
+
+go_library(
+    name = "go",
+    srcs = ["client.gen.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/api-clients/go",
+    visibility = ["//factory:__subpackages__"],
+)
+
+generate_client(
+    name = "generate",
+    config = "generator.yaml",
+    contract = "//factory/api/openapi:api.yaml",
+    go_mod = "//factory/api-clients/go-tools:go.mod",
+    go_sum = "//factory/api-clients/go-tools:go.sum",
+    modules = "@api_client_go_modules//:modules",
+)
+
+diff_test(
+    name = "client_diff_test",
+    failure_message = "Regenerate the Go client using factory/api-clients/README.md.",
+    file1 = "client.gen.go",
+    file2 = ":generate",
+)
+
+go_test(
+    name = "go_test",
+    srcs = ["client_test.go"],
+    embed = [":go"],
+)

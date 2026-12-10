@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory:__pkg__"])
+
+# The test reads the checkout's Git history, which is outside the runfiles.
+sh_test(
+    name = "breaking_test",
+    srcs = ["breaking_test.sh"],
+    args = [
+        "$(rootpath @tbhb_rules_git//:git)",
+        "$(rootpath :oasdiff)",
+        "$(rootpath //factory/api/openapi:api.yaml)",
+    ],
+    data = [
+        ":oasdiff",
+        "//factory/api/openapi:api.yaml",
+        "@tbhb_rules_git//:git",
+    ],
+    tags = [
+        "external",
+        "local",
+    ],
+)
+
+config_setting(
+    name = "linux_arm64",
+    constraint_values = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:linux",
+    ],
+)
+
+config_setting(
+    name = "linux_amd64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+alias(
+    name = "oasdiff",
+    actual = select({
+        ":linux_amd64": "@api_oasdiff_linux_amd64//:oasdiff",
+        ":linux_arm64": "@api_oasdiff_linux_arm64//:oasdiff",
+        "@platforms//os:macos": "@api_oasdiff_macos//:oasdiff",
+    }),
+)
