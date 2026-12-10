@@ -1,13 +1,9 @@
 """Tests for the named UTC timestamp formats."""
 
-from datetime import UTC, datetime, timedelta, timezone, tzinfo
-from types import SimpleNamespace
-from typing import TYPE_CHECKING
+import re
+from datetime import UTC, datetime, timedelta, timezone
 
 from tbhbdev.support import timestamps
-
-if TYPE_CHECKING:
-    import pytest
 
 INSTANT = datetime(2027, 1, 15, 8, 0, 0, 123456, tzinfo=UTC)
 OFFSET_INSTANT = INSTANT.astimezone(timezone(timedelta(hours=-5)))
@@ -28,11 +24,9 @@ def test_utc_compact_micro_pins_the_stamp() -> None:
     assert timestamps.utc_compact_micro(OFFSET_INSTANT) == "20270115T080000123456Z"
 
 
-def test_utc_offset_now_pins_the_offset(monkeypatch: pytest.MonkeyPatch) -> None:
-
-    def now(_tz: tzinfo | None) -> datetime:
-        return INSTANT
-
-    frozen = SimpleNamespace(now=now)
-    monkeypatch.setattr(timestamps, "datetime", frozen)
-    assert timestamps.utc_offset_now() == "2027-01-15T08:00:00+00:00"
+def test_utc_offset_now_pins_the_offset() -> None:
+    before = datetime.now(UTC).replace(microsecond=0)
+    stamp = timestamps.utc_offset_now()
+    after = datetime.now(UTC)
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00", stamp)
+    assert before <= datetime.fromisoformat(stamp) <= after
