@@ -24,10 +24,11 @@ def _path(text: str) -> tuple[str, ...]:
     )
 
 
-def vet(record: JSON, cue: Path) -> list[Refusal]:
+def vet(record: JSON, cue: Path, definition: str = "#PRDraft") -> list[Refusal]:
     """Return the field path and message of each refusal of a record.
 
-    ``cue`` is the pinned evaluator the caller resolved.
+    ``cue`` is the pinned evaluator the caller resolved. ``definition`` names the
+    schema definition the record must satisfy.
 
     Raises:
         SystemExit: The evaluator or the schema is unavailable, or cue timed out.
@@ -42,7 +43,7 @@ def vet(record: JSON, cue: Path) -> list[Refusal]:
                     "--all-errors",
                     "-c",
                     "-d",
-                    "#PRDraft",
+                    definition,
                     "pull-request.cue",
                     "json:",
                     "-",

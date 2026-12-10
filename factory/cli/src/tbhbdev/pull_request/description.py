@@ -8,23 +8,18 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev.identity.commit.grammar import check_value
 from tbhbdev.identity.records import as_dict
 from tbhbdev.identity.trailers import (
-    PARTS,
     identity_key,
-    llm_trailers,
     merge_pr_trailers,
     replace_trailer_fields,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from tbhbdev.pull_request.draft import Checked
 
 
 OPENED_KEY = "Opened-by"
-
-
-PART_ATTR = re.compile(r"(?<![^\s;])part=([^\s;]+)")
 
 
 # The line create writes, and any spelling of the key in a draft.
@@ -83,26 +78,6 @@ def with_part(value: str, part: str) -> str:
     return replace_trailer_fields(value, {"part": part})
 
 
-def check_body(body: str, resolvable: Collection[tuple[str, ...]]) -> None:
-    """Refuse an attribution line with no valid part or no commit or run.
-
-    ``resolvable`` holds the identity keys of the branch commits and the
-    recorded runs.
-
-    Raises:
-        SystemExit: A line has no ``part`` from ``PARTS``, or its identity is
-            not in ``resolvable``.
-    """
-    for key, value in llm_trailers(body):
-        found = PART_ATTR.search(value)
-        if not found or found[1] not in PARTS:
-            error = f"{key}: {value}: needs a part from {', '.join(PARTS)}"
-            raise SystemExit(error)
-        if identity_key(value) not in resolvable:
-            error = f"{key}: {value}: matches no commit or recorded run"
-            raise SystemExit(error)
-
-
 def description(
     checked: Checked,
     posting: str | None,
@@ -119,7 +94,7 @@ def description(
 
     Raises:
         SystemExit: A trailer, or the posting agent's, fails the commit-trailer
-            grammar, or a line in the final body fails ``check_body``.
+            grammar.
     """
     runs = runs or {}
     values = [value for _, value in found] + ([posting] if posting else [])
@@ -136,6 +111,4 @@ def description(
     body = body_of(checked.rendered)
     if not trailers:
         return body
-    text = body + "\n" + "\n".join(trailers) + "\n"
-    check_body(text, commits | runs.keys())
-    return text
+    return body + "\n" + "\n".join(trailers) + "\n"
