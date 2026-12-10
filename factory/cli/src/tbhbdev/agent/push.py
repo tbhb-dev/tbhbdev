@@ -7,9 +7,11 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import host_tools, runfiles, worktree_git, worktree_mirror
+from tbhbdev.agent import host_tools, runfiles
 from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES
 from tbhbdev.agent.model import Profile
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.support import process
 
 if TYPE_CHECKING:

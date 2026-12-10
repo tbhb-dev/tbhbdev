@@ -205,6 +205,7 @@ filegroup(
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
+        "//factory/cli/tests/integration/agent/worktree:package_files",
         "//factory/cli/tests/integration/bazel:package_files",
         "//factory/cli/tests/integration/ci:package_files",
         "//factory/cli/tests/integration/config:package_files",

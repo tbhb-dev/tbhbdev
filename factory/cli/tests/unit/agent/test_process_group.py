@@ -17,9 +17,10 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev.agent import process_group as groups
-from tbhbdev.agent import runfiles, worktree_errors
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.testing.builders.agent_host_example import constant
 
 if TYPE_CHECKING:

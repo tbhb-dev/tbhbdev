@@ -146,12 +146,12 @@ ignore_imports = [
   "tbhbdev.agent.run_stop_hook -> tbhbdev.identity.records",
   "tbhbdev.agent.run_stop_hook -> tbhbdev.identity.storage",
   "tbhbdev.agent.run_stop_hook -> tbhbdev.pull_request.size_gate",
-  "tbhbdev.agent.worktree_checkout -> tbhbdev.install.check_tools",
-  "tbhbdev.agent.worktree_checkout -> tbhbdev.install.model",
-  "tbhbdev.agent.worktree_hooks -> tbhbdev.gh_app.shim",
-  "tbhbdev.agent.worktree_hooks -> tbhbdev.guard.pre_push_guard",
-  "tbhbdev.agent.worktree_hooks -> tbhbdev.identity.commit.policy",
-  "tbhbdev.agent.worktree_hooks -> tbhbdev.install.scripts",
+  "tbhbdev.agent.worktree.checkout -> tbhbdev.install.check_tools",
+  "tbhbdev.agent.worktree.checkout -> tbhbdev.install.model",
+  "tbhbdev.agent.worktree.hooks -> tbhbdev.gh_app.shim",
+  "tbhbdev.agent.worktree.hooks -> tbhbdev.guard.pre_push_guard",
+  "tbhbdev.agent.worktree.hooks -> tbhbdev.identity.commit.policy",
+  "tbhbdev.agent.worktree.hooks -> tbhbdev.install.scripts",
   "tbhbdev.bazel.wrapper -> tbhbdev.run_telemetry.records",
   "tbhbdev.build_launch.brief -> tbhbdev.agent.driver.decisions.prompt",
   "tbhbdev.build_launch.brief -> tbhbdev.agent.model",
@@ -710,7 +710,7 @@ max-complexity = 15
 "tests/integration/agent/run_host/test_workspace_io.py" = ["TID251"]
 "tests/integration/agent/test_rescue_io.py" = ["TID251"]
 "tests/integration/agent/test_sweep.py" = ["TID251"]
-"tests/integration/agent/test_worktree_checkout.py" = ["TID251"]
+"tests/integration/agent/worktree/test_checkout.py" = ["TID251"]
 "tests/integration/gh_app/test_api.py" = ["TID251"]
 "tests/integration/guard/test_pre_push_guard.py" = ["TID251"]
 "tests/integration/pull_request/test_size_gate.py" = ["TID251"]

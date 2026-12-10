@@ -3,19 +3,19 @@
 import json
 from pathlib import Path
 
-from tbhbdev.agent import (
-    credentials,
-    push,
-    runfiles,
-    worktree_checkout,
-    worktree_errors,
-)
+from tbhbdev.agent import credentials, push, runfiles
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Harness, Profile, RunPaths
 from tbhbdev.agent.run_host import bazel_cache, environment, preflight, telemetry
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.state import Prepared, Run
+from tbhbdev.agent.worktree import (
+    checkout as worktree_checkout,
+)
+from tbhbdev.agent.worktree import (
+    errors as worktree_errors,
+)
 from tbhbdev.install import hooks, trust
 
 

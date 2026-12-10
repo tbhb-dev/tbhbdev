@@ -12,11 +12,12 @@ import agent_git_plants
 import pytest
 from agent_git_plants import PLANTS
 
-from tbhbdev.agent import host_tools, worktree_checkout
+from tbhbdev.agent import host_tools
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import OS, Harness, RunPaths
 from tbhbdev.agent.run_host import command_line, environment
 from tbhbdev.agent.run_host.paths import planned_paths
+from tbhbdev.agent.worktree import checkout as worktree_checkout
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,

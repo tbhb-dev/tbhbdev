@@ -19,7 +19,7 @@ from tbhbdev.agent.decisions import run_state, runfiles_names
 from tbhbdev.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.agent.run_host import bazel_cache as cache
 from tbhbdev.agent.run_host import record_export
-from tbhbdev.agent.worktree_git import GIT_OVERRIDES
+from tbhbdev.agent.worktree.git import GIT_OVERRIDES
 from tbhbdev.support import locks
 lazy from tbhbdev.support.json import JSON
 

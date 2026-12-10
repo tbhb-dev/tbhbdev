@@ -37,9 +37,6 @@ from tbhbdev.agent import (
     rescue,
     runfiles,
     shims,
-    worktree_checkout,
-    worktree_git,
-    worktree_hooks,
 )
 from tbhbdev.agent.model import Harness, Invalid, Policy
 from tbhbdev.agent.run_host import auth as host_auth
@@ -50,6 +47,15 @@ from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
+from tbhbdev.agent.worktree import (
+    checkout as worktree_checkout,
+)
+from tbhbdev.agent.worktree import (
+    git as worktree_git,
+)
+from tbhbdev.agent.worktree import (
+    hooks as worktree_hooks,
+)
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     constant,

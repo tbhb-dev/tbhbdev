@@ -22,8 +22,8 @@ factory/cli/tests/integration/agent/test_command_host_names.py
 factory/cli/tests/integration/agent/test_command_stubs.py
 factory/cli/tests/integration/agent/test_rescue_io.py
 factory/cli/tests/integration/agent/test_sweep.py
-factory/cli/tests/integration/agent/test_worktree_checkout.py
-factory/cli/tests/integration/agent/test_worktree_checkout_tools.py
+factory/cli/tests/integration/agent/worktree/test_checkout.py
+factory/cli/tests/integration/agent/worktree/test_checkout_tools.py
 factory/cli/tests/integration/gh_app/conftest.py
 factory/cli/tests/integration/gh_app/test_api.py
 factory/cli/tests/integration/gh_app/test_command.py
