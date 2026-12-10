@@ -156,3 +156,13 @@ def test_go_briefs_treat_factory_support_as_a_command_line_module(
     section = go_sections.render("build", tmp_path, ["factory/support/a.go"], tracked)
     assert "Read the command-line architecture guidance." in section
     assert "- `factory/support/go.mod`" in section
+
+
+def test_go_briefs_list_the_merged_command_line_architecture_pages(
+    tmp_path: Path,
+) -> None:
+    page = "factory/docs/architecture/cli/05-building-block-view.md"
+    tracked = ["factory/cli/go.mod", "factory/cli/a.go", page]
+    section = go_sections.render("build", tmp_path, ["factory/cli/a.go"], tracked)
+    assert f"- `{page}`" in section
+    assert "go-cli-bootstrap" not in section

@@ -14,6 +14,7 @@ components:
   # passes and the illegal one fails on the vendors below.
   support: {in: [".", "fixtures/*"]}
   files: {in: "files"}
+  digest: {in: "files/digest"}
   filestest: {in: "files/filestest"}
   process: {in: "process"}
   processtest: {in: "process/processtest"}
@@ -36,15 +37,16 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   rapid: {in: pgregory.net/rapid}
   gogithub: {in: github.com/google/go-github/v93/**}
+  otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  otlp_proto: {in: [go.opentelemetry.io/proto/otlp/**, google.golang.org/protobuf/proto]}
   cli: {in: go.tbhb.dev/tbhbdev/factory/cli/**}
   config: {in: go.tbhb.dev/tbhbdev/factory/config/**}
   x: {in: go.tbhb.dev/tbhbdev/factory/x/**}
 
 deps:
   support: {mayDependOn: [support]}
-  files:
-    mayDependOn: [files]
-    canUse: [rapid]
+  files: {mayDependOn: [files, digest]}
+  digest: {mayDependOn: [digest], canUse: [rapid]}
   filestest: {mayDependOn: [filestest]}
   process: {mayDependOn: [process]}
   processtest: {mayDependOn: [process, processtest]}
@@ -58,7 +60,7 @@ deps:
     canUse: [cobra, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}
   output: {mayDependOn: [errs, output], canUse: [rapid]}
-  telemetry: {mayDependOn: [telemetry]}
+  telemetry: {mayDependOn: [telemetry], canUse: [otel, otlp_proto]}
   git:
     mayDependOn: [git, errs, process]
     canUse: [rapid]

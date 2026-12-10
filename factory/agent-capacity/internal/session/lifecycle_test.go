@@ -228,7 +228,7 @@ func TestCleanupRejectsSessionLinks(t *testing.T) {
 
 	defer alias.Close()
 
-	if cleanRollouts(alias, fixtureValue.clock.Now()) == nil {
+	if testSystem().cleanRollouts(alias, fixtureValue.clock.Now()) == nil {
 		t.Fatal("session link accepted")
 	}
 }
@@ -265,7 +265,7 @@ func TestTerminationEscalatesAfterGrace(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(fixtureValue.options.command(commandExec), false, &warning)
+	child, err := testSystem().start(fixtureValue.options.command(commandExec), false, &warning)
 	must(t, err)
 
 	defer child.signalGroup(syscall.SIGKILL)
@@ -357,7 +357,8 @@ func stateFor(t *testing.T, fixtureValue fixture) *running {
 	must(t, err)
 
 	state := new(running)
-	state.options, state.clock, state.root, state.alias = fixtureValue.options, fixtureValue.clock, root, alias
+	state.sys, state.options, state.clock = testSystem(), fixtureValue.options, fixtureValue.clock
+	state.root, state.alias = root, alias
 	state.status.Vendor, state.status.Alias = fixtureValue.options.Vendor, fixtureValue.options.Account
 
 	t.Cleanup(func() {
@@ -371,9 +372,9 @@ func stateFor(t *testing.T, fixtureValue fixture) *running {
 // terminalProcess returns a process around a running command with the given terminal side and an open drain.
 func terminalProcess(cmd *exec.Cmd, reader *os.File) *process {
 	return &process{
-		cmd: cmd, done: make(chan error, 1), terminal: reader, drained: make(chan struct{}), ended: nil, swept: nil,
-		cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{},
-		unread: map[int]bool{},
+		sys: testSystem(), cmd: cmd, done: make(chan error, 1), terminal: reader, drained: make(chan struct{}),
+		ended: nil, swept: nil, cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{},
+		listFailed: atomic.Bool{}, unread: map[int]bool{},
 	}
 }
 
@@ -383,8 +384,8 @@ func finished(err error) *process {
 	done <- err
 
 	return &process{
-		cmd: nil, done: done, terminal: nil, drained: nil, ended: nil, swept: nil, cleaned: nil, members: nil,
-		mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{}, unread: map[int]bool{},
+		sys: testSystem(), cmd: nil, done: done, terminal: nil, drained: nil, ended: nil, swept: nil, cleaned: nil,
+		members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{}, unread: map[int]bool{},
 	}
 }
 
@@ -450,7 +451,8 @@ func TestOptionsValidation(t *testing.T) {
 			t.Fatal(name, "approved")
 		}
 
-		if code := (Runner{Options: options, Clock: fixtureValue.clock}).Run(context.Background()); code != 1 {
+		runner := Runner{sys: testSystem(), Options: options, Clock: fixtureValue.clock}
+		if code := runner.Run(context.Background()); code != 1 {
 			t.Fatal(name, "ran with exit", code)
 		}
 	}
@@ -692,7 +694,7 @@ func TestProcessStartFailures(t *testing.T) {
 	var warning atomic.Bool
 
 	for _, terminal := range []bool{true, false} {
-		child, err := start(options.command(commandExec), terminal, &warning)
+		child, err := testSystem().start(options.command(commandExec), terminal, &warning)
 		if child != nil || !errors.Is(err, ErrArguments) {
 			t.Fatal("missing binary started, terminal:", terminal)
 		}
@@ -767,7 +769,7 @@ func TestTerminalChildClosesTerminalOnTerminate(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(fixtureValue.options.command(commandExec), true, &warning)
+	child, err := testSystem().start(fixtureValue.options.command(commandExec), true, &warning)
 	must(t, err)
 
 	defer child.signalGroup(syscall.SIGKILL)
@@ -806,7 +808,7 @@ func TestTerminateEndsWhenSessionLeaderHoldsTerminal(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(fixtureValue.options.command(commandExec), true, &warning)
+	child, err := testSystem().start(fixtureValue.options.command(commandExec), true, &warning)
 	must(t, err)
 
 	defer child.signalGroup(syscall.SIGKILL)
@@ -932,7 +934,7 @@ func TestRunWithoutClockStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if got := (Runner{Options: fixtureValue.options, Clock: nil}).Run(ctx); got != 1 {
+	if got := (Runner{Options: fixtureValue.options, Clock: nil, sys: zeroSystem()}).Run(ctx); got != 1 {
 		t.Fatal(got)
 	}
 
@@ -1210,7 +1212,7 @@ func TestCleanupRolloutFailures(t *testing.T) {
 
 	defer alias.Close()
 
-	if cleanRollouts(alias, now) != nil {
+	if testSystem().cleanRollouts(alias, now) != nil {
 		t.Fatal("missing sessions directory rejected")
 	}
 
@@ -1220,19 +1222,19 @@ func TestCleanupRolloutFailures(t *testing.T) {
 	must(t, os.Mkdir(locked, 0o700))
 	denyAccess(t, locked, 0)
 
-	if !errors.Is(cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(testSystem().cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("unreadable subdirectory accepted")
 	}
 
 	denyAccess(t, sessions, 0)
 
-	if !errors.Is(cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(testSystem().cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("unopenable sessions directory accepted")
 	}
 
 	denyAccess(t, codex, 0)
 
-	if !errors.Is(cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(testSystem().cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("unsearchable codex directory accepted")
 	}
 }
@@ -1251,13 +1253,13 @@ func TestCleanupCodexDirectoryShapes(t *testing.T) {
 
 	must(t, os.Remove(codex))
 
-	if cleanRollouts(alias, now) != nil {
+	if testSystem().cleanRollouts(alias, now) != nil {
 		t.Fatal("missing codex directory rejected")
 	}
 
 	must(t, os.WriteFile(codex, nil, 0o600))
 
-	if !errors.Is(cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(testSystem().cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("codex file accepted")
 	}
 
@@ -1265,7 +1267,7 @@ func TestCleanupCodexDirectoryShapes(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(fixtureValue.options.directory(), "real-codex", "sessions"), 0o700))
 	must(t, os.Symlink("real-codex", codex))
 
-	if !errors.Is(cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(testSystem().cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("codex symlink accepted")
 	}
 }
@@ -2209,7 +2211,7 @@ func TestExitedLeaderEndsGroupAtOnce(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(fixtureValue.options.command(commandExec), false, &warning)
+	child, err := testSystem().start(fixtureValue.options.command(commandExec), false, &warning)
 	must(t, err)
 
 	select {
@@ -2221,7 +2223,7 @@ func TestExitedLeaderEndsGroupAtOnce(t *testing.T) {
 	fixtureValue.until(t, func() bool { return processGone(grandchildPID(t, grandchildFile)) })
 }
 
-//nolint:paralleltest // Swapped hooks are package variables.
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestCleanupRejectsSwappedSessionsDirectory(t *testing.T) {
 	fixtureValue := setup(t, vendorCodex)
 	home := filepath.Join(fixtureValue.options.directory(), directoryHome)
@@ -2244,20 +2246,20 @@ func TestCleanupRejectsSwappedSessionsDirectory(t *testing.T) {
 
 	defer alias.Close()
 
-	t.Cleanup(func() { statRoot = (*os.Root).Stat })
+	sys := testSystem()
 
 	other, err := os.Stat(home)
 	must(t, err)
 
-	statRoot = func(*os.Root, string) (fs.FileInfo, error) { return other, nil }
+	sys.statRoot = func(*os.Root, string) (fs.FileInfo, error) { return other, nil }
 
-	if !errors.Is(cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(sys.cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("swapped sessions directory accepted")
 	}
 
-	statRoot = func(*os.Root, string) (fs.FileInfo, error) { return nil, fs.ErrPermission }
+	sys.statRoot = func(*os.Root, string) (fs.FileInfo, error) { return nil, fs.ErrPermission }
 
-	if !errors.Is(cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(sys.cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("unreadable sessions directory accepted")
 	}
 
@@ -2266,9 +2268,9 @@ func TestCleanupRejectsSwappedSessionsDirectory(t *testing.T) {
 		must(t, err)
 	}
 
-	statRoot = (*os.Root).Stat
+	sys.statRoot = (*os.Root).Stat
 
-	must(t, cleanRollouts(alias, now))
+	must(t, sys.cleanRollouts(alias, now))
 
 	_, err = os.Lstat(sessionFile)
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -2288,7 +2290,7 @@ func TestPipeChildEndsWhenGrandchildHoldsOutput(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(cmd, false, &warning)
+	child, err := testSystem().start(cmd, false, &warning)
 	must(t, err)
 
 	t.Cleanup(func() {
@@ -2840,7 +2842,8 @@ func TestRunRefusesPromptsBeforeAnyWork(t *testing.T) {
 			fixtureValue := setup(t, vendorClaude)
 			fixtureValue.options.Prompt = prompt
 
-			if code := (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(ctx); code != 1 {
+			runner := Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}
+			if code := runner.Run(ctx); code != 1 {
 				t.Fatal(code)
 			}
 
@@ -2932,7 +2935,7 @@ func TestCancelWhileWaitingEndsInterrupted(t *testing.T) {
 	defer cancel()
 
 	clock := cancelClock{testClock: fixtureValue.clock, cancel: cancel}
-	code := (Runner{Options: fixtureValue.options, Clock: clock}).Run(ctx)
+	code := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: clock}).Run(ctx)
 	status := fixtureValue.status(t)
 
 	if code != 1 || status.Phase != phaseStopped || status.Reason != reasonInterrupted || len(status.Restarts) != 0 {
@@ -3241,7 +3244,7 @@ func TestWaitLoginMissingExecutable(t *testing.T) {
 
 	cmd := exec.CommandContext(context.Background(), "/nonexistent/vendor")
 
-	err := waitLogin(context.Background(), cmd)
+	err := waitLogin(context.Background(), testSystem(), cmd)
 	if !errors.Is(err, ErrArguments) {
 		t.Fatal(err)
 	}
@@ -3256,7 +3259,7 @@ func TestStartPipeChildChannels(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(exec.CommandContext(context.Background(), "/usr/bin/true"), false, &warning)
+	child, err := testSystem().start(exec.CommandContext(context.Background(), "/usr/bin/true"), false, &warning)
 	must(t, err)
 
 	if cap(child.done) != 1 {
@@ -3281,7 +3284,7 @@ func TestReapIsRecordedWhileAListingHoldsTheLock(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(exec.CommandContext(context.Background(), "/bin/sleep", "30"), false, &warning)
+	child, err := testSystem().start(exec.CommandContext(context.Background(), "/bin/sleep", "30"), false, &warning)
 	must(t, err)
 
 	leader := child.cmd
@@ -3367,7 +3370,7 @@ while :; do /bin/sleep 0.05; done`, base)
 
 	result := make(chan error, 1)
 
-	go func() { result <- waitLogin(ctx, cmd) }()
+	go func() { result <- waitLogin(ctx, testSystem(), cmd) }()
 
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		_, err := os.Stat(base + ".ready")
@@ -3419,7 +3422,7 @@ func TestTerminateSignalsNothingAfterTheReap(t *testing.T) {
 
 			var warning atomic.Bool
 
-			child, err := start(fixtureValue.options.command(commandExec), terminal, &warning)
+			child, err := testSystem().start(fixtureValue.options.command(commandExec), terminal, &warning)
 			must(t, err)
 
 			must(t, <-child.done)
@@ -3623,7 +3626,7 @@ func TestStatusCheckEndClosesTerminal(t *testing.T) {
 
 	var warning atomic.Bool
 
-	check, err := start(exec.CommandContext(context.Background(), "/bin/sh", "-c", "exit 0"), true, &warning)
+	check, err := testSystem().start(exec.CommandContext(context.Background(), "/bin/sh", "-c", "exit 0"), true, &warning)
 	must(t, err)
 
 	terminal := check.terminal
@@ -4035,7 +4038,7 @@ func TestTerminateKillsDescendantInAnotherSession(t *testing.T) {
 
 			var warning atomic.Bool
 
-			child, err := start(fixtureValue.options.command(commandExec), terminal, &warning)
+			child, err := testSystem().start(fixtureValue.options.command(commandExec), terminal, &warning)
 			must(t, err)
 
 			defer child.signalGroup(syscall.SIGKILL)
@@ -4078,7 +4081,7 @@ func testNaturalExit(t *testing.T, terminal bool, linger int) {
 
 		var warning atomic.Bool
 
-		child, err := start(fixtureValue.options.command(commandExec), terminal, &warning)
+		child, err := testSystem().start(fixtureValue.options.command(commandExec), terminal, &warning)
 		must(t, err)
 
 		defer child.signalGroup(syscall.SIGKILL)
@@ -4091,22 +4094,20 @@ func testNaturalExit(t *testing.T, terminal bool, linger int) {
 	})
 }
 
-// withListing points the process listing at a program for the rest of the test.
-func withListing(t *testing.T, program string) {
-	t.Helper()
+// withListing returns a system whose process listing is a program.
+func withListing(program string) system {
+	sys := testSystem()
+	sys.listing = func() *exec.Cmd { return exec.CommandContext(context.Background(), program, "-A", "-o", "pid=,ppid=") }
 
-	previous := psPath
-	psPath = program
-
-	t.Cleanup(func() { psPath = previous })
+	return sys
 }
 
-//nolint:paralleltest // The listing program is a package variable.
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestLaunchRefusesWithoutTheListingProgram(t *testing.T) {
 	fixtureValue := setup(t, vendorCodex)
 	state := stateFor(t, fixtureValue)
 
-	withListing(t, "/nonexistent/ps")
+	state.sys = withListing("/nonexistent/ps")
 
 	err := state.launch()
 	if !errors.Is(err, ErrArguments) || state.child != nil || len(fixtureValue.calls(t)) != 0 {
@@ -4114,15 +4115,14 @@ func TestLaunchRefusesWithoutTheListingProgram(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // The listing program is a package variable.
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestFailedListingKeepsMembers(t *testing.T) {
 	for _, program := range []string{"/usr/bin/false", "/usr/bin/true", "/nonexistent/ps"} {
-		withListing(t, program)
-
 		cmd := exec.CommandContext(context.Background(), "/bin/sleep", "30")
 		must(t, cmd.Start())
 
 		child := terminalProcess(cmd, nil)
+		child.sys = withListing(program)
 		kept := []member{{pid: 2000000000, started: recorded}}
 		child.members = slices.Clone(kept)
 
@@ -4225,7 +4225,7 @@ func TestTerminateEndsWhenTheLeaderMovedToAnotherGroup(t *testing.T) {
 
 	command.Env = append(os.Environ(), "FAKE_MOVED_FILE=moved")
 
-	child, err := start(command, false, &warning)
+	child, err := testSystem().start(command, false, &warning)
 	must(t, err)
 
 	defer child.signalGroup(syscall.SIGKILL)
@@ -4627,7 +4627,7 @@ func TestCanceledLoginStopsADescendantThatOutlivesTheChild(t *testing.T) {
 
 	result := make(chan error, 1)
 
-	go func() { result <- waitLogin(ctx, cmd) }()
+	go func() { result <- waitLogin(ctx, testSystem(), cmd) }()
 
 	var descendant int
 
@@ -4669,7 +4669,7 @@ func TestLoginInterruptedWithItsChildStopsTheDescendant(t *testing.T) {
 
 	result := make(chan error, 1)
 
-	go func() { result <- waitLogin(ctx, cmd) }()
+	go func() { result <- waitLogin(ctx, testSystem(), cmd) }()
 
 	// The shell notes its own ID too, because the command's process field belongs to the login goroutine.
 	descendant, shell := loginIDs(t, noted)
@@ -4746,7 +4746,7 @@ func TestStopListedSkipsMembersThatEndedOrWereReused(t *testing.T) {
 	listed := []member{{pid: cmd.Process.Pid, started: recorded}}
 
 	for _, shown := range []string{"", "other"} {
-		unknown := stopListed(listed, func(int) (string, int, error) { return shown, 0, nil })
+		unknown := testSystem().stopListed(listed, func(int) (string, int, error) { return shown, 0, nil })
 		if len(unknown) != 0 || startKey(cmd.Process.Pid) == "" {
 			t.Fatalf("a member showing %q was signaled or reported unreadable", shown)
 		}
@@ -4762,7 +4762,7 @@ func TestLoginThatEndsOnItsOwnStopsItsDescendant(t *testing.T) {
 
 	result := make(chan error, 1)
 
-	go func() { result <- waitLogin(context.Background(), cmd) }()
+	go func() { result <- waitLogin(context.Background(), testSystem(), cmd) }()
 
 	descendant, shell := loginIDs(t, noted)
 
@@ -4916,29 +4916,26 @@ func TestStatusPublishErrorsEndTheRunner(t *testing.T) {
 }
 
 // listing points the process listing at a stand-in that runs the given shell commands.
-func listing(t *testing.T, body string) {
+func listing(t *testing.T, body string) system {
 	t.Helper()
 
 	script := filepath.Join(t.TempDir(), "ps.sh")
 
 	must(t, os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0o700)) //nolint:gosec // The script must run.
-	withListing(t, script)
+
+	return withListing(script)
 }
 
-//nolint:paralleltest // The listing program is a package variable.
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestTakeSnapshotReportsOnlyACompleteListing(t *testing.T) {
 	for _, body := range []string{"echo 5 1", "echo 5 1\necho 6 1"} {
-		listing(t, body)
-
-		if _, ok := takeSnapshot(); !ok {
+		if _, ok := listing(t, body).takeSnapshot(); !ok {
 			t.Fatal("a complete listing was refused", body)
 		}
 	}
 
 	for _, body := range []string{"echo 5 1\nexit 1", "exit 0"} {
-		listing(t, body)
-
-		if _, ok := takeSnapshot(); ok {
+		if _, ok := listing(t, body).takeSnapshot(); ok {
 			t.Fatal("an incomplete listing was accepted", body)
 		}
 	}
@@ -5029,7 +5026,7 @@ func TestStopListedSignalsOnlyAMemberStillShowingItsStartTime(t *testing.T) {
 		}
 	}
 
-	unknown := stopListed(listed, read)
+	unknown := testSystem().stopListed(listed, read)
 
 	if !slices.Equal(unknown, []member{{pid: base + 5, started: "x"}}) {
 		t.Fatal(unknown)
@@ -5090,7 +5087,7 @@ func TestSignalGroupSignalsTheGroupAndTheLeader(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(exec.CommandContext(context.Background(), "/bin/sleep", "30"), false, &warning)
+	child, err := testSystem().start(exec.CommandContext(context.Background(), "/bin/sleep", "30"), false, &warning)
 	must(t, err)
 
 	pid := child.cmd.Process.Pid
@@ -5116,7 +5113,7 @@ func TestRunningChildGetsListingsAfterTheFirst(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(cmd, false, &warning)
+	child, err := testSystem().start(cmd, false, &warning)
 	must(t, err)
 
 	t.Cleanup(func() {
@@ -5146,7 +5143,7 @@ func TestTerminateAfterTheReapClosesTheTerminal(t *testing.T) {
 
 	var warning atomic.Bool
 
-	child, err := start(exec.CommandContext(context.Background(), "/bin/sh", "-c", "exit 0"), true, &warning)
+	child, err := testSystem().start(exec.CommandContext(context.Background(), "/bin/sh", "-c", "exit 0"), true, &warning)
 	must(t, err)
 	must(t, <-child.done)
 
@@ -5158,22 +5155,21 @@ func TestTerminateAfterTheReapClosesTheTerminal(t *testing.T) {
 }
 
 // slowListing points the process listing at a stand-in that takes half a second and then writes a marker.
-func slowListing(t *testing.T) string {
+func slowListing(t *testing.T) (system, string) {
 	t.Helper()
 
 	marker := filepath.Join(t.TempDir(), "listed")
-	listing(t, "/bin/sleep 0.5\n/bin/ps \"$@\"\n: > '"+marker+"'")
 
-	return marker
+	return listing(t, "/bin/sleep 0.5\n/bin/ps \"$@\"\n: > '"+marker+"'"), marker
 }
 
-//nolint:paralleltest // The listing program is a package variable.
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestChildResultWaitsForAListingThatIsRunning(t *testing.T) {
-	marker := slowListing(t)
+	sys, marker := slowListing(t)
 
 	var warning atomic.Bool
 
-	child, err := start(exec.CommandContext(context.Background(), "/bin/sleep", "0.25"), false, &warning)
+	child, err := sys.start(exec.CommandContext(context.Background(), "/bin/sleep", "0.25"), false, &warning)
 	must(t, err)
 	must(t, <-child.done)
 
@@ -5183,11 +5179,11 @@ func TestChildResultWaitsForAListingThatIsRunning(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // The listing program is a package variable.
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestLoginResultWaitsForAListingThatIsRunning(t *testing.T) {
-	marker := slowListing(t)
+	sys, marker := slowListing(t)
 
-	must(t, waitLogin(context.Background(), exec.CommandContext(context.Background(), "/bin/sleep", "0.25")))
+	must(t, waitLogin(context.Background(), sys, exec.CommandContext(context.Background(), "/bin/sleep", "0.25")))
 
 	_, err := os.Stat(marker)
 	if err != nil {
@@ -5314,20 +5310,20 @@ func TestCleanupFailsWhenAListedProcessCouldNotBeRead(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // The listing program is a package variable.
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestRefreshRecordsFailedAndWorkingListings(t *testing.T) {
 	// A reaped process drops the listing, so only the record of the listing is under test.
 	child := finished(nil)
 	child.reaped.Store(true)
 
-	listing(t, "exit 1")
+	child.sys = listing(t, "exit 1")
 	child.refresh()
 
 	if !child.listFailed.Load() {
 		t.Fatal("a failed listing was not recorded")
 	}
 
-	listing(t, "echo 5 1")
+	child.sys = listing(t, "echo 5 1")
 	child.refresh()
 
 	if child.listFailed.Load() {
@@ -5340,7 +5336,7 @@ func TestFinishStopsTheChildBeforeItPublishesStopped(t *testing.T) {
 
 	state := stateFor(t, setup(t, vendorClaude))
 
-	child, err := start(exec.CommandContext(t.Context(), "/bin/sleep", "30"), false, new(atomic.Bool))
+	child, err := testSystem().start(exec.CommandContext(t.Context(), "/bin/sleep", "30"), false, new(atomic.Bool))
 	must(t, err)
 
 	state.child = child

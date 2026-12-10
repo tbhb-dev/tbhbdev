@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"syscall"
 	"time"
 
@@ -40,21 +40,30 @@ type Watcher interface {
 	Exported()
 }
 
-// Setup exports cumulative metrics every 60 seconds. Without an endpoint it
-// returns a no-op meter and the watcher is never called. Shutdown exports the
-// final observations before closing. The watcher sees each collection and
-// each successful export.
+// Settings holds the collector URL and the export decision made by the caller.
+type Settings struct {
+	Endpoint string
+	Enabled  bool
+}
+
+// Setup exports cumulative metrics every 60 seconds. When export is disabled,
+// it returns a no-op meter. Shutdown exports the final observations before
+// closing. The watcher sees each collection and each successful export.
 //
 //nolint:ireturn // Setup returns the standard meter interface.
 func Setup(
 	ctx context.Context,
 	serviceName, version string,
+	settings Settings,
 	watcher Watcher,
 ) (func(context.Context) error, metric.Meter, error) {
-	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" {
-		return func(context.Context) error { return nil }, noop.NewMeterProvider().
-				Meter(serviceName),
-			nil
+	if !settings.Enabled {
+		return func(context.Context) error { return nil }, noop.NewMeterProvider().Meter(serviceName), nil
+	}
+
+	endpoint, err := url.JoinPath(settings.Endpoint, "v1", "metrics")
+	if err != nil {
+		return nil, nil, fmt.Errorf("build metric endpoint: %w", err)
 	}
 
 	client, err := newHTTPClient()
@@ -63,6 +72,7 @@ func Setup(
 	}
 
 	exporter, err := otlpmetrichttp.New(ctx,
+		otlpmetrichttp.WithEndpointURL(endpoint),
 		otlpmetrichttp.WithHTTPClient(client),
 		otlpmetrichttp.WithTemporalitySelector(sdkmetric.CumulativeTemporalitySelector),
 	)

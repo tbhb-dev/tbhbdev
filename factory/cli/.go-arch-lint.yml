@@ -9,8 +9,6 @@ allow:
   deepScan: false
 
 vendors:
-  otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
-  otlp_proto: {in: [go.opentelemetry.io/proto/otlp/**, google.golang.org/protobuf/proto]}
   packages: {in: golang.org/x/tools/go/packages}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   github: {in: github.com/google/go-github/v93/github}
@@ -21,6 +19,7 @@ vendors:
 components:
   cli: {in: internal/cli}
   credential: {in: internal/adapters/credential}
+  cuevet: {in: internal/adapters/cuevet}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
   githubrepo: {in: internal/adapters/githubrepo}
@@ -28,12 +27,12 @@ components:
   main: {in: cmd/tbhbdev-next}
   releaseverify: {in: cmd/releaseverify}
   repo: {in: internal/domain/repo}
-  telemetry: {in: internal/adapters/telemetry}
   worktree: {in: internal/adapters/worktree}
 
 deps:
   cli: {mayDependOn: [cli, worktree], canUse: [cobra, support]}
   credential: {mayDependOn: [credential]}
+  cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
@@ -41,5 +40,4 @@ deps:
   main: {mayDependOn: [main, cli]}
   releaseverify: {mayDependOn: [releaseverify]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
-  telemetry: {mayDependOn: [telemetry], canUse: [otel, otlp_proto, support]}
   worktree: {mayDependOn: [worktree], canUse: [testscript]}

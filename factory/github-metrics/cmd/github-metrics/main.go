@@ -7,7 +7,9 @@
 //
 // STORE_FILE names the store file for the webhook queue and dedupe table.
 //
-// OTEL_EXPORTER_OTLP_ENDPOINT enables metric export and is required for reconciliation.
+// OTEL_EXPORTER_OTLP_ENDPOINT opts in to metric export. OTEL_SDK_DISABLED can
+// disable export, and TBHB_TELEMETRY_ALLOW_HOSTS allows non-loopback collectors.
+// Reconciliation requires enabled metric export.
 // GITHUB_APP_ID and GITHUB_INSTALLATION_ID are positive integers that identify
 // the GitHub App and its installation. GITHUB_APP_KEY_FILE names the App's
 // private key file. Set all three to configure reconciliation.
@@ -32,11 +34,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
+
+	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver"
@@ -89,6 +94,19 @@ func main() {
 }
 
 func run(ctx context.Context, addr string, log *slog.Logger) error {
+	var metrics telemetry.Settings
+
+	if strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "" {
+		var options sharedtelemetry.Options
+
+		resolved, err := sharedtelemetry.Resolve(options)
+		if err != nil {
+			return fmt.Errorf("resolve telemetry: %w", err)
+		}
+
+		metrics = telemetry.Settings{Endpoint: resolved.Endpoint, Enabled: !resolved.Disabled && resolved.Allowed}
+	}
+
 	cfg, err := reconcilerConfig(os.Getenv)
 	if err != nil {
 		return err
@@ -116,7 +134,7 @@ func run(ctx context.Context, addr string, log *slog.Logger) error {
 
 	srv := receiver.NewServer(addr, receiver.Handler(secret, repo, log))
 
-	return errors.Join(serve(ctx, srv, repo, log, cfg, backfillCfg), repo.Close())
+	return errors.Join(serve(ctx, srv, repo, log, cfg, backfillCfg, metrics), repo.Close())
 }
 
 func serve(
@@ -126,20 +144,19 @@ func serve(
 	log *slog.Logger,
 	cfg reconcileConfig,
 	backfillCfg reconcile.CIConfig,
+	metrics telemetry.Settings,
 ) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 
 	relay := new(exportRelay)
 
-	shutdownTelemetry, meter, err := telemetry.Setup(ctx, "github-metrics", version, relay)
+	shutdownTelemetry, meter, err := telemetry.Setup(ctx, "github-metrics", version, metrics, relay)
 	if err != nil {
 		return fmt.Errorf("set up telemetry: %w", err)
 	}
 
-	endpoint := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
-
-	consumer, loop, client, err := newConsumers(ctx, endpoint, cfg, meter, repo, log)
+	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, cfg, meter, repo, log)
 	if err != nil {
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 		defer cancel()
@@ -147,7 +164,7 @@ func serve(
 		return errors.Join(err, shutdownTelemetry(shutdownCtx))
 	}
 
-	queueWorker := newWorker(repo, consumer, log, relay, endpoint != "")
+	queueWorker := newWorker(repo, consumer, log, relay, metrics.Enabled)
 
 	workerErr := startWorker(ctx, stop, queueWorker)
 	reconcileErr := startReconciler(ctx, loop, stop)
@@ -317,13 +334,13 @@ func logRepairFloor(log *slog.Logger, ledger recorder.Ledger) error {
 
 //nolint:ireturn // The worker accepts either recorder through its interface.
 func newRecorder(
-	endpoint string,
+	exporting bool,
 	meter metric.Meter,
 	ledger recorder.Ledger,
 	records recorder.PushRecords,
 	log *slog.Logger,
 ) (worker.Recorder, error) {
-	if endpoint == "" {
+	if !exporting {
 		return noopRecorder{}, nil
 	}
 
