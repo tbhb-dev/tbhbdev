@@ -109,6 +109,7 @@ gomutants_test(
     cpus = 2,
     data = [
         "//factory/agent-capacity/cmd/agent-capacity:testdata/agy-usage.json",
+        "//factory/agent-capacity/internal/session:session_testdata",
         "//factory/agent-capacity/internal/source/agy:testdata/usage-data.json",
     ],
     flags = [
@@ -165,6 +166,7 @@ gobco_test(
 
 gobco_test(
     name = "session_gobco_test",
+    data = ["//factory/agent-capacity/internal/session:session_testdata"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
