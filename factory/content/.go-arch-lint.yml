@@ -11,7 +11,9 @@ allow:
 components:
   content: {in: "."}
   doc: {in: "doc"}
+  edit: {in: "edit"}
 
 deps:
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
+  edit: {mayDependOn: [edit, doc]}
