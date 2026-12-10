@@ -1,0 +1,34 @@
+---
+- name: Require the images to be pinned by digest
+  ansible.builtin.assert:
+    that:
+      - tbhbdev_events_image is regex('@sha256:[0-9a-f]{64}$')
+      - tbhbdev_events_tunnel_image == '' or tbhbdev_events_tunnel_image is regex('@sha256:[0-9a-f]{64}$')
+      - tbhbdev_events_tunnel_image == '' or tbhbdev_events_tunnel_token_file != ''
+    fail_msg: Each image must end in @sha256:DIGEST, and the tunnel needs its token file.
+    quiet: true
+
+# The definition goes in on stdin, so no Compose file is read from disk.
+- name: Pull the images by digest and create the containers
+  ansible.builtin.command:
+    argv: [docker, compose, --file, "-", up, --detach, --pull, missing]
+    stdin: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
+  register: tbhbdev_events_up
+  changed_when: tbhbdev_events_up.stderr is search('Created|Recreated|Started')
+  when: not ansible_check_mode
+
+- name: Require the container to report healthy
+  ansible.builtin.command:
+    argv:
+      - docker
+      - container
+      - inspect
+      - --format
+      - "{{ '{{.State.Running}} {{with .State.Health}}{{.Status}}{{end}}' }}"
+      - "{{ tbhbdev_events_container_name }}"
+  register: tbhbdev_events_health
+  until: tbhbdev_events_health.rc == 0 and tbhbdev_events_health.stdout == 'true healthy'
+  retries: "{{ tbhbdev_events_health_retries }}"
+  delay: "{{ tbhbdev_events_health_delay }}"
+  changed_when: false
+  when: not ansible_check_mode

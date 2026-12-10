@@ -114,6 +114,7 @@ ansible_syntax_check_test(
         "playbooks/postgres.yml",
         "playbooks/registry.yml",
         "playbooks/runner-pool.yml",
+        "playbooks/tbhbdev-events.yml",
         "playbooks/temporal.yml",
         "playbooks/temporal-worker.yml",
         "playbooks/ssh-keys.yml",

@@ -160,6 +160,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_s3_store.py",
     "test_tailnet_addresses.py",
     "test_tailnet_policy.py",
+    "test_tbhbdev_events_role.py",
     "test_tbhbops_tool_uv.py",
     "test_temporal.py",
     "test_temporal_role.py",
