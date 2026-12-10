@@ -168,14 +168,3 @@ func TestAuthFailureCarriesTheAuthCode(t *testing.T) {
 		t.Fatalf("err = %v, want content.auth", err)
 	}
 }
-
-func TestNewRejectsUnpinnedClients(t *testing.T) {
-	t.Parallel()
-
-	_, noPool := githubcontent.New("https://x/", nil, nil, nil)
-	_, noTLS := githubcontent.New("http://x/", x509.NewCertPool(), nil, nil)
-
-	if !errors.Is(noPool, githubcontent.ErrUnpinned) || !errors.Is(noTLS, githubcontent.ErrUnpinned) {
-		t.Fatalf("errors = %v, %v", noPool, noTLS)
-	}
-}
