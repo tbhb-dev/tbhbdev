@@ -76,10 +76,22 @@ func (a *agent) reconcile() error {
 			return fmt.Errorf("invalid image or missing configuration for %q", component)
 		}
 	}
-	a.last = string(signed.Payload)
-	for _, name := range []string{"db", "api", "workflows", "events", "frontend", "web"} {
+	order := []string{"db", "api", "workflows", "events", "frontend", "web"}
+	previous := make(map[string]string, len(lock.Images))
+	for _, name := range order {
 		if image, ok := lock.Images[name]; ok {
-			if err := a.apply(name, image); err != nil {
+			ref, err := a.currentImage(name, image)
+			if err != nil {
+				return fmt.Errorf("discover %s: %w", name, err)
+			}
+			previous[name] = ref
+		}
+	}
+	// Record the lock before changing services so a rollback stays in effect.
+	a.last = string(signed.Payload)
+	for _, name := range order {
+		if image, ok := lock.Images[name]; ok {
+			if err := a.apply(name, image, previous[name]); err != nil {
 				return fmt.Errorf("apply %s: %w", name, err)
 			}
 		}
@@ -87,27 +99,26 @@ func (a *agent) reconcile() error {
 	return nil
 }
 
-func (a *agent) apply(name, image string) error {
-	compose := func(ref string, args ...string) ([]byte, error) {
-		return a.docker(ref, append([]string{"compose", "-f", a.Compose[name]}, args...)...)
+func (a *agent) compose(name, image string, args ...string) ([]byte, error) {
+	return a.docker(image, append([]string{"compose", "-f", a.Compose[name]}, args...)...)
+}
+
+func (a *agent) currentImage(name, image string) (string, error) {
+	containers, err := a.compose(name, image, "ps", "--all", "--quiet", name)
+	id := strings.TrimSpace(string(containers))
+	if err != nil || id == "" {
+		return "", err
 	}
-	containers, err := compose(image, "ps", "--all", "--quiet", name)
-	if err != nil {
-		return err
-	}
-	previous := ""
-	if id := strings.TrimSpace(string(containers)); id != "" {
-		ref, err := a.docker(image, "inspect", "--format", "{{.Config.Image}}", id)
-		if err != nil {
-			return err
-		}
-		previous = strings.TrimSpace(string(ref))
-	}
+	ref, err := a.docker(image, "inspect", "--format", "{{.Config.Image}}", id)
+	return strings.TrimSpace(string(ref)), err
+}
+
+func (a *agent) apply(name, image, previous string) error {
 	up := []string{"up", "--wait", "--no-deps", name}
-	_, err = compose(image, up...)
+	_, err := a.compose(name, image, up...)
 	if err == nil {
 		if name == "db" {
-			_, err = compose(image, "run", "--rm", "--no-deps", "check")
+			_, err = a.compose(name, image, "run", "--rm", "--no-deps", "check")
 		} else {
 			err = get(a.Checks[name], nil)
 		}
@@ -118,9 +129,9 @@ func (a *agent) apply(name, image string) error {
 	}
 	var rollback error
 	if previous == "" {
-		_, rollback = compose(image, "rm", "--stop", "--force", name)
+		_, rollback = a.compose(name, image, "rm", "--stop", "--force", name)
 	} else {
-		_, rollback = compose(previous, up...)
+		_, rollback = a.compose(name, previous, up...)
 	}
 	if rollback != nil {
 		previous = ""

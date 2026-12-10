@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -58,6 +59,65 @@ func TestRollout(t *testing.T) {
 			err := a.reconcile()
 			if (err != nil) != (tc.name != "order") || !slices.Equal(calls, tc.want) {
 				t.Fatalf("reconcile() = %v, applies = %v, want %v", err, calls, tc.want)
+			}
+			if tc.name == "rollback" {
+				if err := a.reconcile(); err != nil || !slices.Equal(calls, tc.want) {
+					t.Fatalf("repeat reconcile() after rollback = %v, applies = %v, want %v", err, calls, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestRetryLockAfterDiscoveryFailure(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	payload := []byte(`{"environment":"test","images":{"db":"` + image + `","api":"` + image + `"}}`)
+	lock := signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/lock" {
+			_ = json.NewEncoder(w).Encode(lock)
+		}
+	}))
+	defer server.Close()
+
+	unavailable := errors.New("Docker unavailable")
+	for _, command := range []string{"ps", "inspect"} {
+		t.Run(command, func(t *testing.T) {
+			var applied []string
+			recovered := false
+			a := agent{config: config{
+				Environment: "test", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock",
+				Compose: map[string]string{"db": "db.yaml", "api": "api.yaml"},
+				Checks:  map[string]string{"api": server.URL + "/version"},
+			}, docker: func(_ string, args ...string) ([]byte, error) {
+				if args[0] == "inspect" {
+					if !recovered && command == "inspect" && args[3] == "api" {
+						return nil, unavailable
+					}
+					return []byte(image), nil
+				}
+				switch args[3] {
+				case "ps":
+					if !recovered && command == "ps" && args[6] == "api" {
+						return nil, unavailable
+					}
+					return []byte(args[6]), nil
+				case "up":
+					applied = append(applied, args[6])
+				}
+				return nil, nil
+			}}
+			if err := a.reconcile(); !errors.Is(err, unavailable) || len(applied) != 0 {
+				t.Fatalf("first reconcile() = %v, applied = %v, want Docker error before rollout", err, applied)
+			}
+			recovered = true
+			want := []string{"db", "api"}
+			if err := a.reconcile(); err != nil || !slices.Equal(applied, want) {
+				t.Fatalf("recovered reconcile() = %v, applied = %v, want %v", err, applied, want)
+			}
+			if err := a.reconcile(); err != nil || !slices.Equal(applied, want) {
+				t.Fatalf("repeat reconcile() = %v, applied = %v, want %v", err, applied, want)
 			}
 		})
 	}
