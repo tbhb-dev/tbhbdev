@@ -10,7 +10,7 @@ status: draft
 
 | Goal | Approach |
 | --- | --- |
-| Read-only first | Render each page from API calls. Hold state for the length of one request. |
+| Read-only first | Render each page from API calls and drop state when the request ends. |
 | One sign-in | Redirect to the auth service and read its cookie. Skip a second login. |
 | One origin | Serve the root of the host. Leave `/api`, `/auth`, and `/events` to their services. |
 | Isolation | Run the web server as its own service with its own port and health checks. |

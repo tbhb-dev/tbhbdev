@@ -10,7 +10,7 @@ status: draft
 
 ## Summary
 
-The web app is the browser front end of the factory. Nothing is built yet. Traefik already routes the root of the factory domain to a service named `web` on port 3000, and this app fills that slot. These pages record the intended design as a contract for the first code change.
+The web app is the browser front end of the factory, and the code for it doesn't exist yet. Traefik already routes the root of the factory domain to a service named `web` on port 3000, which is the slot for this app. These pages set out the intended design for the first code change to follow.
 
 The [root workspace](../factory/workspace.dsl) defines the contributor role. The [web workspace](workspace.dsl) extends it with the web app and its planned components, and adds the services around them.
 

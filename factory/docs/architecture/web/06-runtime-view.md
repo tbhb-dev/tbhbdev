@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Runtime view
-description: How a request moves through the web app, with and without a session.
+description: How a request moves through the web app, when a session exists or is missing.
 tags: [architecture, web]
 status: draft
 ---

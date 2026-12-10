@@ -7,7 +7,7 @@ The architecture of the web app, in numbered sections:
 * [Context and scope](03-context-and-scope.md) - The people and services around the web app and the interfaces between them.
 * [Solution strategy](04-solution-strategy.md) - The decisions that set the structure of the web app.
 * [Building block view](05-building-block-view.md) - The planned components of the web server and the calls between them.
-* [Runtime view](06-runtime-view.md) - How a request moves through the web app, with and without a session.
+* [Runtime view](06-runtime-view.md) - How a request moves through the web app, when a session exists or is missing.
 * [Deployment view](07-deployment-view.md) - Where the web server runs and how traffic reaches it.
 * [Cross-cutting concepts](08-crosscutting-concepts.md) - The session, error, and logging rules that all pages share.
 * [Architecture decisions](09-architecture-decisions.md) - The decisions behind the web app, with their reasons.
