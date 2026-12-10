@@ -15,7 +15,7 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
-# The github-metrics module requires this module and replaces it with ../support.
+# The github-metrics and host-health modules require this module and replaces it with ../support.
 # Its module checks read the support sources through module_files.
 # The cli module checks declare this module as a sibling.
 exports_files(
@@ -24,6 +24,7 @@ exports_files(
         "//factory/cli/go_checks:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
     ],
 )
 
@@ -53,6 +54,7 @@ filegroup(
     visibility = [
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
     ],
 )
 
