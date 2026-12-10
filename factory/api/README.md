@@ -1,13 +1,5 @@
 # API
 
-One OpenAPI 3.0.3 contract, `openapi/api.yaml`, defines the factory API: `/v1/version`, `/healthz`, and `/readyz`.
+`openapi/api.yaml` defines the factory API in OpenAPI 3.0.3. It specifies the version endpoint at `/v1/version`, the liveness endpoint at `/healthz`, and the readiness endpoint at `/readyz`.
 
-`internal/gen/api.gen.go` is the strict server that `oapi-codegen` generates from the contract. Don't edit it. `//factory/api/internal/gen:gen_diff_test` fails when it differs from a fresh run.
-
-After you edit the contract, regenerate the server from `factory/api`:
-
-```sh
-go tool oapi-codegen -config openapi/server.cfg.yaml -o internal/gen/api.gen.go openapi/api.yaml
-```
-
-`//factory/api/openapi:openapi_test` checks that the contract is valid and defines the three paths.
+Run `bazelisk test //factory/api/openapi:openapi_test` to check the contract version, operations, and response codes.

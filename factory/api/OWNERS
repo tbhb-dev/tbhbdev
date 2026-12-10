@@ -1,3 +1,2 @@
-# Holds the factory API contract and the strict server generated from it.
-# Uses oapi-codegen.
+# Holds the factory API contract. The contract test uses PyYAML.
 @tbhb
