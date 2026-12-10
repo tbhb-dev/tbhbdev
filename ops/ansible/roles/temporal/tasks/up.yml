@@ -1,4 +1,13 @@
 ---
+# Compose keeps containers for disabled profiles even with --remove-orphans.
+- name: up | Remove the disabled Tailscale sidecar
+  ansible.builtin.command:
+    argv: [docker, compose, --profile, tailscale, rm, --stop, --force, ts]
+    chdir: "{{ temporal_root }}"
+  register: temporal_ts_remove
+  changed_when: temporal_ts_remove.stderr is search('Removed')
+  when: not (temporal_tailscale_enabled | default(true) | bool)
+
 # The schema job initializes a missing schema and updates both pre-provisioned
 # databases, and is safe to repeat against the shared server.
 - name: up | Initialize and update the schema before the server starts
@@ -24,7 +33,9 @@
 # The jobs run with --rm, so only long-running containers remain after them.
 - name: up | Wait for every long-running container to be running and healthy
   vars:
-    temporal_long_running: [temporal, ui, ui-tls, ts, alloy]
+    temporal_long_running: >-
+      {{ ['temporal', 'ui', 'ui-tls', 'alloy']
+        + (['ts'] if temporal_tailscale_enabled | default(true) | bool else []) }}
     temporal_containers: >-
       {{ temporal_ps.stdout | from_json
         if temporal_ps.stdout.strip().startswith('[')
