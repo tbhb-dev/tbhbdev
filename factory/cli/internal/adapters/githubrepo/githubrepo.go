@@ -6,7 +6,6 @@ package githubrepo
 
 import (
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -15,6 +14,8 @@ import (
 	"time"
 
 	"github.com/google/go-github/v93/github"
+
+	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/repo"
 )
@@ -42,7 +43,7 @@ type Client struct {
 }
 
 // New builds a client that sends every request to origin, trusts only pool, and
-// calls reserve and token once before each request.
+// requires reserve and token for each request. It sends each request once.
 func New(
 	origin string,
 	pool *x509.CertPool,
@@ -54,21 +55,19 @@ func New(
 		return nil, fmt.Errorf("%w: %q", ErrUnpinned, origin)
 	}
 
-	transport := new(http.Transport)
-	transport.TLSClientConfig = new(tls.Config)
-	transport.TLSClientConfig.RootCAs = pool
-	transport.TLSClientConfig.MinVersion = tls.VersionTLS12
+	// Set the fields shared by the workspace and released support module.
+	var cfg githubsupport.Config
 
-	httpClient := new(http.Client)
-	httpClient.Timeout = requestTimeout
-	httpClient.Transport = &policy{base: transport, reserve: reserve, token: token}
-	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
+	cfg.Origin = origin
+	cfg.Roots = pool
+	cfg.Reserve = reserve
+	cfg.Token = token
+	cfg.Timeout = requestTimeout
+	cfg.MaxRetries = 0
 
-	api, err := github.NewClient(github.WithHTTPClient(httpClient), github.WithURLs(&origin, nil))
+	api, err := githubsupport.New(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("github: %w", err)
+		return nil, fmt.Errorf("create repository client: %w", err)
 	}
 
 	return &Client{api: api}, nil
@@ -105,40 +104,4 @@ func classify(resp *github.Response, err error) error {
 	default:
 		return fmt.Errorf("%w: status %d", ErrUnexpected, resp.StatusCode)
 	}
-}
-
-// policy reserves one slot and attaches the token for each outgoing request.
-type policy struct {
-	base    http.RoundTripper
-	reserve func(context.Context) error
-	token   func(context.Context) (string, error)
-}
-
-func (p *policy) RoundTrip(req *http.Request) (*http.Response, error) {
-	ctx := req.Context()
-
-	err := ctx.Err()
-	if err != nil {
-		return nil, fmt.Errorf("github: %w", err)
-	}
-
-	err = p.reserve(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("github: reserve: %w", err)
-	}
-
-	tok, err := p.token(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("github: token: %w", err)
-	}
-
-	out := req.Clone(ctx)
-	out.Header.Set("Authorization", "Bearer "+tok)
-
-	resp, err := p.base.RoundTrip(out)
-	if err != nil {
-		return nil, fmt.Errorf("github: %w", err)
-	}
-
-	return resp, nil
 }
