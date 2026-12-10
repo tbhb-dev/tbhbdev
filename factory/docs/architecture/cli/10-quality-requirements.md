@@ -51,8 +51,8 @@ Every scenario pairs with a budget or a test. A test that enforces a budget also
 
 | Scenario | Budget | Check |
 | --- | --- | --- |
-| The telemetry collector is off, denied, or never answers. | The command keeps its exit code and its output, and returns within the flush deadline. | `TestObserveKeepsResultWithoutExport` in [export_test.go](../../../cli/internal/adapters/telemetry/export_test.go) |
-| The collector never answers while a hook runs. | The telemetry flush timeout is 100 ms, and the nightly hook with a stalled collector stays within 100 ms of the hook with telemetry off. | `TestNewExporterSharesOneHundredMilliseconds` in [export_test.go](../../../cli/internal/adapters/telemetry/export_test.go), and the `hook.stalled` alert of job `cli-startup-timing` |
+| The telemetry collector is off, denied, rejects the export, or never answers. | The command keeps its exit code and its output, and returns within the flush deadline. | `TestObserveKeepsResultWhenExportFails` in [observe_test.go](../../../support/telemetry/observe_test.go) |
+| The collector never answers while a hook runs. | The telemetry flush timeout is 100 ms, and the nightly hook with a stalled collector stays within 100 ms of the hook with telemetry off. | `TestFlushSharesDeadline` in [export_test.go](../../../support/telemetry/export_test.go), and the `hook.stalled` alert of job `cli-startup-timing` |
 | A Go test passes alone but fails under concurrency. | Each affected Go test passes 20 repeated runs with the race detector on. | Job `go-race-stress` in [mutation-nightly.yml](../../../../.github/workflows/mutation-nightly.yml) |
 | The repository reader meets a refused request, a failed reservation, or an expired deadline. | The reader returns the matching error and sends no more requests than the table in [section 11](11-risks-and-technical-debt.md#repository-reader-refusals) lists. | `TestRepositoryFailsSafely` and `TestRepositoryRefusesBeforeSending` in [githubrepo_test.go](../../../cli/internal/adapters/githubrepo/githubrepo_test.go) |
 

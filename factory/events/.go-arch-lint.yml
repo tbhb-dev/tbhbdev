@@ -10,6 +10,10 @@ allow:
   depOnAnyVendor: false
   deepScan: false  # deep scanning runs the go command; the test has none
 
+vendors:
+  cobra: {in: github.com/spf13/cobra}
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+
 components:
   # Public: the envelope rules that other modules import; standard library only.
   public: {in: envelope}
@@ -25,8 +29,8 @@ components:
   intake: {in: internal/domain/intake}
 
 deps:
-  wiring: {mayDependOn: [wiring, leaf]}
-  leaf: {mayDependOn: [adapter]}
+  wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support]}
+  leaf: {mayDependOn: [adapter], canUse: [support]}
   adapter: {mayDependOn: [adapter, domain]}
   httpin: {mayDependOn: [intake, public]}
   domain: {mayDependOn: [domain]}
