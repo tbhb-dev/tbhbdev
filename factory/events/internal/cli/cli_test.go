@@ -13,7 +13,10 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/events/internal/cli"
 )
 
-const drainDeadline = 30 * time.Second
+const (
+	drainDeadline = 30 * time.Second
+	versionLeaf   = "version"
+)
 
 func noEnv(string) string { return "" }
 
@@ -60,14 +63,14 @@ func TestServeAnswersHealthThenDrains(t *testing.T) {
 	exited := make(chan int, 1)
 
 	go func() {
-		code, _ := run(ctx, "serve", "-listen", addr)
+		code, _ := run(ctx, "serve", "--listen", addr)
 		exited <- code
 	}()
 
 	deadline := time.Now().Add(drainDeadline)
 
 	for {
-		code, out := run(t.Context(), "healthcheck", "-listen", addr)
+		code, out := run(t.Context(), "healthcheck", "--listen", addr)
 		if code == 0 {
 			break
 		}
@@ -102,9 +105,9 @@ func TestLeafExitCodes(t *testing.T) {
 		args []string
 		want int
 	}{
-		{"version", []string{"version"}, 0},
-		{"healthcheck without a service", []string{"healthcheck", "-listen", closed}, 1},
-		{"serve with a bad flag", []string{"serve", "-nope"}, 1},
+		{versionLeaf, []string{versionLeaf}, 0},
+		{"healthcheck without a service", []string{"healthcheck", "--listen", closed}, 1},
+		{"serve with a bad flag", []string{"serve", "--nope"}, 1},
 		{"no leaf", nil, 2},
 		{"unknown leaf", []string{"bogus"}, 2},
 	}
@@ -116,6 +119,31 @@ func TestLeafExitCodes(t *testing.T) {
 			code, out := run(t.Context(), leaf.args...)
 			if code != leaf.want {
 				t.Fatalf("exit %d, want %d: %s", code, leaf.want, out)
+			}
+		})
+	}
+}
+
+// TestVersionModes checks that the version leaf writes plain text by default and JSON on request.
+func TestVersionModes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		want string
+		args []string
+	}{
+		{"plain", "dev\n", []string{versionLeaf}},
+		{"json", "{\"version\":\"dev\"}\n", []string{versionLeaf, "--json"}},
+	}
+
+	for _, mode := range tests {
+		t.Run(mode.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, out := run(t.Context(), mode.args...)
+			if code != 0 || out != mode.want {
+				t.Fatalf("exit %d, output %q, want exit 0 and %q", code, out, mode.want)
 			}
 		})
 	}
