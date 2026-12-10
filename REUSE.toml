@@ -91,3 +91,13 @@ SPDX-License-Identifier = "Apache-2.0"
 path = "factory/cli/**"
 SPDX-FileCopyrightText = "Tony Burns"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "factory/api-clients/go/go.mod",
+  "factory/api-clients/go/go.sum",
+  "factory/api-clients/python/src/factory_api_client/**",
+  "factory/api-clients/python/templates/*.jinja",
+]
+SPDX-FileCopyrightText = "Tony Burns"
+SPDX-License-Identifier = "Apache-2.0"

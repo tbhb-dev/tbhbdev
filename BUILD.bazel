@@ -13,6 +13,11 @@ load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconf
 load("@tbhb_rules_python//:defs.bzl", "ruff_test")
 load("//lib/rules-smoke:defs.bzl", "rules_smoke_tests")
 
+exports_files(
+    [".golangci.yml"],
+    visibility = ["//factory/api-clients/go:__pkg__"],
+)
+
 # Paths that two or more tests read. A path only one test reads is exported in
 # its own call below, so adding a test never edits this list.
 exports_files([

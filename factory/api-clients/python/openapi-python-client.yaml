@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+package_name_override: factory_api_client
+post_hooks:
+  - >-
+    ruff check . --isolated --no-cache --fix-only --extend-select=I --target-version py315
+    --ignore=PYI036 --config 'lint.extend-safe-fixes = ["PYI034", "UP046"]'
+  - ruff format . --isolated --no-cache --target-version py315

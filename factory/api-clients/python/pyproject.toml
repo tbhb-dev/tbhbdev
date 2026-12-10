@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[project]
+name = "factory-api-client"
+version = "0"
+requires-python = ">=3.15"
+dependencies = ["attrs>=22.2.0", "httpx>=0.28.1,<0.29"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+codegen = ["openapi-python-client==0.29.0"]
+
+[tool.pyrefly]
+search-path = ["src"]
+project-includes = ["src", "tests"]
+preset = "strict"
+
+[tool.ruff.lint.per-file-ignores]
+# The generated context managers forward variadic arguments to HTTPX.
+"src/factory_api_client/client.py" = ["PYI036"]

@@ -22,3 +22,6 @@ lib/rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union
+
+factory/api-clients/go/client.gen.go linguist-generated
+factory/api-clients/python/src/factory_api_client/** linguist-generated

@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_python//:defs.bzl", "pyrefly_test", "python_tool")
+
+repo_files(visibility = ["//factory/api-clients:__pkg__"])
+
+GENERATED = glob(["src/factory_api_client/**/*.py"])
+
+py_library(
+    name = "factory_api_client",
+    srcs = GENERATED,
+    imports = ["src"],
+    visibility = ["//factory:__subpackages__"],
+    deps = [
+        "@cli_pip//attrs",
+        "@cli_pip//httpx",
+    ],
+)
+
+py_test(
+    name = "version_test",
+    size = "small",
+    srcs = ["tests/unit/api/version/test_get_version.py"],
+    legacy_create_init = False,
+    main = "tests/unit/api/version/test_get_version.py",
+    deps = [
+        ":factory_api_client",
+        "@cli_pip//httpx",
+    ],
+)
+
+python_tool(
+    name = "generator",
+    tool = "openapi-python-client",
+)
+
+sh_test(
+    name = "diff_test",
+    size = "small",
+    srcs = ["diff_test.sh"],
+    args = [
+        "$(rootpath :generator)",
+        "$(rootpath //factory/api/openapi:api.yaml)",
+        "$(rootpath openapi-python-client.yaml)",
+    ],
+    data = GENERATED + glob(["templates/*.jinja"]) + [
+        "openapi-python-client.yaml",
+        ":generator",
+        "//factory/api/openapi:api.yaml",
+    ],
+)
+
+pyrefly_test(
+    name = "pyrefly_test",
+    srcs = [":repo_files"],
+    args = [
+        "--config",
+        "factory/api-clients/python/pyproject.toml",
+        "--python-platform",
+        "linux",
+    ],
+)

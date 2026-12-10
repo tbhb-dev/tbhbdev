@@ -184,6 +184,8 @@ use_repo(
     "com_github_modelcontextprotocol_go_sdk",
     "com_github_nats_io_nats_go",
     "com_github_nats_io_nats_server_v2",
+    "com_github_oapi_codegen_oapi_codegen_v2",
+    "com_github_oapi_codegen_runtime",
     "com_github_pelletier_go_toml_v2",
     "com_github_rogpeppe_go_internal",
     "com_github_spf13_cobra",
@@ -237,6 +239,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/host-health:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "api_clients_go_mod_proxy",
+    go_sum = "//factory/api-clients/go:go.sum",
+)
+go_mod_proxy.from_file(
     name = "auth_go_mod_proxy",
     go_sum = "//factory/auth:go.sum",
 )
@@ -271,6 +277,7 @@ go_mod_proxy.from_file(
 use_repo(
     go_mod_proxy,
     "agent_capacity_go_mod_proxy",
+    "api_clients_go_mod_proxy",
     "auth_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
@@ -428,6 +435,28 @@ use_repo(
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# oasdiff release archives, pinned by release digest.
+http_archive(
+    name = "oasdiff_darwin",
+    build_file_content = 'exports_files(["oasdiff"])',
+    sha256 = "3c07a587a766a391bbf13cae77458ae41d139280f226ea9df02ec49138e644f8",
+    urls = ["https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_darwin_all.tar.gz"],
+)
+
+http_archive(
+    name = "oasdiff_linux_amd64",
+    build_file_content = 'exports_files(["oasdiff"])',
+    sha256 = "38e86350eac8a1cb6e0dfe2e87b0fee04ebb44f552e2db693ce7284cbaed9462",
+    urls = ["https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_amd64.tar.gz"],
+)
+
+http_archive(
+    name = "oasdiff_linux_arm64",
+    build_file_content = 'exports_files(["oasdiff"])',
+    sha256 = "6a61b7ae41de86fd9b2dcf3ef082ac8394fc1a34e26e6ad9f047578f944d0987",
+    urls = ["https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_arm64.tar.gz"],
+)
 
 # Vale style packages, one per `Packages` URL in .vale.ini, pinned by digest, so //:vale_test and //:vale_sync never download from
 # the network. Move a version here and in .vale.ini together.

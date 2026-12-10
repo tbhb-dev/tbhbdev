@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory:__pkg__"])
+
+config_setting(
+    name = "linux_arm64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+alias(
+    name = "oasdiff",
+    actual = select({
+        ":linux_arm64": "@oasdiff_linux_arm64//:oasdiff",
+        "@platforms//os:macos": "@oasdiff_darwin//:oasdiff",
+        "//conditions:default": "@oasdiff_linux_amd64//:oasdiff",
+    }),
+)
+
+sh_binary(
+    name = "breaking",
+    srcs = ["breaking.sh"],
+    args = ["$(rootpath :oasdiff)"],
+    data = [":oasdiff"],
+)
+
+sh_test(
+    name = "breaking_test",
+    size = "small",
+    srcs = ["breaking_test.sh"],
+    args = [
+        "$(rootpath breaking.sh)",
+        "$(rootpath //factory/api/openapi:api.yaml)",
+        "$(rootpath :oasdiff)",
+    ],
+    data = [
+        "breaking.sh",
+        ":oasdiff",
+        "//factory/api/openapi:api.yaml",
+    ],
+)
