@@ -25,6 +25,19 @@ def test_host_alert_group() -> None:
     assert sorted(rule["uid"] for rule in group["rules"]) == sorted(HOST_RULES)
 
 
+def check_expression(uid: str, expr: str) -> None:
+    if uid in {"host-fs-space-high", "host-fs-inodes-high"}:
+        selectors = re.findall(r"\{([^{}]+)\}", expr)
+        assert len(selectors) == 2
+        for selector in selectors:
+            matchers = {matcher.strip() for matcher in selector.split(",")}
+            assert f'type!~"{FILESYSTEM_TYPES}"' in matchers
+            assert 'mode="rw"' in matchers
+    if uid == "host-memory-low":
+        available = re.search(r'state=~"([^"]+)"', expr)
+        assert available and "inactive" in available[1].split("|")
+
+
 @pytest.mark.parametrize("uid", HOST_RULES)
 def test_host_alert_rule(uid: str) -> None:
     rules = [
@@ -49,13 +62,4 @@ def test_host_alert_rule(uid: str) -> None:
 
     expr = query["model"]["expr"]
     assert expr
-    if uid in {"host-fs-space-high", "host-fs-inodes-high"}:
-        selectors = re.findall(r"\{([^{}]+)\}", expr)
-        assert len(selectors) == 2
-        for selector in selectors:
-            matchers = {matcher.strip() for matcher in selector.split(",")}
-            assert f'type!~"{FILESYSTEM_TYPES}"' in matchers
-            assert 'mode="rw"' in matchers
-    if uid == "host-memory-low":
-        available = re.search(r'state=~"([^"]+)"', expr)
-        assert available and "inactive" in available[1].split("|")
+    check_expression(uid, expr)
