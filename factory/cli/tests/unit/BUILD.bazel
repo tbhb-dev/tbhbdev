@@ -11,6 +11,7 @@ exports_files([
     "test_content_model.py",
     "test_content_vet.py",
     "test_cue_runtime.py",
+    "test_dependency_allowance.py",
     "test_issue.py",
     "test_issue_check.py",
     "test_issue_edit.py",
