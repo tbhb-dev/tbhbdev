@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "kind": "human",
+  "subject": {"line": 1, "text": "fix(cli): preserve legacy descriptions (#42)", "conventional": true},
+  "first_line": "## Verification",
+  "has_message": true,
+  "sections": [
+    {"heading": "Verification", "line": 1, "has_content": true},
+    {"heading": "Why", "line": 4, "has_content": true},
+    {"heading": "Behavior change", "line": 7, "has_content": true}
+  ],
+  "facts": {},
+  "trailers": []
+}
