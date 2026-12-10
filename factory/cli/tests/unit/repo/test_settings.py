@@ -4,7 +4,9 @@
 """Tests for the pure functions behind tbhbdev repo bootstrap."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from unit.repo.repo_settings_example import DEFAULTS, EXAMPLE
@@ -518,3 +520,19 @@ def test_log_entry_has_exactly_the_documented_fields() -> None:
         "verified": False,
     }
     assert list(entry) == ["v", "ts", "repo", "created", "changed", "verified"]
+
+
+EXAMPLE_FILE = Path("docs/reference/alpha/repo-settings.example.toml")
+
+
+def test_the_example_file_validates_against_the_schema() -> None:
+    config = rs.parse_config(EXAMPLE_FILE.read_text(encoding="utf-8"))
+
+    assert config.defaults == DEFAULTS
+    assert config.repos == {"example-org/example-repo": {"has_issues": True}}
+
+
+def test_the_example_file_names_no_host_address_or_secret() -> None:
+    text = EXAMPLE_FILE.read_text(encoding="utf-8")
+
+    assert not re.search(r"@|://|/home/|\bsecret|\btoken", text, re.IGNORECASE)

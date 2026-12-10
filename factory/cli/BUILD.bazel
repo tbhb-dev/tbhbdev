@@ -224,6 +224,12 @@ filegroup(
 )
 
 filegroup(
+    name = "repo_settings_example",
+    srcs = ["docs/reference/alpha/repo-settings.example.toml"],
+    visibility = ["//factory/cli/tests/unit/repo:__pkg__"],
+)
+
+filegroup(
     name = "agent_docs",
     srcs = glob(["docs/reference/agent-tools/**"]),
     visibility = [

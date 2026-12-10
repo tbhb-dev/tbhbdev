@@ -1,0 +1,15 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Run weekly: renew the certificate, and restart the registry only when the
+# certificate file changed.
+set -eu
+
+PATH=$PATH:/usr/local/bin:/usr/sbin:/sbin
+cd '{{ registry_dir }}'
+
+before=$(sha256sum tls/tls.crt 2>/dev/null || true)
+docker compose --profile cert run --rm lego
+after=$(sha256sum tls/tls.crt)
+if [ "$before" != "$after" ]; then
+	docker compose restart zot
+fi

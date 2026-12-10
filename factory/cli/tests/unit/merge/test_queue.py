@@ -29,6 +29,14 @@ def test_queue_state_has_the_latest_removal() -> None:
     [
         ({"state": "OPEN", "isInMergeQueue": True}, "PR #12 queued"),
         (
+            {
+                "state": "OPEN",
+                "autoMergeRequest": {"enabledAt": "t"},
+                "timelineItems": {"nodes": []},
+            },
+            "PR #12: auto-merge armed, waiting on checks",
+        ),
+        (
             {"state": "MERGED", "mergeCommit": {"oid": "def456"}},
             "PR #12 merged as def456",
         ),

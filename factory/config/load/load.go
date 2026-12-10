@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -22,7 +21,9 @@ import (
 
 // Options supplies the invocation environment, changed flags, worktree paths, and resolved loader controls.
 // Root, GitDir, and CommonDir are empty outside a worktree. Replacement is the selected absolute path.
+// Registry names the keys and environment bindings to read; nil means [config.Default].
 type Options struct {
+	Registry                                   *config.Registry
 	Env                                        map[string]string
 	Flags                                      map[string]any
 	Home, Root, GitDir, CommonDir, Replacement string
@@ -36,6 +37,11 @@ const (
 
 // Read collects the selected files and overrides and validates each input through the settings model.
 func Read(options Options) (config.Config, error) {
+	registry := config.Default()
+	if options.Registry != nil {
+		registry = *options.Registry
+	}
+
 	paths := filePaths(options)
 	inputs := make([]config.Input, 0, len(paths)+len(options.Env)+len(options.Flags))
 
@@ -50,22 +56,16 @@ func Read(options Options) (config.Config, error) {
 		inputs = append(inputs, config.Input{Layer: layer, Source: origin.Source, Values: values})
 	}
 
-	for _, binding := range []struct{ env, key, suffix string }{
-		{"TBHBDEV_GITHUB_TIMEOUT", timeoutKey, "s"},
-		{"PGPORT", "analytics.port", ""},
-		{"PGHOST", "analytics.host", ""},
-		{"PGDATABASE", "analytics.database", ""},
-		{"PGUSER", "analytics.user", ""},
-	} {
-		if text, found := options.Env[binding.env]; found {
+	for _, binding := range registry.Bindings() {
+		if text, found := options.Env[binding.Env]; found {
 			var value any = text
 
-			if binding.key == timeoutKey || binding.key == "analytics.port" {
-				value = integerValue(strings.TrimSuffix(text, binding.suffix))
+			if binding.Parse != nil {
+				value = binding.Parse(text)
 			}
 
 			inputs = append(inputs, config.Input{
-				Layer: config.LayerEnvironment, Source: binding.env, Values: map[string]any{binding.key: value},
+				Layer: config.LayerEnvironment, Source: binding.Env, Values: map[string]any{binding.Key: value},
 			})
 		}
 	}
@@ -76,7 +76,7 @@ func Read(options Options) (config.Config, error) {
 		})
 	}
 
-	snapshot, err := config.New(inputs...)
+	snapshot, err := registry.New(inputs...)
 	if err != nil {
 		return snapshot, fmt.Errorf("validate settings: %w", err)
 	}
@@ -120,15 +120,6 @@ func filePaths(options Options) map[config.Layer]string {
 	}
 
 	return paths
-}
-
-func integerValue(text string) any {
-	number, err := strconv.Atoi(text)
-	if err != nil {
-		return text
-	}
-
-	return number
 }
 
 func decode(origin config.Origin, required bool) (map[string]any, error) {

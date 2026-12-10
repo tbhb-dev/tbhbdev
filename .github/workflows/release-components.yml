@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: release-components
+
+# Each merge to main releases the components it changed. A component is a path
+# listed in the RELEASE_COMPONENTS repository variable, separated by spaces.
+# The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` and a
+# GitHub release with the merged pull requests since the last tag as notes.
+# A rerun continues from the last published tag and never replaces one.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release the changed components
+    if: vars.RELEASE_COMPONENTS != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: component-release
+    steps:
+      - name: Checkout main with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get the release App token
+        id: release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.COMPONENT_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.COMPONENT_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Tag and publish each changed component
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          COMPONENTS: ${{ vars.RELEASE_COMPONENTS }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          for component in $COMPONENTS; do
+            bash factory/go-vanity/release_component.sh "$component"
+            tag=$(git for-each-ref --count=1 --sort=-version:refname \
+              --format='%(refname:short)' "refs/tags/$component/v*")
+            if [[ -n $tag ]] && ! gh release view "$tag" >/dev/null 2>&1; then
+              notes=$(git tag -l --format='%(contents)' "$tag")
+              gh release create "$tag" --verify-tag --title "$tag" --notes "$notes"
+            fi
+          done

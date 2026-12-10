@@ -219,7 +219,12 @@ def test_stage_record_does_not_satisfy_gate(pr_checkout: Path) -> None:
 
 
 @pytest.mark.parametrize("record", ["missing", "fail", "pass"])
-def test_check_refuses_without_passing_result(pr_checkout: Path, record: str) -> None:
+def test_check_refuses_without_passing_result(
+    pr_checkout: Path,
+    record: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     _, base = git("rev-parse", "HEAD")
     source = pr_checkout / "lib/rules/lint/preflight/preflight.py"
     source.parent.mkdir(parents=True)
@@ -241,7 +246,12 @@ def test_check_refuses_without_passing_result(pr_checkout: Path, record: str) ->
         "pass": "",
     }[record]
 
-    assert preflight_gate.REFUSE
+    assert not preflight_gate.REFUSE
+    assert preflight_gate.check(head) == ""
+    assert (f"push-gate: would refuse {head}" in capsys.readouterr().err) is bool(
+        expected
+    )
+    monkeypatch.setattr(preflight_gate, "REFUSE", True)
     assert preflight_gate.check(head) == expected
 
 
@@ -255,7 +265,9 @@ def test_check_refuses_without_passing_result(pr_checkout: Path, record: str) ->
         ("full-fail", "preflight failed at {sha}: actionlint"),
     ],
 )
-def test_agent_record_gate_decisions(pr_checkout: Path, case: str, reason: str) -> None:
+def test_agent_record_gate_decisions(
+    pr_checkout: Path, case: str, reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _, base = git("rev-parse", "HEAD")
     source = pr_checkout / "lib/rules/lint/preflight/preflight.py"
     source.parent.mkdir(parents=True)
@@ -279,6 +291,7 @@ def test_agent_record_gate_decisions(pr_checkout: Path, case: str, reason: str) 
         )
     expected = reason.format(sha=head) + "; CI is the full check" if reason else ""
     assert preflight_gate.problem(head) == expected
+    monkeypatch.setattr(preflight_gate, "REFUSE", True)
     assert preflight_gate.check(head) == expected
 
 

@@ -1,0 +1,11 @@
+---
+# The storage server's Docker has no Compose plugin, so the role installs the
+# pinned release. From the release's checksums.txt; a new version needs both.
+registry_compose_version: v5.8.1
+registry_compose_sha256:
+  x86_64: cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+  aarch64: e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
+registry_compose_plugin: /usr/local/lib/docker/cli-plugins/docker-compose
+# The container user owns the data, TLS and auth directories.
+registry_uid: 65532
+registry_renew_hour: "3"
