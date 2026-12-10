@@ -412,6 +412,31 @@ jobs:
           bazel test --config=ci --build_tests_only \
             --test_env="GITLEAKS_HISTORY_RANGE=$base..$head" //:gitleaks_history_test
 
+      # The rules library and its nested modules are separate Bazel modules, so
+      # the affected-target shards above never select their lint targets. These
+      # run from the main workspace, on one shard, and a cached result is reused.
+      - name: Lint the rules library tools and the Python rules private module
+        if: matrix.shard == 1
+        shell: bash
+        run: |
+          bazel test --config=ci --build_tests_only \
+            @tbhb_rules//tools:ruff_test \
+            @tbhb_rules//tools:pyrefly_test \
+            @tbhb_rules//tools:pyrefly_windows_test \
+            @tbhb_rules//tools:pylint_test \
+            @tbhb_rules//tools:vulture_test \
+            @tbhb_rules//tools:complexipy_test \
+            @tbhb_rules//tools:deptry_test \
+            @tbhb_rules//tools:bandit_test \
+            @tbhb_rules_python//private:ruff_test \
+            @tbhb_rules_python//private:pyrefly_test \
+            @tbhb_rules_python//private:pyrefly_windows_test \
+            @tbhb_rules_python//private:pylint_test \
+            @tbhb_rules_python//private:vulture_test \
+            @tbhb_rules_python//private:complexipy_test \
+            @tbhb_rules_python//private:deptry_test \
+            @tbhb_rules_python//private:bandit_test
+
   cli-coverage:
     name: factory/cli branch coverage
     needs: affected-targets
