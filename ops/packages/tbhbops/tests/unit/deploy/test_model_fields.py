@@ -14,10 +14,25 @@ def test_string_map_defaults_do_not_treat_options_as_labels() -> None:
         model_fields.string_map({"key": None})
 
 
-def test_valid_empty_resource_and_logging_defaults(deploy_service: Service) -> None:
+def test_valid_empty_resource_defaults(deploy_service: Service) -> None:
     assert model.validate(minimal(deploy={}), deploy_service) is None
-    with pytest.raises(RefusalError, match=r"^logging driver$"):
-        model.validate(minimal(logging={"driver": "journald"}), deploy_service)
+
+
+def test_journald_logs_use_the_project_tag(deploy_service: Service) -> None:
+    logging: Json = {"driver": "journald", "options": {"tag": deploy_service.name}}
+    assert model.validate(minimal(logging=logging), deploy_service) is None
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"tag": "another-project"}, {"tag": "o11y", "env": "SECRET"}],
+)
+def test_journald_refuses_other_logging_options(
+    deploy_service: Service, options: Json
+) -> None:
+    logging: Json = {"driver": "journald", "options": options}
+    with pytest.raises(RefusalError, match=r"^journal logging options$"):
+        model.validate(minimal(logging=logging), deploy_service)
 
 
 def test_ulimits_after_a_numeric_entry_are_checked(deploy_service: Service) -> None:

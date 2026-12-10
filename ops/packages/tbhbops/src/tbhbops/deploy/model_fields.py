@@ -132,8 +132,12 @@ def _positive_size(value: Json, ceiling: int) -> None:
     require(int(size.rstrip("bkmgBKMG")) * multiplier <= ceiling, "size ceiling")  # pragma: no mutate -- tech debt: surviving mutant x__positive_size__mutmut_47, decision no-mutation-on-prs  # fmt: skip
 
 
-def logging(value: Json) -> None:
+def logging(value: Json, project: str) -> None:
     options = mapping(value, {"driver", "options"})
+    if options.get("driver") == "journald":
+        # The host journal controls retention. Only accept a literal project tag.
+        require(options.get("options") == {"tag": project}, "journal logging options")
+        return
     require(options.get("driver") == "json-file", "logging driver")
     settings = mapping(options.get("options", {}))
     require(
