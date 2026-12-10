@@ -6,6 +6,7 @@ from pathlib import Path
 import jinja2
 import pytest
 import yaml
+from ansible.plugins.filter.core import to_bool
 
 ANSIBLE = next(
     path / "ansible"
@@ -35,6 +36,7 @@ def _assertions() -> list[str]:
 
 def _passes(inputs: dict[str, str]) -> bool:
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.filters["bool"] = to_bool
     environment.tests["match"] = lambda value, pattern: bool(re.match(pattern, value))
     return all(
         environment.compile_expression(expression)(**inputs)
@@ -150,13 +152,14 @@ def test_the_compose_environment_file_holds_the_variables_compose_requires() -> 
         for t in _file_tasks()
         if t["ansible.builtin.copy"]["dest"].endswith("/.env")
     )
-    rendered = (
-        jinja2.Environment(undefined=jinja2.StrictUndefined)
-        .from_string(copy["content"])
-        .render(**INPUTS, temporal_docker_socket={"stat": {"gid": 998}})
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True)
+    environment.filters["bool"] = to_bool
+    rendered = environment.from_string(copy["content"]).render(
+        **INPUTS, temporal_docker_socket={"stat": {"gid": 998}}
     )
     assert dict(line.split("=", 1) for line in rendered.splitlines()) == {
         "TEMPORAL_OVERLAY_HOST": "fake-host",
+        "COMPOSE_PROFILES": "tailscale",
         "DOCKER_GID": "998",
         "TEMPORAL_OTLP_ENDPOINT": "https://otlp.example.test/otlp",
         "TEMPORAL_ENVIRONMENT": "production",
@@ -202,18 +205,37 @@ def test_every_task_that_handles_a_secret_value_sets_no_log() -> None:
 def test_the_environment_file_holds_no_secret_and_every_secret_is_looked_up() -> None:
     (env,) = (t for t in _file_tasks() if "lookup(" not in str(t))
     assert env["ansible.builtin.copy"]["dest"].endswith("/.env")
-    looked_up = str([t for t in _tasks("render.yml") if "lookup(" in str(t)])
-    for name in REFS:
-        assert name in looked_up
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.filters["bool"] = to_bool
+    lookup_tasks = [
+        t
+        for t in _tasks("render.yml")
+        if "lookup(" in str(t)
+        and environment.compile_expression(t.get("when", "true"))(
+            temporal_tailscale_enabled=False
+        )
+    ]
+    (application,) = lookup_tasks
+    assert application["ansible.builtin.copy"]["dest"].endswith(
+        "/.secrets/temporal.env"
+    )
+    assert "temporal_app_ref" in application["ansible.builtin.copy"]["content"]
 
 
 def test_the_specs_require_every_variable_the_tasks_check() -> None:
     options = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())[
         "argument_specs"
     ]["main"]["options"]
-    required = {name for name, option in options.items() if option["required"]}
-    assert required == set(INPUTS) | {"temporal_lookup_command"}
-    assert set(options) - required == {"temporal_limits", "temporal_environment"}
+    required = {name for name, option in options.items() if option.get("required")}
+    assert required == set(INPUTS) - {"temporal_overlay_host"} | {
+        "temporal_lookup_command"
+    }
+    assert set(options) - required == {
+        "temporal_overlay_host",
+        "temporal_tailscale_enabled",
+        "temporal_limits",
+        "temporal_environment",
+    }
 
 
 def test_playbook_applies_the_role_to_the_temporal_group() -> None:

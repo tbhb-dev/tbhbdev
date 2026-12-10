@@ -33,10 +33,13 @@ argument_specs:
         type: str
         required: true
         description: OTLP HTTP endpoint for Alloy, the POSTGRES_OTLP_ENDPOINT of the project.
+      postgres_tailscale_enabled:
+        type: bool
+        default: true
+        description: Run the Tailscale sidecar and advertise the Postgres Service.
       postgres_overlay_host:
         type: str
-        required: true
-        description: Tailnet host name of the server, the POSTGRES_OVERLAY_HOST of the project.
+        description: Tailnet host name of the server. Required when the Tailscale sidecar is enabled.
       postgres_secrets_vault:
         type: str
         required: true
@@ -67,10 +70,10 @@ argument_specs:
         description: Controller op:// reference for the pgbouncer_exporter password.
       postgres_ts_authkey_ref:
         type: str
-        required: true
         description: >-
           Controller op:// reference for the pre-authorized tag:postgres Tailscale auth key
           that the ts sidecar reads from a file on first start.
+          Required when the Tailscale sidecar is enabled.
       postgres_limits:
         type: dict
         required: false

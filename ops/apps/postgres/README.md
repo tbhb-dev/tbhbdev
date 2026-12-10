@@ -13,9 +13,11 @@ before starting `pgbouncer` for the first time:
 2. After SQL provisioning succeeds, `provision.sh` writes or updates
    `pgbouncer_auth` in `.secrets/pgbouncer_userlist` (`0640`, group `70` when run
    with `pgbouncer` group privileges), keeping other entries intact.
-3. Start the full stack with `docker compose up -d`. If Compose starts before
-   `provision.sh` creates `.secrets/pgbouncer_userlist`, Docker creates a
-   directory at that path instead of mounting a file.
+3. Set `POSTGRES_OVERLAY_HOST` and run `docker compose --profile tailscale up -d`
+   to start the full stack. To start a fresh project with Docker networking
+   alone, run `COMPOSE_PROFILES= docker compose up -d`. If Compose starts before
+   `provision.sh` creates `.secrets/pgbouncer_userlist`, Docker creates a directory
+   at that path instead of mounting a file.
 
 Because `provision.sh` atomically replaces `.secrets/pgbouncer_userlist`, Docker
 bind-mounts keep pointing at the previous file until you recreate the
@@ -50,5 +52,9 @@ sets `TS_AUTHKEY=file:/run/secrets/ts_authkey`. The key appears in no
 Compose file, `.env`, `docker inspect` output or command line. `TS_AUTH_ONCE`
 keeps a restart from using the key again once the node has joined.
 
-To roll back, run `docker compose stop` in the project directory. Leave out
-`-v` to keep the volumes.
+Set `postgres_tailscale_enabled: false` to use Docker networking alone. The role
+skips the auth-key lookup and removes any existing sidecar container. To run
+the Docker-network proof on its own, leave `postgres_service_host` unset.
+
+To stop the stack while keeping its volumes, run
+`docker compose --profile tailscale stop` in the project directory.
