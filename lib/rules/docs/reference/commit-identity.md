@@ -58,16 +58,16 @@ The `LLM` value requires `harness` and `model`. The `tbhbdev` value requires `co
 | `command` | Required for `tbhbdev`. Names the command that wrote the commit. |
 | `effort` | Optional. One of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. |
 | `harness` | Required. Before its first colon, the value must be `claude-code`, `codex`, or `antigravity`. A version suffix is optional. |
-| `launch` | Optional. Hash of the launch identifier. |
 | `model` | Required. Identifies the model. |
+| `run` | Optional. Hash of the run identifier, in the `session` hash format. |
 | `session` | Optional. `sha-256-64:` followed by exactly 16 lowercase hexadecimal digits. |
-| `started_at` | Optional. Launch timestamp. |
+| `started_at` | Optional. Run start timestamp. |
 | `subagent` | Optional. The same hash format as `session`. |
 | `surface` | Optional. Identifies the interface. |
 | `variant` | Optional. No constraint beyond the attribute syntax. |
 | `version` | Required for `tbhbdev`. Names the version of the command. |
 
-Attribute names must match `[a-z_]+`. `launch` must use the `session` hash format. `started_at` must be a real Coordinated Universal Time (UTC) instant in exactly `YYYY-MM-DDTHH:MM:SSZ` format, with uppercase `T` and `Z` and whole seconds. It must be at most 300 seconds after the committer date. Earlier times have no age limit. Without a committer date, the checker validates only the timestamp format and instant.
+Attribute names must match `[a-z_]+`. `run` must use the `session` hash format. `started_at` must be a real Coordinated Universal Time (UTC) instant in exactly `YYYY-MM-DDTHH:MM:SSZ` format, with uppercase `T` and `Z` and whole seconds. It must be at most 300 seconds after the committer date. Earlier times have no age limit. Without a committer date, the checker validates only the timestamp format and instant.
 
 The committer date comes from `git log --format=%ct`, which the committing agent can set with `GIT_COMMITTER_DATE`. The bound checks consistency between self-reported timestamps and doesn't prove when the agent made the commit.
 

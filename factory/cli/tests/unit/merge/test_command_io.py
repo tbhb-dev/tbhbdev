@@ -611,13 +611,11 @@ MINTED = "minted-app-value"
 CALLER_LAUNCH = "sha-256-64:" + "d" * 16
 REVIEW_LAUNCH = "sha-256-64:" + "e" * 16
 CALLER_SESSION = "sha-256-64:" + "c" * 16
-CALLER = (
-    f"LLM harness=claude-code:2.1.0;session={CALLER_SESSION};launch={CALLER_LAUNCH}"
-)
+CALLER = f"LLM harness=claude-code:2.1.0;session={CALLER_SESSION};run={CALLER_LAUNCH}"
 APP_REVIEW = {
     "id": "review-7",
     "author": {"login": "tbhb-dev-agent-reviews", "__typename": "Bot"},
-    "body": f"ok\n\nGenerated-by: LLM harness=gemini;model=m;launch={REVIEW_LAUNCH}\n",
+    "body": f"ok\n\nGenerated-by: LLM harness=gemini;model=m;run={REVIEW_LAUNCH}\n",
     "state": "APPROVED",
     "commit": {"oid": APPROVED_HEAD},
 }
@@ -703,7 +701,7 @@ def test_bypass_refuses_a_pull_request_not_approved_at_the_head(
 @pytest.mark.parametrize(
     ("field", "line"),
     [
-        ("commit", f"Generated-by: LLM harness=codex;launch={CALLER_LAUNCH}"),
+        ("commit", f"Generated-by: LLM harness=codex;run={CALLER_LAUNCH}"),
         ("body", f"Opened-by: LLM harness=codex;session={CALLER_SESSION}"),
     ],
 )

@@ -657,13 +657,13 @@ def test_cmd_trailer_amend_takes_the_start_from_the_record(
     base = f"harness=claude-code:2.1.316;model=anthropic:m;session={session}"
     stage(repo, "a.txt")
     commit(repo, f"s\n\nGenerated-by: LLM {base};started_at={EARLY};surface=cli\n")
-    sessions.write_record(session, {}, once={"started_at": LATE, "launch": LAUNCH})
+    sessions.write_record(session, {}, once={"started_at": LATE, "run": LAUNCH})
     monkeypatch.setattr(
         claude_ancestry, "ancestry", returning(["git commit --amend -m x"])
     )
     hook = (
-        f"Generated-by: LLM harness=claude-code:2.1.316;launch={LAUNCH};"
-        f"model=anthropic:m;session={session};started_at={LATE};surface=cli\n"
+        f"Generated-by: LLM harness=claude-code:2.1.316;"
+        f"model=anthropic:m;run={LAUNCH};session={session};started_at={LATE};surface=cli\n"
     )
     stage(repo, "b.txt")
     put_receipt(
