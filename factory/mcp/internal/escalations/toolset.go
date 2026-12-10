@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// AnswerRow is one line of the answers file, which every session key reads.
+// AnswerRow records an answer shared by every session key.
 type AnswerRow struct {
 	Time time.Time `json:"time"`
 	Kind string    `json:"kind"`
@@ -24,18 +24,18 @@ type AnswerRow struct {
 	ID   int64     `json:"id"`
 }
 
-// Toolset acknowledges escalations. It never edits the incident notes: it only appends to the answers
-// file, which is the only state, so a crash after the write leaves the item answered for every reader.
+// Toolset acknowledges escalations in the source's shared answers.
 type Toolset struct {
-	Source      Source
-	AnswersPath string
+	Source interface {
+		Source
+		RecordAnswer(ctx context.Context, row AnswerRow) error
+	}
 }
 
 // errUnknownID is returned, wrapped with the open ids, for an id that is not an open item.
 var errUnknownID = errors.New("unknown escalation id")
 
-// Ack refuses an unknown id and returns the open ids. Otherwise it flushes an ack row to the answers file, after
-// which the item never notifies again in any key.
+// Ack refuses an unknown id and returns the open ids. Otherwise it records a shared answer.
 func (t Toolset) Ack(ctx context.Context, itemID int64, note string) error {
 	items, err := t.Source.Items(ctx, 0)
 	if err != nil {
@@ -51,14 +51,24 @@ func (t Toolset) Ack(ctx context.Context, itemID int64, note string) error {
 		return fmt.Errorf("%w %d; open ids: %v", errUnknownID, itemID, open)
 	}
 
-	file, err := os.OpenFile(t.AnswersPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
+	err = t.Source.RecordAnswer(ctx, AnswerRow{ID: itemID, Kind: "ack", Note: note, Time: time.Now()})
+	if err != nil {
+		return fmt.Errorf("record answer: %w", err)
+	}
+
+	return nil
+}
+
+// RecordAnswer appends and syncs the answer to the file shared by all keys.
+func (f FileSource) RecordAnswer(_ context.Context, row AnswerRow) error {
+	file, err := os.OpenFile(f.AnswersPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
 	if err != nil {
 		return fmt.Errorf("open answers: %w", err)
 	}
 
 	defer func() { _ = file.Close() }()
 
-	err = json.NewEncoder(file).Encode(AnswerRow{ID: itemID, Kind: "ack", Note: note, Time: time.Now()})
+	err = json.NewEncoder(file).Encode(row)
 	if err == nil {
 		err = file.Sync()
 	}

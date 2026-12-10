@@ -1,0 +1,64 @@
+---
+# Linux lab nodes only. The pins come from inventory: lab_gh_version and the
+# sha256 of the linux_amd64 archive.
+- name: gh | Create the version and link directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: agent
+    group: devel
+    mode: "0755"
+  loop:
+    - /home/example-user/.local
+    - /home/example-user/.local/share
+    - /home/example-user/.local/share/tbhbdev
+    - /home/example-user/.local/share/tbhbdev/gh
+    - "{{ lab_agent_gh_dir }}"
+    - "{{ lab_agent_gh_bin_dir }}"
+
+# The checksum pins the archive, so a changed asset fails the download.
+- name: gh | Download the pinned release archive
+  ansible.builtin.get_url:
+    url: https://github.com/cli/cli/releases/download/v{{ lab_gh_version }}/{{ lab_agent_gh_archive_name }}
+    dest: "{{ lab_agent_gh_dir }}/{{ lab_agent_gh_archive_name }}"
+    checksum: sha256:{{ lab_gh_sha256 }}
+    owner: agent
+    group: devel
+    mode: "0644"
+
+- name: gh | Unpack the binary
+  ansible.builtin.unarchive:
+    src: "{{ lab_agent_gh_dir }}/{{ lab_agent_gh_archive_name }}"
+    dest: "{{ lab_agent_gh_dir }}"
+    remote_src: true
+    owner: agent
+    group: devel
+    extra_opts:
+      - --strip-components=2
+      - --wildcards
+      - "*/bin/gh"
+    creates: "{{ lab_agent_gh_dir }}/gh"
+
+- name: gh | Read the unpacked version
+  ansible.builtin.command:
+    argv: ["{{ lab_agent_gh_dir }}/gh", --version]
+  register: lab_agent_gh_reported
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: gh | Require the pinned version
+  ansible.builtin.assert:
+    that: lab_agent_gh_reported.stdout is search('^gh version ' ~ (lab_gh_version | regex_escape) ~ ' ')
+    fail_msg: >-
+      {{ lab_agent_gh_dir }}/gh reports {{ lab_agent_gh_reported.stdout_lines | first }}, not {{ lab_gh_version }}
+    quiet: true
+  when: not ansible_check_mode
+
+# ssh shells put the local bin directory first on PATH.
+- name: gh | Link gh from the agent's local bin
+  ansible.builtin.file:
+    src: "{{ lab_agent_gh_dir }}/gh"
+    dest: "{{ lab_agent_gh_bin_dir }}/gh"
+    state: link
+    owner: agent
+    group: devel

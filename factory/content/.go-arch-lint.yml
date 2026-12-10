@@ -12,8 +12,10 @@ components:
   content: {in: "."}
   doc: {in: "doc"}
   edit: {in: "edit"}
+  ref: {in: "ref"}
 
 deps:
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
+  ref: {mayDependOn: [ref]}
