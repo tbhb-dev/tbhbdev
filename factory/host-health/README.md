@@ -25,7 +25,7 @@ A retry builds fresh workers every 5 seconds until the Temporal server answers.
 `/healthz` answers 200 while the process runs. `/readyz` answers 200 only while both queue workers poll, and 503 otherwise.
 
 On a stop signal, the worker fails readiness and drains within 30 seconds. Then it exits with status 0.
-Exit status 1 indicates a failure, and status 2 indicates a usage error.
+Exit status 1 indicates an ordinary failure, and status 2 indicates a usage error or interruption.
 
 The shared queue runs the `HostHealthSweep` workflow. It asks each host once on that host's queue.
 An ask has 20 seconds to start and 15 seconds to run, with one attempt.

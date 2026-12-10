@@ -354,6 +354,7 @@ func settleLogin(ctx context.Context, tracker *process, err error) error {
 
 const lockName = ".runner.lock"
 
+// lockAlias takes the runner's lock without waiting.
 func lockAlias(root *os.Root) (*os.File, error) {
 	file, err := root.OpenFile(lockName, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, privateMode)
 	// gomutants:disable-next-line BRANCH_IF reason="Same error."

@@ -8,7 +8,7 @@ require (
 	github.com/google/go-github/v93 v93.0.0
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/spf13/cobra v1.10.2
-	go.tbhb.dev/tbhbdev/factory/support v0.1.2
+	go.tbhb.dev/tbhbdev/factory/support v0.1.6
 	golang.org/x/tools v0.53.0
 	pgregory.net/rapid v1.3.0
 )

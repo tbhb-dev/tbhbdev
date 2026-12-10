@@ -34,6 +34,7 @@ go_library(
         "//factory/agent-capacity/internal/spool",
         "//factory/config",
         "//factory/config/load",
+        "//factory/support/files",
         "//factory/support/output",
         "//factory/support/telemetry",
         "@io_opentelemetry_go_contrib_bridges_otelslog//:otelslog",

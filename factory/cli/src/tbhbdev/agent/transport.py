@@ -165,3 +165,11 @@ def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
             raise Invalid(message)
         value = int(rc)
     return Reading(phase, value, launched == "1", session == "1", terminal_text(tail))
+
+
+def log_idle(settings: Settings, host: Host, target: tuple[str, str]) -> bool:
+    """Whether the run's log is absent or idle past the startup deadline."""
+    name, owner = target
+    minutes = -(-settings.launch_wait_seconds // 60)
+    answer = shell(settings, host, remote_run.log_idle(name, minutes), Stdin(owner))
+    return answer.strip() == "1"
