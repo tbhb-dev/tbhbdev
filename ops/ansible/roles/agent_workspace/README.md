@@ -181,7 +181,7 @@ Running the script takes `ssh` to the Mac and password-free `sudo` to `ops`. `--
 | Upgrade clones | Moved to `agent_workspace`, as agent. |
 | Upgrade host token and vault check | Moved to `agent_workspace`, using the host credential. |
 | Upgrade recorded token name and 14 day expiry warning | Later, if expiring tokens remain. The plan recommends tokens without expiry. Expired credentials fail the live check. |
-| Upgrade private `gitleaks` lookup and validation | Removed. The launch payload holds the scan config. |
+| Upgrade private `gitleaks` lookup and validation | Removed. The scan config now travels in the launch payload. |
 | Upgrade agent `gitleaks` install | The binary moved to `agent_workspace`. The role removes the old config file. |
 | Upgrade operator `gitleaks` install | Dropped: ops roles no longer write into the operator's home. |
 | Bootstrap 5 server and vault creation, including grants | Later operator provisioning. Reapply reads the existing item without writing it. |
