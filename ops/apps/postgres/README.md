@@ -33,6 +33,10 @@ the `postgres` container, which creates the roles and databases on an empty
 volume. Passwords come from the vault references in `postgres_role_password_refs`
 and reach `psql` on stdin alone.
 
+Set `postgres_storage: docker` to keep data and logs in the `postgres-data`
+and `postgres-logs` volumes instead of bind-mounting `postgres_data_dir` and
+`postgres_log_dir`. With Docker storage the role skips the host directories.
+
 `ansible/playbooks/postgres-proof.yml` checks the result. Success means
 `pg_up 1` from the exporter and every client database in `pg_database`. A login
 to each client database goes through PgBouncer, run with `psql` in the

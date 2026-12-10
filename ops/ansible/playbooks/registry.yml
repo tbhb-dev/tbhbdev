@@ -1,0 +1,7 @@
+---
+# registry is a placeholder group: the deployment inventory names the storage servers.
+- name: Run the image registry
+  hosts: registry
+  become: true
+  roles:
+    - registry

@@ -1,0 +1,11 @@
+---
+registry_dir: /volume1/docker/registry
+registry_memory_max: 2G
+registry_pids: 512
+registry_upstreams: []
+registry_retention_count: 20
+registry_retention_pulled_hours: 720
+registry_read_only: false
+registry_follow_url: ""
+registry_poll_interval: 1h
+registry_renew_weekday: "0"

@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: tbhb
+  description: Run the zot image registry with a Tailscale sidecar as a Compose project
+  license: Apache-2.0
+  min_ansible_version: "2.21"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - resolute
+dependencies: []
