@@ -14,12 +14,12 @@ Only `factory/` packages depend on `factory/` internals. Products use `lib/` onl
 
 ## Existing modules
 
-| Module | Constraint it sets |
+| Module | Constraint |
 | --- | --- |
-| `factory/api` | The OpenAPI file `openapi/api.yaml` defines the endpoints. The web app calls only endpoints listed there. |
-| `factory/auth` | `session.Seal` and `session.Open` own the session format. `session.Cookie` builds the `__Host-session` cookie with `Secure`, `HttpOnly`, `SameSite=Lax`, and no Domain. |
-| `lib/design` | Tokens come from the design system packages, not from copied values. |
+| `factory/api` | The OpenAPI file `openapi/api.yaml` defines the endpoints. The web app calls the endpoints listed there. |
+| `factory/auth` | `session.Seal` and `session.Open` define the session format. `session.Cookie` builds the `__Host-session` cookie with `Secure`, `HttpOnly`, `SameSite=Lax`, and an empty Domain. |
+| `lib/design` | Tokens come from the design system packages. Pages don't copy their values. |
 
 ## Open items
 
-The browser framework, the bundler, and the Bazel rules for the frontend are not chosen. The owners of `factory/` resolve them in an architecture decision before code lands.
+Nobody has picked the browser framework, the bundler, or the Bazel rules for the frontend. The maintainers of `factory/` resolve them in an architecture decision before the first code merges.

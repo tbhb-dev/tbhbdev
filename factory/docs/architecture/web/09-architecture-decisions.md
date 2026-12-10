@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Architecture decisions
-description: The decisions that fix the web app's shape, and the ones still open.
+description: The decisions that fix the design of the web app, and the open ones.
 tags: [architecture, web]
 status: draft
 ---
@@ -19,8 +19,8 @@ status: draft
 
 | Decision | Blocks |
 | --- | --- |
-| The frontend framework and bundler | Any frontend code |
-| The sign-in method | The runtime view's step 3 |
+| The frontend framework and bundler | All frontend code |
+| The sign-in method | Step 3 of the runtime view |
 | The deployment host | Section 7 |
 
-Record each decision as an architecture decision page here when it is made.
+Record each decision as a page in this directory when someone makes it.

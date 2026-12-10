@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Solution strategy
-description: The decisions that shape the web app and the quality goals each one serves.
+description: The decisions behind the web app and the quality goal each one serves.
 tags: [architecture, web]
 status: draft
 ---
@@ -12,11 +12,11 @@ status: draft
 
 | Decision | Serves |
 | --- | --- |
-| The web server owns the session and the frontend never reads the cookie. | Safety |
+| The web server seals and opens the session while the frontend stays away from the cookie. | Safety |
 | The frontend calls the factory API through one client. | Clarity |
-| Pages take styling from design tokens. | Reuse |
+| Pages take their styling from design tokens. | Reuse |
 | The contract in `factory/api/openapi/api.yaml` comes first. A page that needs new data waits for an endpoint. | Clarity |
 
 ## Status
 
-All four decisions are design only. The first one rests on `factory/auth/session`, which exists. The other three have no code.
+All four decisions are design. The first rests on `factory/auth/session`, which exists. The other three have no code.

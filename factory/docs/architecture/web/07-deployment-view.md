@@ -10,10 +10,10 @@ status: draft
 
 ## Status
 
-No deployment exists. The web app has no image, no host, and no Compose file.
+The web app has no image, host, or Compose file.
 
 ## Constraints from other modules
 
-The `__Host-session` cookie needs HTTPS and a single host name, because it carries no Domain attribute. Any deployment serves the pages and the session from one origin.
+The `__Host-session` cookie needs HTTPS and one host name, because the cookie has no Domain attribute. A deployment serves the pages and the session from the same origin.
 
-The host, the proxy, and the secret file for the session key are open items. The owners of `factory/` resolve them when the first code lands.
+The host, the proxy, and the secret file for the session key are open items. The maintainers of `factory/` resolve them when the first code merges.

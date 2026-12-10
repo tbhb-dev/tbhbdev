@@ -8,7 +8,7 @@ status: draft
 
 # Architecture of the web app
 
-The web app is planned and has no code on main. Each page says which parts exist. The diagrams come from [workspace.dsl](workspace.dsl), which extends the [root workspace](../factory/workspace.dsl).
+The web app is a design, and main has no code for it. Each page says which parts exist. The diagrams come from [workspace.dsl](workspace.dsl), which extends the [root workspace](../factory/workspace.dsl).
 
 * [Introduction and goals](01-introduction-and-goals.md)
 * [Constraints](02-constraints.md)
