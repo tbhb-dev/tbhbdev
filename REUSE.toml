@@ -10,6 +10,8 @@ path = [
   "factory/api-clients/go/go.mod",
   "factory/api-clients/go-tools/go.mod",
   "factory/api-clients/go-tools/go.sum",
+  "factory/api-clients/python/pyproject.toml",
+  "factory/api-clients/python/factory_api_client/**",
   "factory/config/go.mod",
   "factory/config/go.sum",
   "factory/content/go.mod",

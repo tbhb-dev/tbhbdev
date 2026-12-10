@@ -191,40 +191,6 @@ def is_blank(line: Line) -> bool:
     return not line.code and not line.text.strip()
 
 
-def block_problems(
-    blocks: Sequence[Block], sections: Sequence[Section]
-) -> list[Problem]:
-    """Check section names, order, emptiness, and word limits."""
-    order = {section.heading: index for index, section in enumerate(sections)}
-    problems: list[Problem] = []
-    last = -1  # pragma: no mutate -- indexes start at 0, so -2 behaves alike
-    for block in blocks:
-        index = order.get(block.heading)
-        if index is None:
-            known = ", ".join(order)
-            problems.append(
-                (block.no, f"unknown section '{block.heading}'; use: {known}")
-            )
-            continue
-        if index <= last:
-            problems.append(
-                (block.no, f"section '{block.heading}' is duplicated or out of order")
-            )
-        last = max(last, index)
-        if all(map(is_blank, block.lines)):
-            problems.append((block.no, f"section '{block.heading}' is empty"))
-        limit = sections[index].max_words
-        words = count_words("\n".join(line.text for line in block.lines))
-        if limit is not None and words > limit:
-            problems.append(
-                (
-                    block.no,
-                    f"section '{block.heading}' has {words} words (limit {limit})",
-                )
-            )
-    return problems
-
-
 def wrap_problems(lines: Sequence[Line], llm_line: re.Pattern[str]) -> list[Problem]:
     """Flag each paragraph or list item that continues onto a second line.
 
@@ -301,25 +267,17 @@ def ref_problems(lines: Sequence[Line]) -> list[Problem]:
     return problems
 
 
-def body_problems(
-    lines: Sequence[Line],
-    anchor: Line,
-    sections: Sequence[Section],
-    llm_line: re.Pattern[str],
-) -> list[Problem]:
-    """Check sections, stray text, and trailers; anchor missing sections here."""
-    preamble, blocks, problems = split_blocks(lines)
+def body_facts(
+    lines: Sequence[Line], llm_line: re.Pattern[str]
+) -> dict[str, list[Problem]]:
+    """Find the lines the draft schema refuses, by the fact each one is."""
+    preamble, _, titles = split_blocks(lines)
     stray = next((line for line in preamble if not is_blank(line)), None)
-    if stray:
-        problems.append(
-            (stray.no, "text before the first section; put it under a heading")
-        )
-    problems += block_problems(blocks, sections)
-    problems += wrap_problems(lines, llm_line)
-    present = {block.heading for block in blocks}
-    problems += [
-        (anchor.no, f"missing required section '{section.heading}'")
-        for section in sections
-        if section.required and section.heading not in present
-    ]
-    return problems + trailer_problems(lines, llm_line)
+    return {
+        "additional_titles": titles,
+        "preamble": []
+        if stray is None
+        else [(stray.no, "text before the first section; put it under a heading")],
+        "wrapped_prose": wrap_problems(lines, llm_line),
+        "manual_attribution": trailer_problems(lines, llm_line),
+    }

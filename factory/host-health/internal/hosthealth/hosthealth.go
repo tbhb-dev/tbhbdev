@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	sdk "go.temporal.io/sdk/client"
@@ -37,12 +38,8 @@ const (
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
 
-// Exit codes of the host-health process.
-const (
-	exitOK      = 0 // The worker stopped after a stop signal.
-	exitFailure = 1 // The worker could not serve and stopped.
-	exitUsage   = 2 // A flag is missing or invalid.
-)
+// exitUsage preserves the host-health flag error status.
+const exitUsage = 2
 
 var (
 	errNoCertificate = errors.New("no certificate in file")
@@ -71,7 +68,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	// Keep the fixed text protocol that the deployment commands use.
 	writer, err := output.Resolve(nil, output.Plain, nil, streams)
 	if err != nil {
-		return report(writer, err, exitFailure)
+		return report(writer, err, errs.ExitFailure.Int())
 	}
 
 	root := command.NewRoot(
@@ -136,11 +133,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	err = cmd.RunE(cmd, nil)
 	if err != nil {
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
-
-		return exitFailure
 	}
 
-	return exitOK
+	return errs.ExitCode(err).Int()
 }
 
 func (cfg *config) bindTemporalFlags(cmd *cobra.Command) {
@@ -154,7 +149,7 @@ func (cfg *config) bindTemporalFlags(cmd *cobra.Command) {
 func report(writer output.Writer, err error, code int) int {
 	writeErr := writer.Diagnostic(err)
 	if writeErr != nil {
-		return exitFailure
+		return errs.ExitFailure.Int()
 	}
 
 	return code

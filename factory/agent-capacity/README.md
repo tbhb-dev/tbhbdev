@@ -96,6 +96,8 @@ Cancelling a login signals the login child and then stops its descendants. The r
 
 `--interval` sets the source read interval, which defaults to 60 seconds. Control the SDK export interval through `OTEL_METRIC_EXPORT_INTERVAL`. A process interrupt or termination signal flushes pending metrics and shuts down.
 
-The export destination comes only from standard `OTEL_*` environment variables. Set `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and `OTEL_EXPORTER_OTLP_PROTOCOL`, or their signal specific `OTEL_EXPORTER_OTLP_METRICS_*` forms. Supported protocols are `grpc` and `http/protobuf`. By default, exports use `http/protobuf`.
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` for both signals, or set `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` for individual signals. Agent capacity falls back to the shared telemetry endpoint when the SDK has no configured endpoint. Shared endpoint discovery uses `TBHB_TELEMETRY_ENDPOINT`, then Claude Code managed and user settings. Discovered destinations beyond loopback require `TBHB_TELEMETRY_ALLOW_HOSTS`.
+
+Each signal uses its own protocol setting first, then `OTEL_EXPORTER_OTLP_PROTOCOL`, then `http/protobuf`. Supported protocols are `grpc` and `http/protobuf`. Set `OTEL_EXPORTER_OTLP_HEADERS` or its signal-specific forms to configure headers.
 
 `OTEL_SERVICE_NAME` overrides the default service name, `agent-capacity`. `OTEL_RESOURCE_ATTRIBUTES` supplies resource attributes. Account labels must match `^[a-z0-9][a-z0-9_-]{0,31}$`.

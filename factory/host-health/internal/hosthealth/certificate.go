@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
@@ -67,10 +68,10 @@ func runStatus(cmd *cobra.Command, args []string, writer output.Writer) int {
 	}
 
 	if err != nil {
-		return report(writer, fmt.Errorf("host-health: %w", err), exitFailure)
+		return report(writer, fmt.Errorf("host-health: %w", err), errs.ExitCode(err).Int())
 	}
 
-	return exitOK
+	return errs.ExitOK.Int()
 }
 
 func loadRoots(path string) (*x509.CertPool, error) {
