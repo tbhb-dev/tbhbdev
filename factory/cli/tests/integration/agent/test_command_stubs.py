@@ -6,12 +6,13 @@ import pytest
 from agent_cli_example import run_agent
 from tbhb_telemetry import exporter
 
-from tbhbdev import secrets, userconfig
+from tbhbdev import cli, secrets, userconfig
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import startup
 from tbhbdev.agent.launch import ship
 from tbhbdev.testing.builders.agent import LINUX, noop, settings
+from tbhbdev.testing.builders.install_world import make_repo
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,20 +44,42 @@ def _quiet(*_args: object, **_kwargs: object) -> str:
     return "0.5 4 33554432 16777216 100 0 - -"
 
 
-@pytest.mark.usefixtures("isolated_home")
-@pytest.mark.parametrize(("rc", "outcome"), [(0, "ok"), (7, "failed")])
+@pytest.mark.parametrize(
+    ("rc", "cites_design"),
+    [(0, False), (7, False), (0, True)],
+    ids=["success", "failure", "design-after-install"],
+)
 def test_launch_command_exports_span(
     tmp_path: Path,
+    isolated_home: Path,
     monkeypatch: pytest.MonkeyPatch,
     rc: int,
-    outcome: str,
+    *,
+    cites_design: bool,
 ) -> None:
-    spans = _record_spans(monkeypatch)
     prompt = tmp_path / "brief.md"
     prompt.write_text("Carry out the task.\n", encoding="utf-8")
-    userconfig.path().parent.mkdir(parents=True)
-    userconfig.path().write_text('[scan]\nconfig = "vault/item/scan"\n')
+    config = userconfig.path()
+    expected_designs = None
+    if cites_design:
+        monkeypatch.chdir(tmp_path)
+        notes = make_repo(isolated_home / "Code/github.com/tbhb-dev/example")
+        designs = notes / "Designs"
+        designs.mkdir()
+        (designs / "sample.md").write_text("Sample design\n", encoding="utf-8")
+        prompt.write_text("See `Designs/sample.md`.\n", encoding="utf-8")
+        assert not config.exists()
+        assert cli.main(["install"]) == 0
+        expected_designs = '{"sample.md": "Sample design\\n"}'
+    config.parent.mkdir(parents=True, exist_ok=True)
+    with config.open("a", encoding="utf-8") as stream:
+        stream.write('\n[scan]\nconfig = "vault/item/scan"\n')
+    spans = _record_spans(monkeypatch)
     monkeypatch.setattr(secrets, "read", _scan_text)
+
+    def send(*args: object) -> None:
+        assert isinstance(args[4], transport.Inputs)
+        assert args[4].designs == expected_designs
 
     def poll(*_args: object) -> int:
         return rc
@@ -65,7 +88,7 @@ def test_launch_command_exports_span(
     monkeypatch.setattr(
         cli_bundle, "installed", lambda: (b"bundle", "0" * 40, "a" * 64)
     )
-    monkeypatch.setattr(ship, "send", noop)
+    monkeypatch.setattr(ship, "send", send)
     monkeypatch.setattr(transport, "call", noop)
     monkeypatch.setattr(transport, "shell", _quiet)
     monkeypatch.setattr(startup, "poll_launch", poll)
@@ -88,7 +111,7 @@ def test_launch_command_exports_span(
     assert run_agent(argv) == rc
     assert len(spans) == 1
     attrs = dict(spans[0].attributes or {})
-    assert attrs["tbhb.agent.outcome"] == outcome
+    assert attrs["tbhb.agent.outcome"] == ("failed" if rc else "ok")
     assert attrs["tbhb.agent.host"] == LINUX.name
     assert attrs["tbhb.agent.harness"] == "codex"
     assert attrs["tbhb.agent.model"] == "launch-model"
