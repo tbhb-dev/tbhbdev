@@ -5,6 +5,8 @@ package hosthealth
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -20,8 +22,8 @@ func TestScheduleApplyUpsertsAndNamesRemovedHosts(t *testing.T) {
 	apply := func(hosts string) string {
 		var stdout bytes.Buffer
 
-		args := []string{scheduleCommand, applyCommand, "--hosts", hosts, addressFlag, server.FrontendHostPort()}
-		require.Equal(t, exitOK, Run(t.Context(), args, &stdout, t.Output()))
+		args := []string{scheduleCommand, applyCommand, hostsFlag, hosts, addressFlag, server.FrontendHostPort()}
+		require.Equal(t, 0, Run(t.Context(), args, &stdout, t.Output()))
 
 		return stdout.String()
 	}
@@ -40,4 +42,12 @@ func TestScheduleApplyUpsertsAndNamesRemovedHosts(t *testing.T) {
 	require.Equal(t, enumspb.SCHEDULE_OVERLAP_POLICY_SKIP, desc.Schedule.Policy.Overlap)
 	require.Len(t, desc.Schedule.Spec.Intervals, 1)
 	require.Equal(t, sweepInterval, desc.Schedule.Spec.Intervals[0].Every)
+
+	reader, writer := io.Pipe()
+	defer writer.Close()
+
+	require.NoError(t, reader.CloseWithError(context.Canceled))
+
+	args := []string{scheduleCommand, applyCommand, hostsFlag, "b", addressFlag, server.FrontendHostPort()}
+	require.Equal(t, 2, Run(t.Context(), args, writer, t.Output()))
 }

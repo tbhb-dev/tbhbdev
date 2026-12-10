@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	sdk "go.temporal.io/sdk/client"
@@ -38,12 +39,8 @@ const (
 		"       host-health certificate status --host NAME --state-dir DIR --root FILE"
 )
 
-// Exit codes of the host-health process.
-const (
-	exitOK      = 0 // The worker stopped after a stop signal.
-	exitFailure = 1 // The worker could not serve and stopped.
-	exitUsage   = 2 // A flag is missing or invalid.
-)
+// exitUsage preserves the host-health flag error status.
+const exitUsage = 2
 
 var (
 	errNoCertificate = errors.New("no certificate in file")
@@ -72,7 +69,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	// Keep the fixed text protocol that the deployment commands use.
 	writer, err := output.Resolve(nil, output.Plain, nil, streams)
 	if err != nil {
-		return report(writer, err, exitFailure)
+		return report(writer, err, errs.ExitFailure.Int())
 	}
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
@@ -88,15 +85,15 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	switch {
 	case err == nil:
-		return exitOK
+		return errs.ExitOK.Int()
 	case errors.Is(err, errUsage):
 		return report(writer, err, exitUsage)
 	case errors.As(err, &failure):
-		return report(writer, fmt.Errorf("host-health: %w", failure.err), exitFailure)
+		return report(writer, fmt.Errorf("host-health: %w", failure.err), errs.ExitCode(failure.err).Int())
 	default:
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
 
-		return exitFailure
+		return errs.ExitCode(err).Int()
 	}
 }
 
@@ -203,7 +200,7 @@ func noArgs(_ *cobra.Command, args []string) error {
 func report(writer output.Writer, err error, code int) int {
 	writeErr := writer.Diagnostic(err)
 	if writeErr != nil {
-		return exitFailure
+		return errs.ExitFailure.Int()
 	}
 
 	return code
