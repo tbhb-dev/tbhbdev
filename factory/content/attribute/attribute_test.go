@@ -6,6 +6,7 @@ package attribute_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/content/attribute"
@@ -72,7 +73,7 @@ func run(t *testing.T, body string, set func(*fake)) (string, error) {
 
 	got, err := attribute.Apply(t.Context(), doc.Parse([]byte(body), doc.Markdown), ports)
 	if err != nil {
-		return "", err //nolint:wrapcheck // the test compares the stage's own error
+		return "", fmt.Errorf("apply: %w", err)
 	}
 
 	return string(got.Render()), nil
