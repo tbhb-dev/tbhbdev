@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -27,7 +26,7 @@ import (
 
 const requestTimeout = 30 * time.Second
 
-// ErrUnpinned reports a missing certificate pool or an origin that is not an https URL.
+// ErrUnpinned reports a missing certificate pool.
 var ErrUnpinned = errors.New("githubcontent: an https origin and a certificate pool are required")
 
 // ErrRefused is the cause of an auth refusal: GitHub did not accept the credentials.
@@ -49,9 +48,8 @@ func New(
 	reserve func(context.Context) error,
 	token func(context.Context) (string, error),
 ) (*Client, error) {
-	base, err := url.Parse(origin)
-	if err != nil || pool == nil || base.Scheme != "https" || base.Host == "" {
-		return nil, fmt.Errorf("%w: %q", ErrUnpinned, origin)
+	if pool == nil {
+		return nil, ErrUnpinned
 	}
 
 	var cfg githubsupport.Config
