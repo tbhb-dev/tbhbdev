@@ -2,9 +2,9 @@
 description: Standard repository settings and bootstrap behavior.
 generated:
   - role: generated
-    harness: codex
-    model: openai:gpt-6
-    at: "2026-11-12T03:35:46Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-5
+    at: "2026-12-10T00:00:00Z"
 status: stable
 tags: [agent-tools]
 title: Repository settings
@@ -15,7 +15,9 @@ type: Reference
 
 `tbhbdev repo bootstrap [--dry-run] [--create (--private|--public)] ORG/REPO` brings a repository to the standard settings. It's idempotent: when a repository already matches, the command prints `up to date` and stops.
 
-The settings aren't in this package. An installed plugin supplies the config file `repo-settings.toml`. The settings change only by a pull request in that plugin's repository. When no plugin supplies the file, the command fails before it calls GitHub, and the message says which file is missing. The config must have a `[defaults]` table. A `[repos."owner/name"]` table adds to the defaults for one repository, and its keys win. Repository names match without regard to case. A repository name may begin with a dot, as in `example-org/.github`. The names `.` and `..` fail, and so does an owner that begins with a dot. The command rejects any other character than letters, digits, `.`, `_` and `-`, in the command-line argument and in a config key alike.
+The settings aren't in this package. `repo bootstrap` needs a settings provider plugin at runtime: an installed plugin whose `config` reader returns the text of the config file `repo-settings.toml`. The settings change only by a pull request in that plugin's repository. When no plugin supplies the file, the command fails before it calls GitHub, and the message says which file is missing. The config must have a `[defaults]` table. A `[repos."owner/name"]` table adds to the defaults for one repository, and its keys win. Repository names match without regard to case. A repository name may begin with a dot, as in `example-org/.github`. The names `.` and `..` fail, and so does an owner that begins with a dot. The command rejects any other character than letters, digits, `.`, `_` and `-`, in the command-line argument and in a config key alike.
+
+The file [repo-settings.example.toml](../alpha/repo-settings.example.toml) is a synthetic example of this format, and the tests check that it validates. It holds made-up values, and the command never reads it: only an installed plugin supplies the config.
 
 ```toml
 [defaults]
