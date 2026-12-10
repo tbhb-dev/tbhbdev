@@ -14,6 +14,7 @@ components:
   edit: {in: "edit"}
   kind: {in: "kind"}
   ref: {in: "ref"}
+  schema: {in: "schema"}
 
 deps:
   content: {mayDependOn: [content]}
@@ -21,3 +22,4 @@ deps:
   edit: {mayDependOn: [edit, doc]}
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
+  schema: {mayDependOn: [schema]}

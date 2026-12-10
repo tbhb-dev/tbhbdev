@@ -161,6 +161,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "host_tools",
+    srcs = ["host_tools.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "resolve",
     srcs = ["resolve.py"],
     imports = ["../.."],
