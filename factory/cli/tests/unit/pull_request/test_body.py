@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 
 from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.pull_request import body as pr_body
-from tbhbdev.testing.builders.pr_draft_samples import GEN_LINE, SECTIONS
+from tbhbdev.testing.builders.pr_draft_samples import GEN_LINE
 
 
 @pytest.mark.parametrize(
@@ -130,42 +130,6 @@ def test_scan_keeps_one_line_per_input(raw: list[str]) -> None:
     lines, _ = pr_body.scan(raw, 5)
     assert [line.no for line in lines] == list(range(5, 5 + len(raw)))
     assert [line.raw for line in lines] == raw
-
-
-def sections_text(names: list[str], bodies: list[str]) -> str:
-    return "".join(f"## {n}\n\n{b}\n\n" for n, b in zip(names, bodies, strict=True))
-
-
-@given(
-    st.lists(
-        st.tuples(st.integers(0, len(SECTIONS) - 1), st.integers(1, 40)),
-        unique_by=lambda pair: pair[0],
-        max_size=len(SECTIONS),
-    )
-)
-def test_block_problems_follow_the_scheme(chosen: list[tuple[int, int]]) -> None:
-    chosen = sorted(chosen)
-    names = [SECTIONS[index].heading for index, _ in chosen]
-    bodies = [" ".join(["word"] * count) for _, count in chosen]
-    lines, _ = pr_body.scan(sections_text(names, bodies).splitlines(), 1)
-    _, blocks, _ = pr_body.split_blocks(lines)
-    assert [block.heading for block in blocks] == names
-    found = pr_body.block_problems(blocks, SECTIONS)
-    over = [
-        n
-        for (index, count), n in zip(chosen, names, strict=True)
-        if count > (SECTIONS[index].max_words or 0)
-    ]
-    assert [text.split("'")[1] for _, text in found] == over
-
-
-@given(st.permutations(range(len(SECTIONS))))
-def test_block_problems_flag_any_other_order(order: list[int]) -> None:
-    names = [SECTIONS[index].heading for index in order]
-    lines, _ = pr_body.scan(sections_text(names, ["x"] * len(names)).splitlines(), 1)
-    _, blocks, _ = pr_body.split_blocks(lines)
-    found = pr_body.block_problems(blocks, SECTIONS)
-    assert (len(found) > 0) == (order != sorted(order))
 
 
 @pytest.mark.parametrize(

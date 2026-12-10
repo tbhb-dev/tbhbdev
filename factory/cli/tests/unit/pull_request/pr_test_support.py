@@ -32,6 +32,7 @@ from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.cue import CUE, use_cue
 from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
@@ -204,6 +205,7 @@ def world_files(
     mocker: MockerFixture,
 ) -> World:
     """Give each test its own draft files, fake tools, logs, and home."""
+    use_cue(mocker)
     mocker.patch.object(
         size_gate,
         "size_counts",
@@ -215,6 +217,7 @@ def world_files(
     )
     tools_dir = tmp_path / "bin"
     tools_dir.mkdir()
+    (tools_dir / "cue").symlink_to(CUE)
     # One statement, not a loop: under Bazel's clean environment there is
     # nothing to remove, and a loop body that never runs is a missed branch.
     prefixes = ("CLAUDE", "CODEX", "ANTIGRAVITY", "GIT_", "ASCM_")
