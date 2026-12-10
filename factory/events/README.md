@@ -1,6 +1,6 @@
 # Events service
 
-A walking skeleton for the events service, built as `tbhbdev-events`. NATS, Postgres, and a registry are not needed to run it.
+A walking skeleton for the events service, built as `tbhbdev-events`. It runs without NATS, Postgres, or a registry.
 
 - `serve` answers `GET /healthz` and `GET /readyz`, and drains on `SIGINT` or `SIGTERM`.
 - `healthcheck` requests `/healthz` of a running `serve` and exits 1 on failure.
