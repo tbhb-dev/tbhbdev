@@ -12,7 +12,7 @@ The API contract serves machines and changes on its own schedule. A page change 
 
 ## Decision
 
-The web app runs as its own service and reads data through the API. It opens no database connection.
+The web app runs as its own service and reads data through the API. It skips the database.
 
 ## Consequences
 

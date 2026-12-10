@@ -14,7 +14,7 @@ The web app runs apart from the API. The API contract is OpenAPI and serves mach
 
 ## The web app reads through the API
 
-The web server calls the API and opens no database connection. The API is the one place that checks access to data. Each page takes one extra hop.
+The web server calls the API and skips the database. The API is the one place that checks access to data. Each page takes one extra hop.
 
 ## Sign-in belongs to the auth service
 
@@ -22,4 +22,4 @@ The web app redirects to `/auth` and reads the sealed cookie. One sign-in flow i
 
 ## The web router is the catch-all
 
-The web router has no prefix and the lowest priority. A new page needs no routing change. The web server must return a plain 404 for unknown paths.
+The web router has no prefix and the lowest priority. A new page leaves routing unchanged. The web server must return a plain 404 for unknown paths.

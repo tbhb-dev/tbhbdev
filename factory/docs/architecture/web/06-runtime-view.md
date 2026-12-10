@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Runtime view
-description: How a request moves through the web app, with a session and without one.
+description: How a request moves through the web app, with and without a session.
 tags: [architecture, web]
 status: draft
 ---
@@ -20,7 +20,7 @@ status: draft
 
 1. The browser requests `/` without a cookie, or with one that fails to open.
 2. The session gate finds a missing or invalid session.
-3. The server redirects the browser to `/auth`. It makes no API call and returns no page data.
+3. The server redirects the browser to `/auth`. It skips the API call and returns no page data.
 4. The auth service signs the visitor in and sets a new cookie.
 
 ## The API is down

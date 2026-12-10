@@ -10,7 +10,7 @@ status: draft
 
 ## Summary
 
-The web app is the browser front end of the factory. It's planned and has no code on main yet. Traefik already routes the root of the factory domain to a service named `web` on port 3000, and this app fills that slot. These pages record the intended design, so the first code change has a contract to follow.
+The web app is the browser front end of the factory. Nothing is built yet. Traefik already routes the root of the factory domain to a service named `web` on port 3000, and this app fills that slot. These pages record the intended design as a contract for the first code change.
 
 The [root workspace](../factory/workspace.dsl) defines the contributor role. The [web workspace](workspace.dsl) extends it with the web app and its planned components, and adds the services around them.
 
@@ -25,7 +25,7 @@ The [root workspace](../factory/workspace.dsl) defines the contributor role. The
 | --- | --- |
 | Read-only first | The first pages show data that the factory API already serves. The app has no database. |
 | One sign-in | A visitor signs in once through the auth service. The web app never handles passwords. |
-| One origin | Pages, API calls, and sign-in share one host. The session cookie needs no `Domain` attribute. |
+| One origin | Pages, API calls, and sign-in share one host. The session cookie works without a `Domain` attribute. |
 
 ## Quality goals
 

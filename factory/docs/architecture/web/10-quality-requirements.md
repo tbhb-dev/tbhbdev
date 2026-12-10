@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Quality requirements
-description: The scenarios that measure the web app's quality goals.
+description: The scenarios that measure each quality goal.
 tags: [architecture, web]
 status: draft
 ---

@@ -14,7 +14,7 @@ The session gate runs first on each page route. The web app opens the cookie and
 
 ## Errors
 
-A failed API call maps to a page with the status of the failure. A 401 redirects to sign-in, a 404 shows not found, and any other failure shows 503. The page never shows an upstream error body.
+A 401 from the API redirects to sign-in, a 404 shows not found, and any other failure shows 503. The page never shows an upstream error body.
 
 ## Logging
 

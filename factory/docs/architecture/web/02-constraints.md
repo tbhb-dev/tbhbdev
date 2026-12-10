@@ -31,4 +31,4 @@ The `factory/auth` module seals the session into the `__Host-session` cookie wit
 
 ## Operations
 
-Traefik ends HTTPS on port 8443. The web server speaks plain HTTP on the internal network. It trusts no request header that a client can set.
+Traefik ends HTTPS on port 8443. The web server speaks plain HTTP on the internal network. It ignores request headers that a client can set.
