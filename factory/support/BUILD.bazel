@@ -28,6 +28,8 @@ filegroup(
         "//factory/support/github:repo_files",
         "//factory/support/process:repo_files",
         "//factory/support/process/processtest:repo_files",
+        "//factory/support/ssh:repo_files",
+        "//factory/support/ssh/sshtest:repo_files",
         "//factory/support/telemetry:repo_files",
         "//factory/support/testkit:repo_files",
     ],
@@ -47,6 +49,8 @@ SUPPORT_GO_TARGETS = [
     "//factory/support/files/filestest",
     "//factory/support/github",
     "//factory/support/process",
+    "//factory/support/ssh",
+    "//factory/support/ssh/sshtest",
     "//factory/support/telemetry",
     "//factory/support/testkit",
 ]
@@ -58,6 +62,8 @@ SUPPORT_TEST_TARGETS = [
     "//factory/support/github:github_test",
     "//factory/support/process:process_test",
     "//factory/support/process/processtest:processtest_test",
+    "//factory/support/ssh:ssh_test",
+    "//factory/support/ssh/sshtest:sshtest_test",
     "//factory/support/telemetry:telemetry_test",
     "//factory/support/testkit:testkit_test",
 ]
