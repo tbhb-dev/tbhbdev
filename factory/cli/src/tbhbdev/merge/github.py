@@ -72,6 +72,7 @@ query($owner: String!, $repo: String!, $number: Int!) {
     pullRequest(number: $number) {
       state
       isInMergeQueue
+      autoMergeRequest { enabledAt }
       mergeCommit { oid }
       timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
         nodes { ... on RemovedFromMergeQueueEvent { id reason } }

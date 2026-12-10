@@ -185,13 +185,16 @@ def test_stacked_conflict_counts_against_parent(
     git(tmp_path, "init", "-q", "-b", "main")
     git(tmp_path, "commit", "-qm", "root", "--allow-empty")
     source = tmp_path / "source.py"
+    build = tmp_path / "BUILD.bazel"
     git(tmp_path, "switch", "-qc", "parent")
     source.write_text("parent = 1\n")
-    git(tmp_path, "add", "source.py")
+    build.write_text("parent\n")
+    git(tmp_path, "add", "source.py", "BUILD.bazel")
     git(tmp_path, "commit", "-qm", "parent work")
     git(tmp_path, "switch", "-q", "main")
     source.write_text("main = 1\n")
-    git(tmp_path, "add", "source.py")
+    build.write_text("main\n")
+    git(tmp_path, "add", "source.py", "BUILD.bazel")
     git(tmp_path, "commit", "-qm", "main work")
 
     git(tmp_path, "switch", "-qc", "child", "parent")
@@ -199,13 +202,20 @@ def test_stacked_conflict_counts_against_parent(
         git(tmp_path, "merge", "--no-edit", "main")
     assert conflict.value.returncode == 1
     source.write_text("parent = 1\nmain = 1\n")
-    git(tmp_path, "add", "source.py")
+    build.write_text("parent\nmain\n")
+    git(tmp_path, "add", "source.py", "BUILD.bazel")
     git(tmp_path, "commit", "-qm", "merge main")
     source.write_text("parent = 1\nmain = 1\n" + "child = 1\n" * 10)
     git(tmp_path, "commit", "-qam", "child work")
 
-    with pytest.raises(sg.SizeCountError, match="main conflicts with parent"):
+    with pytest.raises(sg.SizeCountError) as refusal:
         sg.size_counts("parent", "HEAD", default_ref="main")
+    assert str(refusal.value) == (
+        "pr_size_count: main conflicts with parent in these files:\n"
+        "  BUILD.bazel\n"
+        "  source.py\n"
+        "The parent needs main merged into it first; merge it, then count again."
+    )
 
 
 @pytest.mark.parametrize(

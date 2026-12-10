@@ -11,10 +11,22 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/tbhbdev/factory/config"
 	"go.tbhb.dev/tbhbdev/factory/config/load"
 )
 
-const timeoutKey = "cli.github_timeout"
+const (
+	timeoutKey = "cli.github_timeout"
+	xdgHome    = "XDG_CONFIG_HOME"
+	relative   = "relative"
+	billingEnv = "BILLING_URL"
+)
+
+func billingKey(name string, kind config.Kind, def any, secret bool) config.Key {
+	return config.Key{
+		Name: name, Kind: kind, Default: def, Choices: nil, Min: 0, Max: 9, Secret: secret, RepoSafe: false,
+	}
+}
 
 func TestLayers(t *testing.T) {
 	t.Parallel()
@@ -27,7 +39,7 @@ func TestLayers(t *testing.T) {
 	options.GitDir, options.CommonDir = filepath.Join(root, "git"), filepath.Join(root, "common")
 	options.Env = map[string]string{
 		"XDG_CONFIG_DIRS": "relative:" + filepath.Join(root, "system"),
-		"XDG_CONFIG_HOME": "relative",
+		xdgHome:           relative,
 	}
 
 	var got strings.Builder
@@ -144,7 +156,7 @@ func readFixture(t *testing.T, fixtures fs.FS, file string) error {
 	var options load.Options
 
 	options.Home, options.Root = root, root
-	options.Env = map[string]string{"XDG_CONFIG_HOME": "relative"}
+	options.Env = map[string]string{xdgHome: relative}
 
 	_, err = load.Read(options)
 	if err != nil {
@@ -152,6 +164,78 @@ func readFixture(t *testing.T, fixtures fs.FS, file string) error {
 	}
 
 	return nil
+}
+
+// TestSecondSchema loads another module's keys, its environment binding and its secret file.
+func TestSecondSchema(t *testing.T) {
+	t.Parallel()
+
+	registry, err := config.Default().Extend(config.Module{
+		Keys: []config.Key{
+			billingKey("billing.url", config.KindString, "https://billing.example.com", false),
+			billingKey("billing.retries", config.KindInt, 3, false),
+			billingKey("billing.token_file", config.KindString, nil, true),
+		},
+		Env: []config.Binding{
+			{Env: billingEnv, Key: "billing.url", Parse: nil},
+			{
+				Env: "BILLING_RETRIES", Key: "billing.retries",
+				Parse: func(text string) any { return len(text) },
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := t.TempDir()
+	write(t, root, "token", "s3cret-value\n")
+	write(t, root, ".config/tbhbdev/config.toml", "[billing]\ntoken_file = '"+filepath.Join(root, "token")+"'\n")
+
+	var options load.Options
+
+	options.Registry, options.Home = &registry, root
+	options.Env = map[string]string{
+		xdgHome: relative, billingEnv: "https://env.example.com", "BILLING_RETRIES": "xxxx",
+	}
+
+	cfg, err := load.Read(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := cfg.Get("billing.url"); got.Value != "https://env.example.com" || got.Origin.Source != billingEnv {
+		t.Errorf("billing.url = %+v; want the environment value", got)
+	}
+
+	if got, _ := cfg.Get("billing.retries"); got.Value != 4 {
+		t.Errorf("billing.retries = %+v; want the parsed 4", got)
+	}
+
+	secret, err := cfg.ReadSecret("billing.token_file")
+	if err != nil || secret != "s3cret-value" {
+		t.Errorf("ReadSecret() = %q, %v", secret, err)
+	}
+
+	write(t, root, "token", "")
+
+	cfg, err = load.Read(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = cfg.ReadSecret("billing.token_file")
+	if err == nil || strings.Contains(err.Error(), "s3cret-value") ||
+		strings.Contains(err.Error(), filepath.Join(root, "token")) {
+		t.Errorf("ReadSecret() error = %v; want one that leaves out the file's path and value", err)
+	}
+
+	options.Env["BILLING_RETRIES"] = strings.Repeat("x", 10)
+
+	_, err = load.Read(options)
+	if err == nil || !strings.Contains(err.Error(), "billing.retries") {
+		t.Errorf("Read() error = %v; want one naming billing.retries", err)
+	}
 }
 
 func write(t *testing.T, root, name, content string) {
