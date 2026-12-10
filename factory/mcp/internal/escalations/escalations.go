@@ -108,20 +108,18 @@ func (f FileSource) Items(ctx context.Context, after int64) ([]Item, error) {
 
 // Row is one line of the send log: one notification and every id it covers.
 type Row struct {
-	Time  time.Time `json:"time"`
-	Key   string    `json:"key"`
-	Class string    `json:"class"`
-	IDs   []int64   `json:"ids"`
-	// Overdue lists the ids of IDs that were past their due and marked so.
-	Overdue []int64 `json:"overdue,omitempty"`
+	Time    time.Time `json:"time"`
+	Key     string    `json:"key"`
+	Class   string    `json:"class"`
+	IDs     []int64   `json:"ids"`
+	Overdue []int64   `json:"overdue,omitempty"` // the ids the notification marked overdue
 }
 
 // Config holds what an Inbox needs.
 type Config struct {
 	Source    Source
 	Sender    Sender
-	// Now is the clock; nil means time.Now.
-	Now       func() time.Time
+	Now       func() time.Time // the clock; nil means time.Now
 	Key       string
 	StatePath string
 	LogPath   string
@@ -155,47 +153,29 @@ func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 			return cursor, fmt.Errorf("read inbox: %w", err)
 		}
 
-		st, recent, err := i.readLog()
+		sent, times, err := i.readLog()
 		if err != nil {
 			return cursor, err
 		}
 
 		now := i.now()
-		pages, digest, newPage := st.plan(items, now)
-		next := cursor
 
-		for _, batch := range []struct {
-			class string
-			items []Item
-			limit int
-		}{{classPage, pages, otherLimit + btoi(newPage)}, {classDigest, digest, otherLimit}} {
-			if len(batch.items) == 0 {
-				continue
-			}
-
-			if recentCount(recent, now) >= batch.limit {
-				held = append(held, batch.items...)
+		for _, due := range sent.plan(items, now) {
+			if recentCount(times, now) >= due.limit {
+				held = append(held, due.items...)
 
 				continue
 			}
 
-			err = i.send(ctx, batch.class, batch.items, now, st)
+			err = i.send(ctx, due, now, sent)
 			if err != nil {
 				return cursor, err
 			}
 
-			recent = append(recent, now)
+			times = append(times, now)
 		}
 
-		for _, item := range items {
-			if st.pending(item) {
-				break
-			}
-
-			next = item.ID
-		}
-
-		return next, nil
+		return sent.settled(items, cursor), nil
 	})
 
 	return held, err
@@ -209,14 +189,6 @@ func (i *Inbox) now() time.Time {
 	return i.cfg.Now()
 }
 
-func btoi(b bool) int {
-	if b {
-		return 1
-	}
-
-	return 0
-}
-
 // sendState is what the send log says about this key's items.
 type sendState struct {
 	last    map[int64]time.Time
@@ -225,15 +197,15 @@ type sendState struct {
 
 // readLog returns this key's send state and the times of every send in the shared log.
 func (i *Inbox) readLog() (sendState, []time.Time, error) {
-	st := sendState{last: map[int64]time.Time{}, overdue: map[int64]bool{}}
+	sent := sendState{last: map[int64]time.Time{}, overdue: map[int64]bool{}}
 
 	file, err := os.Open(i.cfg.LogPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return st, nil, nil
+		return sent, nil, nil
 	}
 
 	if err != nil {
-		return st, nil, fmt.Errorf("open send log: %w", err)
+		return sent, nil, fmt.Errorf("open send log: %w", err)
 	}
 
 	defer func() { _ = file.Close() }()
@@ -251,25 +223,25 @@ func (i *Inbox) readLog() (sendState, []time.Time, error) {
 		times = append(times, row.Time)
 
 		if row.Key == i.hash {
-			st.record(row)
+			sent.record(row)
 		}
 	}
 
 	err = scanner.Err()
 	if err != nil {
-		return st, nil, fmt.Errorf("read send log: %w", err)
+		return sent, nil, fmt.Errorf("read send log: %w", err)
 	}
 
-	return st, times, nil
+	return sent, times, nil
 }
 
-func (st sendState) record(row Row) {
+func (sent sendState) record(row Row) {
 	for _, id := range row.IDs {
-		st.last[id] = row.Time
+		sent.last[id] = row.Time
 	}
 
 	for _, id := range row.Overdue {
-		st.overdue[id] = true
+		sent.overdue[id] = true
 	}
 }
 
@@ -279,8 +251,8 @@ func recentCount(times []time.Time, now time.Time) int {
 }
 
 // pending reports whether item may still send.
-func (st sendState) pending(item Item) bool {
-	_, sent := st.last[item.ID]
+func (sent sendState) pending(item Item) bool {
+	_, wasSent := sent.last[item.ID]
 
 	switch {
 	case item.Answered:
@@ -288,60 +260,121 @@ func (st sendState) pending(item Item) bool {
 	case item.Class == classPage:
 		return true
 	case item.Class == classDigest:
-		return !sent || (!item.Due.IsZero() && !st.overdue[item.ID])
+		return !wasSent || (!item.Due.IsZero() && !sent.overdue[item.ID])
 	}
 
 	return false
 }
 
-// plan returns the pages and digest items to send at now, and whether a page is new.
-func (st sendState) plan(items []Item, now time.Time) ([]Item, []Item, bool) {
-	var pages, fresh, overdue []Item
+// settled returns the cursor that stops before the first item that may still send.
+func (sent sendState) settled(items []Item, cursor int64) int64 {
+	for _, item := range items {
+		if sent.pending(item) {
+			break
+		}
 
-	newPage, opened := false, now
+		cursor = item.ID
+	}
+
+	return cursor
+}
+
+// notice is one notification that is due.
+type notice struct {
+	class string
+	items []Item
+	limit int
+}
+
+// plan returns the notifications due at now, pages first.
+func (sent sendState) plan(items []Item, now time.Time) []notice {
+	var out []notice
+
+	if pages, newPage := sent.pages(items, now); len(pages) > 0 {
+		out = append(out, notice{class: classPage, items: pages, limit: otherLimit + btoi(newPage)})
+	}
+
+	if digest := sent.digest(items, now); len(digest) > 0 {
+		out = append(out, notice{class: classDigest, items: digest, limit: otherLimit})
+	}
+
+	return out
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+
+	return 0
+}
+
+// pages returns the unanswered pages that are new or last sent an hour ago, and whether one is new.
+func (sent sendState) pages(items []Item, now time.Time) ([]Item, bool) {
+	var out []Item
+
+	newPage := false
 
 	for _, item := range items {
-		last, sent := st.last[item.ID]
+		last, wasSent := sent.last[item.ID]
 
 		switch {
-		case item.Answered:
-		case item.Class == classPage && !sent:
-			pages, newPage = append(pages, item), true
-		case item.Class == classPage && !now.Before(last.Add(time.Hour)):
-			pages = append(pages, item)
-		case item.Class == classDigest && !sent:
+		case item.Answered || item.Class != classPage:
+		case !wasSent:
+			out, newPage = append(out, item), true
+		case !now.Before(last.Add(time.Hour)):
+			out = append(out, item)
+		}
+	}
+
+	return out, newPage
+}
+
+// digest returns the digest items to send once the window of the first unsent one has run, with the overdue ones.
+func (sent sendState) digest(items []Item, now time.Time) []Item {
+	var fresh, overdue []Item
+
+	opened := now
+
+	for _, item := range items {
+		_, wasSent := sent.last[item.ID]
+
+		switch {
+		case item.Answered || item.Class != classDigest:
+		case !wasSent:
 			fresh = append(fresh, item)
 			if item.Time.Before(opened) {
 				opened = item.Time
 			}
-		case item.Class == classDigest && item.Due.Before(now) && !item.Due.IsZero() && !st.overdue[item.ID]:
+		case item.Due.Before(now) && !item.Due.IsZero() && !sent.overdue[item.ID]:
 			overdue = append(overdue, item)
 		}
 	}
 
 	if len(fresh) == 0 || now.Before(opened.Add(digestWindow)) {
-		return pages, nil, newPage
+		return nil
 	}
 
-	return pages, append(overdue, fresh...), newPage
+	return append(overdue, fresh...)
 }
 
-// send notifies for items and appends the send row. A notification shows at most maxLines lines; the row keeps every id.
-func (i *Inbox) send(ctx context.Context, class string, items []Item, now time.Time, st sendState) error {
-	ids, lines := make([]string, 0, len(items)), make([]string, 0, maxLines+1)
-	row := Row{Time: now, Key: i.hash, Class: class, IDs: make([]int64, 0, len(items))}
+// send notifies for the notice and appends the send row.
+// A notification shows at most maxLines lines, and the row keeps every id.
+func (i *Inbox) send(ctx context.Context, due notice, now time.Time, sent sendState) error {
+	ids, lines := make([]string, 0, len(due.items)), make([]string, 0, maxLines+1)
+	row := Row{Time: now, Key: i.hash, Class: due.class, IDs: make([]int64, 0, len(due.items)), Overdue: nil}
 
-	for n, item := range items {
-		id := strconv.FormatInt(item.ID, 10)
-		ids, row.IDs = append(ids, id), append(row.IDs, item.ID)
+	for index, item := range due.items {
+		idText := strconv.FormatInt(item.ID, 10)
+		ids, row.IDs = append(ids, idText), append(row.IDs, item.ID)
 
 		late := !item.Due.IsZero() && now.After(item.Due)
 		if late {
 			row.Overdue = append(row.Overdue, item.ID)
 		}
 
-		if n < maxLines {
-			line := "#" + id + " " + item.Summary
+		if index < maxLines {
+			line := "#" + idText + " " + item.Summary
 			if late {
 				line += " (overdue)"
 			}
@@ -350,15 +383,15 @@ func (i *Inbox) send(ctx context.Context, class string, items []Item, now time.T
 		}
 	}
 
-	if len(items) > maxLines {
-		lines = append(lines, fmt.Sprintf("and %d more", len(items)-maxLines))
+	if len(due.items) > maxLines {
+		lines = append(lines, fmt.Sprintf("and %d more", len(due.items)-maxLines))
 	}
 
-	meta := map[string]string{"class": class, "ids": strings.Join(ids, ",")}
+	meta := map[string]string{"class": due.class, "ids": strings.Join(ids, ",")}
 
 	err := i.cfg.Sender.Notify(ctx, meta, strings.Join(lines, "\n"))
 	if err != nil {
-		return fmt.Errorf("send %s: %w", class, err)
+		return fmt.Errorf("send %s: %w", due.class, err)
 	}
 
 	file, err := os.OpenFile(i.cfg.LogPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
@@ -378,7 +411,7 @@ func (i *Inbox) send(ctx context.Context, class string, items []Item, now time.T
 		return fmt.Errorf("write send log: %w", err)
 	}
 
-	st.record(row)
+	sent.record(row)
 
 	return nil
 }
