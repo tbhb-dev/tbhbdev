@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
@@ -140,6 +141,7 @@ def test_modes_and_child_environment(play_fixture: PlayFixture) -> None:
     assert (code, err) == (0, "") and "check" in out.splitlines()[0].lower()
     argv, child_env = play_fixture.stream_calls[0]
     assert "--check" in argv and "--diff" in argv
+    assert "-e" not in argv
     assert "SSH_AUTH_SOCK" not in child_env and child_env["KEEP"] == "ok"
     assert child_env["ANSIBLE_CONFIG"] == str(
         play_fixture.repo / "ops/ansible/ansible.cfg"
@@ -150,6 +152,81 @@ def test_modes_and_child_environment(play_fixture: PlayFixture) -> None:
     assert (code, err) == (0, "") and "apply" in out.splitlines()[0].lower()
     argv = play_fixture.stream_calls[0][0]
     assert "--diff" in argv and "--check" not in argv
+
+
+def test_vars_file_passes_only_the_path_to_ansible(play_fixture: PlayFixture) -> None:
+    play_fixture.install_collections()
+    vars_file = play_fixture.cwd / "vault values.yml"
+    secret = "example-vault-value"
+    vars_file.touch(mode=0o600)
+    vars_file.write_text(
+        f"nats_vault_values: {{example: {secret}}}\n", encoding="utf-8"
+    )
+    play_fixture.env["ANSIBLE_LOG_PATH"] = str(play_fixture.cwd / "ansible.log")
+    play_fixture.responses.append((4, (f"Ansible error: {secret}\n",)))
+
+    code, out, err = play_fixture.run_play(
+        "sample", "--limit", "host-a", "--vars-file", vars_file.name
+    )
+
+    assert code == 4
+    [(argv, env)] = play_fixture.stream_calls
+    assert argv[4] == "ansible-playbook"
+    assert argv[argv.index("-e") + 1] == f"@{vars_file}"
+    assert env["ANSIBLE_LOG_PATH"] == os.devnull
+    assert secret not in str(argv) + str(env) + out + err
+
+
+@pytest.mark.parametrize("mode", [0o644, 0o620, 0o400])
+def test_play_rejects_vars_file_with_the_wrong_mode(
+    play_fixture: PlayFixture, mode: int
+) -> None:
+    vars_file = play_fixture.cwd / "vars.yml"
+    vars_file.touch()
+    vars_file.chmod(mode)
+
+    code, out, err = play_fixture.run_play(
+        "sample", "--limit", "host-a", "--vars-file", str(vars_file)
+    )
+
+    assert (code, out) == (2, "")
+    assert "--vars-file" in err and "0600" in err
+    assert play_fixture.stream_calls == []
+
+
+def test_play_rejects_missing_and_nonregular_vars_files(
+    play_fixture: PlayFixture,
+) -> None:
+    vars_file = play_fixture.cwd / "vars.yml"
+    vars_file.touch(mode=0o600)
+    link = play_fixture.cwd / "link.yml"
+    link.symlink_to(vars_file)
+
+    for path in (play_fixture.cwd / "missing.yml", play_fixture.cwd, link):
+        code, out, err = play_fixture.run_play(
+            "sample", "--limit", "host-a", "--vars-file", str(path)
+        )
+        assert (code, out) == (2, "")
+        assert "--vars-file" in err
+
+    assert play_fixture.stream_calls == []
+
+
+def test_play_rejects_a_vars_file_owned_by_someone_else(
+    play_fixture: PlayFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vars_file = play_fixture.cwd / "vars.yml"
+    vars_file.touch(mode=0o600)
+    other_uid = vars_file.stat().st_uid + 1
+    monkeypatch.setattr(os, "geteuid", lambda: other_uid)
+
+    code, out, err = play_fixture.run_play(
+        "sample", "--limit", "host-a", "--vars-file", str(vars_file)
+    )
+
+    assert (code, out) == (2, "")
+    assert "--vars-file" in err and "owned" in err
+    assert play_fixture.stream_calls == []
 
 
 def test_collections_install_and_skip(play_fixture: PlayFixture) -> None:
