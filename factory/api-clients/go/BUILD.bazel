@@ -25,7 +25,7 @@ generate_client(
     contract = "//factory/api/openapi:api.yaml",
     go_mod = "//factory/api-clients/go-tools:go.mod",
     go_sum = "//factory/api-clients/go-tools:go.sum",
-    modules = "@api_client_go_modules//:modules",
+    proxy = "@api_client_go_modules//:proxy",
 )
 
 diff_test(
