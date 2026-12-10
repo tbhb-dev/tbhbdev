@@ -96,6 +96,14 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_dependency_allowance",
+    srcs = ["test_dependency_allowance.py"],
+    data = ["//factory/cli:dependency_allowance.json"],
+    imports = [".."],
+    deps = ["@cli_pip//pytest"],
+)
+
+cli_py_test(
     name = "test_issue",
     srcs = ["test_issue.py"],
     imports = [".."],
