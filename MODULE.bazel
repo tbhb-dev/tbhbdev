@@ -578,16 +578,16 @@ http_file(
     name = "docker_compose_linux_amd64",
     dev_dependency = True,
     executable = True,
-    sha256 = "af426722a8af5de812fcee30cc1c39f0639f5f723cbadefb25e5d4db054064cf",
-    url = "https://github.com/docker/compose/releases/download/v5.7.1/docker-compose-linux-x86_64",
+    sha256 = "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359",
+    url = "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64",
 )
 
 http_file(
     name = "docker_compose_linux_arm64",
     dev_dependency = True,
     executable = True,
-    sha256 = "f2f49f903240895fa764c0dca3a14548b754ad9426f6b609ccaf55ec5a3aa2a5",
-    url = "https://github.com/docker/compose/releases/download/v5.7.1/docker-compose-linux-aarch64",
+    sha256 = "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce",
+    url = "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64",
 )
 
 _SCHEMASTORE = "https://raw.githubusercontent.com/SchemaStore/schemastore/f0e072bb85076fcae82bebf058cf86520d4ea450/src/schemas/json/"
