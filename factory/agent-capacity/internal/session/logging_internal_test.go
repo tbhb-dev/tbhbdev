@@ -24,7 +24,7 @@ func TestContextLoggerReceivesRunnerRecords(t *testing.T) {
 	}
 
 	fixtureValue := setup(t, vendorClaude)
-	state := (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).begin(ctx)
+	state := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).begin(ctx)
 	state.logEnd(1, reasonChildExit)
 
 	for _, want := range []string{"session started", "session failed", "reason=" + reasonChildExit} {

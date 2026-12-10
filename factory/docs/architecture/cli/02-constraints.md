@@ -31,7 +31,7 @@ The command module's Go tests and checks have their own Bazel packages. Its chec
 
 ## Python and CI
 
-`tbhbdev-next` and the Python `tbhbdev` command coexist in `factory/cli`. Keep Python sources under `src/tbhbdev`, tests at paths that mirror their modules, and Python dependencies in `pyproject.toml`. Preserve the Python Bazel labels and command table. [Python command structure](../design/structure.md)
+`tbhbdev-next` and the Python `tbhbdev` command coexist in `factory/cli`. Keep Python sources under `src/tbhbdev`, tests at paths that mirror their modules, and Python dependencies in `pyproject.toml`. Preserve the Python Bazel labels and command table. [Python command structure](../../../cli/docs/design/structure.md)
 
 Keep Go and Python test targets in separate Bazel packages. Keep each test's dependencies within its scope and avoid catch-all test targets that would couple the languages. CI uses the Bazel dependency graph to select affected test labels and falls back to broad test patterns when selection is inconclusive.
 

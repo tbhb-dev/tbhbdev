@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "resolvable": [["codex", "example", "sha-256-64:0123456789abcdef", ""]],
+  "trailers": [{"key": "Assisted-by", "value": {"kind": "LLM", "blob_count": 1, "attributes": [
+    {"key": "harness", "value": "codex"}, {"key": "model", "value": "example"},
+    {"key": "part", "value": "review-fix"}
+  ]}}]
+}
