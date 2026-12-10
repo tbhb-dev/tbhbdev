@@ -206,17 +206,13 @@ func TestFailureKinds(t *testing.T) {
 // fake is the hand-written test double of git.Repository for callers' tests.
 // It records the calls made and replays the errors it is given.
 type fake struct {
-	calls []string
 	err   error
+	calls []string
 }
+
+var errInjected = errors.New("injected")
 
 var _ git.Repository = (*fake)(nil)
-
-func (f *fake) record(call string) error {
-	f.calls = append(f.calls, call)
-
-	return f.err
-}
 
 func (f *fake) Head() (string, error) { return "fake-head", f.record("head") }
 
@@ -232,11 +228,16 @@ func (f *fake) WorktreeAdd(_ context.Context, path, branch string) error {
 
 func (f *fake) Merge(_ context.Context, branch string) error { return f.record("merge " + branch) }
 
+func (f *fake) record(call string) error {
+	f.calls = append(f.calls, call)
+
+	return f.err
+}
+
 func TestFakeRepository(t *testing.T) {
 	t.Parallel()
 
-	failure := errors.New("injected")
-	double := &fake{calls: nil, err: failure}
+	double := &fake{err: errInjected, calls: nil}
 
 	var repository git.Repository = double
 
@@ -248,7 +249,7 @@ func TestFakeRepository(t *testing.T) {
 	}
 
 	for _, err := range failures {
-		if !errors.Is(err, failure) {
+		if !errors.Is(err, errInjected) {
 			t.Fatalf("error = %v, want the injected error", err)
 		}
 	}
