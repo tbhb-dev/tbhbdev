@@ -42,6 +42,12 @@ def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
         return vet.CheckResult(
             (vet.Finding("draft", "", "Frontmatter must be a mapping."),)
         )
+    while footer := trailers.last_paragraph(body):
+        if trailers.LLM_LINES.sub("", footer):
+            break
+        lines = body.rstrip().splitlines(keepends=True)
+        footer_lines = len(footer.splitlines())
+        body = "".join(lines[:-footer_lines]).rstrip()
     return vet.lint(body, kind, schemas, metadata=metadata)
 
 
@@ -276,8 +282,8 @@ def _evaluate(
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
     if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
-    body = trailers.LLM_LINES.sub("", raw_body or "").rstrip()
-    lint = vet.lint(f"# {issue['title']}\n\n{body}", kind, schemas)
+    body = (raw_body or "").rstrip()
+    lint = lint_draft(f"# {issue['title']}\n\n{body}", kind, schemas)
     findings = [
         CheckFinding(f.code, vet.section(f), "error", f.message) for f in lint.refusals
     ]
