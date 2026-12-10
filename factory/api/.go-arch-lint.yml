@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  command: {in: cmd/tbhbdev-api}
+  generated: {in: internal/gen}
+
+deps:
+  command: {mayDependOn: [generated]}
+  generated: {mayDependOn: [generated]}

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/api:__subpackages__"])
+
+go_library(
+    name = "gen",
+    srcs = ["api.gen.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/gen",
+    visibility = ["//factory/api:__subpackages__"],
+)
+
+genrule(
+    name = "fresh",
+    srcs = ["//factory/api/openapi:api.yaml"],
+    outs = ["fresh.go.txt"],
+    cmd = "$(execpath //factory/api/openapi:generate_server) $(execpath //factory/api/openapi:api.yaml) $@",
+    tools = ["//factory/api/openapi:generate_server"],
+)
+
+diff_test(
+    name = "gen_diff_test",
+    file1 = "api.gen.go",
+    file2 = ":fresh",
+)
+
+go_test(
+    name = "gen_test",
+    srcs = ["api_test.go"],
+    deps = [":gen"],
+)
