@@ -21,16 +21,12 @@ if TYPE_CHECKING:
 PAGINATE = ("--paginate", "--slurp")
 APP = "tbhb-dev-auto-reviews"
 BOT = f"{APP}[bot]"
-REVIEWS_BOT = "tbhb-dev-agent-reviews[bot]"
-TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
-RANGE_DIFF_IDENTICAL = re.compile(r"\d+:\s+[0-9a-f]+ = \d+:\s+[0-9a-f]+(?:\s.*)?")
 GIT_CREDENTIALS = (
     "-c",
     "credential.helper=",
     "-c",
     "credential.helper=!gh auth git-credential",
 )
-MERGE_PARENTS = 2
 ARTIFACT = "tier0-decision.json"
 
 
@@ -229,132 +225,6 @@ def find_pull(repo: str, run: Record, head: str) -> object:
     return candidates[0]
 
 
-def clean_merge_parent(repo: str, base: str, head: str) -> str | None:
-    try:
-        with TemporaryDirectory() as directory:
-            git = ("git", "-C", directory)
-            command(*git, "init", "--bare", "--quiet")
-            command(
-                *git,
-                *GIT_CREDENTIALS,
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                repo_url(repo),
-                base,
-                head,
-            )
-            parents = command(*git, "rev-list", "--no-walk", "--parents", head).split()
-            if parents[:1] != [head] or len(parents[1:]) != MERGE_PARENTS:
-                return None
-            old_head, base_prime = parents[1], parents[2]
-            command(*git, "merge-base", "--is-ancestor", base_prime, base)
-            old_base = command(*git, "merge-base", old_head, base_prime).strip()
-            range_diff = command(
-                *git,
-                "range-diff",
-                "--no-color",
-                f"{old_base}..{old_head}",
-                f"{base_prime}..{head}",
-            )
-            lines = range_diff.splitlines()
-            if not lines or not all(
-                RANGE_DIFF_IDENTICAL.fullmatch(line) for line in lines
-            ):
-                return None
-            clean_tree = command(
-                *git,
-                "merge-tree",
-                "--write-tree",
-                "--no-messages",
-                old_head,
-                base_prime,
-            ).strip()
-            head_tree = command(*git, "rev-parse", f"{head}^{{tree}}").strip()
-            return old_head if clean_tree == head_tree else None
-    except subprocess.CalledProcessError:
-        return None
-
-
-def dismissed_states(repo: str, number: object, head: str) -> dict[object, str]:
-    response = api(repo, f"issues/{number}/timeline", *PAGINATE)
-    pages = cast("list[list[Record]]", response)  # pragma: no mutate
-    states: dict[object, str] = {}
-    for page in pages:
-        for event in page:
-            if event.get("event") == "review_dismissed":
-                dismissed = record(event.get("dismissed_review") or {})
-                review_id = dismissed.get("review_id")
-                state = str(dismissed.get("state", "")).upper()
-                if (
-                    review_id is not None
-                    and state == "APPROVED"
-                    and dismissed.get("dismissal_commit_id") == head
-                ):
-                    states[review_id] = state
-    return states
-
-
-def review_outcome(review: Record, dismissed: dict[object, str] | None) -> str:
-    state = str(review.get("state", "")).upper()
-    if state == "DISMISSED" and dismissed is not None:
-        return dismissed.get(review.get("id"), "")
-    return state
-
-
-def is_trusted_reviewer(review: Record, pr_author: str) -> bool:
-    login = str(record(review.get("user") or {}).get("login", ""))
-    if not login or login.casefold() == pr_author.casefold():
-        return False
-    return (
-        login.casefold() in {BOT, REVIEWS_BOT}
-        or review.get("author_association") in TRUSTED_ASSOCIATIONS
-    )
-
-
-def previous_head_approved(
-    repo: str, number: object, old_head: str, head: str, pr_author: str
-) -> bool:
-    response = api(repo, f"pulls/{number}/reviews", *PAGINATE)
-    pages = cast("list[list[Record]]", response)  # pragma: no mutate
-    reviews = [review for page in pages for review in page]
-    if any(
-        review.get("commit_id") == head and review.get("state") == "CHANGES_REQUESTED"
-        for review in reviews
-    ):
-        return False
-    old_reviews = [
-        review
-        for review in reviews
-        if review.get("commit_id") == old_head
-        and is_trusted_reviewer(review, pr_author)
-    ]
-    if not old_reviews:
-        return False
-    dismissed = (
-        dismissed_states(repo, number, head)
-        if any(review.get("state") == "DISMISSED" for review in old_reviews)
-        else None
-    )
-    latest: dict[str, str] = {}
-    for review in old_reviews:
-        outcome = review_outcome(review, dismissed)
-        if outcome in ("APPROVED", "CHANGES_REQUESTED"):
-            login = str(record(review["user"])["login"]).casefold()
-            latest[login] = outcome
-    outcomes = set(latest.values())
-    return "APPROVED" in outcomes and "CHANGES_REQUESTED" not in outcomes
-
-
-def is_clean_base_merge(
-    repo: str, number: object, base: str, head: str, pr_author: str
-) -> bool:
-    old_head = clean_merge_parent(repo, base, head)
-    return old_head is not None and previous_head_approved(
-        repo, number, old_head, head, pr_author
-    )
-
-
 def require_tier0(
     paths: list[str], *, regular_text: bool, head: str, env: Mapping[str, str]
 ) -> None:
@@ -403,12 +273,7 @@ def evaluate(
         repo, result["pr"], paths, author, env
     )
     result["files"] = len(paths)
-    try:
-        require_tier0(paths, regular_text=regular_text, head=head, env=env)
-    except HoldError:
-        if is_clean_base_merge(repo, result["pr"], base, head, author):
-            return endpoint, base, "clean-base-merge"
-        raise
+    require_tier0(paths, regular_text=regular_text, head=head, env=env)
     return endpoint, base, "tier0"
 
 
