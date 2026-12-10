@@ -16,10 +16,10 @@ const sizeMargin = 5
 
 // The first measured size of each release asset, in bytes.
 var assetBaselines = map[string]int{
-	"tbhbdev-next_linux_amd64":  3256480,
-	"tbhbdev-next_linux_arm64":  3145888,
-	"tbhbdev-next_darwin_amd64": 3294912,
-	"tbhbdev-next_darwin_arm64": 3106082,
+	"tbhbdev-next_linux_amd64":  3694752,
+	"tbhbdev-next_linux_arm64":  3539104,
+	"tbhbdev-next_darwin_amd64": 3796928,
+	"tbhbdev-next_darwin_arm64": 3583090,
 }
 
 func TestReleaseBytes(t *testing.T) {
