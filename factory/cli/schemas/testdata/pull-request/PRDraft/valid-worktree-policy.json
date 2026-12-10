@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "policy": [{"heading": "Context", "required": true, "max_words": 3}],
+  "title": {"line": 5, "text": "chore(cli): describe drafts", "conventional": true},
+  "frontmatter": {"base": "release/next", "draft": true},
+  "sections": [{"heading": "Context", "line": 7, "has_content": true, "words": 3}],
+  "facts": {}
+}
