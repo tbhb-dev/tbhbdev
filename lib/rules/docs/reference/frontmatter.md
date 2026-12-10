@@ -30,6 +30,7 @@ Each Markdown file in the repository starts with a YAML frontmatter block, excep
 | `owner` | for Design Draft | The responsible role as a non-empty string. Optional on other types. |
 | `updated` | for Design Draft | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types. |
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
+| `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
 | `id` | no | A string matching `^[a-z0-9-]+/[SR]-[0-9]{6}$`, such as `docs/S-000001` or `docs/R-000001`. Allowed only on Spike and Research Report. |
 | `platform` | no | A non-empty string, allowed only on Spike. |

@@ -16,7 +16,7 @@ generated:
 
 # Content types
 
-The `content/` directory holds reusable document skeletons and checklists. Its first type is a design: a directory with a `README.md` and optional topic appendices. Copy [the design template](../../content/design/TEMPLATE.md), complete [the writing checklist](../../content/design/WRITING.md), and use [the review checklist](../../content/design/REVIEW.md) for independent review.
+The `content/` directory holds reusable document skeletons and checklists. Its first type is a design: a directory with a `README.md`, optional topic appendices, and an optional `reviews/` folder for reviews and responses. Copy [the design template](../../content/design/TEMPLATE.md), complete [the writing checklist](../../content/design/WRITING.md), and use [the review checklist](../../content/design/REVIEW.md) for independent review.
 
 ## Check designs
 
@@ -27,14 +27,14 @@ load("@tbhb_rules//lint:defs.bzl", "design_test")
 
 design_test(
     name = "design_test",
-    srcs = glob(["designs/*/*.md"]),
+    srcs = glob(["designs/*/*.md", "designs/*/reviews/**"]),
     forbidden_terms = ["example-session"],
 )
 ```
 
 Supply complete directories.
 
-Include each design's README and appendices. The checker finds directories containing a README or design frontmatter and treats Markdown files beside that README as appendices. Include assets and other relative link destinations in `srcs` or `data`. As with other tree checks, `glob()` stops at Bazel package boundaries. Use `filegroup` or `repo_files` contributions when designs span packages.
+Include each design's README and appendices. The checker finds directories containing a README or design frontmatter, treats Markdown files beside that README as appendices, and skips design discovery inside each draft's `reviews/` folder. Include assets and other relative link destinations in `srcs` or `data`. As with other tree checks, `glob()` stops at Bazel package boundaries. Use `filegroup` or `repo_files` contributions when designs span packages.
 
 Failures print `path:line: problem`. The check enforces:
 
@@ -42,7 +42,8 @@ Failures print `path:line: problem`. The check enforces:
 - A status table before Summary, followed by Decisions for tbhb, Already decided, Proposal, How it works, Risks and unknowns, Plan and, if appendices exist, Appendices.
 - A Summary of at most 150 words and at most 250 lines in README.md. Set `max_lines` to another limit, or `0` to turn off the line limit.
 - A `decisions_open` count matching `### D<n>.` headings within Decisions for tbhb. “None.” with no D headings counts as zero. Each D item has nonempty Recommendation, Why, If yes, If no and Reversible bullets with plain or bold labels.
-- Appendix names matching `[A-Z]-<kebab>.md`, type `Design Appendix`, `parent: README.md`, a link back to README, and a README link to every appendix.
+- An optional positive integer `reviewers` in the design README. It defaults to one.
+- Appendix names matching `[A-Z]-<kebab>.md`, type `Design Appendix`, `parent: README.md`, a link back to README, and a README link to every appendix. Move lettered review and response files such as `C-review.md` or `D-response.md` to `reviews/`.
 - Existing destinations for relative Markdown links, images and reference-link definitions, including hash-prefixed heading anchors in Markdown destinations. The checker skips remote destinations.
 - Evidence cells starting with proven, existing, new or unverified in the Risks table, regardless of case.
 
@@ -72,7 +73,7 @@ designs_index_test(
 
 Run `bazel run //:designs_index` to write `designs/README.md`.
 
-Commit the result. Run `bazel test //:designs_index_test` to reject a missing or stale index, an invalid slug, a missing README, nested designs, or any subdirectory inside a design. A repository can use this one test target because it also checks each design.
+Commit the result. Run `bazel test //:designs_index_test` to reject a missing or stale index, an invalid slug, a missing README, or a subdirectory other than `reviews/` inside a design. A repository can use this one test target because it also checks each design.
 
 Both targets accept `out` (default `designs/README.md`), `forbidden_terms` and `max_lines`. The directory containing `out` is the designs root. Generator paths are workspace relative even when its `BUILD.bazel` file is in a subpackage. A test's `strip_prefix` changes its copied tree root.
 
