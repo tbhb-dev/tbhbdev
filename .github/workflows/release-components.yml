@@ -10,8 +10,9 @@ name: release-components
 # GitHub release with the merged pull requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
 #
-# When the API component is released at the merged commit, the image job checks
-# out that release tag, so a rerun never builds newer code. It builds the image,
+# When this run releases the API component, the image job checks out the tag the
+# release job wrote, which can name an earlier merge than the triggering commit,
+# so a rerun never builds newer code. It builds the image,
 # pushes it by digest, attests the digest, adds the version tags and uploads
 # release-image.json (the digest and Compose hashes) to the release. The last
 # step pulls the image without credentials and fails if the package is
@@ -34,6 +35,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: component-release
+    outputs:
+      api-tag: ${{ steps.publish.outputs.api-tag }}
     steps:
       - name: Checkout main with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -51,17 +54,24 @@ jobs:
           permission-contents: write
 
       - name: Tag and publish each changed component
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ steps.release-token.outputs.token }}
           COMPONENTS: ${{ vars.RELEASE_COMPONENTS }}
+          API_COMPONENT: factory/api
         run: |
           set -euo pipefail
           gh auth setup-git
           for component in $COMPONENTS; do
+            before=$(git for-each-ref --count=1 --sort=-version:refname \
+              --format='%(refname:short)' "refs/tags/$component/v*")
             bash factory/go-vanity/release_component.sh "$component"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
+            if [[ $component == "$API_COMPONENT" && $tag != "$before" ]]; then
+              echo "api-tag=$tag" >>"$GITHUB_OUTPUT"
+            fi
             if [[ -n $tag ]] && ! gh release view "$tag" >/dev/null 2>&1; then
               notes=$(git tag -l --format='%(contents)' "$tag")
               gh release create "$tag" --verify-tag --title "$tag" --notes "$notes"
@@ -92,13 +102,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Find the release at this commit
+      - name: Find the release of this run
         id: release
         shell: bash
+        env:
+          TAG: ${{ needs.release.outputs.api-tag }}
         run: |
           set -euo pipefail
-          tags=$(git tag --points-at "$GITHUB_SHA" --list "$COMPONENT/v*" --sort=-version:refname)
-          tag=${tags%%$'\n'*}
+          tag=$TAG
           first=true
           all=$(git tag --list "$COMPONENT/v*")
           if [[ $all == *$'\n'* ]]; then first=false; fi
