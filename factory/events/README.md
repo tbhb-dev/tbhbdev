@@ -4,9 +4,11 @@ A walking skeleton for the events service, built as `tbhbdev-events`. It runs wi
 
 - `serve` answers `GET /healthz` and `GET /readyz`, and drains on `SIGINT` or `SIGTERM`.
 - `healthcheck` requests `/healthz` of a running `serve` and exits 1 on failure.
-- `version` prints the build version.
+- `version` prints the build version, or `{"version": ...}` with `--json`.
 
-Listen address: `-listen` or `TBHBDEV_EVENTS_LISTEN`, default `:8080`.
+Listen address: `--listen` or `TBHBDEV_EVENTS_LISTEN`, default `:8080`.
+
+The leaves run on the shared factory support packages: `command` builds the root, `errs` maps errors to exit codes, and `output` writes results and diagnostics.
 
 Layers and their import contract: `.go-arch-lint.yml`.
 

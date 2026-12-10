@@ -1,21 +1,25 @@
 ---
 type: Architecture Overview
 title: Cross-cutting concepts
-description: The session and styling rules that every page of the web app follows.
+description: The session, error, and logging rules that all pages share.
 tags: [architecture, web]
 status: draft
 ---
 
 # 8. Cross-cutting concepts
 
-## Sessions
+## Session
 
-`factory/auth/session` seals a session under the first key of a secret file of `id:hex` lines and opens it under any listed key. To rotate a key, add a new first line. `session.ParseSetCookie` rejects any cookie that has a Domain attribute.
-
-## Styling
-
-Pages use the tokens from `lib/design` instead of copied values.
+The session gate runs first on each page route. The web app opens the cookie and never writes it. Key rotation follows the auth module: add a new first key and keep the old keys listed until old cookies expire.
 
 ## Errors
 
-A page shows a failed API call as an error state and keeps the response status. The web app has no error handling code yet.
+A 401 from the API redirects to sign-in, a 404 shows not found, and any other failure shows 503. The page never shows an upstream error body.
+
+## Logging
+
+The server logs one line per request with the method, path, status, and duration. It never logs a cookie value, a query string, or a response body.
+
+## Health
+
+The server serves `/healthz` for liveness and `/readyz` for readiness, like the API and the events service.

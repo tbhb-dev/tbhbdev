@@ -5,18 +5,20 @@ load("@tbhb_rules_structurizr//:defs.bzl", "structurizr_workspace")
 
 repo_files()
 
-exports_files(["workspace.dsl"])
-
 arc42_docs(
     name = "arc42_docs_test",
     srcs = glob(["*.md"]),
 )
 
-# The test renders the workspace without maintaining committed exports.
+# The exports are not committed yet, so only the render and lint targets run.
 structurizr_workspace(
-    name = "web",
-    testonly = True,
-    data = ["//factory/docs/architecture/factory:workspace.dsl"],
+    name = "workspace",
+    data = [
+        "//factory/docs/architecture/factory:workspace.dsl",
+    ] + glob([
+        "*.md",
+        "decisions/*.md",
+    ]),
     diagrams_dir = "diagrams",
     dsl = "workspace.dsl",
     tags = ["manual"],
@@ -24,8 +26,8 @@ structurizr_workspace(
 )
 
 sh_test(
-    name = "renders_workspace_test",
-    srcs = ["renders_workspace_test.sh"],
-    args = ["$(rlocationpath :web.renders)"],
-    data = [":web.renders"],
+    name = "renders_web_workspace_test",
+    srcs = ["renders_web_workspace_test.sh"],
+    args = ["$(rlocationpath :workspace.renders)"],
+    data = [":workspace.renders"],
 )

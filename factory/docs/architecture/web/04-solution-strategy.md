@@ -1,22 +1,19 @@
 ---
 type: Architecture Overview
 title: Solution strategy
-description: The decisions behind the web app and the quality goal each one serves.
+description: The decisions that set the structure of the web app.
 tags: [architecture, web]
 status: draft
 ---
 
 # 4. Solution strategy
 
-## Strategy
-
-| Decision | Serves |
+| Goal | Approach |
 | --- | --- |
-| The web server seals and opens the session while the frontend stays away from the cookie. | Safety |
-| The frontend calls the factory API through one client. | Clarity |
-| Pages take their styling from design tokens. | Reuse |
-| The contract in `factory/api/openapi/api.yaml` comes first. A page that needs new data waits for an endpoint. | Clarity |
+| Read-only first | Render each page from API calls and drop state when the request ends. |
+| One sign-in | Redirect to the auth service and read its cookie. Skip a second login. |
+| One origin | Serve the root of the host. Leave `/api`, `/auth`, and `/events` to their services. |
+| Isolation | Run the web server as its own service with its own port and health checks. |
+| Simplicity | Call the API through one generated client. A contract change then fails the build. |
 
-## Status
-
-All four decisions are design. The first rests on `factory/auth/session`, which exists. The other three have no code.
+The session gate runs before any page renderer. The API client is the one component that calls another service. A renderer never reads the cookie directly.

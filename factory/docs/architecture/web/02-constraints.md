@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Constraints
-description: The repository rules and existing modules that bound the web app.
+description: The repository, routing, and session rules that bound the web app.
 tags: [architecture, web]
 status: draft
 ---
@@ -10,16 +10,25 @@ status: draft
 
 ## Repository rules
 
-Only `factory/` packages depend on `factory/` internals. Products use `lib/` only. The web app is a factory project, so it may use `factory/api` and `factory/auth` and may use `lib/design`. `lib/` must not depend on the web app.
+- The web app belongs in `factory/`. It may import `lib/` and other `factory/` packages. A product can't depend on it.
+- Bazel builds and tests it. A test can't use the network.
+- The Apache-2.0 license header and `REUSE.toml` rules apply to each file.
 
-## Existing modules
+## Routing
 
-| Module | Constraint |
-| --- | --- |
-| `factory/api` | The OpenAPI file `openapi/api.yaml` defines the endpoints. The web app calls the endpoints listed there. |
-| `factory/auth` | `session.Seal` and `session.Open` define the session format. `session.Cookie` builds the `__Host-session` cookie with `Secure`, `HttpOnly`, `SameSite=Lax`, and an empty Domain. |
-| `lib/design` | Tokens come from the design system packages. Pages don't copy their values. |
+Traefik routes by host and path prefix. The router named `web` has no prefix and the lowest priority, so it takes every path that `/api`, `/events`, or `/auth` doesn't claim. The web server must never serve those three prefixes. Traefik forwards to port 3000.
 
-## Open items
+| Router | Prefix | Backend port |
+| --- | --- | --- |
+| `web` | none | 3000 |
+| `api` | `/api` | 8000 |
+| `events` | `/events` | 8000 |
+| `auth` | `/auth` | 8000 |
 
-Nobody has picked the browser framework, the bundler, or the Bazel rules for the frontend. The maintainers of `factory/` resolve them in an architecture decision before the first code merges.
+## Sessions
+
+The `factory/auth` module seals the session into the `__Host-session` cookie with `Secure`, `HttpOnly`, `SameSite=Lax`, and no `Domain`. The web app opens that cookie with `session.Open`. It never sets a cookie with a `Domain` attribute, and `session.ParseSetCookie` refuses one.
+
+## Operations
+
+Traefik ends HTTPS on port 8443. The web server speaks plain HTTP on the internal network. It ignores request headers that a client can set.

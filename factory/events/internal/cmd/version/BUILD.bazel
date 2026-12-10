@@ -11,4 +11,5 @@ go_library(
     srcs = ["version.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/events/internal/cmd/version",
     visibility = ["//factory/events:__subpackages__"],
+    deps = ["//factory/support/output"],
 )

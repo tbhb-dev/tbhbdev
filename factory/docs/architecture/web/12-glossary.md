@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Glossary
-description: The terms the web app pages use.
+description: The terms the web architecture pages use.
 tags: [architecture, web]
 status: draft
 ---
@@ -10,7 +10,11 @@ status: draft
 
 | Term | Meaning |
 | --- | --- |
-| Web app | The planned browser view of the factory. |
-| Factory API | The HTTP service defined by `factory/api/openapi/api.yaml`. |
-| Session cookie | The `__Host-session` cookie that `factory/auth/session` builds. It has `Secure`, `HttpOnly`, `SameSite=Lax`, and an empty Domain. |
-| Design tokens | The shared color, type, and spacing values in `lib/design`. |
+| Web app | The planned browser front end of the factory. |
+| Web server | The one container of the web app. It listens on port 3000. |
+| Session | The sealed record that the auth service issues after sign-in. |
+| Session cookie | The `__Host-session` cookie that stores the session. |
+| Session gate | The component that opens the cookie before any page renders. |
+| Catch-all | The Traefik router with no path prefix and the lowest priority. |
+| Factory API | The HTTP service under `/api` that the OpenAPI contract describes. |
+| Page renderer | The component that builds a page from API data. |

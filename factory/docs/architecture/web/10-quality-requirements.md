@@ -1,19 +1,19 @@
 ---
 type: Architecture Overview
 title: Quality requirements
-description: The quality scenarios for the web app.
+description: The scenarios that measure each quality goal.
 tags: [architecture, web]
 status: draft
 ---
 
 # 10. Quality requirements
 
-## Scenarios
-
-| Quality | Scenario | Check |
+| Goal | Scenario | Measure |
 | --- | --- | --- |
-| Safety | A cookie with a Domain attribute arrives. The app treats the request as having no session. | The `session.ParseSetCookie` tests in `factory/auth/session` cover the rejection. |
-| Safety | A cookie sealed under a retired key arrives after rotation. The app opens it while the key stays in the secret file. | The `session.Open` tests in `factory/auth/session`. |
-| Clarity | A page reads an endpoint missing from the contract. The review rejects it. | Review of the page against `factory/api/openapi/api.yaml`. |
+| Safety | A request has a missing, forged, or expired cookie. | The server redirects and returns no page data. A test covers each case. |
+| Isolation | The web container stops. | `/api/v1/version`, `/auth`, and `/events` still respond through Traefik. |
+| Simplicity | A maintainer adds a page. | The change touches the renderer and the API client, and no routing file. |
+| Privacy | A request arrives with a cookie. | No log line contains the cookie value. |
+| Contract | The API contract changes. | The generated client fails to compile until the page code matches. |
 
-The first two checks cover the library. The web server has no tests yet.
+The app has no code yet, so none of these checks exists. Each scenario becomes a test in the change that adds the matching component.

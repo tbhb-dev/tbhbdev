@@ -1,30 +1,36 @@
 ---
 type: Architecture Overview
 title: Introduction and goals
-description: The purpose of the web app, its users, and what exists on main today.
+description: The purpose, users, and quality goals of the planned web app.
 tags: [architecture, web]
 status: draft
 ---
 
 # 1. Introduction and goals
 
-## Overview
+## Summary
 
-The web app is the planned browser view of the factory. A [contributor](workspace.dsl) opens it to read factory state without the command-line tool. Main has no web app code yet. These pages record the design and the pieces it builds on, and each page marks what exists.
+The web app is the browser front end of the factory, and the code for it doesn't exist yet. Traefik already routes the root of the factory domain to a service named `web` on port 3000, which is the slot for this app. These pages set out the intended design for the first code change to follow.
+
+The [root workspace](../factory/workspace.dsl) defines the contributor role. The [web workspace](workspace.dsl) extends it with the web app and its planned components, and adds the services around them.
+
+## Users
+
+- Contributors open pages in a browser to see factory state.
+- Maintainers change the app and review those changes.
 
 ## Goals
 
 | Goal | Meaning |
 | --- | --- |
-| Show factory state | A contributor reads state from the factory API in a browser. |
-| Reuse shared pieces | Sessions use `factory/auth`, the API contract comes from `factory/api`, and styling comes from `lib/design`. |
-| Stay in the factory | The app belongs in `factory/` and depends on no product. |
+| Read-only first | The first pages show data that the factory API already serves. The app has no database. |
+| One sign-in | A visitor signs in once through the auth service. The web app never handles passwords. |
+| One origin | Pages, API calls, and sign-in share one host. The session cookie works without a `Domain` attribute. |
 
 ## Quality goals
 
 | Goal | Scenario |
 | --- | --- |
-| Safety | A request arrives with a session cookie that has a Domain attribute. The app rejects it. |
-| Clarity | Each page lists the API endpoint it reads, so a reviewer can trace every screen to a contract. |
-
-The [workspace](workspace.dsl) extends the [root workspace](../factory/workspace.dsl).
+| Safety | A request without a valid session cookie gets a redirect to sign-in and no page data. |
+| Isolation | The web server fails and `/api`, `/auth`, and `/events` keep working. |
+| Simplicity | A new page needs a renderer and an API call. Routing stays the same. |
