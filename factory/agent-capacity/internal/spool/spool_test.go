@@ -64,7 +64,8 @@ func TestWriteAtomic(t *testing.T) {
 	snapshot.ObservedAt = snapshot.ObservedAt.In(time.FixedZone("offset", 3600))
 
 	if os.Getenv(spoolChildEnv) == "1" {
-		syscall.Umask(0o200)
+		mask := syscall.Umask(0o200)
+		defer syscall.Umask(mask)
 
 		snapshot.Data = json.RawMessage(replacement)
 		require.NoError(t, Write(".", snapshot))
