@@ -205,8 +205,8 @@ func TestFailureKinds(t *testing.T) {
 
 // fakeRepository is a test double for callers that accept git.Repository.
 type fakeRepository struct {
-	branches []string
 	head     string
+	branches []string
 }
 
 var _ git.Repository = (*fakeRepository)(nil)
