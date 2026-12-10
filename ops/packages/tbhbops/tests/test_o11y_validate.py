@@ -506,9 +506,16 @@ def test_temporal_task_backlog_rule_needs_growth_and_no_pollers() -> None:
     ]
 
 
-def test_no_alert_rule_selects_the_removed_gateway() -> None:
+def test_removed_gateway_alert_is_deleted_from_provisioned_groups() -> None:
     *_, rules = real_inputs()
-    assert "event-gateway" not in rules
+    document = yaml.safe_load(rules)
+    assert document["deleteRules"] == [
+        {"orgId": 1, "uid": "event-gateway-store-unavailable"}
+    ]
+    assert "event-gateway-store-unavailable" not in {
+        rule["uid"] for group in document["groups"] for rule in group["rules"]
+    }
+    assert all(group["name"] != "event-gateway" for group in document["groups"])
 
 
 @pytest.mark.parametrize(

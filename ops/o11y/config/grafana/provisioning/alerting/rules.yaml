@@ -22,6 +22,12 @@
 # The metrics query rule owns notifications for failed Mimir evaluations.
 apiVersion: 1
 
+# Grafana keeps provisioned rules in its database, so an upgrade deletes a
+# retired rule only when it is named here.
+deleteRules:
+  - orgId: 1
+    uid: event-gateway-store-unavailable
+
 groups:
   - orgId: 1
     name: o11y
