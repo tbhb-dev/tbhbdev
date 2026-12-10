@@ -8,12 +8,21 @@ allow:
   depOnAnyVendor: false
   deepScan: false
 
+vendors:
+  cobra: {in: github.com/spf13/cobra}
+  config: {in: [go.tbhb.dev/tbhbdev/factory/config, go.tbhb.dev/tbhbdev/factory/config/load]}
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+
 components:
-  command: {in: cmd/tbhbdev-api}
+  entry: {in: cmd/tbhbdev-api}
+  wiring: {in: internal/cli}
+  httpin: {in: internal/adapters/httpin}
+  healthprobe: {in: internal/adapters/healthprobe}
   generated: {in: internal/gen}
 
 deps:
-  command:
-    mayDependOn: [generated]
-  generated:
-    mayDependOn: [generated]
+  entry: {mayDependOn: [wiring], canUse: [support]}
+  wiring: {mayDependOn: [httpin, healthprobe], canUse: [cobra, config, support]}
+  httpin: {mayDependOn: [generated]}
+  healthprobe: {mayDependOn: [healthprobe]}
+  generated: {mayDependOn: [generated]}

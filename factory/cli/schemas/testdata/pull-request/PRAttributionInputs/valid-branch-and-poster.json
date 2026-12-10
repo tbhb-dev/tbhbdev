@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "commits": [{"key": "Generated-by", "value": {"kind": "tbhbdev", "blob_count": 1, "attributes": [
+    {"key": "command", "value": "pr"}, {"key": "version", "value": "1"}
+  ]}}],
+  "posting": {"kind": "LLM", "blob_count": 1, "attributes": [
+    {"key": "harness", "value": "codex"}, {"key": "model", "value": "example"},
+    {"key": "started_at", "value": "2024-02-29T00:00:00Z"}
+  ]}
+}

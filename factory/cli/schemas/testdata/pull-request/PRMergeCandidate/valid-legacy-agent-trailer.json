@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "kind": "agent",
+  "subject": {"line": 1, "text": "fix(cli): preserve legacy descriptions (#42)", "conventional": true},
+  "first_line": "## Why",
+  "has_message": true,
+  "sections": [
+    {"heading": "Why", "line": 1, "has_content": true},
+    {"heading": "Behavior change", "line": 4, "has_content": true},
+    {"heading": "Verification", "line": 7, "has_content": true}
+  ],
+  "facts": {},
+  "trailers": [{"key": "Generated-by", "value": {"kind": "LLM", "blob_count": 1, "attributes": [
+    {"key": "harness", "value": "codex"}, {"key": "model", "value": "example"}
+  ]}}],
+  "git_round_trip": true
+}

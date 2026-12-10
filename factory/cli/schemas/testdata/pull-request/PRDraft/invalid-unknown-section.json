@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "policy": [{"heading": "Why", "required": false}],
+  "title": {"line": 1, "text": "chore(cli): describe drafts", "conventional": true},
+  "frontmatter": {},
+  "sections": [{"heading": "Other", "line": 3, "has_content": true, "words": 1}],
+  "facts": {}
+}

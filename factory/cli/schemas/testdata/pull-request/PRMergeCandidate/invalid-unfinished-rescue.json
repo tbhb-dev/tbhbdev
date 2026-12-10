@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "kind": "human",
+  "subject": {"line": 1, "text": "fix(cli): preserve legacy descriptions (#42)", "conventional": true},
+  "first_line": "Unfinished rescue draft: replace this body before merging.",
+  "has_message": true,
+  "sections": [
+    {"heading": "Why", "line": 3, "has_content": true},
+    {"heading": "Behavior change", "line": 6, "has_content": true},
+    {"heading": "Verification", "line": 9, "has_content": true}
+  ],
+  "facts": {},
+  "trailers": []
+}
