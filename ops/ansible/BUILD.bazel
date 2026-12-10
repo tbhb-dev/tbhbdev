@@ -83,7 +83,6 @@ ansible_syntax_check_test(
         "playbooks/codex-cli.yml",
         "playbooks/connect-token.yml",
         "playbooks/deploy-runner-vm.yml",
-        "playbooks/event-gateway.yml",
         "playbooks/first-run.yml",
         "playbooks/host-health-proof.yml",
         "playbooks/host-health.yml",

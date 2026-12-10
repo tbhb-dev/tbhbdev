@@ -506,35 +506,9 @@ def test_temporal_task_backlog_rule_needs_growth_and_no_pollers() -> None:
     ]
 
 
-def test_gateway_storage_error_alert_rule() -> None:
+def test_no_alert_rule_selects_the_removed_gateway() -> None:
     *_, rules = real_inputs()
-    group = next(
-        group
-        for group in yaml.safe_load(rules)["groups"]
-        if group["name"] == "event-gateway"
-    )
-    assert group["interval"] == "1m"
-    (rule,) = group["rules"]
-    assert rule["uid"] == "event-gateway-store-unavailable"
-    assert (rule["for"], rule["noDataState"], rule["execErrState"]) == (
-        "0s",
-        "OK",
-        "KeepLast",
-    )
-    assert "notification_settings" not in rule
-    query, threshold = rule["data"]
-    assert query["datasourceUid"] == "loki"
-    assert query["model"]["queryType"] == "instant"
-    assert query["model"]["expr"] == (
-        'sum by (provider, delivery) (count_over_time({service_name="event-gateway"}'
-        ' | json msg="msg", reason="reason", provider="provider", delivery="delivery"'
-        ' | __error__="" | msg="webhook received" | reason="store_unavailable" [15m]))'
-    )
-    assert threshold["refId"] == rule["condition"]
-    assert threshold["model"]["expression"] == query["refId"]
-    assert threshold["model"]["conditions"] == [
-        {"evaluator": {"type": "gt", "params": [0]}}
-    ]
+    assert "event-gateway" not in rules
 
 
 @pytest.mark.parametrize(

@@ -36,7 +36,7 @@ This standard applies to all Go modules, internal packages, shared support packa
 
 ## How it's checked
 
-Go modules define a `go_arch_lint_test` target backed by their `.go-arch-lint.yml` file (`//factory/agent-capacity:go_arch_lint_test`, `//factory/event-gateway:go_arch_lint_test`, `//factory/github-metrics:go_arch_lint_test`).
+Go modules define a `go_arch_lint_test` target backed by their `.go-arch-lint.yml` file (`//factory/agent-capacity:go_arch_lint_test`, `//factory/github-metrics:go_arch_lint_test`).
 Per-module `golangci_lint_test` targets enforce `depguard` and `forbidigo` rules, and Bazel's `testonly` attribute and `//factory:visibility_test` prevent illegal package edges across modules.
 
 ## Exceptions
