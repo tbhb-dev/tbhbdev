@@ -42,7 +42,10 @@ const (
 	exitUsage   = 2 // A flag is missing or invalid.
 )
 
-var errNoCertificate = errors.New("no certificate in file")
+var (
+	errNoCertificate = errors.New("no certificate in file")
+	errUsage         = errors.New(usage)
+)
 
 type config struct {
 	address string
@@ -64,7 +67,10 @@ type config struct {
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	streams := output.Streams{Stdout: stdout, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
 	// Keep the fixed text protocol that the deployment commands use.
-	writer, _ := output.Resolve(nil, output.Plain, nil, streams) //nolint:errcheck // Plain is always valid here.
+	writer, err := output.Resolve(nil, output.Plain, nil, streams)
+	if err != nil {
+		return report(writer, err, exitFailure)
+	}
 
 	if isCommand(args, certificateCommand, statusCommand) {
 		return runStatus(args[2:], writer)
@@ -98,13 +104,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
 	}
 
-	err := flags.Parse(args)
+	err = flags.Parse(args)
 	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
-		(applying && cfg.hosts == "") || (!applying && cfg.host == "") ||
+		(cfg.hosts == "" && cfg.host == "") ||
 		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
-		_ = writer.Progress(usage) //nolint:errcheck // The usage exit code takes precedence.
-
-		return exitUsage
+		return report(writer, errUsage, exitUsage)
 	}
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
@@ -122,6 +126,15 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	return exitOK
+}
+
+func report(writer output.Writer, err error, code int) int {
+	writeErr := writer.Diagnostic(err)
+	if writeErr != nil {
+		return exitFailure
+	}
+
+	return code
 }
 
 // isCommand reports whether args start with the two command words.

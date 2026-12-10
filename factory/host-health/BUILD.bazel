@@ -53,6 +53,7 @@ go_fix_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@host_health_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_arch_lint_test(
@@ -61,6 +62,7 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_scan_test(
@@ -86,6 +88,7 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@host_health_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 format_test(

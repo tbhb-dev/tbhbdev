@@ -37,6 +37,7 @@ const (
 var (
 	errNoChain   = errors.New("the file carries no certificate")
 	errWrongHost = errors.New("the leaf does not carry the URI of the host")
+	errCertUsage = errors.New(certUsage)
 )
 
 type certConfig struct {
@@ -57,9 +58,7 @@ func runStatus(args []string, writer output.Writer) int {
 
 	err := flags.Parse(args)
 	if err != nil || flags.NArg() != 0 || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
-		_ = writer.Progress(certUsage) //nolint:errcheck // The usage exit code takes precedence.
-
-		return exitUsage
+		return report(writer, errCertUsage, exitUsage)
 	}
 
 	roots, err := loadRoots(cfg.root)
@@ -67,14 +66,11 @@ func runStatus(args []string, writer output.Writer) int {
 		var state string
 
 		state, err = leafState(cfg, roots, time.Now())
-		_ = writer.Result(state, nil) //nolint:errcheck // The exit code reflects certificate status.
+		err = errors.Join(err, writer.Result(state, nil))
 	}
 
 	if err != nil {
-		//nolint:errcheck // The underlying failure determines the exit code.
-		_ = writer.Diagnostic(fmt.Errorf("host-health: %w", err))
-
-		return exitFailure
+		return report(writer, fmt.Errorf("host-health: %w", err), exitFailure)
 	}
 
 	return exitOK
