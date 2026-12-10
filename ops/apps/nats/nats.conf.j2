@@ -1,4 +1,5 @@
-{#- One nats-server config for both host classes: "voter" runs JetStream, "storage" does not. -#}
+{#- One nats-server config for every host class: "voter" and "single" run JetStream, "storage" does not.
+    "single" is not clustered, so it writes no cluster block. -#}
 {#- q() writes a string the way the nats config reader wants it: it knows no \u escape. -#}
 {%- macro q(value) -%}
 "{{ value | string | replace("\\", "\\\\") | replace('"', '\\"') }}"
@@ -35,7 +36,7 @@ cluster {
   ]
 }
 {% endif %}
-{% if node_class == "voter" %}
+{% if node_class in ["voter", "single"] %}
 jetstream {
   store_dir: {{ q(store_dir) }}
 }

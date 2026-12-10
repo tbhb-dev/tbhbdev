@@ -1,7 +1,15 @@
 ---
 nats_host_class: voter
-# The server's resource limits: an inventory can override them. The unit sets no CPU quota while it is empty.
+# Ports, the memory cap and the container name are inputs, so a second server can sit beside this one.
+nats_client_port: 4222
+nats_cluster_port: 6222
+nats_monitor_port: 8222
+# The memory cap and the CPU quota: an inventory can override them. The unit sets no CPU quota while it is empty.
 nats_memory_max: 4G
 nats_cpu_quota: ""
+nats_container_name: nats
+# The single host class's CPU limit and the environment label its container carries.
+nats_cpus: 1
+nats_environment: lab
 # No routes means one server with no cluster block.
 nats_routes: []
