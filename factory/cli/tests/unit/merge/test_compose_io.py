@@ -7,7 +7,9 @@ import json
 
 import pytest
 from unit.merge.fake_github import Tools, read_back
+lazy from pytest_mock import MockerFixture
 
+from tbhbdev import cue_runtime
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.merge.body import WIDTH
 from tbhbdev.merge.compose import build_message
@@ -285,3 +287,11 @@ def test_valid_final_trailers_do_not_excuse_a_stray_trailer(kind: str) -> None:
 def test_malformed_final_block_names_its_line_and_repair_command() -> None:
     with pytest.raises(SystemExit, match=r"invalid trailer block: line 3: .*pr edit"):
         message_of(f"Why.\n\nAssisted-by:\n{GEN}\n")
+
+
+@pytest.mark.usefixtures("tools")
+def test_a_missing_cue_stops_the_merge(mocker: MockerFixture) -> None:
+    error = cue_runtime.CUEError("no cue")
+    mocker.patch.object(cue_runtime, "resolve", autospec=True, side_effect=error)
+    with pytest.raises(SystemExit, match="merge validation could not run: no cue"):
+        message_of("## Why\n\nw\n")

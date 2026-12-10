@@ -927,15 +927,6 @@ def test_a_failed_result_row_only_warns(
     assert len(bypass.merges) == 1
 
 
-def merge_client(
-    monkeypatch: pytest.MonkeyPatch, handler: httpx2.MockTransport
-) -> None:
-    def client(token: str) -> httpx2.Client:
-        return open_client(token, transport=handler)
-
-    monkeypatch.setattr(command, "github_client", client)
-
-
 @pytest.mark.parametrize(
     ("answer", "expected"),
     [
@@ -944,33 +935,28 @@ def merge_client(
             httpx2.Response(405, json={"message": "Head was modified"}),
             (405, "Head was modified"),
         ),
+        (httpx2.ConnectError("no route"), (0, "ConnectError")),
     ],
 )
 def test_put_merge_returns_the_status_and_github_message(
     monkeypatch: pytest.MonkeyPatch,
-    answer: httpx2.Response,
+    answer: httpx2.Response | httpx2.ConnectError,
     expected: tuple[int, str],
 ) -> None:
     seen: list[httpx2.Request] = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         seen.append(request)
+        if isinstance(answer, httpx2.ConnectError):
+            raise answer
         return answer
 
-    merge_client(monkeypatch, httpx2.MockTransport(handle))
+    def client(token: str) -> httpx2.Client:
+        return open_client(token, transport=httpx2.MockTransport(handle))
+
+    monkeypatch.setattr(command, "github_client", client)
     assert command.put_merge("tok", BYPASS_REPO, 12, {"sha": "s"}) == expected
     (request,) = seen
     assert request.method == "PUT"
     assert request.url.path == f"/repos/{BYPASS_REPO}/pulls/12/merge"
     assert request.headers["Authorization"] == "Bearer tok"
-
-
-def test_put_merge_reports_a_transport_error_as_status_zero(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def refuse(request: httpx2.Request) -> httpx2.Response:
-        message = "no route"
-        raise httpx2.ConnectError(message, request=request)
-
-    merge_client(monkeypatch, httpx2.MockTransport(refuse))
-    assert command.put_merge("tok", BYPASS_REPO, 12, {}) == (0, "ConnectError")
