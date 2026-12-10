@@ -250,11 +250,13 @@ jobs:
           RENOVATE_ALLOWED_UNSAFE_EXECUTIONS: '["bazelModDeps"]'
           # Safe mode reads this environment setting for npm tool locks.
           RENOVATE_CUSTOM_ENV_VARIABLES: '{"MISE_NPM_PACKAGE_MANAGER":"npm"}'
-          # The only post-upgrade commands, anchored so nothing else matches.
+          # Post-upgrade commands, anchored so nothing else matches.
           # rules-cloudflare.json5 attaches both commands to Wrangler updates
           # and its group and runs them in the Cloudflare smoke workspace.
+          # The root config refreshes the Go API client proxy on module updates.
           RENOVATE_ALLOWED_COMMANDS: '["^bazelisk run //:worker_types_test\\.update$",
-            "^bazelisk run //nested:worker_types_test\\.update$"]'
+            "^bazelisk run //nested:worker_types_test\\.update$",
+            "^node factory/api-clients/go-tools/update_proxy\\.mjs$"]'
           # The custom.dugite datasource calls api.github.com with hostType
           # "custom", which the platform token does not cover. Registered
           # host-rule tokens are sanitized from Renovate's logs. Keep this
