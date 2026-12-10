@@ -14,10 +14,12 @@ components:
   edit: {in: "edit"}
   kind: {in: "kind"}
   ref: {in: "ref"}
+  schema: {in: "schema"}
 
 deps:
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
   ref: {mayDependOn: [ref]}
+  schema: {mayDependOn: [schema]}
   kind: {mayDependOn: [kind, doc, ref]}
