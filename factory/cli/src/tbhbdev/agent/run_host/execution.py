@@ -10,6 +10,7 @@ from pathlib import Path
 from tbhbdev.agent import (
     admission,
     credentials,
+    design_context,
     go_sections,
     host_tools,
     process_group,
@@ -17,6 +18,7 @@ from tbhbdev.agent import (
     render,
     shims,
 )
+from tbhbdev.agent.decisions.runfiles_names import DESIGNS
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.run_host import (
     completion,
@@ -166,6 +168,12 @@ def prepare_brief(
         prompt += go_sections.render(kind, workspace, paths, tracked.split("\0"))
     if run.request.profile is Profile.REVIEW:
         prompt = f"{prompt.rstrip('\n')}\n\n{design_report.section(run, text)}\n"
+    prompt += design_context.section(
+        run.files.path(DESIGNS.removeprefix(".")),
+        run.tmpdir,
+        workspace,
+        run.request.profile,
+    )
     run.files.write("prompt", prompt)
     if not needs_shims:
         run.files.write("phase", "brief")

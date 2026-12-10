@@ -244,6 +244,8 @@ def test_successful_launch_saves_ships_starts_and_polls_in_order(
     assert got_t > 0
     assert isinstance(got_inputs, transport.Inputs)
     assert got_inputs.schema is None
+    assert got_inputs.designs is None
+    assert got_inputs.prompt == "Carry out the example.\n"
     got_cmd = recorded["start"][2]
     assert isinstance(got_cmd, tuple)
     script: object = got_cmd[2]
@@ -370,7 +372,10 @@ def test_launch_passes_schema_warnings_and_review_commit(
     capsys: pytest.CaptureFixture[str],
     mocker: MockerFixture,
 ) -> None:
-    brief.write_text("Work on a branch named other-branch.\n")
+    brief.write_text("Work on a branch named other-branch. See `Designs/sample.md`.\n")
+    (tmp_path / "sample.md").write_text("Private design text\n")
+    config = userconfig.path()
+    config.write_text(config.read_text() + f'\n[designs]\nroot = "{tmp_path}"\n')
     schema = tmp_path / "schema.json"
     schema.write_text('{"type":"object"}')
     shipped: list[transport.Inputs] = []
@@ -386,6 +391,7 @@ def test_launch_passes_schema_warnings_and_review_commit(
     assert command.main(argv, PROG) == 0
     assert "warning:" in capsys.readouterr().err
     assert shipped[0].schema == '{"type":"object"}'
+    assert shipped[0].designs == json.dumps({"sample.md": "Private design text\n"})
     assert json.loads(shipped[0].request)["commit"] == COMMIT
 
 
