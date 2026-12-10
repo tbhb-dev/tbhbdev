@@ -117,6 +117,8 @@ type Config struct {
 	Key       string
 	StatePath string
 	LogPath   string
+	// AnswersPath is the answers file; an item with a row in it is never sent.
+	AnswersPath string
 }
 
 // Inbox sends the inbox to one key. Processes that share the state and log files and the key share its cursor.
@@ -133,6 +135,7 @@ func New(cfg Config) *Inbox {
 }
 
 // Poll sends what is due at the clock's time and returns the items it holds back for a free slot, for the heartbeat.
+// An item that an inbox row or an answers row answers never sends.
 // A page goes out at once and repeats hourly until answered.
 // A rolling hour holds at most four sends in the shared log, and only a new page may be the fourth.
 // Other classes never notify. The cursor stops before the first item that may still send,
@@ -141,9 +144,9 @@ func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 	var held []Item
 
 	err := i.withCursor(func(cursor int64) (int64, error) {
-		items, err := i.cfg.Source.Items(ctx, cursor)
+		items, err := i.answeredItems(ctx, cursor)
 		if err != nil {
-			return cursor, fmt.Errorf("read inbox: %w", err)
+			return cursor, err
 		}
 
 		sent, times, err := i.readLog()
@@ -168,6 +171,26 @@ func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 	})
 
 	return held, err
+}
+
+// answeredItems reads the items above cursor and marks answered every one that the answers file answers.
+func (i *Inbox) answeredItems(ctx context.Context, cursor int64) ([]Item, error) {
+	items, err := i.cfg.Source.Items(ctx, cursor)
+	if err != nil {
+		return nil, fmt.Errorf("read inbox: %w", err)
+	}
+
+	answered, err := answeredIDs(i.cfg.AnswersPath, items)
+	if err != nil {
+		return nil, err
+	}
+
+	items = slices.Clone(items)
+	for n := range items {
+		items[n].Answered = answered[items[n].ID]
+	}
+
+	return items, nil
 }
 
 func (i *Inbox) now() time.Time {
