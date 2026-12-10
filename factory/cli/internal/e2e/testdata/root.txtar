@@ -3,9 +3,8 @@
 
 [build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
 [build-binary] exec go -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
-env HOME=$WORK/home
-env XDG_CONFIG_HOME=$WORK/config
-mkdir $XDG_CONFIG_HOME
+exists $HOME
+exists $XDG_CONFIG_HOME
 
 exec $CLI_BINARY
 stdout 'Usage:'
