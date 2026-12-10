@@ -16,10 +16,15 @@ factory_image(
 )
 
 # Writes release-image.json after checking that the layout, pushed and attested
-# digests are one digest.
+# digests are one digest, and that the release workflow builds and uploads from
+# the release job's API tag.
 sh_test(
     name = "release_image_test",
     size = "small",
     srcs = ["release_image_test.sh"],
-    data = ["release_image.sh"],
+    data = [
+        "release_image.sh",
+        "//:.github/workflows/release-components.yml",
+    ],
+    env = {"WORKFLOW_RLOCATIONPATH": "$(rlocationpath //:.github/workflows/release-components.yml)"},
 )

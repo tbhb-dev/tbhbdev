@@ -5,6 +5,7 @@
 set -euo pipefail
 
 releaser="$TEST_SRCDIR/$RELEASE_RLOCATIONPATH"
+publisher="$TEST_SRCDIR/$PUBLISH_RLOCATIONPATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEMPLATE_DIR=
 export GIT_AUTHOR_NAME=Rehearsal GIT_AUTHOR_EMAIL=rehearsal@example.com
 export GIT_COMMITTER_NAME=Rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.com
@@ -135,6 +136,62 @@ got=$(latest)
 [[ $got == factory/a/v2.1.1 ]]
 got=$(tags)
 [[ $got == *$'\nfactory/b/v0.1.0' && $got != *factory/b/v0.1.1* ]]
+
+# The release job hands the API image job the tag whose release lacks the image
+# asset. A fake gh keeps each release's assets in a directory.
+bin="$TEST_TMPDIR/bin"
+state="$TEST_TMPDIR/gh"
+mkdir -p "$bin" "$state"
+cat >"$bin/gh" <<'GH'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+'release view')
+  [[ -d $GH_STATE/$3 ]] || exit 1
+  [[ $* != *'--json assets'* ]] || ls "$GH_STATE/$3"
+  ;;
+'release create') mkdir -p "$GH_STATE/$3" ;;
+*) exit 2 ;;
+esac
+GH
+chmod +x "$bin/gh"
+export GH_STATE="$state" PATH="$bin:$PATH"
+publish() {
+  git checkout -q --detach origin/main
+  bash "$publisher" factory/a release-image.json
+}
+upload() { : >"$state/$1/release-image.json"; }
+
+# An API change, then an unrelated push before the job runs: the image job gets
+# the API tag, not the newer main.
+git checkout -q main
+change factory/a/f.txt 'fix(a): api change (#13)'
+api_commit=$(git rev-parse HEAD)
+change factory/b/f.txt 'fix(b): unrelated push (#14)'
+release factory/a
+tag=$(latest)
+got=$(publish 2>/dev/null)
+peeled_tag=$(peeled "$tag")
+[[ $got == "$tag" && $peeled_tag == "$api_commit" ]]
+[[ -d $state/$tag ]]
+
+# A retry before the upload still names the tag.
+got=$(publish)
+[[ $got == "$tag" ]]
+
+# After the upload, a rerun or an unrelated push names nothing.
+upload "$tag"
+got=$(publish)
+[[ -z $got ]]
+change factory/b/f.txt 'fix(b): another unrelated push (#15)'
+release factory/a
+got=$(publish)
+newest=$(latest)
+[[ -z $got && $newest == "$tag" ]]
+
+# A component without a tag names nothing.
+got=$(bash "$publisher" factory/none release-image.json)
+[[ -z $got ]]
 
 # A checkout that is not origin/main is refused.
 git checkout -q main

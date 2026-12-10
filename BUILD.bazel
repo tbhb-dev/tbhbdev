@@ -35,6 +35,9 @@ exports_files([
 # //factory/cli/tests/integration/ci:test_issue_checks_workflow_io
 exports_files([".github/workflows/issue-checks.yml"])
 
+# //factory/api/container:release_image_test
+exports_files([".github/workflows/release-components.yml"])
+
 # @tbhb_rules//repo/tests:affected_targets_test
 exports_files([".github/actions/affected-targets/action.yml"])
 

@@ -22,7 +22,7 @@ Before enabling publication, a repository administrator restricts the `go-module
 - Restrict creation. Put the release App on the bypass list by itself. Store the ruleset ID in `GO_MODULE_CREATION_RULESET`.
 - Restrict updates and deletions with an empty bypass list. Store the ruleset ID in `GO_MODULE_IMMUTABILITY_RULESET`.
 
-Set the IDs as repository variables. Verify that GitHub rejects creation of a matching tag by a writer outside the bypass list. Then set `GO_CONFIG_FIRST_RELEASE`, `GO_SUPPORT_FIRST_RELEASE` or `GO_X_FIRST_RELEASE` to the full approved commit hash on main. Enable config after parity checks pass and x after its first usable package merges. The next main push publishes eligible revisions from those commits. Rerun a failed job to continue from the last published tag.
+Set the IDs as repository variables. Verify that GitHub rejects creation of a matching tag by a writer outside the bypass list. Then set `GO_CONFIG_FIRST_RELEASE`, `GO_SUPPORT_FIRST_RELEASE` or `GO_X_FIRST_RELEASE` to the full approved commit hash on main. Enable config after parity checks pass and x after its first usable package merges. The next main push publishes eligible revisions from those commits. [release_publish.sh](release_publish.sh) creates a missing release and hands the API image job the tag whose release still lacks `release-image.json`, so an unrelated push never changes which tag the image builds from. Rerun a failed job to continue from the last published tag.
 
 Run `bazelisk test //factory/go-vanity:publish_module_test` to rehearse the sequence against a local protected remote.
 

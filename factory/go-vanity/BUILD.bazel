@@ -33,8 +33,14 @@ sh_test(
     name = "release_component_test",
     size = "small",
     srcs = ["release_component_test.sh"],
-    data = ["release_component.sh"],
-    env = {"RELEASE_RLOCATIONPATH": "$(rlocationpath :release_component.sh)"},
+    data = [
+        "release_component.sh",
+        "release_publish.sh",
+    ],
+    env = {
+        "PUBLISH_RLOCATIONPATH": "$(rlocationpath :release_publish.sh)",
+        "RELEASE_RLOCATIONPATH": "$(rlocationpath :release_component.sh)",
+    },
 )
 
 sh_test(
