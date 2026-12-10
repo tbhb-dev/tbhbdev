@@ -4,11 +4,15 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLaunchRefusesAmbiguousSettingsKeys(t *testing.T) {
@@ -60,5 +64,51 @@ func TestLaunchRefusesDuplicateKeysWithValidValues(t *testing.T) {
 			must(t, os.WriteFile(path, []byte(changed), 0o600))
 			wantRefusedLaunch(t, fixtureValue)
 		})
+	}
+}
+
+func TestAliasLockContention(t *testing.T) {
+	t.Parallel()
+
+	const aliasDirEnv = "AGENT_CAPACITY_TEST_LOCK_DIR"
+
+	if dir := os.Getenv(aliasDirEnv); dir != "" {
+		root, err := os.OpenRoot(dir)
+		must(t, err)
+
+		defer root.Close()
+
+		_, err = lockAlias(root)
+		if !errors.Is(err, ErrArguments) {
+			t.Fatalf("contended lock error = %v, want %v", err, ErrArguments)
+		}
+
+		return
+	}
+
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	must(t, err)
+
+	defer root.Close()
+
+	lock, err := lockAlias(root)
+	must(t, err)
+
+	defer lock.Close()
+
+	executable, err := os.Executable()
+	must(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	child := exec.CommandContext(ctx, executable, "-test.run=^TestAliasLockContention$")
+
+	child.Env = append(os.Environ(), aliasDirEnv+"="+dir)
+
+	output, err := child.CombinedOutput()
+	if err != nil {
+		t.Fatalf("contender failed to refuse the lock before release: %v\n%s", err, output)
 	}
 }

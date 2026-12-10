@@ -228,6 +228,8 @@ const (
 
 func TestProbeClaude(t *testing.T) {
 	t.Setenv("AGENT_CAPACITY_SPOOL_DIR", "")
+	t.Run("preserves events on write failure", testProbeClaudePreservesEventsOnWriteFailure)
+
 	dir := t.TempDir()
 	path := filepath.Join(dir, strings.Repeat("e", 240)+".jsonl")
 	require.NoError(t, os.WriteFile(path, []byte("previous\n"), 0o600))
@@ -344,8 +346,9 @@ func TestProbeClaudeArguments(t *testing.T) {
 	require.ErrorIs(t, runtime.probeUsage(t.Context(), args, time.Now(), nil), capacity.ErrInvalidReading)
 }
 
-//nolint:paralleltest // The file size limit applies to the whole process.
-func TestProbeClaudePreservesEventsOnWriteFailure(t *testing.T) {
+func testProbeClaudePreservesEventsOnWriteFailure(t *testing.T) {
+	t.Helper()
+
 	dir := t.TempDir()
 	path := filepath.Join(dir, "events.jsonl")
 	previous := []byte("previous events\n")

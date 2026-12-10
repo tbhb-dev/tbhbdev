@@ -6,6 +6,7 @@ package spool //nolint:testpackage // Exercise read errors through the private r
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -53,8 +54,33 @@ func TestIdentity(t *testing.T) {
 	assert.False(t, ValidIdentity("unknown", "work"))
 }
 
-//nolint:paralleltest // Umask changes affect the whole process.
+// runWriteTestInChild keeps the process-wide umask and file size limit local to each test.
+func runWriteTestInChild(t *testing.T) bool {
+	t.Helper()
+
+	const childEnv = "AGENT_CAPACITY_TEST_SPOOL_WRITE"
+	if os.Getenv(childEnv) == "1" {
+		return false
+	}
+
+	executable, err := os.Executable()
+	require.NoError(t, err)
+
+	child := exec.CommandContext(t.Context(), executable, "-test.run=^"+t.Name()+"$")
+	child.Env = append(os.Environ(), childEnv+"=1")
+	output, err := child.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+
+	return true
+}
+
 func TestWriteAtomic(t *testing.T) {
+	t.Parallel()
+
+	if runWriteTestInChild(t) {
+		return
+	}
+
 	dir := filepath.Join(t.TempDir(), "spool")
 	snapshot := sample()
 	snapshot.ObservedAt = snapshot.ObservedAt.In(time.FixedZone("offset", 3600))
@@ -108,8 +134,13 @@ func TestWriteAtomic(t *testing.T) {
 	assert.Equal(t, "claude-work.json", entries[0].Name())
 }
 
-//nolint:paralleltest // The file size limit applies to the whole process.
 func TestWritePreservesSnapshotOnWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	if runWriteTestInChild(t) {
+		return
+	}
+
 	dir := t.TempDir()
 	snapshot := sample()
 	require.NoError(t, Write(dir, snapshot))
