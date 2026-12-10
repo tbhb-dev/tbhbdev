@@ -15,8 +15,12 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/tbhbdev/factory/support/files"
+
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 )
+
+const snapshotMode = 0o600
 
 // ErrDirectory reports missing explicit configuration without exposing values.
 var ErrDirectory = errors.New("spool directory is required")
@@ -43,10 +47,6 @@ func ValidIdentity(vendor, account string) bool {
 
 // Write replaces a snapshot using a private temporary file in the same directory.
 func Write(dir string, snapshot Snapshot) error {
-	return write(dir, snapshot, os.CreateTemp)
-}
-
-func write(dir string, snapshot Snapshot, create func(string, string) (*os.File, error)) error {
 	if dir == "" {
 		return ErrDirectory
 	}
@@ -67,22 +67,14 @@ func write(dir string, snapshot Snapshot, create func(string, string) (*os.File,
 		return fmt.Errorf("create spool: %w", err)
 	}
 
-	file, err := create(dir, ".snapshot-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
+	name := snapshot.Vendor + "-" + snapshot.Account + ".json"
 
-	_, writeErr := file.Write(data)
-
-	err = errors.Join(writeErr, file.Close())
+	err = files.WriteAtomic(filepath.Join(dir, name), data, snapshotMode)
 	if err != nil {
-		return err
+		return fmt.Errorf("replace snapshot: %w", err)
 	}
 
-	err = os.Rename(file.Name(), filepath.Join(dir, snapshot.Vendor+"-"+snapshot.Account+".json"))
-
-	return errors.Join(err)
+	return nil
 }
 
 // Read skips individual failed files and returns their safe error classes.

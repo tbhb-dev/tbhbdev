@@ -31,6 +31,7 @@ go_library(
         "//factory/agent-capacity/internal/source/claude",
         "//factory/agent-capacity/internal/source/codex",
         "//factory/agent-capacity/internal/spool",
+        "//factory/support/files",
         "//factory/support/output",
         "@io_opentelemetry_go_contrib_bridges_otelslog//:otelslog",
         "@io_opentelemetry_go_otel//:otel",

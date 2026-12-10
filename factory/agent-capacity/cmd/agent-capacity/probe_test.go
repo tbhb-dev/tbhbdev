@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -33,6 +34,8 @@ const (
 	// The probe gives the usage command two minutes. Spelled out here so a changed constant fails the tests.
 	usageDeadline = 2 * time.Minute
 )
+
+var _ error = syscall.Errno(0)
 
 func fixed(output []byte, err error) func(context.Context) ([]byte, error) {
 	return func(ctx context.Context) ([]byte, error) {
@@ -226,8 +229,12 @@ const (
 func TestProbeClaude(t *testing.T) {
 	t.Setenv("AGENT_CAPACITY_SPOOL_DIR", "")
 	dir := t.TempDir()
-	path := filepath.Join(dir, "events.jsonl")
+	path := filepath.Join(dir, strings.Repeat("e", 240)+".jsonl")
 	require.NoError(t, os.WriteFile(path, []byte("previous\n"), 0o600))
+
+	mask := syscall.Umask(0o200)
+
+	t.Cleanup(func() { syscall.Umask(mask) })
 
 	otherEvent := `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`
 	stream := strings.Join([]string{
@@ -337,33 +344,37 @@ func TestProbeClaudeArguments(t *testing.T) {
 	require.ErrorIs(t, runtime.probeUsage(t.Context(), args, time.Now(), nil), capacity.ErrInvalidReading)
 }
 
-func TestWriteClaudeEventsFailure(t *testing.T) {
-	t.Parallel()
-
+//nolint:paralleltest // The file size limit applies to the whole process.
+func TestProbeClaudePreservesEventsOnWriteFailure(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "events.jsonl")
-	events := []byte(claudeEvent + "\n")
-	missing := filepath.Join(dir, "missing", "events.jsonl")
-	require.ErrorIs(t, writeClaudeEvents(missing, events, os.CreateTemp), fs.ErrNotExist)
+	previous := []byte("previous events\n")
+	require.NoError(t, os.WriteFile(path, previous, 0o600))
 
-	require.NoError(t, os.WriteFile(path, events, 0o600))
+	var limit syscall.Rlimit
+	require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit))
+	small := limit
+	small.Cur = 1
 
-	writeClosed := func(dir, pattern string) (*os.File, error) {
-		file, err := os.CreateTemp(dir, pattern)
-		require.NoError(t, err)
-		require.NoError(t, file.Close())
+	var runtime Runtime
 
-		return file, nil
-	}
-	require.ErrorIs(t, writeClaudeEvents(path, []byte("replacement"), writeClosed), fs.ErrClosed)
+	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
+
+	t.Run("write", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit)) })
+		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &small))
+		_, err := runtime.probeClaude(t.Context(), path, "work", time.Now())
+		require.ErrorIs(t, err, syscall.EFBIG)
+	})
 
 	stored, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Equal(t, events, stored)
+	assert.Equal(t, previous, stored)
 
 	target := filepath.Join(dir, "directory")
 	require.NoError(t, os.Mkdir(target, 0o700))
-	require.Error(t, writeClaudeEvents(target, events, os.CreateTemp))
+	_, err = runtime.probeClaude(t.Context(), target, "work", time.Now())
+	require.Error(t, err)
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
