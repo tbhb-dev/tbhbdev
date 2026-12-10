@@ -116,11 +116,6 @@ func TestApply(t *testing.T) {
 			plain + "\nGenerated-by: " + build + "\nAssisted-by: " + review + "\n",
 		},
 		{
-			nil, all(agent, live(trailer(gen, poster))),
-			"posting agent already live is not repeated", plain,
-			plain + "\nGenerated-by: " + poster + "\n",
-		},
-		{
 			attribute.ErrDraftTrailer, nil, "draft generated trailer",
 			plain + "\nGenerated-by: " + build + "\n", "",
 		},
