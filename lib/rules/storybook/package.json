@@ -3,7 +3,7 @@
   "private": true,
   "description": "The npm tools behind @tbhb_rules_storybook//:defs.bzl, linked into each build's and check's tree after the consumer's packages. The renderer libraries (react and react-dom, lit, astro) are the consumer's own dependencies, not pinned here. vitest, @vitest/* and typescript match tbhb_rules_typescript's pins; playwright matches tbhb_rules_playwright's PLAYWRIGHT_VERSION; vite meets astro 7's range.",
   "dependencies": {
-    "@storybook-astro/framework": "1.19.1",
+    "@storybook-astro/framework": "2.0.0",
     "@storybook/addon-a11y": "11.0.2",
     "@storybook/addon-vitest": "11.0.2",
     "@storybook/builder-vite": "11.0.2",
