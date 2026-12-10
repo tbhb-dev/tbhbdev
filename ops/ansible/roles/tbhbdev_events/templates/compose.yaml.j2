@@ -14,7 +14,7 @@ services:
     cpus: {{ tbhbdev_events_cpus }}
     pids_limit: {{ tbhbdev_events_pids }}
     restart: unless-stopped
-    command: [serve, -listen, ":8080"]
+    command: [serve, --listen, ":8080"]
 {% if tbhbdev_events_nats_creds_file or tbhbdev_events_tailscale_bind %}
     environment:
 {% if tbhbdev_events_nats_creds_file %}
