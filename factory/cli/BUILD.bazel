@@ -140,7 +140,6 @@ filegroup(
 filegroup(
     name = "source_files",
     srcs = [
-        "//factory/cli/scripts:package_files",
         "//factory/cli/src/tbhbdev:package_files",
         "//factory/cli/src/tbhbdev/admin:package_files",
         "//factory/cli/src/tbhbdev/agent:package_files",

@@ -768,34 +768,6 @@ jobs:
           # A stacked diff can use a synthetic base tree. Read policy from the actual base.
           PR_SIZE_POLICY_BASE="$BASE_SHA" bazel run --config=ci @tbhb_rules//lint:pr_size -- "$base" "$head"
 
-  content-parity:
-    name: content-parity
-    if: github.event_name != 'push'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          # The generator reads the Python writers at a pinned commit.
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Bazel for CI
-        uses: ./.github/actions/setup-bazel-ci
-        with:
-          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
-          cache-save: false
-          targets: ""
-
-      - name: Regenerate the Python golden fixtures
-        run: bazel run --config=ci //factory/cli/scripts:generate_content_fixtures_bin
-
-      - name: Fail on any difference from the committed fixtures
-        run: |
-          git add --intent-to-add -- factory/content/testdata/python
-          git diff --exit-code -- factory/content/testdata/python
-
   design-report:
     name: design-report
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -871,7 +843,6 @@ jobs:
       - affected-targets
       - bazel
       - cli-coverage
-      - content-parity
       - design-report
       - gazelle-current
       - pr-size
