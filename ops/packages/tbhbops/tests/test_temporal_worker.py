@@ -110,7 +110,7 @@ def test_the_checkout_and_build_use_the_pinned_commit_as_agent() -> None:
     shell = build["ansible.builtin.shell"]
     assert shell["chdir"] == "{{ temporal_worker_checkout }}"
     command = str(_render(shell["cmd"]))
-    target = "//factory/event-gateway/cmd/workflow-worker"
+    target = "//factory/workflow-worker/cmd/tbhbdev-workflow-worker"
     assert f"bazelisk build -c opt {target}\n" in command
 
 
@@ -118,7 +118,7 @@ def test_the_unit_runs_the_worker_as_agent_with_the_role_variables() -> None:
     unit = _unit()
     assert "User=agent\n" in unit
     assert (
-        "ExecStart=/usr/local/bin/workflow-worker -address fake.example:7233"
+        "ExecStart=/usr/local/bin/tbhbdev-workflow-worker -address fake.example:7233"
         " -namespace workflows -task-queue coordination -tls-ca /fake/ca.pem"
         " -tls-cert /fake/client.pem -tls-key /fake/client.key\n"
     ) in unit
@@ -145,7 +145,7 @@ def test_a_changed_binary_or_unit_restarts_the_service() -> None:
 def test_the_installed_binary_comes_from_the_build() -> None:
     install = TASKS["Install the worker binary"]["ansible.builtin.copy"]
     assert install["src"] == "{{ temporal_worker_build.stdout_lines[-1] }}"
-    assert _render(install["dest"]) == "/usr/local/bin/workflow-worker"
+    assert _render(install["dest"]) == "/usr/local/bin/tbhbdev-workflow-worker"
     assert install["remote_src"] is True
 
 
