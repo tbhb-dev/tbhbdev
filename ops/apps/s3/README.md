@@ -57,7 +57,7 @@ Compose resolves these paths from the project directory and mounts the credentia
 | Root secret key | `./secrets/rustfs.secret_key`, mounted at `/run/s3/rustfs.secret_key`. |
 | DNS token for the `lego` service | `./secrets/lego-dns-token`, mounted at `/run/s3/lego-dns-token`. |
 
-User and group ID 10001 runs the container, and the project directories use that owner with mode 700. A missing key file stops Compose because those binds don't create a host path. The `ops` account can't read the `secrets/` directory. Use the Compose file for the recorded names. File presence and modes remain unverified.
+User and group ID 10001 runs the container, and the project directories use that owner with mode 700. Compose stops if a key file is missing because those binds don't create a host path. The `ops` account can't read the `secrets/` directory. Use the Compose file for the recorded names. File presence and modes remain unverified.
 
 Inside the container, a health check requests `/health/ready` over HTTPS first, then over HTTP. The service drops all capabilities and prevents new privileges. A 2 GiB limit caps its memory. Because the receiver rule proposed in tbhb-dev/tbhbdev#358 requires them, both services set a process limit and use `json-file` logging with `max-size` and `max-file`, and the live container lacks those additions until its next recreate.
 

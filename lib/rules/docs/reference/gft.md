@@ -2,11 +2,16 @@
 description: The `gft_lint_test` macro, its schemas, lint rules, and counts.
 status: stable
 tags: [formal-methods, bazel]
-title: Goal-function tree macro reference
+title: Macro for goal-function trees
 type: Reference
+generated:
+  - role: generated
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    at: "2026-12-10T21:59:40Z"
 ---
 
-# Goal-function tree macro reference
+# Macro for goal-function trees
 
 Load `gft_lint_test` from `@tbhb_rules_gft//:defs.bzl`.
 
