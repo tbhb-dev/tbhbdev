@@ -12,7 +12,10 @@ go_library(
     srcs = ["ghclient.go"],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient",
     visibility = ["//factory/github-metrics:__subpackages__"],
-    deps = ["//factory/support/githubapp/budget"],
+    deps = [
+        "//factory/support/github",
+        "//factory/support/githubapp/budget",
+    ],
 )
 
 go_test(

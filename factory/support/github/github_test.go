@@ -52,9 +52,10 @@ func newFixture(t *testing.T, status int, reserve func(context.Context) error) *
 	pool.AddCert(srv.Certificate())
 
 	fix.cfg = github.Config{
-		Origin: srv.URL,
-		Roots:  pool,
-		Token:  func(context.Context) (string, error) { return "tok", nil },
+		Origin:    srv.URL,
+		Roots:     pool,
+		Transport: nil,
+		Token:     func(context.Context) (string, error) { return "tok", nil },
 		Reserve: func(ctx context.Context) error {
 			fix.reserved.Add(1)
 
@@ -151,6 +152,50 @@ func TestAllowedRequestCarriesToken(t *testing.T) {
 	}
 }
 
+type canned struct{ seen atomic.Value }
+
+func (c *canned) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.seen.Store(req.Header.Get("Authorization"))
+
+	rec := httptest.NewRecorder()
+	rec.Header().Set("Content-Type", "application/json")
+
+	_, err := rec.WriteString(`{}`)
+	if err != nil {
+		return nil, fmt.Errorf("write canned body: %w", err)
+	}
+
+	resp := rec.Result()
+	resp.Request = req
+
+	return resp, nil
+}
+
+func TestSuppliedTransportCarriesTokenAndReserves(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t, http.StatusOK, allow)
+	fix.cfg.Roots = nil
+
+	base := new(canned)
+	fix.cfg.Transport = base
+
+	clients := mustNew(t, fix.cfg)
+
+	_, _, err := clients.Repositories.Get(t.Context(), "o", "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := base.seen.Load(); got != "Bearer tok" {
+		t.Fatalf("Authorization = %v, want bearer token", got)
+	}
+
+	if got, want := fix.reserved.Load(), int64(1); got != want || fix.requests.Load() != 0 {
+		t.Fatalf("reserved %d, server saw %d", got, fix.requests.Load())
+	}
+}
+
 func TestRetriesStayWithinLimitAndEachReserves(t *testing.T) {
 	t.Parallel()
 
@@ -188,6 +233,7 @@ func TestSilentServerFailsWithinDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cfg := github.Config{
 			Roots:      nil,
+			Transport:  nil,
 			Origin:     "https://api.example.test",
 			Token:      func(context.Context) (string, error) { return "tok", nil },
 			Reserve:    allow,
