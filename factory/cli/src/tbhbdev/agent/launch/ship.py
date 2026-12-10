@@ -36,6 +36,8 @@ def send(  # noqa: PLR0913, PLR0917 -- launch transfer signature
     ]
     if inputs.schema is not None:
         entries.append((f"{run.name}{files.SCHEMA}", inputs.schema.encode()))
+    if inputs.designs is not None:
+        entries.append((f"{run.name}{files.DESIGNS}", inputs.designs.encode()))
     entries.append((f"{run.name}{files.SCAN_CONFIG}", scan_config.encode()))
     entries.append((f"{run.name}.cli.tar", bundle))
     payload = io.BytesIO()

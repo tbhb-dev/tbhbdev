@@ -155,6 +155,7 @@ services:
         target: /var/lib/alloy/data
 
   ts:
+    profiles: [tailscale]
     runtime: runc
     # yamllint disable-line rule:line-length
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
@@ -167,7 +168,7 @@ services:
       TS_AUTHKEY: file:/run/secrets/ts_authkey
       TS_AUTH_ONCE: "true"
       TS_EXTRA_ARGS: --advertise-tags=tag:postgres
-      TS_HOSTNAME: ${POSTGRES_OVERLAY_HOST:?Set the Postgres overlay host}
+      TS_HOSTNAME: ${POSTGRES_OVERLAY_HOST:-}
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "true"
       TS_SERVE_CONFIG: /config/serve.json

@@ -7,7 +7,7 @@
 # built layout, the digest the registry holds after the push and the digest the
 # attestation names are not one digest.
 #
-# Usage: release_image.sh LAYOUT REPOSITORY PUSHED ATTESTED OUT COMPOSE
+# Usage: release-image.sh LAYOUT REPOSITORY PUSHED ATTESTED OUT COMPOSE
 
 set -euo pipefail
 
@@ -19,10 +19,8 @@ out="$5"
 compose="$6"
 
 built="$(jq -r '.manifests[0].digest' "$layout/index.json")"
-if [[ $built == "$pushed" && $built == "$attested" ]]; then
-  :
-else
-  printf 'Digest mismatch: built %s, pushed %s, attested %s\n' "$built" "$pushed" "$attested" >&2
+if [[ ! $built =~ ^sha256:[0-9a-f]{64}$ || $built != "$pushed" || $built != "$attested" ]]; then
+  printf 'Invalid or mismatched digests: built %s, pushed %s, attested %s\n' "$built" "$pushed" "$attested" >&2
   exit 1
 fi
 

@@ -10,6 +10,7 @@ other::---"""
 REQUEST = ".request.json"
 PROMPT = ".prompt"
 SCHEMA = ".schema.json"
+DESIGNS = ".designs.json"
 PGID = ".pgid"
 LAUNCHED = ".launched"
 PHASE = ".phase"
@@ -39,6 +40,7 @@ SUFFIXES = (
     REQUEST,
     PROMPT,
     SCHEMA,
+    DESIGNS,
     PGID,
     LAUNCHED,
     PHASE,

@@ -13,7 +13,9 @@ go_library(
         "all.go",
         "commit.go",
         "decision.go",
+        "github.go",
         "kind.go",
+        "rebase.go",
         "registry.go",
         "review.go",
     ],
@@ -28,6 +30,8 @@ go_library(
 go_test(
     name = "kind_test",
     srcs = [
+        "github_test.go",
+        "rebase_test.go",
         "registry_test.go",
         "review_test.go",
     ],
