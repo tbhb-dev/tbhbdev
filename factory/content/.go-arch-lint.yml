@@ -12,10 +12,12 @@ components:
   content: {in: "."}
   doc: {in: "doc"}
   edit: {in: "edit"}
+  kind: {in: "kind"}
   ref: {in: "ref"}
 
 deps:
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
+  kind: {mayDependOn: [kind, doc, ref]}
   ref: {mayDependOn: [ref]}
