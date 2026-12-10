@@ -41,7 +41,7 @@ PROVISIONED = [
 ]
 INPUTS = {
     "postgres_root": "/opt/postgres",
-    "postgres_storage": "host_directories",
+    "postgres_storage": "host",
     "postgres_data_dir": "/var/lib/postgres",
     "postgres_log_dir": "/var/log/postgres",
     "postgres_otlp_endpoint": "http://o11y.internal:4318",
@@ -53,6 +53,11 @@ INPUTS = {
         role: f"op://fake-vault/{role}/password" for role in PROVISIONED
     },
 }
+DOCKER_INPUTS = {
+    name: value
+    for name, value in INPUTS.items()
+    if name not in {"postgres_data_dir", "postgres_log_dir"}
+} | {"postgres_storage": "docker"}
 SERVICES = [
     "postgres",
     "pgbouncer",
@@ -132,6 +137,12 @@ def test_the_checks_refuse_invalid_paths(path_var: str, bad: str) -> None:
     assert not _passes(INPUTS | {path_var: bad})
 
 
+def test_docker_volumes_need_no_host_directory() -> None:
+    assert _passes(DOCKER_INPUTS)
+    assert not _passes(INPUTS | {"postgres_storage": "nfs"})
+    assert not _passes(DOCKER_INPUTS | {"postgres_root": "relative"})
+
+
 @pytest.mark.parametrize("role", PROVISIONED)
 def test_the_checks_refuse_a_missing_or_foreign_role_reference(role: str) -> None:
     refs = INPUTS["postgres_role_password_refs"]
@@ -158,7 +169,9 @@ def _file_tasks() -> list[dict]:
 
 def test_render_copies_the_project_files_before_compose_runs() -> None:
     (task,) = (
-        t for t in _tasks("render.yml") if "src" in t.get("ansible.builtin.copy", {})
+        t
+        for t in _tasks("render.yml")
+        if "src" in t.get("ansible.builtin.copy", {}) and "loop" in t
     )
     copy = task["ansible.builtin.copy"]
     assert task["loop"] == [
@@ -274,74 +287,61 @@ def test_rendered_env_file_sets_all_compose_variables() -> None:
     assert "POSTGRES_OVERLAY_HOST=postgres-prod" in lines
 
 
-def _compose_mounts(inputs: dict[str, object]) -> dict[str, dict]:
-    """Resolve the postgres service's mounts from the .env the role renders."""
+def _storage_env_lines(inputs: dict[str, object]) -> list[str]:
     (env_task,) = (t for t in _file_tasks() if "lookup(" not in str(t))
-    content = env_task["ansible.builtin.copy"]["content"]
-    rendered = jinja2.Environment(trim_blocks=True).from_string(content).render(inputs)
-    env = dict(line.split("=", 1) for line in rendered.splitlines())
-
-    def resolve(text: str) -> str:
-        required = re.sub(
-            r"\$\{(\w+):\?[^}]*\}", lambda m: env.get(m[1], "<unset>"), text
-        )
-        return re.sub(
-            r"\$\{(\w+):-([^}]*)\}", lambda m: env.get(m[1]) or m[2], required
-        )
-
-    volumes = yaml.safe_load((APP / "compose.yaml").read_text())["services"][
-        "postgres"
-    ]["volumes"]
-    return {
-        v["target"]: {k: resolve(x) if k != "bind" else x for k, x in v.items()}
-        for v in volumes
-        if isinstance(v, dict)
-    }
-
-
-def test_docker_volumes_give_named_volumes_and_no_host_directory() -> None:
-    inputs = {
-        k: v for k, v in INPUTS.items() if not k.endswith(("_data_dir", "_log_dir"))
-    }
-    inputs["postgres_storage"] = "docker_volumes"
-    assert _passes(inputs)
-    mounts = _compose_mounts(inputs)
-    data = mounts["/var/lib/postgresql/data/pgdata"]
-    logs = mounts["/var/log/postgresql"]
-    assert (data["type"], data["source"]) == ("volume", "postgres-data")
-    assert (logs["type"], logs["source"]) == ("volume", "postgres-logs")
-    assert "<unset>" not in str(mounts)
-    compose = yaml.safe_load((APP / "compose.yaml").read_text())
-    assert {"postgres-data", "postgres-logs"} <= set(compose["volumes"])
-
-
-def test_host_directories_stay_bind_mounts_by_default() -> None:
-    mounts = _compose_mounts(INPUTS)
-    data = mounts["/var/lib/postgresql/data/pgdata"]
-    logs = mounts["/var/log/postgresql"]
-    assert (data["type"], data["source"]) == ("bind", "/var/lib/postgres/pgdata")
-    assert (logs["type"], logs["source"]) == ("bind", "/var/log/postgres")
-    assert data["bind"] == logs["bind"] == {"create_host_path": False}
-
-
-def test_an_unknown_storage_is_refused() -> None:
-    assert not _passes(INPUTS | {"postgres_storage": "nfs"})
-
-
-def test_docker_volumes_are_owned_by_the_image_user_before_compose_starts(
-    tmp_path: Path,
-) -> None:
-    run = _run_up(tmp_path, storage="docker_volumes")
-    assert not run.failed
-    chown = next(c for c in run.commands if c.startswith("run "))
-    assert "--entrypoint=chown" in chown
-    assert chown.endswith(f"{IMAGE} 999:999 /data /logs")
-    assert run.commands.index(chown) < run.commands.index(
-        "up -d --wait --remove-orphans"
+    environment = jinja2.Environment(
+        undefined=jinja2.StrictUndefined, trim_blocks=True, lstrip_blocks=True
     )
-    (tmp_path / "default").mkdir()
-    default = _run_up(tmp_path / "default")
-    assert not [c for c in default.commands if c.startswith("run ")]
+    rendered = environment.from_string(
+        env_task["ansible.builtin.copy"]["content"]
+    ).render(**inputs)
+    return rendered.splitlines()
+
+
+def test_default_storage_keeps_the_host_bind_mounts() -> None:
+    lines = _storage_env_lines(INPUTS)
+    assert lines == [
+        "POSTGRES_DATA_DIR=/var/lib/postgres",
+        "POSTGRES_LOG_DIR=/var/log/postgres",
+        "POSTGRES_OTLP_ENDPOINT=http://o11y.internal:4318",
+        "POSTGRES_OVERLAY_HOST=postgres-prod",
+        "POSTGRES_ENVIRONMENT=production",
+    ]
+    options = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())[
+        "argument_specs"
+    ]["main"]["options"]
+    assert options["postgres_storage"]["default"] == "host"
+
+
+def test_docker_storage_names_volumes_and_no_host_directory() -> None:
+    lines = _storage_env_lines(DOCKER_INPUTS)
+    assert not [line for line in lines if "_DIR=" in line]
+    assert "POSTGRES_MOUNT_TYPE=volume" in lines
+    assert "POSTGRES_DATA_SOURCE=postgres-data" in lines
+    assert "POSTGRES_LOG_SOURCE=postgres-logs" in lines
+    assert "COMPOSE_FILE=compose.yaml:compose.docker-volumes.yaml" in lines
+    declared = yaml.safe_load((APP / "compose.docker-volumes.yaml").read_text())
+    assert set(declared["volumes"]) == {"postgres-data", "postgres-logs"}
+    (task,) = (
+        t
+        for t in _tasks("render.yml")
+        if "compose.docker-volumes" in t.get("ansible.builtin.copy", {}).get("src", "")
+    )
+    assert task["when"] == "postgres_storage == 'docker'"
+
+
+def test_docker_storage_gives_the_volumes_to_the_image_owner() -> None:
+    (task,) = (t for t in _tasks("up.yml") if "image's owner" in t.get("name", ""))
+    argv = task["ansible.builtin.command"]["argv"]
+    assert task["when"] == "postgres_storage == 'docker'"
+    assert argv[argv.index("postgres") :] == [
+        "postgres",
+        "999:999",
+        "/var/lib/postgresql/data/pgdata",
+        "/var/log/postgresql",
+    ]
+    assert argv[argv.index("--user") + 1] == "0:0"
+    assert argv[argv.index("--cap-add") + 1] == "CHOWN"
 
 
 def test_rendered_secret_files_use_lookup_and_expected_destinations() -> None:
@@ -385,13 +385,13 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
         "argument_specs"
     ]["main"]["options"]
     optional = {"postgres_storage", "postgres_data_dir", "postgres_log_dir"}
-    required = {name for name, option in options.items() if option["required"]}
+    required = {name for name, option in options.items() if option.get("required")}
     assert required == set(INPUTS) - optional
+    assert not any(options[name].get("required") for name in optional)
     assert set(options) - required == optional | {
         "postgres_limits",
         "postgres_environment",
     }
-    assert options["postgres_storage"]["default"] == "host_directories"
 
 
 def test_playbook_applies_the_role_to_the_postgres_group() -> None:
@@ -509,7 +509,6 @@ def _run_up(
     *,
     image: bool = True,
     networks: tuple[str, ...] = (),
-    storage: str = "host_directories",
 ) -> Run:
     if ps is None:
         ps = _lines([_container(service) for service in SERVICES])
@@ -525,7 +524,7 @@ def _run_up(
     environment.filters["from_json"] = json.loads
     native = jinja2.nativetypes.NativeEnvironment(undefined=jinja2.StrictUndefined)
     native.filters["from_json"] = json.loads
-    variables: dict = {"postgres_root": str(tmp_path), "postgres_storage": storage}
+    variables: dict = {"postgres_root": str(tmp_path), "postgres_storage": "host"}
     failed = False
     for task in _tasks("up.yml"):
         if "ansible.builtin.command" not in task:

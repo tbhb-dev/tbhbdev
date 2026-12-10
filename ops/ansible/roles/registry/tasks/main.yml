@@ -1,0 +1,116 @@
+---
+- name: Require the followed registry in read-only mode
+  ansible.builtin.assert:
+    that: registry_follow_url | length > 0
+    quiet: true
+  when: registry_read_only | bool
+
+- name: Install the Compose plugin
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/docker/compose/releases/download/{{ registry_compose_version }}/docker-compose-linux-{{
+      ansible_architecture }}
+    dest: "{{ registry_compose_plugin }}"
+    checksum: "sha256:{{ registry_compose_sha256[ansible_architecture] }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ registry_dir }}/{{ item.name }}"
+    state: directory
+    owner: "{{ item.owner | default(registry_uid) }}"
+    group: "{{ registry_uid }}"
+    mode: "0750"
+  loop:
+    - {name: ""}
+    - {name: data}
+    - {name: tls}
+    - {name: lego}
+    - {name: auth}
+    - {name: tailscale, owner: root}
+    - {name: config, owner: root}
+    - {name: secrets, owner: root}
+
+- name: Render the registry config and access rules
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/registry/zot.json.j2"
+    dest: "{{ registry_dir }}/config/zot.json"
+    owner: root
+    group: "{{ registry_uid }}"
+    mode: "0640"
+  notify: Restart the registry
+
+- name: Render the sidecar serve file
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/registry/serve.json.j2"
+    dest: "{{ registry_dir }}/config/serve.json"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render the htpasswd file from the vault references
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/registry/htpasswd.j2"
+    dest: "{{ registry_dir }}/auth/htpasswd"
+    owner: "{{ registry_uid }}"
+    group: "{{ registry_uid }}"
+    mode: "0600"
+  no_log: true
+  notify: Restart the registry
+
+- name: Write the secret files
+  ansible.builtin.copy:
+    content: "{{ item.value }}"
+    dest: "{{ registry_dir }}/secrets/{{ item.name }}"
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "0600"
+  no_log: true
+  loop:
+    - {name: authkey, owner: root, value: "{{ registry_tailscale_authkey }}"}
+    - {name: dns-token, owner: "{{ registry_uid }}", value: "{{ registry_dns_token }}"}
+
+- name: Render the renewal script
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/registry/renew.sh.j2"
+    dest: "{{ registry_dir }}/renew.sh"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render the Compose project
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/registry/compose.yaml.j2"
+    dest: "{{ registry_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+# The registry needs a certificate to start, so the first one is issued here.
+- name: Issue the first certificate
+  ansible.builtin.command:
+    argv: ["{{ registry_dir }}/renew.sh"]
+    creates: "{{ registry_dir }}/tls/tls.crt"
+  when: not ansible_check_mode
+
+- name: Start the Compose project
+  ansible.builtin.command:
+    argv: [docker, compose, up, --detach, --remove-orphans]
+    chdir: "{{ registry_dir }}"
+  register: registry_up
+  changed_when: registry_up.stderr is search('Created|Recreated|Started')
+  when: not ansible_check_mode
+
+- name: Apply the pending restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Schedule the weekly certificate renewal
+  ansible.builtin.cron:
+    name: registry certificate renewal
+    weekday: "{{ registry_renew_weekday }}"
+    hour: "{{ registry_renew_hour }}"
+    minute: "0"
+    user: root
+    job: "{{ registry_dir }}/renew.sh"

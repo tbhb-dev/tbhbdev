@@ -1,0 +1,78 @@
+# {{ ansible_managed }}
+# The sidecar owns the tailnet address, so the registry listens on 443 there and
+# leaves the host's ports 80 and 443 to its web service.
+name: registry
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  tailscale:
+    <<: *hardening
+    image: {{ registry_tailscale_image }}
+    hostname: {{ registry_service }}
+    restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 256
+    tmpfs: [/tmp]
+    environment:
+      TS_USERSPACE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_AUTHKEY: file:/run/tailscale/authkey
+    volumes:
+      - {{ registry_dir }}/tailscale:/var/lib/tailscale
+      - {{ registry_dir }}/config:/config:ro
+      - {{ registry_dir }}/secrets/authkey:/run/tailscale/authkey:ro
+
+  zot:
+    <<: *hardening
+    image: {{ registry_zot_image }}
+    command: [serve, /etc/zot/config.json]
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    user: "{{ registry_uid }}:{{ registry_uid }}"
+    restart: unless-stopped
+    mem_limit: {{ registry_memory_max | lower }}
+    pids_limit: {{ registry_pids }}
+    volumes:
+      - {{ registry_dir }}/config/zot.json:/etc/zot/config.json:ro
+      - {{ registry_dir }}/auth:/run/registry:ro
+      - {{ registry_dir }}/tls:/tls:ro
+      - {{ registry_dir }}/data:/var/lib/registry
+
+  lego:
+    <<: *hardening
+    # Off unless asked for: the weekly job runs it with `--profile cert`.
+    profiles: [cert]
+    image: {{ registry_lego_image }}
+    user: "{{ registry_uid }}:{{ registry_uid }}"
+    restart: "no"
+    mem_limit: 256m
+    pids_limit: 256
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+          set -f
+          crt=/lego/certificates/{{ registry_domain }}
+          if [ -f "$$crt.crt" ]; then action="renew --days 30"; else action=run; fi
+          lego --path /lego --accept-tos --email '{{ registry_acme_email }}' --dns cloudflare \
+            --domains '{{ registry_domain }}' $$action
+          umask 077
+          cp "$$crt.crt" /tls/tls.crt.tmp
+          cp "$$crt.key" /tls/tls.key.tmp
+          mv -f /tls/tls.crt.tmp /tls/tls.crt
+          mv -f /tls/tls.key.tmp /tls/tls.key
+    environment:
+      CLOUDFLARE_DNS_API_TOKEN_FILE: /run/lego/dns-token
+    volumes:
+      - {{ registry_dir }}/lego:/lego
+      - {{ registry_dir }}/tls:/tls
+      - {{ registry_dir }}/secrets/dns-token:/run/lego/dns-token:ro

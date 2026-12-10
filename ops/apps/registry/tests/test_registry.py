@@ -1,0 +1,163 @@
+import json
+import os
+import stat
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import jinja2
+import yaml
+
+ROOT = next(Path(os.environ["TEST_SRCDIR"]).glob("*/ops"))
+APP = ROOT / "apps/registry"
+ROLE = ROOT / "ansible/roles/registry"
+HASHES = {"pusher": "$2y$05$pushhash", "puller": "$2y$05$pullhash"}
+SECRETS = [*HASHES.values(), "tskey-auth-secret", "dns-token-secret"]
+VARS: dict[str, Any] = {
+    "ansible_managed": "managed",
+    "registry_dir": "/volume1/registry",
+    "registry_uid": 65532,
+    "registry_zot_image": "ghcr.io/project-zot/zot-linux-amd64@sha256:" + "a" * 64,
+    "registry_tailscale_image": "tailscale/tailscale@sha256:" + "b" * 64,
+    "registry_lego_image": "goacme/lego@sha256:" + "c" * 64,
+    "registry_memory_max": "2G",
+    "registry_pids": 512,
+    "registry_service": "registry",
+    "registry_domain": "registry.example.invalid",
+    "registry_acme_email": "ops@example.invalid",
+    "registry_push_user": "pusher",
+    "registry_pull_users": ["puller"],
+    "registry_upstreams": ["https://upstream.example.invalid"],
+    "registry_retention_count": 20,
+    "registry_retention_pulled_hours": 720,
+    "registry_read_only": False,
+    "registry_follow_url": "",
+    "registry_poll_interval": "1h",
+    "registry_password_hashes": HASHES,
+    "registry_tailscale_authkey": "tskey-auth-secret",
+    "registry_dns_token": "dns-token-secret",
+}
+
+
+def _render(name: str, **overrides: Any) -> str:
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(APP),
+        undefined=jinja2.StrictUndefined,
+        trim_blocks=True,
+        keep_trailing_newline=True,
+    )
+    return env.get_template(name).render(VARS | overrides)
+
+
+def _config(**overrides: Any) -> dict[str, Any]:
+    return json.loads(_render("zot.json.j2", **overrides))
+
+
+def test_the_config_gives_push_to_one_user_and_read_to_the_pull_users() -> None:
+    config = _config()
+    rules = config["http"]["accessControl"]["repositories"]
+    assert list(rules) == ["tbhb-dev/**"]
+    assert rules["tbhb-dev/**"]["defaultPolicy"] == []
+    assert rules["tbhb-dev/**"]["policies"] == [
+        {"users": ["puller"], "actions": ["read"]},
+        {"users": ["pusher"], "actions": ["read", "create", "update", "delete"]},
+    ]
+    assert "adminPolicy" not in config["http"]["accessControl"]
+
+
+def test_the_config_keeps_retention_and_the_upstreams() -> None:
+    config = _config()
+    (policy,) = config["storage"]["retention"]["policies"]
+    assert policy["keepTags"] == [
+        {"mostRecentlyPushedCount": 20, "pulledWithin": "720h"}
+    ]
+    (upstream,) = config["extensions"]["sync"]["registries"]
+    assert upstream["urls"] == ["https://upstream.example.invalid"]
+    assert upstream["onDemand"] is True
+
+
+def test_the_read_only_mode_polls_another_registry_and_takes_no_push() -> None:
+    config = _config(
+        registry_read_only=True,
+        registry_follow_url="https://primary.example.invalid",
+        registry_upstreams=[],
+    )
+    policies = config["http"]["accessControl"]["repositories"]["tbhb-dev/**"][
+        "policies"
+    ]
+    assert [p["actions"] for p in policies] == [["read"]]
+    (follow,) = config["extensions"]["sync"]["registries"]
+    assert follow["urls"] == ["https://primary.example.invalid"]
+    assert follow["pollInterval"] == "1h"
+    assert follow["onDemand"] is False
+
+
+def test_the_serve_file_forwards_the_service_to_the_registry() -> None:
+    serve = json.loads(_render("serve.json.j2"))
+    assert serve["services"] == {
+        "svc:registry": {"endpoints": {"tcp:443": "tcp://localhost:5000"}}
+    }
+
+
+def test_the_compose_file_pins_digests_and_limits_the_registry() -> None:
+    compose = yaml.safe_load(_render("compose.yaml.j2"))
+    zot = compose["services"]["zot"]
+    assert zot["image"] == VARS["registry_zot_image"]
+    assert compose["services"]["tailscale"]["image"] == VARS["registry_tailscale_image"]
+    assert zot["network_mode"] == "service:tailscale"
+    assert (zot["mem_limit"], zot["pids_limit"]) == ("2g", 512)
+    assert zot["cap_drop"] == ["ALL"]
+    assert "ports" not in zot
+    assert compose["services"]["lego"]["profiles"] == ["cert"]
+
+
+def test_no_rendered_file_but_the_htpasswd_holds_a_secret() -> None:
+    for name in ("compose.yaml.j2", "zot.json.j2", "serve.json.j2", "renew.sh.j2"):
+        text = _render(name)
+        assert [s for s in SECRETS if s in text] == [], name
+    assert _render("htpasswd.j2") == "pusher:$2y$05$pushhash\npuller:$2y$05$pullhash\n"
+
+
+def test_the_tasks_write_secret_files_privately_and_hide_them() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    hidden = [t for t in tasks if "no_log" in t]
+    assert len(hidden) == 2
+    for task in hidden:
+        module = task.get("ansible.builtin.copy") or task["ansible.builtin.template"]
+        assert task["no_log"] is True
+        assert module["mode"] == "0600"
+    (cron,) = (t for t in tasks if "ansible.builtin.cron" in t)
+    assert cron["ansible.builtin.cron"]["weekday"] == "{{ registry_renew_weekday }}"
+
+
+def _renew(tmp_path: Path, *, issued: str) -> list[str]:
+    tls = tmp_path / "tls"
+    tls.mkdir()
+    (tls / "tls.crt").write_text("old\n")
+    docker = tmp_path / "docker"
+    docker.write_text(
+        '#!/bin/sh\necho "$@" >> calls\n'
+        f'case "$*" in *run*) echo {issued} > tls/tls.crt ;; esac\n'
+    )
+    docker.chmod(docker.stat().st_mode | stat.S_IXUSR)
+    script = tmp_path / "renew.sh"
+    script.write_text(_render("renew.sh.j2", registry_dir=str(tmp_path)))
+    subprocess.run(
+        ["/bin/sh", script],
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin"},
+        cwd=tmp_path,
+        check=True,
+    )
+    return (tmp_path / "calls").read_text().splitlines()
+
+
+def test_the_renewal_restarts_the_registry_only_when_the_certificate_changed(
+    tmp_path: Path,
+) -> None:
+    assert _renew(tmp_path, issued="new") == [
+        "compose --profile cert run --rm lego",
+        "compose restart zot",
+    ]
+    again = tmp_path / "again"
+    again.mkdir()
+    assert _renew(again, issued="old") == ["compose --profile cert run --rm lego"]

@@ -25,3 +25,11 @@ Before enabling publication, a repository administrator restricts the `go-module
 Set the IDs as repository variables. Verify that GitHub rejects creation of a matching tag by a writer outside the bypass list. Then set `GO_CONFIG_FIRST_RELEASE`, `GO_SUPPORT_FIRST_RELEASE` or `GO_X_FIRST_RELEASE` to the full approved commit hash on main. Enable config after parity checks pass and x after its first usable package merges. The next main push publishes eligible revisions from those commits. Rerun a failed job to continue from the last published tag.
 
 Run `bazelisk test //factory/go-vanity:publish_module_test` to rehearse the sequence against a local protected remote.
+
+## Component releases
+
+Each merge to main releases the components it changed. Set the `RELEASE_COMPONENTS` repository variable to the component paths, separated by spaces. Store the credentials of a release App with Contents write access in the `component-release` environment as `COMPONENT_RELEASE_CLIENT_ID` and `COMPONENT_RELEASE_PRIVATE_KEY`. Give that App sole permission to create tags under each component's `v*` prefix. Don't list a path that another workflow tags.
+
+[release_component.sh](release_component.sh) picks the version from the merges to main since the component's last tag that touched its path. Markdown files and test files don't count. A breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the major, or the minor while the major is 0. A `feat` bumps the minor. Anything else bumps the patch. The annotated tag points at the newest such commit, and its message lists the merged pull requests. The workflow then creates the GitHub release from that message. Rerun a failed job to continue from the last published tag.
+
+Run `bazelisk test //factory/go-vanity:release_component_test` to rehearse the sequence against a local protected remote.

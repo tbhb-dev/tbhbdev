@@ -1,0 +1,2 @@
+{% set serve = {"version": "0.0.1", "services": {"svc:" ~ registry_service: {"endpoints": {"tcp:443": "tcp://localhost:5000"}}}} %}
+{{ serve | tojson(indent=2) }}
