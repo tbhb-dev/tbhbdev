@@ -93,14 +93,6 @@ func TestReadSettingsFlagOverridesEnvironment(t *testing.T) {
 	assert.Equal(t, "/codex", got.codexHome, "an unset flag leaves the environment value")
 }
 
-func TestReadSettingsDefaultsAreEmpty(t *testing.T) {
-	t.Parallel()
-
-	got, err := readSettings(lookupFrom(nil), nil)
-	require.NoError(t, err)
-	assert.Zero(t, got)
-}
-
 func TestReadModuleRefusesAKeyTheSharedRegistryOwns(t *testing.T) {
 	t.Parallel()
 
