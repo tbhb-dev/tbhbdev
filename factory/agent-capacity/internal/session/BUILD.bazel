@@ -7,6 +7,12 @@ load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/agent-capacity:__pkg__"])
 
+filegroup(
+    name = "session_testdata",
+    srcs = glob(["testdata/**"]),
+    visibility = ["//factory/agent-capacity:__pkg__"],
+)
+
 go_library(
     name = "session",
     srcs = [
@@ -41,6 +47,7 @@ go_library(
 go_test(
     name = "session_test",
     srcs = [
+        "launch_internal_test.go",
         "lifecycle_test.go",
         "logging_internal_test.go",
         "session_test.go",
@@ -48,6 +55,7 @@ go_test(
         "starttime_linux_test.go",
         "system_internal_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":session"],
     visibility = ["//factory/agent-capacity:__pkg__"],
     deps = [

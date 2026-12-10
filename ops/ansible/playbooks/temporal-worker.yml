@@ -1,9 +1,0 @@
----
-# temporal_worker is a placeholder group: the deployment inventory names the
-# Temporal host that runs the worker.
-- name: Run the Temporal workflow worker
-  hosts: temporal_worker
-  gather_facts: false
-  become: true
-  roles:
-    - temporal_worker

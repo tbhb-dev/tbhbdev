@@ -1,0 +1,30 @@
+---
+# Use the same inventory group as the original deployment.
+- name: Retire the gateway smoke worker
+  hosts: temporal_worker
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Check for the installed worker unit
+      ansible.builtin.stat:
+        path: /etc/systemd/system/temporal-worker.service
+      register: smoke_worker_unit
+
+    - name: Disable and stop the worker
+      ansible.builtin.systemd_service:
+        name: temporal-worker.service
+        enabled: false
+        state: stopped
+      when: smoke_worker_unit.stat.exists
+
+    - name: Remove the worker unit and binary
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/temporal-worker.service
+        - /usr/local/bin/tbhbdev-workflow-worker
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
