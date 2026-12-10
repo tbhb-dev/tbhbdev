@@ -1759,6 +1759,22 @@ func TestPreLockFailuresLeaveStatusUntouched(t *testing.T) {
 func TestSecondRunnerLeavesPublishedStatusUntouched(t *testing.T) {
 	t.Parallel()
 
+	const aliasDirEnv = "AGENT_CAPACITY_TEST_ALIAS_DIR"
+
+	if dir := os.Getenv(aliasDirEnv); dir != "" {
+		alias, err := os.OpenRoot(dir)
+		must(t, err)
+
+		defer alias.Close()
+
+		lock, lockErr := lockAlias(alias)
+		if lock != nil || !errors.Is(lockErr, ErrArguments) {
+			t.Fatalf("contended lock returned %v and %v, want nil and %v", lock, lockErr, ErrArguments)
+		}
+
+		return
+	}
+
 	fixtureValue := setup(t, vendorClaude)
 	writePreviousStatus(t, fixtureValue)
 
@@ -1775,6 +1791,21 @@ func TestSecondRunnerLeavesPublishedStatusUntouched(t *testing.T) {
 	}
 
 	defer lock.Close()
+
+	executable, err := os.Executable()
+	must(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	child := exec.CommandContext(ctx, executable, "-test.run=^TestSecondRunnerLeavesPublishedStatusUntouched$")
+
+	child.Env = append(os.Environ(), aliasDirEnv+"="+fixtureValue.options.directory())
+
+	output, childErr := child.CombinedOutput()
+	if childErr != nil {
+		t.Fatalf("contender did not exit successfully while the lock was held: %v\n%s", childErr, output)
+	}
 
 	before, err := os.ReadFile(fixtureValue.statusFile())
 	must(t, err)

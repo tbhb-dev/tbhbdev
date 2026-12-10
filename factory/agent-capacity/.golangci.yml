@@ -188,6 +188,10 @@ linters:
 
   exclusions:
     rules:
+      # The Bazel module checks resolve this sibling from the same checkout.
+      - path: ^go\.mod$
+        linters: [gomoddirectives]
+        text: '^local replacement are not allowed: go\.tbhb\.dev/tbhbdev/factory/support$'
       # Preserve the standalone policy for known errcheck and gosec false positives.
       # Every imported Go file still goes through the linter.
       - path: ^(cmd|internal)/
