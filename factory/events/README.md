@@ -10,7 +10,7 @@ Listen address: `-listen` or `TBHBDEV_EVENTS_LISTEN`, default `:8080`.
 
 Layers and their import contract: `.go-arch-lint.yml`.
 
-The `release-components` workflow builds `//factory/events/container:image_multiarch` for each new events release, pushes the image by digest, and attaches `release-image.json` with the digest and the hash of `ops/apps/events/compose.yaml`. Enable events releases by including `factory/events` in `RELEASE_COMPONENTS`.
+The `release-components` workflow builds `//factory/events/container:image_multiarch` for each new events release and pushes the image by digest. It attaches `release-image.json` with the digest and the hash of `ops/apps/events/compose.yaml`. Enable events releases by including `factory/events` in `RELEASE_COMPONENTS`.
 
 Build it with `bazelisk build //factory/events/cmd/tbhbdev-events`.
 
