@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import NamedTuple
+from typing import Final, Literal, NamedTuple
 
 DEFAULT_BASE = "origin/main"
 SELECTION = "selection"
@@ -34,6 +34,7 @@ DRAFT = Path(".github/PULL_REQUEST_DRAFT.md")
 BAZEL_TEST = ("bazelisk", "test", "--config=ci")
 BAZEL_RUN = ("bazelisk", "run", "--config=ci")
 BAZEL_SHUTDOWN_SECONDS = 30
+LOCAL_TEST_LIMIT = 300
 GO_METRICS = "//factory/cli/cmd/gometrics:report"
 FIXED_COMMANDS = {
     "gazelle": ("bazelisk", "run", "//:gazelle", "--", "-mode=diff"),
@@ -124,16 +125,17 @@ def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
     return (*affected, *text, *types, *ALWAYS)
 
 
-# True: the stage passed. False: it failed. None: the selection proved it unaffected.
-Outcome = bool | None
+# None means the stage was unaffected. Pending means the tests still need to run.
+PENDING: Final = "PENDING"
+Outcome = bool | Literal["PENDING"] | None
+STATUS = {True: "PASS", False: "FAIL", None: "SKIP", PENDING: PENDING}
 
 
 def summary(results: list[tuple[str, Outcome]], base: str) -> str:
     lines = []
     for name, passed in results:
-        status = "SKIP" if passed is None else "PASS" if passed else "FAIL"
         command = f"bazelisk run //:preflight -- --check {shlex.join((name, base))}"
-        lines.append(f"{status} {name}  {command}")
+        lines.append(f"{STATUS[passed]} {name}  {command}")
     return "\n".join(lines)
 
 
@@ -143,6 +145,10 @@ class CheckError(Exception):
     def __init__(self, message: str = "", returncode: int = 1) -> None:
         super().__init__(message)
         self.returncode = returncode
+
+
+class SelectionTooLargeError(Exception):
+    """The test selection exceeds the local preflight budget."""
 
 
 class Revisions(NamedTuple):
@@ -341,9 +347,7 @@ async def cli_tests_affected(scratch: Path, paths: list[str]) -> bool:
     return any(CLI_TARGET.match(line) for line in targets.splitlines())
 
 
-async def exclude_covered_cli_tests(
-    targets: Path, scratch: Path, *, fallback: bool
-) -> Path | None:
+async def exclude_covered_cli_tests(targets: Path, scratch: Path) -> Path | None:
     labels = await run(
         "bazelisk",
         "query",
@@ -357,9 +361,6 @@ async def exclude_covered_cli_tests(
         for label in contents.splitlines()
         if label.removeprefix("@@") not in covered
     ]
-    # The fallback selects tests via wildcards.
-    if fallback:
-        selected.extend(f"-{label}" for label in sorted(covered))
     if not selected:
         return None
     # Keep the original selection for the coverage stage's decision.
@@ -409,21 +410,29 @@ async def affected_tests(
         await shutdown_bazel(checkout)
     selection = await asyncio.to_thread(output.read_text)
     lines = selection.splitlines()
-    fallback = "all=true" in lines
-    if fallback:
+    if "all=true" in lines:
         reason = next(
             (line[7:] for line in lines if line.startswith("reason=")),
             "no reason reported",
         )
-        say(f"Warning: affected test selection fell back to all targets: {reason}")
+        message = f"Affected test selection fell back to all targets: {reason}"
+        raise SelectionTooLargeError(message)
     target_file = selected_file(selection)
     if not target_file:
         raise OSError(errno.EIO, "affected-targets did not report a target file")
     targets = Path(target_file)
-    if not (await asyncio.to_thread(targets.stat)).st_size:
+    contents = await asyncio.to_thread(targets.read_text, encoding="utf-8")
+    count = len(contents.splitlines())
+    if count > LOCAL_TEST_LIMIT:
+        message = (
+            f"Affected test selection has {count} targets, "
+            f"above the local limit of {LOCAL_TEST_LIMIT}"
+        )
+        raise SelectionTooLargeError(message)
+    if not count:
         return
     if coverage_paths is not None and await cli_tests_affected(scratch, coverage_paths):
-        filtered = await exclude_covered_cli_tests(targets, scratch, fallback=fallback)
+        filtered = await exclude_covered_cli_tests(targets, scratch)
         if filtered is None:
             return
         targets = filtered
@@ -648,7 +657,7 @@ async def stage(
         return None
     say(f"Running {name}")
     began = clock()
-    passed = True
+    outcome: Outcome = True
     # A stage that reaches its time limit runs once more before it fails.
     for attempt in range(2):
         try:
@@ -665,13 +674,16 @@ async def stage(
                 say(f"Retrying {name} once")
                 continue
             record_timeout(name, str(error))
-            passed = False
+            outcome = False
+        except SelectionTooLargeError as error:
+            say(str(error))
+            outcome = PENDING
         except (OSError, CheckError) as error:
             say(str(error) or f"{name} failed")
-            passed = False
+            outcome = False
         break
-    say(f"Finished {name} in {clock() - began:.0f} s ({'PASS' if passed else 'FAIL'})")
-    return passed
+    say(f"Finished {name} in {clock() - began:.0f} s ({STATUS[outcome]})")
+    return outcome
 
 
 async def run_checks(
@@ -692,7 +704,7 @@ async def run_checks(
         outcome = await stage(name, revisions, scratch, explicit, paths)
         results.append((name, outcome))
         if outcome is not None:
-            recorded = await record_stage(revisions, name, passed=outcome)
+            recorded = await record_stage(revisions, name, passed=outcome is True)
     return results, recorded
 
 
@@ -704,7 +716,9 @@ async def finalize_records(
     paths: list[str],
 ) -> None:
     """Record or invalidate the passing preflight results after a run."""
-    if not check:
+    if any(outcome == PENDING for _, outcome in results):
+        await invalidate_passing_records(revisions)
+    elif not check:
         await record_result(revisions, results)
     elif False in (outcome for _, outcome in results):
         await invalidate_passing_records(revisions)
@@ -754,9 +768,10 @@ async def main() -> int:
     scratch = Path(tempfile.mkdtemp(prefix="preflight-"))
     results, recorded = await run_checks(checks, revisions, scratch, args.check, paths)
     sys.stdout.write(summary(results, args.base) + "\n")
-    passed = False not in (outcome for _, outcome in results)
+    outcomes = dict(results).values()
+    word = "fail" if False in outcomes else "pending" if PENDING in outcomes else "pass"
+    passed = word == "pass"
     await finalize_records(revisions, results, args.check, recorded, paths)
-    word = "pass" if passed else "fail"
     say(f"Preflight finished in {clock() - started:.0f} s: {word}")
     reports = {"design-report.md", "agent-capacity.sarif"}
     if not passed or reports.intersection(await asyncio.to_thread(os.listdir, scratch)):
