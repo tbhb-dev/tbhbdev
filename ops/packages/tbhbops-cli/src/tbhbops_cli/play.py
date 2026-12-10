@@ -1,7 +1,9 @@
 """Check or apply an Ansible play from this checkout."""
 
 import json
+import os
 import re
+import stat
 import subprocess  # nosec B404: argv lists only, no shell
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
@@ -66,6 +68,11 @@ def parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         "--inventory-dir",
         metavar="DIR",
         help=f"inventory directory with hosts.yml; overrides {INVENTORY_ENV}",
+    )
+    cmd.add_argument(
+        "--vars-file",
+        metavar="PATH",
+        help="caller-owned 0600 extra variables file; suppresses playbook output",
     )
     cmd.add_argument(
         "--apply", action="store_true", help="apply changes instead of --check --diff"
@@ -139,7 +146,7 @@ def _stream_playbook(
 def dispatch(args: argparse.Namespace, system: System, out: TextIO, err: TextIO) -> int:
     """Validate arguments, ensure collections, and run the playbook."""
     limit = args.limit.strip()
-    if not limit or limit.lower() == "all":
+    if limit.lower() in {"", "all"}:
         err.write(
             "tbhbops play: --limit must name a host or group, not empty or 'all'\n"
         )
@@ -162,6 +169,25 @@ def dispatch(args: argparse.Namespace, system: System, out: TextIO, err: TextIO)
         err.write(f"tbhbops play: missing hosts.yml in {inventory_dir}\n")
         return REFUSAL_EXIT
 
+    extra_vars: list[str] = []
+    if args.vars_file is not None:
+        vars_file = system.cwd / os.path.expanduser(args.vars_file)
+        try:
+            info = vars_file.lstat()
+        except OSError as exc:
+            err.write(f"tbhbops play: could not access --vars-file: {exc.strerror}\n")
+            return REFUSAL_EXIT
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            err.write(
+                "tbhbops play: --vars-file must be a regular file owned by the caller with mode 0600\n"
+            )
+            return REFUSAL_EXIT
+        extra_vars = ["-e", f"@{vars_file}"]
+
     try:
         git_cmd = ["git", "-C", str(system.cwd), "rev-parse", "--show-toplevel"]
         repo_root = Path(system.run(git_cmd).strip())
@@ -179,7 +205,8 @@ def dispatch(args: argparse.Namespace, system: System, out: TextIO, err: TextIO)
 
     out.write(f"mode: {'apply' if args.apply else 'check-and-diff'}\n")
 
-    child_env = {k: v for k, v in system.env.items() if k != "SSH_AUTH_SOCK"}
+    child_env = dict(system.env)
+    child_env.pop("SSH_AUTH_SOCK", None)
     child_env["ANSIBLE_CONFIG"] = str(ansible_dir / "ansible.cfg")
 
     install_status = _ensure_collections(ansible_dir, child_env, system, out)
@@ -188,6 +215,11 @@ def dispatch(args: argparse.Namespace, system: System, out: TextIO, err: TextIO)
 
     uv = ["uv", "run", "--project", str(ansible_dir), "ansible-playbook"]
     flags = ["--limit", limit, *([] if args.apply else ["--check"]), "--diff"]
-    return _stream_playbook(
-        [*uv, "-i", str(hosts_file), str(playbook_path), *flags], child_env, system, out
-    )
+    argv = [*uv, "-i", str(hosts_file), str(playbook_path), *flags, *extra_vars]
+    if extra_vars:
+        # Ansible can include extra variables in task output, diffs, and errors.
+        child_env["ANSIBLE_NO_LOG"] = "true"
+        child_env["ANSIBLE_LOG_PATH"] = os.devnull
+        out.write("playbook output suppressed for --vars-file\n")
+        return system.stream(argv, child_env, lambda _: None)
+    return _stream_playbook(argv, child_env, system, out)
