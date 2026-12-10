@@ -23,7 +23,7 @@
     cluster_addr: 0.0.0.0
     cluster_port: "{{ nats_cluster_port }}"
     route_user: "{{ nats_route_user }}"
-    route_password: "{{ nats_route_password }}"
+    route_password: "{{ nats_route_password | default('') }}"
     route_auth_timeout: "{{ nats_route_auth_timeout }}"
     routes: "{{ nats_routes }}"
     lame_duck_duration: "{{ nats_lame_duck_seconds }}s"

@@ -195,7 +195,7 @@ def test_every_entry_has_its_own_line(
 
 
 @pytest.mark.parametrize("node_class", ["voter", "storage"])
-def test_empty_routes_and_accounts_still_pass_the_server_check(
+def test_empty_accounts_still_pass_the_server_check(
     tmp_path: Path, trust: dict[str, Any], node_class: str
 ) -> None:
     config = render(tmp_path, trust, node_class, accounts={})
@@ -205,9 +205,36 @@ def test_empty_routes_and_accounts_still_pass_the_server_check(
         text=True,
         check=False,
     )
-    assert "routes: [\n  ]" in config.read_text()
     assert "resolver_preload: {\n}" in config.read_text()
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_no_routes_means_no_cluster_block_and_no_route_secret(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    settings = {"route_user": None, "route_password": None}
+    config = render(tmp_path, trust, node_class, routes=[], **settings)
+    text = config.read_text()
+    assert "cluster" not in text
+    assert "authorization" not in text
+    result = subprocess.run(
+        [_find_server(), "-t", "-c", config],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_voter_with_routes_keeps_its_cluster_block(
+    tmp_path: Path, trust: dict[str, Any]
+) -> None:
+    text = render(tmp_path, trust, "voter", routes=ROUTES).read_text()
+    assert text.count('cluster {\n  name: "tbhb"\n  host: "127.0.0.1"\n') == 1
+    assert "    timeout: 2\n  }\n  routes: [\n" in text
+    assert text.count("nats-route://") == len(ROUTES)
+    assert "  ]\n}\njetstream {\n" in text
 
 
 def test_jetstream_is_on_for_voters_only(tmp_path: Path, trust: dict[str, Any]) -> None:

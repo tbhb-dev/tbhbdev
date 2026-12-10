@@ -400,3 +400,96 @@ def test_the_environment_file_names_the_shared_server_on_port_5432() -> None:
     assert "POSTGRES_SEEDS=fake-postgres\n" in rendered
     assert "DB_PORT=5432\n" in rendered
     assert "POSTGRES_SEEDS=postgres\n" not in rendered
+
+
+DEFAULT_LIMITS = {
+    "schema": "256m",
+    "temporal": "2g",
+    "namespaces": "256m",
+    "ui": "256m",
+    "ui-tls": "128m",
+    "alloy": "256m",
+    "ts": "256m",
+}
+INPUTS = {
+    "temporal_root": "/opt/temporal",
+    "temporal_overlay_host": "temporal-prod",
+    "temporal_otlp_endpoint": "https://o11y.internal/otlp",
+    "temporal_postgres_host": "postgres",
+    "temporal_secrets_vault": "fake-vault",
+    "temporal_app_ref": "op://fake-vault/app/password",
+}
+
+
+def _env_lines(**extra: object) -> list[str]:
+    copy = next(
+        task["ansible.builtin.copy"]
+        for task in _load("render.yml")
+        if "ansible.builtin.copy" in task
+        and task["ansible.builtin.copy"]["dest"].endswith("/.env")
+    )
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True)
+    rendered = environment.from_string(copy["content"]).render(
+        **INPUTS, temporal_docker_socket={"stat": {"gid": 999}}, **extra
+    )
+    return rendered.splitlines()
+
+
+def _services(lines: list[str]) -> dict[str, dict]:
+    """Interpolate compose.yaml the way Compose does from the rendered .env."""
+    values = dict(line.split("=", 1) for line in lines)
+
+    def value(match: re.Match[str]) -> str:
+        return values.get(match[1]) or match[2] or ""
+
+    compose = ANSIBLE.parent / "apps" / "temporal" / "compose.yaml"
+    text = re.sub(r"\$\{(\w+)(?::[-?]([^}]*))?\}", value, compose.read_text())
+    return yaml.safe_load(text)["services"]
+
+
+def _passes(**inputs: object) -> bool:
+    environment = _playbook_environment()
+    environment.tests["match"] = lambda value, pattern: bool(
+        isinstance(value, str) and re.match(pattern, value)
+    )
+    return all(
+        environment.compile_expression(expression)(**INPUTS, **inputs)
+        for expression in _load("main.yml")[0]["ansible.builtin.assert"]["that"]
+    )
+
+
+def test_limits_from_the_input_cap_every_service() -> None:
+    limits = {
+        name: {"mem_limit": f"{n}00m", "cpus": f"0.{n}"}
+        for n, name in enumerate(DEFAULT_LIMITS, 1)
+    }
+    services = _services(_env_lines(temporal_limits=limits))
+    assert set(services) == set(limits)
+    for name, limit in limits.items():
+        assert services[name]["mem_limit"] == limit["mem_limit"]
+        assert services[name]["cpus"] == float(limit["cpus"])
+
+
+def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
+    lines = _env_lines()
+    assert not [line for line in lines if "LIMIT" in line or "CPUS" in line]
+    services = _services(lines)
+    assert {n: s["mem_limit"] for n, s in services.items()} == DEFAULT_LIMITS
+    assert {s["cpus"] for s in services.values()} == {0}
+
+
+def test_the_environment_label_defaults_to_production_and_reaches_alloy() -> None:
+    assert "TEMPORAL_ENVIRONMENT=production" in _env_lines()
+    lines = _env_lines(temporal_environment="dev")
+    assert _services(lines)["alloy"]["environment"]["TEMPORAL_ENVIRONMENT"] == "dev"
+    config = (ANSIBLE.parent / "apps" / "temporal" / "alloy.alloy").read_text()
+    assert 'sys.env("TEMPORAL_ENVIRONMENT")' in config
+
+
+def test_the_checks_refuse_bad_limits() -> None:
+    assert _passes()
+    assert _passes(temporal_limits={"temporal": {"mem_limit": "3g", "cpus": 1.5}})
+    assert not _passes(temporal_limits={"unknown": {"mem_limit": "1g"}})
+    assert not _passes(temporal_limits={"temporal": {"mem_limit": "lots"}})
+    assert not _passes(temporal_limits={"temporal": {"cpus": "all"}})
+    assert not _passes(temporal_environment="a b")
