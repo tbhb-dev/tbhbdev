@@ -58,6 +58,8 @@ linters:
           deny:
             - pkg: math/rand$
               desc: "Use math/rand/v2 instead"
+            - pkg: go.tbhb.dev/tbhbdev/factory/content/contenttest
+              desc: "Content fakes belong in tests"
         "independent module":
           deny:
             - pkg: go.tbhb.dev/tbhbdev/factory/x

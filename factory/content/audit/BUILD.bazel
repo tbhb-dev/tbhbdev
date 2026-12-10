@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/content:__pkg__"])
+
+go_library(
+    name = "audit",
+    srcs = ["audit.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/content/audit",
+    visibility = ["//factory:__subpackages__"],
+    deps = ["//factory/content/ref"],
+)

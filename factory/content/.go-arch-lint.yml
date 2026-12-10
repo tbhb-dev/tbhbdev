@@ -10,18 +10,27 @@ allow:
 
 components:
   attribute: {in: "attribute"}
+  audit: {in: "audit"}
+  contenttest: {in: "contenttest"}
   content: {in: "."}
   doc: {in: "doc"}
   edit: {in: "edit"}
   kind: {in: "kind"}
+  local: {in: "local"}
   ref: {in: "ref"}
   schema: {in: "schema"}
+  write: {in: "write"}
 
 deps:
   attribute: {mayDependOn: [attribute, doc]}
+  audit: {mayDependOn: [audit, ref]}
+  contenttest: {mayDependOn: [contenttest, attribute, doc, kind, ref, write]}
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
+  # The local tests seal a payload through the writer and its test ports.
+  local: {mayDependOn: [local, attribute, contenttest, doc, edit, kind, ref, write]}
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
   schema: {mayDependOn: [schema]}
+  write: {mayDependOn: [write, attribute, doc, edit, kind, ref]}
