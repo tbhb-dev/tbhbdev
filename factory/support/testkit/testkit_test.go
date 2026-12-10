@@ -4,9 +4,14 @@
 package testkit_test
 
 import (
+	"crypto/x509"
+	"encoding/pem"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rogpeppe/go-internal/testscript"
 
@@ -80,4 +85,103 @@ func TestRunScript(t *testing.T) {
 
 		return nil
 	})
+}
+
+func TestFreeAddress(t *testing.T) {
+	addr := testkit.FreeAddress(t)
+
+	var listen net.ListenConfig
+
+	listener, err := listen.Listen(t.Context(), "tcp", addr)
+	if err != nil {
+		t.Fatalf("FreeAddress returned %q, which cannot be listened on: %v", addr, err)
+
+		return
+	}
+
+	_ = listener.Close()
+}
+
+func TestHoldAddress(t *testing.T) {
+	var held string
+
+	testkit.RunScript(t, "testdata", func(env *testscript.Env) error {
+		var err error
+
+		env.Setenv("TESTKIT_CUSTOM", "ok")
+
+		held, err = testkit.HoldAddress(env)
+
+		return err
+	})
+
+	var listen net.ListenConfig
+
+	listener, err := listen.Listen(t.Context(), "tcp", held)
+	if err != nil {
+		t.Fatalf("HoldAddress did not release %q after the script: %v", held, err)
+
+		return
+	}
+
+	_ = listener.Close()
+}
+
+func TestLinkedBinary(t *testing.T) {
+	t.Setenv("TEST_SRCDIR", "/runfiles")
+	t.Setenv("TESTKIT_BINARY", "ws/bin/tool")
+
+	if got, want := testkit.LinkedBinary("TESTKIT_BINARY"), "/runfiles/ws/bin/tool"; got != want {
+		t.Errorf("LinkedBinary = %q, want %q", got, want)
+	}
+}
+
+func TestIssueCert(t *testing.T) {
+	var uri url.URL
+
+	uri.Scheme, uri.Host, uri.Path = "spiffe", "example", "/host/h"
+
+	root, err := testkit.IssueCert(nil, &uri, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leaf, err := testkit.IssueCert(&root, &uri, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pool := x509.NewCertPool()
+	pool.AddCert(root.Cert)
+
+	_, err = leaf.Cert.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})
+	if err != nil {
+		t.Errorf("leaf does not verify against its root: %v", err)
+	}
+
+	if len(leaf.Cert.URIs) != 1 || leaf.Cert.URIs[0].String() != uri.String() {
+		t.Errorf("leaf URIs = %v, want [%s]", leaf.Cert.URIs, uri.String())
+	}
+
+	expired, err := testkit.IssueCert(&root, &uri, -time.Minute)
+	if err != nil || time.Now().Before(expired.Cert.NotAfter) {
+		t.Errorf("negative life gave NotAfter %v, err %v; want a past time", expired.Cert.NotAfter, err)
+	}
+
+	for _, data := range [][]byte{leaf.CertPEM(), mustKeyPEM(t, leaf)} {
+		if block, _ := pem.Decode(data); block == nil {
+			t.Errorf("not PEM: %q", data)
+		}
+	}
+}
+
+func mustKeyPEM(t *testing.T, cert testkit.Cert) []byte {
+	t.Helper()
+
+	data, err := cert.KeyPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return data
 }

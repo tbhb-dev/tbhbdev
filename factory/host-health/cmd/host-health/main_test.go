@@ -5,43 +5,19 @@ package main_test
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
-	"fmt"
-	"math/big"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/rogpeppe/go-internal/testscript"
+
+	"go.tbhb.dev/tbhbdev/factory/support/testkit"
 )
-
-func freeAddress(t *testing.T) string {
-	t.Helper()
-
-	var listen net.ListenConfig
-
-	listener, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-
-		return ""
-	}
-
-	defer listener.Close()
-
-	return listener.Addr().String()
-}
 
 // exitcode runs a command and fails unless it exits with the given code.
 func exitcode(script *testscript.TestScript, neg bool, args []string) {
@@ -91,12 +67,6 @@ func httpstatus(ctx context.Context, script *testscript.TestScript, neg bool, ar
 	script.Fatalf("%s: want status %s, got %q", args[0], args[1], got)
 }
 
-// issued is a certificate with its key.
-type issued struct {
-	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
-}
-
 // pki writes root.pem and, for the host h, three state folders: valid, expired
 // and wrong. The leaf of wrong is signed by a root that root.pem does not hold.
 func pki(script *testscript.TestScript, neg bool, args []string) {
@@ -104,58 +74,33 @@ func pki(script *testscript.TestScript, neg bool, args []string) {
 		script.Fatalf("usage: pki")
 	}
 
-	hour := time.Hour
-	root, other := issue(script, nil, hour), issue(script, nil, hour)
-
-	script.Check(os.WriteFile(script.MkAbs("root.pem"), pemOf("CERTIFICATE", root.cert.Raw), 0o600))
-
-	for name, leaf := range map[string]issued{
-		"valid":   issue(script, &root, hour),
-		"expired": issue(script, &root, -time.Minute),
-		"wrong":   issue(script, &other, hour),
-	} {
-		keyDER, err := x509.MarshalPKCS8PrivateKey(leaf.key)
-		script.Check(err)
-		script.Check(os.MkdirAll(script.MkAbs(name), 0o700))
-		script.Check(os.WriteFile(script.MkAbs(name+"/client.crt"), pemOf("CERTIFICATE", leaf.cert.Raw), 0o600))
-		script.Check(os.WriteFile(script.MkAbs(name+"/client.key"), pemOf("PRIVATE KEY", keyDER), 0o600))
-	}
-}
-
-// issue makes a certificate for the host h that ends after life, signed by the
-// parent, or self-signed without one.
-func issue(script *testscript.TestScript, parent *issued, life time.Duration) issued {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		script.Fatalf("make a key: %v", err)
-	}
-
-	var tmpl x509.Certificate
-
-	tmpl.SerialNumber, tmpl.NotBefore, tmpl.NotAfter = big.NewInt(1), time.Now().Add(-2*time.Hour), time.Now().Add(life)
-	tmpl.IsCA, tmpl.BasicConstraintsValid, tmpl.KeyUsage = parent == nil, true, x509.KeyUsageCertSign
-
 	var uri url.URL
 
 	uri.Scheme, uri.Host, uri.Path = "spiffe", "host-health", "/host/h"
-	tmpl.URIs = []*url.URL{&uri}
-	signer, signerKey := &tmpl, key
 
-	if parent != nil {
-		signer, signerKey = parent.cert, parent.key
+	issue := func(parent *testkit.Cert, life time.Duration) testkit.Cert {
+		cert, err := testkit.IssueCert(parent, &uri, life)
+		script.Check(err)
+
+		return cert
 	}
 
-	der, err := x509.CreateCertificate(rand.Reader, &tmpl, signer, &key.PublicKey, signerKey)
-	script.Check(err)
+	hour := time.Hour
+	root, other := issue(nil, hour), issue(nil, hour)
 
-	cert, err := x509.ParseCertificate(der)
-	script.Check(err)
+	script.Check(os.WriteFile(script.MkAbs("root.pem"), root.CertPEM(), 0o600))
 
-	return issued{cert, key}
-}
-
-func pemOf(kind string, der []byte) []byte {
-	return pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: der, Headers: nil})
+	for name, leaf := range map[string]testkit.Cert{
+		"valid":   issue(&root, hour),
+		"expired": issue(&root, -time.Minute),
+		"wrong":   issue(&other, hour),
+	} {
+		keyPEM, err := leaf.KeyPEM()
+		script.Check(err)
+		script.Check(os.MkdirAll(script.MkAbs(name), 0o700))
+		script.Check(os.WriteFile(script.MkAbs(name+"/client.crt"), leaf.CertPEM(), 0o600))
+		script.Check(os.WriteFile(script.MkAbs(name+"/client.key"), keyPEM, 0o600))
+	}
 }
 
 func TestScripts(t *testing.T) {
@@ -174,19 +119,16 @@ func TestScripts(t *testing.T) {
 		},
 	}
 	params.Setup = func(env *testscript.Env) error {
-		env.Setenv("HEALTH", freeAddress(t))
-		env.Setenv("CLOSED", freeAddress(t))
-		env.Setenv("BIN", filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("HOST_HEALTH_BINARY")))
+		env.Setenv("HEALTH", testkit.FreeAddress(t))
+		env.Setenv("CLOSED", testkit.FreeAddress(t))
+		env.Setenv("BIN", testkit.LinkedBinary("HOST_HEALTH_BINARY"))
 
-		var listen net.ListenConfig
-
-		busy, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
+		busy, err := testkit.HoldAddress(env)
 		if err != nil {
-			return fmt.Errorf("listen: %w", err)
+			return err
 		}
 
-		env.Setenv("BUSY", busy.Addr().String())
-		env.Defer(func() { _ = busy.Close() })
+		env.Setenv("BUSY", busy)
 
 		return nil
 	}
