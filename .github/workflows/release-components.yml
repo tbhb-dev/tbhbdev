@@ -9,6 +9,13 @@ name: release-components
 # The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` and a
 # GitHub release with the merged pull requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
+#
+# When the API component is released at the merged commit, the image job builds
+# its image, pushes it by digest, attests the digest, adds the version tags and
+# uploads release-image.json (the digest and Compose hashes) to the release. The
+# last step pulls the image without credentials and fails if the package is
+# private, except on the first release of the component. An administrator sets
+# a new image package public after its first push.
 on:
   push:
     branches: [main]
@@ -59,3 +66,129 @@ jobs:
               gh release create "$tag" --verify-tag --title "$tag" --notes "$notes"
             fi
           done
+
+  image:
+    name: Publish the API image
+    needs: release
+    if: vars.RELEASE_COMPONENTS != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: component-release
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+      packages: write
+    env:
+      COMPONENT: factory/api
+      REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-api
+      COMPOSE: ops/apps/api/compose.yaml
+    steps:
+      - name: Checkout main with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the release at this commit
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tags=$(git tag --points-at "$GITHUB_SHA" --list "$COMPONENT/v*" --sort=-version:refname)
+          tag=${tags%%$'\n'*}
+          first=true
+          all=$(git tag --list "$COMPONENT/v*")
+          if [[ $all == *$'\n'* ]]; then first=false; fi
+          {
+            echo "tag=$tag"
+            echo "version=${tag##*/v}"
+            echo "first=$first"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Set up Bazel for CI
+        if: steps.release.outputs.tag != ''
+        uses: ./.github/actions/setup-bazel-ci
+
+      - name: Build the image index
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        run: bazelisk build --config=ci //factory/api/container:image_multiarch
+
+      - name: Log in to GitHub Container Registry
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Push the image by digest
+        if: steps.release.outputs.tag != ''
+        id: push
+        shell: bash
+        run: |
+          set -euo pipefail
+          bazelisk run --config=ci //factory/api/container:image_push
+          layout="$(bazelisk cquery --config=ci --output=files //factory/api/container:image_multiarch 2>/dev/null)"
+          digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
+          {
+            echo "layout=$layout"
+            echo "digest=$digest"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Attest the pushed digest
+        if: steps.release.outputs.tag != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ env.REPOSITORY }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Add the version tags
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "$REPOSITORY:$VERSION" "$REPOSITORY@$DIGEST"
+
+      - name: Upload release-image.json
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          LAYOUT: ${{ steps.push.outputs.layout }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          pushed=$(docker buildx imagetools inspect "$REPOSITORY@$DIGEST" --format '{{.Manifest.Digest}}')
+          verified=$(gh attestation verify "oci://$REPOSITORY@$DIGEST" --owner tbhb-dev --format json)
+          attested=$(jq -r '.[0].verificationResult.statement.subject[0].digest.sha256 | "sha256:" + .' <<<"$verified")
+          bash factory/api/container/release_image.sh "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" \
+            "$RUNNER_TEMP/release-image.json" "$COMPOSE"
+          gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
+
+      - name: Pull the image anonymously
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          FIRST: ${{ steps.release.outputs.first }}
+        run: |
+          set -euo pipefail
+          config="$(mktemp -d)"
+          if ! docker --config "$config" pull "$REPOSITORY@$DIGEST"; then
+            if [[ $FIRST == true ]]; then
+              echo "::warning::The first release is private until an administrator sets the package public."
+              exit 0
+            fi
+            echo "::error::The image package is private. Set it public."
+            exit 1
+          fi

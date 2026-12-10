@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:container.bzl", "factory_image")
+
+repo_files(visibility = ["//factory/api:__pkg__"])
+
+factory_image(
+    name = "image",
+    binary = "//factory/api/cmd/tbhbdev-api",
+    cmd = ["serve"],
+    exposed_ports = ["8080/tcp"],
+    repository = "ghcr.io/tbhb-dev/tbhbdev-api",
+)
+
+# Writes release-image.json after checking that the layout, pushed and attested
+# digests are one digest.
+sh_test(
+    name = "release_image_test",
+    size = "small",
+    srcs = ["release_image_test.sh"],
+    data = ["release_image.sh"],
+)

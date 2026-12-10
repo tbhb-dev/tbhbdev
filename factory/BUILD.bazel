@@ -45,6 +45,11 @@ filegroup(
 )
 
 bzl_library(
+    name = "container_bzl",
+    srcs = ["container.bzl"],
+)
+
+bzl_library(
     name = "go_bzl",
     srcs = ["go.bzl"],
 )
