@@ -77,7 +77,7 @@ def vet_rendered(
         "trailers": [{"key": key, "value": value_record(v)} for key, v in lines],
     }
     needs_part = NEEDS_PART.format(", ".join(parts))
-    reasons = {
+    reasons: dict[tuple[str, ...], str] = {
         ("_resolved",): "matches no commit or recorded run",
         ("_has_part",): needs_part,
         ("value", "_attributes", "part"): needs_part,
