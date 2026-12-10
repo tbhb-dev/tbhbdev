@@ -10,6 +10,6 @@ It has three leaves:
 
 Set the listen address with `-listen` or `TBHBDEV_EVENTS_LISTEN`. It defaults to `:8080`.
 
-The module has four layers. `cmd` and `internal/cli` wire the process. `internal/cmd` has one package per leaf. `internal/adapters` serves HTTP, and `internal/domain` owns the readiness state. `.go-arch-lint.yml` is the import contract.
+The module has four layers. `cmd` and `internal/cli` wire the process. `internal/cmd` has one package per leaf. `internal/adapters` serves HTTP, and `internal/domain` defines the readiness state. `.go-arch-lint.yml` is the import contract.
 
 Build it with `bazelisk build //factory/events/cmd/tbhbdev-events`.
