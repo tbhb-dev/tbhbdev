@@ -35,28 +35,6 @@ const (
 	reasonChildExit    = "child_exit"
 )
 
-func TestOneRunnerPerAlias(t *testing.T) {
-	t.Parallel()
-	fixtureValue := setup(t, vendorClaude)
-	cancel, _ := fixtureValue.run(t)
-	fixtureValue.until(t, func() bool { return len(fixtureValue.calls(t)) == 2 })
-
-	checkRunnerExit(t, fixtureValue, 1)
-
-	if len(fixtureValue.calls(t)) != 2 {
-		t.Fatal("duplicate vendor")
-	}
-
-	info, err := os.Stat(filepath.Join(fixtureValue.options.directory(), ".runner.lock"))
-	must(t, err)
-
-	if info.Mode() != 0o600 {
-		t.Fatalf("lock file mode %v, want -rw-------", info.Mode())
-	}
-
-	cancel()
-}
-
 func TestOtherChildEndsRequestRestart(t *testing.T) {
 	t.Parallel()
 

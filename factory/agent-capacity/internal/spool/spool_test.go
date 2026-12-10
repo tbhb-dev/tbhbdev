@@ -67,6 +67,7 @@ func runWriteTestInChild(t *testing.T) bool {
 	require.NoError(t, err)
 
 	child := exec.CommandContext(t.Context(), executable, "-test.run=^"+t.Name()+"$")
+
 	child.Env = append(os.Environ(), childEnv+"=1")
 	output, err := child.CombinedOutput()
 	require.NoError(t, err, "%s", output)
