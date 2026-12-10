@@ -3,18 +3,18 @@
 
 # Flags that are missing or invalid exit 2.
 exitcode 2 $BIN
-exitcode 2 $BIN -host h -nope
-exitcode 2 $BIN -host h -tls-cert c
+exitcode 2 $BIN --host h --nope
+exitcode 2 $BIN --host h --tls-cert c
 
-# Invalid flags print the legacy usage diagnostic.
-! exec $BIN -host h -nope
-stderr '^usage: host-health -host NAME '
+# Invalid flags print the usage diagnostic.
+! exec $BIN --host h --nope
+stderr '^usage: host-health --host NAME '
 
 # A health address that is taken exits 1.
-exitcode 1 $BIN -host h -health-address $BUSY
+exitcode 1 $BIN --host h --health-address $BUSY
 
 # With the server closed the worker is live but not ready, and an interrupt exits 0.
-exec $BIN -host h -address $CLOSED -health-address $HEALTH &worker&
+exec $BIN --host h --address $CLOSED --health-address $HEALTH &worker&
 httpstatus http://$HEALTH/healthz 200
 httpstatus http://$HEALTH/readyz 503
 kill -INT worker

@@ -20,7 +20,7 @@ func TestScheduleApplyUpsertsAndNamesRemovedHosts(t *testing.T) {
 	apply := func(hosts string) string {
 		var stdout bytes.Buffer
 
-		args := []string{scheduleCommand, applyCommand, "-hosts", hosts, addressFlag, server.FrontendHostPort()}
+		args := []string{scheduleCommand, applyCommand, "--hosts", hosts, addressFlag, server.FrontendHostPort()}
 		require.NoError(t, Run(t.Context(), args, &stdout, t.Output()))
 
 		return stdout.String()

@@ -9,13 +9,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"strings"
 
+	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/support/command"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	sdk "go.temporal.io/sdk/client"
@@ -29,10 +30,12 @@ const (
 	applyCommand       = "apply"
 	certificateCommand = "certificate"
 	statusCommand      = "status"
-	usage              = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
-		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE [-renew-url URL -renew-root FILE]]\n" +
-		"       host-health schedule apply -hosts NAME,NAME... [-path DIR] [-address HOST:PORT] " +
-		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
+	version            = "dev"
+	usage              = "usage: host-health --host NAME [--address HOST:PORT] [--health-address HOST:PORT] " +
+		"[--tls-ca FILE] [--tls-cert FILE --tls-key FILE [--renew-url URL --renew-root FILE]]\n" +
+		"       host-health schedule apply --hosts NAME,NAME... [--path DIR] [--address HOST:PORT] " +
+		"[--tls-ca FILE] [--tls-cert FILE --tls-key FILE]\n" +
+		"       host-health certificate status --host NAME --state-dir DIR --root FILE"
 )
 
 var (
@@ -63,7 +66,7 @@ type config struct {
 
 // Run serves until ctx ends and drains within 30 seconds.
 // The command "schedule apply" upserts the sweep Schedule instead and prints the hosts it removed to stdout.
-// The certificate status leaf runs instead when args start with its name.
+// The command "certificate status" runs the certificate status leaf instead.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	streams := output.Streams{Stdout: stdout, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
 	// Keep the fixed text protocol that the deployment commands use.
@@ -72,58 +75,129 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return report(writer, err)
 	}
 
-	if isCommand(args, certificateCommand, statusCommand) {
-		return runStatus(args[2:], writer)
-	}
-
-	var cfg config
-
-	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
-	// Flag parsing errors can quote argument values.
-	flags.SetOutput(io.Discard)
-	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
-	flags.StringVar(&cfg.tlsCA, "tls-ca", "", "PEM file of the CA that signed the Temporal frontend")
-	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with -tls-key")
-	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with -tls-cert")
-
-	applying := isCommand(args, scheduleCommand, applyCommand)
-	if applying {
-		args = args[2:]
-
-		flags.StringVar(&cfg.hosts, "hosts", "", "comma-separated host names of the sweep")
-		flags.StringVar(&cfg.path, "path", "/", "path whose disk each host reads")
-	} else {
-		flags.StringVar(
-			&cfg.health,
-			"health-address",
-			"127.0.0.1:8080",
-			"loopback address that serves /healthz and /readyz",
-		)
-		flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
-		flags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with -renew-root and -tls-cert")
-		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
-	}
-
-	err = flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
-		(cfg.hosts == "" && cfg.host == "") ||
-		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
-		return report(writer, errUsage)
-	}
-
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 
-	if applying {
-		err = apply(ctx, cfg, writer)
-	} else {
-		err = serve(ctx, logger, cfg)
-	}
+	root := newRoot(ctx, logger, writer)
+	root.SetArgs(args)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
 
-	if err != nil {
+	err = root.ExecuteContext(ctx)
+
+	var failure statusError
+
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errUsage):
+		return report(writer, err)
+	case errors.As(err, &failure):
+		return report(writer, fmt.Errorf("host-health: %w", failure.err))
+	default:
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
+
+		return fmt.Errorf("execute host-health command: %w", err)
+	}
+}
+
+// newRoot builds the command tree: the root serves, and the leaves apply the Schedule and report the certificate.
+func newRoot(ctx context.Context, logger *slog.Logger, writer output.Writer) *cobra.Command {
+	var cfg config
+
+	root := command.NewRoot(command.Options{
+		Load:    nil,
+		Name:    "host-health",
+		Short:   "Poll the host-health task queues",
+		Version: version,
+	})
+	root.Args = noArgs
+	// Flag parsing errors can quote argument values, so the usage line stands alone.
+	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return errUsage })
+	root.RunE = func(*cobra.Command, []string) error {
+		if cfg.host == "" || !cfg.validTLS() || (cfg.renewURL == "") != (cfg.renewRoot == "") ||
+			(cfg.renewURL != "" && cfg.tlsCert == "") {
+			return errUsage
+		}
+
+		return serve(ctx, logger, cfg)
 	}
 
-	return err
+	connectionFlags(root, &cfg)
+
+	flags := root.Flags()
+	flags.StringVar(
+		&cfg.health,
+		"health-address",
+		"127.0.0.1:8080",
+		"loopback address that serves /healthz and /readyz",
+	)
+	flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
+	flags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with --renew-root and --tls-cert")
+	flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
+
+	root.AddCommand(
+		group(scheduleCommand, "Manage the sweep Schedule", applyLeaf(ctx, writer)),
+		group(certificateCommand, "Inspect the client certificate", statusLeaf(writer)),
+	)
+
+	return root
+}
+
+// group returns a command that only holds leaves.
+func group(use, short string, leaves ...*cobra.Command) *cobra.Command {
+	cmd := new(cobra.Command)
+	cmd.Use = use
+	cmd.Short = short
+	cmd.Args = noArgs
+	cmd.AddCommand(leaves...)
+
+	return cmd
+}
+
+// applyLeaf returns the leaf that upserts the sweep Schedule.
+func applyLeaf(ctx context.Context, writer output.Writer) *cobra.Command {
+	var cfg config
+
+	leaf := new(cobra.Command)
+	leaf.Use = applyCommand
+	leaf.Short = "Upsert the sweep Schedule"
+	leaf.Args = noArgs
+	leaf.RunE = func(*cobra.Command, []string) error {
+		if cfg.hosts == "" || !cfg.validTLS() {
+			return errUsage
+		}
+
+		return apply(ctx, cfg, writer)
+	}
+
+	connectionFlags(leaf, &cfg)
+	leaf.Flags().StringVar(&cfg.hosts, "hosts", "", "comma-separated host names of the sweep")
+	leaf.Flags().StringVar(&cfg.path, "path", "/", "path whose disk each host reads")
+
+	return leaf
+}
+
+// connectionFlags adds the flags that reach the Temporal frontend.
+func connectionFlags(cmd *cobra.Command, cfg *config) {
+	flags := cmd.Flags()
+	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
+	flags.StringVar(&cfg.tlsCA, "tls-ca", "", "PEM file of the CA that signed the Temporal frontend")
+	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with --tls-key")
+	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with --tls-cert")
+}
+
+// validTLS reports whether the client certificate and key come together.
+func (cfg config) validTLS() bool {
+	return (cfg.tlsCert == "") == (cfg.tlsKey == "")
+}
+
+// noArgs rejects positional arguments as a usage error.
+func noArgs(_ *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return errUsage
+	}
+
+	return nil
 }
 
 func report(writer output.Writer, err error) error {
@@ -133,11 +207,6 @@ func report(writer output.Writer, err error) error {
 	}
 
 	return err
-}
-
-// isCommand reports whether args start with the two command words.
-func isCommand(args []string, first, second string) bool {
-	return len(args) >= 2 && args[0] == first && args[1] == second
 }
 
 func apply(ctx context.Context, cfg config, writer output.Writer) error {

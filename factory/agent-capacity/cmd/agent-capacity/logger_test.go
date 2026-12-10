@@ -6,12 +6,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
 
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
@@ -60,6 +62,8 @@ func TestRunExportLogs(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", server.URL)
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("TBHB_TELEMETRY_ENDPOINT", "invalid")
 
 	assert.Equal(t, 1, run(nil))
 	assert.Equal(t, 0, run([]string{versionCommand}))
@@ -76,4 +80,64 @@ func TestRunExportLogs(t *testing.T) {
 
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "unknown")
 	assert.Equal(t, 1, run(args))
+}
+
+func TestSharedTelemetryEndpoint(t *testing.T) {
+	for _, testCase := range []struct {
+		name, genericProtocol, signalProtocol string
+		logsPath, metricsPath                 string
+		useSignalEndpoints                    bool
+	}{
+		{"default protocol", "", "", "/shared/v1/logs", "/shared/v1/metrics", false},
+		{"generic protocol", "http/protobuf", "", "/shared/v1/logs", "/shared/v1/metrics", false},
+		{"signal protocol", "unknown", "http/protobuf", "/custom-logs", "/custom-metrics", true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			paths := make(chan string, 2)
+			server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+				paths <- request.URL.Path
+
+				response.WriteHeader(http.StatusOK)
+			}))
+
+			t.Cleanup(server.Close)
+
+			logsEndpoint, metricsEndpoint := "", ""
+			if testCase.useSignalEndpoints {
+				logsEndpoint, metricsEndpoint = server.URL+testCase.logsPath, server.URL+testCase.metricsPath
+			}
+
+			t.Setenv("OTEL_SDK_DISABLED", "")
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+			t.Setenv("TBHB_TELEMETRY_ENDPOINT", server.URL+"/shared")
+			t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", logsEndpoint)
+			t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", metricsEndpoint)
+			t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", testCase.genericProtocol)
+			t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", testCase.signalProtocol)
+			t.Setenv("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", testCase.signalProtocol)
+
+			previous := otel.GetErrorHandler()
+
+			t.Cleanup(func() { otel.SetErrorHandler(previous) })
+
+			ctx := t.Context()
+			discard := slog.New(slog.DiscardHandler)
+			logger, flush := exportLogs(ctx, discard)
+			logger.InfoContext(ctx, "collector started")
+
+			flush()
+
+			runtime := newRuntime(ctx, discard)
+			provider, err := runtime.NewProvider(ctx)
+			require.NoError(t, err)
+			counter, err := provider.Meter("test").Int64Counter("test.requests")
+			require.NoError(t, err)
+			counter.Add(ctx, 1)
+			require.NoError(t, provider.Shutdown(ctx))
+
+			require.Len(t, paths, 2)
+			assert.Equal(t, testCase.logsPath, <-paths)
+			assert.Equal(t, testCase.metricsPath, <-paths)
+		})
+	}
 }
