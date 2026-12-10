@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for pull request draft."""
+"""Tests for pull request draft schema vetting."""
+
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from tbhbdev import cue_runtime
 from tbhbdev.identity.trailers import format_value
 from tbhbdev.pull_request import body as pr_body
+from tbhbdev.testing import cue as cue_fixture
 from tbhbdev.testing.builders.pr_draft_samples import (
     BASE,
     SECTIONS,
     replace_once,
     structure,
 )
+
+if TYPE_CHECKING:
+    from pytest_mock import MockType
+
+pr_cue = cue_fixture.pr_cue
+pytestmark = pytest.mark.usefixtures("pr_cue")
 
 
 def test_minimal_draft_passes() -> None:
@@ -304,3 +314,44 @@ def test_verification_accepts_preflight_mentions_without_report_context() -> Non
         "\ntest_preflight.py asserts that preflight passes -ci-only.\n",
     )
     assert structure(text) == []
+
+
+def test_an_opened_by_line_does_not_hide_later_trailers() -> None:
+    assert structure(BASE + "\nOpened-by: x\nGenerated-by: LLM x\n") == [
+        (15, pr_body.OPENED_MESSAGE),
+        (16, "the script writes Generated-by and Assisted-by; remove this line"),
+    ]
+
+
+def test_a_missing_evaluator_stops_the_check() -> None:
+    message = "cue is not installed"
+    resolve = cast("MockType", cue_runtime.resolve)
+    resolve.side_effect = cue_runtime.CUEError(message)
+    with pytest.raises(SystemExit, match="validation could not run: cue is not"):
+        structure(BASE)
+
+
+def test_the_schema_reports_the_original_lines() -> None:
+    text = BASE.replace("## Behavior change\n\nb\n\n", "").replace(
+        "\nw\n", "\nsee #7\n"
+    )
+    assert structure("---\nbase: main\n---\n" + text) == [
+        (4, "missing required section 'Behavior change'"),
+        (8, pr_body.BARE_REF_MESSAGE.format(number="7")),
+    ]
+
+
+def test_a_long_title_is_left_to_the_title_check() -> None:
+    assert structure(BASE.replace("fix: x", "fix: " + "x" * 70, 1)) == []
+
+
+def test_a_frontmatter_refusal_points_at_the_first_line() -> None:
+    assert structure("---\nbase: bad base\n---\n" + BASE) == [
+        (
+            4,
+            (
+                'frontmatter.base: invalid value "bad base" '
+                '(out of bound =~"^[A-Za-z0-9_][A-Za-z0-9._/-]*$")'
+            ),
+        )
+    ]
