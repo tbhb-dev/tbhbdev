@@ -8,8 +8,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -148,6 +150,45 @@ func TestAllowedRequestCarriesToken(t *testing.T) {
 
 	if got := fix.auth.Load(); got != "Bearer tok" {
 		t.Fatalf("Authorization = %v, want bearer token", got)
+	}
+}
+
+type canned struct{ seen atomic.Value }
+
+func (c *canned) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.seen.Store(req.Header.Get("Authorization"))
+
+	return &http.Response{
+		Status:     "200 OK",
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{}`)),
+		Request:    req,
+	}, nil
+}
+
+func TestSuppliedTransportCarriesTokenAndReserves(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t, http.StatusOK, allow)
+	fix.cfg.Roots = nil
+
+	base := new(canned)
+	fix.cfg.Transport = base
+
+	clients := mustNew(t, fix.cfg)
+
+	_, _, err := clients.Repositories.Get(t.Context(), "o", "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := base.seen.Load(); got != "Bearer tok" {
+		t.Fatalf("Authorization = %v, want bearer token", got)
+	}
+
+	if got, want := fix.reserved.Load(), int64(1); got != want || fix.requests.Load() != 0 {
+		t.Fatalf("reserved %d, server saw %d", got, fix.requests.Load())
 	}
 }
 
