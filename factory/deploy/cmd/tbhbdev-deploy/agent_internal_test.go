@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestRollout(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	old := "test/image@sha256:" + strings.Repeat("b", 64)
+	payload := []byte(`{"environment":"test","images":{"web":"` + image + `","api":"` + image + `","db":"` + image + `","events":"` + image + `","frontend":"` + image + `"}}`)
+	order := []string{"db:" + image, "check:" + image, "api:" + image, "events:" + image, "frontend:" + image, "web:" + image}
+	restore := "api:" + old
+	rollback := []string{"db:" + image, "check:" + image, "api:" + image, restore}
+	unavailable := errors.New("Docker unavailable")
+	for _, tc := range []struct {
+		name, outage string
+		want         []string
+	}{
+		{"order", "", order},
+		{"rollback", "", rollback},
+		{"rollback retry", "restore", rollback},
+		{"signature", "", nil},
+		{"ps", "ps", order},
+		{"inspect", "inspect", order},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			check := func(a *agent, want []string, wantErr bool) {
+				t.Helper()
+				if err := a.reconcile(); (err != nil) != wantErr || !slices.Equal(calls, want) {
+					t.Fatalf("reconcile() = %v, applies = %v, want %v", err, calls, want)
+				}
+			}
+			outage, rejected := tc.outage, strings.HasPrefix(tc.name, "rollback")
+			signature := ed25519.Sign(key, payload)
+			if tc.name == "signature" {
+				signature[0] ^= 1
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/lock" {
+					_ = json.NewEncoder(w).Encode(signedLock{Payload: payload, Signature: signature})
+				} else if r.URL.Path == "/next" {
+					next := []byte(`{"environment":"test","images":{"db":"` + old + `"}}`)
+					_ = json.NewEncoder(w).Encode(signedLock{Payload: next, Signature: ed25519.Sign(key, next)})
+				} else if rejected {
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			}))
+			defer server.Close()
+			a := agent{config: config{Environment: "test", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock",
+				Compose: map[string]string{"api": "api.yaml", "db": "db.yaml", "events": "events.yaml", "frontend": "frontend.yaml", "web": "web.yaml"},
+				Checks:  map[string]string{"api": server.URL + "/version", "events": server.URL + "/version", "frontend": server.URL + "/version", "web": server.URL + "/version"}},
+				rejectedDir: t.TempDir(),
+				docker: func(image string, args ...string) ([]byte, error) {
+					name := args[len(args)-1]
+					switch {
+					case args[0] == "inspect":
+						if outage == "inspect" && name == "api" {
+							return nil, unavailable
+						}
+						return []byte(old), nil
+					case args[3] == "ps":
+						if outage == "ps" && name == "api" {
+							return nil, unavailable
+						}
+						return []byte(name), nil
+					case args[3] == "up", args[3] == "run":
+						calls = append(calls, name+":"+image)
+						if outage == "restore" && name+":"+image == restore {
+							return nil, unavailable
+						}
+					}
+					return nil, nil
+				},
+			}
+			if outage == "ps" || outage == "inspect" {
+				if err := a.reconcile(); !errors.Is(err, unavailable) || len(calls) != 0 {
+					t.Fatalf("reconcile() during discovery outage = %v, applies = %v", err, calls)
+				}
+				outage = ""
+			}
+			check(&a, tc.want, rejected || tc.name == "signature")
+			if tc.name != "signature" && outage != "restore" {
+				check(&a, tc.want, false)
+			}
+			if !rejected {
+				return
+			}
+			want := slices.Clone(tc.want)
+			restarted := agent{config: a.config, docker: a.docker, rejectedDir: a.rejectedDir}
+			if outage == "restore" {
+				want = append(want, restore)
+				if err := a.reconcile(); !errors.Is(err, unavailable) || !slices.Equal(calls, want) {
+					t.Fatalf("rollback retry during outage = %v, applies = %v, want %v", err, calls, want)
+				}
+				outage = ""
+				restarted.LockURL = server.URL + "/next"
+				want = append(want, restore)
+				check(&restarted, want, false)
+				restarted.LockURL = a.LockURL
+			}
+			check(&restarted, want, false)
+			response := httptest.NewRecorder()
+			restarted.serveStatus(response, nil)
+			var status map[string]result
+			wantStatus := map[string]result{
+				"db":  {Image: image, Check: "passed"},
+				"api": {Image: old, Check: "GET " + server.URL + "/version: 503 Service Unavailable"},
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil || response.Code != http.StatusOK || !maps.Equal(status, wantStatus) {
+				t.Fatalf("status after restart = %d %s, want %v", response.Code, response.Body, wantStatus)
+			}
+			restarted.LockURL = server.URL + "/next"
+			want = append(want, "db:"+old, "check:"+old)
+			check(&restarted, want, false)
+		})
+	}
+}
