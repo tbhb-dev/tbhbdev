@@ -104,6 +104,7 @@ class Inputs:
     prompt: str
     schema: str | None
     owner: str
+    designs: str | None = None
 
 
 def stream(
