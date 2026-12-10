@@ -1,6 +1,7 @@
 """Shared configuration for the tbhbops tests."""
 
 from hypothesis import settings
+
 from tbhbops.testing.deploy_config import deploy_service
 from tbhbops.testing.deploy_filesystem import trusted_tree
 

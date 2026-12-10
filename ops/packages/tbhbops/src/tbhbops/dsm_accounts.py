@@ -35,12 +35,12 @@ def account_gaps(
     shells = {
         fields[0]: fields[6]
         for line in passwd.splitlines()
-        if len(fields := line.split(":")) >= 7  # noqa: PLR2004
+        if len(fields := line.split(":")) >= 7
     }
     members = {
         fields[0]: set(fields[3].split(","))
         for line in group.splitlines()
-        if len(fields := line.split(":")) >= 4  # noqa: PLR2004
+        if len(fields := line.split(":")) >= 4
     }
     gaps: list[str] = []
     for account in accounts:

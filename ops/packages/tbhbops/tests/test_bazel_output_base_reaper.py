@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from pytest_mock import MockerFixture
+
 from tbhbops import bazel_output_base_reaper as reaper
 
 

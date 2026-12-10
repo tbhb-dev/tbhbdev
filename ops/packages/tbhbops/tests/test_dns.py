@@ -1,4 +1,5 @@
 import pytest
+
 from tbhbops.dns import AddressListError, render_lan_tailnet_addrs
 
 

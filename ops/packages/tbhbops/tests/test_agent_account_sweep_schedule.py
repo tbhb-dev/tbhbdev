@@ -15,6 +15,7 @@ import yaml
 from ansible.inventory.manager import InventoryManager
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
+
 from tbhbops import agent_sweep_schedule as check
 
 ROOT = next(p for p in Path(__file__).parents if (p / "ansible").is_dir())

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from pytest_mock import MockerFixture
+
 from tbhbops import op_connect as oc
 
 COMPOSE_FILE = next(

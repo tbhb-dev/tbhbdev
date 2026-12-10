@@ -4,6 +4,7 @@ import copy
 
 import pytest
 import yaml
+
 from tbhbops.testing.o11y_capacity import (
     AGE,
     CAPACITY_KEYS,

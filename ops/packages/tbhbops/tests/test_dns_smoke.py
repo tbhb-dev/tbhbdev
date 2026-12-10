@@ -9,6 +9,7 @@ lazy from collections.abc import Mapping, Sequence
 
 import pytest
 import yaml
+
 from tbhbops import dns_smoke as smoke
 
 ROOT = next(
