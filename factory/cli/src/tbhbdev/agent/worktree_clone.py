@@ -10,7 +10,7 @@ from tbhbdev.agent.model import Invalid, Profile
 def clone_run(mirror: Path, workspace: Path, url: str, profile: Profile) -> None:
     # A copying transport avoids shared object inodes and readable alternates.
     workspace.mkdir(mode=0o700)
-    worktree_git.git(
+    worktree_git.run(
         mirror,
         "clone",
         "--no-local",
@@ -20,15 +20,15 @@ def clone_run(mirror: Path, workspace: Path, url: str, profile: Profile) -> None
         str(mirror),
         str(workspace),
     )
-    worktree_git.git(workspace, "config", "remote.origin.pushurl", url)
-    worktree_git.git(
+    worktree_git.run(workspace, "config", "remote.origin.pushurl", url)
+    worktree_git.run(
         workspace, "config", "core.hooksPath", str(workspace / ".git" / "hooks")
     )
     if profile is Profile.BUILD:
         # Reset inherited helpers so Git uses the run's GH_CONFIG_DIR.
         helper = f"credential.https://{repo.DEFAULT_GIT_HOST}.helper"
-        worktree_git.git(workspace, "config", "--add", helper, "")
-        worktree_git.git(
+        worktree_git.run(workspace, "config", "--add", helper, "")
+        worktree_git.run(
             workspace, "config", "--add", helper, gh_refresh.credential_helper()
         )
 

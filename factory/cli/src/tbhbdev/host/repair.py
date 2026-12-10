@@ -12,6 +12,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from tbhbdev.install import check_tools
+from tbhbdev.support import git as git_repo
 
 FETCH_SECONDS = 120
 TOOLS_SECONDS = 600
@@ -22,7 +23,7 @@ def run_command(clone: Path, argv: list[str], seconds: float) -> tuple[int, str]
     """Run one repair command with a deadline for its process group."""
     env = {
         **os.environ,
-        "GIT_TERMINAL_PROMPT": "0",
+        **git_repo.NO_PROMPT,
         "PYTHONPATH": os.pathsep.join(str(Path(path).absolute()) for path in sys.path),
     }
     with subprocess.Popen(  # nosec B603
