@@ -244,3 +244,23 @@ func TestComposeMountsKeyOnlyInReceiver(t *testing.T) {
 		t.Errorf("the receiver does not mount github_app_key")
 	}
 }
+
+func TestComposePassesTelemetrySettings(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("compose.yaml")
+	must(t, err)
+
+	receiver, _, _ := strings.Cut(string(raw), "\n  tunnel:\n")
+
+	for _, name := range []string{
+		"OTEL_EXPORTER_OTLP_ENDPOINT",
+		"OTEL_SDK_DISABLED",
+		"TBHB_TELEMETRY_ALLOW_HOSTS",
+	} {
+		want := name + ": ${" + name + ":-}"
+		if !strings.Contains(receiver, want) {
+			t.Errorf("compose.yaml receiver lacks %q", want)
+		}
+	}
+}
