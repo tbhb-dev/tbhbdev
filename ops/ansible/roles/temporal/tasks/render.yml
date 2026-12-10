@@ -44,7 +44,10 @@
 - name: render | Write the Compose environment file
   ansible.builtin.copy:
     content: |
+      COMPOSE_PROFILES={{ 'tailscale' if temporal_tailscale_enabled | default(true) | bool else '' }}
+      {% if temporal_tailscale_enabled | default(true) | bool %}
       TEMPORAL_OVERLAY_HOST={{ temporal_overlay_host }}
+      {% endif %}
       DOCKER_GID={{ temporal_docker_socket.stat.gid }}
       TEMPORAL_OTLP_ENDPOINT={{ temporal_otlp_endpoint }}
       TEMPORAL_ENVIRONMENT={{ temporal_environment | default('production') }}

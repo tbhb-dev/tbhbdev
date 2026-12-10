@@ -133,6 +133,7 @@ services:
         target: /var/lib/alloy/data
 
   ts:
+    profiles: [tailscale]
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
     mem_limit: ${TEMPORAL_TS_MEM_LIMIT:-256m}
     cpus: ${TEMPORAL_TS_CPUS:-0}
@@ -143,7 +144,7 @@ services:
     environment:
       TS_AUTH_ONCE: "true"
       TS_EXTRA_ARGS: --advertise-tags=tag:temporal
-      TS_HOSTNAME: ${TEMPORAL_OVERLAY_HOST:?Set the Temporal overlay host}
+      TS_HOSTNAME: ${TEMPORAL_OVERLAY_HOST:-}
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "true"
       TS_SERVE_CONFIG: /config/serve.json

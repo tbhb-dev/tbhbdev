@@ -12,6 +12,7 @@ def test_file_names() -> None:
         ".request.json",
         ".prompt",
         ".schema.json",
+        ".designs.json",
         ".pgid",
         ".launched",
         ".phase",

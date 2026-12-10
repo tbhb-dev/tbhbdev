@@ -298,6 +298,7 @@ cli_py_library(
         ":workspace",
         "//factory/cli/src/tbhbdev/agent:admission",
         "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/agent:design_context",
         "//factory/cli/src/tbhbdev/agent:go_sections",
         "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -305,6 +306,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:render",
         "//factory/cli/src/tbhbdev/agent:shims",
+        "//factory/cli/src/tbhbdev/agent/decisions:runfiles_names",
         "//factory/cli/src/tbhbdev/support:touches",
     ],
 )
