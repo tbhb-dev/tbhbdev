@@ -29,5 +29,6 @@ go_test(
     name = "tbhbdev-api_test",
     srcs = ["main_internal_test.go"],
     embed = [":tbhbdev-api_lib"],
+    visibility = ["//factory/api:__pkg__"],
     x_defs = {"go.tbhb.dev/tbhbdev/factory/api/cmd/tbhbdev-api.version": "1.2.3+test"},
 )

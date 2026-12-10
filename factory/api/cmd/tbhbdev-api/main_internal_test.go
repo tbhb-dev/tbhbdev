@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,7 @@ import (
 func TestRoutesWithoutDatabase(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(newServer().Handler)
+	server := httptest.NewServer(newServer(t.Context()).Handler)
 	t.Cleanup(server.Close)
 
 	for _, test := range []struct {
@@ -62,10 +63,23 @@ func TestVersionCommand(t *testing.T) {
 	t.Parallel()
 
 	var stdout bytes.Buffer
-	if err := run([]string{"version"}, &stdout); err != nil {
+	if err := run(t.Context(), []string{"version"}, &stdout); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := stdout.String(), version+"\n"; got != want {
 		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}
+
+func TestServeStopsOnCancellation(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	server := newServer(ctx)
+	server.Addr = "127.0.0.1:0"
+	cancel()
+
+	if err := serve(ctx, server); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -2,10 +2,11 @@
 
 `openapi/api.yaml` defines the factory API in OpenAPI 3.0.3. It specifies the version endpoint at `/v1/version`, the liveness endpoint at `/healthz`, and the readiness endpoint at `/readyz`.
 
-Start the API on port 8080 with `bazelisk run //factory/api/cmd/tbhbdev-api -- serve`. The server needs no database. Use `version` in place of `serve` to print the same build version as `/v1/version`.
+Start the API on port 8080 with `bazelisk run //factory/api/cmd/tbhbdev-api -- serve`. The server starts without a database. Use `version` in place of `serve` to print the same build version as `/v1/version`.
 
-Run `bazelisk test //factory/api/...` to check the contract, the generated server, and the routes. Run the generator from the API module after editing the contract.
+Run `bazelisk test //factory/api/...` to test the HTTP routes and check that the Go server matches the contract. After a contract edit, regenerate the server from the repository root.
 
 ```sh
-GOWORK=off go tool oapi-codegen -config openapi/server.cfg.yaml -o internal/gen/api.gen.go openapi/api.yaml
+bazelisk build //factory/api/openapi:generated_server
+cp .bazel-bin/factory/api/openapi/rendered_api.go factory/api/internal/gen/api.gen.go
 ```
