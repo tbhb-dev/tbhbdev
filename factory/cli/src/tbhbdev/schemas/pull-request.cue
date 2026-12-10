@@ -143,8 +143,8 @@ import (
 	}]
 }
 
-// Merge checks the composed subject and final trailer paragraph. The caller
-// supplies the result of Git's trailer round trip. Renovate uses its update list.
+// Merge checks the composed subject and final trailer paragraph before the
+// caller verifies Git's trailer round trip. Renovate uses its update list.
 #PRMergeCandidate: {
 	schema!:  #PRSchemaVersion
 	kind!:    "human" | "agent" | "renovate"
@@ -160,9 +160,6 @@ import (
 	trailers!: [...#PRTrailer]
 	let Assisted = [for trailer in trailers {trailer.key == "Assisted-by"}]
 	_trailer_order: Assisted & list.Sort(Assisted, {x: bool, y: bool, less: !x && y})
-	if len(trailers) > 0 {
-		git_round_trip!: true
-	}
 	if kind == "agent" {
 		trailers: list.MinItems(1)
 	}
