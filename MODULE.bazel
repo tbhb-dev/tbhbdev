@@ -233,6 +233,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/host-health:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "auth_go_mod_proxy",
+    go_sum = "//factory/auth:go.sum",
+)
+go_mod_proxy.from_file(
     name = "mcp_go_mod_proxy",
     go_sum = "//factory/mcp:go.sum",
 )
@@ -259,6 +263,7 @@ go_mod_proxy.from_file(
 use_repo(
     go_mod_proxy,
     "agent_capacity_go_mod_proxy",
+    "auth_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
     "content_go_mod_proxy",
