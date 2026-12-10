@@ -169,6 +169,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_host_hardening.py",
     "test_host_health_worker.py",
     "test_inventory_ssh.py",
+    "test_lab_agent_gh.py",
     "test_launchers.py",
     "test_mac_snapshot_thin.py",
     "test_nats_role.py",

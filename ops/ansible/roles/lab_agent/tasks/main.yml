@@ -27,3 +27,6 @@
 
 - name: Configure the agent's shell environment
   ansible.builtin.include_tasks: profile.yml
+
+- name: Install the pinned GitHub tool for the agent
+  ansible.builtin.include_tasks: gh.yml
