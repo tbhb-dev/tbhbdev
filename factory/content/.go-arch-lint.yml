@@ -11,9 +11,11 @@ allow:
 components:
   content: {in: "."}
   doc: {in: "doc"}
+  kind: {in: "kind"}
   ref: {in: "ref"}
 
 deps:
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   ref: {mayDependOn: [ref]}
+  kind: {mayDependOn: [kind, doc, ref]}
