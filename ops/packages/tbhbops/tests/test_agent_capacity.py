@@ -139,3 +139,20 @@ def test_agent_capacity_templates_render_explicit_source_overrides() -> None:
         "<key>AGENT_CAPACITY_CLAUDE_TRANSCRIPTS</key>\n"
         "        <string>/var/lib/claude/a,/var/lib/claude/b</string>"
     ) in plist
+
+
+def test_agent_capacity_macos_proves_the_daemon_loaded_its_settings() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks" / "macos.yml").read_text(encoding="utf-8"))
+    restart = next(i for i, t in enumerate(tasks) if "kickstart" in str(t))
+    proof = [t for t in tasks[restart + 1 :] if "launchctl" in str(t)]
+    assert len(proof) == 1
+    task = proof[0]
+    assert task["ansible.builtin.command"]["argv"][1:] == [
+        "print",
+        "system/dev.tbhb.agent-capacity",
+    ]
+    assert task["changed_when"] is False
+    assert task["until"].count("agent_capacity_otlp_endpoint") == 1
+    assert "state = running" in task["until"]
+    assert "agent_capacity_run" in str(task["when"])
+    assert "not ansible_check_mode" in task["when"]
