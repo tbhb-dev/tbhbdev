@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//docs:defs.bzl", "arc42_docs")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_structurizr//:defs.bzl", "structurizr_workspace")
+
+repo_files(visibility = ["//factory:__pkg__"])
+
+PAGES = glob(["*.md"])
+
+arc42_docs(
+    name = "arc42_docs_test",
+    srcs = PAGES,
+)
+
+# Render from source. The tests that compare against committed exports are manual.
+structurizr_workspace(
+    name = "architecture",
+    testonly = True,
+    data = [
+        "decisions/0001-keep-the-envelope-public.md",
+        "//factory/docs/architecture/factory:workspace.dsl",
+    ] + PAGES,
+    diagrams_dir = "diagrams",
+    dsl = "workspace.dsl",
+    tags = ["manual"],
+    workspace_json = "workspace.json",
+)
+
+sh_test(
+    name = "render_test",
+    size = "small",
+    srcs = ["render_test.sh"],
+    args = ["$(rlocationpath :architecture.renders)"],
+    data = [":architecture.renders"],
+)
