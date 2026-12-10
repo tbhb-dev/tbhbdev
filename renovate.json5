@@ -12,4 +12,16 @@
     "github>tbhb-dev/tbhbdev//lib/renovate-config/rules-cloudflare.json5",
     "github>tbhb-dev/tbhbdev//lib/renovate-config/workflow.json5",
   ],
+
+  packageRules: [
+    // Held: @storybook-astro/framework 2.0.0 fails the Storybook 11.0.2 build
+    // with `ERR_UNSUPPORTED_ESM_URL_SCHEME` for the `virtual:` scheme. Drop
+    // this rule once a release supports Storybook 11.
+    {
+      description: "Hold @storybook-astro/framework below 2.0.0 while Storybook is at 11",
+      matchManagers: ["npm"],
+      matchPackageNames: ["@storybook-astro/framework"],
+      allowedVersions: "<2",
+    },
+  ],
 }
