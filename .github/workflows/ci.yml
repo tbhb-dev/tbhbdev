@@ -618,7 +618,7 @@ jobs:
           ASSET: ${{ matrix.asset }}
         run: |
           chmod +x "release/$ASSET"
-          release/"$ASSET" --version --json | tee version.json
+          release/"$ASSET" version view --json | tee version.json
           grep -q '"schema_version":1' version.json
           grep -Eq '"version":"0\.0\.0-[0-9a-f]{12}"' version.json
 
@@ -668,7 +668,7 @@ jobs:
           short=$(git rev-parse --short=12 HEAD)
           bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "0.0.0-$short"
           release/tbhbdev-next_linux_amd64 --help
-          version=$(release/tbhbdev-next_linux_amd64 --version --json)
+          version=$(release/tbhbdev-next_linux_amd64 version view --json)
           grep -q '"schema_version":1' <<<"$version"
 
       - name: Rehearse the hook fixture dispatch

@@ -15,6 +15,12 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+# The cli module checks declare this module as a sibling.
+exports_files(
+    ["go.mod"],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
+
 filegroup(
     name = "module_files",
     srcs = [

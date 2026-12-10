@@ -6,13 +6,15 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+
+	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/support/command"
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/worktree"
 )
@@ -21,16 +23,10 @@ const (
 	exitOK          = 0
 	exitFailure     = 1
 	exitInterrupted = 2
-	usage           = "Usage: tbhbdev-next [--help] [--version [--json]]\n"
 )
 
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
-
-var (
-	errUnexpectedArgument = errors.New("unexpected argument")
-	errUnknownCommand     = errors.New("unknown command")
-)
 
 // Invocation holds the arguments and I/O streams for a command run.
 type Invocation struct {
@@ -61,20 +57,17 @@ func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
 
 	recordStamp(inv.Args, inv.RunLog, inv.RunStampDir)
 
-	if len(inv.Args) > 0 && !strings.HasPrefix(inv.Args[0], "-") {
+	if len(inv.Args) > 0 && commands[inv.Args[0]] != nil {
 		return dispatch(ctx, inv, commands)
 	}
 
-	return runRoot(inv.Args, inv.Stdout, inv.Stderr)
+	return runRoot(ctx, inv)
 }
 
 func dispatch(ctx context.Context, inv Invocation, commands map[string]Command) int {
 	name := inv.Args[0]
 
-	cmd, ok := commands[name]
-	if !ok {
-		return writeResult(inv.Stderr, fmt.Errorf("%w %q", errUnknownCommand, name))
-	}
+	cmd := commands[name]
 
 	var paths worktree.Paths
 
@@ -95,41 +88,87 @@ func dispatch(ctx context.Context, inv Invocation, commands map[string]Command) 
 	return cmd(ctx, CommandInvocation{Worktree: paths, Invocation: inv})
 }
 
-func runRoot(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("tbhbdev-next", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	showHelp := flags.Bool("help", false, "print root help")
-	flags.BoolVar(showHelp, "h", false, "print root help")
-	showVersion := flags.Bool("version", false, "print the version")
-	flags.BoolVar(showVersion, "V", false, "print the version")
-	jsonOutput := flags.Bool("json", false, "write JSON output")
+func runRoot(ctx context.Context, inv Invocation) int {
+	root := command.NewRoot(command.Options{
+		Load:    nil,
+		Name:    "tbhbdev-next",
+		Short:   "Run the tbhbdev command line",
+		Version: version,
+	})
+	root.AddCommand(versionCommand(inv))
+	root.SetArgs(inv.Args)
+	root.SetIn(inv.Stdin)
+	root.SetOut(inv.Stdout)
+	root.SetErr(inv.Stderr)
 
-	parseErr := flags.Parse(args)
-	if parseErr != nil {
-		return writeResult(stderr, parseErr)
+	return writeResult(inv.Stderr, root.ExecuteContext(ctx))
+}
+
+// versionCommand returns the version group. It reads no configuration, so it works when configuration is broken.
+func versionCommand(inv Invocation) *cobra.Command {
+	group := new(cobra.Command)
+	group.Use = "version"
+	group.Short = "Show the build"
+
+	view := new(cobra.Command)
+	view.Use = "view"
+	view.Short = "Show the version and commit of this build"
+	view.Args = cobra.NoArgs
+	view.RunE = func(cmd *cobra.Command, _ []string) error {
+		return viewVersion(cmd, inv)
 	}
 
-	if flags.NArg() != 0 {
-		return writeResult(stderr, fmt.Errorf("%w %q", errUnexpectedArgument, flags.Arg(0)))
+	group.AddCommand(view)
+
+	return group
+}
+
+func viewVersion(cmd *cobra.Command, inv Invocation) error {
+	var explicit []output.Mode
+
+	flags := cmd.Flags()
+
+	for _, name := range []string{"json", "plain"} {
+		if flags.Changed(name) {
+			explicit = append(explicit, output.Mode(name))
+		}
 	}
 
-	if *showHelp || !*showVersion {
-		_, err := io.WriteString(stdout, usage)
+	if flags.Changed("format") {
+		format, err := flags.GetString("format")
+		if err != nil {
+			return fmt.Errorf("read format flag: %w", err)
+		}
 
-		return writeResult(stderr, err)
+		explicit = append(explicit, output.Mode(format))
+	}
+
+	streams := output.Streams{
+		Stdout:    inv.Stdout,
+		Stderr:    inv.Stderr,
+		StdinTTY:  false,
+		StdoutTTY: false,
+		StderrTTY: false,
+	}
+
+	writer, err := output.Resolve(explicit, output.Plain, nil, streams)
+	if err != nil {
+		return fmt.Errorf("select output: %w", err)
 	}
 
 	ver, rev := buildVersion()
 
-	if *jsonOutput {
-		err := json.NewEncoder(stdout).Encode(map[string]any{"schema_version": 1, "version": ver, "commit": rev})
-
-		return writeResult(stderr, err)
+	text := "tbhbdev-next " + ver
+	if rev != "" {
+		text += "+" + rev
 	}
 
-	_, err := io.WriteString(stdout, "tbhbdev-next "+ver+"\n")
+	err = writer.Result(text, map[string]any{"schema_version": 1, "version": ver, "commit": rev})
+	if err != nil {
+		return fmt.Errorf("write version: %w", err)
+	}
 
-	return writeResult(stderr, err)
+	return nil
 }
 
 func buildVersion() (string, string) {

@@ -27,5 +27,5 @@ status=0
 {"decision":"deny","args":["--help","--unknown-flag","--","first","second"]}
 status=2
 -- unknown.txt --
-unknown command "unknown"
+unknown command "unknown" for "tbhbdev-next"
 -- empty.txt --

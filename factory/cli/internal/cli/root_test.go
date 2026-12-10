@@ -20,6 +20,23 @@ const (
 	hookCmd     = "hook"
 )
 
+func run(ctx context.Context, t *testing.T, args []string) (int, string, string) {
+	t.Helper()
+
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(ctx, cli.Invocation{
+		Args:        args,
+		Stdin:       strings.NewReader(""),
+		Stdout:      &stdout,
+		Stderr:      &stderr,
+		RunLog:      "",
+		RunStampDir: "",
+	}, nil)
+
+	return code, stdout.String(), stderr.String()
+}
+
 func TestRootFailures(t *testing.T) {
 	t.Parallel()
 
@@ -35,14 +52,14 @@ func TestRootFailures(t *testing.T) {
 			name: "invalid flag",
 			args: []string{badFlagArg},
 			code: 1,
-			want: "flag provided but not defined: -does-not-exist\n",
+			want: "unknown flag: --does-not-exist\n",
 			stop: false,
 		},
 		{
 			name: "unknown command before flag parsing",
 			args: []string{"unknown", badFlagArg},
 			code: 1,
-			want: "unknown command \"unknown\"\n",
+			want: "unknown command \"unknown\" for \"tbhbdev-next\"\n",
 			stop: false,
 		},
 	}
@@ -59,21 +76,10 @@ func TestRootFailures(t *testing.T) {
 				ctx = interrupted
 			}
 
-			var stdout, stderr bytes.Buffer
-
-			inv := cli.Invocation{
-				Args:        test.args,
-				Stdin:       strings.NewReader(""),
-				Stdout:      &stdout,
-				Stderr:      &stderr,
-				RunLog:      "",
-				RunStampDir: "",
-			}
-
-			code := cli.Run(ctx, inv, nil)
-			if code != test.code || stdout.Len() != 0 || stderr.String() != test.want {
+			code, stdout, stderr := run(ctx, t, test.args)
+			if code != test.code || stdout != "" || stderr != test.want {
 				t.Errorf("exit = %d, stdout = %q, stderr = %q; want exit %d and stderr %q",
-					code, &stdout, &stderr, test.code, test.want,
+					code, stdout, stderr, test.code, test.want,
 				)
 			}
 		})
@@ -135,5 +141,36 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	wantArgs := []string{"--help", badFlagArg, "--", "arg1"}
 	if !slices.Equal(gotArgs, wantArgs) {
 		t.Errorf("args = %q, want %q", gotArgs, wantArgs)
+	}
+}
+
+func TestVersionOutput(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		want string
+		args []string
+	}{
+		{name: "view plain", args: []string{"version", "view", "--plain"}, want: "tbhbdev-next dev\n"},
+		{
+			name: "view json",
+			args: []string{"version", "view", "--json"},
+			want: "{\"commit\":\"\",\"schema_version\":1,\"version\":\"dev\"}\n",
+		},
+		{name: "flag", args: []string{versionFlag}, want: "tbhbdev-next version dev\n"},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, stdout, stderr := run(t.Context(), t, test.args)
+			if code != 0 || stdout != test.want || stderr != "" {
+				t.Errorf("exit = %d, stdout = %q, stderr = %q; want exit 0 and stdout %q",
+					code, stdout, stderr, test.want,
+				)
+			}
+		})
 	}
 }
