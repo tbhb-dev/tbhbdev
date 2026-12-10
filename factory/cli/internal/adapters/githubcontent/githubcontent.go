@@ -152,7 +152,7 @@ func (c *Client) Write(ctx context.Context, payload contentports.Payload) (conte
 		return contentports.Result{}, classify(resp, err)
 	}
 
-	return contentports.Result{Number: issue.GetNumber(), URL: issue.GetHTMLURL()}, nil
+	return contentports.Result{Number: issue.GetNumber()}, nil
 }
 
 func (c *Client) read(ctx context.Context, ref contentports.Ref) (liveIssue, *github.Response, error) {

@@ -6,7 +6,6 @@ package githubcontent_test
 import (
 	"context"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -95,11 +94,8 @@ func TestCreateSendsTheIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var sent map[string]string
-
-	err = json.Unmarshal([]byte(srv.sent["POST /repos/o/n/issues"]), &sent)
-	if err != nil || sent["title"] != "t" || sent["body"] != "body" || got.Number != 7 {
-		t.Fatalf("sent = %v (%v), result = %+v", sent, err, got)
+	if sent := srv.sent["POST /repos/o/n/issues"]; got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
+		t.Fatalf("sent = %q, result = %+v", sent, got)
 	}
 }
 

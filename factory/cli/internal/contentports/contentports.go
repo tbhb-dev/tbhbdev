@@ -58,7 +58,6 @@ type Payload struct {
 
 // Result names the issue a write reached.
 type Result struct {
-	URL    string
 	Number int
 }
 
