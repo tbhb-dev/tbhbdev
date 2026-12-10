@@ -12,6 +12,11 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
 )
 
+var (
+	errBoom  = errors.New("boom")
+	errPlain = errors.New("plain")
+)
+
 func TestExitCodeMapsContentClasses(t *testing.T) {
 	t.Parallel()
 
@@ -25,14 +30,14 @@ func TestExitCodeMapsContentClasses(t *testing.T) {
 	}
 
 	for code, want := range cases {
-		wrapped := fmt.Errorf("write: %w", &contentports.Error{Code: code, Cause: errors.New("boom")})
+		wrapped := fmt.Errorf("write: %w", &contentports.Error{Code: code, Cause: errBoom})
 
 		if got := cli.ExitCode(wrapped); got != want {
 			t.Errorf("%s: exit = %d, want %d", code, got, want)
 		}
 	}
 
-	if got := cli.ExitCode(errors.New("plain")); got != 1 {
+	if got := cli.ExitCode(errPlain); got != 1 {
 		t.Errorf("plain error: exit = %d, want 1", got)
 	}
 }

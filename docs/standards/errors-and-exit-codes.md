@@ -25,7 +25,7 @@ This standard applies to command-line programs in any language in the repository
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `errors-and-exit-codes-001` | `must` | Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, and `4` for missing credentials or HTTP 401 on an authenticated read. | Callers can tell interruption and authentication from other failures. | Pull request review against the exit status cases of each changed command |
+| `errors-and-exit-codes-001` | `must` | Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, and `75` for a content write whose target changed after the caller read it. | Callers can tell interruption and authentication from other failures. | Pull request review against the exit status cases of each changed command |
 | `errors-and-exit-codes-002` | `must` | Give each exit code one meaning across all commands and languages. | A caller can act on a code without knowing which command returned it. | Pull request review |
 | `errors-and-exit-codes-003` | `must` | Add a new exit code only by amending rule 001 in the same change. | The set of classes is small and every code has a documented meaning. | Pull request review |
 | `errors-and-exit-codes-004` | `must` | Pass a child process's status through unchanged only when the command's help documents the pass-through. | A caller can't mistake a child's code for one of the shared classes. | Pull request review against the command's help |
@@ -40,7 +40,7 @@ Reviewers compare each changed command with this page. For each documented failu
 
 ## Exceptions
 
-- `errors-and-exit-codes-002` and `errors-and-exit-codes-003`: the Bazel gate's busy exit code `75` remains. A repository hook reads it to tell a busy gate from a failure, and it isn't a shared class.
+- `errors-and-exit-codes-002` and `errors-and-exit-codes-003`: the Bazel gate's busy exit code `75` remains. A repository hook reads it to tell a busy gate from a failure. The stale content write shares the number, and the two never meet, because the gate runs before any command.
 - `errors-and-exit-codes-005`: OpenTelemetry records keep the standard attribute name `process.exit.code`, and a systemd property keeps `EXIT_CODE`. Their names belong to an external specification.
 
 ## Related
