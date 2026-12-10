@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,11 +24,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/appauth"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/appauth"
 )
 
-var _ ghclient.TokenSource = (*appauth.Source)(nil)
+// callerPermissions is what the tests ask for. The names differ from any one
+// caller's so that a request carrying someone else's permissions fails.
+func callerPermissions() map[string]string {
+	return map[string]string{"organization_hooks": "write", "repository_hooks": "write"}
+}
 
 const privateKeyType = "PRIVATE KEY"
 
@@ -74,6 +78,7 @@ func config(t *testing.T, server *httptest.Server, now func() time.Time) appauth
 		PrivateKeyPEM:  encodeKey(t, newKey(t), false),
 		AppID:          123,
 		InstallationID: 456,
+		Permissions:    callerPermissions(),
 	}
 }
 
@@ -82,7 +87,7 @@ func newSource(t *testing.T, cfg appauth.Config) *appauth.Source {
 
 	source, err := appauth.New(cfg)
 	if err != nil {
-		t.Fatal(err)
+		panic(err) // nilaway does not know that Fatal stops the test.
 	}
 
 	return source
@@ -132,12 +137,8 @@ func verifyPermissions(t *testing.T, req *http.Request) {
 		return
 	}
 
-	const readPermission = "read"
-
-	permissions := payload["permissions"]
-	if len(payload) != 1 || len(permissions) != 3 || permissions["actions"] != readPermission ||
-		permissions["metadata"] != readPermission || permissions["pull_requests"] != readPermission {
-		t.Error("expected only actions, metadata and pull request read permissions")
+	if !maps.Equal(payload["permissions"], callerPermissions()) || len(payload) != 1 {
+		t.Error("expected only the permissions the caller set")
 	}
 }
 
