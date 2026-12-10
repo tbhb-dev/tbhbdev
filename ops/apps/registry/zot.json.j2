@@ -1,0 +1,33 @@
+{# {{ ansible_managed }} #}
+{% set repository = "tbhb-dev/**" %}
+{% set push = ["read", "create", "update", "delete"] %}
+{% set policies = [{"users": registry_pull_users, "actions": ["read"]}] %}
+{% if not registry_read_only %}
+{% set policies = policies + [{"users": [registry_push_user], "actions": push}] %}
+{% endif %}
+{% set ns = namespace(sync=[]) %}
+{% for url in registry_upstreams %}
+{% set ns.sync = ns.sync + [{"urls": [url], "onDemand": true, "tlsVerify": true, "content": [{"prefix": "**"}]}] %}
+{% endfor %}
+{% if registry_read_only %}
+{% set ns.sync = ns.sync + [{"urls": [registry_follow_url], "onDemand": false, "pollInterval": registry_poll_interval, "tlsVerify": true, "content": [{"prefix": repository}]}] %}
+{% endif %}
+{% set keep = {"mostRecentlyPushedCount": registry_retention_count, "pulledWithin": registry_retention_pulled_hours ~ "h"} %}
+{% set config = {
+  "distSpecVersion": "1.1.0",
+  "storage": {
+    "rootDirectory": "/var/lib/registry",
+    "gc": true,
+    "retention": {"delay": "24h", "policies": [{"repositories": ["**"], "deleteReferrers": true, "deleteUntagged": true, "keepTags": [keep]}]}
+  },
+  "http": {
+    "address": "0.0.0.0",
+    "port": "5000",
+    "tls": {"cert": "/tls/tls.crt", "key": "/tls/tls.key"},
+    "auth": {"htpasswd": {"path": "/run/registry/htpasswd"}},
+    "accessControl": {"repositories": {repository: {"defaultPolicy": [], "policies": policies}}}
+  },
+  "log": {"level": "info"},
+  "extensions": {"sync": {"registries": ns.sync}} if ns.sync else {}
+} %}
+{{ config | tojson(indent=2) }}

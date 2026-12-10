@@ -1,0 +1,109 @@
+---
+argument_specs:
+  main:
+    short_description: Run the zot registry with a Tailscale sidecar on a storage server
+    description:
+      - >-
+        Installs the pinned Compose plugin, renders the registry config, access rules, Tailscale
+        serve file and Compose project under one directory, and starts it. The registry keeps
+        its own certificate from a weekly DNS-01 renewal. The role holds no secret: the caller
+        passes each from the vault.
+    options:
+      registry_dir:
+        type: path
+        required: false
+        default: /volume1/docker/registry
+        description: Directory holding the Compose project and its state.
+      registry_zot_image:
+        type: str
+        required: true
+        description: Registry image pinned by digest.
+      registry_tailscale_image:
+        type: str
+        required: true
+        description: Sidecar image pinned by digest.
+      registry_lego_image:
+        type: str
+        required: true
+        description: Certificate client image pinned by digest.
+      registry_memory_max:
+        type: str
+        required: false
+        default: 2G
+        description: Memory limit of the registry container.
+      registry_pids:
+        type: int
+        required: false
+        default: 512
+        description: Process limit of the registry container.
+      registry_service:
+        type: str
+        required: true
+        description: Name of the Tailscale Service, without the svc prefix. It is also the sidecar hostname.
+      registry_domain:
+        type: str
+        required: true
+        description: Name of the Service, which the certificate covers.
+      registry_acme_email:
+        type: str
+        required: true
+        description: Contact address of the certificate account.
+      registry_upstreams:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: URLs of registries the server pulls through on demand.
+      registry_push_user:
+        type: str
+        required: true
+        description: The one user who may push to tbhb-dev/**.
+      registry_pull_users:
+        type: list
+        elements: str
+        required: true
+        description: Users who may read tbhb-dev/**.
+      registry_password_hashes:
+        type: dict
+        required: true
+        no_log: true
+        description: bcrypt hash by user, from vault references. The htpasswd file renders from it.
+      registry_tailscale_authkey:
+        type: str
+        required: true
+        no_log: true
+        description: Auth key of the sidecar.
+      registry_dns_token:
+        type: str
+        required: true
+        no_log: true
+        description: DNS API token of the DNS-01 challenge.
+      registry_retention_count:
+        type: int
+        required: false
+        default: 20
+        description: Tags kept per repository by push order.
+      registry_retention_pulled_hours:
+        type: int
+        required: false
+        default: 720
+        description: Hours a pulled tag is kept besides the most recent pushes.
+      registry_read_only:
+        type: bool
+        required: false
+        default: false
+        description: Run read-only, taking images by polling registry_follow_url, with no push user.
+      registry_follow_url:
+        type: str
+        required: false
+        description: URL of the registry a read-only server polls. It is required in read-only mode.
+      registry_poll_interval:
+        type: str
+        required: false
+        default: 1h
+        description: Time between polls in read-only mode.
+      registry_renew_weekday:
+        type: str
+        required: false
+        default: "0"
+        description: Cron weekday of the certificate renewal.
