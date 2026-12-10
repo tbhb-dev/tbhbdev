@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+package: apiclient
+generate:
+  client: true
+  models: true
+output-options:
+  user-templates:
+    client.tmpl: client.tmpl
+    client-with-responses.tmpl: client-with-responses.tmpl

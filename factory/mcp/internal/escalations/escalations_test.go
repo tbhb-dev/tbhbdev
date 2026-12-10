@@ -53,7 +53,6 @@ func pollAt(t *testing.T, dir string, src escalations.Source, out *sink, clk *cl
 	held, err := escalations.New(escalations.Config{
 		Source: src, Sender: out, Key: "k", Now: clk.Now,
 		StatePath: filepath.Join(dir, "state.json"), LogPath: filepath.Join(dir, "send.jsonl"),
-		AnswersPath: filepath.Join(dir, "session-acks.jsonl"),
 	}).Poll(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +124,11 @@ func TestFileSourceSkipsInvalidRowsAndFollowsRotation(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "inbox.jsonl")
-	src := escalations.FileSource{Path: path, Logger: slog.New(slog.DiscardHandler)}
+	src := escalations.FileSource{
+		Path:        path,
+		Logger:      slog.New(slog.DiscardHandler),
+		AnswersPath: filepath.Join(filepath.Dir(path), "answers.jsonl"),
+	}
 
 	for body, want := range map[string]int64{
 		"{\"id\":1}\nnot json\n{\"class\":\"page\"}\n{\"id\":2}\n": 2,
