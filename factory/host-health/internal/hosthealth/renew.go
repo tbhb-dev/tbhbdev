@@ -13,8 +13,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files"
 )
 
 const (
@@ -26,6 +27,8 @@ const (
 	renewFraction = 2.0 / 3
 	// maxChain bounds the renewed chain that the worker reads.
 	maxChain = 64 << 10
+	// leafMode is the mode of the leaf file after a renewal.
+	leafMode os.FileMode = 0o600
 )
 
 var errRenewStatus = errors.New("the renew endpoint refused the request")
@@ -122,9 +125,9 @@ func renewOnce(ctx context.Context, logger *slog.Logger, cfg config, now time.Ti
 		return fmt.Errorf("discard the renewed chain: %w", err)
 	}
 
-	err = replaceFile(cfg.tlsCert, body)
+	err = files.WriteAtomic(cfg.tlsCert, body, leafMode)
 	if err != nil {
-		return err
+		return fmt.Errorf("replace the leaf file: %w", err)
 	}
 
 	logger.InfoContext(ctx, "client certificate renewed", "expires", chain[0].NotAfter)
@@ -171,35 +174,4 @@ func requestChain(ctx context.Context, endpoint string, roots *x509.CertPool, pa
 	}
 
 	return body, nil
-}
-
-// replaceFile swaps the content of path in one rename, so a reader sees the old file or the new one.
-func replaceFile(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
-	if err != nil {
-		return fmt.Errorf("create the new leaf file: %w", err)
-	}
-
-	_, err = tmp.Write(data)
-	if err == nil {
-		err = tmp.Sync()
-	}
-
-	closeErr := tmp.Close()
-
-	if err == nil {
-		err = closeErr
-	}
-
-	if err == nil {
-		err = os.Rename(tmp.Name(), path)
-	}
-
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-
-		return fmt.Errorf("replace the leaf file: %w", err)
-	}
-
-	return nil
 }

@@ -4,8 +4,26 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_go//go:def.bzl", "go_cross_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbhb_rules//lint:defs.bzl", "tree_check_test")
 
 package(default_visibility = ["//factory:__subpackages__"])
+
+# Report current violations while the services adopt the standards.
+tree_check_test(
+    name = "go_service_conformance_test",
+    size = "small",
+    srcs = [
+        "//:go.work",
+        "//factory/agent-capacity:repo_files",
+        "//factory/api:repo_files",
+        "//factory/events:repo_files",
+        "//factory/github-metrics:repo_files",
+        "//factory/workflow-worker:repo_files",
+    ],
+    output_guard = "^## Go service conformance$",
+    tool = "//tools/lint/servicecheck",
+    tool_args = ["."],
+)
 
 package_group(
     name = "internal",
@@ -24,6 +42,8 @@ filegroup(
         "//factory/cli:repo_files",
         "//factory/config:repo_files",
         "//factory/content:repo_files",
+        "//factory/deploy:repo_files",
+        "//factory/docs/architecture/api:repo_files",
         "//factory/docs/architecture/cli:repo_files",
         "//factory/docs/architecture/events:repo_files",
         "//factory/docs/architecture/factory:repo_files",

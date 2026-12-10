@@ -9,12 +9,16 @@ from typing import TYPE_CHECKING
 
 from jsonschema import Draft202012Validator
 
+from tbhbdev import cue_runtime
+from tbhbdev.content import pull_request as pr_schema
 from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request.body import (
+    Block,
     Line,
     Problem,
     Section,
-    body_problems,
+    body_facts,
+    count_words,
     heading_of,
     is_blank,
     ref_problems,
@@ -57,8 +61,9 @@ _RESULT_WORDS = (
     r"\b(?:ran|passed|passing|failed|failing|succeeded|completed?|"
     r"green|pass|fail|ok|results?|reports?)\b"
 )
-VERIFICATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+VERIFICATION_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
+        "verification_reports",
         re.compile(
             rf"(?i)(?:"
             rf"{_RUN_VERBS}.*{_CHECK_NAMES}"
@@ -74,6 +79,7 @@ VERIFICATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         CI_REPORT_MESSAGE,
     ),
     (
+        "uncommitted_tests",
         re.compile(
             r"(?i)(?:"
             r"\bstandalone\s+(?:tests?|checks?|scripts?)\b"
@@ -119,32 +125,114 @@ def check_head(text: str, data: object, body: str, schema: JSON) -> DraftHead | 
     return DraftHead(found[1], lines[start:], meta, problems)
 
 
-def verification_problems(lines: Sequence[Line]) -> list[Problem]:
-    """Reject CI reports and uncommitted or ad hoc tests in Verification."""
+def verification_facts(lines: Sequence[Line]) -> dict[str, list[Problem]]:
+    """Find CI reports and uncommitted or ad hoc tests in Verification."""
     _, blocks, _ = split_blocks(lines)
     verification = next(
         (block for block in blocks if block.heading == "Verification"), None
     )
-    if verification is None:
-        return []
-    problems: list[Problem] = []
-    for line in verification.lines:
+    facts: dict[str, list[Problem]] = {name: [] for name, _, _ in VERIFICATION_RULES}
+    for line in verification.lines if verification else []:
         text = line.raw if line.code else line.text
-        for pattern, message in VERIFICATION_RULES:
+        for name, pattern, message in VERIFICATION_RULES:
             if pattern.search(text):
-                problems.append((line.no, message))
+                facts[name].append((line.no, message))
+    return facts
+
+
+def words_of(block: Block) -> int:
+    """The prose words of a section."""
+    return count_words("\n".join(line.text for line in block.lines))
+
+
+def section_problem(block: Block, field: str, sections: Sequence[Section]) -> Problem:
+    """The finding for a refused field of a section."""
+    if field == "heading":
+        known = ", ".join(section.heading for section in sections)
+        return block.no, f"unknown section '{block.heading}'; use: {known}"
+    if field == "has_content":
+        return block.no, f"section '{block.heading}' is empty"
+    limit = next(s.max_words for s in sections if s.heading == block.heading)
+    message = f"section '{block.heading}' has {words_of(block)} words (limit {limit})"
+    return block.no, message
+
+
+def order_problems(
+    blocks: Sequence[Block], sections: Sequence[Section]
+) -> list[Problem]:
+    """Flag each known section that repeats or follows a later one."""
+    places = {section.heading: index for index, section in enumerate(sections)}
+    problems: list[Problem] = []
+    last = -1
+    for block in (b for b in blocks if b.heading in places):
+        if places[block.heading] <= last:
+            message = f"section '{block.heading}' is duplicated or out of order"
+            problems.append((block.no, message))
+        last = max(last, places[block.heading])
+    return problems
+
+
+def schema_problems(
+    refusals: Sequence[pr_schema.Refusal],
+    facts: dict[str, list[Problem]],
+    structure: tuple[Sequence[Block], Sequence[Section], int],
+) -> list[Problem]:
+    """Point each refusal of the schema at the original draft lines."""
+    blocks, sections, anchor = structure
+    problems: list[Problem] = []
+    for path, message in refusals:
+        match path:
+            case ("title", *_):
+                continue  # cog and the title limit are checked from the title
+            case ("facts", name, *_):
+                problems += facts[name]
+            case ("sections", index, field, *_):
+                problems.append(section_problem(blocks[int(index)], field, sections))
+            case ("_section_order", *_):
+                problems += order_problems(blocks, sections)
+            case ("_required_sections", heading):
+                problems.append((anchor, f"missing required section '{heading}'"))
+            case _:
+                problems.append((anchor, f"{'.'.join(path)}: {message}"))
     return problems
 
 
 def check_body(
     head: DraftHead, sections: Sequence[Section], llm_line: re.Pattern[str]
 ) -> list[Problem]:
-    """Validate the draft's body and references once its title is known."""
-    return (
-        body_problems(head.lines[1:], head.lines[0], sections, llm_line)
-        + ref_problems(head.lines)
-        + verification_problems(head.lines[1:])
-    )
+    """Validate the draft's body against the schema once its title is known."""
+    body = head.lines[1:]
+    facts = body_facts(body, llm_line) | verification_facts(body)
+    facts["bare_references"] = ref_problems(head.lines)
+    _, blocks, _ = split_blocks(body)
+    anchor = head.lines[0].no
+    record: JSON = {
+        "schema": 1,
+        "title": {"line": anchor, "text": head.title, "conventional": True},
+        "frontmatter": head.meta,
+        "policy": [
+            {"heading": s.heading, "required": s.required}
+            | ({} if s.max_words is None else {"max_words": s.max_words})
+            for s in sections
+        ],
+        "sections": [
+            {
+                "heading": block.heading,
+                "line": block.no,
+                "has_content": not all(map(is_blank, block.lines)),
+                "words": words_of(block),
+            }
+            for block in blocks
+        ],
+        "facts": {name: [no for no, _ in hits] for name, hits in facts.items() if hits},
+    }
+    try:
+        cue = cue_runtime.resolve()
+    except cue_runtime.CUEError as exc:
+        message = f"pull request validation could not run: {exc}"
+        raise SystemExit(message) from exc
+    refusals = pr_schema.vet(record, cue)
+    return schema_problems(refusals, facts, (blocks, sections, anchor))
 
 
 def checked_draft(head: DraftHead, problems: Sequence[Problem]) -> Checked:
