@@ -57,6 +57,7 @@ func New(
 
 	// Set the fields shared by the workspace and released support module.
 	var cfg githubsupport.Config
+
 	cfg.Origin = origin
 	cfg.Roots = pool
 	cfg.Reserve = reserve
