@@ -128,6 +128,7 @@ cli_py_library(
     deps = [
         ":model",
         ":settings",
+        "//factory/cli/src/tbhbdev/support:timestamps",
     ],
 )
 
