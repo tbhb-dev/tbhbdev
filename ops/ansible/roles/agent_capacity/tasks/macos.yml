@@ -32,3 +32,19 @@
     - not ansible_check_mode
     - agent_capacity_macos_binary is changed
     - not (launch_daemon_plist is changed)
+
+# The cutover from the old probe files waits on this proof: launchd must show the
+# running daemon with the endpoint this run rendered, not a stale earlier load.
+- name: macos | Prove the running daemon loaded the rendered settings
+  ansible.builtin.command:
+    argv: [/bin/launchctl, print, system/dev.tbhb.agent-capacity]
+  register: agent_capacity_macos_loaded
+  until: >-
+    'state = running' in agent_capacity_macos_loaded.stdout
+    and ('OTEL_EXPORTER_OTLP_ENDPOINT => ' ~ agent_capacity_otlp_endpoint) in agent_capacity_macos_loaded.stdout
+  retries: 10
+  delay: 3
+  changed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode

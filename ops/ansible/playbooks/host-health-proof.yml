@@ -1,0 +1,53 @@
+---
+# Proves the host-health worker after `host-health.yml`: every host stamp that
+# Mimir holds is under 105 seconds old, which is the sweep interval plus its
+# 50 second run limit and a margin. It prints one proof line, `PROOF
+# host-health PASS ...` or `PROOF host-health FAIL ...`, and changes nothing.
+# A stopped worker stops stamping, so its stamps age past the limit or vanish
+# and the line fails. The read is safe in check mode.
+#   mise run playbook -- playbooks/host-health-proof.yml --check
+- name: Prove the host-health stamps
+  hosts: o11y
+  gather_facts: false
+  become: true
+  vars:
+    host_health_proof_max_age: 105
+    host_health_proof_query: time() - tbhb_host_health_last_ok_seconds
+  tasks:
+    - name: Read the age of each host stamp from Mimir
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - exec
+          - -T
+          - mimir
+          - /o11y-health/busybox
+          - wget
+          - -q
+          - -T
+          - "10"
+          - -O
+          - "-"
+          - "http://127.0.0.1:8080/prometheus/api/v1/query?query={{ host_health_proof_query | urlencode }}"
+        chdir: "{{ o11y_root }}/current"
+      register: host_health_proof_read
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Print the proof line
+      vars:
+        host_health_proof_ages: >-
+          {{ (host_health_proof_read.stdout | from_json).data.result
+          | map(attribute='value') | map('last') | map('float') | list
+          if host_health_proof_read.rc == 0 else [] }}
+        host_health_proof_stale: >-
+          {{ host_health_proof_ages | reject('lt', host_health_proof_max_age) | list }}
+      ansible.builtin.debug:
+        msg: >-
+          PROOF host-health
+          {{ 'PASS' if host_health_proof_ages | length > 0 and host_health_proof_stale | length == 0 else 'FAIL' }}
+          {{ inventory_hostname }}: {{ host_health_proof_ages | length }} stamps,
+          {{ host_health_proof_stale | length }} at or over
+          {{ host_health_proof_max_age }} seconds

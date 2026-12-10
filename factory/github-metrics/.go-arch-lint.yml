@@ -11,9 +11,7 @@ allow:
 
 components:
   cmd: {in: cmd/github-metrics}
-  appauth: {in: internal/appauth}
   backfill: {in: internal/backfill}
-  budget: {in: internal/budget}
   deploy: {in: deploy}
   ghclient: {in: internal/ghclient}
   receiver: {in: internal/receiver}
@@ -26,6 +24,7 @@ components:
   worker: {in: internal/worker}
 
 vendors:
+  githubapp: {in: go.tbhb.dev/tbhbdev/factory/support/githubapp/**}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
   otel: {in: go.opentelemetry.io/otel/**}
   otlp: {in: go.opentelemetry.io/proto/otlp/**}
@@ -34,8 +33,6 @@ vendors:
 deps:
   cmd:
     mayDependOn:
-      - appauth
-      - budget
       - ghclient
       - receiver
       - reconcile
@@ -43,20 +40,18 @@ deps:
       - store
       - telemetry
       - worker
-    canUse: [otel]
-  appauth:
-    mayDependOn: [appauth, ghclient]
+    canUse: [otel, githubapp]
   backfill:
-    mayDependOn: [backfill, budget, ghclient]
-  budget:
-    mayDependOn: [budget]
+    mayDependOn: [backfill, ghclient]
+    canUse: [githubapp]
   ghclient:
-    mayDependOn: [budget, ghclient]
+    mayDependOn: [ghclient]
+    canUse: [githubapp]
   receiver:
     mayDependOn: [receiver, store]
   reconcile:
-    mayDependOn: [budget, ghclient, reconcile, recorder]
-    canUse: [otel]
+    mayDependOn: [ghclient, reconcile, recorder]
+    canUse: [otel, githubapp]
   recorder:
     mayDependOn: [recorder, review, store]
     canUse: [otel]
