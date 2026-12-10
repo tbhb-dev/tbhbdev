@@ -31,14 +31,10 @@ func (f fakeSource) Items(_ context.Context, after int64) ([]escalations.Item, e
 }
 
 // sink records the notifications it is sent.
-type sink struct {
-	sent  []map[string]string
-	texts []string
-}
+type sink struct{ sent []map[string]string }
 
-func (s *sink) Notify(_ context.Context, meta map[string]string, content string) error {
+func (s *sink) Notify(_ context.Context, meta map[string]string, _ string) error {
 	s.sent = append(s.sent, meta)
-	s.texts = append(s.texts, content)
 
 	return nil
 }
@@ -65,14 +61,8 @@ func pollAt(t *testing.T, dir string, src escalations.Source, out *sink, clk *cl
 	return held
 }
 
-func poll(t *testing.T, dir string, src escalations.Source, out *sink) {
-	t.Helper()
-
-	pollAt(t, dir, src, out, &clock{now: start()})
-}
-
-func item(id int64, class string, answered bool) escalations.Item {
-	return escalations.Item{ID: id, Time: start(), Class: class, Summary: "s", Answered: answered}
+func item(id int64, answered bool) escalations.Item {
+	return escalations.Item{ID: id, Time: start(), Class: "page", Summary: "s", Answered: answered}
 }
 
 func TestResumeAtCursorPlusOneAcrossGap(t *testing.T) {
@@ -80,16 +70,16 @@ func TestResumeAtCursorPlusOneAcrossGap(t *testing.T) {
 
 	dir, out := t.TempDir(), new(sink)
 	// Ids 3 and 4 are a gap.
-	src := append(make(fakeSource, 0, 4), item(1, "page", false), item(2, "page", true), item(5, "page", false))
+	src := append(make(fakeSource, 0, 4), item(1, false), item(2, true), item(5, false))
 
-	poll(t, dir, src, out)
+	pollAt(t, dir, src, out, at(0))
 
 	if len(out.sent) != 1 || out.sent[0]["ids"] != "1,5" {
 		t.Fatalf("first poll: %v", out.sent)
 	}
 
 	// A restart resumes at cursor plus 1: only the new item is sent, in its own class batch.
-	poll(t, dir, append(src, item(6, "page", false)), out)
+	pollAt(t, dir, append(src, item(6, false)), out, at(0))
 
 	if len(out.sent) != 2 || out.sent[1]["ids"] != "6" || out.sent[1]["class"] != "page" {
 		t.Fatalf("resumed poll: %v", out.sent)
@@ -100,10 +90,10 @@ func TestTwoProcessesShareCursorAndLog(t *testing.T) {
 	t.Parallel()
 
 	dir, first, second := t.TempDir(), new(sink), new(sink)
-	src := fakeSource{item(1, "page", false)}
+	src := fakeSource{item(1, false)}
 
-	poll(t, dir, src, first)
-	poll(t, dir, src, second)
+	pollAt(t, dir, src, first, at(0))
+	pollAt(t, dir, src, second, at(0))
 
 	if len(first.sent) != 1 || len(second.sent) != 0 {
 		t.Fatalf("one key sent twice: %v %v", first.sent, second.sent)
@@ -159,12 +149,12 @@ func TestCeilingHoldsUntilASlotFreesAndOnlyAPageTakesTheFourth(t *testing.T) {
 
 	dir, out := t.TempDir(), new(sink)
 	src := make(fakeSource, 0, 7)
-	src = append(src, item(1, "page", false))
+	src = append(src, item(1, false))
 
 	// Three sends in the hour from new pages.
 	for n, minute := range []int{0, 1, 2} {
 		pollAt(t, dir, src, out, at(minute))
-		src = append(src, item(int64(n+2), "page", false))
+		src = append(src, item(int64(n+2), false))
 	}
 
 	// A fourth new page is allowed. Further new pages are held at four sends.
@@ -173,7 +163,7 @@ func TestCeilingHoldsUntilASlotFreesAndOnlyAPageTakesTheFourth(t *testing.T) {
 		t.Fatalf("fourth page: %v %v", held, out.sent)
 	}
 
-	src = append(src, item(5, "page", false), item(6, "page", false), item(7, "page", false))
+	src = append(src, item(5, false), item(6, false), item(7, false))
 
 	held = pollAt(t, dir, src, out, at(30))
 	if len(held) != 3 || held[0].ID != 5 || held[2].ID != 7 || len(out.sent) != 4 {
