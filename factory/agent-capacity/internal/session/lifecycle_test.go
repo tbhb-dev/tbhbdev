@@ -357,8 +357,8 @@ func stateFor(t *testing.T, fixtureValue fixture) *running {
 	must(t, err)
 
 	state := new(running)
-	state.sys = testSystem()
-	state.options, state.clock, state.root, state.alias = fixtureValue.options, fixtureValue.clock, root, alias
+	state.sys, state.options, state.clock = testSystem(), fixtureValue.options, fixtureValue.clock
+	state.root, state.alias = root, alias
 	state.status.Vendor, state.status.Alias = fixtureValue.options.Vendor, fixtureValue.options.Account
 
 	t.Cleanup(func() {
@@ -2226,9 +2226,8 @@ func TestExitedLeaderEndsGroupAtOnce(t *testing.T) {
 	fixtureValue.until(t, func() bool { return processGone(grandchildPID(t, grandchildFile)) })
 }
 
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestCleanupRejectsSwappedSessionsDirectory(t *testing.T) {
-	t.Parallel()
-
 	fixtureValue := setup(t, vendorCodex)
 	home := filepath.Join(fixtureValue.options.directory(), directoryHome)
 	sessions := filepath.Join(fixtureValue.options.directory(), vendorCodex, "sessions")
@@ -4107,9 +4106,8 @@ func withListing(program string) system {
 	return sys
 }
 
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestLaunchRefusesWithoutTheListingProgram(t *testing.T) {
-	t.Parallel()
-
 	fixtureValue := setup(t, vendorCodex)
 	state := stateFor(t, fixtureValue)
 
@@ -4121,9 +4119,8 @@ func TestLaunchRefusesWithoutTheListingProgram(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestFailedListingKeepsMembers(t *testing.T) {
-	t.Parallel()
-
 	for _, program := range []string{"/usr/bin/false", "/usr/bin/true", "/nonexistent/ps"} {
 		cmd := exec.CommandContext(context.Background(), "/bin/sleep", "30")
 		must(t, cmd.Start())
@@ -4933,9 +4930,8 @@ func listing(t *testing.T, body string) system {
 	return withListing(script)
 }
 
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestTakeSnapshotReportsOnlyACompleteListing(t *testing.T) {
-	t.Parallel()
-
 	for _, body := range []string{"echo 5 1", "echo 5 1\necho 6 1"} {
 		if _, ok := listing(t, body).takeSnapshot(); !ok {
 			t.Fatal("a complete listing was refused", body)
@@ -5171,9 +5167,8 @@ func slowListing(t *testing.T) (system, string) {
 	return listing(t, "/bin/sleep 0.5\n/bin/ps \"$@\"\n: > '"+marker+"'"), marker
 }
 
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestChildResultWaitsForAListingThatIsRunning(t *testing.T) {
-	t.Parallel()
-
 	sys, marker := slowListing(t)
 
 	var warning atomic.Bool
@@ -5188,9 +5183,8 @@ func TestChildResultWaitsForAListingThatIsRunning(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestLoginResultWaitsForAListingThatIsRunning(t *testing.T) {
-	t.Parallel()
-
 	sys, marker := slowListing(t)
 
 	must(t, waitLogin(context.Background(), sys, exec.CommandContext(context.Background(), "/bin/sleep", "0.25")))
@@ -5320,9 +5314,8 @@ func TestCleanupFailsWhenAListedProcessCouldNotBeRead(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test starts real processes and checks their timing.
 func TestRefreshRecordsFailedAndWorkingListings(t *testing.T) {
-	t.Parallel()
-
 	// A reaped process drops the listing, so only the record of the listing is under test.
 	child := finished(nil)
 	child.reaped.Store(true)
