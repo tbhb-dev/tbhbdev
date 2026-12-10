@@ -13,7 +13,10 @@ exports_files(
         "schemas/review.cue",
         "schemas/taxonomy.cue",
     ],
-    visibility = ["//factory/cli/src/tbhbdev/content:__pkg__"],
+    visibility = [
+        "//factory/cli/internal/contentschemas:__pkg__",
+        "//factory/cli/src/tbhbdev/content:__pkg__",
+    ],
 )
 
 filegroup(

@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+filegroup(
+    name = "python_schemas",
+    srcs = [
+        "//factory/cli/src/tbhbdev:schemas/core.cue",
+        "//factory/cli/src/tbhbdev:schemas/issue.cue",
+        "//factory/cli/src/tbhbdev:schemas/review.cue",
+        "//factory/cli/src/tbhbdev:schemas/taxonomy.cue",
+        "//factory/cli/src/tbhbdev/pm:schema_files",
+    ],
+)
+
+genrule(
+    name = "schemas",
+    srcs = [":python_schemas"],
+    outs = [
+        "cue/core.cue",
+        "cue/issue-comment.work-note.cue",
+        "cue/issue-sections.cue",
+        "cue/issue.chore.cue",
+        "cue/issue.cue",
+        "cue/issue.defect.cue",
+        "cue/issue.epic.cue",
+        "cue/issue.feature.cue",
+        "cue/issue.imported.cue",
+        "cue/issue.incident.cue",
+        "cue/issue.initiative.cue",
+        "cue/issue.research.cue",
+        "cue/issue.spike.cue",
+        "cue/issue.task.cue",
+        "cue/review.cue",
+        "cue/taxonomy.cue",
+    ],
+    cmd = "cp $(SRCS) $(@D)/cue/",
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+sh_test(
+    name = "copy_test",
+    srcs = ["check_copies.sh"],
+    args = [
+        "$(rootpath :cue/core.cue)",
+        "$(rootpaths :python_schemas)",
+    ],
+    data = [
+        ":cue/core.cue",
+        ":python_schemas",
+        ":schemas",
+        "//factory/cli:schemas",
+    ],
+)

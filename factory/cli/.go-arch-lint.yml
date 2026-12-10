@@ -19,6 +19,7 @@ vendors:
 components:
   cli: {in: internal/cli}
   credential: {in: internal/adapters/credential}
+  cuevet: {in: internal/adapters/cuevet}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
   githubrepo: {in: internal/adapters/githubrepo}
@@ -31,6 +32,7 @@ components:
 deps:
   cli: {mayDependOn: [cli, worktree], canUse: [cobra, support]}
   credential: {mayDependOn: [credential]}
+  cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
