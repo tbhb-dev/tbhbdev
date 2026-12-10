@@ -320,12 +320,12 @@ cli_py_test(
     name = "test_execution_design_context_io",
     srcs = ["test_execution_design_context_io.py"],
     imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent/run_host:execution",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:run_host_fixtures",
         "//factory/cli/tests/integration/agent:conftest",
         "@cli_pip//pytest",
     ],

@@ -4,11 +4,9 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent.run_host import execution as host_execution
 from tbhbdev.testing.builders.agent_host_example import (
-    constant,
     git,
     make_run,
     repository,
@@ -17,12 +15,14 @@ from tbhbdev.testing.builders.agent_host_example import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = HOST_FIXTURES
+    from pytest_mock import MockerFixture
+
+pytestmark = pytest.mark.usefixtures("host_run")
 
 
 @pytest.mark.parametrize("profile", ["build", "review"])
 def test_prepare_brief_lists_private_designs_outside_the_worktree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str
+    tmp_path: Path, mocker: MockerFixture, profile: str
 ) -> None:
     _, worktree = repository(tmp_path / "repo")
     run = make_run(
@@ -32,7 +32,9 @@ def test_prepare_brief_lists_private_designs_outside_the_worktree(
         expect_commit=profile == "build",
     )
     issue = "```issue\nRead [Behavior](Designs/sample#Behavior).\n```\n"
-    monkeypatch.setattr(host_execution.design_report, "section", constant("report"))
+    mocker.patch.object(
+        host_execution.design_report, "section", autospec=True, return_value="report"
+    )
     host_execution.prepare_brief(run, worktree, "Example task.\n", preflight_only=True)
     original = run.files.path("prompt").read_text()
     assert "Private design context" not in original
@@ -74,7 +76,8 @@ def test_prepare_brief_refuses_design_paths_that_escape_context(
     name = "sample.md" if inside else "../sample.md"
     run.files.write("designs.json", json.dumps({name: "private fixture"}))
 
-    with pytest.raises(ValueError, match="safe paths outside the worktree"):
+    message = "outside the worktree" if inside else "A design path is invalid"
+    with pytest.raises(ValueError, match=message):
         host_execution.prepare_brief(run, worktree, "Example task", preflight_only=True)
 
     assert not (run.tmpdir / "designs").exists()
