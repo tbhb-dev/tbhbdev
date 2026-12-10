@@ -1,6 +1,7 @@
 // Versioned JSON records for PR validation. The caller parses Markdown, checks
 // the Conventional Commit subject with the worktree's config, and supplies
 // source lines, prose counts, and lexical facts from the PR scanner.
+// Keep the Python wheel's copy identical. test_schema checks both files.
 package content
 
 import (

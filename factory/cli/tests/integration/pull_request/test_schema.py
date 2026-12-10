@@ -13,6 +13,10 @@ SCHEMA = CLI / "src/tbhbdev/schemas/pull-request.cue"
 EXAMPLES = CLI / "schemas/testdata/pull-request"
 
 
+def test_packaged_schema_matches_source() -> None:
+    assert SCHEMA.read_bytes() == (CLI / "schemas/pull-request.cue").read_bytes()
+
+
 @pytest.mark.parametrize(
     "definition",
     ["PRDraft", "PRAttributionInputs", "PRRenderedAttribution", "PRMergeCandidate"],
