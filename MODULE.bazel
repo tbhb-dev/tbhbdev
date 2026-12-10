@@ -108,6 +108,15 @@ npm.npm_translate_lock(
     pnpm_lock = "//factory/bazel-r2-cache:pnpm-lock.yaml",
 )
 npm.npm_translate_lock(
+    name = "npm_bff_client",
+    data = [
+        "//factory/bff-clients/typescript:package.json",
+        "//factory/bff-clients/typescript:pnpm-workspace.yaml",
+    ],
+    lifecycle_hooks = {"*": []},
+    pnpm_lock = "//factory/bff-clients/typescript:pnpm-lock.yaml",
+)
+npm.npm_translate_lock(
     name = "npm_design",
     data = [
         "//lib/design:package.json",
@@ -125,7 +134,7 @@ npm.npm_translate_lock(
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//lib/design:pnpm-lock.yaml",
 )
-use_repo(npm, "npm_bazel_r2_cache", "npm_design", "npm_go_vanity")
+use_repo(npm, "npm_bazel_r2_cache", "npm_bff_client", "npm_design", "npm_go_vanity")
 
 pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm", dev_dependency = True)
 pnpm.pnpm(
