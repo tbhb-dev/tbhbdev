@@ -55,15 +55,16 @@ func New(
 		return nil, fmt.Errorf("%w: %q", ErrUnpinned, origin)
 	}
 
-	api, err := githubsupport.New(githubsupport.Config{
-		Origin:     origin,
-		Roots:      pool,
-		Transport:  nil,
-		Reserve:    reserve,
-		Token:      token,
-		Timeout:    requestTimeout,
-		MaxRetries: 0,
-	})
+	// Set the fields shared by the workspace and released support module.
+	var cfg githubsupport.Config
+	cfg.Origin = origin
+	cfg.Roots = pool
+	cfg.Reserve = reserve
+	cfg.Token = token
+	cfg.Timeout = requestTimeout
+	cfg.MaxRetries = 0
+
+	api, err := githubsupport.New(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create repository client: %w", err)
 	}
