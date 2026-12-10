@@ -42,7 +42,7 @@
           - "'regex         = \"(sudo|bazel-reaper|tbhb-dotfiles-drift)\"' in config"
           - >-
               config is search('source_labels\s+= \["__journal_syslog_identifier"\]\s+'
-              ~ 'regex\s+= "\(event-gateway\|event-gateway-gateway\|event-gateway-tunnel\)"\s+'
+              ~ 'regex\s+= "\(event-gateway\|event-gateway-gateway\|event-gateway-tunnel\|tbhbdev-events\)"\s+'
               ~ 'target_label\s+= "service_name"\s+replacement\s+= "\$1"')
           - config | regex_findall('[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+') | length == 0
           - "'Storage=persistent' in journald"

@@ -7,7 +7,7 @@ argument_specs:
           Installs Grafana Alloy from Grafana's apt repository at a pinned version and runs it as
           its packaged alloy user. Alloy reads the journal entries of sshd, sudo, the kernel,
           Docker, libvirtd, tailscaled, bazel-reaper, tbhb-dotfiles-drift, event-gateway,
-          event-gateway-gateway, and event-gateway-tunnel. It sends these entries and
+          event-gateway-gateway, event-gateway-tunnel, and tbhbdev-events. It sends these entries and
           /var/log/audit/audit.log over OTLP HTTP. Records carry the labels host and service_name,
           and audit records also stream=audit.
           Alloy keeps its file positions and a queue on disk, and retries a failed send with
