@@ -164,12 +164,11 @@ def order_problems(
     places = {section.heading: index for index, section in enumerate(sections)}
     problems: list[Problem] = []
     last = -1
-    for block in blocks:
-        if block.heading in places:
-            if places[block.heading] <= last:
-                message = f"section '{block.heading}' is duplicated or out of order"
-                problems.append((block.no, message))
-            last = max(last, places[block.heading])
+    for block in (b for b in blocks if b.heading in places):
+        if places[block.heading] <= last:
+            message = f"section '{block.heading}' is duplicated or out of order"
+            problems.append((block.no, message))
+        last = max(last, places[block.heading])
     return problems
 
 

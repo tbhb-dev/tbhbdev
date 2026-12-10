@@ -35,3 +35,9 @@ def test_a_tool_failure_stops_the_command(
     stub(mocker, result)
     with pytest.raises(SystemExit, match=why):
         pull_request.vet({}, Path("cue"))
+
+
+def test_an_unreadable_schema_stops_the_command(mocker: MockerFixture) -> None:
+    mocker.patch.object(pull_request, "run", autospec=True, side_effect=OSError("no"))
+    with pytest.raises(SystemExit, match="could not run: no"):
+        pull_request.vet({}, Path("cue"))

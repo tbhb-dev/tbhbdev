@@ -339,3 +339,19 @@ def test_the_schema_reports_the_original_lines() -> None:
         (4, "missing required section 'Behavior change'"),
         (8, pr_body.BARE_REF_MESSAGE.format(number="7")),
     ]
+
+
+def test_a_long_title_is_left_to_the_title_check() -> None:
+    assert structure(BASE.replace("fix: x", "fix: " + "x" * 70, 1)) == []
+
+
+def test_a_frontmatter_refusal_points_at_the_first_line() -> None:
+    assert structure("---\nbase: bad base\n---\n" + BASE) == [
+        (
+            4,
+            (
+                'frontmatter.base: invalid value "bad base" '
+                '(out of bound =~"^[A-Za-z0-9_][A-Za-z0-9._/-]*$")'
+            ),
+        )
+    ]
