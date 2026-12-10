@@ -25,6 +25,7 @@ filegroup(
         "//factory/config:repo_files",
         "//factory/content:repo_files",
         "//factory/deploy:repo_files",
+        "//factory/docs/architecture/cli:repo_files",
         "//factory/docs/architecture/events:repo_files",
         "//factory/docs/architecture/factory:repo_files",
         "//factory/docs/architecture/github-metrics:repo_files",

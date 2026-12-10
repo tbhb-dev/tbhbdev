@@ -16,7 +16,7 @@ parent: README.md
 
 <!-- cspell:words benchstat errortype forbidigo nilaway testkit testscript -->
 
-The first bootstrap PRs add these public pages under `docs/standards/` and list each in the index under **Practices**. They belong to the first wave of software development and management standards. Use the catalog and the standard page type. The Go bootstrap delivers `factory/cli/docs/architecture/` section by section. After each merge, link the corresponding design section to the new architecture page. Vale and links gate sections until DOC1 supplies `arc42_docs`. [command-line section issues](H-bootstrap-checks.md)
+The first bootstrap PRs add these public pages under `docs/standards/` and list each in the index under **Practices**. They belong to the first wave of software development and management standards. Use the catalog and the standard page type. The Go bootstrap delivers `factory/docs/architecture/cli/` section by section. After each merge, link the corresponding design section to the new architecture page. Vale and links gate sections until DOC1 supplies `arc42_docs`. [command-line section issues](H-bootstrap-checks.md)
 
 ## Plan for `standards.md`
 

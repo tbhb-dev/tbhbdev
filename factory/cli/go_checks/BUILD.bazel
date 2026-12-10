@@ -16,6 +16,7 @@ GO_TARGETS = [
     "//factory/cli/cmd/releaseverify:releaseverify_test",
     "//factory/cli/cmd/tbhbdev-next",
     "//factory/cli/internal/adapters/credential",
+    "//factory/cli/internal/adapters/cuevet",
     "//factory/cli/internal/adapters/githubrepo",
     "//factory/cli/internal/domain/repo",
 ]
@@ -23,6 +24,7 @@ GO_TARGETS = [
 GO_TEST_TARGETS = [
     "//factory/cli/cmd/tbhbdev-next-e2e:tbhbdev-next-e2e_lib",
     "//factory/cli/internal/adapters/credential:credential_test",
+    "//factory/cli/internal/adapters/cuevet:cuevet_test",
     "//factory/cli/internal/adapters/githubrepo:githubrepo_test",
     "//factory/cli/internal/domain/repo:repo_test",
     "//factory/cli/internal/adapters/worktree:worktree_test",
