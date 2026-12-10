@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Check the API rollout model with the deployment receiver's Compose version."""
+"""Check rollout models with the deployment receiver's Compose version."""
 
 import os
 import subprocess
@@ -14,24 +14,25 @@ from tbhbops.deploy import model
 from tbhbops.deploy.protocol import RefusalError, decode, mapping
 lazy from tbhbops.deploy.config import Service
 
-API_IMAGE = "localhost/api"
-DIGEST_IMAGE = f"{API_IMAGE}@sha256:{'0123456789abcdef' * 4}"
+
+@pytest.fixture(params=["api", "events"])
+def rollout_service(deploy_service: Service, request: pytest.FixtureRequest) -> Service:
+    return replace(
+        deploy_service,
+        name=request.param,
+        images=(f"ghcr.io/tbhb-dev/tbhbdev-{request.param}",),
+    )
 
 
-@pytest.fixture
-def api_service(deploy_service: Service) -> Service:
-    return replace(deploy_service, name="api", images=(API_IMAGE,))
-
-
-def _render(image: str | None) -> subprocess.CompletedProcess[bytes]:
+def _render(service: Service, image: str | None) -> subprocess.CompletedProcess[bytes]:
     compose = Path(os.environ["TEST_SRCDIR"], os.environ["TBHB_COMPOSE"])
     return subprocess.run(
         [
             compose,
             "-p",
-            "api",
+            service.name,
             "-f",
-            "ops/apps/api/compose.yaml",
+            f"ops/apps/{service.name}/compose.yaml",
             "--env-file",
             "/dev/null",
             "config",
@@ -46,37 +47,41 @@ def _render(image: str | None) -> subprocess.CompletedProcess[bytes]:
     )
 
 
-def test_api_compose_renders_pinned_and_hardened_service(api_service: Service) -> None:
-    result = _render(DIGEST_IMAGE)
+def test_compose_renders_pinned_and_hardened_service(rollout_service: Service) -> None:
+    image = f"{rollout_service.images[0]}@sha256:{'0123456789abcdef' * 4}"
+    result = _render(rollout_service, image)
     assert result.returncode == 0, result.stderr.decode()
     rendered = mapping(decode(result.stdout))
-    model.validate(rendered, api_service)
+    model.validate(rendered, rollout_service)
     services = mapping(rendered["services"])
-    assert set(services) == {"api"}
-    api = mapping(services["api"])
-    assert api["image"] == DIGEST_IMAGE
-    assert api["command"] == ["serve"]
-    assert api["mem_limit"] == str(256 * 1024**2)
-    assert api["cpus"] == 1
-    assert api["pids_limit"] == 128
-    assert api["read_only"] is True
-    assert api["cap_drop"] == ["ALL"]
-    assert api["security_opt"] == ["no-new-privileges:true"]
-    assert api["logging"] == {"driver": "journald", "options": {"tag": "api"}}
+    assert set(services) == {rollout_service.name}
+    service = mapping(services[rollout_service.name])
+    assert service["image"] == image
+    assert service["command"] == ["serve"]
+    assert service["mem_limit"] == str(256 * 1024**2)
+    assert service["cpus"] == 1
+    assert service["pids_limit"] == 128
+    assert service["read_only"] is True
+    assert service["cap_drop"] == ["ALL"]
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert service["logging"] == {
+        "driver": "journald",
+        "options": {"tag": rollout_service.name},
+    }
 
 
-@pytest.mark.parametrize("image", [f"{API_IMAGE}:latest", f"{API_IMAGE}@sha256:bad"])
-def test_api_compose_receiver_rejects_images_without_digests(
-    api_service: Service, image: str
+@pytest.mark.parametrize("suffix", [":latest", "@sha256:bad"])
+def test_compose_receiver_rejects_images_without_digests(
+    rollout_service: Service, suffix: str
 ) -> None:
-    result = _render(image)
+    result = _render(rollout_service, rollout_service.images[0] + suffix)
     assert result.returncode == 0, result.stderr.decode()
     with pytest.raises(RefusalError, match=r"^image digest$"):
-        model.validate(decode(result.stdout), api_service)
+        model.validate(decode(result.stdout), rollout_service)
 
 
 @pytest.mark.parametrize("image", [None, ""])
-def test_api_compose_requires_image(image: str | None) -> None:
-    result = _render(image)
+def test_compose_requires_image(rollout_service: Service, image: str | None) -> None:
+    result = _render(rollout_service, image)
     assert result.returncode != 0
     assert b"required variable IMAGE" in result.stderr
