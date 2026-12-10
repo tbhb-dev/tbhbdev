@@ -3,8 +3,8 @@
 - name: enroll | Read the state of the client leaf
   ansible.builtin.command:
     argv: >-
-      {{ host_health_worker_one_shot + ['certificate', 'status', '-host', host_health_worker_host,
-      '-state-dir', host_health_worker_state_dir, '-root', host_health_worker_enroll_root] }}
+      {{ host_health_worker_one_shot + ['certificate', 'status', '--host', host_health_worker_host,
+      '--state-dir', host_health_worker_state_dir, '--root', host_health_worker_enroll_root] }}
     stdin: "{{ host_health_worker_definition if host_health_worker_container else omit }}"
   register: host_health_worker_leaf
   check_mode: false
@@ -48,9 +48,9 @@
     - name: enroll | Enroll the host
       ansible.builtin.command:
         argv: >-
-          {{ host_health_worker_one_shot + ['enroll', '-host', host_health_worker_host,
-          '-state-dir', host_health_worker_state_dir, '-root', host_health_worker_enroll_root,
-          '-token-file', host_health_worker_state_dir ~ '/enroll.token'] }}
+          {{ host_health_worker_one_shot + ['enroll', '--host', host_health_worker_host,
+          '--state-dir', host_health_worker_state_dir, '--root', host_health_worker_enroll_root,
+          '--token-file', host_health_worker_state_dir ~ '/enroll.token'] }}
         stdin: "{{ host_health_worker_definition if host_health_worker_container else omit }}"
       no_log: true
       notify: "{{ host_health_worker_restart_handler }}"

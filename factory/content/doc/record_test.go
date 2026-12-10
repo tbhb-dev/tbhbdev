@@ -16,19 +16,19 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
 )
 
-// golden is one Python fixture: its input and what the Python writer returned.
+// golden is one recorded fixture: its input and the result the writer returned.
 type golden struct {
 	Message string          `json:"message"` // the Python refusal, when the case is one
 	Input   json.RawMessage `json:"-"`
 	Result  json.RawMessage `json:"result"`
 }
 
-// loadGolden reads every fixture pair the Python writers recorded for function.
+// loadGolden reads every recorded fixture pair for function.
 func loadGolden(t *testing.T, function string) map[string]golden {
 	t.Helper()
 
 	fixtures := os.DirFS(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
-		"factory/content/testdata/python", function))
+		"factory/content/testdata/record-compatibility", function))
 
 	inputs, err := fs.Glob(fixtures, "*.input.json")
 	if err != nil || len(inputs) == 0 {

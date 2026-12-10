@@ -21,6 +21,18 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "cue",
+    srcs = ["cue.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:cue_runtime",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_library(
     name = "files",
     srcs = ["files.py"],
     imports = ["../.."],
