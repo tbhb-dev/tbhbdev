@@ -14,7 +14,6 @@ import (
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/worker"
 )
 
 const jobBody = `{"action":"completed","repository":{"full_name":"example/widgets"},` +
@@ -57,8 +56,8 @@ func process(t *testing.T, path, delivery string, export bool) int {
 		t.Fatal(err)
 	}
 
-	queueWorker := worker.New(repo, consumer, slog.New(slog.DiscardHandler))
-	queueWorker.HoldUntilExported()
+	relay := new(exportRelay)
+	queueWorker := newWorker(repo, consumer, slog.New(slog.DiscardHandler), relay, true)
 
 	err = queueWorker.Pass(t.Context())
 	if err != nil {
@@ -66,8 +65,8 @@ func process(t *testing.T, path, delivery string, export bool) int {
 	}
 
 	if export {
-		queueWorker.Collect()
-		queueWorker.Exported()
+		relay.Collect()
+		relay.Exported()
 	}
 
 	return strings.Count(logs.String(), "ci job finished")

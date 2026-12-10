@@ -22,8 +22,6 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/telemetry"
 )
 
-const endpointEnv = "OTEL_EXPORTER_OTLP_ENDPOINT"
-
 func TestNewHTTPClient(t *testing.T) {
 	t.Parallel()
 
@@ -43,10 +41,12 @@ func TestNewHTTPClient(t *testing.T) {
 	}
 }
 
-func TestSetupWithoutEndpoint(t *testing.T) {
-	t.Setenv(endpointEnv, "")
+func TestSetupWhenDisabled(t *testing.T) {
+	t.Parallel()
 
-	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", new(watcher))
+	settings := telemetry.Settings{Endpoint: "http://127.0.0.1:4318", Enabled: false}
+
+	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", settings, new(watcher))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,14 +62,14 @@ func TestSetupWithoutEndpoint(t *testing.T) {
 }
 
 func TestSetupExportsOnShutdown(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE", "delta")
+
 	requests := make(chan []byte, 1)
 	server := exportServer(t, requests)
 
 	defer server.Close()
 
-	t.Setenv(endpointEnv, server.URL)
-
-	shutdown := recordTestMetric(t)
+	shutdown := recordTestMetric(t, server.URL)
 
 	err := shutdown(t.Context())
 	if err != nil {
@@ -84,6 +84,8 @@ func TestSetupExportsOnShutdown(t *testing.T) {
 }
 
 func TestSetupRetriesConnectionClose(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		wantErr     error
 		name        string
@@ -93,14 +95,14 @@ func TestSetupRetriesConnectionClose(t *testing.T) {
 		{name: "every connection closes", alwaysClose: true, wantErr: io.EOF},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var attempts atomic.Int32
 
 			server := retryServer(t, &attempts, test.alwaysClose)
 			defer server.Close()
 
-			t.Setenv(endpointEnv, server.URL)
-
-			shutdown := recordTestMetric(t)
+			shutdown := recordTestMetric(t, server.URL)
 			err := shutdown(t.Context())
 
 			if !errors.Is(err, test.wantErr) {
@@ -127,6 +129,8 @@ func (w *watcher) Collect() int64 {
 func (w *watcher) Exported() { w.exports.Add(1) }
 
 func TestSetupReportsSuccessfulExportOnly(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name        string
 		alwaysClose bool
@@ -136,17 +140,18 @@ func TestSetupReportsSuccessfulExportOnly(t *testing.T) {
 		{name: "endpoint fails", alwaysClose: true, wantExports: 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var attempts atomic.Int32
 
 			server := retryServer(t, &attempts, test.alwaysClose)
 			defer server.Close()
 
-			t.Setenv(endpointEnv, server.URL)
-			t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
-
 			watch := new(watcher)
 
-			shutdown, _, err := telemetry.Setup(t.Context(), "test-service", "test-version", watch)
+			settings := telemetry.Settings{Endpoint: server.URL, Enabled: true}
+
+			shutdown, _, err := telemetry.Setup(t.Context(), "test-service", "test-version", settings, watch)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -167,14 +172,12 @@ func TestSetupReportsSuccessfulExportOnly(t *testing.T) {
 	}
 }
 
-func recordTestMetric(t *testing.T) func(context.Context) error {
+func recordTestMetric(t *testing.T, endpoint string) func(context.Context) error {
 	t.Helper()
 
-	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
-	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE", "delta")
-	t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
+	settings := telemetry.Settings{Endpoint: endpoint, Enabled: true}
 
-	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", new(watcher))
+	shutdown, meter, err := telemetry.Setup(t.Context(), "test-service", "test-version", settings, new(watcher))
 	if err != nil {
 		t.Fatal(err)
 	}

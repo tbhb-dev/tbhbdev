@@ -133,7 +133,7 @@ func ciBackfillConfig(env func(string) string) (reconcile.CIConfig, error) {
 //nolint:ireturn // The worker accepts either recorder through its interface.
 func newConsumers(
 	ctx context.Context,
-	endpoint string,
+	exporting bool,
 	cfg reconcileConfig,
 	meter metric.Meter,
 	repo *store.Bolt,
@@ -141,7 +141,7 @@ func newConsumers(
 ) (worker.Recorder, *reconcile.Loop, *ghclient.Client, error) {
 	// cspell:ignore contextcheck
 	consumer, err := newRecorder( //nolint:contextcheck // Recorder setup seeds its counters.
-		endpoint,
+		exporting,
 		meter,
 		repo,
 		repo,
@@ -151,7 +151,7 @@ func newConsumers(
 		return nil, nil, nil, err
 	}
 
-	log.InfoContext(ctx, "recorder mode", "configured", endpoint != "")
+	log.InfoContext(ctx, "recorder mode", "configured", exporting)
 
 	record, configured := consumer.(*recorder.Recorder)
 	if !configured || cfg.keyFile == "" {
