@@ -10,7 +10,7 @@ status: draft
 
 ## Level 1: the web app
 
-The web app is one system with one container, the web server. It has no database. The [workspace](workspace.dsl) holds the model, and its views are `WebContext`, `WebContainers`, and `WebComponents`.
+The web app is one system with one container, the web server. It has no database. The [workspace](workspace.dsl) defines the model and the views `WebContext`, `WebContainers`, and `WebComponents`.
 
 ## Level 2: the web server
 
@@ -23,6 +23,6 @@ The web app is one system with one container, the web server. It has no database
 ## Allowed calls
 
 - The page renderer calls the session gate and the API client.
-- The session gate calls the auth service.
+- The session gate redirects to the auth service.
 - The API client calls the factory API.
 - No component calls the events service.

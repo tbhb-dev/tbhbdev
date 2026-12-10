@@ -13,15 +13,15 @@ status: draft
 | Neighbor | Role | Exchange |
 | --- | --- | --- |
 | Contributor | Reads pages. | HTTPS requests and HTML responses. |
-| Traefik | Terminates TLS and routes. | Forwards requests over HTTP. |
+| Traefik | Ends HTTPS and routes requests. | Forwards requests over HTTP. |
 | Factory API | Source of page data. | HTTP calls under `/api`. |
 | Auth service | Signs visitors in and seals the session. | Redirects under `/auth`. |
-| Events service | Receives GitHub events. | None. The web app does not call it. |
+| Events service | Receives GitHub events. | None. The web app doesn't call it. |
 
 ## Technical context
 
-The browser talks only to Traefik. Traefik sends the request to the web server when no other prefix matches. The web server calls the API through the internal network with the visitor's session cookie. It redirects the browser to `/auth` when the cookie is missing or invalid.
+The browser talks to Traefik alone. Traefik sends the request to the web server when no other prefix matches. The web server calls the API on the internal network with the visitor's session cookie. It redirects the browser to `/auth` when the cookie is missing or invalid.
 
 ## Scope
 
-In scope: page rendering, the session check, and the API client. Out of scope: sign-in, event intake, and any storage. Those belong to the auth service, the events service, and the API.
+In scope are page rendering, the session check, and the API client. Sign-in belongs to the auth service. Event intake belongs to the events service. Storage belongs to the API.

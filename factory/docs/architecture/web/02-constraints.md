@@ -10,13 +10,13 @@ status: draft
 
 ## Repository rules
 
-- The web app lives in `factory/` and may import `lib/` and other `factory/` packages. A product must not depend on it.
-- Bazel builds and tests it. A target that needs a network at test time is not allowed.
-- The Apache-2.0 license header and `REUSE.toml` rules apply to every file.
+- The web app belongs in `factory/`. It may import `lib/` and other `factory/` packages. A product can't depend on it.
+- Bazel builds and tests it. A test can't use the network.
+- The Apache-2.0 license header and `REUSE.toml` rules apply to each file.
 
 ## Routing
 
-Traefik routes by host and path prefix. The router named `web` has no prefix and the lowest priority, so it answers every path that `/api`, `/events`, or `/auth` does not claim. The web server therefore must not serve those three prefixes. Traefik forwards to port 3000.
+Traefik routes by host and path prefix. The router named `web` has no prefix and the lowest priority, so it takes every path that `/api`, `/events`, or `/auth` doesn't claim. The web server must never serve those three prefixes. Traefik forwards to port 3000.
 
 | Router | Prefix | Backend port |
 | --- | --- | --- |
@@ -31,4 +31,4 @@ The `factory/auth` module seals the session into the `__Host-session` cookie wit
 
 ## Operations
 
-Traefik terminates TLS on port 8443. The web server speaks plain HTTP on the internal network and trusts no header that a client can set.
+Traefik ends HTTPS on port 8443. The web server speaks plain HTTP on the internal network. It trusts no request header that a client can set.
