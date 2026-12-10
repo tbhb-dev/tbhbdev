@@ -6,6 +6,14 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files(visibility = ["//factory/api:__pkg__"])
 
+exports_files(
+    [
+        "api.yaml",
+        "server.cfg.yaml",
+    ],
+    visibility = ["//factory/api/internal/gen:__pkg__"],
+)
+
 py_test(
     name = "openapi_test",
     srcs = ["test_api.py"],

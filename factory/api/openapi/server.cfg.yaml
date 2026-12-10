@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# oapi-codegen configuration for the strict server and its models.
+package: gen
+generate:
+  std-http-server: true
+  strict-server: true
+  models: true
