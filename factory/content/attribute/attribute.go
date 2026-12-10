@@ -2,8 +2,8 @@
 // Copyright Tony Burns
 
 // Package attribute is the attribute stage of the write path. It adds the
-// attribution trailers to a body, keeps the trailers
-// live on the target, and refuses a draft that carries trailers of its own.
+// attribution trailers to a body, keeps the live
+// trailers of the target, and refuses a draft that carries trailers of its own.
 package attribute
 
 import (
@@ -50,9 +50,9 @@ type Ports struct {
 	Trailers TrailerSource
 }
 
-// Apply returns d with the merged trailers added at its end. The live trailers come first, each identity once with Generated-by
-// over Assisted-by, then the posting agent as Assisted-by when absent.
-// Generated-by lines lead. d is not changed.
+// Apply returns d with the merged trailers added at its end. Each value
+// appears once, Generated-by over Assisted-by and ahead of it, and the posting
+// agent joins as Assisted-by when absent. d is not changed.
 func Apply(ctx context.Context, d *doc.Document, ports Ports) (*doc.Document, error) {
 	text := d.Render()
 	if draftTrailer.Match(text) {
@@ -73,18 +73,13 @@ func Apply(ctx context.Context, d *doc.Document, ports Ports) (*doc.Document, er
 		live = append(live, Trailer{Key: "Assisted-by", Value: posting.Value})
 	}
 
-	ending := []byte("\n")
-	if bytes.Contains(text, []byte("\r\n")) {
-		ending = []byte("\r\n")
-	}
-
 	if block := merge(live); len(block) > 0 {
 		lines := make([]string, len(block))
 		for n, line := range block {
 			lines[n] = line.Key + ": " + line.Value
 		}
 
-		text = paragraph(text, ending, strings.Join(lines, string(ending)))
+		text = paragraph(text, strings.Join(lines, "\n"))
 	}
 
 	return doc.Parse(text, doc.Markdown), nil
@@ -122,8 +117,6 @@ func rank(line Trailer) int {
 }
 
 // paragraph appends line as a paragraph of its own.
-func paragraph(text, ending []byte, line string) []byte {
-	text = bytes.TrimRight(text, "\r\n")
-
-	return slices.Concat(text, ending, ending, []byte(line), ending)
+func paragraph(text []byte, line string) []byte {
+	return slices.Concat(bytes.TrimRight(text, "\r\n"), []byte("\n\n"+line+"\n"))
 }

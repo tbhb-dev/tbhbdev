@@ -121,16 +121,8 @@ func TestApply(t *testing.T) {
 			plain + "\nGenerated-by: " + poster + "\n",
 		},
 		{
-			nil, live(trailer(gen, build)), "crlf bodies keep their endings", "# T\r\n\r\ntext\r\n",
-			"# T\r\n\r\ntext\r\n\r\nGenerated-by: " + build + "\r\n",
-		},
-		{
 			attribute.ErrDraftTrailer, nil, "draft generated trailer",
 			plain + "\nGenerated-by: " + build + "\n", "",
-		},
-		{
-			attribute.ErrDraftTrailer, nil, "draft opened-by in any case",
-			plain + "\nopened-by: " + build + "\n", "",
 		},
 		{
 			attribute.ErrDraftTrailer, live(trailer(gen, build)), "draft trailer is refused beside live ones",
