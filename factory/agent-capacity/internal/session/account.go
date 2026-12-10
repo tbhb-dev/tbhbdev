@@ -208,10 +208,17 @@ func (options Options) command(args ...string) *exec.Cmd {
 // Login delegates all authentication to the vendor and forwards terminal streams. Refusals print one fixed line.
 // It never captures vendor output.
 func Login(ctx context.Context, options Options, input *os.File, output, diagnostic io.Writer) int {
-	return loginAs(ctx, options, input, output, diagnostic, os.Getuid())
+	return loginAs(ctx, options, input, output, diagnostic, os.Getuid(), realSystem())
 }
 
-func loginAs(ctx context.Context, options Options, input *os.File, output, diagnostic io.Writer, uid int) int {
+func loginAs(
+	ctx context.Context,
+	options Options,
+	input *os.File,
+	output, diagnostic io.Writer,
+	uid int,
+	sys system,
+) int {
 	// Approved returns false on every error, and a failed approval takes the same refusal as an unlisted alias.
 	// The refusal prints the fixed diagnostic line and exits with the refusal code.
 	approved, _ := options.Approved() //nolint:errcheck // The false result carries the error.
@@ -251,7 +258,7 @@ func loginAs(ctx context.Context, options Options, input *os.File, output, diagn
 	cmd.Dir = options.directory()
 
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, output, diagnostic
-	if waitLogin(ctx, cmd) != nil {
+	if waitLogin(ctx, sys, cmd) != nil {
 		return 1
 	}
 
@@ -260,7 +267,7 @@ func loginAs(ctx context.Context, options Options, input *os.File, output, diagn
 	return 0
 }
 
-func waitLogin(ctx context.Context, cmd *exec.Cmd) error {
+func waitLogin(ctx context.Context, sys system, cmd *exec.Cmd) error {
 	cmd.WaitDelay = terminationGrace
 
 	if cmd.Start() != nil {
@@ -271,9 +278,9 @@ func waitLogin(ctx context.Context, cmd *exec.Cmd) error {
 	// descendants are listed for as long as it runs instead, and killed by process ID after a canceled login ends.
 	// One listing at the cancel would miss the children of a child that the same terminal signal already ended.
 	tracker := &process{
-		cmd: cmd, done: nil, terminal: nil, drained: nil, ended: make(chan struct{}), swept: make(chan struct{}),
-		cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{},
-		unread: map[int]bool{},
+		sys: sys, cmd: cmd, done: nil, terminal: nil, drained: nil, ended: make(chan struct{}),
+		swept: make(chan struct{}), cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{},
+		listFailed: atomic.Bool{}, unread: map[int]bool{},
 	}
 
 	go tracker.sweepWhileRunning()
