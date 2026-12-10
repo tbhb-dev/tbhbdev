@@ -73,6 +73,55 @@ func TestLinkedCommands(t *testing.T) {
 	}
 }
 
+func TestLinkedVersionFlags(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	command := linkedAPI(t, &stdout, &stderr)
+	baseEnv := command.Env
+	runner := process.Runner{}
+	command.Args = []string{"version"}
+	if err := runner.Run(t.Context(), command); err != nil {
+		t.Fatalf("version: %v: %s", err, &stderr)
+	}
+	version := strings.TrimSpace(stdout.String())
+	jsonVersion := `{"version":` + strconv.Quote(version) + "}\n"
+
+	for _, test := range []struct {
+		name, mode, stdout, stderr string
+		args                       []string
+		status                     int
+	}{
+		{name: "plain", args: []string{"--version"}, stdout: "tbhbdev-api version " + version + "\n"},
+		{name: "explicit JSON", args: []string{"--version", "--json"}, mode: "plain", stdout: jsonVersion},
+		{name: "environment JSON", args: []string{"-V"}, mode: "json", stdout: jsonVersion},
+		{name: "invalid mode", args: []string{"-V"}, mode: "invalid", status: 1,
+			stderr: "TBHBDEV_OUTPUT must be json, plain, or human\n"},
+		{name: "conflicting modes", args: []string{"--version", "--json", "--plain"}, mode: "json", status: 1,
+			stderr: "conflicting output modes\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stdout.Reset()
+			stderr.Reset()
+			command.Args = test.args
+			command.Env = append(baseEnv, "TBHBDEV_OUTPUT="+test.mode)
+			err := runner.Run(t.Context(), command)
+			status := 0
+			if err != nil {
+				exit, ok := errors.AsType[*exec.ExitError](err)
+				if !ok {
+					t.Fatal(err)
+				}
+				status = exit.ExitCode()
+			}
+			if status != test.status || stdout.String() != test.stdout || stderr.String() != test.stderr {
+				t.Errorf("status %d, stdout %q, stderr %q, want %d, %q, %q",
+					status, stdout.String(), stderr.String(), test.status, test.stdout, test.stderr)
+			}
+		})
+	}
+}
+
 func TestLinkedUsage(t *testing.T) {
 	t.Parallel()
 
