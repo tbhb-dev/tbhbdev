@@ -45,7 +45,7 @@ Other standards own what this page leaves out. Logs, metrics, and traces belong 
 
 ## Exceptions
 
-Agent capacity may use a readiness file to satisfy `go-service-003`.
+Agent capacity may use a readiness file for `go-service-003`.
 
 ## Related
 
