@@ -8,10 +8,8 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -54,9 +52,10 @@ func newFixture(t *testing.T, status int, reserve func(context.Context) error) *
 	pool.AddCert(srv.Certificate())
 
 	fix.cfg = github.Config{
-		Origin: srv.URL,
-		Roots:  pool,
-		Token:  func(context.Context) (string, error) { return "tok", nil },
+		Origin:    srv.URL,
+		Roots:     pool,
+		Transport: nil,
+		Token:     func(context.Context) (string, error) { return "tok", nil },
 		Reserve: func(ctx context.Context) error {
 			fix.reserved.Add(1)
 
@@ -158,13 +157,18 @@ type canned struct{ seen atomic.Value }
 func (c *canned) RoundTrip(req *http.Request) (*http.Response, error) {
 	c.seen.Store(req.Header.Get("Authorization"))
 
-	return &http.Response{
-		Status:     "200 OK",
-		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": {"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(`{}`)),
-		Request:    req,
-	}, nil
+	rec := httptest.NewRecorder()
+	rec.Header().Set("Content-Type", "application/json")
+
+	_, err := rec.WriteString(`{}`)
+	if err != nil {
+		return nil, fmt.Errorf("write canned body: %w", err)
+	}
+
+	resp := rec.Result()
+	resp.Request = req
+
+	return resp, nil
 }
 
 func TestSuppliedTransportCarriesTokenAndReserves(t *testing.T) {
@@ -229,6 +233,7 @@ func TestSilentServerFailsWithinDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cfg := github.Config{
 			Roots:      nil,
+			Transport:  nil,
 			Origin:     "https://api.example.test",
 			Token:      func(context.Context) (string, error) { return "tok", nil },
 			Reserve:    allow,
