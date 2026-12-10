@@ -12,6 +12,7 @@ repo_files(visibility = ["//factory:__pkg__"])
 GO_TARGETS = [
     "//factory/api/cmd/tbhbdev-api",
     "//factory/api/cmd/tbhbdev-api:tbhbdev-api_test",
+    "//factory/api/internal/adapters/httpin:httpin_test",
     "//factory/api/internal/gen",
     "//factory/api/internal/gen:gen_test",
 ]
@@ -22,9 +23,14 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
+    filter = "^go\\.tbhb\\.dev/tbhbdev/factory/api(/|$)",
 )

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "kind": "renovate",
+  "subject": {"line": 1, "text": "build(deps): update module (#42)", "conventional": true},
+  "first_line": "- Update module.",
+  "has_message": true,
+  "sections": [],
+  "facts": {},
+  "trailers": []
+}

@@ -45,6 +45,7 @@ golangci_lint_test(
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
+    filter = "^github\\.com/tbhb-dev/tbhbdev/factory/mcp(/|$)",
 )
 
 go_fix_test(
@@ -53,6 +54,7 @@ go_fix_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@mcp_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_arch_lint_test(
@@ -61,6 +63,7 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_scan_test(
@@ -86,6 +89,7 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@mcp_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 format_test(
