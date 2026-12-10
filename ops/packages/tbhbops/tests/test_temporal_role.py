@@ -12,6 +12,7 @@ import jinja2
 import jinja2.nativetypes
 import pytest
 import yaml
+from ansible.plugins.filter.core import to_bool
 
 ANSIBLE = next(
     path / "ansible"
@@ -55,7 +56,7 @@ class Run:
     failed: bool
 
 
-def _run_up(tmp_path: Path, ps: str = HEALTHY) -> Run:
+def _run_up(tmp_path: Path, ps: str = HEALTHY, **inputs: object) -> Run:
     """Run each up.yml command through a fake docker and return what it logged.
 
     A task fails the role when its command exits non-zero, unless the task
@@ -66,11 +67,11 @@ def _run_up(tmp_path: Path, ps: str = HEALTHY) -> Run:
     docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "log"
     log.touch()
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment = _playbook_environment()
     environment.filters["from_json"] = json.loads
     native = jinja2.nativetypes.NativeEnvironment(undefined=jinja2.StrictUndefined)
-    native.filters["from_json"] = json.loads
-    variables: dict = {"temporal_root": str(tmp_path)}
+    native.filters.update(environment.filters)
+    variables: dict = {"temporal_root": str(tmp_path), **inputs}
     failed = False
     for task in _load("up.yml"):
         if "when" in task and not environment.compile_expression(task["when"])(
@@ -222,6 +223,7 @@ def test_check_mode_runs_none_of_the_steps() -> None:
 
 def _playbook_environment() -> jinja2.Environment:
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    environment.filters["bool"] = to_bool
     environment.tests["match"] = lambda value, pattern: bool(re.match(pattern, value))
     return environment
 
@@ -421,16 +423,16 @@ INPUTS = {
 }
 
 
-def _env_lines(**extra: object) -> list[str]:
+def _env_lines(**inputs: object) -> list[str]:
     copy = next(
         task["ansible.builtin.copy"]
         for task in _load("render.yml")
         if "ansible.builtin.copy" in task
         and task["ansible.builtin.copy"]["dest"].endswith("/.env")
     )
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True)
+    environment = _playbook_environment().overlay(trim_blocks=True)
     rendered = environment.from_string(copy["content"]).render(
-        **INPUTS, temporal_docker_socket={"stat": {"gid": 999}}, **extra
+        temporal_docker_socket={"stat": {"gid": 999}}, **inputs
     )
     return rendered.splitlines()
 
@@ -444,16 +446,22 @@ def _services(lines: list[str]) -> dict[str, dict]:
 
     compose = ANSIBLE.parent / "apps" / "temporal" / "compose.yaml"
     text = re.sub(r"\$\{(\w+)(?::[-?]([^}]*))?\}", value, compose.read_text())
-    return yaml.safe_load(text)["services"]
+    profiles = values.get("COMPOSE_PROFILES", "").split(",")
+    return {
+        name: service
+        for name, service in yaml.safe_load(text)["services"].items()
+        if not service.get("profiles")
+        or set(service["profiles"]).intersection(profiles)
+    }
 
 
-def _passes(**inputs: object) -> bool:
+def _passes(inputs: dict[str, object]) -> bool:
     environment = _playbook_environment()
     environment.tests["match"] = lambda value, pattern: bool(
         isinstance(value, str) and re.match(pattern, value)
     )
     return all(
-        environment.compile_expression(expression)(**INPUTS, **inputs)
+        environment.compile_expression(expression)(**inputs)
         for expression in _load("main.yml")[0]["ansible.builtin.assert"]["that"]
     )
 
@@ -463,7 +471,7 @@ def test_limits_from_the_input_cap_every_service() -> None:
         name: {"mem_limit": f"{n}00m", "cpus": f"0.{n}"}
         for n, name in enumerate(DEFAULT_LIMITS, 1)
     }
-    services = _services(_env_lines(temporal_limits=limits))
+    services = _services(_env_lines(**INPUTS, temporal_limits=limits))
     assert set(services) == set(limits)
     for name, limit in limits.items():
         assert services[name]["mem_limit"] == limit["mem_limit"]
@@ -471,7 +479,7 @@ def test_limits_from_the_input_cap_every_service() -> None:
 
 
 def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
-    lines = _env_lines()
+    lines = _env_lines(**INPUTS)
     assert not [line for line in lines if "LIMIT" in line or "CPUS" in line]
     services = _services(lines)
     assert {n: s["mem_limit"] for n, s in services.items()} == DEFAULT_LIMITS
@@ -479,17 +487,44 @@ def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
 
 
 def test_the_environment_label_defaults_to_production_and_reaches_alloy() -> None:
-    assert "TEMPORAL_ENVIRONMENT=production" in _env_lines()
-    lines = _env_lines(temporal_environment="dev")
+    assert "TEMPORAL_ENVIRONMENT=production" in _env_lines(**INPUTS)
+    lines = _env_lines(**INPUTS, temporal_environment="dev")
     assert _services(lines)["alloy"]["environment"]["TEMPORAL_ENVIRONMENT"] == "dev"
     config = (ANSIBLE.parent / "apps" / "temporal" / "alloy.alloy").read_text()
     assert 'sys.env("TEMPORAL_ENVIRONMENT")' in config
 
 
 def test_the_checks_refuse_bad_limits() -> None:
-    assert _passes()
-    assert _passes(temporal_limits={"temporal": {"mem_limit": "3g", "cpus": 1.5}})
-    assert not _passes(temporal_limits={"unknown": {"mem_limit": "1g"}})
-    assert not _passes(temporal_limits={"temporal": {"mem_limit": "lots"}})
-    assert not _passes(temporal_limits={"temporal": {"cpus": "all"}})
-    assert not _passes(temporal_environment="a b")
+    assert _passes(INPUTS)
+    assert _passes(
+        INPUTS | {"temporal_limits": {"temporal": {"mem_limit": "3g", "cpus": 1.5}}}
+    )
+    assert not _passes(INPUTS | {"temporal_limits": {"unknown": {"mem_limit": "1g"}}})
+    assert not _passes(
+        INPUTS | {"temporal_limits": {"temporal": {"mem_limit": "lots"}}}
+    )
+    assert not _passes(INPUTS | {"temporal_limits": {"temporal": {"cpus": "all"}}})
+    assert not _passes(INPUTS | {"temporal_environment": "a b"})
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_tailscale_profile_controls_the_running_services(
+    tmp_path: Path, enabled: bool
+) -> None:
+    inputs: dict[str, object] = dict(INPUTS)
+    if not enabled:
+        inputs["temporal_tailscale_enabled"] = False
+        del inputs["temporal_overlay_host"]
+    assert _passes(inputs)
+    services = _services(_env_lines(**inputs))
+    assert set(services) - {"schema", "namespaces"} == set(SERVICES) - (
+        set() if enabled else {"ts"}
+    )
+    ps = _lines([_healthy(s) for s in services if s in SERVICES])
+    role_vars = {} if enabled else {"temporal_tailscale_enabled": False}
+    run = _run_up(tmp_path, ps, **role_vars)
+    assert not run.failed
+    if not enabled:
+        assert run.commands.index("--profile tailscale rm --stop --force ts") < (
+            run.commands.index("up -d --wait --remove-orphans")
+        )
