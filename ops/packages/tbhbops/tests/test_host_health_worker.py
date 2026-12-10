@@ -1,10 +1,12 @@
 """Keep the host-health worker role one account, one unit, and no Schedule."""
 
 import ast
+import json
 from pathlib import Path
 
 import yaml
 from jinja2 import Template
+from jinja2.nativetypes import NativeEnvironment
 
 ANSIBLE = next(
     path / "ansible"
@@ -183,3 +185,46 @@ def test_missing_docker_compose_stops_the_role_with_a_named_error() -> None:
         "host_health_worker: docker compose is missing"
         in check["ansible.builtin.assert"]["fail_msg"]
     )
+
+
+def _stamp_proof_line(stdout: str, rc: int = 0) -> str:
+    """Render the proof play's debug message against a fake Mimir answer."""
+    (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
+    env = NativeEnvironment()
+    env.filters["from_json"] = json.loads
+    context = dict(play["vars"]) | {
+        "host_health_proof_read": {"rc": rc, "stdout": stdout},
+        "inventory_hostname": "o11y-a",
+    }
+    task = play["tasks"][1]
+    for name, template in task["vars"].items():
+        context[name] = env.from_string(template).render(**context)
+    return " ".join(
+        env.from_string(task["ansible.builtin.debug"]["msg"]).render(**context).split()
+    )
+
+
+def _ages(*ages: str) -> str:
+    result = [{"metric": {}, "value": [0, age]} for age in ages]
+    return json.dumps({"status": "success", "data": {"result": result}})
+
+
+def test_stamp_proof_passes_only_when_every_stamp_is_under_105_seconds() -> None:
+    assert _stamp_proof_line(_ages("3.5", "104.9")).startswith(
+        "PROOF host-health PASS o11y-a: 2 stamps"
+    )
+    assert _stamp_proof_line(_ages("3.5", "105")).startswith("PROOF host-health FAIL")
+
+
+def test_stamp_proof_fails_without_stamps_or_when_mimir_is_unreachable() -> None:
+    assert _stamp_proof_line(_ages()).startswith("PROOF host-health FAIL")
+    assert _stamp_proof_line("", rc=1).startswith("PROOF host-health FAIL")
+
+
+def test_stamp_proof_reads_in_check_mode_and_changes_nothing() -> None:
+    (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
+    read = play["tasks"][0]
+    assert read["check_mode"] is False
+    assert read["changed_when"] is False
+    assert read["failed_when"] is False
+    assert "ansible.builtin.command" in read
