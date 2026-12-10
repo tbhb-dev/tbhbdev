@@ -246,6 +246,7 @@ ghclient
 ghrunner
 gitdir
 gitdirs
+githubapp
 githubrepo
 gitlink
 goacme
@@ -547,6 +548,7 @@ rdwr
 readattr
 readextattr
 readsecurity
+readyz
 reconverge
 recvcheck
 redirections

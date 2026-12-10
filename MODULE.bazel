@@ -177,13 +177,9 @@ go_deps.module(
 use_repo(
     go_deps,
     "com_fillmore_labs_errortype",
-    "com_github_coder_websocket",
     "com_github_creack_pty",
-    "com_github_go_logr_logr",
     "com_github_google_go_github_v93",
     "com_github_modelcontextprotocol_go_sdk",
-    "com_github_nats_io_nats_go",
-    "com_github_nats_io_nats_server_v2",
     "com_github_pelletier_go_toml_v2",
     "com_github_rogpeppe_go_internal",
     "com_github_spf13_cobra",
@@ -225,12 +221,16 @@ go_mod_proxy.from_file(
     go_sum = "//factory/agent-capacity:go.sum",
 )
 go_mod_proxy.from_file(
-    name = "event_gateway_go_mod_proxy",
-    go_sum = "//factory/event-gateway:go.sum",
+    name = "events_go_mod_proxy",
+    go_sum = "//factory/events:go.sum",
 )
 go_mod_proxy.from_file(
     name = "host_health_go_mod_proxy",
     go_sum = "//factory/host-health:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "auth_go_mod_proxy",
+    go_sum = "//factory/auth:go.sum",
 )
 go_mod_proxy.from_file(
     name = "mcp_go_mod_proxy",
@@ -253,20 +253,26 @@ go_mod_proxy.from_file(
     go_sum = "//factory/support:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "workflow_worker_go_mod_proxy",
+    go_sum = "//factory/workflow-worker:go.sum",
+)
+go_mod_proxy.from_file(
     name = "x_go_mod_proxy",
     go_sum = "//factory/x:go.sum",
 )
 use_repo(
     go_mod_proxy,
     "agent_capacity_go_mod_proxy",
+    "auth_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
     "content_go_mod_proxy",
-    "event_gateway_go_mod_proxy",
+    "events_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
     "mcp_go_mod_proxy",
     "support_go_mod_proxy",
+    "workflow_worker_go_mod_proxy",
     "x_go_mod_proxy",
 )
 
@@ -413,6 +419,77 @@ use_repo(
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# The Go generator's module archives form its build action's offline proxy.
+http_archive(
+    name = "api_client_go_modules",
+    build_file_content = """filegroup(name = "modules", srcs = glob(["proxy/**/*.zip"]), visibility = ["//visibility:public"])""",
+    remote_file_integrity = {
+        "proxy/github.com/dprotaso/go-yit/@v/v0.0.0-20220510233725-9ba8df137936.zip": "sha256-e2etGVHPrymC2mRKJSPTU1plWy+LzijaWLKpn3Yo+jE=",
+        "proxy/github.com/getkin/kin-openapi/@v/v0.142.0.zip": "sha256-/6WHr2dDgH6YEcwCLBgrcWlSZbAVO8rep+JFrKKlXxg=",
+        "proxy/github.com/go-openapi/jsonpointer/@v/v0.23.1.zip": "sha256-lyB2qiPWXKWQbyODI5q9WNeEVU9cAgIKbMYINLYgPxU=",
+        "proxy/github.com/go-openapi/swag/jsonname/@v/v0.26.0.zip": "sha256-qiQWNHGJFL6gNQTZeobse9l3shXIuAZMguypFnCLIqg=",
+        "proxy/github.com/oapi-codegen/oapi-codegen/v2/@v/v2.8.0.zip": "sha256-A1c6o4pYLb5VuUboe01gWXQrdNtJYkKEm74UsmDOyTk=",
+        "proxy/github.com/oasdiff/yaml/@v/v0.1.1.zip": "sha256-x4E7i/l4MUYqnTo0eo6p29cWRMU9569V9t9FaIqWivQ=",
+        "proxy/github.com/oasdiff/yaml3/@v/v0.0.14.zip": "sha256-PouR3StSCNSC/lkkZ7ZlSScpEDGhn3eS1Ru2R4Gtc4w=",
+        "proxy/github.com/santhosh-tekuri/jsonschema/v6/@v/v6.0.2.zip": "sha256-/l64hhTlYNIHLR+VcIrCF7bLBHeJUxrWMxFOwnczhjU=",
+        "proxy/github.com/speakeasy-api/jsonpath/@v/v0.6.3.zip": "sha256-X89I7HCE5tngnb4eRTh8Z1aHBxsm+MRle4W5bafi39Y=",
+        "proxy/github.com/speakeasy-api/openapi/@v/v1.24.0.zip": "sha256-qrF6o6sVwK5iJsPMnkxq4WQRJ6fx+/hsrMm0xNY8TuY=",
+        "proxy/github.com/vmware-labs/yaml-jsonpath/@v/v0.3.2.zip": "sha256-hsWQGKzsOJvrx4WQEQZ0q17PFJzCBl3nEihn5w2iavc=",
+        "proxy/go.yaml.in/yaml/v3/@v/v3.0.4.zip": "sha256-Axfa5W6qnplURnyHaP1qibogBfFTTiwm/OUWOtjS7zE=",
+        "proxy/golang.org/x/mod/@v/v0.38.0.zip": "sha256-sZ0aGVJ/db8UgZi0S+N3hPfX0iWXtG4mC/ItGzIP4Sw=",
+        "proxy/golang.org/x/sync/@v/v0.22.0.zip": "sha256-S8Z9JYznhnz8GkN2XEPZi0xJuQxG3QuG+JalpJCfreA=",
+        "proxy/golang.org/x/text/@v/v0.40.0.zip": "sha256-B3VzhHKND1LdhcHz8WNAXmOWsrD7frfWthDypxHWnuM=",
+        "proxy/golang.org/x/tools/@v/v0.48.0.zip": "sha256-hSnnvWlokP150+HDfH0aPi4m+0s5K1vuv6cTStL2V1U=",
+        "proxy/gopkg.in/yaml.v3/@v/v3.0.1.zip": "sha256-qrj7xOYwDqCOav4crqGKIckMefSJ9SxT4vIEMfGpoBU=",
+    },
+    remote_file_urls = {
+        "proxy/" + path: ["https://proxy.golang.org/" + path]
+        for path in [
+            "github.com/dprotaso/go-yit/@v/v0.0.0-20220510233725-9ba8df137936.zip",
+            "github.com/getkin/kin-openapi/@v/v0.142.0.zip",
+            "github.com/go-openapi/jsonpointer/@v/v0.23.1.zip",
+            "github.com/go-openapi/swag/jsonname/@v/v0.26.0.zip",
+            "github.com/oapi-codegen/oapi-codegen/v2/@v/v2.8.0.zip",
+            "github.com/oasdiff/yaml/@v/v0.1.1.zip",
+            "github.com/oasdiff/yaml3/@v/v0.0.14.zip",
+            "github.com/santhosh-tekuri/jsonschema/v6/@v/v6.0.2.zip",
+            "github.com/speakeasy-api/jsonpath/@v/v0.6.3.zip",
+            "github.com/speakeasy-api/openapi/@v/v1.24.0.zip",
+            "github.com/vmware-labs/yaml-jsonpath/@v/v0.3.2.zip",
+            "go.yaml.in/yaml/v3/@v/v3.0.4.zip",
+            "golang.org/x/mod/@v/v0.38.0.zip",
+            "golang.org/x/sync/@v/v0.22.0.zip",
+            "golang.org/x/text/@v/v0.40.0.zip",
+            "golang.org/x/tools/@v/v0.48.0.zip",
+            "gopkg.in/yaml.v3/@v/v3.0.1.zip",
+        ]
+    },
+    sha256 = "03573aa38a582dbe55b946e87b4d6059742b74db496242849bbe14b260cec939",
+    strip_prefix = "github.com/oapi-codegen/oapi-codegen/v2@v2.8.0",
+    url = "https://proxy.golang.org/github.com/oapi-codegen/oapi-codegen/v2/@v/v2.8.0.zip",
+)
+
+http_archive(
+    name = "api_oasdiff_linux_amd64",
+    build_file_content = 'exports_files(["oasdiff"])',
+    sha256 = "38e86350eac8a1cb6e0dfe2e87b0fee04ebb44f552e2db693ce7284cbaed9462",
+    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_amd64.tar.gz",
+)
+
+http_archive(
+    name = "api_oasdiff_linux_arm64",
+    build_file_content = 'exports_files(["oasdiff"])',
+    sha256 = "6a61b7ae41de86fd9b2dcf3ef082ac8394fc1a34e26e6ad9f047578f944d0987",
+    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_arm64.tar.gz",
+)
+
+http_archive(
+    name = "api_oasdiff_macos",
+    build_file_content = 'exports_files(["oasdiff"])',
+    sha256 = "3c07a587a766a391bbf13cae77458ae41d139280f226ea9df02ec49138e644f8",
+    url = "https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_darwin_all.tar.gz",
+)
 
 # Vale style packages, one per `Packages` URL in .vale.ini, pinned by digest, so //:vale_test and //:vale_sync never download from
 # the network. Move a version here and in .vale.ini together.
@@ -565,6 +642,23 @@ promtool_test_tool = use_repo_rule("//ops/packages/tbhbops/tests:promtool_test_t
 promtool_test_tool(
     name = "promtool_test_tool",
     dev_dependency = True,
+)
+
+# Match the Compose binary accepted by the deployment receiver.
+http_file(
+    name = "docker_compose_linux_amd64",
+    dev_dependency = True,
+    executable = True,
+    sha256 = "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359",
+    url = "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64",
+)
+
+http_file(
+    name = "docker_compose_linux_arm64",
+    dev_dependency = True,
+    executable = True,
+    sha256 = "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce",
+    url = "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64",
 )
 
 _SCHEMASTORE = "https://raw.githubusercontent.com/SchemaStore/schemastore/f0e072bb85076fcae82bebf058cf86520d4ea450/src/schemas/json/"

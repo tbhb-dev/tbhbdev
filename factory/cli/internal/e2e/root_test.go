@@ -27,6 +27,7 @@ func TestRootBinary(t *testing.T) {
 
 	binary := os.Getenv("TBHBDEV_NEXT_BINARY")
 	e2eBinary := os.Getenv("TBHBDEV_NEXT_E2E_BINARY")
+	stampedBinary := os.Getenv("TBHBDEV_NEXT_STAMPED_BINARY")
 
 	module, err := filepath.Abs("../..")
 	if err != nil {
@@ -37,11 +38,12 @@ func TestRootBinary(t *testing.T) {
 
 	params.Dir = "testdata"
 	params.Condition = func(name string) (bool, error) {
-		return name == "build-binary" && (binary == "" || e2eBinary == ""), nil
+		return name == "build-binary" && (binary == "" || e2eBinary == "" || stampedBinary == ""), nil
 	}
 	params.Setup = func(env *testscript.Env) error {
 		setBinaryEnv(env, module, binary, "CLI_BINARY", "tbhbdev-next.exe")
 		setBinaryEnv(env, module, e2eBinary, "E2E_BINARY", "tbhbdev-next-e2e.exe")
+		setBinaryEnv(env, module, stampedBinary, "STAMPED_BINARY", "tbhbdev-next-stamped.exe")
 
 		return nil
 	}

@@ -6,8 +6,10 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.agent import host_tools, worktree_errors, worktree_git
+from tbhbdev.agent import host_tools
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import errors as worktree_errors
+from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.testing.builders.agent_host_example import constant
 
 
@@ -150,7 +152,7 @@ def test_git_stderr_reaches_preparation(
         pytest.raises(Invalid) as caught,
         worktree_errors.preparation_step("mirror init"),
     ):
-        worktree_git.git(tmp_path, "init", "--bare")
+        worktree_git.run(tmp_path, "init", "--bare")
     assert str(caught.value) == (
         "run preparation failed at mirror init: "
         "fatal: https://[redacted]@github.com/org/repo"

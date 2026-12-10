@@ -3,7 +3,10 @@
 
 package config
 
-import "slices"
+import (
+	"strconv"
+	"strings"
+)
 
 // Kind is the native type a key accepts.
 type Kind int
@@ -102,9 +105,35 @@ func stringsKey(name string, minLen int) Key {
 	}
 }
 
-// schema returns the closed key registry by name.
-func schema() map[string]Key {
-	keys := slices.Concat(legacyKeys(), []Key{
+// cliModule registers the settings of the Go command-line tool and the environment variables that feed them.
+func cliModule() Module {
+	return Module{Keys: cliKeys(), Env: []Binding{
+		{Env: "TBHBDEV_GITHUB_TIMEOUT", Flag: "", Key: keyGitHubTimeout, Parse: secondsText},
+		{Env: "", Flag: "github-timeout", Key: keyGitHubTimeout, Parse: nil},
+		{Env: "PGPORT", Flag: "", Key: keyAnalyticsPort, Parse: integerText},
+		{Env: "PGHOST", Flag: "", Key: keyAnalyticsHost, Parse: nil},
+		{Env: "PGDATABASE", Flag: "", Key: keyAnalyticsDatabase, Parse: nil},
+		{Env: "PGUSER", Flag: "", Key: keyAnalyticsUser, Parse: nil},
+	}}
+}
+
+// integerText reads a whole number and leaves other text for the key's type check to refuse.
+func integerText(text string) any {
+	number, err := strconv.Atoi(text)
+	if err != nil {
+		return text
+	}
+
+	return number
+}
+
+// secondsText reads a whole number of seconds with an optional trailing s.
+func secondsText(text string) any {
+	return integerText(strings.TrimSuffix(text, "s"))
+}
+
+func cliKeys() []Key {
+	return []Key{
 		intKey(keyGitHubTimeout, defaultGitHubTimeout, 1, maxGitHubTimeout, true),
 		intKey(keyHourlyLimit, defaultHourlyLimit, 0, maxBudgetValue, false),
 		intKey(keyCoreFloor, defaultCoreFloor, 0, maxBudgetValue, false),
@@ -135,12 +164,5 @@ func schema() map[string]Key {
 			Secret:   false,
 			RepoSafe: false,
 		},
-	})
-	byName := make(map[string]Key, len(keys))
-
-	for _, key := range keys {
-		byName[key.Name] = key
 	}
-
-	return byName
 }

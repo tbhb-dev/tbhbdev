@@ -8,7 +8,9 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.agent import host_tools, worktree_checkout, worktree_git
+from tbhbdev.agent import host_tools, worktree_checkout
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.support import git as git_repo
 from tbhbdev.testing.builders.agent_host_example import (
     HostGitOptions,
     git,
@@ -28,7 +30,7 @@ def test_git_suppresses_command_errors_and_returns_text(
         assert command[0] == host_tools.resolve("git")
         prefix = [
             host_tools.resolve("git"),
-            *(item for value in worktree_git.GIT_OVERRIDES for item in ("-c", value)),
+            *(item for value in git_repo.GIT_OVERRIDES for item in ("-c", value)),
             "--git-dir",
             str(tmp_path),
             "-c",
@@ -72,7 +74,7 @@ def test_git_suppresses_command_errors_and_returns_text(
         return " output \n"
 
     monkeypatch.setattr(subprocess, "check_output", output)
-    assert worktree_git.git(tmp_path, "status", "--porcelain") == "output"
+    assert worktree_git.run(tmp_path, "status", "--porcelain") == "output"
 
 
 @pytest.mark.parametrize("socket", [None, "/example/signing.sock"])
@@ -155,7 +157,7 @@ def test_online_commands_never_follow_redirects(
         return ""
 
     monkeypatch.setattr(subprocess, "check_output", output)
-    worktree_git.git(tmp_path, verb)
+    worktree_git.run(tmp_path, verb)
     assert flag in seen[-1]
     assert ("http.followRedirects=false" in seen[-1]) is (verb != "status")
 
@@ -186,12 +188,12 @@ def test_fetch_never_receives_credentials(
         return ""
 
     monkeypatch.setattr(subprocess, "check_output", output)
-    assert worktree_git.git(tmp_path, "fetch", "origin") == ""
+    assert worktree_git.run(tmp_path, "fetch", "origin") == ""
     assert len(calls) == 2
 
 
 def test_driver_overrides_are_complete() -> None:
-    assert worktree_git.driver_overrides(
+    assert git_repo.driver_overrides(
         "filter.example.smudge\0filter.example.required\0merge.example.driver\0merge.example.name\0other.key\0"
     ) == [
         "-c",
@@ -218,15 +220,15 @@ def test_config_enumeration_error(
 
     monkeypatch.setattr(subprocess, "check_output", output)
     if code == 1:
-        assert worktree_git.git(tmp_path, "status") == "complete"
+        assert worktree_git.run(tmp_path, "status") == "complete"
     else:
         with pytest.raises(subprocess.CalledProcessError) as caught:
-            worktree_git.git(tmp_path, "status")
+            worktree_git.run(tmp_path, "status")
         assert caught.value.returncode == 2
 
 
 def test_filter_subsection_newlines_are_data() -> None:
-    assert worktree_git.driver_overrides("filter.line\nbreak.smudge\0") == [
+    assert git_repo.driver_overrides("filter.line\nbreak.smudge\0") == [
         "-c",
         "filter.line\nbreak.smudge=",
         "-c",
@@ -247,7 +249,7 @@ def test_filter_subsection_newlines_are_data() -> None:
     ],
 )
 def test_only_merge_drivers_are_overridden(key: str, expected: list[str]) -> None:
-    assert worktree_git.driver_overrides(key + "\0") == expected
+    assert git_repo.driver_overrides(key + "\0") == expected
 
 
 @pytest.mark.parametrize("command", ["fetch", "ls-remote", "status"])
@@ -268,7 +270,7 @@ def test_host_git_disables_prune_lazy_fetch_and_offline_protocols(
         return ""
 
     monkeypatch.setattr(subprocess, "check_output", output)
-    assert worktree_git.git(tmp_path, command) == ""
+    assert worktree_git.run(tmp_path, command) == ""
     assert len(calls) == 2
 
 
@@ -289,7 +291,7 @@ def test_real_git_calls_have_bounded_operation_timeouts(
 
     monkeypatch.setattr(subprocess, "check_output", checked)
     worktree_checkout.create(clone, "timeouts", run_request())
-    worktree_git.git(seed, "fetch", "origin")
+    worktree_git.run(seed, "fetch", "origin")
     for command, timeout in calls:
         assert timeout == (300 if "fetch" in command or "clone" in command else 30)
 
@@ -328,7 +330,7 @@ def test_git_clone_command_spells_metadata_directory(
         return ""
 
     monkeypatch.setattr(subprocess, "check_output", output)
-    assert worktree_git.git(tmp_path, "status") == ""
+    assert worktree_git.run(tmp_path, "status") == ""
 
 
 @pytest.mark.parametrize("command", ["init", "fetch", "clone", "status"])
@@ -350,7 +352,7 @@ def test_git_operation_timeouts_without_running_git(
         return " output \n"
 
     monkeypatch.setattr(subprocess, "check_output", output)
-    assert worktree_git.git(tmp_path, command) == "output"
+    assert worktree_git.run(tmp_path, command) == "output"
     assert len(calls) == (1 if command == "init" else 2)
 
 
@@ -367,12 +369,12 @@ def test_git_sends_the_token_as_an_environment_header(
 
     monkeypatch.setattr(subprocess, "check_output", check_output)
     value = "example-credential"
-    worktree_git.git(tmp_path, "init", token=value)
+    worktree_git.run(tmp_path, "init", token=value)
     command, env = seen[0]
     basic = base64.b64encode(b"x-access-token:example-credential").decode()
     assert env["GIT_CONFIG_COUNT"] == "1"
     assert env["GIT_CONFIG_KEY_0"] == "http.extraheader"
     assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: Basic {basic}"
     assert "example-credential" not in " ".join(map(str, command))  # type: ignore[call-overload]
-    worktree_git.git(tmp_path, "init")
+    worktree_git.run(tmp_path, "init")
     assert "GIT_CONFIG_COUNT" not in seen[1][1]

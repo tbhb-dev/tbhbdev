@@ -1,5 +1,5 @@
 ---
 temporal_worker_user: agent
 temporal_worker_checkout: /home/agent/temporal-worker/repo
-temporal_worker_target: //factory/event-gateway/cmd/workflow-worker
-temporal_worker_binary: /usr/local/bin/workflow-worker
+temporal_worker_target: //factory/workflow-worker/cmd/tbhbdev-workflow-worker
+temporal_worker_binary: /usr/local/bin/tbhbdev-workflow-worker

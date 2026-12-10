@@ -16,12 +16,12 @@ from tbhbdev.agent import (
     process_group,
     runfiles,
     worktree_checkout,
-    worktree_clone,
-    worktree_git,
     worktree_hooks,
-    worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import clone as worktree_clone
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.testing.builders.agent_host_example import (
     HostGitOptions,
     commit,
@@ -495,7 +495,7 @@ def test_missing_prek_reaches_supervisor(
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("PATH", host_tools.search())
     monkeypatch.setattr(host_tools, "resolve", RESOLVE)
-    monkeypatch.setattr(worktree_git, "git", constant(""))
+    monkeypatch.setattr(worktree_git, "run", constant(""))
     monkeypatch.setattr(worktree_mirror, "configure_mirror", constant(None))
     monkeypatch.setattr(worktree_mirror, "fetch_commit", constant("a" * 40))
     monkeypatch.setattr(worktree_clone, "clone_run", constant(None))

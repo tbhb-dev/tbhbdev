@@ -48,7 +48,7 @@ The Go quota values and their origins in `config show` describe the request sent
 | --- | --- |
 | User TOML | Register the existing `op`, `connect`, `admin`, `agent`, `analytics`, `gh_budget`, `harness` and `scan` tables before strict checking of legacy files. Cover nested worker and host settings. Analytics alone maps `PGHOST`, `PGPORT`, `PGDATABASE` and `PGUSER`. |
 | Home and `XDG` lookups | `load` supplies home and environment to `paths`. Test empty overrides, config/state/data/cache and the `CLAUDE_CONFIG_DIR` and `CODEX_HOME` overrides in an isolated home. |
-| Tool pins | Read `mise.toml` and `pr-tool-versions.json` as typed pin inputs when the tool operation ports. |
+| Tool pins | Read `mise.toml` as a typed pin input when the tool operation ports. |
 | Scan settings | Preserve bundle-adjacent scan files, the user fallback, public gitleaks extension, and configured secret reference. Test selection and digest with synthetic inputs. |
 | Plugin-supplied files | Inventory named inputs such as `repo-settings.toml`. A boundary adapter supplies the selected data until its Go port owns discovery. |
 | Packaged or repo data | Port PR body sections, approved changes, analytics contract, install receipt, repo settings, review policy, path map and harness install files with their owners. These are operation inputs with their own formats. Keep them out of the user settings precedence chain. |

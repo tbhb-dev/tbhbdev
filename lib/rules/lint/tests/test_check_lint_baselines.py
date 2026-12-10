@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 import os
+import shutil
 import subprocess
 import sys
 lazy from collections.abc import Callable
@@ -364,9 +365,14 @@ def test_go_limits_cannot_increase_or_disappear(repo: Path) -> None:
         f"{GO_CONFIG}: lint-baselines / max-module-lines grew from 400 to 401",
     ]
 
+    write(repo, f"{GO_PROJECT}/file.go", "package example\n")
     (repo / GO_CONFIG).unlink()
     head = commit(repo)
     assert check(repo, base, head) == [f"{GO_CONFIG}: missing from {head}"]
+
+    # Deleting the whole project is not a missing config.
+    shutil.rmtree(repo / GO_PROJECT)
+    assert check(repo, base, commit(repo)) == []
 
 
 def test_go_suppressions_use_merge_base(repo: Path) -> None:

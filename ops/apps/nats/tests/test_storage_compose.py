@@ -14,11 +14,15 @@ ADDRESS = "10.0.0.5"
 IMAGE = "nats:2.15.3-alpine@sha256:" + "a" * 64
 VARS = {
     "ansible_managed": "managed",
+    "nats_host_class": "storage",
     "nats_storage_image": IMAGE,
     "nats_container_name": "nats",
     "nats_container_id": 65532,
     "nats_container_pids": 256,
     "nats_config_dir": "/etc/nats",
+    "nats_single_config_dir": "/opt/nats-b",
+    "nats_cpus": 1.5,
+    "nats_environment": "lab",
     "nats_bind_addr": ADDRESS,
     "nats_client_port": 4222,
     "nats_cluster_port": 6222,
@@ -50,18 +54,18 @@ FORBIDDEN: dict[str, Any] = {
 CHECKED_APART = {"volumes", "ports", "security_opt"}
 
 
-def _render(name: str) -> str:
+def _render(name: str, **overrides: Any) -> str:
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(ROLE / "templates"),
         undefined=jinja2.StrictUndefined,
         trim_blocks=True,
         keep_trailing_newline=True,
     )
-    return env.get_template(name).render(VARS)
+    return env.get_template(name).render(VARS | overrides)
 
 
-def _service() -> dict[str, Any]:
-    compose = yaml.safe_load(_render("compose.yaml.j2"))
+def _service(**overrides: Any) -> dict[str, Any]:
+    compose = yaml.safe_load(_render("compose.yaml.j2", **overrides))
     assert set(compose) == {"name", "services"}
     return cast("dict[str, Any]", compose["services"]["nats"])
 
@@ -195,3 +199,59 @@ def test_docker_bounds_its_own_log_growth() -> None:
     logging = _service()["logging"]
     assert logging["driver"] == "json-file"
     assert logging["options"] == {"max-size": "100m", "max-file": "7"}
+
+
+SINGLE = {
+    "nats_host_class": "single",
+    "nats_container_name": "nats-b",
+    "nats_client_port": 4223,
+    "nats_cluster_port": 6223,
+    "nats_monitor_port": 8223,
+    "nats_memory_max": "2G",
+    "nats_environment": "staging",
+}
+
+
+def test_the_single_container_has_a_named_volume_and_its_own_limits() -> None:
+    compose = yaml.safe_load(_render("compose.yaml.j2", **SINGLE))
+    service = compose["services"]["nats"]
+    assert compose["name"] == "nats-b"
+    assert service["container_name"] == "nats-b"
+    assert service["mem_limit"] == "2g"
+    assert service["cpus"] == 1.5
+    assert service["labels"] == {"environment": "staging"}
+    assert service["ports"] == [
+        f"{ADDRESS}:4223:4223/tcp",
+        f"{ADDRESS}:6223:6223/tcp",
+        "127.0.0.1:8223:8223/tcp",
+    ]
+    assert {"type": "volume", "source": "nats-b-data", "target": "/data"} in service[
+        "volumes"
+    ]
+    assert compose["volumes"] == {"nats-b-data": {}}
+    assert [v["source"] for v in service["volumes"]] == ["/opt/nats-b", "nats-b-data"]
+
+
+def test_the_single_class_leaves_the_voter_paths_and_the_systemd_unit_alone() -> None:
+    text = (ROLE / "tasks/single.yml").read_text()
+    for touched in ("systemd", "/etc/nats", "/var/lib/nats", "nats_config_dir"):
+        assert touched not in text
+    for touched in ("nats_store_dir", "nats_log_dir", "nats_binary", "nats_user"):
+        assert touched not in text
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    names = [task["name"] for task in tasks]
+    assert names[:4] == [
+        "Run the storage variant",
+        "Run the single variant",
+        "End the role on the container host classes",
+        "Create the service account",
+    ]
+    assert tasks[2]["when"] == "nats_host_class in ['storage', 'single']"
+
+
+def test_the_single_config_has_jetstream_on_and_no_routes() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/single.yml").read_text())
+    (task,) = (t for t in tasks if t["name"] == "single | Render the server config")
+    assert task["vars"]["node_class"] == "single"
+    assert task["vars"]["routes"] == []
+    assert task["vars"]["store_dir"] == "/data/jetstream"

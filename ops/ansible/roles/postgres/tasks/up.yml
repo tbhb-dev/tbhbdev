@@ -50,6 +50,30 @@
   when: item.rc != 0
   changed_when: true
 
+# An empty named volume is owned by root, and the postgres container runs as
+# 999:999 with no capability, so hand the volumes to the image's user first.
+- name: up | Give the Docker volumes to the image's owner
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - run
+      - --rm
+      - --no-deps
+      - --user
+      - "0:0"
+      - --cap-add
+      - CHOWN
+      - --entrypoint
+      - chown
+      - postgres
+      - "999:999"
+      - /var/lib/postgresql/data/pgdata
+      - /var/log/postgresql
+    chdir: "{{ postgres_root }}"
+  changed_when: false
+  when: postgres_storage == 'docker'
+
 - name: up | Start the Compose project and wait for health
   ansible.builtin.command:
     argv: [docker, compose, up, -d, --wait, --remove-orphans]

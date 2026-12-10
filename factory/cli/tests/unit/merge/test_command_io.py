@@ -472,9 +472,8 @@ def test_merge_queue_dry_run_prints_the_cleaned_message(
         queue_out=queue_data(),
     )
     assert run_main("12", "--dry-run") == 0
-    # The queue ignores the message passed to gh pr merge; the PR body is set first.
+    # The body already matches, so no edit is previewed.
     assert capsys.readouterr().out == (
-        "gh pr edit 12 --body-file -\n"
         "gh pr merge 12 --merge --subject 'fix: tidy (#12)' "
         f"--body-file - --match-head-commit {APPROVED_HEAD}\n\n"
         f"fix: tidy (#12)\n\n{RENDERED}"
@@ -533,9 +532,8 @@ def test_merge_queue_reports_the_result_using_the_previous_removal(
     captured = capsys.readouterr()
     assert captured.out == output
     assert captured.err == "GitHub accepted the request.\n"
-    _, before, edit, merge, after = tools.calls()
+    _, before, merge, after = tools.calls()
     assert cast("list[str]", before["argv"])[-1] == "number=12"
-    assert edit["argv"] == ["pr", "edit", "12", "--body-file", "-"]
     assert cast("list[str]", merge["argv"])[:4] == ["pr", "merge", "12", "--merge"]
     assert before == after
 
@@ -554,12 +552,29 @@ def test_a_queue_merge_refusal_preserves_the_gh_error(
     amend(queued_tools, merge_rc=1, merge_out="", merge_err="head changed\n")
     assert run_main("12") == 1
     assert capsys.readouterr().err == "head changed\n"
-    assert len(queued_tools.calls()) == 4
+    assert len(queued_tools.calls()) == 3
+
+
+def renovate_queue(tools: Tools) -> None:
+    """A Renovate PR whose body differs from the composed one, queued."""
+    tools.view(
+        title="chore(deps): update dependency macos to v26",
+        body=RENOVATE_BODY,
+        author=RENOVATE_AUTHOR,
+        baseRefName="release/One",
+    )
+    amend(
+        tools,
+        rules_out=queue_rules("MERGE"),
+        queue_before_out=queue_data(removal={"id": "old", "reason": "Old"}),
+        queue_out=queue_data(state="OPEN", isInMergeQueue=True),
+    )
 
 
 def test_a_failed_body_edit_stops_before_the_queue_merge(
     queued_tools: Tools, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    renovate_queue(queued_tools)
     amend(queued_tools, edit_rc=1, edit_out="out\n", edit_err="no access\n")
     assert run_main("12") == 1
     captured = capsys.readouterr()
@@ -576,18 +591,14 @@ def test_merge_queue_enqueues_with_the_matched_head(
     assert rules["argv"] == [
         "api", "--paginate", "--slurp", f"repos/{TARGET}/rules/branches/release%2FOne",
     ]  # fmt: skip
-    view, before, edit, merge, after = queued_tools.calls()
+    view, before, merge, after = queued_tools.calls()
     owner, repo = TARGET.split("/", 1)
     assert view["argv"] == ["pr", "view", "12", "--json", VIEW_FIELDS]
     assert before["argv"] == [
         "api", "graphql", "-f", f"query={QUEUE_QUERY}", "-f", f"owner={owner}",
         "-f", f"repo={repo}", "-F", "number=12",
     ]  # fmt: skip
-    # The queue builds the commit from the PR body, so the body is the message.
-    assert edit == {
-        "argv": ["pr", "edit", "12", "--body-file", "-"],
-        "stdin": RENDERED,
-    }
+    # The body already matches, so the edit that restarts CI is skipped.
     assert merge == {
         "argv": [
             "pr",
@@ -604,6 +615,39 @@ def test_merge_queue_enqueues_with_the_matched_head(
         "stdin": RENDERED,
     }
     assert before == after
+
+
+def test_a_queued_renovate_merge_sets_the_update_list_as_the_body(
+    queued_tools: Tools,
+) -> None:
+    renovate_queue(queued_tools)
+    assert run_main("12") == 0
+    edit = queued_tools.calls()[2]
+    assert edit["argv"] == ["pr", "edit", "12", "--body-file", "-"]
+    assert edit["stdin"] == "- macos 15 → 26 (major)\n"
+
+
+def test_a_queued_merge_leaves_the_sectioned_body_as_it_is(
+    queued_tools: Tools,
+) -> None:
+    """The body keeps its ``##`` headings: the merge posts no headingless one."""
+    assert run_main("12") == 0
+    assert [call["argv"][1] for call in queued_tools.calls()] == [  # type: ignore[index]
+        "view", "graphql", "merge", "graphql",
+    ]  # fmt: skip
+
+
+def test_pending_checks_with_auto_merge_armed_exit_zero(
+    queued_tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    amend(
+        queued_tools,
+        queue_out=queue_data(
+            state="OPEN", isInMergeQueue=False, autoMergeRequest={"enabledAt": "t"}
+        ),
+    )
+    assert run_main("12") == 0
+    assert capsys.readouterr().out == ("PR #12: auto-merge armed, waiting on checks\n")
 
 
 BYPASS_REPO = "tbhb-dev/tbhbdev"

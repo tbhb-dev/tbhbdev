@@ -7,6 +7,7 @@ from unittest.mock import Mock, call, patch
 lazy from pathlib import Path
 
 import pytest
+
 from tbhbops.deploy import entrypoint
 from tbhbops.deploy.command import CommandError
 from tbhbops.deploy.protocol import (

@@ -19,12 +19,12 @@ from tbhbdev.agent import (
     run_stop_hook,
     runfiles,
     worktree_checkout,
-    worktree_clone,
-    worktree_git,
     worktree_hooks,
-    worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import clone as worktree_clone
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.guard import pre_push_guard
 from tbhbdev.testing.builders.agent_host_example import (
@@ -53,7 +53,7 @@ def test_workspace_fetches_from_the_mirror_and_pushes_to_github(
     (seed / "tracked").write_text("later\n")
     head = commit(seed, "later")
     git(seed, "push", "origin", "main")
-    worktree_git.git(mirror, "fetch", "origin", "+refs/heads/main:refs/heads/main")
+    worktree_git.run(mirror, "fetch", "origin", "+refs/heads/main:refs/heads/main")
     env = os.environ | {"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/bin/false"}
     git(path, "fetch", "origin", env=env)
     assert git(path, "rev-parse", "origin/main") == head
@@ -239,14 +239,14 @@ def test_worktree_git_contract_under_one_stable_lock(
     seed, clone = repository(tmp_path)
     commit_id = git(seed, "rev-parse", "HEAD")
     calls: list[tuple[Path, tuple[str, ...]]] = []
-    original = worktree_git.git
+    original = worktree_git.run
 
     def checked(path: Path, *args: str) -> str:
         assert path != clone
         calls.append((path, args))
         return original(path, *args)
 
-    monkeypatch.setattr(worktree_git, "git", checked)
+    monkeypatch.setattr(worktree_git, "run", checked)
     request = run_request(
         profile=profile, commit=commit_id if profile == "review" else None
     )
@@ -301,7 +301,7 @@ def test_host_git_never_returns_to_a_launched_clone(
     _, clone = repository(tmp_path)
     launched: set[Path] = set()
     calls: list[Path] = []
-    original = worktree_git.git
+    original = worktree_git.run
 
     def checked(path: Path, *args: str) -> str:
         assert path not in launched
@@ -309,7 +309,7 @@ def test_host_git_never_returns_to_a_launched_clone(
         calls.append(path)
         return original(path, *args)
 
-    monkeypatch.setattr(worktree_git, "git", checked)
+    monkeypatch.setattr(worktree_git, "run", checked)
     first = worktree_checkout.create(clone, "first", run_request())
     launched.add(first)
     marker = tmp_path / "fetch-marker"
@@ -369,7 +369,7 @@ def test_prelaunch_git_protocol(
             (workspace / ".git").mkdir()
         return responses.get(args[0], "")
 
-    monkeypatch.setattr(worktree_git, "git", checked)
+    monkeypatch.setattr(worktree_git, "run", checked)
 
     assert worktree_checkout.create(clone, "protocol", request) == workspace
     reference = "refs/heads/main" if profile == "build" else full_sha
@@ -440,7 +440,7 @@ def test_run_clone_parent_cannot_redirect_git_into_a_shared_cache(
     def unexpected(*_args: object) -> str:
         pytest.fail("host git must not enter a run container in a shared cache")
 
-    monkeypatch.setattr(worktree_git, "git", unexpected)
+    monkeypatch.setattr(worktree_git, "run", unexpected)
     with pytest.raises(
         Invalid, match=r"^run clone parent must not be a symbolic link$"
     ):
@@ -583,7 +583,7 @@ def test_outside_repository_has_no_side_effects(
     def unexpected(*_args: object) -> str:
         pytest.fail("unlisted repository must never invoke git")
 
-    monkeypatch.setattr(worktree_git, "git", unexpected)
+    monkeypatch.setattr(worktree_git, "run", unexpected)
     before = list(tmp_path.rglob("*"))
     with pytest.raises(Invalid) as caught:
         worktree_checkout.create(
@@ -630,7 +630,7 @@ def test_org_repositories_need_no_list_entry(
         ((worktree_mirror, "fetch_commit"), f"mirror fetch ({URL})"),
         ((worktree_clone, "clone_run"), "clone"),
         ((worktree_hooks, "install_hooks"), "hook install"),
-        ((worktree_git, "git"), "checkout"),
+        ((worktree_git, "run"), "checkout"),
         ((worktree_clone, "prepare_git"), "git metadata"),
     ],
 )
@@ -656,7 +656,7 @@ def test_worktree_failure_names_its_step_and_safe_cause(
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("EXAMPLE_CREDENTIAL", "sensitive-exception")
     monkeypatch.setenv("EXAMPLE_STDERR", "sensitive-stderr")
-    monkeypatch.setattr(worktree_git, "git", constant(""))
+    monkeypatch.setattr(worktree_git, "run", constant(""))
     monkeypatch.setattr(worktree_mirror, "configure_mirror", constant(None))
     monkeypatch.setattr(worktree_mirror, "fetch_commit", constant("a" * 40))
     monkeypatch.setattr(worktree_clone, "clone_run", constant(None))

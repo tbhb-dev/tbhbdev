@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/api:__pkg__"])
+
+exports_files(
+    ["api.yaml"],
+    visibility = ["//factory/api-clients:__subpackages__"],
+)
+
+py_binary(
+    name = "generate_server",
+    srcs = ["generate_server.py"],
+    data = [
+        "api.yaml",
+        "server.go.j2",
+    ],
+    deps = [
+        "@cli_pip//jinja2",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+genrule(
+    name = "generated_server",
+    outs = ["rendered_api.go.txt"],
+    cmd = "$(execpath :generate_server) > $@",
+    tools = [":generate_server"],
+    visibility = ["//factory/api/internal/gen:__pkg__"],
+)
+
+py_test(
+    name = "openapi_test",
+    srcs = ["test_api.py"],
+    data = ["api.yaml"],
+    main = "test_api.py",
+    deps = ["@cli_pip//pyyaml"],
+)

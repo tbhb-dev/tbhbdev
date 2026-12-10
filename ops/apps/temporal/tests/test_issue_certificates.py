@@ -66,12 +66,12 @@ touch "$TEST_VAULT/ca-called"
 VAULT = """#!/bin/sh
 set -eu
 test "$1" = 'secret'
-test "$3" = 'Temporal'
+test "$3" = "${EXPECT_VAULT:-Temporal}"
 case "$2" in
     list)
         test "${VAULT_DENIED:-}" != 1
         if [ -n "${EXISTING_TITLE:-}" ]; then
-            printf 'Temporal\\t%s\\tSECURE_NOTE\\titem-id\\n' "$EXISTING_TITLE"
+            printf '%s\\t%s\\tSECURE_NOTE\\titem-id\\n' "$3" "$EXISTING_TITLE"
         fi ;;
     create)
         test "$#" -eq 4
@@ -148,7 +148,9 @@ def environment(tmp_path: Path) -> dict[str, str]:
     }
 
 
-def _issue(environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _issue(
+    environment: dict[str, str], *extra: str
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             sys.executable,
@@ -167,6 +169,7 @@ def _issue(environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
             UI,
             "--proof-identity",
             PROOF,
+            *extra,
         ],
         env=environment,
         capture_output=True,
@@ -194,6 +197,27 @@ def test_stores_three_verified_pairs_without_printing_keys(
         keys.add(fields["private-key"])
     assert len(keys) == 3
     assert "PRIVATE KEY" not in result.stdout + result.stderr
+    assert "Stored Temporal UI client TLS in the Temporal vault." in result.stdout
+
+
+def test_vault_and_environment_name_every_item(
+    tmp_path: Path, environment: dict[str, str]
+) -> None:
+    result = _issue(
+        environment | {"EXPECT_VAULT": "Other"},
+        "--vault",
+        "Other",
+        "--environment",
+        "dqt",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert {path.stem for path in tmp_path.glob("*.json")} == {
+        "Temporal server TLS dqt",
+        "Temporal UI client TLS dqt",
+        "Temporal proof client TLS dqt",
+    }
+    assert "Stored Temporal UI client TLS dqt in the Other vault." in result.stdout
 
 
 def test_unavailable_vault_stops_before_issuance(
@@ -212,8 +236,28 @@ def test_existing_item_stops_before_issuance(
     result = _issue(environment | {"EXISTING_TITLE": "Temporal UI client TLS"})
 
     assert result.returncode != 0
-    assert "items already exist" in result.stderr
+    assert "items already exist in the Temporal vault" in result.stderr
     assert not (tmp_path / "ca-called").exists()
+
+
+def test_existing_item_stops_only_its_own_environment(
+    tmp_path: Path, environment: dict[str, str]
+) -> None:
+    stopped = _issue(
+        environment | {"EXISTING_TITLE": "Temporal UI client TLS dqt"},
+        "--environment",
+        "dqt",
+    )
+    assert stopped.returncode != 0
+    assert "items already exist in the Temporal vault" in stopped.stderr
+    assert not (tmp_path / "ca-called").exists()
+
+    for extra, title in (
+        ((), "Temporal UI client TLS dqt"),
+        (("--environment", "dqt"), "Temporal UI client TLS"),
+    ):
+        result = _issue(environment | {"EXISTING_TITLE": title}, *extra)
+        assert result.returncode == 0, result.stderr
 
 
 def test_unverified_leaf_stops_all_vault_writes(

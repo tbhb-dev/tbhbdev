@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-name: nats
+name: {{ nats_container_name }}
 services:
   nats:
     image: {{ nats_storage_image }}
@@ -15,6 +15,11 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: {{ nats_memory_max | lower }}
     pids_limit: {{ nats_container_pids }}
+{% if nats_host_class == 'single' %}
+    cpus: {{ nats_cpus }}
+    labels:
+      environment: "{{ nats_environment }}"
+{% endif %}
     logging:
       driver: json-file
       options:
@@ -26,6 +31,13 @@ services:
       - "127.0.0.1:{{ nats_monitor_port }}:{{ nats_monitor_port }}/tcp"
     volumes:
       - type: bind
-        source: {{ nats_config_dir }}
+        source: {{ nats_single_config_dir if nats_host_class == 'single' else nats_config_dir }}
         target: /etc/nats
         read_only: true
+{% if nats_host_class == 'single' %}
+      - type: volume
+        source: {{ nats_container_name }}-data
+        target: /data
+volumes:
+  {{ nats_container_name }}-data: {}
+{% endif %}

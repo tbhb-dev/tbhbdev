@@ -161,8 +161,8 @@ git -c core.quotePath=false diff -z --raw --no-renames --no-relative --ignore-su
   finish all 'git diff failed'
 
 # Target-determinator hashes the configured graph. Submodule and symlink
-# changes can affect files outside the paths in the diff. Module and Bazel
-# configuration changes can invalidate the whole graph.
+# changes can affect files outside the paths in the diff. Changes to shared
+# module resolution or Bazel configuration can invalidate the whole graph.
 # A newline-separated set of labels, as bash 3.2 on macOS has no associative arrays.
 workspace_checks=
 workspace_check_count=0
@@ -186,6 +186,38 @@ fi
 while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
   [[ ${meta:0:15} != *160000* ]] || finish all "the submodule $path changed"
   [[ ${meta:0:15} != *120000* ]] || finish all "the symlink $path changed"
+  if [[ $path == MODULE.bazel ]]; then
+    # Standalone HTTP repositories provide a tool or data to their consumers.
+    # When all other declarations match, let TD compare those dependencies
+    # along with the other changes. Parse the declarations without running them.
+    if ! git cat-file blob "$BASE_SHA:MODULE.bazel" >"$out/module-base" 2>/dev/null ||
+      ! git cat-file blob "$head:MODULE.bazel" >"$out/module-head" 2>/dev/null ||
+      ! python3 -I - "$out/module-base" "$out/module-head" 2>/dev/null <<'PY'
+import ast
+import sys
+from pathlib import Path
+
+declarations = []
+for path in sys.argv[1:]:
+    module = ast.parse(Path(path).read_bytes())
+    declarations.append([
+        ast.dump(statement)
+        for statement in module.body
+        if not (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Call)
+            and isinstance(statement.value.func, ast.Name)
+            and statement.value.func.id in {"http_archive", "http_file"}
+        )
+    ])
+sys.exit(declarations[0] != declarations[1])
+PY
+    then
+      finish all "$path changed"
+    fi
+    add_workspace_check //:buildifier_test
+    continue
+  fi
   case ${path##*/} in
   MODULE.bazel* | *.MODULE.bazel | WORKSPACE* | REPO.bazel | \
     .bazelrc* | *bazelrc | .bazelversion | .bazeliskrc | .bazelignore)

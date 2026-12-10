@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from tbhbops.o11y import smoke_capacity
 from tbhbops.testing.o11y_capacity import (
     AGE,

@@ -70,3 +70,19 @@ argument_specs:
         type: bool
         default: true
         description: Enable and start the service. False only where systemd or launchd is not running.
+      agent_capacity_retired_launch_files:
+        type: list
+        elements: str
+        default: []
+        description: >-
+          Absolute paths of old probe launch files that macOS hosts unload and delete after the
+          daemon is proven running on the rendered settings.
+      agent_capacity_host_clones:
+        type: list
+        elements: str
+        default: []
+        description: Absolute paths of tool clones whose origin remote is set to the monorepo remote.
+      agent_capacity_monorepo_remote:
+        type: str
+        default: ""
+        description: Monorepo remote URL for the host clones. Empty leaves the clones unchanged.

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import override
 
 import pytest
+
 from tbhbops import bazel_server_reaper as reaper
 
 SERVER = reaper.Process(42, "100", ("bazel(agent-e1)", "-jar", "server.jar"), 1000)

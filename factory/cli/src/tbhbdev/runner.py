@@ -7,6 +7,8 @@ does; the tool's own error prints as `PROG: message` and exits 1.
 import sys
 from typing import TYPE_CHECKING
 
+from tbhbdev.support import arguments
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
@@ -17,10 +19,9 @@ def main(
     argv: list[str],
     errors: type[Exception],
 ) -> int:
-    try:
-        args = parser.parse_args(argv)
-    except SystemExit as stop:
-        return stop.code if isinstance(stop.code, int) else 2
+    args = arguments.parse(parser, argv)
+    if isinstance(args, int):
+        return args
     handler: Callable[[argparse.Namespace], int] = args.run
     try:
         return handler(args)

@@ -35,6 +35,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "hashing",
+    srcs = ["hashing.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "json",
     srcs = ["json.py"],
     imports = ["../.."],
@@ -83,6 +90,14 @@ cli_py_library(
     srcs = ["files.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "arguments",
+    srcs = ["arguments.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":exit_codes"],
 )
 
 cli_py_library(
@@ -174,6 +189,13 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "timestamps",
+    srcs = ["timestamps.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "locks",
     srcs = ["locks.py"],
     imports = ["../.."],
@@ -211,4 +233,12 @@ cli_py_library(
         ":json",
         ":tools",
     ],
+)
+
+cli_py_library(
+    name = "sealed_box",
+    srcs = ["sealed_box.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["@cli_pip//cryptography"],
 )

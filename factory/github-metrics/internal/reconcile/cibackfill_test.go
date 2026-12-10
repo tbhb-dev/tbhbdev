@@ -17,9 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+
 	_ "embed"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/budget"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	ci "github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
 )
@@ -68,7 +69,7 @@ func TestCIBackfill(t *testing.T) {
 			client, err := ghclient.New(
 				server.URL,
 				server.Client(),
-				budget.New(),
+				budget.New(ghclient.CollectorRates()),
 				fakeTokens{},
 				ghclient.NewETags(),
 			)
@@ -261,7 +262,7 @@ func TestCIBackfillKeepsBasePath(t *testing.T) {
 	client, err := ghclient.New(
 		server.URL+prefix+"/",
 		server.Client(),
-		budget.New(),
+		budget.New(ghclient.CollectorRates()),
 		fakeTokens{},
 		ghclient.NewETags(),
 	)

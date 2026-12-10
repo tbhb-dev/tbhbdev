@@ -28,7 +28,7 @@ This glossary defines core terms used across `tbhb-dev/tbhbdev`.
 
 | Term | Definition |
 | --- | --- |
-| Factory (`factory/`) | Internal factory projects, one directory per project under `factory/`, such as `cli`, `agent-capacity`, `event-gateway`, `github-metrics`, `bazel-r2-cache`, and `go-vanity`. |
+| Factory (`factory/`) | Internal factory projects, one directory per project under `factory/`, such as `cli`, `agent-capacity`, `github-metrics`, `bazel-r2-cache`, and `go-vanity`. |
 | Lib (`lib/`) | Shared libraries and Bazel rules (`lib/rules/`) available to both `factory/` and `products/`. |
 | Ops (`ops/`) | Operational configuration, Terraform and OpenTofu (`ops/tofu/`), Ansible (`ops/ansible/`), applications, and observability (`ops/o11y/`). |
 | Products (`products/`) | User-facing products, which may depend on `lib/` alone and must not depend on `factory/` internals. |

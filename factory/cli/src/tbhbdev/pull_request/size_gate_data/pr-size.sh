@@ -56,12 +56,17 @@ if [[ -n $default_ref ]]; then
   # Use only changes from the base and default branch that HEAD already has.
   shared_base=$("$git" merge-base "$base" "$head")
   shared_default=$("$git" merge-base "$default_ref" "$head")
-  if shared_merge=$("$git" merge-tree --write-tree --no-messages "$shared_base" "$shared_default"); then
+  if shared_merge=$("$git" merge-tree --write-tree --name-only --no-messages "$shared_base" "$shared_default"); then
     range="$shared_merge..$head"
   else
     [[ $? == 1 ]] || exit 1
     # Counting from the shared default commit would include the parent's lines.
-    echo "pr_size_count: $default_ref conflicts with $base; resolve the conflict between the default branch and the parent before counting" >&2
+    {
+      echo "pr_size_count: $default_ref conflicts with $base in these files:"
+      # The first output line is the tree id; the rest name the conflicted files.
+      sed '1d;s/^/  /' <<<"$shared_merge"
+      echo "The parent needs $default_ref merged into it first; merge it, then count again."
+    } >&2
     exit 1
   fi
 fi

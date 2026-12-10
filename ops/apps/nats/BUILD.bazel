@@ -24,6 +24,7 @@ py_test(
         "//ops/ansible:roles/nats/tasks/backup.yml",
         "//ops/ansible:roles/nats/tasks/main.yml",
         "//ops/ansible:roles/nats/tasks/restart_storage.yml",
+        "//ops/ansible:roles/nats/tasks/single.yml",
         "//ops/ansible:roles/nats/tasks/storage.yml",
         "//ops/ansible:roles/nats/tasks/telemetry.yml",
         "//ops/ansible:roles/nats/templates/compose.yaml.j2",

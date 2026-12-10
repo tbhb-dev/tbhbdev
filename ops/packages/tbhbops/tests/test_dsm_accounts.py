@@ -13,6 +13,7 @@ from ansible.template import Templar
 from ansible.vars.manager import VariableManager
 from jinja2.nativetypes import NativeEnvironment
 from pytest_mock import MockerFixture
+
 from tbhbops import dsm_accounts as da
 from tbhbops.authorized_lines import authorized_lines
 from tbhbops.tailnet_addresses import RANGES

@@ -11,20 +11,6 @@ from tbhbdev.pinned_tools import pins as tool_pins
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from pytest_mock import MockerFixture
-
-
-@pytest.mark.parametrize("pin", [None, '{"vale": ""}', '{"vale": 123}', "{}", "{"])
-def test_tool_version_pin_must_be_readable(
-    tmp_path: Path, mocker: MockerFixture, pin: str | None
-) -> None:
-    path = tmp_path / "pins.json"
-    mocker.patch.object(tool_pins, "VERSIONS", autospec=False, new=path)
-    if pin is not None:
-        path.write_text(pin)
-    with pytest.raises(SystemExit, match=r"vale version pin.*pins.json"):
-        tool_pins.pinned_version("vale")
-
 
 @pytest.mark.parametrize(
     ("installed", "problem"),

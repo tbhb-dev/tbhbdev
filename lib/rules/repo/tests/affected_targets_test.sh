@@ -36,6 +36,13 @@ query_candidates() {
     printf '//chunk/%064d:test\n' {1..900}
     return 0
   fi
+  if [[ $FAKE_QUERY == tool_pin ]]; then
+    printf '%s\n' //go:{cmd,lib}_test
+    if git cat-file -e HEAD:new-tool/BUILD.bazel 2>/dev/null; then
+      echo //new-tool:smoke_test
+    fi
+    return 0
+  fi
   if [[ $FAKE_QUERY == near_manual && ${!#} != *'attr(tags,'* && ${!#} != *//go:near_manual_test* ]]; then
     echo //go:near_manual_test
   fi
@@ -151,6 +158,11 @@ case $FAKE in
   rules_tagged) echo '@@tbhb_rules_structurizr+//private:manual_test' ;;
   space) printf '//a:with space\n//b:t\n' ;;
   cmd) echo //go:cmd_test ;;
+  tool_pin)
+    if git show HEAD:MODULE.bazel | grep -q 'name = "new_tool"'; then
+      echo '//go:cmd_test Changes: Dependency'
+    fi
+    ;;
   none) ;;
   dispatch)
     for source in lib cmd; do
@@ -579,6 +591,34 @@ for path in MODULE.bazel MODULE.bazel.lock .bazelrc .bazelrc.user preset.bazelrc
   run "$path" pull_request "$head"
   [[ $reason == "$path changed" ]] || fail "$path: wrong reason"
 done
+
+git checkout -q "$docs_head"
+cat >MODULE.bazel <<'MODULE'
+module(name = "fixture")
+bazel_dep(name = "rules_go", version = "0.65.0")
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+MODULE
+module_base=$(commit)
+sed 's/0\.65\.0/0.66.0/' MODULE.bazel >updated
+mv updated MODULE.bazel
+rules_pin=$(commit)
+BASE_SHA=$module_base run 'shared rules module pin changed' pull_request "$rules_pin"
+[[ $reason == 'MODULE.bazel changed' ]] || fail 'shared rules module pin: wrong reason'
+
+git checkout -q "$module_base"
+cat >>MODULE.bazel <<'MODULE'
+
+# A new tool for cmd and the new package.
+http_file(
+    name = "new_tool",
+    sha256 = "b3afc4f0f571dda020ea52c1fec761b308c416dd07477659c2c73a3d2dd87776",
+    urls = ["https://example.invalid/new-tool"],
+)
+MODULE
+pin_head=$(commit new-tool/BUILD.bazel)
+BASE_SHA=$module_base FAKE_QUERY=tool_pin FAKE=tool_pin run 'added tool pin and package' pull_request "$pin_head" false 5
+[[ $targets == $'//:buildifier_test\n//:gazelle_test\n//:gitleaks_history_test\n//go:cmd_test\n//new-tool:smoke_test' ]] ||
+  fail 'tool pin: expected the pin consumer and the new test, with workspace checks'
 
 # A file name can't issue a workflow command through the log, or add
 # outputs or Markdown to the summary.

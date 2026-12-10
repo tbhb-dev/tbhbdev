@@ -102,12 +102,13 @@ def _references(value: Json, top: Json) -> None:
 def _structured(key: str, item: Json, model: dict[str, Json], allowed: Service) -> None:
     validators = {
         "healthcheck": model_fields.health,
-        "logging": model_fields.logging,
         "deploy": model_fields.resources,
         "ulimits": model_fields.ulimits,
     }
     if key in validators:
         validators[key](item)
+    elif key == "logging":
+        model_fields.logging(item, allowed.name)
     elif key == "ports":
         _ports(item, allowed)
     elif key == "networks":

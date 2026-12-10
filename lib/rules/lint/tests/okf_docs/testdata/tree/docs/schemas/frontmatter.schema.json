@@ -100,6 +100,12 @@
       "type": "integer",
       "minimum": 0
     },
+    "reviewers": {
+      "description": "The number of independent reviewers required, for Design Draft only.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
     "parent": {
       "description": "A relative path to the design's main Markdown document, required on Design Appendix and forbidden on other types.",
       "type": "string",
@@ -165,7 +171,7 @@
         "properties": { "type": { "const": "Design Draft" } }
       },
       "then": { "required": ["owner", "updated"] },
-      "else": { "properties": { "decisions_open": false } }
+      "else": { "properties": { "decisions_open": false, "reviewers": false } }
     },
     {
       "if": {

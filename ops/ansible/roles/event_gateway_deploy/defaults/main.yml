@@ -1,3 +1,0 @@
----
-event_gateway_deploy_repo_url: https://github.com/tbhb-dev/tbhbdev.git
-event_gateway_deploy_checkout: /home/ops/event-gateway-deploy/repo

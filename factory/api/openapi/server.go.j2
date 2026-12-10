@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Code generated from the factory API contract. DO NOT EDIT.
+
+// Package gen serves the factory API contract over HTTP.
+package gen
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+)
+{% for model, fields in models.items() %}
+
+type {{ model }} struct {
+{% for field in fields %}
+	{{ field[0] | upper }}{{ field[1:] }} string `json:"{{ field }}"`
+{% endfor %}
+}
+{% endfor %}
+
+// StrictServer defines the typed operations behind the HTTP routes.
+type StrictServer interface {
+{% for route in routes %}
+	{{ route.name }}(context.Context){{ " " ~ route.model if route.model else " bool" if route.failure else "" }}
+{% endfor %}
+}
+
+// Handler routes requests to the operation declared in the contract.
+func Handler(server StrictServer) http.Handler {
+	mux := http.NewServeMux()
+{% for route in routes %}
+	mux.HandleFunc({{ route.pattern | tojson }}, func(w http.ResponseWriter, r *http.Request) {
+{% if route.model %}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(server.{{ route.name }}(r.Context()))
+{% elif route.failure %}
+		if !server.{{ route.name }}(r.Context()) {
+			w.WriteHeader({{ route.failure }})
+			return
+		}
+
+		w.WriteHeader({{ route.status }})
+{% else %}
+		server.{{ route.name }}(r.Context())
+		w.WriteHeader({{ route.status }})
+{% endif %}
+	})
+{% endfor %}
+
+	return mux
+}

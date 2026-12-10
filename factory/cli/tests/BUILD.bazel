@@ -97,6 +97,7 @@ cli_py_test(
     srcs = ["test_admin.py"],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/admin:audit",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/admin:request",

@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 
 lazy import pytest
 
-from tbhbdev.agent import credentials, gh_refresh, worktree_clone
+from tbhbdev.agent import credentials, gh_refresh
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.worktree import clone as worktree_clone
 from tbhbdev.support.github import refresh as refresh_client
 from tbhbdev.testing.builders import agent_host_example as ex
 

@@ -550,7 +550,7 @@
     "@@tbhb_rules_go+//:extensions.bzl%go_mod_proxy": {
       "general": {
         "bzlTransitiveDigest": "Ma2UVs3q0fbX8FPYNN4Z25ZeCqwcX72zuTejmh+UoLY=",
-        "usagesDigest": "cjHxoIiQxi8+grTDaOboP/eaoOZ3DDTSKRbHIbfU8u0=",
+        "usagesDigest": "zCyFNmS78Nmzixy4WWfVuAL+lW5UkSYOdlj/fYzAX98=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "github_metrics_go_mod_proxy": {
@@ -567,10 +567,10 @@
               "proxy_url": "https://proxy.golang.org"
             }
           },
-          "event_gateway_go_mod_proxy": {
+          "events_go_mod_proxy": {
             "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {
-              "go_sum": "@@//factory/event-gateway:go.sum",
+              "go_sum": "@@//factory/events:go.sum",
               "proxy_url": "https://proxy.golang.org"
             }
           },
@@ -578,6 +578,13 @@
             "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {
               "go_sum": "@@//factory/host-health:go.sum",
+              "proxy_url": "https://proxy.golang.org"
+            }
+          },
+          "auth_go_mod_proxy": {
+            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "attributes": {
+              "go_sum": "@@//factory/auth:go.sum",
               "proxy_url": "https://proxy.golang.org"
             }
           },
@@ -613,6 +620,13 @@
             "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {
               "go_sum": "@@//factory/support:go.sum",
+              "proxy_url": "https://proxy.golang.org"
+            }
+          },
+          "workflow_worker_go_mod_proxy": {
+            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "attributes": {
+              "go_sum": "@@//factory/workflow-worker:go.sum",
               "proxy_url": "https://proxy.golang.org"
             }
           },

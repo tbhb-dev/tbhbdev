@@ -5,12 +5,17 @@ version = 1
 
 [[annotations]]
 path = [
+  "factory/api/go.mod",
+  "factory/api-clients/go/client.gen.go",
+  "factory/api-clients/go/go.mod",
+  "factory/api-clients/go-tools/go.mod",
+  "factory/api-clients/go-tools/go.sum",
   "factory/config/go.mod",
   "factory/config/go.sum",
   "factory/content/go.mod",
   "factory/content/go.sum",
-  "factory/event-gateway/go.mod",
-  "factory/event-gateway/go.sum",
+  "factory/events/go.mod",
+  "factory/events/go.sum",
   "factory/go-vanity/pnpm-lock.yaml",
   "factory/go-vanity/worker-configuration.d.ts",
   "factory/github-metrics/go.mod",

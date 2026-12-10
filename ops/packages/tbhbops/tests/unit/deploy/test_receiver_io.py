@@ -7,6 +7,7 @@ import sys
 
 import pytest
 from pytest_mock import MockerFixture
+
 from tbhbops.deploy import receiver_io
 from tbhbops.deploy.protocol import RefusalError
 

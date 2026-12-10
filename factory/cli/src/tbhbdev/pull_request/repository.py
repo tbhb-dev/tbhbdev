@@ -3,6 +3,7 @@
 """Resolve the destination repository, default branch, and visibility."""
 
 import os
+import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -97,6 +98,7 @@ def base_visibility() -> str:
 def origin_repository(*, allow_push_fallback: bool = False) -> str:
     """Resolve origin's fetch URL, independent of gh's default repository.
 
+    A github.com URL names its repository itself, so only another URL asks gh.
     For the size check, a mirror fetch URL can use origin's push URL for
     repository identity. Git still fetches the base through origin.
 
@@ -109,9 +111,15 @@ def origin_repository(*, allow_push_fallback: bool = False) -> str:
     if code or not url:
         message = "cannot read origin"
         raise SystemExit(message)
+    if (remote := GITHUB_REMOTE.match(url)) and NAME_WITH_OWNER.fullmatch(
+        name := url[remote.end() :].removesuffix("/").removesuffix(".git")
+    ):
+        return name
     done = pr_tools.run(
         [pr_tools.find_tool(GH), "repo", "view", url, "--json", "nameWithOwner,url"]
     )
+    if done.returncode != 0:
+        print(done.stderr, end="", file=sys.stderr)
     data = pr_github.gh_data(done)
     return repository_name(data)
 

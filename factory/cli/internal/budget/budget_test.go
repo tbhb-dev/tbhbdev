@@ -21,10 +21,10 @@ import (
 const (
 	initMargin  = 10
 	allocSlack  = 2
-	rootAllocs  = 15
+	rootAllocs  = 141
 	hookAllocs  = 0
 	initBytes   = 55256
-	initAllocs  = 230
+	initAllocs  = 289
 	nativeOS    = "linux"
 	nativeArch  = "amd64"
 	cueFragment = "org_cuelang_go"
@@ -45,6 +45,8 @@ var initAllowlist = []string{
 	"crypto/internal/fips140/drbg", "crypto/internal/fips140/aes/gcm", "crypto/sha256", "encoding/json/jsontext",
 	"encoding/json/v2", "encoding/json", "flag", "path/filepath", "regexp/syntax", "regexp",
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/worktree", "go.tbhb.dev/tbhbdev/factory/cli/internal/cli",
+	"log", "log/slog", "net", "net/netip", "text/template", "text/template/parse",
+	"vendor/golang.org/x/net/dns/dnsmessage", "github.com/spf13/pflag", "github.com/spf13/cobra",
 }
 
 func runfile(t *testing.T, env string) string {

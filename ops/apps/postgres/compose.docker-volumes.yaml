@@ -1,0 +1,6 @@
+---
+# Declares the named volumes that compose.yaml mounts when the role keeps
+# Postgres data and logs in Docker volumes (POSTGRES_MOUNT_TYPE=volume).
+volumes:
+  postgres-data:
+  postgres-logs:
