@@ -14,12 +14,13 @@ allow:
 components:
   cmd: {in: cmd/agent-capacity}
   capacity: {in: internal/capacity}
+  probe: {in: internal/domain/probe}
   spool: {in: internal/spool}
   session: {in: internal/session}
-  claude: {in: internal/source/claude}
-  agy: {in: internal/source/agy}
-  export: {in: internal/export}
-  codex: {in: internal/source/codex}
+  claude: {in: internal/adapters/source/claude}
+  agy: {in: internal/adapters/source/agy}
+  export: {in: internal/adapters/export}
+  codex: {in: internal/adapters/source/codex}
 
 vendors:
   files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
@@ -32,13 +33,17 @@ vendors:
   pty: {in: github.com/creack/pty}
   sys: {in: golang.org/x/sys/**}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+  config: {in: [go.tbhb.dev/tbhbdev/factory/config, go.tbhb.dev/tbhbdev/factory/config/load]}
 
 # go-arch-lint requires a non-empty dependency list for each component.
 deps:
   cmd:
-    mayDependOn: [cmd, capacity, export, codex, spool, claude, agy, session]
-    canUse: [files, otel, otel-root, otel-contrib, testify, support]
+    mayDependOn: [cmd, capacity, export, codex, spool, claude, agy, session, probe]
+    canUse: [files, otel, otel-root, otel-contrib, testify, support, config]
   capacity:
+    mayDependOn: [capacity]
+    canUse: [testify]
+  probe:
     mayDependOn: [capacity]
     canUse: [testify]
   export:
@@ -46,7 +51,7 @@ deps:
     canUse: [otel, otel-contrib, otel-proto, protobuf, testify]
   codex:
     mayDependOn: [capacity, codex, spool]
-    canUse: [testify]
+    canUse: [otel, testify]
   session:
     mayDependOn: [session, spool, capacity]
     canUse: [pty, sys]

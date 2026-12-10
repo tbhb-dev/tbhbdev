@@ -17,8 +17,8 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/export"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/export"
 )
 
 const (

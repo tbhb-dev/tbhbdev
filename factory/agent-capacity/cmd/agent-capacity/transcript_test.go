@@ -19,9 +19,9 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/export"
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/source/claude"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/export"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
 )
 
 const transcriptAccount = "transcript-work"

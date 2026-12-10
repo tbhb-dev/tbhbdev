@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package codex
 
 import (
 	"context"
@@ -10,45 +10,32 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"os/exec"
 	"time"
 
+	"go.opentelemetry.io/otel/propagation"
+
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/codex"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
 )
 
-const codexProbeTimeout = 30 * time.Second
+const (
+	outputLimit    = 1 << 20
+	usageWaitDelay = 5 * time.Second
+)
 
-func probeCodex(
-	ctx context.Context, dir, account string, now time.Time, logger *slog.Logger,
-) ([]capacity.Reading, error) {
-	data, err := runCodexUsage(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	snapshot := spool.Snapshot{Vendor: "codex", Account: account, ObservedAt: now, Data: data}
-
-	readings, err := codex.Parse(ctx, logger, snapshot, now)
-	if err != nil {
-		return nil, fmt.Errorf("check Codex data: %w", err)
-	}
-
-	err = spool.Write(dir, snapshot)
-	if err != nil {
-		return nil, fmt.Errorf("write snapshot: %w", err)
-	}
-
-	return readings, nil
-}
-
-func runCodexUsage(ctx context.Context) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, codexProbeTimeout)
-	defer cancel()
-
+// readRateLimits reaps the app server after the quota exchange.
+func readRateLimits(ctx context.Context, env []string) ([]byte, error) {
 	command := exec.CommandContext(ctx, "codex", "app-server")
+
+	command.Env = append([]string{}, env...)
+
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+
+	if parent := carrier.Get("traceparent"); parent != "" {
+		command.Env = append(command.Env, "TRACEPARENT="+parent, "TRACESTATE="+carrier.Get("tracestate"))
+	}
+
 	data, err := runCodexCommand(command)
 
 	return data, errors.Join(err, ctx.Err())
@@ -84,7 +71,7 @@ func runCodexCommand(command *exec.Cmd) ([]byte, error) {
 		_ = command.Wait()         //nolint:errcheck // The process is killed after its answer.
 	}()
 
-	return codexExchange(input, json.NewDecoder(io.LimitReader(output, maxStatusline)))
+	return codexExchange(input, json.NewDecoder(io.LimitReader(output, outputLimit)))
 }
 
 func codexExchange(input io.Writer, decoder *json.Decoder) ([]byte, error) {

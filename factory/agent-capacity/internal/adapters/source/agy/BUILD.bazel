@@ -15,7 +15,7 @@ exports_files(
 go_library(
     name = "agy",
     srcs = ["agy.go"],
-    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/agy",
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/source/agy",
     visibility = ["//factory/agent-capacity:__subpackages__"],
     deps = [
         "//factory/agent-capacity/internal/capacity",

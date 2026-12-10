@@ -12,7 +12,7 @@ import (
 
 // Source reads passive local inputs. No input returns nil, nil; unreadable or
 // malformed input returns no readings and an error. Implementations live in
-// internal/source/claude, internal/source/codex and internal/source/agy.
+// internal/adapters/source/claude, internal/adapters/source/codex and internal/adapters/source/agy.
 type Source interface {
 	Read(ctx context.Context, now time.Time) ([]Reading, error)
 }

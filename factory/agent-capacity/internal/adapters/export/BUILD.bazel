@@ -14,7 +14,7 @@ go_library(
         "logs.go",
         "provider.go",
     ],
-    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/export",
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/export",
     visibility = ["//factory/agent-capacity:__subpackages__"],
     deps = [
         "//factory/agent-capacity/internal/capacity",

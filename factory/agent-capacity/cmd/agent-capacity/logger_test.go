@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -79,7 +80,18 @@ func TestRunExportLogs(t *testing.T) {
 	assert.Equal(t, 1, run(args))
 
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "unknown")
-	assert.Equal(t, 1, run(args))
+	assert.Equal(t, 1, run(args), "an invalid setting stops startup")
+
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
+	assert.Equal(t, 1, run(args), "a log setup failure keeps the stderr logger")
+}
+
+func TestSharedTelemetryEndpointIsEmptyWhenTheSDKIsDisabled(t *testing.T) {
+	t.Setenv("OTEL_SDK_DISABLED", "true")
+	t.Setenv("TBHB_TELEMETRY_ENDPOINT", "http://127.0.0.1:4318")
+
+	assert.Empty(t, sharedTelemetryEndpoint())
 }
 
 func TestSharedTelemetryEndpoint(t *testing.T) {
@@ -89,8 +101,8 @@ func TestSharedTelemetryEndpoint(t *testing.T) {
 		useSignalEndpoints                    bool
 	}{
 		{"default protocol", "", "", "/shared/v1/logs", "/shared/v1/metrics", false},
-		{"generic protocol", "http/protobuf", "", "/shared/v1/logs", "/shared/v1/metrics", false},
-		{"signal protocol", "unknown", "http/protobuf", "/custom-logs", "/custom-metrics", true},
+		{"generic protocol", httpProtocol, "", "/shared/v1/logs", "/shared/v1/metrics", false},
+		{"signal protocol", "grpc", httpProtocol, "/custom-logs", "/custom-metrics", true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			paths := make(chan string, 2)
@@ -122,12 +134,16 @@ func TestSharedTelemetryEndpoint(t *testing.T) {
 
 			ctx := t.Context()
 			discard := slog.New(slog.DiscardHandler)
-			logger, flush := exportLogs(ctx, discard)
+			base, err := readSettings(os.LookupEnv, nil)
+			require.NoError(t, err)
+
+			base = base.withSharedEndpoint(sharedTelemetryEndpoint())
+			logger, flush := exportLogs(ctx, discard, base.logs)
 			logger.InfoContext(ctx, "collector started")
 
 			flush()
 
-			runtime := newRuntime(ctx, discard)
+			runtime := newRuntime(ctx, discard, base.metrics)
 			provider, err := runtime.NewProvider(ctx)
 			require.NoError(t, err)
 			counter, err := provider.Meter("test").Int64Counter("test.requests")

@@ -19,17 +19,20 @@ import (
 
 	"go.tbhb.dev/tbhbdev/factory/support/files"
 
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/source/agy"
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/source/claude"
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/source/codex"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/agy"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/domain/probe"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
 )
 
 // The usage command waits up to 100 seconds for its own answer.
 const (
-	probeTimeout    = 2 * time.Minute
-	vendorClaude    = "claude"
-	probeEventsMode = 0o600
+	probeTimeout      = 2 * time.Minute
+	codexProbeTimeout = 30 * time.Second
+	vendorClaude      = "claude"
+	probeEventsMode   = 0o600
 )
 
 // usageWaitDelay bounds the wait for the output pipe after the deadline kills the command.
@@ -99,7 +102,7 @@ type probeOptions struct {
 func parseProbe(args []string) (probeOptions, error) {
 	flags := flag.NewFlagSet("probe", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
+	flags.String(flagSpoolDir, "", "snapshot directory")
 	vendor := flags.String("vendor", "agy", "probe vendor")
 	eventsFile := flags.String("events-file", "", "Claude rate limit events file")
 	account := flags.String("account", "", "account alias")
@@ -109,12 +112,17 @@ func parseProbe(args []string) (probeOptions, error) {
 		return probeOptions{}, capacity.ErrInvalidReading
 	}
 
-	if *vendor != vendorClaude && *dir == "" {
+	values, err := readSettings(os.LookupEnv, flags)
+	if err != nil {
+		return probeOptions{}, capacity.ErrInvalidReading
+	}
+
+	if *vendor != vendorClaude && values.spoolDir == "" {
 		return probeOptions{}, spool.ErrDirectory
 	}
 
 	return probeOptions{
-		dir:        *dir,
+		dir:        values.spoolDir,
 		vendor:     *vendor,
 		eventsFile: *eventsFile,
 		account:    *account,
@@ -137,89 +145,6 @@ func logProbeFailure(ctx context.Context, opts probeOptions, err error, logger *
 	)
 }
 
-func realTimer(d time.Duration) (<-chan time.Time, func()) {
-	timer := time.NewTimer(d)
-
-	return timer.C, func() { timer.Stop() }
-}
-
-func earliestReset(readings []capacity.Reading, now time.Time) (time.Time, bool) {
-	var earliest time.Time
-
-	for _, reading := range readings {
-		if !reading.ResetAt.After(now) {
-			continue
-		}
-
-		if earliest.IsZero() || reading.ResetAt.Before(earliest) {
-			earliest = reading.ResetAt
-		}
-	}
-
-	return earliest, !earliest.IsZero()
-}
-
-func crossedReset(nextReset, started, current time.Time) bool {
-	return !nextReset.IsZero() && started.Before(nextReset) && !nextReset.After(current)
-}
-
-func (r Runtime) runProbeLoop(
-	ctx context.Context,
-	opts probeOptions,
-	logger *slog.Logger,
-	now func() time.Time,
-	newTimer func(time.Duration) (<-chan time.Time, func()),
-) {
-	var nextReset time.Time
-
-	for {
-		started := now()
-		readings, err := r.probeOnce(ctx, opts, started, logger)
-		current := now()
-
-		if err != nil {
-			logProbeFailure(ctx, opts, err, logger)
-		} else if reset, ok := earliestReset(readings, current); ok {
-			nextReset = reset
-		}
-
-		if ctx.Err() != nil {
-			return
-		}
-
-		if err != nil && crossedReset(nextReset, started, current) {
-			nextReset = time.Time{}
-
-			continue
-		}
-
-		if !nextReset.After(current) {
-			nextReset = time.Time{}
-		}
-
-		intervalCh, stopInterval := newTimer(opts.interval)
-
-		var resetCh <-chan time.Time
-
-		stopReset := func() {}
-		if !nextReset.IsZero() {
-			resetCh, stopReset = newTimer(nextReset.Sub(current))
-		}
-
-		select {
-		case <-ctx.Done():
-			stopInterval()
-			stopReset()
-
-			return
-		case <-intervalCh:
-			stopReset()
-		case <-resetCh:
-			stopInterval()
-		}
-	}
-}
-
 func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) int {
 	opts, err := parseProbe(args)
 	if err != nil {
@@ -228,13 +153,14 @@ func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) 
 		return 1
 	}
 
+	operation := r.probeOperation(opts, logger)
 	if opts.interval > 0 {
-		r.runProbeLoop(ctx, opts, logger, time.Now, realTimer)
+		operation.Repeat(ctx, opts.interval, func(err error) { logProbeFailure(ctx, opts, err, logger) })
 
 		return 0
 	}
 
-	_, err = r.probeOnce(ctx, opts, time.Now(), logger)
+	_, err = operation.Once(ctx, time.Now())
 	if err == nil {
 		return 0
 	}
@@ -244,38 +170,32 @@ func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) 
 	return 1
 }
 
-// probeUsage captures the selected vendor's usage for one account.
-func (r Runtime) probeUsage(ctx context.Context, args []string, now time.Time, logger *slog.Logger) error {
-	opts, err := parseProbe(args)
-	if err != nil {
-		return err
+func (r Runtime) probeOperation(opts probeOptions, logger *slog.Logger) probe.Probe {
+	if opts.vendor == "codex" {
+		env := os.Environ()
+
+		source := func(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
+			return codex.Capture(ctx, env, opts.dir, opts.account, now, logger)
+		}
+
+		return probe.Probe{Timeout: codexProbeTimeout, Source: source}
 	}
 
-	_, err = r.probeOnce(ctx, opts, now, logger)
+	source := func(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
+		if opts.vendor == vendorClaude {
+			return r.probeClaude(ctx, opts.eventsFile, opts.account, now)
+		}
 
-	return err
-}
-
-func (r Runtime) probeOnce(
-	ctx context.Context, opts probeOptions, now time.Time, logger *slog.Logger,
-) ([]capacity.Reading, error) {
-	switch opts.vendor {
-	case vendorClaude:
-		return r.probeClaude(ctx, opts.eventsFile, opts.account, now)
-	case "codex":
-		return probeCodex(ctx, opts.dir, opts.account, now, logger)
-	default:
 		return r.probeAgy(ctx, opts.dir, opts.account, now)
 	}
+
+	return probe.Probe{Timeout: probeTimeout, Source: source}
 }
 
 func (r Runtime) probeAgy(ctx context.Context, dir, account string, now time.Time) ([]capacity.Reading, error) {
 	if r.Usage == nil {
 		return nil, capacity.ErrInvalidReading
 	}
-
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
 
 	output, err := r.Usage(ctx)
 	if err != nil {
@@ -325,9 +245,6 @@ func (r Runtime) probeClaude(
 	if path == "" || r.ClaudeUsage == nil {
 		return nil, capacity.ErrInvalidReading
 	}
-
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
 
 	output, err := r.ClaudeUsage(ctx)
 	if err != nil {

@@ -14,7 +14,7 @@ go_library(
         "tokens.go",
         "transcript.go",
     ],
-    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude",
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/source/claude",
     visibility = ["//factory/agent-capacity:__subpackages__"],
     deps = [
         "//factory/agent-capacity/internal/capacity",

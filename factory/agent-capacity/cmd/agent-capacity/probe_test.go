@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -15,7 +16,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -23,8 +23,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/adapters/source/claude"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
 )
 
@@ -44,6 +44,21 @@ func fixed(output []byte, err error) func(context.Context) ([]byte, error) {
 
 		return output, err
 	}
+}
+
+// probeUsage captures the selected vendor's usage for one account.
+func (r Runtime) probeUsage(ctx context.Context, args []string, now time.Time, logger *slog.Logger) error {
+	opts, err := parseProbe(args)
+	if err != nil {
+		return err
+	}
+
+	_, err = r.probeOperation(opts, logger).Once(ctx, now)
+	if err != nil {
+		return fmt.Errorf("capture usage: %w", err)
+	}
+
+	return nil
 }
 
 func TestProbeUsage(t *testing.T) {
@@ -79,9 +94,7 @@ func TestProbeUsage(t *testing.T) {
 	assert.Equal(t, observed, snapshots[0].ObservedAt)
 	assert.Contains(t, string(snapshots[0].Data), `"gemini-5h"`)
 
-	readings, readFailures := newRuntime(t.Context(), slog.New(slog.DiscardHandler)).Registry(dir).Read(
-		t.Context(), observed,
-	)
+	readings, readFailures := quietRuntime(t).Registry(dir).Read(t.Context(), observed)
 	assert.Empty(t, readFailures)
 	assert.Len(t, readings, 4)
 
@@ -115,6 +128,7 @@ func TestProbeUsageErrors(t *testing.T) {
 	}{
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{"--account=@"}},
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{unknownFlag}},
+		{fixed(valid, nil), capacity.ErrInvalidReading, []string{workFlag, "--vendor=unknown"}},
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{workFlag, "--vendor=claude"}},
 		{fixed(valid, nil), capacity.ErrInvalidReading, []string{workFlag, "extra"}},
 		{fixed(nil, os.ErrNotExist), spool.ErrDirectory, []string{workFlag, "--spool-dir="}},
@@ -363,8 +377,8 @@ func TestProbeClaudeFailedWritePreservesEvents(t *testing.T) {
 	var runtime Runtime
 
 	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
-	_, err = runtime.probeClaude(t.Context(), path, "work", time.Now())
-	require.ErrorIs(t, err, fs.ErrPermission)
+	args := []string{claudeProbeVendor, workFlag, eventsFileFlag + path}
+	require.ErrorIs(t, runtime.probeUsage(t.Context(), args, time.Now(), nil), fs.ErrPermission)
 
 	stored, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -389,7 +403,7 @@ func TestRunClaudeUsage(t *testing.T) {
 	t.Setenv("PATH", bin)
 	t.Setenv("CLAUDE_CONFIG_DIR", "/path/to/config")
 
-	runtime := newRuntime(t.Context(), slog.New(slog.DiscardHandler))
+	runtime := quietRuntime(t)
 	output, err := runtime.ClaudeUsage(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{
@@ -522,6 +536,17 @@ func TestProbeProcess(t *testing.T) {
 	require.ErrorIs(t, decoder.Decode(&trailing), io.EOF)
 }
 
+func TestProbeCodexTimeout(t *testing.T) {
+	t.Parallel()
+
+	opts, err := parseProbe([]string{workFlag, "--vendor=codex", "--spool-dir=" + t.TempDir()})
+	require.NoError(t, err)
+
+	var runtime Runtime
+
+	assert.Equal(t, 30*time.Second, runtime.probeOperation(opts, nil).Timeout)
+}
+
 func TestProbeIntervalValidation(t *testing.T) {
 	t.Parallel()
 
@@ -596,188 +621,20 @@ func TestProbeIntervalKeepsRunningAfterFailure(t *testing.T) {
 	}
 }
 
-type probeTimerReq struct {
-	ch chan time.Time
-	d  time.Duration
-}
-
-func startProbeLoopTest(
-	t *testing.T,
-	start time.Time,
-	now *atomic.Int64,
-	runtime Runtime,
-	args []string,
-) (chan probeTimerReq, context.CancelFunc, <-chan struct{}) {
-	t.Helper()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-
-	now.Store(start.UnixNano())
-
-	readNow := func() time.Time { return time.Unix(0, now.Load()).UTC() }
-
-	registered := make(chan probeTimerReq, 4)
-	newTimer := func(d time.Duration) (<-chan time.Time, func()) {
-		ch := make(chan time.Time, 1)
-		registered <- probeTimerReq{ch: ch, d: d}
-
-		return ch, func() {}
-	}
-
-	opts, err := parseProbe(args)
-	require.NoError(t, err)
-
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), readNow, newTimer)
-	}()
-
-	return registered, cancel, done
-}
-
-func TestProbeResetTimeStartsAtOnce(t *testing.T) {
-	t.Parallel()
-
-	startTime := time.Unix(100000, 0).UTC()
-	resetAt := startTime.Add(5 * time.Minute)
-	calls := 0
-
-	var now atomic.Int64
-
-	var cancel context.CancelFunc
-
-	var runtime Runtime
-
-	runtime.ClaudeUsage = func(context.Context) ([]byte, error) {
-		calls++
-		if calls == 1 {
-			event := `{"type":"rate_limit_event","timestamp":100000,"rate_limit_info":{"unifiedWindows":` +
-				`{"five_hour":{"status":"rejected","utilization":1.0,"resetsAt":100300}}}}`
-
-			return []byte(event + "\n"), nil
-		}
-
-		cancel()
-
-		return []byte(claudeEvent + "\n"), nil
-	}
-
-	registered, cancelFn, done := startProbeLoopTest(
-		t, startTime, &now, runtime,
-		[]string{claudeProbeVendor, workFlag, eventsFileFlag + t.TempDir() + "/events.jsonl", "--interval=15m"},
-	)
-	cancel = cancelFn
-
-	intervalReq := <-registered
-	resetReq := <-registered
-
-	assert.Equal(t, 15*time.Minute, intervalReq.d)
-	assert.Equal(t, 5*time.Minute, resetReq.d)
-
-	now.Store(resetAt.UnixNano())
-
-	resetReq.ch <- resetAt
-
-	<-done
-	assert.Equal(t, 2, calls)
-}
-
-func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
-	t.Parallel()
-
-	validAgy, err := os.ReadFile(usageFixture)
-	require.NoError(t, err)
-
-	resetAt := time.Date(2026, 11, 15, 7, 19, 38, 0, time.UTC)
-	calls := 0
-
-	var now atomic.Int64
-
-	var runtime Runtime
-
-	runtime.Usage = func(context.Context) ([]byte, error) {
-		calls++
-		if calls == 1 {
-			return validAgy, nil
-		}
-
-		if calls == 2 {
-			now.Store(resetAt.UnixNano())
-		}
-
-		return nil, context.DeadlineExceeded
-	}
-
-	registered, cancel, done := startProbeLoopTest(
-		t, resetAt.Add(-10*time.Minute), &now, runtime,
-		[]string{workFlag, "--spool-dir=" + t.TempDir(), "--interval=5m"},
-	)
-
-	intervalReq := <-registered
-
-	assert.Equal(t, 5*time.Minute, intervalReq.d)
-	assert.Equal(t, 10*time.Minute, (<-registered).d)
-
-	fireAt := resetAt.Add(-5 * time.Minute)
-	now.Store(fireAt.UnixNano())
-
-	intervalReq.ch <- fireAt
-
-	nextReq := <-registered
-
-	assert.Equal(t, 3, calls)
-	assert.Equal(t, 5*time.Minute, nextReq.d)
-	assert.Empty(t, registered)
-
-	cancel()
-	<-done
-
-	assert.False(t, crossedReset(resetAt, resetAt, resetAt))
-	assert.False(t, crossedReset(resetAt, fireAt, fireAt))
-}
-
-func TestEarliestReset(t *testing.T) {
-	t.Parallel()
-
-	now := time.Unix(100000, 0).UTC()
-	earlier := now.Add(5 * time.Minute)
-	later := now.Add(10 * time.Minute)
-	readingAt := func(resetAt time.Time) capacity.Reading {
-		var reading capacity.Reading
-
-		reading.ResetAt = resetAt
-
-		return reading
-	}
-
-	got, found := earliestReset([]capacity.Reading{
-		readingAt(now),
-		readingAt(later),
-		readingAt(earlier),
-		readingAt(later.Add(time.Minute)),
-	}, now)
-	assert.True(t, found)
-	assert.Equal(t, earlier, got)
-
-	_, found = earliestReset([]capacity.Reading{readingAt(now)}, now)
-	assert.False(t, found)
-}
-
 func TestProbeClaudeWriteFailure(t *testing.T) {
 	t.Parallel()
 
 	var runtime Runtime
 
+	ctx, cancel := context.WithTimeout(t.Context(), usageDeadline)
+	defer cancel()
+
 	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
 	missing := filepath.Join(t.TempDir(), "missing", "events.jsonl")
-	_, err := runtime.probeClaude(t.Context(), missing, "work", time.Now())
+	_, err := runtime.probeClaude(ctx, missing, "work", time.Now())
 	require.ErrorIs(t, err, fs.ErrNotExist)
 
 	valid := filepath.Join(t.TempDir(), "events.jsonl")
-	_, err = runtime.probeClaude(t.Context(), valid, "bad/alias", time.Now())
+	_, err = runtime.probeClaude(ctx, valid, "bad/alias", time.Now())
 	require.ErrorIs(t, err, capacity.ErrInvalidReading)
 }
