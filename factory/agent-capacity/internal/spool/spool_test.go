@@ -6,6 +6,7 @@ package spool //nolint:testpackage // Test snapshot read errors through readFile
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -51,11 +52,27 @@ func TestIdentity(t *testing.T) {
 	assert.False(t, ValidIdentity("unknown", "work"))
 }
 
-//nolint:paralleltest // Umask changes affect the whole process.
 func TestWriteAtomic(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "spool")
+	t.Parallel()
+
+	const (
+		spoolChildEnv = "AGENT_CAPACITY_TEST_SPOOL_CHILD"
+		replacement   = `{"seven_day":null}`
+	)
+
 	snapshot := sample()
 	snapshot.ObservedAt = snapshot.ObservedAt.In(time.FixedZone("offset", 3600))
+
+	if os.Getenv(spoolChildEnv) == "1" {
+		syscall.Umask(0o200)
+
+		snapshot.Data = json.RawMessage(replacement)
+		require.NoError(t, Write(".", snapshot))
+
+		return
+	}
+
+	dir := filepath.Join(t.TempDir(), "spool")
 	require.NoError(t, Write(dir, snapshot))
 	path := filepath.Join(dir, "claude-work.json")
 	old, err := os.Open(path)
@@ -63,13 +80,17 @@ func TestWriteAtomic(t *testing.T) {
 
 	defer old.Close()
 
-	snapshot.Data = json.RawMessage(`{"seven_day":null}`)
-	mask := syscall.Umask(0o200)
-	err = Write(dir, snapshot)
-
-	syscall.Umask(mask)
-
+	executable, err := os.Executable()
 	require.NoError(t, err)
+
+	// The child can change its umask without affecting parallel tests.
+	child := exec.CommandContext(t.Context(), executable, "-test.run=^TestWriteAtomic$")
+	child.Dir = dir
+
+	child.Env = append(child.Environ(), spoolChildEnv+"=1")
+
+	output, err := child.CombinedOutput()
+	require.NoError(t, err, "%s", output)
 
 	stored, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -86,6 +107,7 @@ func TestWriteAtomic(t *testing.T) {
 	assert.Empty(t, failures)
 
 	snapshot.ObservedAt = snapshot.ObservedAt.UTC()
+	snapshot.Data = json.RawMessage(replacement)
 	assert.Equal(t, []Snapshot{snapshot}, got)
 
 	info, err := os.Stat(path)
