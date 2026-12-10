@@ -10,4 +10,12 @@ Run the tests with `bazelisk test --config=ci //factory/mcp/...`.
 `channel.Select` returns the toolsets that a list of names lists and refuses an unknown name with the known toolsets.
 A toolset sends a channel notification with `Notify(meta, content)`. `Notify` clips each meta value to 256 bytes and the content to 64 KiB.
 
+`internal/escalations` reads the session escalation inbox through a `Source`.
+`FileSource` reads a JSON lines file and follows rotation. It logs invalid rows and skips them.
+`Inbox.Poll` sends pages at once and repeats them hourly until answered. The first unsent digest item opens a fixed 20-minute window that then sends its unanswered items; a digest item past its due joins the next digest once. Both are marked `overdue` after their due. Rows of other classes never notify.
+A rolling hour holds at most 4 sends in the send log: a new page needs fewer than 4, other notifications fewer than 3. `Poll` returns the items it holds for a free slot, for the heartbeat. A notification shows at most 10 item lines.
+The cursor stops before the first item that may still send. A restart resumes at cursor plus 1.
+Processes with one key share the cursor under a lock on the state file (mode 0600).
+Each notification appends a send row (time, key hash, class, every id, overdue ids) to the shared send log.
+
 Licensed under the [Apache License 2.0](../../LICENSE).
