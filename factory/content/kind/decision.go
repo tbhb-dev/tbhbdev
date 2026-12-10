@@ -11,7 +11,7 @@ func DecisionRecord() Kind {
 	return Kind{
 		Name:   "decision-record",
 		Schema: nil,
-		Lint:   LintProfile{ValePath: ".vale.ini", ValeSection: "DECISION_RECORD.md", CSpell: true, Rumdl: true},
+		Lint:   LintProfile{ValePath: valeConfig, ValeSection: "DECISION_RECORD.md", CSpell: true, Rumdl: true},
 		Validate: func(subject Subject) []Finding {
 			titles, opens := 0, false
 

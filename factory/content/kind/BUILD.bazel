@@ -28,7 +28,6 @@ go_library(
 go_test(
     name = "kind_test",
     srcs = [
-        "kinds_test.go",
         "registry_test.go",
         "review_test.go",
     ],

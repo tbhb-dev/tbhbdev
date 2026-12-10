@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	valeConfig     = ".vale.ini"
 	commitLintPath = "COMMIT_EDITMSG"
 	subjectLimit   = 72
 )
@@ -26,12 +27,6 @@ var (
 	dependencySubject = regexp.MustCompile(`^(?:chore|fix)\(deps(?:-dev)?\): (?:update|pin) `)
 	mergeNumber       = regexp.MustCompile(` \(#[1-9][0-9]*\)$`)
 	notWord           = regexp.MustCompile(`[^a-z0-9 ]`)
-	genericSubjects   = map[string]bool{
-		"address feedback": true, "address review": true, "address review comments": true,
-		"change": true, "changes": true, "fix": true, "fixes": true, "misc": true,
-		"review feedback": true, "tweak": true, "tweaks": true, "update": true,
-		"updates": true, "wip": true,
-	}
 )
 
 // Commit describes a commit message: a conventional subject line, then an
@@ -63,17 +58,29 @@ func messageKind(name string, problems func(subject, body string) []string) Kind
 	return Kind{
 		Name:   name,
 		Schema: nil,
-		Lint:   LintProfile{ValePath: ".vale.ini", ValeSection: commitLintPath, CSpell: false, Rumdl: false},
+		Lint:   LintProfile{ValePath: valeConfig, ValeSection: commitLintPath, CSpell: false, Rumdl: false},
 		Validate: func(subject Subject) []Finding {
 			head, body, _ := strings.Cut(string(subject.Document.Render()), "\n")
 
-			var findings []Finding
-			for _, problem := range problems(strings.TrimRight(head, "\r"), body) {
+			found := problems(strings.TrimRight(head, "\r"), body)
+			findings := make([]Finding, 0, len(found))
+
+			for _, problem := range found {
 				findings = append(findings, Finding{Section: "", Message: problem, Severity: Error})
 			}
 
 			return findings
 		},
+	}
+}
+
+func isGeneric(text string) bool {
+	switch normalizeSubject(text) {
+	case "address feedback", "address review", "address review comments", "change", "changes",
+		"fix", "fixes", "misc", "review feedback", "tweak", "tweaks", "update", "updates", "wip":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -109,7 +116,7 @@ func subjectProblems(subject string) []string {
 		problems = append(problems, "subject must have the form type(scope): summary")
 	}
 
-	if genericSubjects[normalizeSubject(subject)] || (match != nil && genericSubjects[normalizeSubject(match[1])]) {
+	if isGeneric(subject) || (match != nil && isGeneric(match[1])) {
 		problems = append(problems, "subject is too generic; say what changed")
 	}
 
