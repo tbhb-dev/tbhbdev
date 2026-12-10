@@ -47,6 +47,15 @@
       TEMPORAL_OVERLAY_HOST={{ temporal_overlay_host }}
       DOCKER_GID={{ temporal_docker_socket.stat.gid }}
       TEMPORAL_OTLP_ENDPOINT={{ temporal_otlp_endpoint }}
+      TEMPORAL_ENVIRONMENT={{ temporal_environment | default('production') }}
+      {% for service, limit in temporal_limits | default({}) | dictsort %}
+      {% if limit.mem_limit is defined %}
+      TEMPORAL_{{ service | upper | replace('-', '_') }}_MEM_LIMIT={{ limit.mem_limit }}
+      {% endif %}
+      {% if limit.cpus is defined %}
+      TEMPORAL_{{ service | upper | replace('-', '_') }}_CPUS={{ limit.cpus }}
+      {% endif %}
+      {% endfor %}
     dest: "{{ temporal_root }}/.env"
     owner: root
     group: root
