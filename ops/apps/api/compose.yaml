@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: api
+
+services:
+  api:
+    # The deploy receiver validates the interpolated image reference.
+    image: ${IMAGE:?Set IMAGE to the API image pinned by SHA-256 digest}
+    command: [serve]
+    runtime: runsc
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: journald
+      options:
+        tag: api
