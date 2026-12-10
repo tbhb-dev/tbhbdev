@@ -8,7 +8,6 @@ use (
 	./factory/cli
 	./factory/config
 	./factory/content
-	./factory/event-gateway
 	./factory/events
 	./factory/github-metrics
 	./factory/host-health

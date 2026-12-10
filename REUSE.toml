@@ -9,8 +9,6 @@ path = [
   "factory/config/go.sum",
   "factory/content/go.mod",
   "factory/content/go.sum",
-  "factory/event-gateway/go.mod",
-  "factory/event-gateway/go.sum",
   "factory/events/go.mod",
   "factory/events/go.sum",
   "factory/go-vanity/pnpm-lock.yaml",

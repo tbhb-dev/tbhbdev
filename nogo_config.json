@@ -13,7 +13,6 @@
     "exclude_files": {
       "external/": "Dependency code is not ours to fix.",
       "factory/agent-capacity/": "Existing findings; remove this entry as the package is fixed.",
-      "factory/event-gateway/": "Existing findings; remove this entry as the package is fixed.",
       "factory/github-metrics/": "Existing findings; remove this entry as the package is fixed."
     }
   }
