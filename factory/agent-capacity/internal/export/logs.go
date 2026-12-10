@@ -6,7 +6,6 @@ package export
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
@@ -14,9 +13,9 @@ import (
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
 
-// NewLogProvider sends log records with the same resource and standard OpenTelemetry
-// environment configuration as NewProvider. The batch processor flushes on Shutdown.
-func NewLogProvider(ctx context.Context) (*sdklog.LoggerProvider, error) {
+// NewLogProvider sends log records with the same resource and transport options as NewProvider.
+// The batch processor flushes on Shutdown.
+func NewLogProvider(ctx context.Context, options Options) (*sdklog.LoggerProvider, error) {
 	res, err := newResource(ctx)
 	if err != nil {
 		return nil, err
@@ -24,12 +23,7 @@ func NewLogProvider(ctx context.Context) (*sdklog.LoggerProvider, error) {
 
 	var exporter sdklog.Exporter
 
-	protocol := os.Getenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL")
-	if protocol == "" {
-		protocol = os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
-	}
-
-	switch protocol {
+	switch options.Protocol {
 	case "grpc":
 		exporter, err = otlploggrpc.New(ctx)
 	case "", "http/protobuf":

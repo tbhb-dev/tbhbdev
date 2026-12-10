@@ -43,13 +43,11 @@ func TestLogProviderPostsRecords(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "")
-	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", server.URL)
 	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=secret")
 	t.Setenv("OTEL_SERVICE_NAME", "")
 
-	provider, err := export.NewLogProvider(t.Context())
+	provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: ""})
 	require.NoError(t, err)
 
 	slog.New(otelslog.NewHandler("test", otelslog.WithLoggerProvider(provider))).
@@ -76,22 +74,19 @@ func TestLogProviderPostsRecords(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), time.Unix(0, logTime(logs[0].GetTimeUnixNano())), time.Minute)
 }
 
-func TestLogProviderEnvironment(t *testing.T) {
+func TestLogProviderProtocol(t *testing.T) {
 	for _, testCase := range []struct {
-		wantErr       error
-		general, logs string
+		wantErr  error
+		protocol string
 	}{
-		{nil, "", ""},
-		{nil, "", httpProtocol},
-		{nil, grpcProtocol, ""},
-		{nil, unknownProtocol, grpcProtocol},
-		{export.ErrProtocol, unknownProtocol, ""},
+		{nil, ""},
+		{nil, httpProtocol},
+		{nil, grpcProtocol},
+		{export.ErrProtocol, unknownProtocol},
 	} {
-		t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", testCase.general)
-		t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", testCase.logs)
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 
-		provider, err := export.NewLogProvider(t.Context())
+		provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: testCase.protocol})
 		require.ErrorIs(t, err, testCase.wantErr)
 
 		if testCase.wantErr != nil {
@@ -105,7 +100,7 @@ func TestLogProviderEnvironment(t *testing.T) {
 	}
 
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
-	provider, err := export.NewLogProvider(t.Context())
+	provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: ""})
 	require.ErrorIs(t, err, resource.ErrPartialResource)
 	assert.Nil(t, provider)
 }

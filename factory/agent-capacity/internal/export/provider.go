@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
@@ -21,17 +20,23 @@ import (
 // ErrProtocol rejects protocols outside the SDK's OpenTelemetry Protocol (OTLP) transports.
 var ErrProtocol = errors.New("unsupported OTLP protocol")
 
-// NewProvider uses only standard OpenTelemetry environment configuration.
+// Options selects the OpenTelemetry Protocol transport. The caller resolves the protocol from its settings.
+type Options struct {
+	// Protocol is "grpc" or "http/protobuf". An empty protocol means "http/protobuf".
+	Protocol string
+}
+
+// NewProvider reads the transport from options and leaves endpoints and headers to the SDK.
 // Selecting the two metric exporters directly avoids the `autoexport` trace, log,
 // stdout and Prometheus dependencies. Exporters handle endpoints and headers.
 // PeriodicReader handles OTEL_METRIC_EXPORT_INTERVAL and its timeout.
-func NewProvider(ctx context.Context) (*sdkmetric.MeterProvider, error) {
+func NewProvider(ctx context.Context, options Options) (*sdkmetric.MeterProvider, error) {
 	res, err := newResource(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	exporter, err := newExporter(ctx)
+	exporter, err := newExporter(ctx, options)
 	if err != nil {
 		return nil, fmt.Errorf("create exporter: %w", err)
 	}
@@ -72,13 +77,8 @@ func (e NonemptyExporter) Export(ctx context.Context, data *metricdata.ResourceM
 }
 
 //nolint:ireturn,wrapcheck // Both SDK transports implement Exporter. NewProvider wraps setup errors.
-func newExporter(ctx context.Context) (sdkmetric.Exporter, error) {
-	protocol := os.Getenv("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL")
-	if protocol == "" {
-		protocol = os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
-	}
-
-	switch protocol {
+func newExporter(ctx context.Context, options Options) (sdkmetric.Exporter, error) {
+	switch options.Protocol {
 	case "grpc":
 		return otlpmetricgrpc.New(ctx)
 	case "", "http/protobuf":

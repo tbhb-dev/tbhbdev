@@ -75,5 +75,9 @@ func TestRunExportLogs(t *testing.T) {
 	assert.Equal(t, 1, run(args))
 
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "unknown")
-	assert.Equal(t, 1, run(args))
+	assert.Equal(t, 1, run(args), "an invalid setting stops startup")
+
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
+	assert.Equal(t, 1, run(args), "a log setup failure keeps the stderr logger")
 }

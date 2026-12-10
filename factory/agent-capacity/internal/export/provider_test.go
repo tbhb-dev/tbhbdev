@@ -26,25 +26,20 @@ const (
 	unknownProtocol = "unknown"
 )
 
-func TestProviderEnvironment(t *testing.T) {
+func TestProviderProtocol(t *testing.T) {
 	for _, testCase := range []struct {
-		general, metrics string
-		valid            bool
+		protocol string
+		valid    bool
 	}{
-		{"", "", true},
-		{httpProtocol, "", true},
-		{grpcProtocol, "", true},
-		{unknownProtocol, grpcProtocol, true},
-		{grpcProtocol, httpProtocol, true},
-		{unknownProtocol, "", false},
-		{grpcProtocol, unknownProtocol, false},
+		{"", true},
+		{httpProtocol, true},
+		{grpcProtocol, true},
+		{unknownProtocol, false},
 	} {
-		t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", testCase.general)
-		t.Setenv("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", testCase.metrics)
 		t.Setenv("OTEL_SERVICE_NAME", "test-service")
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=test")
 
-		provider, err := export.NewProvider(t.Context())
+		provider, err := export.NewProvider(t.Context(), export.Options{Protocol: testCase.protocol})
 		if testCase.valid {
 			require.NoError(t, err)
 			require.NoError(t, provider.Shutdown(context.Background()))
@@ -55,7 +50,7 @@ func TestProviderEnvironment(t *testing.T) {
 	}
 
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
-	provider, err := export.NewProvider(t.Context())
+	provider, err := export.NewProvider(t.Context(), export.Options{Protocol: ""})
 	require.ErrorIs(t, err, resource.ErrPartialResource)
 	require.ErrorContains(t, err, "create resource")
 	assert.Nil(t, provider)

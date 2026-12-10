@@ -60,7 +60,10 @@ go_fix_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_arch_lint_test(
@@ -69,31 +72,42 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
     srcs = [
         ":repo_files",
+        "//factory/config:module_files",
         "//factory/support:module_files",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
     srcs = [
         ":repo_files",
+        "//factory/config:module_files",
         "//factory/support:module_files",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 # The bazel job runs the scan below; this one is for `bazel run` and SARIF.
@@ -103,7 +117,10 @@ govulncheck(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 govulncheck_test(
@@ -113,7 +130,10 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 # Mutation testing runs in full, on pushes to main and nightly only. The target
@@ -134,7 +154,10 @@ gomutants_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
     tags = ["manual"],
     # Windows does not enforce Unix mode bits. Mutation testing runs only
     # on Linux and macOS, so tests can detect file permission changes.
@@ -152,7 +175,10 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
     tests = ["//factory/agent-capacity/cmd/agent-capacity:agent-capacity_test"],
 )
 

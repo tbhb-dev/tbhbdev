@@ -78,9 +78,7 @@ func TestProbeUsage(t *testing.T) {
 	assert.Equal(t, observed, snapshots[0].ObservedAt)
 	assert.Contains(t, string(snapshots[0].Data), `"gemini-5h"`)
 
-	readings, readFailures := newRuntime(t.Context(), slog.New(slog.DiscardHandler)).Registry(dir).Read(
-		t.Context(), observed,
-	)
+	readings, readFailures := quietRuntime(t).Registry(dir).Read(t.Context(), observed)
 	assert.Empty(t, readFailures)
 	assert.Len(t, readings, 4)
 
@@ -380,7 +378,7 @@ func TestRunClaudeUsage(t *testing.T) {
 	t.Setenv("PATH", bin)
 	t.Setenv("CLAUDE_CONFIG_DIR", "/path/to/config")
 
-	runtime := newRuntime(t.Context(), slog.New(slog.DiscardHandler))
+	runtime := quietRuntime(t)
 	output, err := runtime.ClaudeUsage(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{
