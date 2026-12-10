@@ -70,6 +70,57 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert (world.hooks / "commit-msg").is_file()
 
 
+def test_main_adds_a_missing_designs_root_without_rewriting_settings(
+    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    designs = world.repo / "Designs"
+    designs.mkdir()
+    config = tmp_path / "xdg/tbhbdev/config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    old = "# local settings\n\n[designs]\n\n[agent]\nactive = true\n"
+    config.write_text(old)
+    assert command.main(["--dry-run"], "p") == 0
+    assert "would set [designs] root" in capsys.readouterr().out
+    assert config.read_text() == old
+    assert command.main([], "p") == 0
+    updated = config.read_text()
+    assert updated.startswith("# local settings\n")
+    assert tomllib.loads(updated) == {
+        "designs": {"root": str(designs)},
+        "agent": {"active": True},
+    }
+
+    override = updated.replace(str(designs), "/custom/designs")
+    config.write_text(override)
+    assert command.main([], "p") == 0
+    assert config.read_text() == override
+
+
+def test_main_reports_an_invalid_designs_table(
+    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (world.repo / "Designs").mkdir()
+    config = tmp_path / "xdg/tbhbdev/config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    old = 'designs = "elsewhere"\n'
+    config.write_text(old)
+    assert command.main([], "p") == 1
+    assert "[designs] must be a table" in capsys.readouterr().err
+    assert config.read_text() == old
+
+
+def test_main_reports_an_unreadable_designs_config(
+    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (world.repo / "Designs").mkdir()
+    config = tmp_path / "xdg/tbhbdev/config.toml"
+    config.mkdir(parents=True)
+    assert command.main([], "p") == 1
+    assert f"cannot set [designs] root in {config}: it cannot be read" in (
+        capsys.readouterr().err
+    )
+
+
 def test_hooks_only_installs_harnesses_without_running_git(
     world: World,
     monkeypatch: pytest.MonkeyPatch,
