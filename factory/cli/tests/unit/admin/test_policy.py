@@ -268,3 +268,19 @@ def test_graphql_foreign_var_and_mismatched_operation_name() -> None:
     assert rules.check("POST", "/graphql", {"query": ""}) == rules.Decision(
         allowed=False, code="endpoint_denied", path="/graphql"
     )
+
+
+@pytest.mark.parametrize(
+    ("path", "permission"),
+    [
+        ("/orgs/tbhb-dev/settings/billing/actions", "organization_administration"),
+        ("/orgs/tbhb-dev/copilot/billing", "organization_copilot_seat_management"),
+        ("/orgs/tbhb-dev/codespaces", "organization_codespaces"),
+        ("/orgs/tbhb-dev/actions/hosted-runners", "organization_self_hosted_runners"),
+        ("/orgs/tbhb-dev/actions/larger-runners", "organization_self_hosted_runners"),
+    ],
+)
+def test_paid_segments_are_readable(path: str, permission: str) -> None:
+    assert rules.check("GET", path) == rules.Decision(
+        allowed=True, code="allowed", path=path, permission=permission
+    )
