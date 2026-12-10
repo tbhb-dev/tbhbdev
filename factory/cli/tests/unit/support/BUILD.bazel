@@ -57,6 +57,17 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_timestamps",
+    srcs = ["test_timestamps.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:timestamps",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
     name = "test_tools_io",
     srcs = ["test_tools_io.py"],
     data = ["//:cli_check_inputs"],
