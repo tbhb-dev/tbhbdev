@@ -22,9 +22,9 @@ import (
 	logspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
+	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
-	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 )
 
 const (

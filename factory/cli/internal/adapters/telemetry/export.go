@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package telemetry exports one span and one log record for each observed command run.
 package telemetry
 
 import (
@@ -28,7 +29,6 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	tracesvc "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
-
 	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 )
 
