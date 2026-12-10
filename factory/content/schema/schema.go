@@ -5,7 +5,6 @@
 package schema
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,13 +16,6 @@ var errUnknownVariant = errors.New("no issue schema for variant")
 type Selection struct {
 	Definition string
 	Files      []string
-}
-
-// Validator evaluates a CUE selection against normalized JSON and exports
-// the issue patterns used for title warnings and CI restatement diagnostics.
-type Validator interface {
-	Vet(ctx context.Context, files []string, definition string, draft []byte) error
-	Patterns(ctx context.Context, shared []string) (map[string]string, error)
 }
 
 // Issue selects the type schema for an issue. The variant names are the
