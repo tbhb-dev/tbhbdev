@@ -2,6 +2,7 @@ import socket
 from typing import TYPE_CHECKING, cast
 
 import pytest
+
 from tbhbops import authorized_lines as al
 from tbhbops.tailnet_addresses import RANGES, TailnetAddressError
 

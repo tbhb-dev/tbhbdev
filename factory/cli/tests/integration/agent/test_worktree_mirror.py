@@ -37,7 +37,7 @@ def test_named_refs_share_the_default_fetch(
             return "ref: refs/heads/main\tHEAD"
         return "a" * 40
 
-    monkeypatch.setattr(worktree_git, "git", fetch)
+    monkeypatch.setattr(worktree_git, "run", fetch)
     request = run_request(fetch_refs=["refs/pull/391/head", "refs/heads/fix-392"])
     assert worktree_mirror.fetch_commit(tmp_path, request, token) == "a" * 40
     assert [call for call in calls if call[0][0] == "fetch"] == [
@@ -90,7 +90,7 @@ def test_default_branch_requires_a_branch_symref(
         assert args == ("ls-remote", "--symref", "--end-of-options", "origin", "HEAD")
         return listing
 
-    monkeypatch.setattr(worktree_git, "git", listing_only)
+    monkeypatch.setattr(worktree_git, "run", listing_only)
     with pytest.raises(Invalid, match=r"^origin HEAD does not name a branch$"):
         worktree_mirror.default_branch(tmp_path)
 
@@ -106,7 +106,7 @@ def test_fetch_resolves_only_a_full_commit(
         calls.append(args)
         return "ref: refs/heads/main\tHEAD" if args[0] == "ls-remote" else commit_id
 
-    monkeypatch.setattr(worktree_git, "git", run)
+    monkeypatch.setattr(worktree_git, "run", run)
     request = run_request(profile="review", commit="0" * 40)
     if commit_id != "a" * 40:
         with pytest.raises(Invalid, match=r"^mirror did not resolve a full commit$"):
@@ -199,7 +199,7 @@ def test_default_branch_validates_the_short_branch_name(
         calls.append(args)
         return "ref: refs/heads/topic/main\tHEAD\nabc\tHEAD"
 
-    monkeypatch.setattr(worktree_git, "git", checked)
+    monkeypatch.setattr(worktree_git, "run", checked)
     assert worktree_mirror.default_branch(tmp_path) == "refs/heads/topic/main"
     assert calls == [
         ("ls-remote", "--symref", "--end-of-options", "origin", "HEAD"),
@@ -225,7 +225,7 @@ def test_existing_mirror_config_is_replaced_before_git(
     def unexpected(*_args: object) -> str:
         pytest.fail("existing mirror config must be replaced before invoking git")
 
-    monkeypatch.setattr(worktree_git, "git", unexpected)
+    monkeypatch.setattr(worktree_git, "run", unexpected)
     monkeypatch.setattr(Path, "exists", exists)
     worktree_mirror.configure_mirror(
         tmp_path, "https://github.com/tbhb-dev/example-repo.git"
@@ -255,7 +255,7 @@ def test_mirror_owned_paths_never_follow_aliases_before_host_git(
     def unexpected(*_args: object) -> str:
         pytest.fail("host git must never enter an alias for a mirror directory")
 
-    monkeypatch.setattr(worktree_git, "git", unexpected)
+    monkeypatch.setattr(worktree_git, "run", unexpected)
     with pytest.raises(
         Invalid, match=r"^host mirror paths must not be symbolic links$"
     ):
@@ -352,14 +352,14 @@ def test_remote_branch_names_pass_real_git_validation(
 ) -> None:
     repository(tmp_path)
     mirror = tmp_path / "origin"
-    original = worktree_git.git
+    original = worktree_git.run
 
     def checked(path: Path, *args: str) -> str:
         if args[0] == "ls-remote":
             return f"ref: {reference}\tHEAD"
         return original(path, *args)
 
-    monkeypatch.setattr(worktree_git, "git", checked)
+    monkeypatch.setattr(worktree_git, "run", checked)
     with pytest.raises(subprocess.CalledProcessError):
         worktree_mirror.default_branch(mirror)
 
@@ -375,7 +375,7 @@ def test_fetch_commit_passes_the_token_to_the_fetch_only(
             return "ref: refs/heads/main\tHEAD"
         return "a" * 40
 
-    monkeypatch.setattr(worktree_git, "git", git)
+    monkeypatch.setattr(worktree_git, "run", git)
     value = "example-credential"
     worktree_mirror.fetch_commit(tmp_path, run_request(), value)
     assert calls == [
@@ -412,7 +412,7 @@ def test_public_mirror_uses_https_before_fetch(
             return "ref: refs/heads/main\tHEAD"
         return "a" * 40 if args[0] == "rev-parse" else ""
 
-    monkeypatch.setattr(worktree_git, "git", git)
+    monkeypatch.setattr(worktree_git, "run", git)
     monkeypatch.setattr(worktree_hooks, "install_hooks", constant(None))
     monkeypatch.setattr(worktree_clone, "prepare_git", constant(None))
     workspace = worktree_checkout.create(tmp_path, "example", request)

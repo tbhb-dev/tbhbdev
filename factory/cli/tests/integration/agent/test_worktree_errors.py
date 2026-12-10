@@ -150,7 +150,7 @@ def test_git_stderr_reaches_preparation(
         pytest.raises(Invalid) as caught,
         worktree_errors.preparation_step("mirror init"),
     ):
-        worktree_git.git(tmp_path, "init", "--bare")
+        worktree_git.run(tmp_path, "init", "--bare")
     assert str(caught.value) == (
         "run preparation failed at mirror init: "
         "fatal: https://[redacted]@github.com/org/repo"

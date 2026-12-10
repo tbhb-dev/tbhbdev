@@ -110,6 +110,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:worktree_checkout",
         "//factory/cli/src/tbhbdev/agent:worktree_git",
+        "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

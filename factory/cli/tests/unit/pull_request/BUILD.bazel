@@ -44,7 +44,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity/claude:ancestry",
-        "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/pull_request:baseline",
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/pull_request:prose",
@@ -190,7 +189,6 @@ cli_py_test(
     deps = [
         ":pr_test_support",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )
@@ -421,7 +419,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],
@@ -455,7 +452,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],

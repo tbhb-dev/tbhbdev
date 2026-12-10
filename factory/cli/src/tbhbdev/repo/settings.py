@@ -8,6 +8,10 @@ differ from what it has, and the text and log record that describe them.
 Every key is a field of GitHub's "update a repository" endpoint, and only the
 keys in ``KEYS`` are ever accepted, so no config can rename, archive, hide or
 expose a repository, or reach a security setting.
+
+The config text comes from an installed settings provider plugin. The synthetic
+``docs/reference/alpha/repo-settings.example.toml`` shows the format, and
+nothing at runtime reads it.
 """
 
 import json

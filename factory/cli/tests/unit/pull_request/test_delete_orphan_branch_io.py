@@ -95,7 +95,6 @@ def test_delete_orphan_branch_deletes_a_branch_with_no_live_pr(
     world.fake("gh", cases=orphan_cases(prs), stdout="deleted\n")
     assert run_delete() == 0
     assert gh_argvs(world) == [
-        ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
         BRANCH_LOOKUP.split(),
         [*PR_LIST.split(), "--state", "all", "--json", "number,state"],
     ]
@@ -109,12 +108,10 @@ def test_delete_orphan_branch_uses_origin_push_url_for_a_mirror(
 ) -> None:
     world.git("remote", "set-url", "origin", str(world.root.parent / "mirror.git"))
     world.git("config", "remote.origin.pushurl", ORIGIN)
-    cases = orphan_cases()
-    cases[f"repo view {ORIGIN}"] = cases.pop("repo view")
-    world.fake("gh", cases=cases, rc=1)
+    world.fake("gh", cases=orphan_cases(), rc=1)
 
     assert run_delete() == 0
-    assert gh_argvs(world)[0] == ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"]
+    assert not any("nameWithOwner,url" in argv for argv in gh_argvs(world))
     git_push.assert_called_once()
     assert not deleted(world)
 
@@ -210,7 +207,6 @@ def test_delete_orphan_branch_refuses_a_head_that_differs(
     ):
         run_delete()
     assert gh_argvs(world) == [
-        ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
         BRANCH_LOOKUP.split(),
     ]
     git_push.assert_not_called()

@@ -50,8 +50,8 @@ def _modes(tree: Path) -> Iterator[Path]:
 def is_sealed(tree: Path, commit: str) -> bool:
     """Whether TREE is at COMMIT, clean, and has no write bit anywhere."""
     try:
-        head = worktree_git.git(tree, "rev-parse", "HEAD")
-        status = worktree_git.git(tree, "status", "--porcelain", "--ignored")
+        head = worktree_git.run(tree, "rev-parse", "HEAD")
+        status = worktree_git.run(tree, "status", "--porcelain", "--ignored")
     except subprocess.SubprocessError, OSError:
         return False
     return (
@@ -87,7 +87,7 @@ def ensure_read_tree(
         discard_tree(tree)
     runfiles.private_dir(tree.parent)
     clone_tree(tree)
-    worktree_git.git(tree, "checkout", "--detach", commit, "--")
+    worktree_git.run(tree, "checkout", "--detach", commit, "--")
     seal(tree)
     return tree
 
@@ -234,18 +234,18 @@ def create(
             return worktree
         prepare_hooks(worktree, name, commit, hook_env, request.start_ref)
         with worktree_errors.preparation_step("checkout"):
-            worktree_git.git(
+            worktree_git.run(
                 worktree, "fetch", "--no-tags", "--no-write-fetch-head",
                 "--no-recurse-submodules", str(mirror),
                 "+refs/heads/*:refs/remotes/origin/*",
             )  # fmt: skip
-            worktree_git.git(worktree, "remote", "set-head", "origin", "--auto")
+            worktree_git.run(worktree, "remote", "set-head", "origin", "--auto")
             if request.profile is Profile.BUILD:
-                worktree_git.git(
+                worktree_git.run(
                     worktree, "checkout", "-b", f"agent/{name}", commit, "--"
                 )
             else:
-                worktree_git.git(worktree, "checkout", "--detach", commit, "--")
+                worktree_git.run(worktree, "checkout", "--detach", commit, "--")
         with worktree_errors.preparation_step("git metadata"):
             worktree_clone.prepare_git(worktree)
             if (
@@ -255,7 +255,7 @@ def create(
             ) is not None:
                 _, base = evaluation
                 changed = (
-                    worktree_git.git(
+                    worktree_git.run(
                         worktree,
                         "diff",
                         "--name-only",
@@ -267,7 +267,7 @@ def create(
                     if base is not None
                     else ""
                 )
-                tracked = worktree_git.git(worktree, "ls-files", "-z")
+                tracked = worktree_git.run(worktree, "ls-files", "-z")
                 runfiles.atomic(
                     worktree / go_sections.SNAPSHOT, f"{changed}\0\0{tracked}"
                 )

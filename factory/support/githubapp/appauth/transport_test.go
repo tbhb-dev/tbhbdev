@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/appauth"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/appauth"
 )
 
 type credentialError struct{}

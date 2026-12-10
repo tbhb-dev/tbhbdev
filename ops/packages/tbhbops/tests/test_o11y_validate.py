@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 import yaml
+
 from tbhbops.o11y import validate as v
 
 ALLOY = """prometheus.scrape "test" {

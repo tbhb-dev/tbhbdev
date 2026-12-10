@@ -6,7 +6,6 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from fake_tool import PR_ORIGIN as ORIGIN
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import (
     TARGET,
@@ -224,7 +223,45 @@ def test_the_base_visibility_counts_only_with_a_parsed_name(
     assert read["argv"] == ["repo", "view", "--json", "nameWithOwner,visibility"]
 
 
-def test_origin_repository_without_a_push_url_reads_origin(world: World) -> None:
+@pytest.mark.parametrize(
+    "url",
+    [
+        "git@github.com:tbhb-dev/example.git",
+        "git@github.com:tbhb-dev/example",
+        "https://github.com/tbhb-dev/example.git",
+        "https://github.com/tbhb-dev/example",
+        "https://github.com/tbhb-dev/example/",
+        "https://user@github.com/tbhb-dev/example.git",
+        "ssh://git@github.com/tbhb-dev/example.git",
+        "ssh://git@ssh.github.com:443/tbhb-dev/example.git",
+        "HTTPS://GitHub.com/tbhb-dev/example.git",
+    ],
+)
+def test_a_github_origin_names_its_repository_without_a_gh_call(
+    world: World, url: str
+) -> None:
+    world.git("remote", "set-url", "origin", url)
+    world.fake("gh", cases={"repo view": {"rc": 1, "stdout": "", "stderr": "refused"}})
+    assert pr_repository.origin_repository() == "tbhb-dev/example"
+    assert gh_argvs(world) == []
+
+
+def test_a_failed_origin_read_prints_gh_stderr(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.git("remote", "set-url", "origin", "https://example.test/o/n.git")
+    world.fake(
+        "gh", cases={"repo view": {"rc": 1, "stdout": "", "stderr": "budget spent\n"}}
+    )
+    with pytest.raises(SystemExit, match="cannot resolve origin's GitHub repository"):
+        pr_repository.origin_repository()
+    assert "budget spent" in capsys.readouterr().err
+    assert len(gh_argvs(world)) == 1
+
+
+def test_a_non_github_origin_reads_the_repository_through_gh(world: World) -> None:
+    url = "https://example.test/o/n.git"
+    world.git("remote", "set-url", "origin", url)
     world.fake("gh", cases=branch_cases())
     assert pr_repository.origin_repository() == "tbhb-dev/example"
-    assert gh_argvs(world) == [["repo", "view", ORIGIN, "--json", "nameWithOwner,url"]]
+    assert gh_argvs(world) == [["repo", "view", url, "--json", "nameWithOwner,url"]]
