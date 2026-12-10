@@ -18,7 +18,7 @@ argument_specs:
         description: >-
           voter runs JetStream under systemd. storage runs a routing server with JetStream off in a
           container under Container Manager's Docker and ignores the backup variables. single runs one
-          unclustered server with JetStream on in a container with a named Docker volume. It keeps
+          server outside a cluster with JetStream on in a container with a named Docker volume. It keeps
           its config under nats_single_config_dir, leaves the systemd unit, /etc/nats and
           /var/lib/nats alone, and ignores the cluster, route and backup variables.
       nats_storage_image:
