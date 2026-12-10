@@ -1,0 +1,49 @@
+---
+# Proves the observability stack after `o11y.yml`: Grafana loaded the
+# host-health alert rule. It reads the rule through Grafana's provisioning API
+# from inside the Grafana container, signing in with the admin password file
+# that the container already mounts, so the password never leaves the
+# container. It prints one proof line, `PROOF o11y PASS ...` or `PROOF o11y
+# FAIL ...`, and changes nothing. The read is safe in check mode.
+#   mise run playbook -- playbooks/o11y-proof.yml --check
+- name: Prove the observability alert rules
+  hosts: o11y
+  gather_facts: false
+  become: true
+  vars:
+    o11y_proof_rule_uid: host-health-stale
+  tasks:
+    - name: Read the host-health alert rule from Grafana
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - exec
+          - -T
+          - grafana
+          - sh
+          - -c
+          - >-
+            auth=$(printf 'admin:%s' "$(cat /run/o11y/grafana_admin_password)" | base64 | tr -d '\n');
+            exec wget -q -T 10 -O -
+            --header "Authorization: Basic $auth"
+            "http://127.0.0.1:3000/api/v1/provisioning/alert-rules/$1"
+          - sh
+          - "{{ o11y_proof_rule_uid }}"
+        chdir: "{{ o11y_root }}/current"
+      register: o11y_proof_read
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Print the proof line
+      vars:
+        o11y_proof_loaded: >-
+          {{ o11y_proof_read.rc == 0
+          and (o11y_proof_read.stdout | from_json).uid == o11y_proof_rule_uid }}
+      ansible.builtin.debug:
+        msg: >-
+          PROOF o11y {{ 'PASS' if o11y_proof_loaded | bool else 'FAIL' }}
+          {{ inventory_hostname }}: Grafana
+          {{ 'loaded' if o11y_proof_loaded | bool else 'did not load' }}
+          the alert rule {{ o11y_proof_rule_uid }}

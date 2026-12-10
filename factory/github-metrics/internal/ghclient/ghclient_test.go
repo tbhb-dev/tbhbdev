@@ -14,7 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 )
 
@@ -52,7 +53,9 @@ func newClient(
 	srv := httptest.NewTLSServer(handler)
 	t.Cleanup(srv.Close)
 
-	client, err := ghclient.New(srv.URL, srv.Client(), budget.New(), tokens, ghclient.NewETags())
+	limiter := budget.New(ghclient.CollectorRates())
+
+	client, err := ghclient.New(srv.URL, srv.Client(), limiter, tokens, ghclient.NewETags())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +257,7 @@ func fakeClient(t *testing.T, transport roundTrip) *ghclient.Client {
 	client, err := ghclient.New(
 		"https://api.test",
 		&http.Client{Transport: transport, CheckRedirect: nil, Jar: nil, Timeout: 0},
-		budget.New(),
+		budget.New(ghclient.CollectorRates()),
 		newTokens(),
 		ghclient.NewETags(),
 	)
@@ -476,7 +479,7 @@ func TestInsecureBaseIsRejected(t *testing.T) {
 	_, err := ghclient.New(
 		"http://api.github.com",
 		http.DefaultClient,
-		budget.New(),
+		budget.New(ghclient.CollectorRates()),
 		newTokens(),
 		ghclient.NewETags(),
 	)

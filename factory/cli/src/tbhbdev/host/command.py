@@ -28,6 +28,7 @@ from tbhbdev.agent.decisions import limits, remote_host, repo
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.support import git as git_repo
 from tbhbdev.support import ssh
 
 if TYPE_CHECKING:
@@ -63,7 +64,7 @@ def _verdict(name: str, value: str, limit: str, repair: str, *, ok: bool) -> Che
 def _git(clone: Path, *args: str) -> str:
     done = tool_pins.tool_command(
         ["git", "-C", str(clone), *args],
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        env={**os.environ, **git_repo.NO_PROMPT},
         timeout=10,
     )
     if done.returncode:

@@ -54,6 +54,32 @@ def test_git(tmp_path: Path) -> None:
     assert git_repo.git("--version", cwd=tmp_path / "missing") == (128, "")
 
 
+def test_hardened_env_keeps_only_home_lang_and_the_given_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LANG", "C")
+    monkeypatch.setenv("SECRET_VALUE", "x")
+    env = git_repo.hardened_env("/usr/bin")
+    assert env["PATH"] == "/usr/bin"
+    assert env["LANG"] == "C"
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["GIT_CONFIG_GLOBAL"] == "/dev/null"
+    assert "SECRET_VALUE" not in env
+
+
+def test_run_git_runs_in_the_clone_with_the_hardened_env(tmp_path: Path) -> None:
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    init_output = git_repo.run_git(
+        clone, "init", "-q", executable="git", path="/usr/bin"
+    )
+    assert init_output == ""
+    bare = git_repo.run_git(
+        clone, "rev-parse", "--is-bare-repository", executable="git", path="/usr/bin"
+    )
+    assert bare == "true"
+
+
 def test_in_tbhb_dev(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ours = init(tmp_path / "ours", "https://github.com/tbhb-dev/x")
     assert git_repo.in_tbhb_dev(ours)

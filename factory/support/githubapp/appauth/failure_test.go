@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/appauth"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/appauth"
 )
 
 const (
@@ -31,7 +32,8 @@ const (
 func checkAuthError(t *testing.T, err error) {
 	t.Helper()
 
-	if err != appauth.ErrAuth { //nolint:err113,errorlint // The contract requires the same static error without a wrapper.
+	// The contract requires the static error itself, with no wrapper.
+	if !errors.Is(err, appauth.ErrAuth) || errors.Unwrap(err) != nil {
 		t.Error("failure didn't return the static error")
 	}
 }
@@ -433,6 +435,26 @@ func TestBadKey(t *testing.T) {
 
 			checkAuthError(t, newErr)
 			checkLog(t, &logs, "key", 0)
+		})
+	}
+}
+
+func TestNoPermissions(t *testing.T) {
+	t.Parallel()
+
+	for name, permissions := range map[string]map[string]string{"nil": nil, "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := config(t, rejectingAPI(t), time.Now)
+			cfg.Permissions = permissions
+
+			source, err := appauth.New(cfg)
+			if source != nil {
+				t.Error("New accepted a request with no permissions")
+			}
+
+			checkAuthError(t, err)
 		})
 	}
 }

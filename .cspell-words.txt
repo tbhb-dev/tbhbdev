@@ -246,6 +246,7 @@ ghclient
 ghrunner
 gitdir
 gitdirs
+githubapp
 githubrepo
 gitlink
 goacme
