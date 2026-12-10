@@ -10,6 +10,7 @@ func NewRegistry() (Registry, error) {
 	for _, entry := range []Kind{
 		Commit(), MergeCommit(), DecisionRecord(),
 		ReviewEvent(), ReviewVerdict(), ReviewReply(), ReviewDismissal(),
+		PR(), Issue(), PRComment(), ReviewComment(), IssueComment(),
 	} {
 		err := registry.Register(entry)
 		if err != nil {

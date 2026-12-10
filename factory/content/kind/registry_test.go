@@ -105,6 +105,7 @@ func TestNewRegistryFindsEveryKind(t *testing.T) {
 	for _, name := range []string{
 		"commit", "merge-commit", "decision-record",
 		"review-event", "review-verdict", "review-reply", "review-dismissal",
+		string(ref.Pull), string(ref.Issue), "pr-comment", "review-comment", "issue-comment",
 	} {
 		got, found := registry.ForRef(reference(ref.KindName(name)))
 		if found != nil || got.Name != name {
