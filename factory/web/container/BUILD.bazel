@@ -25,11 +25,11 @@ ARCHITECTURES = [
         cmd = [
             "httpd",
             "-f",
-            "-p8080",
+            "-p3000",
             "-h/srv/dist",
         ],
         entrypoint = ["/bin/busybox"],
-        exposed_ports = ["8080/tcp"],
+        exposed_ports = ["3000/tcp"],
         tars = [":site"],
         user = "65532:65532",
     )
