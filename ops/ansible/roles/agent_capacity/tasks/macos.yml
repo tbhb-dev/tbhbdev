@@ -48,3 +48,34 @@
   when:
     - agent_capacity_run
     - not ansible_check_mode
+
+# The old files go only after the proof above, so a host never loses its probes
+# before the monorepo collector is shown running on the rendered settings.
+- name: macos | Unload the old probe launch files
+  ansible.builtin.command:
+    argv: [/bin/launchctl, bootout, system, "{{ item }}"]
+  loop: "{{ agent_capacity_retired_launch_files }}"
+  changed_when: true
+  failed_when: false
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: macos | Remove the old probe launch files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ agent_capacity_retired_launch_files }}"
+  when:
+    - agent_capacity_run
+    - not ansible_check_mode
+
+- name: macos | Point the host clones at the monorepo
+  ansible.builtin.command:
+    argv: [git, -C, "{{ item }}", remote, set-url, origin, "{{ agent_capacity_monorepo_remote }}"]
+  loop: "{{ agent_capacity_host_clones }}"
+  become_user: "{{ agent_capacity_user }}"
+  changed_when: true
+  when:
+    - agent_capacity_monorepo_remote | length > 0
+    - not ansible_check_mode

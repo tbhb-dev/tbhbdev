@@ -144,7 +144,7 @@ def test_agent_capacity_templates_render_explicit_source_overrides() -> None:
 def test_agent_capacity_macos_proves_the_daemon_loaded_its_settings() -> None:
     tasks = yaml.safe_load((ROLE / "tasks" / "macos.yml").read_text(encoding="utf-8"))
     restart = next(i for i, t in enumerate(tasks) if "kickstart" in str(t))
-    proof = [t for t in tasks[restart + 1 :] if "launchctl" in str(t)]
+    proof = [t for t in tasks[restart + 1 :] if "'print'" in str(t)]
     assert len(proof) == 1
     task = proof[0]
     assert task["ansible.builtin.command"]["argv"][1:] == [
@@ -156,3 +156,55 @@ def test_agent_capacity_macos_proves_the_daemon_loaded_its_settings() -> None:
     assert "state = running" in task["until"]
     assert "agent_capacity_run" in str(task["when"])
     assert "not ansible_check_mode" in task["when"]
+
+
+def test_agent_capacity_macos_retires_old_probe_files_after_the_proof() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks" / "macos.yml").read_text(encoding="utf-8"))
+    names = [t["name"] for t in tasks]
+    proof = names.index("macos | Prove the running daemon loaded the rendered settings")
+    unload = tasks[names.index("macos | Unload the old probe launch files")]
+    remove = tasks[names.index("macos | Remove the old probe launch files")]
+    assert names.index(unload["name"]) > proof < names.index(remove["name"])
+    assert names.index(unload["name"]) < names.index(remove["name"])
+    assert unload["ansible.builtin.command"]["argv"][:2] == [
+        "/bin/launchctl",
+        "bootout",
+    ]
+    assert unload["failed_when"] is False
+    assert remove["ansible.builtin.file"]["state"] == "absent"
+    for task in (unload, remove):
+        assert task["loop"] == "{{ agent_capacity_retired_launch_files }}"
+        assert "agent_capacity_run" in str(task["when"])
+
+
+def test_agent_capacity_macos_points_host_clones_at_the_monorepo() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks" / "macos.yml").read_text(encoding="utf-8"))
+    task = next(
+        t for t in tasks if t["name"].endswith("Point the host clones at the monorepo")
+    )
+    argv = task["ansible.builtin.command"]["argv"]
+    assert argv[:2] == ["git", "-C"]
+    assert argv[3:6] == ["remote", "set-url", "origin"]
+    assert "agent_capacity_monorepo_remote" in argv[6]
+    assert task["loop"] == "{{ agent_capacity_host_clones }}"
+    assert task["become_user"] == "{{ agent_capacity_user }}"
+    assert "agent_capacity_monorepo_remote | length > 0" in task["when"]
+
+
+def test_agent_capacity_cutover_variables_default_to_nothing() -> None:
+    defaults = yaml.safe_load(
+        (ROLE / "defaults" / "main.yml").read_text(encoding="utf-8")
+    )
+    assert defaults["agent_capacity_retired_launch_files"] == []
+    assert defaults["agent_capacity_host_clones"] == []
+    assert defaults["agent_capacity_monorepo_remote"] == ""
+    specs = yaml.safe_load(
+        (ROLE / "meta" / "argument_specs.yml").read_text(encoding="utf-8")
+    )
+    options = specs["argument_specs"]["main"]["options"]
+    for name in (
+        "agent_capacity_retired_launch_files",
+        "agent_capacity_host_clones",
+        "agent_capacity_monorepo_remote",
+    ):
+        assert name in options
