@@ -396,6 +396,32 @@ def test_vault_writer_requires_frontmatter(
     assert note.read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    ("argv", "error"),
+    [
+        (["--if-version", "5"], "version mismatch: expected 5, got 1"),
+        ([], "issue 2 is already open"),
+    ],
+)
+def test_vault_refuses_stale_version_and_open_reopen(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    error: str,
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
+    monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
+    note = tmp_path / "2.md"
+    before = b"---\nstate: open\nversion: 1\n---\nIssue text.\n"
+    note.write_bytes(before)
+
+    digest = sha256(before).hexdigest()
+    assert cli.main(["issue", "reopen", "2", "--if-sha", digest, *argv]) == 1
+    assert error in capsys.readouterr().err
+    assert note.read_bytes() == before
+
+
 def test_vault_write_without_request_id_preserves_previous_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
