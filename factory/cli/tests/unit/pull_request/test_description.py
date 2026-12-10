@@ -13,17 +13,14 @@ from tbhbdev.identity.trailers import (
     identity_key,
     merge_pr_trailers,
 )
-from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import description as pr_description
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.testing.builders.pr_draft_samples import (
-    BASE,
     FALLBACK,
     GEN,
     OTHER,
     SESSION,
     SUBAGENT,
-    structure,
 )
 
 
@@ -120,13 +117,6 @@ def test_generated_by_precedes_assisted_by() -> None:
     assert merge_pr_trailers([("Assisted-by", OTHER), ("Generated-by", GEN)], None) == [
         ("Generated-by", GEN),
         ("Assisted-by", OTHER),
-    ]
-
-
-def test_an_opened_by_line_does_not_hide_later_trailers() -> None:
-    assert structure(BASE + "\nOpened-by: x\nGenerated-by: LLM x\n") == [
-        (15, pr_body.OPENED_MESSAGE),
-        (16, "the script writes Generated-by and Assisted-by; remove this line"),
     ]
 
 

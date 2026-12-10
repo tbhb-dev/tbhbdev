@@ -53,5 +53,5 @@
           - not host_health_worker_token.stat.exists
           - "'ProtectHome=yes' in unit"
           - "'MemoryMax=64M' in unit"
-          - unit | select('match', '^ExecStart=/usr/local/bin/host-health -host host-a ') | list | length == 1
+          - unit | select('match', '^ExecStart=/usr/local/bin/host-health --host host-a ') | list | length == 1
         quiet: true

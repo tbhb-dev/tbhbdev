@@ -43,11 +43,12 @@ func TestLogProviderPostsRecords(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", server.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=secret")
 	t.Setenv("OTEL_SERVICE_NAME", "")
 
-	provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: ""})
+	provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: "", Endpoint: server.URL})
 	require.NoError(t, err)
 
 	slog.New(otelslog.NewHandler("test", otelslog.WithLoggerProvider(provider))).
@@ -75,6 +76,9 @@ func TestLogProviderPostsRecords(t *testing.T) {
 }
 
 func TestLogProviderProtocol(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "")
+
 	for _, testCase := range []struct {
 		wantErr  error
 		protocol string
@@ -86,7 +90,10 @@ func TestLogProviderProtocol(t *testing.T) {
 	} {
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 
-		provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: testCase.protocol})
+		provider, err := export.NewLogProvider(
+			t.Context(),
+			export.Options{Protocol: testCase.protocol, Endpoint: "http://127.0.0.1:4317"},
+		)
 		require.ErrorIs(t, err, testCase.wantErr)
 
 		if testCase.wantErr != nil {
@@ -99,8 +106,12 @@ func TestLogProviderProtocol(t *testing.T) {
 		require.NoError(t, provider.Shutdown(context.Background()))
 	}
 
+	provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: httpProtocol, Endpoint: "http://["})
+	require.ErrorContains(t, err, "join shared endpoint path")
+	assert.Nil(t, provider)
+
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
-	provider, err := export.NewLogProvider(t.Context(), export.Options{Protocol: ""})
+	provider, err = export.NewLogProvider(t.Context(), export.Options{Protocol: "", Endpoint: ""})
 	require.ErrorIs(t, err, resource.ErrPartialResource)
 	assert.Nil(t, provider)
 }

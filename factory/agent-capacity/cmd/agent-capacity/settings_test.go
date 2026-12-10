@@ -32,7 +32,7 @@ func TestReadSettingsFromEnvironment(t *testing.T) {
 
 	got, err := readSettings(lookupFrom(map[string]string{
 		"OTEL_EXPORTER_OTLP_PROTOCOL":         "grpc",
-		"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL":    "http/protobuf",
+		"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL":    httpProtocol,
 		"PATH":                                "/bin",
 		"AGENT_CAPACITY_SPOOL_DIR":            "/spool",
 		"CODEX_HOME":                          "/codex",
@@ -42,11 +42,38 @@ func TestReadSettingsFromEnvironment(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "grpc", got.metrics.Protocol, "the general protocol is the fallback")
-	assert.Equal(t, "http/protobuf", got.logs.Protocol, "the specific protocol wins")
+	assert.Equal(t, httpProtocol, got.logs.Protocol, "the specific protocol wins")
 	assert.Equal(t, "/bin", got.path)
 	assert.Equal(t, "/spool", got.spoolDir)
 	assert.Equal(t, "/codex", got.codexHome)
 	assert.Equal(t, "/transcripts", got.claudeTranscripts)
+}
+
+func TestSharedEndpointYieldsToConfiguredEndpoints(t *testing.T) {
+	t.Parallel()
+
+	const shared = "http://shared.example"
+
+	unset, err := readSettings(lookupFrom(nil), nil)
+	require.NoError(t, err)
+
+	unset = unset.withSharedEndpoint(shared)
+	assert.Equal(t, shared, unset.metrics.Endpoint)
+	assert.Equal(t, shared, unset.logs.Endpoint)
+
+	general, err := readSettings(lookupFrom(map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://general"}), nil)
+	require.NoError(t, err)
+
+	general = general.withSharedEndpoint(shared)
+	assert.Empty(t, general.metrics.Endpoint)
+	assert.Empty(t, general.logs.Endpoint)
+
+	specific, err := readSettings(lookupFrom(map[string]string{"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://logs"}), nil)
+	require.NoError(t, err)
+
+	specific = specific.withSharedEndpoint(shared)
+	assert.Equal(t, shared, specific.metrics.Endpoint)
+	assert.Empty(t, specific.logs.Endpoint)
 }
 
 func TestReadSettingsFlagOverridesEnvironment(t *testing.T) {

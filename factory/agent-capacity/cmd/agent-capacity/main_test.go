@@ -183,7 +183,7 @@ func TestParseInterval(t *testing.T) {
 func quietRuntime(t *testing.T) Runtime {
 	t.Helper()
 
-	return newRuntime(t.Context(), slog.New(slog.DiscardHandler), export.Options{Protocol: ""})
+	return newRuntime(t.Context(), slog.New(slog.DiscardHandler), export.Options{Protocol: "", Endpoint: ""})
 }
 
 func TestRunReportsProviderSetupFailure(t *testing.T) {
@@ -213,7 +213,11 @@ func TestRuntimeSetup(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	runtime := newRuntime(t.Context(), slog.New(slog.NewJSONHandler(&logs, nil)), export.Options{Protocol: "unknown"})
+	runtime := newRuntime(
+		t.Context(),
+		slog.New(slog.NewJSONHandler(&logs, nil)),
+		export.Options{Protocol: "unknown", Endpoint: ""},
+	)
 	assert.Len(t, runtime.Registry(t.TempDir()), 3)
 	registry, registryErr := runtime.NewRegistry("", "primary")
 	require.NoError(t, registryErr)
@@ -283,7 +287,7 @@ func TestCodexRuntime(t *testing.T) {
 		var out, logs bytes.Buffer
 
 		logger := slog.New(slog.NewJSONHandler(&logs, nil))
-		runtime := newRuntime(t.Context(), logger, export.Options{Protocol: ""})
+		runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
 		sdk := sdkmetric.NewMeterProvider()
 
 		t.Cleanup(func() { require.NoError(t, sdk.Shutdown(context.Background())) })

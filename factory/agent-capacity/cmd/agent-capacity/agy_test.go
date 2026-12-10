@@ -34,7 +34,7 @@ func TestAGYMetrics(t *testing.T) {
 {"id":"gemini-5h","window":"5h","remaining_fraction":0.75,"reset_time":"1970-01-03T07:33:20Z"}]}]}}}`
 
 	logger := slog.New(slog.DiscardHandler)
-	runtime := newRuntime(t.Context(), logger, export.Options{Protocol: ""})
+	runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
 	runtime.Usage = func(context.Context) ([]byte, error) { return []byte(payload), nil }
 	require.NoError(t, runtime.probeUsage(t.Context(), []string{"--spool-dir=" + dir, "--account=work"}, observed, nil))
 

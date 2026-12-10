@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
+	"go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/export"
@@ -69,6 +70,8 @@ func run(args []string) int {
 			return 1
 		}
 
+		base = base.withSharedEndpoint(sharedTelemetryEndpoint())
+
 		var flush func()
 
 		logger, flush = exportLogs(ctx, logger, base.logs)
@@ -117,6 +120,17 @@ func exportLogs(ctx context.Context, stderr *slog.Logger, options export.Options
 			stderr.ErrorContext(ctx, "log shutdown failed", "class", capacity.ErrorClass(shutdownErr))
 		}
 	}
+}
+
+func sharedTelemetryEndpoint() string {
+	var options telemetry.Options
+
+	settings, err := telemetry.Resolve(options)
+	if err != nil || !settings.Allowed {
+		return ""
+	}
+
+	return settings.Endpoint
 }
 
 // collectorLogger writes JSON lines to stderr and sends each record to the OpenTelemetry log provider.

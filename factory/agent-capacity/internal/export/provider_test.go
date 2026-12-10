@@ -39,7 +39,7 @@ func TestProviderProtocol(t *testing.T) {
 		t.Setenv("OTEL_SERVICE_NAME", "test-service")
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=test")
 
-		provider, err := export.NewProvider(t.Context(), export.Options{Protocol: testCase.protocol})
+		provider, err := export.NewProvider(t.Context(), export.Options{Protocol: testCase.protocol, Endpoint: ""})
 		if testCase.valid {
 			require.NoError(t, err)
 			require.NoError(t, provider.Shutdown(context.Background()))
@@ -50,10 +50,22 @@ func TestProviderProtocol(t *testing.T) {
 	}
 
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
-	provider, err := export.NewProvider(t.Context(), export.Options{Protocol: ""})
+	provider, err := export.NewProvider(t.Context(), export.Options{Protocol: "", Endpoint: ""})
 	require.ErrorIs(t, err, resource.ErrPartialResource)
 	require.ErrorContains(t, err, "create resource")
 	assert.Nil(t, provider)
+}
+
+func TestProviderEndpoint(t *testing.T) {
+	t.Parallel()
+
+	provider, err := export.NewProvider(t.Context(), export.Options{Protocol: httpProtocol, Endpoint: "http://["})
+	require.ErrorContains(t, err, "join shared endpoint path")
+	assert.Nil(t, provider)
+
+	provider, err = export.NewProvider(t.Context(), export.Options{Protocol: httpProtocol, Endpoint: ""})
+	require.NoError(t, err)
+	require.NoError(t, provider.Shutdown(t.Context()))
 }
 
 type recordingExporter struct {
