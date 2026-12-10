@@ -1,0 +1,3 @@
+# Seals browser sessions into host-only cookies and signs service tokens.
+# Uses the Go standard library only.
+@tbhb
