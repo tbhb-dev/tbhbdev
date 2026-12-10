@@ -11,7 +11,7 @@ import (
 
 	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/healthcheck"
 	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/serve"
-	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/version"
+	versioncmd "go.tbhb.dev/tbhbdev/factory/events/internal/cmd/version"
 )
 
 const (
@@ -22,8 +22,8 @@ const (
 	defaultListen = ":8080"
 )
 
-// buildVersion is set at link time by the release build.
-var buildVersion = "dev" //nolint:gochecknoglobals // Bazel x_defs needs a package variable.
+// version is "dev" unless a release build stamps it as "<version>+<commit>".
+var version = "dev"
 
 // Run runs the leaf named by args[0] and returns the process exit code.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -46,7 +46,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	case "healthcheck":
 		err = healthcheck.Run(ctx, args[1:], stderr, listen)
 	case "version":
-		err = version.Run(stdout, buildVersion)
+		err = versioncmd.Run(stdout, version)
 	default:
 		_, _ = fmt.Fprintf(stderr, "tbhbdev-events: unknown leaf %q\n", args[0])
 

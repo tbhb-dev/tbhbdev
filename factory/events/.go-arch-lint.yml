@@ -11,8 +11,8 @@ allow:
   deepScan: false  # deep scanning runs the go command; the test has none
 
 components:
-  # Wiring: main, the process binding, and the binary's own test.
-  wiring: {in: [cmd/*, internal/cli, internal/e2e]}
+  # Wiring: main and the process binding.
+  wiring: {in: [cmd/*, internal/cli]}
   # Command leaves: one package per leaf.
   leaf: {in: internal/cmd/*}
   # Adapters: transport implementations.

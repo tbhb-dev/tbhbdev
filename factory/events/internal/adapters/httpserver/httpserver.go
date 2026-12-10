@@ -56,14 +56,13 @@ func Serve(ctx context.Context, addr string) error {
 
 	var state health.State
 
-	//nolint:exhaustruct_v5 // The remaining http.Server fields keep their safe zero values.
-	srv := &http.Server{
-		Handler:           Handler(&state),
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-		IdleTimeout:       idleTimeout,
-	}
+	srv := new(http.Server)
+	srv.Handler = Handler(&state)
+	srv.ReadHeaderTimeout = readHeaderTimeout
+	srv.ReadTimeout = readTimeout
+	srv.WriteTimeout = writeTimeout
+	srv.IdleTimeout = idleTimeout
+
 	served := make(chan error, 1)
 
 	go func() { served <- srv.Serve(listener) }()

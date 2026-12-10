@@ -21,6 +21,6 @@ go_binary(
     static = "on",
     visibility = ["//factory/events:__subpackages__"],
     x_defs = {
-        "go.tbhb.dev/tbhbdev/factory/events/internal/cli.buildVersion": "{STABLE_TBHBDEV_VERSION}+{STABLE_TBHBDEV_COMMIT}",
+        "go.tbhb.dev/tbhbdev/factory/events/internal/cli.version": "{STABLE_TBHBDEV_VERSION}+{STABLE_TBHBDEV_COMMIT}",
     },
 )

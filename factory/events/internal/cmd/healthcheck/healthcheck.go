@@ -25,5 +25,10 @@ func Run(ctx context.Context, args []string, stderr io.Writer, defaultListen str
 		return fmt.Errorf("parse flags: %w", err)
 	}
 
-	return httpserver.Probe(ctx, *listen) //nolint:wrapcheck // The adapter wraps its own errors.
+	err = httpserver.Probe(ctx, *listen)
+	if err != nil {
+		return fmt.Errorf("healthcheck: %w", err)
+	}
+
+	return nil
 }
