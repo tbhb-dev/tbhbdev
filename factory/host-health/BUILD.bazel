@@ -45,6 +45,8 @@ golangci_lint_test(
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
+    # Report only this module: support exports functions that other modules call.
+    filter = "^github\\.com/tbhb-dev/tbhbdev/factory/host-health(/|$)",
 )
 
 go_fix_test(

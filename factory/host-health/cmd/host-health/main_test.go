@@ -6,6 +6,7 @@ package main_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,7 +16,6 @@ import (
 	"time"
 
 	"github.com/rogpeppe/go-internal/testscript"
-
 	"go.tbhb.dev/tbhbdev/factory/support/testkit"
 )
 
@@ -125,7 +125,7 @@ func TestScripts(t *testing.T) {
 
 		busy, err := testkit.HoldAddress(env)
 		if err != nil {
-			return err
+			return fmt.Errorf("hold an address: %w", err)
 		}
 
 		env.Setenv("BUSY", busy)

@@ -88,6 +88,8 @@ func TestRunScript(t *testing.T) {
 }
 
 func TestFreeAddress(t *testing.T) {
+	t.Parallel()
+
 	addr := testkit.FreeAddress(t)
 
 	var listen net.ListenConfig
@@ -99,20 +101,25 @@ func TestFreeAddress(t *testing.T) {
 		return
 	}
 
-	_ = listener.Close()
+	closeListener(t, listener)
 }
 
 func TestHoldAddress(t *testing.T) {
+	t.Parallel()
+
 	var held string
 
 	testkit.RunScript(t, "testdata", func(env *testscript.Env) error {
-		var err error
-
 		env.Setenv("TESTKIT_CUSTOM", "ok")
 
-		held, err = testkit.HoldAddress(env)
+		var err error
 
-		return err
+		held, err = testkit.HoldAddress(env)
+		if err != nil {
+			t.Error(err)
+		}
+
+		return nil
 	})
 
 	var listen net.ListenConfig
@@ -124,7 +131,7 @@ func TestHoldAddress(t *testing.T) {
 		return
 	}
 
-	_ = listener.Close()
+	closeListener(t, listener)
 }
 
 func TestLinkedBinary(t *testing.T) {
@@ -136,10 +143,14 @@ func TestLinkedBinary(t *testing.T) {
 	}
 }
 
+const spiffeHost = "example"
+
 func TestIssueCert(t *testing.T) {
+	t.Parallel()
+
 	var uri url.URL
 
-	uri.Scheme, uri.Host, uri.Path = "spiffe", "example", "/host/h"
+	uri.Scheme, uri.Host, uri.Path = "spiffe", spiffeHost, "/host/h"
 
 	root, err := testkit.IssueCert(nil, &uri, time.Hour)
 	if err != nil {
@@ -154,7 +165,11 @@ func TestIssueCert(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(root.Cert)
 
-	_, err = leaf.Cert.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})
+	var opts x509.VerifyOptions
+
+	opts.Roots, opts.KeyUsages = pool, []x509.ExtKeyUsage{x509.ExtKeyUsageAny}
+
+	_, err = leaf.Cert.Verify(opts)
 	if err != nil {
 		t.Errorf("leaf does not verify against its root: %v", err)
 	}
@@ -172,6 +187,15 @@ func TestIssueCert(t *testing.T) {
 		if block, _ := pem.Decode(data); block == nil {
 			t.Errorf("not PEM: %q", data)
 		}
+	}
+}
+
+func closeListener(t *testing.T, listener net.Listener) {
+	t.Helper()
+
+	err := listener.Close()
+	if err != nil {
+		t.Error(err)
 	}
 }
 

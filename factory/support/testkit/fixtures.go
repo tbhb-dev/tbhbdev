@@ -41,7 +41,12 @@ func FreeAddress(t *testing.T) string {
 		return ""
 	}
 
-	defer listener.Close()
+	defer func() {
+		closeErr := listener.Close()
+		if closeErr != nil {
+			t.Errorf("close the free address: %v", closeErr)
+		}
+	}()
 
 	return listener.Addr().String()
 }
@@ -56,7 +61,12 @@ func HoldAddress(env *testscript.Env) (string, error) {
 		return "", fmt.Errorf("hold an address: %w", err)
 	}
 
-	env.Defer(func() { _ = listener.Close() })
+	env.Defer(func() {
+		closeErr := listener.Close()
+		if closeErr != nil {
+			env.T().Log("release the held address:", closeErr)
+		}
+	})
 
 	return listener.Addr().String(), nil
 }
