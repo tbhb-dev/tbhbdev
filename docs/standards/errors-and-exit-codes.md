@@ -40,7 +40,7 @@ Reviewers compare each changed command with this page. For each documented failu
 
 ## Exceptions
 
-- `errors-and-exit-codes-002` and `errors-and-exit-codes-003`: the Bazel gate's busy exit code `75` remains. A repository hook reads it to tell a busy gate from a failure. A stale content write uses the same number for a different event, and the hook reads it only from the gate.
+- `errors-and-exit-codes-002` and `errors-and-exit-codes-003`: the Bazel gate's busy exit code `75` remains. A repository hook reads it to tell a busy gate from a failure, and a stale content write reuses the number for a different event that the hook never sees.
 - `errors-and-exit-codes-005`: OpenTelemetry records keep the standard attribute name `process.exit.code`, and a systemd property keeps `EXIT_CODE`. Their names belong to an external specification.
 
 ## Related

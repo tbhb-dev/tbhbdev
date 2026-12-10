@@ -50,9 +50,9 @@ type Target struct {
 // Payload is a checked write. A zero Ref.Number creates an issue; otherwise the issue is updated
 // when it is still the one whose Snapshot the caller read.
 type Payload struct {
-	Ref   Ref
 	Title string
 	Body  string
+	Ref   Ref
 	Seen  [32]byte
 }
 

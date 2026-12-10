@@ -30,6 +30,9 @@ const requestTimeout = 30 * time.Second
 // ErrUnpinned reports a missing certificate pool or an origin that is not an https URL.
 var ErrUnpinned = errors.New("githubcontent: an https origin and a certificate pool are required")
 
+// ErrRefused is the cause of an auth refusal: GitHub did not accept the credentials.
+var ErrRefused = errors.New("githubcontent: credentials refused")
+
 // ErrMoved is the cause of a stale refusal: the issue is no longer the one the caller read.
 var ErrMoved = errors.New("githubcontent: the live issue is not the one the caller read")
 
@@ -95,7 +98,10 @@ func (c *Client) Target(ctx context.Context, ref contentports.Ref) (contentports
 		return contentports.Target{}, classify(resp, err)
 	}
 
-	found := contentports.Target{Private: repository.GetPrivate()}
+	var found contentports.Target
+
+	found.Private = repository.GetPrivate()
+
 	if ref.Number == 0 {
 		return found, nil
 	}
@@ -110,6 +116,45 @@ func (c *Client) Target(ctx context.Context, ref contentports.Ref) (contentports
 	found.Exists, found.Version, found.Snapshot = true, live.Version, live.snapshot()
 
 	return found, nil
+}
+
+// Write implements contentports.Transport. An update reads the issue again first and refuses when
+// it no longer matches payload.Seen.
+func (c *Client) Write(ctx context.Context, payload contentports.Payload) (contentports.Result, error) {
+	ref := payload.Ref
+
+	var (
+		issue *github.Issue
+		resp  *github.Response
+		err   error
+	)
+
+	if ref.Number == 0 {
+		var request github.CreateIssueRequest
+
+		request.Title, request.Body = payload.Title, &payload.Body
+		issue, resp, err = c.api.Issues.Create(ctx, ref.Owner, ref.Repo, request)
+	} else {
+		live, _, readErr := c.read(ctx, ref)
+		if readErr != nil {
+			return contentports.Result{}, readErr
+		}
+
+		if live.snapshot() != payload.Seen {
+			return contentports.Result{}, &contentports.Error{Code: contentports.CodeStale, Cause: ErrMoved}
+		}
+
+		var request github.UpdateIssueRequest
+
+		request.Title, request.Body = &payload.Title, &payload.Body
+		issue, resp, err = c.api.Issues.Update(ctx, ref.Owner, ref.Repo, ref.Number, request)
+	}
+
+	if err != nil {
+		return contentports.Result{}, classify(resp, err)
+	}
+
+	return contentports.Result{Number: issue.GetNumber(), URL: issue.GetHTMLURL()}, nil
 }
 
 func (c *Client) read(ctx context.Context, ref contentports.Ref) (liveIssue, *github.Response, error) {
@@ -130,41 +175,6 @@ func (c *Client) read(ctx context.Context, ref contentports.Ref) (liveIssue, *gi
 	return live, resp, nil
 }
 
-// Write implements contentports.Transport. An update reads the issue again first and refuses when
-// it no longer matches payload.Seen.
-func (c *Client) Write(ctx context.Context, payload contentports.Payload) (contentports.Result, error) {
-	ref := payload.Ref
-
-	var (
-		issue *github.Issue
-		resp  *github.Response
-		err   error
-	)
-
-	if ref.Number == 0 {
-		issue, resp, err = c.api.Issues.Create(ctx, ref.Owner, ref.Repo,
-			github.CreateIssueRequest{Title: payload.Title, Body: &payload.Body})
-	} else {
-		live, _, readErr := c.read(ctx, ref)
-		if readErr != nil {
-			return contentports.Result{}, readErr
-		}
-
-		if live.snapshot() != payload.Seen {
-			return contentports.Result{}, &contentports.Error{Code: contentports.CodeStale, Cause: ErrMoved}
-		}
-
-		issue, resp, err = c.api.Issues.Update(ctx, ref.Owner, ref.Repo, ref.Number,
-			github.UpdateIssueRequest{Title: &payload.Title, Body: &payload.Body})
-	}
-
-	if err != nil {
-		return contentports.Result{}, classify(resp, err)
-	}
-
-	return contentports.Result{Number: issue.GetNumber(), URL: issue.GetHTMLURL()}, nil
-}
-
 func toolError(err error) error {
 	return &contentports.Error{Code: contentports.CodeTool, Cause: err}
 }
@@ -173,7 +183,10 @@ func toolError(err error) error {
 func classify(resp *github.Response, err error) error {
 	if resp != nil && resp.Response != nil &&
 		(resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
-		return &contentports.Error{Code: contentports.CodeAuth, Cause: fmt.Errorf("github: status %d", resp.StatusCode)}
+		return &contentports.Error{
+			Code:  contentports.CodeAuth,
+			Cause: fmt.Errorf("%w: status %d", ErrRefused, resp.StatusCode),
+		}
 	}
 
 	return toolError(err)

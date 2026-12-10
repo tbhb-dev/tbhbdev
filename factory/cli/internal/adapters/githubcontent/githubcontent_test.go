@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,15 +24,15 @@ const issuePath = "/repos/o/n/issues/7"
 // rig is a local HTTPS server that plays GitHub. Each read of the issue returns the next body.
 type rig struct {
 	client *githubcontent.Client
-	mu     sync.Mutex
-	reads  []string
 	sent   map[string]string
+	reads  []string
+	mu     sync.Mutex
 }
 
 func newRig(t *testing.T, code int, reads ...string) *rig {
 	t.Helper()
 
-	srv := &rig{reads: reads, sent: map[string]string{}}
+	srv := &rig{client: nil, sent: map[string]string{}, reads: reads, mu: sync.Mutex{}}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
@@ -45,12 +46,18 @@ func newRig(t *testing.T, code int, reads ...string) *rig {
 			reply = srv.reads[0]
 			srv.reads = srv.reads[1:]
 		case req.Method != http.MethodGet:
-			raw, _ := io.ReadAll(req.Body)
+			raw, err := io.ReadAll(req.Body)
+			if err != nil {
+				panic(err)
+			}
+
 			srv.sent[req.Method+" "+req.URL.Path] = string(raw)
-			out.WriteHeader(http.StatusOK)
 		}
 
-		_, _ = io.WriteString(out, reply)
+		_, err := io.WriteString(out, reply)
+		if err != nil {
+			panic(err)
+		}
 	}))
 	t.Cleanup(server.Close)
 
@@ -79,7 +86,10 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	srv := newRig(t, http.StatusOK)
 
 	got, err := srv.client.Write(t.Context(), contentports.Payload{
-		Ref: contentports.Ref{Owner: "o", Repo: "n"}, Title: "t", Body: "body",
+		Title: "t",
+		Body:  "body",
+		Ref:   contentports.Ref{Owner: "o", Repo: "n", Number: 0},
+		Seen:  [32]byte{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -93,27 +103,10 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	}
 }
 
-func TestUpdateWritesWhenTheIssueIsUnchanged(t *testing.T) {
-	t.Parallel()
+// update reads the target, then writes a new title against the snapshot it read.
+func update(t *testing.T, srv *rig) (contentports.Target, error) {
+	t.Helper()
 
-	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"))
-	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 7}
-
-	target, err := srv.client.Target(t.Context(), ref)
-	if err != nil || !target.Exists || target.Version != 3 || !target.Private {
-		t.Fatalf("target = %+v, err = %v", target, err)
-	}
-
-	_, err = srv.client.Write(t.Context(), contentports.Payload{Ref: ref, Title: "new", Body: "b", Seen: target.Snapshot})
-	if err != nil || srv.sent["PATCH "+issuePath] == "" {
-		t.Fatalf("err = %v, sent = %v", err, srv.sent)
-	}
-}
-
-func TestUpdateRefusesAStaleTarget(t *testing.T) {
-	t.Parallel()
-
-	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("edited meanwhile", "4"))
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 7}
 
 	target, err := srv.client.Target(t.Context(), ref)
@@ -121,7 +114,37 @@ func TestUpdateRefusesAStaleTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = srv.client.Write(t.Context(), contentports.Payload{Ref: ref, Title: "new", Body: "b", Seen: target.Snapshot})
+	payload := contentports.Payload{Title: "new", Body: "b", Ref: ref, Seen: target.Snapshot}
+
+	_, err = srv.client.Write(t.Context(), payload)
+	if err != nil {
+		return target, fmt.Errorf("update: %w", err)
+	}
+
+	return target, nil
+}
+
+func TestUpdateWritesWhenTheIssueIsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"))
+
+	target, err := update(t, srv)
+	if err != nil || !target.Exists || target.Version != 3 || !target.Private {
+		t.Fatalf("target = %+v, err = %v", target, err)
+	}
+
+	if srv.sent["PATCH "+issuePath] == "" {
+		t.Fatalf("sent = %v, want a PATCH", srv.sent)
+	}
+}
+
+func TestUpdateRefusesAStaleTarget(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("edited meanwhile", "4"))
+
+	_, err := update(t, srv)
 
 	var failure *contentports.Error
 	if !errors.As(err, &failure) || failure.Code != contentports.CodeStale || !errors.Is(err, githubcontent.ErrMoved) {
