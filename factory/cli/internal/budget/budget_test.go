@@ -21,10 +21,10 @@ import (
 const (
 	initMargin  = 10
 	allocSlack  = 2
-	rootAllocs  = 15
+	rootAllocs  = 141
 	hookAllocs  = 0
-	initBytes   = 55256
-	initAllocs  = 230
+	initBytes   = 59120
+	initAllocs  = 289
 	nativeOS    = "linux"
 	nativeArch  = "amd64"
 	cueFragment = "org_cuelang_go"
@@ -36,6 +36,7 @@ var heavyImports = []string{
 }
 
 // The packages the linked root binary initializes. A new one needs a reviewed change.
+// The Cobra root added log, log/slog, net, net/netip, pflag, text/template and Cobra itself.
 var initAllowlist = []string{
 	"internal/bytealg", "internal/runtime/gc/scan", "runtime", "crypto/internal/fips140deps/cpu", "math", "errors",
 	"iter", "sync", "internal/godebug", "encoding/base32", "encoding/base64", "crypto", "syscall", "time", "context",
@@ -44,6 +45,8 @@ var initAllowlist = []string{
 	"crypto/internal/fips140/hmac", "crypto/internal/fips140/check", "crypto/fips140", "crypto/internal/fips140/aes",
 	"crypto/internal/fips140/drbg", "crypto/internal/fips140/aes/gcm", "crypto/sha256", "encoding/json/jsontext",
 	"encoding/json/v2", "encoding/json", "flag", "path/filepath", "regexp/syntax", "regexp",
+	"log", "log/slog", "text/template/parse", "vendor/golang.org/x/net/dns/dnsmessage", "net/netip", "net",
+	"github.com/spf13/pflag", "text/template", "github.com/spf13/cobra",
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/worktree", "go.tbhb.dev/tbhbdev/factory/cli/internal/cli",
 }
 
