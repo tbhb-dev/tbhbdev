@@ -4,8 +4,6 @@
 package cli
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +12,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files/digest"
 )
 
 const (
@@ -45,12 +45,6 @@ func stampKind(args []string) string {
 	}
 
 	return first
-}
-
-func buildKey(ver, rev, exe string) string {
-	sum := sha256.Sum256([]byte(ver + "\x00" + rev + "\x00" + exe))
-
-	return hex.EncodeToString(sum[:])[:buildKeyLen]
 }
 
 func claimGoMarker(stampDir, markerName string) bool {
@@ -147,7 +141,9 @@ func recordStamp(args []string, logPath, stampDir string) {
 		exe = unknownValue
 	}
 
-	markerName := "go." + strings.ReplaceAll(kind, " ", ".") + "." + buildKey(ver, rev, exe)
+	buildKey := digest.SHA256([]byte(ver + "\x00" + rev + "\x00" + exe))[:buildKeyLen]
+
+	markerName := "go." + strings.ReplaceAll(kind, " ", ".") + "." + buildKey
 	if !claimGoMarker(stampDir, markerName) {
 		return
 	}
