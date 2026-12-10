@@ -8,6 +8,8 @@ status: stable
 
 # 5. Building block view
 
+<!-- cspell:words httpin -->
+
 The `Containers` view locates the events Go module. The `Components` view traces Go imports through the command and health packages and through the standalone webhook packages. [Events workspace](workspace.dsl)
 
 | Package | Responsibility |

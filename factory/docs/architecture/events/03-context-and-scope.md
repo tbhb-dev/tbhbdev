@@ -12,8 +12,8 @@ The `Context` view shows the contributor who runs the service through its comman
 
 | Caller | Interface | Boundary |
 | --- | --- | --- |
-| Operator | `serve`, `healthcheck`, `version` | The `tbhbdev-events` command starts the server, probes it, or prints the build version. |
+| Operator | `serve`, `healthcheck`, `version` | Run `tbhbdev-events serve` to start the server. The other commands report liveness and the build version, respectively. |
 | Container health check | `GET /healthz` | HTTP 200 reports that the server can answer a request. |
 | Readiness client | `GET /readyz` | HTTP 200 reports readiness. HTTP 503 reports a server that has yet to become ready or has begun draining. |
-| GitHub | `POST /webhooks/github` | The standalone handler accepts signed deliveries. `serve` exposes only the health routes. |
-| Go module | `envelope` | Callers can encode an event and derive its subject, delivery key, and body hash. |
+| GitHub | `POST /webhooks/github` | The standalone handler accepts signed deliveries. |
+| Go module | `envelope` | Callers encode events with the shared format. They use the subject for routing and the delivery key to identify retries. The package also computes a body hash. |

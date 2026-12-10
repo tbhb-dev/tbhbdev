@@ -21,7 +21,7 @@ Intake and other Go modules need the same envelope encoding, event subject, deli
 
 ## Decision
 
-Keep these rules in the public [envelope package](../../../../events/envelope/envelope.go), with only Go standard library dependencies.
+Use the public envelope package for these rules. It depends on the Go standard library. [Envelope source](../../../../events/envelope/envelope.go)
 
 ## Consequences
 

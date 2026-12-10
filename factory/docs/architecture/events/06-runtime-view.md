@@ -11,7 +11,7 @@ status: stable
 ## Start and drain the process
 
 1. The dispatcher resolves the address. `-listen` overrides `TBHBDEV_EVENTS_LISTEN`, which defaults to `:8080` when unset or empty.
-2. `serve` binds the socket, starts the HTTP server, and marks the process ready. `healthcheck` sends `GET /healthz` with a five-second timeout and succeeds on HTTP 200.
+2. Once `serve` binds its socket, it starts the HTTP server and marks the process ready. `healthcheck` sends `GET /healthz` with a five-second timeout and succeeds on HTTP 200.
 3. On `SIGINT` or `SIGTERM`, the process cancels the serve context. The server marks readiness false and gives in-flight requests up to twenty seconds to finish. [Health server](../../../events/internal/adapters/httpserver/httpserver.go)
 
 ## Handle a GitHub delivery

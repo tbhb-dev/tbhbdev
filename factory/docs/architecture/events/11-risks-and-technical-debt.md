@@ -8,6 +8,6 @@ status: stable
 
 # 11. Risks and technical debt
 
-- The deployed command serves health only. Wiring the GitHub handler into the process will need a listener and a store implementation before a live delivery can exercise the same path as the handler tests. [Runtime view](06-runtime-view.md)
-- The handler tests supply the store outcomes. They prove how HTTP responses map to store results. Durable persistence and retry deduplication still need coverage when a store is wired in. [Handler tests](../../../events/internal/adapters/httpin/httpin_internal_test.go)
-- Compose probes liveness. A healthy container therefore shows that the HTTP process responds. Delivery health will need its own signal when the deployed process accepts events. [Deployment view](07-deployment-view.md)
+- In Compose, `serve` answers `/healthz` and `/readyz`. To accept live GitHub deliveries, the process needs a route for the handler and a store. [Runtime view](06-runtime-view.md)
+- Handler tests supply store results to check the HTTP responses. When maintainers add a store, they need to test persistence and how retries behave across a process restart. [Handler tests](../../../events/internal/adapters/httpin/httpin_internal_test.go)
+- Compose probes liveness by checking for a reply from `/healthz`. For deployments that accept events, delivery health also depends on whether the store can accept writes. [Deployment view](07-deployment-view.md)
