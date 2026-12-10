@@ -29,7 +29,6 @@ The components below are the ones in `factory/cli/.go-arch-lint.yml`. Each is a 
 | `repo` | Domain | `internal/domain/repo` | Repository use cases. |
 | `githubrepo` | Adapter | `internal/adapters/githubrepo` | Reads one repository through the GitHub API client. |
 | `credential` | Adapter | `internal/adapters/credential` | Resolves the real `gh` executable and reads session GitHub tokens. |
-| `telemetry` | Adapter | `internal/adapters/telemetry` | Resolves OpenTelemetry endpoint settings and enforces the destination allowlist. |
 | `worktree` | Adapter | `internal/adapters/worktree` | Discovers Git worktrees from filesystem metadata. |
 | `e2e` | Test | `internal/e2e` | The end-to-end tests that run the commands with `testscript`. |
 
@@ -59,19 +58,22 @@ The check sets `depOnAnyVendor` to `false`, so a component may import only the v
 
 ## Config and shared packages
 
-`factory/cli` has no config or shared component of its own. Shared code is in two sibling Go modules, each with its own `.go-arch-lint.yml`, and no `factory/cli` package imports either one yet.
+`factory/cli` has no config or shared component of its own. Sibling Go modules provide shared code and have separate `.go-arch-lint.yml` files.
 
 | Module | Component | Allowed edges |
 | --- | --- | --- |
 | `factory/config` | `config` | itself |
 | `factory/config` | `configtest` | `config` |
 | `factory/config` | `load` | `config` |
+| `factory/support` | `telemetry` | itself |
 | `factory/x` | `x`, `errs`, `process`, `testkit` | itself |
 | `factory/x` | `output` | `errs` |
 | `factory/x` | `processtest` | `process` |
 
 When a `factory/cli` package starts to import `factory/config` or `factory/x`, add a component for it to `factory/cli/.go-arch-lint.yml` in the same change, so the check and this view agree. The `load` component of `factory/config` may use `github.com/pelletier/go-toml/v2`, and the `testkit` component of `factory/x` may use `cobra`, `pflag`, and `testscript`.
 
+The `telemetry` component of `factory/support` resolves OpenTelemetry endpoint settings and exports a command log record and span under the binary's service name.
+
 ## C4 workspace
 
-[workspace.dsl](workspace.dsl) extends the root workspace at `docs/architecture/workspace.dsl`. It has one container for each Go module, `factory/cli`, `factory/config`, and `factory/x`, and one component for each row of the components section and of the config and shared packages table. Its relationships are the allowed edges and nothing else. The workspace has a component view for each container, and a context view and a container view for the tool.
+[workspace.dsl](workspace.dsl) extends the root workspace at `docs/architecture/workspace.dsl`. It has a container for each Go module and a component for each documented package. Its relationships are the allowed edges and nothing else. The workspace has a component view for each container, and a context view and a container view for the tool.
