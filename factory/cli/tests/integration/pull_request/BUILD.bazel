@@ -29,7 +29,10 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:schemas/pull-request.cue",
     ],
     imports = ["../.."],
-    deps = ["@cli_pip//pytest"],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
 )
 
 cli_py_test(
