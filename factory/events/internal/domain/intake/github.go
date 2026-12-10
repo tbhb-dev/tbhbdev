@@ -38,30 +38,37 @@ func CheckMAC(secret, body, digest []byte) bool {
 	return hmac.Equal(mac.Sum(nil), digest)
 }
 
-// The projected fields retain the protocol spelling and their original JSON paths.
-//
-//nolint:tagliatelle // GitHub defines these names.
-type githubProjection struct {
-	Action      *string      `json:"action,omitempty"`
-	After       *string      `json:"after,omitempty"`
-	CheckRun    *githubCheck `json:"check_run,omitempty"`
-	CheckSuite  *githubCheck `json:"check_suite,omitempty"`
-	WorkflowRun *githubCheck `json:"workflow_run,omitempty"`
-	WorkflowJob *githubCheck `json:"workflow_job,omitempty"`
-	Issue       *githubItem  `json:"issue,omitempty"`
-	PullRequest *githubItem  `json:"pull_request,omitempty"`
-	Label       *githubLabel `json:"label,omitempty"`
-	Sender      *struct {
-		Login *string `json:"login,omitempty"`
-	} `json:"sender,omitempty"`
-	Truncated bool `json:"truncated"`
-}
+type githubCheck map[string]string
 
-type githubCheck struct {
-	Name       *string `json:"name,omitempty"`
-	Conclusion *string `json:"conclusion,omitempty"`
-	Path       *string `json:"path,omitempty"`
-	HeadSHA    *string `json:"head_sha,omitempty"` //nolint:tagliatelle // GitHub defines this name.
+func (check *githubCheck) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+
+	err := json.Unmarshal(data, &fields)
+	if err != nil {
+		return fmt.Errorf("decode GitHub check: %w", err)
+	}
+
+	*check = make(githubCheck)
+
+	for _, name := range []string{"name", "conclusion", "path", "head_sha"} {
+		raw, found := fields[name]
+		if !found {
+			continue
+		}
+
+		var value *string
+
+		err = json.Unmarshal(raw, &value)
+		if err != nil {
+			return fmt.Errorf("decode GitHub check field %s: %w", name, err)
+		}
+
+		if value != nil {
+			(*check)[name] = *value
+		}
+	}
+
+	return nil
 }
 
 type githubItem struct {
@@ -83,31 +90,38 @@ func GitHub(ctx context.Context, store Store, event, delivery string, body []byt
 		return ErrPayload
 	}
 
-	var scope struct {
-		Repository struct {
-			FullName *string `json:"full_name"` //nolint:tagliatelle // GitHub defines this name.
-		} `json:"repository"`
+	var fields map[string]json.RawMessage
+
+	err := json.Unmarshal(body, &fields)
+	if err != nil {
+		return fmt.Errorf("%w: decode GitHub payload: %w", ErrPayload, err)
 	}
 
-	err := json.Unmarshal(body, &scope)
-	if err != nil {
-		return fmt.Errorf("%w: decode GitHub repository: %w", ErrPayload, err)
+	var repository *string
+
+	if raw, found := fields["repository"]; found {
+		var scope map[string]json.RawMessage
+
+		err = json.Unmarshal(raw, &scope)
+		if err != nil {
+			return fmt.Errorf("%w: decode GitHub repository: %w", ErrPayload, err)
+		}
+
+		if name, hasName := scope["full_name"]; hasName {
+			err = json.Unmarshal(name, &repository)
+			if err != nil {
+				return fmt.Errorf("%w: decode GitHub repository name: %w", ErrPayload, err)
+			}
+		}
 	}
 
 	var projected []byte
 
 	if len(body) > projectionThreshold {
-		var fields githubProjection
-
-		err = json.Unmarshal(body, &fields)
+		projected, err = projectGitHub(fields)
 		if err != nil {
-			return fmt.Errorf("%w: decode GitHub routing fields: %w", ErrPayload, err)
+			return fmt.Errorf("%w: %w", ErrPayload, err)
 		}
-
-		fields.Truncated = true
-
-		//nolint:errcheck,errchkjson // The projection contains only fixed JSON types.
-		projected, _ = json.Marshal(fields)
 	}
 
 	if event == "ping" {
@@ -119,9 +133,43 @@ func GitHub(ctx context.Context, store Store, event, delivery string, body []byt
 		Provider:   "github",
 		Event:      event,
 		Delivery:   delivery,
-		Repository: scope.Repository.FullName,
+		Repository: repository,
 		ReceivedAt: receivedAt.Format(time.RFC3339Nano),
 		Payload:    body,
 		Projected:  projected,
 	})
+}
+
+// projectGitHub selects the routing fields at their original JSON paths.
+func projectGitHub(fields map[string]json.RawMessage) ([]byte, error) {
+	projected := map[string]any{"truncated": true}
+
+	for name, dest := range map[string]any{
+		"action": new(string), "after": new(string),
+		"check_run": new(githubCheck), "check_suite": new(githubCheck),
+		"workflow_job": new(githubCheck), "workflow_run": new(githubCheck),
+		"issue": new(githubItem), "pull_request": new(githubItem), "label": new(githubLabel),
+		"sender": new(struct {
+			Login *string `json:"login,omitempty"`
+		}),
+	} {
+		raw, found := fields[name]
+		if !found || string(raw) == "null" {
+			continue
+		}
+
+		err := json.Unmarshal(raw, dest)
+		if err != nil {
+			return nil, fmt.Errorf("decode GitHub routing field %s: %w", name, err)
+		}
+
+		projected[name] = dest
+	}
+
+	result, err := json.Marshal(projected)
+	if err != nil {
+		return nil, fmt.Errorf("encode GitHub routing fields: %w", err)
+	}
+
+	return result, nil
 }

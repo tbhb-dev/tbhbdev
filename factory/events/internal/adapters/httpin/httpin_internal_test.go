@@ -8,7 +8,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -95,29 +94,15 @@ func TestGitHubIntake(t *testing.T) {
 	large := boundary + " "
 	status(t, handler, signed(t, large), http.StatusAccepted)
 
-	var fields map[string]json.RawMessage
+	const want = `{"action":"labeled","after":"abc",` +
+		`"check_run":{"conclusion":"success","head_sha":"abc","name":"test"},` +
+		`"check_suite":{"conclusion":"failure","head_sha":"abc"},"issue":{"number":7,"labels":[{"name":"fix"}]},` +
+		`"label":{"name":"fix"},"pull_request":{"head":{"sha":"abc"},"number":7},"sender":{"login":"sam"},` +
+		`"truncated":true,"workflow_job":{"head_sha":"abc","name":"test"},` +
+		`"workflow_run":{"head_sha":"abc","path":"workflow.yml"}}`
 
-	err := json.Unmarshal(stored.Projected, &fields)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := map[string]string{
-		"action": `"labeled"`, "after": `"abc"`, "truncated": "true",
-		"check_run":   `{"name":"test","conclusion":"success","head_sha":"abc"}`,
-		"check_suite": `{"conclusion":"failure","head_sha":"abc"}`, "workflow_job": `{"name":"test","head_sha":"abc"}`,
-		"workflow_run": `{"path":"workflow.yml","head_sha":"abc"}`, "sender": `{"login":"sam"}`,
-		"issue": `{"number":7,"labels":[{"name":"fix"}]}`, "label": `{"name":"fix"}`,
-		"pull_request": `{"head":{"sha":"abc"},"number":7}`,
-	}
-	if len(fields) != len(want) || string(stored.Payload) != large {
-		t.Fatal("projection retained extra fields or changed signed bytes")
-	}
-
-	for name, value := range want {
-		if string(fields[name]) != value {
-			t.Errorf("projected %s = %s, want %s", name, fields[name], value)
-		}
+	if string(stored.Projected) != want || string(stored.Payload) != large {
+		t.Fatalf("unexpected projection or modified signed bytes: %s", stored.Projected)
 	}
 
 	invalid := strings.Replace(large, `"number":7`, `"number":"7"`, 1)
