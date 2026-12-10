@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 from uuid import uuid7
 
 from tbhbdev import telemetry
-from tbhbdev.agent import worktree_errors
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.remote import remote_shell
 from tbhbdev.agent.launch import launcher, usage
@@ -24,6 +23,7 @@ from tbhbdev.agent.metadata import (
     metadata_path,
 )
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.support import process, ssh
 
 if TYPE_CHECKING:

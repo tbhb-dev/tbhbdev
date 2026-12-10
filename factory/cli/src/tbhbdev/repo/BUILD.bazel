@@ -42,7 +42,10 @@ cli_py_library(
     srcs = ["settings.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support/github:repo"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:timestamps",
+        "//factory/cli/src/tbhbdev/support/github:repo",
+    ],
 )
 
 cli_py_library(

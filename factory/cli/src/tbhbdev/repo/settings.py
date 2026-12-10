@@ -17,10 +17,10 @@ nothing at runtime reads it.
 import json
 import tomllib
 from dataclasses import dataclass
-from datetime import UTC
 from typing import TYPE_CHECKING
 
 from tbhbdev.support.github.repo import valid_repo
+from tbhbdev.support.timestamps import utc_z
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -218,7 +218,7 @@ def render_create(repo: str, visibility: str, want: Mapping[str, object]) -> str
 
 def timestamp(moment: datetime) -> str:
     """MOMENT in UTC, as RFC 3339 to the second."""
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc_z(moment)
 
 
 def log_entry(

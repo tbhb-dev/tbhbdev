@@ -3,8 +3,8 @@
 import re
 from pathlib import Path
 
-from tbhbdev.agent import worktree_errors
 from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.support import process
 
 SHIM_SECONDS = 600

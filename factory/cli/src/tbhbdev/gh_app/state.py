@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tbhbdev.gh_app.runtime import fill
+from tbhbdev.support.timestamps import utc_z
 
 # Eleven digits reach the year 5138, which datetime still formats.
 EPOCH_PATTERN = re.compile(r"[0-9]{1,11}", re.ASCII)
@@ -47,7 +48,7 @@ def reusable(expires: str | None, now: int, *, fresh: bool) -> bool:
 
 
 def utc(epoch: int) -> str:
-    return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc_z(datetime.fromtimestamp(epoch, UTC))
 
 
 def cooldown_message(until: int) -> str:

@@ -16,7 +16,6 @@ import tempfile
 import time
 from contextlib import suppress
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 from importlib import import_module, metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,6 +29,7 @@ from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import ssh
+from tbhbdev.support.timestamps import utc_offset_now
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -276,7 +276,7 @@ _FITNESS_FILE = ".local/state/tbhbdev/host-fitness.json"
 
 def _write_fitness(home: Path, checks: list[Check], start: float) -> JSON:
     report: JSON = {
-        "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "checked_at": utc_offset_now(),
         "revision": revision(),
         "fit": all(check.ok for check in checks),
         "seconds": round(time.monotonic() - start, 2),

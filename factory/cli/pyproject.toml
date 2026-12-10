@@ -434,6 +434,7 @@ modules = [
   "support/resolve.py",
   "support/ssh.py",
   "support/terminal.py",
+  "support/timestamps.py",
   "support/tools.py",
   "support/touches.py",
   "support/vale.py",

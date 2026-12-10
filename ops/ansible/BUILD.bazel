@@ -104,6 +104,7 @@ ansible_syntax_check_test(
         "playbooks/mac-snapshot-thin.yml",
         "playbooks/nas-accounts.yml",
         "playbooks/nats.yml",
+        "playbooks/nats-smoke.yml",
         "playbooks/o11y-proof.yml",
         "playbooks/o11y-rollback.yml",
         "playbooks/o11y.yml",

@@ -16,12 +16,12 @@ from tbhbdev.agent import (
     process_group,
     runfiles,
     worktree_checkout,
-    worktree_clone,
-    worktree_git,
     worktree_hooks,
-    worktree_mirror,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import clone as worktree_clone
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.testing.builders.agent_host_example import (
     HostGitOptions,
     commit,

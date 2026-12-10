@@ -13,10 +13,10 @@ A bypass merge goes through ``bypass_row`` instead: it writes the audit row to
 import json
 import os
 import sys
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tbhbdev.identity.storage import locked, user_store
+from tbhbdev.support.timestamps import utc_offset_now
 from tbhbdev.support.tools import GH, find_tool, run
 lazy from tbhbdev.support.json import JSON
 
@@ -40,7 +40,7 @@ def gh_write(
     done = run([find_tool(GH), *argv], stdin=stdin)
     if done.returncode == 0:
         entry: JSON = {
-            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "at": utc_offset_now(),
             "verb": verb,
             "repo": pull[0],
             "pr": pull[1],
@@ -68,7 +68,7 @@ def bypass_row(row: JSON) -> None:
     Raises:
         OSError: A file can't be written; the caller decides what that stops.
     """
-    at = datetime.now(UTC).isoformat(timespec="seconds")
+    at = utc_offset_now()
     record({"at": at, **row}, BYPASS_LEDGER)
     record({
         "at": at,

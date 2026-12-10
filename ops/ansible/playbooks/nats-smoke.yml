@@ -1,0 +1,214 @@
+---
+# The NATS smoke test: core messages, then a three-replica stream kept through a
+# restart of each voter, then one backup and the stream's deletion. Run it with:
+#   tbhbops play nats-smoke --limit 'nats:nats_storage' --apply
+# It changes the servers, so a check run refuses. It needs the two operator
+# credentials as files in the controller's 1Password: one account user for the
+# messages and one for the backup. Set nats_smoke_op_account, nats_smoke_user_ref
+# and nats_smoke_backup_ref in the inventory. The play takes no credential as an
+# argument, writes each to a private file on the first voter, and removes the files
+# on every exit path.
+- name: Require every server of the cluster to be healthy
+  hosts: nats:nats_storage
+  gather_facts: false
+  tasks:
+    - name: Refuse a check run
+      ansible.builtin.assert:
+        that: not ansible_check_mode
+        fail_msg: The smoke test changes the servers. Run it with --apply.
+        quiet: true
+      run_once: true
+
+    - name: Require the limit to cover all five servers
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 5
+          - (groups['nats'] + groups['nats_storage']) | length == 5
+        fail_msg: The limit must cover the three voters and the two storage servers.
+        quiet: true
+      run_once: true
+
+    - name: Check the server health
+      ansible.builtin.uri:
+        url: http://{{ nats_bind_addr }}:8222/healthz
+        status_code: 200
+
+- name: Smoke test the cluster
+  hosts: nats[0]
+  gather_facts: false
+  become: true
+  vars:
+    nats_smoke_stream: SMOKE_TEST
+    nats_smoke_server: nats://{{ nats_bind_addr }}:4222
+    nats_smoke_messages: 100
+  tasks:
+    - name: Require the credential references
+      ansible.builtin.assert:
+        that:
+          - nats_smoke_op_account is defined
+          - nats_smoke_user_ref is defined
+          - nats_smoke_backup_ref is defined
+        quiet: true
+
+    - name: Read the credentials from 1Password
+      ansible.builtin.set_fact:
+        nats_smoke_user_creds_content: >-
+          {{ lookup('ansible.builtin.pipe', 'op read --no-newline --account '
+          ~ (nats_smoke_op_account | quote) ~ ' ' ~ (nats_smoke_user_ref | quote)) }}
+        nats_smoke_backup_creds_content: >-
+          {{ lookup('ansible.builtin.pipe', 'op read --no-newline --account '
+          ~ (nats_smoke_op_account | quote) ~ ' ' ~ (nats_smoke_backup_ref | quote)) }}
+      no_log: true
+
+    - name: Make a private directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: nats-smoke-
+      register: nats_smoke_dir
+
+    - name: Run the smoke test
+      block:
+        - name: Write the credentials
+          ansible.builtin.copy:
+            content: "{{ item.value }}\n"
+            dest: "{{ nats_smoke_dir.path }}/{{ item.key }}.creds"
+            mode: "0600"
+          loop:
+            - {key: user, value: "{{ nats_smoke_user_creds_content }}"}
+            - {key: backup, value: "{{ nats_smoke_backup_creds_content }}"}
+          loop_control:
+            label: "{{ item.key }}"
+          no_log: true
+          diff: false
+
+        - name: List the account's streams
+          ansible.builtin.command:
+            argv:
+              - nats
+              - --server
+              - "{{ nats_smoke_server }}"
+              - --creds
+              - "{{ nats_smoke_dir.path }}/user.creds"
+              - stream
+              - ls
+              - --json
+          register: nats_smoke_streams
+          changed_when: false
+
+        - name: Refuse a stream that exists already
+          ansible.builtin.assert:
+            that: nats_smoke_stream not in (nats_smoke_streams.stdout | from_json | default([], true))
+            fail_msg: The stream {{ nats_smoke_stream }} exists already. Delete it first.
+            quiet: true
+
+        - name: Send core messages to a subscriber
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -c
+              - |
+                set -eu
+                nats --server "$1" --creds "$2" sub smoke.core --count 5 > "$3/core.out" &
+                pid=$!
+                sleep 2
+                nats --server "$1" --creds "$2" pub smoke.core "hello" --count 5
+                wait "$pid"
+                test "$(grep -c hello "$3/core.out")" -eq 5
+              - bash
+              - "{{ nats_smoke_server }}"
+              - "{{ nats_smoke_dir.path }}/user.creds"
+              - "{{ nats_smoke_dir.path }}"
+          changed_when: false
+          timeout: 60
+
+        - name: Create the three-replica stream
+          ansible.builtin.command:
+            argv:
+              - nats
+              - --server
+              - "{{ nats_smoke_server }}"
+              - --creds
+              - "{{ nats_smoke_dir.path }}/user.creds"
+              - stream
+              - add
+              - "{{ nats_smoke_stream }}"
+              - --subjects
+              - smoke.stream
+              - --replicas
+              - "3"
+              - --storage
+              - file
+              - --defaults
+          changed_when: true
+
+        - name: Remember the stream exists
+          ansible.builtin.set_fact:
+            nats_smoke_created: true
+
+        - name: Publish acknowledged messages
+          ansible.builtin.command:
+            argv:
+              - nats
+              - --server
+              - "{{ nats_smoke_server }}"
+              - --creds
+              - "{{ nats_smoke_dir.path }}/user.creds"
+              - pub
+              - smoke.stream
+              - message
+              - --count
+              - "{{ nats_smoke_messages }}"
+              - --jetstream
+          changed_when: true
+
+        - name: Count the acknowledged messages
+          ansible.builtin.set_fact:
+            nats_smoke_acked: "{{ nats_smoke_messages | int }}"
+
+        - name: Restart each voter and check the stream
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/nats-smoke-voter.yml"
+          loop: "{{ groups['nats'] }}"
+          loop_control:
+            loop_var: nats_smoke_voter
+
+        - name: Back up the stream
+          ansible.builtin.command:
+            argv:
+              - nats
+              - --server
+              - "{{ nats_smoke_server }}"
+              - --creds
+              - "{{ nats_smoke_dir.path }}/backup.creds"
+              - stream
+              - backup
+              - "{{ nats_smoke_stream }}"
+              - "{{ nats_smoke_dir.path }}/backup"
+              - --no-progress
+          changed_when: true
+
+        - name: Check the backup has files
+          ansible.builtin.find:
+            paths: "{{ nats_smoke_dir.path }}/backup"
+          register: nats_smoke_backup
+          failed_when: nats_smoke_backup.matched == 0
+
+      always:
+        - name: Delete the smoke stream
+          ansible.builtin.command:
+            argv:
+              - nats
+              - --server
+              - "{{ nats_smoke_server }}"
+              - --creds
+              - "{{ nats_smoke_dir.path }}/user.creds"
+              - stream
+              - rm
+              - "{{ nats_smoke_stream }}"
+              - --force
+          changed_when: true
+          when: nats_smoke_created | default(false)
+
+        - name: Remove the credentials
+          ansible.builtin.file:
+            path: "{{ nats_smoke_dir.path }}"
+            state: absent
