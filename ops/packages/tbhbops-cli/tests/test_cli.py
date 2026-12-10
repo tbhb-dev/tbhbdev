@@ -96,22 +96,27 @@ class Connect:
                 [{"id": i, "name": n} for n, i in visible.items()]
             ).encode()
         for vault_id in visible.values():
-            prefix = f"/v1/vaults/{vault_id}/items"
-            if path.startswith(f"{prefix}?filter="):
-                title = (
-                    "scanner-policy"
-                    if self.item is None
-                    else str(self.item.get("title", "scanner-policy"))
-                )
-                listed: list[dict[str, str]] = (
-                    [] if self.item is None else [{"id": ITEM_ID, "title": title}]
-                )
-                return 200, json.dumps(listed).encode()
-            if method == "GET" and path == f"{prefix}/{ITEM_ID}":
-                return 200, json.dumps(self.item).encode()
-            if method in {"POST", "PUT"} and path.startswith(prefix):
-                return 200, b"{}"
+            answer = self._items(method, path, f"/v1/vaults/{vault_id}/items")
+            if answer is not None:
+                return answer
         return 404, b""
+
+    def _items(self, method: str, path: str, prefix: str) -> tuple[int, bytes] | None:
+        if path.startswith(f"{prefix}?filter="):
+            title = (
+                "scanner-policy"
+                if self.item is None
+                else str(self.item.get("title", "scanner-policy"))
+            )
+            listed: list[dict[str, str]] = (
+                [] if self.item is None else [{"id": ITEM_ID, "title": title}]
+            )
+            return 200, json.dumps(listed).encode()
+        if method == "GET" and path == f"{prefix}/{ITEM_ID}":
+            return 200, json.dumps(self.item).encode()
+        if method in {"POST", "PUT"} and path.startswith(prefix):
+            return 200, b"{}"
+        return None
 
 
 @dataclass

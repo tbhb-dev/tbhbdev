@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -38,10 +40,15 @@ type Config struct {
 	values map[string]Value
 }
 
-// New merges inputs over the schema defaults, lowest layer first, and validates the result.
-// It reads no files. Every failure names its key; the returned error joins all of them.
+// New merges inputs over the defaults of the shared registry. See [Registry.New].
 func New(inputs ...Input) (Config, error) {
-	keys := schema()
+	return Default().New(inputs...)
+}
+
+// New merges inputs over the registered defaults, lowest layer first, and validates the result.
+// It reads no files. Every failure names its key; the returned error joins all of them.
+func (r Registry) New(inputs ...Input) (Config, error) {
+	keys := r.keys
 	defaults := Origin{Layer: LayerDefaults, Source: "schema"}
 	values := make(map[string]Value, len(keys))
 
@@ -80,7 +87,7 @@ func New(inputs ...Input) (Config, error) {
 	}
 
 	// An omitted review reservation takes the effective build reservation and its origin.
-	if values[reviewMemoryKey].Value == nil {
+	if reviewing, found := values[reviewMemoryKey]; found && reviewing.Value == nil {
 		values[reviewMemoryKey] = values[runMemoryKey]
 	}
 
@@ -96,7 +103,11 @@ func distinctRoles(values map[string]Value) []error {
 	roles := []string{keyAnalyticsOwnerRole, keyAnalyticsLoaderRole, keyAnalyticsReaderRole, keyAnalyticsGrafanaRole}
 
 	for _, name := range roles {
-		value := values[name]
+		value, found := values[name]
+		if !found {
+			continue
+		}
+
 		if first, taken := owners[value.Value]; taken {
 			errs = append(errs, &Error{Key: name, Origin: value.Origin, Reason: "must differ from " + first})
 
@@ -107,6 +118,35 @@ func distinctRoles(values map[string]Value) []error {
 	}
 
 	return errs
+}
+
+// ReadSecret reads the file a secret key names and returns its content without trailing newlines.
+// No error it returns carries the path or the content.
+func (c Config) ReadSecret(name string) (string, error) {
+	value, found := c.values[name]
+	if !found || !value.Secret {
+		return "", &Error{Key: name, Origin: value.Origin, Reason: "not a secret key"}
+	}
+
+	path, isText := value.Value.(string)
+	if !isText || path == "" {
+		return "", &Error{Key: name, Origin: value.Origin, Reason: "no secret file is set"}
+	}
+
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		// The wrapped cause names the failure without the path the read error carries.
+		reason := "cannot read the secret file: " + errors.Unwrap(err).Error()
+
+		return "", &Error{Key: name, Origin: value.Origin, Reason: reason}
+	}
+
+	secret := strings.TrimRight(string(data), "\r\n")
+	if secret == "" {
+		return "", &Error{Key: name, Origin: value.Origin, Reason: "the secret file is empty"}
+	}
+
+	return secret, nil
 }
 
 // Get returns the effective value of a declared key.

@@ -190,7 +190,7 @@ def test_protected_branch_cannot_be_updated_as_start_ref(ref: str) -> None:
 @pytest.mark.parametrize(
     "case",
     [
-        (True, False, False, "would refuse"),
+        (True, False, None, "would refuse"),
         (True, True, False, "pass"),
         (True, False, True, "refused"),
         (False, False, False, ""),
@@ -200,7 +200,7 @@ def test_push_preflight_gate(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    case: tuple[bool, bool, bool, str],
+    case: tuple[bool, bool, bool | None, str],
 ) -> None:
     agent, recorded, refuse, label = case
     base, pushed, tree = "a" * 40, "b" * 40, "c" * 40
@@ -223,12 +223,13 @@ def test_push_preflight_gate(
     monkeypatch.delenv(pg.RUN_START_REF_ENV, raising=False)
     monkeypatch.setattr(pg, "agent_operation", Mock(return_value=agent))
     monkeypatch.setattr(pg, "session_root", Mock(return_value=None))
-    monkeypatch.setattr(pg.preflight_gate, "REFUSE", refuse)
+    if refuse is not None:
+        monkeypatch.setattr(pg.preflight_gate, "REFUSE", refuse)
     row = f"HEAD^ {pushed} refs/heads/agent/example {base}\n"
     monkeypatch.setattr(sys, "stdin", io.StringIO(row))
 
     status = pg.main(["origin", "https://github.com/tbhb-dev/tbhbdev.git"], "guard")
-    assert status == int(refuse)
+    assert status == int(bool(refuse))
     err = capsys.readouterr().err
     if label:
         assert rev_parse.call_args.args[-1] == f"{pushed}^{{tree}}"

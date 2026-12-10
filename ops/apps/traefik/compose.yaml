@@ -1,0 +1,66 @@
+---
+# One Traefik per environment, on the host's private-network address. The
+# routes come from a file, so the project never mounts the Docker socket.
+# `render.py` writes traefik.yaml, routes.yaml, and compose.env, which holds
+# the validated listen address, into TRAEFIK_CONFIG_DIR.
+name: traefik
+
+services:
+  # A new named volume is root-owned, so this one-shot step hands it to the
+  # Traefik user before Traefik starts. It is the only service that runs as root.
+  acme-permissions:
+    # yamllint disable-line rule:line-length
+    image: traefik:v3.6.7@sha256:a9890c898f379c1905ee5b28342f6b408dc863f08db2dab20e46c267d1ff463a
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["chown -R 65532:65532 /acme && chmod 0700 /acme"]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 32m
+    cpus: 0.5
+    pids_limit: 32
+    network_mode: none
+    volumes:
+      - acme:/acme
+
+  traefik:
+    # v3.6.7 from https://hub.docker.com/_/traefik
+    # yamllint disable-line rule:line-length
+    image: traefik:v3.6.7@sha256:a9890c898f379c1905ee5b28342f6b408dc863f08db2dab20e46c267d1ff463a
+    user: "65532:65532"
+    restart: unless-stopped
+    depends_on:
+      acme-permissions:
+        condition: service_completed_successfully
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 256
+    # The entrypoint listens on 8443 so the container needs no capability.
+    ports:
+      - "${TRAEFIK_LISTEN_ADDR:?Run render.py first}:443:8443/tcp"
+    environment:
+      CF_DNS_API_TOKEN_FILE: /run/secrets/dns-token
+    secrets:
+      - source: dns-token
+        target: dns-token
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+    tmpfs:
+      - /tmp
+    volumes:
+      - ${TRAEFIK_CONFIG_DIR:-./config}:/etc/traefik:ro
+      - acme:/acme
+
+secrets:
+  dns-token:
+    file: ${TRAEFIK_DNS_TOKEN_FILE:-./secrets/dns-token}
+
+volumes:
+  acme: {}

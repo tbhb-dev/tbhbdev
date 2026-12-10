@@ -22,6 +22,7 @@ go_library(
         "layer.go",
         "legacy.go",
         "paths.go",
+        "registry.go",
         "schema.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/config",

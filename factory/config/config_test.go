@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -451,5 +452,134 @@ func TestResolveDirs(t *testing.T) {
 
 	if got != want {
 		t.Errorf("ResolveDirs() = %+v; want %+v", got, want)
+	}
+}
+
+func testKey(name string, kind config.Kind, def any, secret bool) config.Key {
+	return config.Key{
+		Name: name, Kind: kind, Default: def, Choices: nil, Min: 0, Max: 0, Secret: secret, RepoSafe: false,
+	}
+}
+
+func billing() config.Module {
+	return config.Module{
+		Keys: []config.Key{
+			testKey("billing.url", config.KindString, "https://billing.example.com", false),
+			testKey("billing.token_file", config.KindString, nil, true),
+		},
+		Env: []config.Binding{{Env: "BILLING_URL", Key: "billing.url", Parse: nil}},
+	}
+}
+
+func TestRegistryRefusesDuplicatesAndUnboundKeys(t *testing.T) {
+	t.Parallel()
+
+	duplicate := config.Module{Keys: []config.Key{testKey(timeoutKey, config.KindInt, 1, false)}, Env: nil}
+
+	_, err := config.Default().Extend(duplicate)
+	if err == nil || !strings.Contains(err.Error(), timeoutKey) {
+		t.Errorf("duplicate key error = %v; want one naming %s", err, timeoutKey)
+	}
+
+	unbound := config.Module{Keys: nil, Env: []config.Binding{{Env: "LONELY", Key: "lonely.key", Parse: nil}}}
+
+	_, err = config.NewRegistry(unbound)
+	if err == nil || !strings.Contains(err.Error(), "LONELY") {
+		t.Errorf("unbound binding error = %v; want one naming LONELY", err)
+	}
+}
+
+func TestRegisteredModuleKeysValidate(t *testing.T) {
+	t.Parallel()
+
+	registry, err := config.NewRegistry(billing())
+	if err != nil {
+		t.Fatalf("NewRegistry() error = %v", err)
+	}
+
+	cfg, err := registry.New(user(map[string]any{"billing": map[string]any{"url": "https://other.example.com"}}))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	if got, _ := cfg.Get("billing.url"); got.Value != "https://other.example.com" {
+		t.Errorf("billing.url = %v", got.Value)
+	}
+
+	if _, found := cfg.Get(timeoutKey); found {
+		t.Errorf("a registry of one module declares %s of another", timeoutKey)
+	}
+
+	_, err = registry.New(user(map[string]any{timeoutKey: 5}))
+	if err == nil || !strings.Contains(err.Error(), unknownKey) {
+		t.Errorf("New() error = %v; want %s", err, unknownKey)
+	}
+}
+
+func secretConfig(t *testing.T, path string) config.Config {
+	t.Helper()
+
+	registry, err := config.NewRegistry(billing())
+	if err != nil {
+		t.Fatalf("NewRegistry() error = %v", err)
+	}
+
+	cfg, err := registry.New(user(map[string]any{"billing.token_file": path}))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	return cfg
+}
+
+func TestReadSecretReturnsTrimmedContentAndMasksPath(t *testing.T) {
+	t.Parallel()
+
+	token := filepath.Join(t.TempDir(), "token")
+
+	err := os.WriteFile(token, []byte("hunter2\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := secretConfig(t, token)
+
+	secret, err := cfg.ReadSecret("billing.token_file")
+	if err != nil || secret != "hunter2" {
+		t.Errorf("ReadSecret() = %q, %v; want hunter2", secret, err)
+	}
+
+	if got, _ := cfg.Get("billing.token_file"); got.Display() != maskedValue {
+		t.Errorf("Display() = %q; want it masked", got.Display())
+	}
+
+	_, err = cfg.ReadSecret("billing.url")
+	if err == nil {
+		t.Error("ReadSecret() read a key that is not secret")
+	}
+}
+
+func TestReadSecretKeepsPathAndContentOutOfErrors(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty")
+
+	err := os.WriteFile(empty, []byte("\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{empty, filepath.Join(dir, "missing"), dir} {
+		_, readErr := secretConfig(t, path).ReadSecret("billing.token_file")
+		if readErr == nil {
+			t.Errorf("ReadSecret(%s) succeeded", path)
+
+			continue
+		}
+
+		if text := readErr.Error(); strings.Contains(text, path) {
+			t.Errorf("error %q leaks the secret file path", text)
+		}
 	}
 }
