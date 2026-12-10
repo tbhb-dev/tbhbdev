@@ -5,6 +5,7 @@
 package appauth
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -38,9 +39,12 @@ const (
 // ErrAuth reports a failure without exposing credentials or response text.
 var ErrAuth = errors.New("github app authentication failed")
 
-// Config identifies one installation. Nil HTTPClient, Now, and Logger fields
-// use a client with a 30 second timeout, the system clock, and the default logger.
+// Config identifies one installation. Permissions names the access each token
+// is limited to, such as {"metadata": "read"}, and must not be empty. Nil
+// HTTPClient, Now, and Logger fields use a client with a 30 second timeout, the
+// system clock, and the default logger.
 type Config struct {
+	Permissions    map[string]string
 	HTTPClient     *http.Client
 	Now            func() time.Time
 	Logger         *slog.Logger
@@ -59,6 +63,7 @@ type Source struct {
 	key        *rsa.PrivateKey
 	endpoint   string
 	token      string
+	body       []byte
 	appID      int64
 	generation atomic.Uint64
 	mu         sync.Mutex
@@ -83,7 +88,8 @@ func New(cfg Config) (*Source, error) {
 	}
 
 	base, err := url.Parse(cfg.BaseURL)
-	if err != nil || !validBaseURL(base) || cfg.AppID <= 0 || cfg.InstallationID <= 0 {
+	if err != nil || !validBaseURL(base) || cfg.AppID <= 0 || cfg.InstallationID <= 0 ||
+		len(cfg.Permissions) == 0 {
 		cfg.Logger.Error("github app authentication failed", "stage", "config", "status", 0)
 
 		return nil, ErrAuth
@@ -92,6 +98,15 @@ func New(cfg Config) (*Source, error) {
 	key, err := parseKey(cfg.PrivateKeyPEM)
 	if err != nil {
 		cfg.Logger.Error("github app authentication failed", "stage", "key", "status", 0)
+
+		return nil, ErrAuth
+	}
+
+	body, err := json.Marshal(struct {
+		Permissions map[string]string `json:"permissions"`
+	}{Permissions: cfg.Permissions})
+	if err != nil {
+		cfg.Logger.Error("github app authentication failed", "stage", "config", "status", 0)
 
 		return nil, ErrAuth
 	}
@@ -106,6 +121,7 @@ func New(cfg Config) (*Source, error) {
 		key:  key,
 		endpoint: strings.TrimRight(base.String(), "/") + "/app/installations/" +
 			strconv.FormatInt(cfg.InstallationID, 10) + "/access_tokens",
+		body:       body,
 		token:      "",
 		expires:    time.Time{},
 		appID:      cfg.AppID,
@@ -248,13 +264,11 @@ func (s *Source) fetch(ctx context.Context) (string, error) {
 		return s.failure(ctx, "sign", 0)
 	}
 
-	const requestBody = `{"permissions":{"actions":"read","metadata":"read","pull_requests":"read"}}`
-
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
 		s.endpoint,
-		strings.NewReader(requestBody),
+		bytes.NewReader(s.body),
 	)
 	if err != nil {
 		return s.failure(ctx, "request", 0)

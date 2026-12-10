@@ -6,6 +6,7 @@ toolchain go1.27.4
 
 require (
 	go.etcd.io/bbolt v1.5.0
+	go.tbhb.dev/tbhbdev/factory/support v0.0.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
@@ -33,3 +34,5 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/grpc v1.84.0 // indirect
 )
+
+replace go.tbhb.dev/tbhbdev/factory/support => ../support

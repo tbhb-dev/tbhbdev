@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/appauth"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/appauth"
 )
 
 const (
@@ -433,6 +433,26 @@ func TestBadKey(t *testing.T) {
 
 			checkAuthError(t, newErr)
 			checkLog(t, &logs, "key", 0)
+		})
+	}
+}
+
+func TestNoPermissions(t *testing.T) {
+	t.Parallel()
+
+	for name, permissions := range map[string]map[string]string{"nil": nil, "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := config(t, rejectingAPI(t), time.Now)
+			cfg.Permissions = permissions
+
+			source, err := appauth.New(cfg)
+			if source != nil {
+				t.Error("New accepted a request with no permissions")
+			}
+
+			checkAuthError(t, err)
 		})
 	}
 }
