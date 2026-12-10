@@ -10,10 +10,11 @@ name: release-components
 # GitHub release with the merged pull requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
 #
-# When the API component is released at the merged commit, the image job builds
-# its image, pushes it by digest, attests the digest, adds the version tags and
-# uploads release-image.json (the digest and Compose hashes) to the release. The
-# last step pulls the image without credentials and fails if the package is
+# When the API component is released at the merged commit, the image job checks
+# out that release tag, so a rerun never builds newer code. It builds the image,
+# pushes it by digest, attests the digest, adds the version tags and uploads
+# release-image.json (the digest and Compose hashes) to the release. The last
+# step pulls the image without credentials and fails if the package is
 # private, except on the first release of the component. An administrator sets
 # a new image package public after its first push.
 on:
@@ -84,10 +85,10 @@ jobs:
       REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-api
       COMPOSE: ops/apps/api/compose.yaml
     steps:
-      - name: Checkout main with release history
+      - name: Checkout the triggering commit with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -106,6 +107,8 @@ jobs:
             echo "version=${tag##*/v}"
             echo "first=$first"
           } >>"$GITHUB_OUTPUT"
+          # Build and hash the files at the release tag, not at a newer main.
+          if [[ -n $tag ]]; then git checkout --detach "refs/tags/$tag"; fi
 
       - name: Set up Bazel for CI
         if: steps.release.outputs.tag != ''
