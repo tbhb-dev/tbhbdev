@@ -213,6 +213,17 @@ filegroup(
 )
 
 filegroup(
+    name = "pull_request_examples",
+    srcs = glob(["schemas/testdata/pull-request/**/*.json"]),
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+exports_files(
+    ["schemas/pull-request.cue"],
+    visibility = ["//factory/cli/tests/integration/pull_request:__pkg__"],
+)
+
+filegroup(
     name = "repo_settings_example",
     srcs = ["docs/reference/alpha/repo-settings.example.toml"],
     visibility = ["//factory/cli/tests/unit/repo:__pkg__"],
