@@ -16,7 +16,7 @@ generated:
 
 # Design review checklist
 
-The reviewer has neither written nor edited the design. Read the entire directory, including every appendix, and verify files and primary sources independently of the writer's summary. Present a design to tbhb after a review with zero blocking findings at the exact commit reviewed.
+The reviewer has neither written nor edited the design. Read the entire directory, including every appendix, and verify files and primary sources independently of the writer's summary. Before presenting a design to tbhb, get the number of independent reviews set by `reviewers` in the design README frontmatter, or one if omitted. Each review must have zero blocking findings at the exact commit reviewed.
 
 ## Blocking structure checks
 
@@ -26,6 +26,7 @@ The reviewer has neither written nor edited the design. Read the entire director
 - [ ] Each D item has Recommendation, Why, If yes, If no and Reversible bullets and is answerable in one line, such as “D1: yes”. Questions for tbhb appear nowhere else.
 - [ ] README.md stays within about 250 lines. Detail, history, and evidence belong in appendices.
 - [ ] Appendices use `[A-Z]-<kebab>.md` names, `type: Design Appendix`, `parent: README.md` and a link back. The README links every appendix, and all relative links resolve.
+- [ ] Reviews and responses live in `reviews/` beside the design README. When present, `reviewers` is a positive integer.
 
 ## Blocking substance checks
 
@@ -53,7 +54,7 @@ The reviewer has neither written nor edited the design. Read the entire director
 
 ## Report
 
-Use the repository's review channel or review file. Report findings in this format:
+Save each review in `reviews/` beside the design README and keep any responses there. Report findings in this format:
 
 ```text
 Design: <path> at <sha>
