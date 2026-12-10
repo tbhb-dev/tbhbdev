@@ -20,6 +20,8 @@ const (
 	xdgHome    = "XDG_CONFIG_HOME"
 	relative   = "relative"
 	billingEnv = "BILLING_URL"
+	retryEnv   = "BILLING_RETRIES"
+	retryKey   = "billing.retries"
 )
 
 func billingKey(name string, kind config.Kind, def any, secret bool) config.Key {
@@ -173,13 +175,13 @@ func TestSecondSchema(t *testing.T) {
 	registry, err := config.Default().Extend(config.Module{
 		Keys: []config.Key{
 			billingKey("billing.url", config.KindString, "https://billing.example.com", false),
-			billingKey("billing.retries", config.KindInt, 3, false),
+			billingKey(retryKey, config.KindInt, 3, false),
 			billingKey("billing.token_file", config.KindString, nil, true),
 		},
 		Env: []config.Binding{
-			{Env: billingEnv, Key: "billing.url", Parse: nil},
+			{Env: billingEnv, Flag: "", Key: "billing.url", Parse: nil},
 			{
-				Env: "BILLING_RETRIES", Key: "billing.retries",
+				Env: retryEnv, Flag: "", Key: retryKey,
 				Parse: func(text string) any { return len(text) },
 			},
 		},
@@ -196,7 +198,7 @@ func TestSecondSchema(t *testing.T) {
 
 	options.Registry, options.Home = &registry, root
 	options.Env = map[string]string{
-		xdgHome: relative, billingEnv: "https://env.example.com", "BILLING_RETRIES": "xxxx",
+		xdgHome: relative, billingEnv: "https://env.example.com", retryEnv: "xxxx",
 	}
 
 	cfg, err := load.Read(options)
@@ -208,7 +210,7 @@ func TestSecondSchema(t *testing.T) {
 		t.Errorf("billing.url = %+v; want the environment value", got)
 	}
 
-	if got, _ := cfg.Get("billing.retries"); got.Value != 4 {
+	if got, _ := cfg.Get(retryKey); got.Value != 4 {
 		t.Errorf("billing.retries = %+v; want the parsed 4", got)
 	}
 
@@ -230,10 +232,10 @@ func TestSecondSchema(t *testing.T) {
 		t.Errorf("ReadSecret() error = %v; want one that leaves out the file's path and value", err)
 	}
 
-	options.Env["BILLING_RETRIES"] = strings.Repeat("x", 10)
+	options.Env[retryEnv] = strings.Repeat("x", 10)
 
 	_, err = load.Read(options)
-	if err == nil || !strings.Contains(err.Error(), "billing.retries") {
+	if err == nil || !strings.Contains(err.Error(), retryKey) {
 		t.Errorf("Read() error = %v; want one naming billing.retries", err)
 	}
 }
@@ -251,5 +253,36 @@ func write(t *testing.T, root, name, content string) {
 	err = os.WriteFile(path, []byte(content), 0o600)
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestSecondSchemaFlag feeds another module's key from its own flag, which wins over its environment variable.
+func TestSecondSchemaFlag(t *testing.T) {
+	t.Parallel()
+
+	registry, err := config.NewRegistry(config.Module{
+		Keys: []config.Key{billingKey(retryKey, config.KindInt, 3, false)},
+		Env: []config.Binding{
+			{Env: retryEnv, Flag: "", Key: retryKey, Parse: func(string) any { return 4 }},
+			{Env: "", Flag: "billing-retries", Key: retryKey, Parse: nil},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var options load.Options
+
+	options.Registry, options.SkipUser = &registry, true
+	options.Env = map[string]string{retryEnv: "x"}
+	options.Flags = map[string]any{"billing-retries": 8, "unbound": 1}
+
+	cfg, err := load.Read(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := cfg.Get(retryKey); got.Value != 8 || got.Origin.Source != "--billing-retries" {
+		t.Errorf("billing.retries = %+v; want 8 from --billing-retries", got)
 	}
 }

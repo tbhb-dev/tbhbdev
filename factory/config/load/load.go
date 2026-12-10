@@ -30,10 +30,7 @@ type Options struct {
 	SkipUser, Restricted                       bool
 }
 
-const (
-	timeoutKey = "cli.github_timeout"
-	fileKey    = "load.file"
-)
+const fileKey = "load.file"
 
 // Read collects the selected files and overrides and validates each input through the settings model.
 func Read(options Options) (config.Config, error) {
@@ -56,8 +53,22 @@ func Read(options Options) (config.Config, error) {
 		inputs = append(inputs, config.Input{Layer: layer, Source: origin.Source, Values: values})
 	}
 
+	inputs = append(inputs, bound(registry, options)...)
+
+	snapshot, err := registry.New(inputs...)
+	if err != nil {
+		return snapshot, fmt.Errorf("validate settings: %w", err)
+	}
+
+	return snapshot, nil
+}
+
+// bound reads the registered environment variables, then the registered flags that the invocation changed.
+func bound(registry config.Registry, options Options) []config.Input {
+	var inputs []config.Input
+
 	for _, binding := range registry.Bindings() {
-		if text, found := options.Env[binding.Env]; found {
+		if text, found := options.Env[binding.Env]; found && binding.Env != "" {
 			var value any = text
 
 			if binding.Parse != nil {
@@ -70,18 +81,15 @@ func Read(options Options) (config.Config, error) {
 		}
 	}
 
-	if value, changed := options.Flags["github-timeout"]; changed {
-		inputs = append(inputs, config.Input{
-			Layer: config.LayerFlags, Source: "--github-timeout", Values: map[string]any{timeoutKey: value},
-		})
+	for _, binding := range registry.Bindings() {
+		if value, changed := options.Flags[binding.Flag]; changed && binding.Flag != "" {
+			inputs = append(inputs, config.Input{
+				Layer: config.LayerFlags, Source: "--" + binding.Flag, Values: map[string]any{binding.Key: value},
+			})
+		}
 	}
 
-	snapshot, err := registry.New(inputs...)
-	if err != nil {
-		return snapshot, fmt.Errorf("validate settings: %w", err)
-	}
-
-	return snapshot, nil
+	return inputs
 }
 
 func filePaths(options Options) map[config.Layer]string {
