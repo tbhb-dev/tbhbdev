@@ -202,3 +202,42 @@ func TestFailureKinds(t *testing.T) {
 		}
 	}
 }
+
+// fakeRepository is a test double for callers that accept git.Repository.
+type fakeRepository struct {
+	branches []string
+	head     string
+}
+
+var _ git.Repository = (*fakeRepository)(nil)
+
+func (fake *fakeRepository) Head() (string, error) { return fake.head, nil }
+
+func (fake *fakeRepository) CommitAll(string) (string, error) { return fake.head, nil }
+
+func (fake *fakeRepository) Branch(name string) error {
+	fake.branches = append(fake.branches, name)
+
+	return nil
+}
+
+func (fake *fakeRepository) WorktreeAdd(_ context.Context, _, branch string) error {
+	return fake.Branch(branch)
+}
+
+func (fake *fakeRepository) Merge(context.Context, string) error { return nil }
+
+func TestFakeRepositoryRecordsBranches(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeRepository{head: "abc", branches: nil}
+
+	var repo git.Repository = fake
+
+	check(t, repo.Branch("one"))
+	check(t, repo.WorktreeAdd(t.Context(), "dir", "two"))
+
+	if got := strings.Join(fake.branches, ","); got != "one,two" {
+		t.Errorf("branches = %s, want one,two", got)
+	}
+}
