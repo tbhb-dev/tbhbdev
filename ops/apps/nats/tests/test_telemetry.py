@@ -11,6 +11,14 @@ VARS = {
     "ansible_managed": "managed",
     "inventory_hostname": "voter-1",
     "nats_user": "nats",
+    "nats_binary": "/usr/local/bin/nats-server",
+    "nats_config": "/etc/nats/nats.conf",
+    "nats_store_dir": "/var/lib/nats",
+    "nats_lame_duck_seconds": 120,
+    "nats_lame_duck_grace_seconds": 10,
+    "nats_memory_max": "4G",
+    "nats_cpu_weight": 200,
+    "nats_io_weight": 200,
     "nats_log_dir": "/var/log/nats",
     "nats_monitor_port": 8222,
     "nats_exporter_binary": "/usr/local/bin/prometheus-nats-exporter",
@@ -25,14 +33,14 @@ VARS = {
 }
 
 
-def _render(name: str) -> str:
+def _render(name: str, **extra: str) -> str:
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(ROLE / "templates"),
         undefined=jinja2.StrictUndefined,
         trim_blocks=True,
         keep_trailing_newline=True,
     )
-    return env.get_template(name).render(VARS)
+    return env.get_template(name).render({**VARS, **extra})
 
 
 def test_the_exporter_binds_loopback_and_reads_jetstream_and_health() -> None:
@@ -118,3 +126,27 @@ def test_the_endpoint_spec_says_an_unset_value_skips_telemetry() -> None:
     assert endpoint["required"] is False
     assert "default" not in endpoint
     assert "skips" in endpoint["description"]
+
+
+def test_the_unit_carries_the_memory_cap_and_the_cpu_quota_when_set() -> None:
+    unit = _render("nats.service.j2", nats_memory_max="2G", nats_cpu_quota="150%")
+    assert "MemoryMax=2G\n" in unit
+    assert "CPUQuota=150%\n" in unit
+
+
+def test_the_unit_has_no_cpu_quota_without_the_input() -> None:
+    for unset in ({}, {"nats_cpu_quota": ""}):
+        assert "CPUQuota" not in _render("nats.service.j2", **unset)
+    assert "MemoryMax=4G\n" in _render("nats.service.j2")
+
+
+def test_the_limits_are_role_defaults_and_the_route_inputs_are_optional() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["nats_memory_max"] == "4G"
+    assert defaults["nats_cpu_quota"] == ""
+    assert defaults["nats_routes"] == []
+    assert "nats_memory_max" not in yaml.safe_load((ROLE / "vars/main.yml").read_text())
+    specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())
+    options = specs["argument_specs"]["main"]["options"]
+    for name in ("nats_routes", "nats_route_password", "nats_cpu_quota"):
+        assert options[name]["required"] is False

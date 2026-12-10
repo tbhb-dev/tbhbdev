@@ -1,2 +1,7 @@
 ---
 nats_host_class: voter
+# The server's resource limits: an inventory can override them. The unit sets no CPU quota while it is empty.
+nats_memory_max: 4G
+nats_cpu_quota: ""
+# No routes means one server with no cluster block.
+nats_routes: []

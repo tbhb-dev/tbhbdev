@@ -22,7 +22,6 @@ nats_lame_duck_seconds: 120
 nats_lame_duck_grace_seconds: 10
 nats_log_size_limit: 104857600
 nats_log_max_num: 7
-nats_memory_max: 4G
 nats_cpu_weight: 200
 nats_io_weight: 200
 # The nightly stream snapshot job.
