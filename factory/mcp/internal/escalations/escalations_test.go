@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -174,47 +173,6 @@ func TestPageRepeatsHourlyAndIsMarkedOverdue(t *testing.T) {
 	}
 }
 
-func TestDigestWindowSendsOnceAndOverdueJoinsNextDigestOnce(t *testing.T) {
-	t.Parallel()
-
-	dir, out := t.TempDir(), new(sink)
-	first := item(1, "digest", false)
-	first.Due = start().Add(25 * time.Minute)
-	late := item(2, "digest", false)
-	late.Time = start().Add(10 * time.Minute)
-	src := append(make(fakeSource, 0, 4), first, late)
-
-	// The first row opens a fixed window: nothing at 19 minutes, one digest of both items at 20.
-	pollAt(t, dir, src, out, at(19))
-	pollAt(t, dir, src, out, at(20))
-	pollAt(t, dir, src, out, at(30))
-
-	if len(out.sent) != 1 || out.sent[0]["ids"] != "1,2" {
-		t.Fatalf("window: %v", out.sent)
-	}
-
-	// Item 1 is now past due and unanswered: it joins the next digest once, marked overdue.
-	next := item(3, "digest", false)
-	next.Time = at(40).now
-	src = append(src, next)
-
-	pollAt(t, dir, src, out, at(59))
-	pollAt(t, dir, src, out, at(60))
-
-	if len(out.sent) != 2 || out.sent[1]["ids"] != "1,3" || !strings.Contains(out.texts[1], "#1 s (overdue)") {
-		t.Fatalf("overdue: %v %q", out.sent, out.texts)
-	}
-
-	again := item(4, "digest", false)
-	again.Time = at(61).now
-
-	pollAt(t, dir, append(src, again), out, at(81))
-
-	if len(out.sent) != 3 || out.sent[2]["ids"] != "4" {
-		t.Fatalf("overdue joined twice: %v", out.sent)
-	}
-}
-
 func TestCeilingHoldsUntilASlotFreesAndOnlyAPageTakesTheFourth(t *testing.T) {
 	t.Parallel()
 
@@ -228,22 +186,22 @@ func TestCeilingHoldsUntilASlotFreesAndOnlyAPageTakesTheFourth(t *testing.T) {
 		src = append(src, item(int64(n+2), "page", false))
 	}
 
-	// A fourth new page is allowed. A fifth page and a digest are held at four sends.
+	// A fourth new page is allowed. Further new pages are held at four sends.
 	held := pollAt(t, dir, src, out, at(3))
 	if len(held) != 0 || len(out.sent) != 4 {
 		t.Fatalf("fourth page: %v %v", held, out.sent)
 	}
 
-	src = append(src, item(5, "page", false), item(6, "digest", false), item(7, "page", false))
+	src = append(src, item(5, "page", false), item(6, "page", false), item(7, "page", false))
 
 	held = pollAt(t, dir, src, out, at(30))
-	if len(held) != 3 || held[0].ID != 5 || held[2].ID != 6 || len(out.sent) != 4 {
+	if len(held) != 3 || held[0].ID != 5 || held[2].ID != 7 || len(out.sent) != 4 {
 		t.Fatalf("held: %+v %v", held, out.sent)
 	}
 
-	// At minute 61 the first send leaves the hour: the pages go, and the digest waits for fewer than three sends.
+	// At minute 61 the first send leaves the hour, and the new pages go with the repeats that came due.
 	held = pollAt(t, dir, src, out, at(61))
-	if len(out.sent) != 5 || len(held) != 1 || held[0].ID != 6 {
+	if len(out.sent) != 5 || len(held) != 0 {
 		t.Fatalf("freed: %+v %v", held, out.sent)
 	}
 }
@@ -255,10 +213,10 @@ func TestElevenItemDigestShowsTenLinesAndKeepsAllIDs(t *testing.T) {
 	src := make(fakeSource, 0, 11)
 
 	for id := int64(1); id <= 11; id++ {
-		src = append(src, item(id, "digest", false))
+		src = append(src, item(id, "page", false))
 	}
 
-	pollAt(t, dir, src, out, at(20))
+	pollAt(t, dir, src, out, at(0))
 
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -271,89 +229,5 @@ func TestElevenItemDigestShowsTenLinesAndKeepsAllIDs(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), `"ids":[1,2,3,4,5,6,7,8,9,10,11]`) ||
 		len(strings.Split(out.texts[0], "\n")) != 11 || !strings.HasSuffix(out.texts[0], "and 1 more") {
 		t.Fatalf("send row %q text %q: %v", raw, out.texts, err)
-	}
-}
-
-// replaySource serves the arrivals that have happened by the fake clock; they are answered after their wait.
-type replaySource struct {
-	clk   *clock
-	items []escalations.Item
-	after []time.Duration
-}
-
-func (r replaySource) Items(_ context.Context, after int64) ([]escalations.Item, error) {
-	var out []escalations.Item
-
-	for n, it := range r.items {
-		it.Answered = r.after[n] > 0 && !r.clk.now.Before(it.Time.Add(r.after[n]))
-		if it.ID > after && !r.clk.now.Before(it.Time) {
-			out = append(out, it)
-		}
-	}
-
-	return out, nil
-}
-
-func atoi(t *testing.T, text string) int {
-	t.Helper()
-
-	value, err := strconv.Atoi(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return value
-}
-
-func TestReplayOfADayOfArrivals(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("testdata/arrivals-24h.csv")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	clk := at(0)
-	src := replaySource{clk: clk, items: nil, after: nil}
-
-	// The first line is the header.
-	for n, line := range strings.Split(strings.TrimSpace(string(raw)), "\n")[1:] {
-		fields := strings.Split(line, ",")
-		arrived, answered := atoi(t, fields[0]), atoi(t, fields[2])
-		arrival := escalations.Item{
-			ID: int64(n + 1), Time: start().Add(time.Duration(arrived) * time.Minute), Due: time.Time{},
-			Class: fields[1], Summary: "s", Answered: false,
-		}
-		src.items, src.after = append(src.items, arrival), append(src.after, time.Duration(answered)*time.Minute)
-	}
-
-	dir, out, times := t.TempDir(), new(sink), []time.Time{}
-
-	for ; clk.now.Before(start().Add(25 * time.Hour)); clk.now = clk.now.Add(time.Minute) {
-		before := len(out.sent)
-
-		pollAt(t, dir, src, out, clk)
-
-		if len(out.sent) > before {
-			times = append(times, clk.now)
-		}
-	}
-
-	peak := 0
-
-	for _, at := range times {
-		count := 0
-
-		for _, other := range times {
-			if !other.After(at) && other.After(at.Add(-time.Hour)) {
-				count++
-			}
-		}
-
-		peak = max(peak, count)
-	}
-
-	if len(times) != 46 || peak != 3 {
-		t.Fatalf("sends %d peak %d", len(times), peak)
 	}
 }

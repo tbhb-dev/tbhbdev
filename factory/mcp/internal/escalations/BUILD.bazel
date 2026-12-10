@@ -17,7 +17,6 @@ go_library(
 go_test(
     name = "escalations_test",
     srcs = ["escalations_test.go"],
-    data = glob(["testdata/**"]),
     visibility = ["//factory/mcp:__pkg__"],
     deps = [":escalations"],
 )

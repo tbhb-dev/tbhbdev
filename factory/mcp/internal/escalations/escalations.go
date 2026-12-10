@@ -28,11 +28,9 @@ const (
 	// fileMode keeps the state and log files private to the user.
 	fileMode = 0o600
 
-	classPage   = "page"
-	classDigest = "digest"
+	classPage = "page"
 
-	digestWindow = 20 * time.Minute
-	// otherLimit is the sends per rolling hour that a repeat or a digest may follow; a new page may be one more.
+	// otherLimit is the sends per rolling hour that a repeat may follow; a new page may be one more.
 	otherLimit = 3
 	// maxLines is the most item lines in one notification.
 	maxLines = 10
@@ -108,11 +106,10 @@ func (f FileSource) Items(ctx context.Context, after int64) ([]Item, error) {
 
 // Row is one line of the send log: one notification and every id it covers.
 type Row struct {
-	Time    time.Time `json:"time"`
-	Key     string    `json:"key"`
-	Class   string    `json:"class"`
-	IDs     []int64   `json:"ids"`
-	Overdue []int64   `json:"overdue,omitempty"` // the ids the notification marked overdue
+	Time  time.Time `json:"time"`
+	Key   string    `json:"key"`
+	Class string    `json:"class"`
+	IDs   []int64   `json:"ids"`
 }
 
 // Config holds what an Inbox needs.
@@ -139,11 +136,10 @@ func New(cfg Config) *Inbox {
 }
 
 // Poll sends what is due at the clock's time and returns the items it holds back for a free slot, for the heartbeat.
-// A page goes out at once and repeats hourly until answered. The first unsent digest item opens a fixed window,
-// and the window then sends its unanswered items. A rolling hour holds at most four sends in the shared log,
-// and only a new page may be the fourth. Other classes never notify.
-// The cursor stops before the first item that may still send, so a restart resumes at cursor plus 1.
-// A failed send leaves the cursor, and the send log decides what is sent again.
+// A page goes out at once and repeats hourly until answered, marked overdue after its due.
+// A rolling hour holds at most four sends in the shared log, and only a new page may be the fourth.
+// Other classes never notify. The cursor stops before the first item that may still send,
+// so a restart resumes at cursor plus 1. A failed send leaves the cursor, and the send log decides what is sent again.
 func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 	var held []Item
 
@@ -175,7 +171,7 @@ func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 			times = append(times, now)
 		}
 
-		return sent.settled(items, cursor), nil
+		return settled(items, cursor), nil
 	})
 
 	return held, err
@@ -191,13 +187,12 @@ func (i *Inbox) now() time.Time {
 
 // sendState is what the send log says about this key's items.
 type sendState struct {
-	last    map[int64]time.Time
-	overdue map[int64]bool
+	last map[int64]time.Time
 }
 
 // readLog returns this key's send state and the times of every send in the shared log.
 func (i *Inbox) readLog() (sendState, []time.Time, error) {
-	sent := sendState{last: map[int64]time.Time{}, overdue: map[int64]bool{}}
+	sent := sendState{last: map[int64]time.Time{}}
 
 	file, err := os.Open(i.cfg.LogPath)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -239,10 +234,6 @@ func (sent sendState) record(row Row) {
 	for _, id := range row.IDs {
 		sent.last[id] = row.Time
 	}
-
-	for _, id := range row.Overdue {
-		sent.overdue[id] = true
-	}
 }
 
 // recentCount counts the sends in the hour up to now.
@@ -250,26 +241,10 @@ func recentCount(times []time.Time, now time.Time) int {
 	return len(slices.DeleteFunc(slices.Clone(times), func(t time.Time) bool { return !t.After(now.Add(-time.Hour)) }))
 }
 
-// pending reports whether item may still send.
-func (sent sendState) pending(item Item) bool {
-	_, wasSent := sent.last[item.ID]
-
-	switch {
-	case item.Answered:
-		return false
-	case item.Class == classPage:
-		return true
-	case item.Class == classDigest:
-		return !wasSent || (!item.Due.IsZero() && !sent.overdue[item.ID])
-	}
-
-	return false
-}
-
-// settled returns the cursor that stops before the first item that may still send.
-func (sent sendState) settled(items []Item, cursor int64) int64 {
+// settled returns the cursor that stops before the first unanswered page, which may still repeat.
+func settled(items []Item, cursor int64) int64 {
 	for _, item := range items {
-		if sent.pending(item) {
+		if !item.Answered && item.Class == classPage {
 			break
 		}
 
@@ -292,10 +267,6 @@ func (sent sendState) plan(items []Item, now time.Time) []notice {
 
 	if pages, newPage := sent.pages(items, now); len(pages) > 0 {
 		out = append(out, notice{class: classPage, items: pages, limit: otherLimit + btoi(newPage)})
-	}
-
-	if digest := sent.digest(items, now); len(digest) > 0 {
-		out = append(out, notice{class: classDigest, items: digest, limit: otherLimit})
 	}
 
 	return out
@@ -330,52 +301,19 @@ func (sent sendState) pages(items []Item, now time.Time) ([]Item, bool) {
 	return out, newPage
 }
 
-// digest returns the digest items to send once the window of the first unsent one has run, with the overdue ones.
-func (sent sendState) digest(items []Item, now time.Time) []Item {
-	var fresh, overdue []Item
-
-	opened := now
-
-	for _, item := range items {
-		_, wasSent := sent.last[item.ID]
-
-		switch {
-		case item.Answered || item.Class != classDigest:
-		case !wasSent:
-			fresh = append(fresh, item)
-			if item.Time.Before(opened) {
-				opened = item.Time
-			}
-		case item.Due.Before(now) && !item.Due.IsZero() && !sent.overdue[item.ID]:
-			overdue = append(overdue, item)
-		}
-	}
-
-	if len(fresh) == 0 || now.Before(opened.Add(digestWindow)) {
-		return nil
-	}
-
-	return append(overdue, fresh...)
-}
-
 // send notifies for the notice and appends the send row.
 // A notification shows at most maxLines lines, and the row keeps every id.
 func (i *Inbox) send(ctx context.Context, due notice, now time.Time, sent sendState) error {
 	ids, lines := make([]string, 0, len(due.items)), make([]string, 0, maxLines+1)
-	row := Row{Time: now, Key: i.hash, Class: due.class, IDs: make([]int64, 0, len(due.items)), Overdue: nil}
+	row := Row{Time: now, Key: i.hash, Class: due.class, IDs: make([]int64, 0, len(due.items))}
 
 	for index, item := range due.items {
 		idText := strconv.FormatInt(item.ID, 10)
 		ids, row.IDs = append(ids, idText), append(row.IDs, item.ID)
 
-		late := !item.Due.IsZero() && now.After(item.Due)
-		if late {
-			row.Overdue = append(row.Overdue, item.ID)
-		}
-
 		if index < maxLines {
 			line := "#" + idText + " " + item.Summary
-			if late {
+			if !item.Due.IsZero() && now.After(item.Due) {
 				line += " (overdue)"
 			}
 
