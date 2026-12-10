@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "kind.go",
         "registry.go",
+        "review.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/content/kind",
     visibility = ["//factory:__subpackages__"],
@@ -23,10 +24,14 @@ go_library(
 
 go_test(
     name = "kind_test",
-    srcs = ["registry_test.go"],
+    srcs = [
+        "registry_test.go",
+        "review_test.go",
+    ],
     visibility = ["//factory/content:__pkg__"],
     deps = [
         ":kind",
+        "//factory/content/doc",
         "//factory/content/ref",
     ],
 )
