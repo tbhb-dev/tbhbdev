@@ -23,6 +23,7 @@ go_library(
     visibility = ["//factory/host-health:__subpackages__"],
     deps = [
         "//factory/support/errs",
+        "//factory/support/output",
         "@io_opentelemetry_go_otel//attribute",
         "@io_opentelemetry_go_otel_metric//:metric",
         "@io_temporal_go_api//common/v1:common",

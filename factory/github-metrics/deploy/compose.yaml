@@ -28,6 +28,8 @@ services:
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
       GITHUB_INSTALLATION_ID: ${GITHUB_INSTALLATION_ID:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-}
+      TBHB_TELEMETRY_ALLOW_HOSTS: ${TBHB_TELEMETRY_ALLOW_HOSTS:-}
     volumes:
       - store:/var/lib/github-metrics
       - ${RECEIVER_RESOLV_CONF:?start with deploy/up.sh, which checks the resolver file}:/etc/resolv.conf:ro

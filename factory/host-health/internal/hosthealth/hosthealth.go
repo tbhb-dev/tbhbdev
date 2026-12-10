@@ -17,17 +17,20 @@ import (
 	"strings"
 
 	"go.tbhb.dev/tbhbdev/factory/support/errs"
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	sdk "go.temporal.io/sdk/client"
 )
 
 const (
-	namespace       = "host-health"
-	taskQueue       = "host-health"
-	hostQueue       = taskQueue + "-"
-	scheduleCommand = "schedule"
-	applyCommand    = "apply"
-	usage           = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
+	namespace          = "host-health"
+	taskQueue          = "host-health"
+	hostQueue          = taskQueue + "-"
+	scheduleCommand    = "schedule"
+	applyCommand       = "apply"
+	certificateCommand = "certificate"
+	statusCommand      = "status"
+	usage              = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE [-renew-url URL -renew-root FILE]]\n" +
 		"       host-health schedule apply -hosts NAME,NAME... [-path DIR] [-address HOST:PORT] " +
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
@@ -36,7 +39,10 @@ const (
 // exitUsage preserves the host-health flag error status.
 const exitUsage = 2
 
-var errNoCertificate = errors.New("no certificate in file")
+var (
+	errNoCertificate = errors.New("no certificate in file")
+	errUsage         = errors.New(usage)
+)
 
 type config struct {
 	address string
@@ -56,8 +62,15 @@ type config struct {
 // The command "schedule apply" upserts the sweep Schedule instead and prints the hosts it removed to stdout.
 // The certificate status leaf runs instead when args start with its name.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	if isCommand(args, "certificate", "status") {
-		return runStatus(args[2:], stdout, stderr)
+	streams := output.Streams{Stdout: stdout, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
+	// Keep the fixed text protocol that the deployment commands use.
+	writer, err := output.Resolve(nil, output.Plain, nil, streams)
+	if err != nil {
+		return report(writer, err, errs.ExitFailure.Int())
+	}
+
+	if isCommand(args, certificateCommand, statusCommand) {
+		return runStatus(args[2:], writer)
 	}
 
 	var cfg config
@@ -88,19 +101,17 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
 	}
 
-	err := flags.Parse(args)
+	err = flags.Parse(args)
 	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
-		(applying && cfg.hosts == "") || (!applying && cfg.host == "") ||
+		(cfg.hosts == "" && cfg.host == "") ||
 		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
-		_, _ = fmt.Fprintln(stderr, usage)
-
-		return exitUsage
+		return report(writer, errUsage, exitUsage)
 	}
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 
 	if applying {
-		err = apply(ctx, cfg, stdout)
+		err = apply(ctx, cfg, writer)
 	} else {
 		err = serve(ctx, logger, cfg)
 	}
@@ -112,12 +123,21 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return errs.ExitCode(err).Int()
 }
 
+func report(writer output.Writer, err error, code int) int {
+	writeErr := writer.Diagnostic(err)
+	if writeErr != nil {
+		return errs.ExitFailure.Int()
+	}
+
+	return code
+}
+
 // isCommand reports whether args start with the two command words.
 func isCommand(args []string, first, second string) bool {
 	return len(args) >= 2 && args[0] == first && args[1] == second
 }
 
-func apply(ctx context.Context, cfg config, stdout io.Writer) error {
+func apply(ctx context.Context, cfg config, writer output.Writer) error {
 	options, err := clientOptions(cfg)
 	if err != nil {
 		return err
@@ -129,7 +149,19 @@ func apply(ctx context.Context, cfg config, stdout io.Writer) error {
 	}
 	defer rpc.Close()
 
-	return applySchedule(ctx, rpc, Input{Path: cfg.path, Hosts: strings.Split(cfg.hosts, ",")}, stdout)
+	removed, err := applySchedule(ctx, rpc, Input{Path: cfg.path, Hosts: strings.Split(cfg.hosts, ",")})
+	if err != nil {
+		return err
+	}
+
+	for _, host := range removed {
+		err = writer.Result("removed "+host, nil)
+		if err != nil {
+			return fmt.Errorf("print the removed hosts: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // tlsConfig builds the client TLS configuration. The key pair loads on every
