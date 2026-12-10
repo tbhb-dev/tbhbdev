@@ -1,0 +1,7 @@
+---
+# tbhbdev_events is a placeholder group: the deployment inventory names the host.
+- name: Deploy the events service
+  hosts: tbhbdev_events
+  become: true
+  roles:
+    - tbhbdev_events

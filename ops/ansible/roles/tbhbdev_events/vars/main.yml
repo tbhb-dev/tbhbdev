@@ -1,0 +1,13 @@
+---
+# The image's user, with a read-only root and no capabilities.
+tbhbdev_events_container_id: 65532
+tbhbdev_events_memory: 128m
+tbhbdev_events_cpus: 0.5
+tbhbdev_events_pids: 128
+# The journal tag: read the logs with `journalctl -t tbhbdev-events`.
+tbhbdev_events_log_tag: tbhbdev-events
+# The Tailscale listener serves plain HTTP and only these routes.
+tbhbdev_events_tailscale_port: 8081
+tbhbdev_events_tailscale_routes: [grafana, tbhb]
+tbhbdev_events_health_retries: 30
+tbhbdev_events_health_delay: 5

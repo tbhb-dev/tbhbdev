@@ -1,0 +1,10 @@
+---
+# The skeleton with every optional part off.
+- name: Converge
+  hosts: all
+  gather_facts: false
+  vars:
+    tbhbdev_events_image: >-
+      ghcr.io/example/tbhbdev-events@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  roles:
+    - tbhbdev_events

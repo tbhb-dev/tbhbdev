@@ -1,0 +1,41 @@
+---
+argument_specs:
+  main:
+    short_description: Run the events service image with Compose
+    description:
+      - >-
+        Pulls the image by digest and runs it with Compose as user 65532 with a read-only root,
+        no capabilities, no data volume and the journal tag tbhbdev-events. The skeleton deploys
+        with its health check only. The NATS credentials, the tunnel route and the Tailscale
+        listener are off until the inventory sets their variables. The Tailscale listener speaks
+        plain HTTP, which the repository records as security debt.
+    options:
+      tbhbdev_events_image:
+        type: str
+        required: true
+        description: Service image pinned by digest, as NAME@sha256:DIGEST. A tag alone is refused.
+      tbhbdev_events_container_name:
+        type: str
+        required: false
+        default: tbhbdev-events
+        description: Container name, also the Compose project.
+      tbhbdev_events_nats_creds_file:
+        type: path
+        required: false
+        default: ""
+        description: Host path of the NATS credentials file, mounted read-only. Empty means no credentials.
+      tbhbdev_events_tunnel_image:
+        type: str
+        required: false
+        default: ""
+        description: Tunnel connector image pinned by digest. Empty means no tunnel route.
+      tbhbdev_events_tunnel_token_file:
+        type: path
+        required: false
+        default: ""
+        description: Host path of the tunnel token file, mounted read-only. The tunnel needs it.
+      tbhbdev_events_tailscale_bind:
+        type: str
+        required: false
+        default: ""
+        description: Tailscale address to publish the listener on. Empty means no listener.
