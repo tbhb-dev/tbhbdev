@@ -31,7 +31,7 @@ MERGED = "Merged-by: LLM harness=codex;model=openai:m"
         "LLM harness=antigravity;model=gcp.gemini:m;surface=cli",
         "LLM harness=codex;model=openai:m some prose",
         "tbhbdev command=launch;version=1.2.3",
-        f"tbhbdev class=tool;command=launch;launch={ROOT};version=1",
+        f"tbhbdev class=tool;command=launch;run={ROOT};version=1",
     ],
 )
 def test_check_value_accepts(value: str) -> None:
@@ -178,8 +178,8 @@ def test_merged_by_key_is_exact(key: str) -> None:
             [
                 "effort",
                 "harness",
-                "launch",
                 "model",
+                "run",
                 "session",
                 "started_at",
                 "subagent",
@@ -194,7 +194,7 @@ def test_check_value_order_property(keys: list[str]) -> None:
     samples = {
         "effort": "low",
         "harness": "codex",
-        "launch": ROOT,
+        "run": ROOT,
         "model": "openai:m",
         "session": ROOT,
         "started_at": "2025-01-01T00:00:00Z",
@@ -350,8 +350,8 @@ def test_unknown_attribute_warns(blob: str, status: int, problem: str) -> None:
 
 
 @pytest.mark.parametrize("value", [ROOT, H + "0123456789abcdef", H + "0" * 16])
-def test_launch_accepts(value: str) -> None:
-    assert ai.check_pair(f"launch={value}") is None
+def test_run_accepts(value: str) -> None:
+    assert ai.check_pair(f"run={value}") is None
 
 
 @pytest.mark.parametrize(
@@ -366,8 +366,8 @@ def test_launch_accepts(value: str) -> None:
         "SHA-256-64:0123456789abcdef",
     ],
 )
-def test_launch_rejects(value: str) -> None:
-    assert ai.check_pair(f"launch={value}") == "bad launch hash"
+def test_run_rejects(value: str) -> None:
+    assert ai.check_pair(f"run={value}") == "bad run hash"
 
 
 @pytest.mark.parametrize(
@@ -421,7 +421,7 @@ def test_started_at_rejects(value: str) -> None:
     assert ai.check_pair(f"started_at={value}") == "bad started_at"
 
 
-@pytest.mark.parametrize("key", ["launch", "started_at"])
+@pytest.mark.parametrize("key", ["run", "started_at"])
 @pytest.mark.parametrize("value", ["", "a b", "a,b", "a;b"])
 def test_new_attribute_syntax(key: str, value: str) -> None:
     pair = f"{key}={value}"
@@ -431,8 +431,8 @@ def test_new_attribute_syntax(key: str, value: str) -> None:
 @pytest.mark.parametrize(
     "blob",
     [
-        f"harness=codex;model=m;launch={ROOT}",
-        f"harness=codex;launch={ROOT};launch={ROOT};model=m",
+        f"harness=codex;run={ROOT};model=m",
+        f"harness=codex;model=m;run={ROOT};run={ROOT}",
         f"{GOOD};started_at=2025-01-01T00:00:00Z;started_at=2025-01-01T00:00:00Z",
         f"{GOOD};surface=cli;started_at=2025-01-01T00:00:00Z",
         f"harness=codex;model=m;started_at=2025-01-01T00:00:00Z;session={ROOT}",
@@ -446,7 +446,7 @@ def test_new_attribute_order_rejects(blob: str) -> None:
 def test_old_and_new_attributes_together() -> None:
     assert (
         ai.check_value(
-            f"LLM effort=high;harness=codex:1;launch={ROOT};model=openai:m;"
+            f"LLM effort=high;harness=codex:1;model=openai:m;run={ROOT};"
             f"session={ROOT};started_at=2025-01-01T00:00:00Z;subagent={CHILD};surface=cli"
         )
         is None

@@ -48,7 +48,7 @@ def write_record(
 def claim_launch(root: str, cwd: Path | None = None) -> JSON:
     """Claim the worktree's launch file for a root session; its launch fields.
 
-    The launcher writes ``launch`` and ``started_at`` there before the harness
+    The launcher writes ``run`` and ``started_at`` there before the harness
     starts. The first root session to run a hook writes its hash in as
     ``session``. A file another session claimed, or one with invalid fields,
     gives an empty dict.
@@ -60,7 +60,7 @@ def claim_launch(root: str, cwd: Path | None = None) -> JSON:
     with locked(state):
         rec = storage.read_record(path)
         fields: JSON = {
-            "launch": hash_ok(rec.get("launch")),
+            "run": hash_ok(rec.get("run")),
             "started_at": start_ok(rec.get("started_at")),
         }
         if not all(fields.values()) or rec.get("session", root) != root:
@@ -75,18 +75,18 @@ def start_fields(agent: str, root: str, cwd: Path | None = None) -> JSON:
 
     A root session takes them from the launch file it claims, or the time of
     this event when it has none to claim. A subagent takes the time of this
-    event and its root's ``launch``. An agent whose record has a
-    ``started_at`` already gets an empty dict, or only the ``launch`` it lacks.
+    event and its root's ``run``. An agent whose record has a
+    ``started_at`` already gets an empty dict, or only the ``run`` it lacks.
     """
     rec = load_record(agent, cwd, root=root)
     if start_ok(rec.get("started_at")):
-        # A root that began elsewhere still claims its launch file for ``launch``.
-        claiming = agent == root and not rec.get("launch")
-        launch = claim_launch(root, cwd) if claiming else None
-        return {"launch": launch["launch"]} if launch else {}
+        # A root that began elsewhere still claims its launch file for ``run``.
+        claiming = agent == root and not rec.get("run")
+        claimed = claim_launch(root, cwd) if claiming else None
+        return {"run": claimed["run"]} if claimed else {}
     now = utc(time.time())
     if agent != root:
-        return {"started_at": now, "launch": load_record(root, cwd).get("launch")}
+        return {"started_at": now, "run": load_record(root, cwd).get("run")}
     return claim_launch(root, cwd) or {"started_at": now}
 
 

@@ -58,7 +58,7 @@ def record_sessions(directory: Path, launch_name: str, flaw: str | None) -> None
         record = {
             "harness": slug if flaw == "no-version" else f"{slug}:{number}",
             "root": identity_records.sha256_64("parent") if flaw == "child" else root,
-            "launch": identity_records.sha256_64(
+            "run": identity_records.sha256_64(
                 "other" if flaw == "other-launch" else launch_name
             ),
         }
@@ -294,10 +294,10 @@ def test_posts_at_the_pinned_commit_with_identity_in_the_body(
     assert HEAD not in payload["body"]
     assert payload["body"].endswith(f"\n\n{review_post.stamp(run, tmp_path / 'ws')}\n")
     assert (
-        "Generated-by: LLM effort=high;harness=codex:0.171.0;launch=sha-256-64:"
-        in payload["body"]
-    )
-    assert ";model=openai:gpt-6.2-sol;session=sha-256-64:" in payload["body"]
+        "Generated-by: LLM effort=high;harness=codex:0.171.0;"
+        "model=openai:gpt-6.2-sol;run=sha-256-64:"
+    ) in payload["body"]
+    assert "launch=" not in payload["body"]
     assert run.files.path("review").read_text() == "github.com/o/r#7 99"
 
 

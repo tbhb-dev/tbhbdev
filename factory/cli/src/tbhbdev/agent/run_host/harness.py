@@ -120,7 +120,7 @@ def run_harness(
     start = time.time_ns()
     try:
         with process_group.defer_signals():
-            _record_review_launch(run, Path(prepared.paths.worktree))
+            _record_run(run, Path(prepared.paths.worktree))
             child = process_group.launch_owned(
                 process_group.Launch(command, env, prepared.paths.worktree, streams),
                 started=started,
@@ -168,17 +168,17 @@ def launch_version(harness: Harness, executable: str) -> dict[str, str]:
     return {LAUNCH_VERSION_ENV: found.group()} if found else {}
 
 
-def _record_review_launch(run: Run, workspace: Path) -> None:
-    """Make the launch available for the review's first root session to claim."""
-    if run.request.profile is not Profile.REVIEW:
-        return
+def _record_run(run: Run, workspace: Path) -> None:
+    """Make the run available for the workspace's first root session to claim."""
     state = storage.state_dir(workspace)
     if state is None:
-        message = "review workspace has no git identity store"
-        raise Invalid(message)
+        if run.request.profile is Profile.REVIEW:
+            message = "review workspace has no git identity store"
+            raise Invalid(message)
+        return
     storage.write_json(
         state / LAUNCH_FILE,
-        {"launch": sha256_64(run.files.name), "started_at": utc(time.time())},
+        {"run": sha256_64(run.files.name), "started_at": utc(time.time())},
     )
 
 

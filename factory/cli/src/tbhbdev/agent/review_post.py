@@ -215,16 +215,16 @@ def run_session(run: Run, workspace: Path, slug: str) -> tuple[str, str]:
     """The root session hash and versioned harness the run's hooks recorded.
 
     Raises:
-        PostRefusedError: No root session of this launch recorded both.
+        PostRefusedError: No root session of this run recorded both.
     """
-    launch = identity_records.sha256_64(run.files.name)
+    run_hash = identity_records.sha256_64(run.files.name)
     sessions = workspace / ".git" / identity_storage.STORE / "sessions"
     for path in sorted(sessions.glob("*.json")):
         record = identity_storage.read_record(path)
         session = identity_records.hash_ok(record.get("root"))
         harness = identity_records.as_str(record.get("harness"))
         if (
-            record.get("launch") == launch
+            record.get("run") == run_hash
             and session
             and identity_records.hx(session) == path.stem
             and harness
@@ -253,7 +253,7 @@ def stamp(run: Run, workspace: Path) -> str:
         {
             "effort": effort or "",
             "harness": harness,
-            "launch": identity_records.sha256_64(run.files.name),
+            "run": identity_records.sha256_64(run.files.name),
             "model": model or "",
             "session": session,
             "surface": request.kind.value,

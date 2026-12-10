@@ -85,7 +85,7 @@ def test_format_order_and_omission() -> None:
         trailers.format_value({"harness": "codex", "model": ""}) == "LLM harness=codex"
     )
     assert sorted(trailers.ATTR_ORDER) == trailers.ATTR_ORDER
-    assert {"class", "command", "launch", "version"} <= set(trailers.ATTR_ORDER)
+    assert {"class", "command", "run", "version"} <= set(trailers.ATTR_ORDER)
     assert len(trailers.ATTR_ORDER) == 14
     assert "part" in trailers.ATTR_ORDER
 
@@ -219,7 +219,7 @@ def test_merge_trailers_keeps_the_earliest_start_per_identity() -> None:
     assert trailers.earliest_starts(apart) == apart
     # A line that differs in any other attribute never takes another's place,
     # so a hand-written earlier time cannot drop the hook's launch or effort.
-    real = (gen, line_of(LATE, f"launch={LAUNCH};"))
+    real = (gen, line_of(LATE, f"run={LAUNCH};"))
     forged = (gen, line_of(EARLY))
     assert trailers.merge_trailers([real, forged]) == [real, forged]
     mixed = [(assist, line_of(EARLY)), (gen, line_of(LATE, who=OTHER))]
@@ -244,8 +244,8 @@ def test_identity_key_splits_on_the_first_equals() -> None:
     assert trailers.identity_key(value) == ("claude-code", "a=b", "s", "")
 
 
-def test_identity_key_of_a_tool_value_is_command_and_launch() -> None:
-    value = f"tbhbdev command=launch;launch={ROOT};version=1.2"
+def test_identity_key_of_a_tool_value_is_command_and_run() -> None:
+    value = f"tbhbdev command=launch;run={ROOT};version=1.2"
     assert trailers.identity_key(value) == ("tbhbdev", "launch", ROOT)
     assert trailers.identity_key("tbhbdev command=x;version=2") == (
         "tbhbdev",
