@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tbhbdev.agent import worktree_checkout
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
-from tbhbdev.agent.worktree import checkout as worktree_checkout
 from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.agent_driver import launch_arguments

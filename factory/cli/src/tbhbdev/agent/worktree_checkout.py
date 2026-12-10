@@ -9,14 +9,13 @@ from contextlib import ExitStack
 from pathlib import Path
 lazy from collections.abc import Callable, Iterator, Mapping
 
-from tbhbdev.agent import go_sections, host_tools, runfiles
+from tbhbdev.agent import go_sections, host_tools, runfiles, worktree_hooks
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.request import check_fetch_refs
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.agent.worktree import clone as worktree_clone
 from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.agent.worktree import git as worktree_git
-from tbhbdev.agent.worktree import hooks as worktree_hooks
 from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.install.model import InstallError
 lazy from tbhbdev.install import check_tools

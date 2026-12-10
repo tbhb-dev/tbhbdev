@@ -14,28 +14,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "checkout",
-    srcs = ["checkout.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":clone",
-        ":errors",
-        ":git",
-        ":hooks",
-        ":mirror",
-        "//factory/cli/src/tbhbdev/agent:go_sections",
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/install:check_tools",
-        "//factory/cli/src/tbhbdev/install:model",
-    ],
-)
-
-cli_py_library(
     name = "clone",
     srcs = ["clone.py"],
     imports = ["../../.."],
@@ -62,25 +40,6 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/agent:host_tools"],
-)
-
-cli_py_library(
-    name = "hooks",
-    srcs = ["hooks.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent/bundle:home",
-        "//factory/cli/src/tbhbdev/gh_app:shim",
-        "//factory/cli/src/tbhbdev/guard:pre_push_guard",
-        "//factory/cli/src/tbhbdev/identity/commit:policy",
-        "//factory/cli/src/tbhbdev/install:scripts",
-        "//factory/cli/src/tbhbdev/support:git",
-        "//factory/cli/src/tbhbdev/support:preflight_gate",
-    ],
 )
 
 cli_py_library(

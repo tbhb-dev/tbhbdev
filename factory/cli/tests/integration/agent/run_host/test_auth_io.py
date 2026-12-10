@@ -16,11 +16,10 @@ from run_host_fixtures import (
     preparation,
 )
 
-from tbhbdev.agent import credentials, process_group, push, runfiles
+from tbhbdev.agent import credentials, process_group, push, runfiles, worktree_checkout
 from tbhbdev.agent.run_host import auth as host_auth
 from tbhbdev.agent.run_host import completion as host_completion
 from tbhbdev.agent.run_host import workspace as host_workspace
-from tbhbdev.agent.worktree import checkout as worktree_checkout
 from tbhbdev.testing.builders.agent_host_example import make_run
 
 __all__ = ["pytestmark"]

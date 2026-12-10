@@ -8,8 +8,7 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.agent import host_tools
-from tbhbdev.agent.worktree import checkout as worktree_checkout
+from tbhbdev.agent import host_tools, worktree_checkout
 from tbhbdev.agent.worktree import git as worktree_git
 from tbhbdev.testing.builders.agent_host_example import (
     HostGitOptions,

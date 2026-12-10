@@ -150,7 +150,9 @@ def test_git_after_launch_invariant() -> None:
     root = Path(__file__).resolve().parents[3] / "src"
     agent = root / "tbhbdev/agent"
     preparation = {
-        agent / "worktree" / f"{stage}.py" for stage in ("checkout", "clone", "mirror")
+        agent / "worktree_checkout.py",
+        agent / "worktree" / "clone.py",
+        agent / "worktree" / "mirror.py",
     }
     violations = {
         str(path.relative_to(root)): errors

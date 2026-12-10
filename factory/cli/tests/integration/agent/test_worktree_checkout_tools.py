@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fake_tool import write_fake
 
-from tbhbdev.agent.worktree import checkout as worktree_checkout
+from tbhbdev.agent import worktree_checkout
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     constant,

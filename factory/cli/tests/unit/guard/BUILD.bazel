@@ -165,7 +165,7 @@ cli_py_test(
     tags = ["imported"],
     deps = [
         "//factory/cli/src/tbhbdev/agent:host_tools",
-        "//factory/cli/src/tbhbdev/agent/worktree:hooks",
+        "//factory/cli/src/tbhbdev/agent:worktree_hooks",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
         "//factory/cli/src/tbhbdev/install/git:shims",

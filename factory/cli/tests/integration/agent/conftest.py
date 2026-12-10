@@ -12,7 +12,11 @@ from tbhbdev.testing.builders.agent_host_example import (
 
 
 @pytest.fixture(autouse=True)
-def scratch_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def scratch_cwd(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not request.path.stem.startswith("test_worktree_"):
+        return
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
