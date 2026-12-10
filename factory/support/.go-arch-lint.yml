@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words processtest
+# cspell:words processtest sshtest
 
 ---
 version: 3
@@ -17,7 +17,10 @@ components:
   filestest: {in: "files/filestest"}
   process: {in: "process"}
   processtest: {in: "process/processtest"}
+  ssh: {in: ssh}
+  sshtest: {in: ssh/sshtest}
   testkit: {in: testkit}
+  command: {in: command}
   errs: {in: errs}
   output: {in: output}
   telemetry: {in: telemetry}
@@ -45,9 +48,14 @@ deps:
   filestest: {mayDependOn: [filestest]}
   process: {mayDependOn: [process]}
   processtest: {mayDependOn: [process, processtest]}
+  ssh: {mayDependOn: [ssh, process, sshtest]}
+  sshtest: {mayDependOn: [sshtest]}
   testkit:
     mayDependOn: [testkit]
     canUse: [cobra, pflag, testscript]
+  command:
+    mayDependOn: [command, output, testkit]
+    canUse: [cobra, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}
   output: {mayDependOn: [errs, output], canUse: [rapid]}
   telemetry: {mayDependOn: [telemetry]}
