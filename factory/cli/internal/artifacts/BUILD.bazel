@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/cli:__pkg__"])
+
+go_library(
+    name = "artifacts",
+    testonly = True,
+    srcs = [
+        "artifacts.go",
+        "scan.go",
+        "schema.go",
+    ],
+    importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/artifacts",
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+# The F19 rule: every fixture validates against its versioned schema and is
+# read by its Go reader, and a scan finds no private value in a fixture.
+go_test(
+    name = "artifacts_test",
+    srcs = ["artifacts_test.go"],
+    data = ["//factory/cli/testdata:artifacts"],
+    deps = [":artifacts"],
+)
