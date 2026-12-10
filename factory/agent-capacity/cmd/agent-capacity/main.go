@@ -328,11 +328,7 @@ func parseServe(args []string) (serveOptions, error) {
 	flags.SetOutput(io.Discard)
 	flags.String(flagCodexHome, "", "Codex rollout home")
 	codexAccount := flags.String("codex-account", "primary", "Codex account alias")
-	flags.String(
-		flagClaudeTranscripts,
-		"",
-		"transcript files or directories, separated by commas",
-	)
+	flags.String(flagClaudeTranscripts, "", "transcript files or directories, separated by commas")
 	claudeAccount := flags.String(
 		"claude-account",
 		"primary",
