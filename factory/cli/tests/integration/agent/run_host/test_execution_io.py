@@ -185,7 +185,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
     clone.rename(clone.parent / "example-repo")
     local_mirror_fetches(monkeypatch, clone.parent / "origin")
-    original = worktree_git.git
+    original = worktree_git.run
 
     def hang() -> str:
         code = (
@@ -217,7 +217,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
         return hang()
 
     monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
-    monkeypatch.setattr(worktree_git, "git", git)
+    monkeypatch.setattr(worktree_git, "run", git)
     monkeypatch.setattr(worktree_hooks, "verify_run_hooks", constant(None))
     if phase == "secret":
         prepared = preparation(run)
@@ -249,7 +249,7 @@ def test_preparation_failure_through_worker_preserves_exit_category(
     monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
     if kind == "mirror-fetch":
         local_mirror_fetches(monkeypatch, clone.parent / "origin")
-        original_git = worktree_git.git
+        original_git = worktree_git.run
 
         def git(path: Path, *args: str, token: str | None = None) -> str:
             if path.name == "example-repo.git" and args[0] == "fetch":
@@ -261,7 +261,7 @@ def test_preparation_failure_through_worker_preserves_exit_category(
             return original_git(path, *args, token=token)
 
         monkeypatch.setattr(worktree_hooks, "verify_run_hooks", constant(None))
-        monkeypatch.setattr(worktree_git, "git", git)
+        monkeypatch.setattr(worktree_git, "run", git)
         monkeypatch.setattr(credentials, "fetch_token", constant(None))
         expected_rc = host_execution.SUBPROCESS_ERROR_EXIT
         expected_log = (
