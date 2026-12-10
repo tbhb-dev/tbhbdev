@@ -257,6 +257,7 @@ cli_py_library(
     srcs = ["runner.py"],
     imports = [".."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:arguments"],
 )
 
 cli_py_library(

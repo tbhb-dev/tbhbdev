@@ -405,6 +405,7 @@ ignore-docstrings = true
 # on purpose; the baseline names the existing violations and may only shrink.
 [tool.support-guard]
 modules = [
+  "support/arguments.py",
   "support/base_dirs.py",
   "support/design_report.py",
   "support/exit_codes.py",

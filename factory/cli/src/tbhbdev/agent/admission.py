@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.support import locks
+from tbhbdev.support import arguments, locks
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -224,12 +224,12 @@ def count_main(argv: list[str], prog: str) -> int:
     """
     parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument("accounts", nargs="*")
+    args = arguments.parse(parser, argv)
+    if isinstance(args, int):
+        return args
     try:
-        args = parser.parse_args(argv)
         total, recent = active_count(ROOT, tuple(args.accounts))
         print(total, recent)
-    except SystemExit as exc:
-        return int(exc.code or 0)
     except (Invalid, OSError) as exc:
         print(f"{prog}: {exc}", file=sys.stderr)
         return 1
@@ -244,13 +244,13 @@ def main(argv: list[str], prog: str) -> int:
     parser.add_argument("profile", type=Profile, choices=list(Profile))
     parser.add_argument("limit", type=int)
     parser.add_argument("accounts", nargs="*")
+    args = arguments.parse(parser, argv)
+    if isinstance(args, int):
+        return args
     try:
-        args = parser.parse_args(argv)
         owner_ids = _owner_ids(tuple(args.accounts))
         with _available(ROOT, args.host, args.profile, args.limit, owner_ids):
             return 0
-    except SystemExit as exc:
-        return int(exc.code or 0)
     except SlotFullError:
         print(SLOT_FULL)
         return 0

@@ -12,6 +12,7 @@ from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host import configuration, dispatcher
+from tbhbdev.support import arguments as parsing
 
 if TYPE_CHECKING:
     import argparse
@@ -45,10 +46,9 @@ def main(argv: list[str], prog: str) -> int:
         if verb == "launch":
             return telemetry.command(invoke)
         return invoke()
-    try:
-        args = arguments.parser(prog).parse_args(argv) if argv else None
-    except SystemExit as exc:
-        return int(exc.code or 0)
+    args = parsing.parse(arguments.parser(prog), argv) if argv else None
+    if isinstance(args, int):
+        return args
     return dispatch(args, prog)
 
 

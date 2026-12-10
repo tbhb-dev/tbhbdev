@@ -19,6 +19,17 @@ filegroup(
 )
 
 cli_py_test(
+    name = "test_arguments",
+    srcs = ["test_arguments.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:arguments",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
     name = "test_git_io",
     srcs = ["test_git_io.py"],
     imports = ["../.."],
