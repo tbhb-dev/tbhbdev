@@ -8,6 +8,11 @@ A walking skeleton for the events service, built as `tbhbdev-events`. It runs wi
 
 Listen address: `--listen` or `TBHBDEV_EVENTS_LISTEN`, default `:8080`.
 
+`serve` requires repository patterns in `TBHBDEV_EVENTS_REPOSITORIES`, which `--repositories` overrides.
+Use a comma-separated list of `owner/name` patterns, such as `tbhb-dev/*,!tbhb-dev/*-spike`.
+The webhook adapter skips repositories outside the list or covered by any exclusion and passes through organization events without a repository.
+The running server currently exposes health probes. Webhook listener and store wiring is pending.
+
 The leaves run on the shared factory support packages: `command` builds the root, `errs` maps errors to exit codes, and `output` writes results and diagnostics.
 
 Layers and their import contract: `.go-arch-lint.yml`.
