@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics
+# cspell:words gometrics servicecheck
 
 import argparse
 import asyncio
