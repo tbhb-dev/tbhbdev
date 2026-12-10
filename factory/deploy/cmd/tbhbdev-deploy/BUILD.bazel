@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "agent.go",
         "main.go",
+        "promote.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/deploy/cmd/tbhbdev-deploy",
     visibility = ["//visibility:private"],
@@ -25,6 +26,9 @@ go_binary(
 
 go_test(
     name = "tbhbdev-deploy_test",
-    srcs = ["agent_internal_test.go"],
+    srcs = [
+        "agent_internal_test.go",
+        "promote_internal_test.go",
+    ],
     embed = [":tbhbdev-deploy_lib"],
 )

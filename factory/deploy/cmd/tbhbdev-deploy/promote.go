@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type promoteConfig struct {
+	KeyFile     string            `json:"key_file"`
+	Dir         string            `json:"dir"`
+	Listen      string            `json:"listen"`
+	ReleasesURL string            `json:"releases_url"`
+	AppliedURL  string            `json:"applied_url"`
+	Components  map[string]string `json:"components"`
+}
+
+type promoter struct {
+	promoteConfig
+	key ed25519.PrivateKey
+}
+
+type release struct {
+	Tag    string `json:"tag_name"`
+	Assets []struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+	}
+}
+
+// newPromoter reads the Base64 Ed25519 seed from the key file.
+func newPromoter(c promoteConfig) (*promoter, error) {
+	data, err := os.ReadFile(c.KeyFile)
+	if err != nil {
+		return nil, err
+	}
+	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return nil, fmt.Errorf("key file %s must hold a Base64 Ed25519 seed", c.KeyFile)
+	}
+	return &promoter{promoteConfig: c, key: ed25519.NewKeyFromSeed(seed)}, nil
+}
+
+// promote writes the dqt lock from the newest releases, then the prd lock when
+// dqt applied every image of its lock and nobody holds prd.
+func (p *promoter) promote() error {
+	return errors.Join(p.promoteDqt(), p.promotePrd())
+}
+
+func (p *promoter) promoteDqt() error {
+	var releases []release // newest first
+	if err := get(p.ReleasesURL, &releases); err != nil {
+		return err
+	}
+	images := map[string]string{}
+	for component, prefix := range p.Components {
+		image, err := newestImage(releases, prefix)
+		if err != nil {
+			return fmt.Errorf("%s: %w", component, err)
+		}
+		images[component] = image
+	}
+	return p.writeLock("dqt", images)
+}
+
+func newestImage(releases []release, prefix string) (string, error) {
+	for _, r := range releases {
+		if !strings.HasPrefix(r.Tag, prefix+"/v") {
+			continue
+		}
+		for _, asset := range r.Assets {
+			if asset.Name != "release-image.json" {
+				continue
+			}
+			var info struct{ Image string }
+			if err := get(asset.URL, &info); err != nil {
+				return "", err
+			}
+			if !pinnedImage.MatchString(info.Image) {
+				return "", fmt.Errorf("release %s names an unpinned image %q", r.Tag, info.Image)
+			}
+			return info.Image, nil
+		}
+		return "", fmt.Errorf("release %s has no release-image.json", r.Tag)
+	}
+	return "", fmt.Errorf("no release with tag prefix %s/v", prefix)
+}
+
+func (p *promoter) promotePrd() error {
+	if _, err := os.Stat(filepath.Join(p.Dir, "hold-prd")); !os.IsNotExist(err) {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(p.Dir, "dqt.json"))
+	if err != nil {
+		return err
+	}
+	var signed signedLock
+	var lock struct{ Images map[string]string }
+	if err := errors.Join(json.Unmarshal(data, &signed), json.Unmarshal(signed.Payload, &lock)); err != nil {
+		return err
+	}
+	var applied map[string]result
+	if err := get(p.AppliedURL, &applied); err != nil {
+		return err
+	}
+	for component, image := range lock.Images {
+		if got := applied[component]; got.Image != image || got.Check != "passed" {
+			return nil
+		}
+	}
+	return p.writeLock("prd", lock.Images)
+}
+
+func (p *promoter) writeLock(environment string, images map[string]string) error {
+	payload, err := json.Marshal(map[string]any{"environment": environment, "images": images})
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(signedLock{Payload: payload, Signature: ed25519.Sign(p.key, payload)})
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(p.Dir, environment+".json")
+	if err := os.WriteFile(path+".tmp", data, 0600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
