@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -89,16 +90,16 @@ func TestLogRepairFloorReadError(t *testing.T) {
 func TestNewRecorderWithoutLedger(t *testing.T) {
 	t.Parallel()
 
-	_, err := newRecorder("configured", nil, nil, nil, slog.New(slog.DiscardHandler))
+	_, err := newRecorder(true, nil, nil, nil, slog.New(slog.DiscardHandler))
 	if !errors.Is(err, recorder.ErrNoLedger) {
 		t.Fatalf("newRecorder error = %v, want %v", err, recorder.ErrNoLedger)
 	}
 }
 
-func TestNewRecorderWithoutEndpoint(t *testing.T) {
+func TestNewRecorderWithoutExport(t *testing.T) {
 	t.Parallel()
 
-	consumer, err := newRecorder("", nil, nil, nil, slog.New(slog.DiscardHandler))
+	consumer, err := newRecorder(false, nil, nil, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func TestNewRecorderWithoutEndpoint(t *testing.T) {
 	}
 }
 
-func TestNewRecorderWithEndpoint(t *testing.T) {
+func TestNewRecorderWithExport(t *testing.T) {
 	t.Parallel()
 
 	reader := sdkmetric.NewManualReader()
@@ -129,7 +130,7 @@ func TestNewRecorderWithEndpoint(t *testing.T) {
 	var ledger stubLedger
 
 	consumer, err := newRecorder(
-		"configured",
+		true,
 		provider.Meter("test"),
 		ledger,
 		ledger,
@@ -175,19 +176,8 @@ func checkEventCounter(t *testing.T, reader *sdkmetric.ManualReader) {
 }
 
 func TestRunWithoutReconciler(t *testing.T) {
-	for _, name := range []string{appIDEnv, installationIDEnv, appKeyFileEnv, apiURLEnv, "OTEL_EXPORTER_OTLP_ENDPOINT"} {
-		t.Setenv(name, "")
-	}
-
-	dir := t.TempDir()
-	secretFile := filepath.Join(dir, "secret")
-	t.Setenv("WEBHOOK_SECRET_FILE", secretFile)
-	t.Setenv("STORE_FILE", filepath.Join(dir, "store.db"))
-
-	err := os.WriteFile(secretFile, []byte("test secret"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
+	setupTestService(t)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 
 	address := httptest.NewUnstartedServer(nil)
 	addr := address.Listener.Addr().String()
@@ -208,7 +198,7 @@ func TestRunWithoutReconciler(t *testing.T) {
 
 	for probe(addr) != 0 {
 		select {
-		case err = <-done:
+		case err := <-done:
 			t.Fatalf("service exited before it was healthy: %v", err)
 		case <-ctx.Done():
 			t.Fatalf("service did not become healthy, shutdown error = %v", <-done)
@@ -218,7 +208,7 @@ func TestRunWithoutReconciler(t *testing.T) {
 
 	cancel()
 
-	err = <-done
+	err := <-done
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,6 +216,135 @@ func TestRunWithoutReconciler(t *testing.T) {
 	if bytes.Count(logs.Bytes(), []byte(`"level":"INFO","msg":"reconciler disabled"`)) != 1 {
 		t.Fatalf("want one INFO line for the disabled reconciler, got %s", logs.String())
 	}
+}
+
+func setupTestService(t *testing.T) string {
+	t.Helper()
+
+	for _, name := range []string{appIDEnv, installationIDEnv, appKeyFileEnv, apiURLEnv} {
+		t.Setenv(name, "")
+	}
+
+	dir := t.TempDir()
+	secretFile := filepath.Join(dir, "secret")
+	storeFile := filepath.Join(dir, "store.db")
+
+	t.Setenv("WEBHOOK_SECRET_FILE", secretFile)
+	t.Setenv("STORE_FILE", storeFile)
+
+	err := os.WriteFile(secretFile, []byte("test secret"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return storeFile
+}
+
+func TestRunTelemetry(t *testing.T) {
+	const metricsPath = "/collector/v1/metrics"
+
+	requests := make(chan string, 2)
+	collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+		requests <- req.URL.Path
+	}))
+
+	defer collector.Close()
+
+	base := collector.URL + "/collector/"
+	for _, test := range []struct {
+		name, endpoint, fallback, disabled string
+		wantExport                         bool
+	}{
+		{name: "unset", endpoint: "", fallback: "", disabled: "", wantExport: false},
+		{name: "fallback only", endpoint: "", fallback: base, disabled: "", wantExport: false},
+		{name: "SDK off", endpoint: base, fallback: "", disabled: " TRUE ", wantExport: false},
+		{name: "blocked host", endpoint: "http://192.0.2.1:4318", fallback: "", disabled: "", wantExport: false},
+		{name: "allowed explicit endpoint", endpoint: " " + base + " ", fallback: "", disabled: "", wantExport: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", test.endpoint)
+			t.Setenv("TBHB_TELEMETRY_ENDPOINT", test.fallback)
+			t.Setenv("OTEL_SDK_DISABLED", test.disabled)
+			t.Setenv("TBHB_TELEMETRY_ALLOW_HOSTS", "192.0.2.2")
+			t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", collector.URL+"/override")
+
+			pending := runQueuedJob(t)
+
+			select {
+			case path := <-requests:
+				if !test.wantExport || path != metricsPath || pending != 0 {
+					t.Errorf(
+						"export to %q with %d pending jobs, want export = %t to %q",
+						path, pending, test.wantExport, metricsPath,
+					)
+				}
+			default:
+				if test.wantExport || pending != 1 {
+					t.Errorf("no export with %d pending jobs, want export = %t", pending, test.wantExport)
+				}
+			}
+		})
+	}
+}
+
+// stopAfterRecord ends the service after the queued job reaches its recorder.
+type stopAfterRecord struct {
+	stop context.CancelFunc
+}
+
+func (h stopAfterRecord) Write(record []byte) (int, error) {
+	if bytes.Contains(record, []byte(`"msg":"ci job finished"`)) ||
+		bytes.Contains(record, []byte(`"msg":"recording failed"`)) {
+		h.stop()
+	}
+
+	return len(record), nil
+}
+
+func runQueuedJob(t *testing.T) int {
+	t.Helper()
+
+	file := setupTestService(t)
+
+	repo, err := store.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = repo.Enqueue("delivery", "workflow_job", []byte(jobBody))
+
+	err = errors.Join(err, repo.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	log := slog.New(slog.NewJSONHandler(stopAfterRecord{stop: cancel}, nil))
+
+	err = run(ctx, "127.0.0.1:0", log)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		t.Fatal("service did not record the queued job")
+	}
+
+	repo, err = store.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := repo.Pending(1)
+
+	err = errors.Join(err, repo.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return len(entries)
 }
 
 func TestReconcilerConfigDisabled(t *testing.T) {

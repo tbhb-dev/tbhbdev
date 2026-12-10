@@ -16,7 +16,7 @@ Runtime configuration validation in `factory/config` uses typed Go methods and a
 
 ### Decision and rationale
 
-`tbhbdev-next` runs on fast paths such as harness hooks and command dispatch where startup latency and binary size matter. Benchmarking five validation approaches on a single-port schema (Go 1.27.3, `darwin/arm64`, `cgo` off) showed that standard-library Go methods don't add external modules, produce the smallest binary, and perform the least package initialization work. See [Validation costs](../../../docs/designs/go-cli-bootstrap/D-validation.md) for the probe setup and measurements.
+`tbhbdev-next` runs on fast paths such as harness hooks and command dispatch where startup latency and binary size matter. Benchmarking five validation approaches on a single-port schema (Go 1.27.3, `darwin/arm64`, `cgo` off) showed that standard-library Go methods don't add external modules, produce the smallest binary, and perform the least package initialization work. See [Validation costs](../../designs/go-cli-bootstrap/D-validation.md) for the probe setup and measurements.
 
 | Approach | External modules | Binary bytes | Init ms | Median spawn ms |
 | --- | ---: | ---: | ---: | ---: |
@@ -32,7 +32,7 @@ Using typed Go methods also gives direct control over key-specific error paths, 
 
 Every constraint change must include a shared fixture that exercises the rule in Go and CUE.
 
-- **CUE schema**: [`analytics.cue`](../../schemas/analytics.cue) defines `#Analytics` with the key types, bounds, non-blank string rule, and distinct-role constraint.
-- **Shared fixtures**: [`testdata/analytics-settings`](../../schemas/testdata/analytics-settings/valid_empty.toml) holds `valid_*.toml` and `invalid_*.toml` tables under `factory/cli/schemas/testdata/analytics-settings/`.
+- **CUE schema**: [`analytics.cue`](../../../cli/schemas/analytics.cue) defines `#Analytics` with the key types, bounds, non-blank string rule, and distinct-role constraint.
+- **Shared fixtures**: [`testdata/analytics-settings`](../../../cli/schemas/testdata/analytics-settings/valid_empty.toml) holds `valid_*.toml` and `invalid_*.toml` tables under `factory/cli/schemas/testdata/analytics-settings/`.
 - **Go loader test**: `TestSharedFixtures` in [`load_test.go`](../../../config/load/load_test.go) loads each fixture through `factory/config/load` and checks that `valid_*` fixtures succeed and `invalid_*` fixtures fail.
-- **CUE schema test**: `test_analytics_schema_matches_shared_fixture` in [`test_content_review.py`](../../tests/integration/test_content_review.py) runs `cue vet` against `#Analytics` for each fixture.
+- **CUE schema test**: `test_analytics_schema_matches_shared_fixture` in [`test_content_review.py`](../../../cli/tests/integration/test_content_review.py) runs `cue vet` against `#Analytics` for each fixture.
