@@ -299,7 +299,7 @@ func (s *Source) fetch(ctx context.Context) (string, error) {
 	}
 
 	var reply struct {
-		ExpiresAt time.Time `json:"expires_at"` //nolint:tagliatelle // GitHub defines this field with an underscore.
+		ExpiresAt time.Time `json:"expires_at"`
 		Token     string    `json:"token"`
 	}
 

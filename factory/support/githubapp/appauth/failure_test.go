@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -31,7 +32,8 @@ const (
 func checkAuthError(t *testing.T, err error) {
 	t.Helper()
 
-	if err != appauth.ErrAuth { //nolint:err113,errorlint // The contract requires the same static error without a wrapper.
+	// The contract requires the static error itself, with no wrapper.
+	if !errors.Is(err, appauth.ErrAuth) || errors.Unwrap(err) != nil {
 		t.Error("failure didn't return the static error")
 	}
 }
