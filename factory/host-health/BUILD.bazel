@@ -36,6 +36,8 @@ GO_TARGETS = [
     "//factory/host-health/internal/hosthealth:hosthealth_test",
 ]
 
+SIBLINGS = ["//factory/support:go.mod"]
+
 golangci_lint_test(
     name = "golangci_lint_test",
     srcs = GO_TARGETS,
@@ -45,6 +47,8 @@ golangci_lint_test(
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
+    # Support exports APIs used by other modules.
+    filter = "^github\\.com/tbhb-dev/tbhbdev/factory/host-health(/|$)",
 )
 
 go_fix_test(
@@ -53,6 +57,7 @@ go_fix_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@host_health_go_mod_proxy//:proxy",
+    siblings = SIBLINGS,
 )
 
 go_arch_lint_test(
@@ -61,22 +66,31 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
+    siblings = SIBLINGS,
 )
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support/errs:repo_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@host_health_go_mod_proxy//:proxy",
+    siblings = SIBLINGS,
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support/errs:repo_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@host_health_go_mod_proxy//:proxy",
+    siblings = SIBLINGS,
 )
 
 govulncheck_test(
@@ -86,6 +100,7 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@host_health_go_mod_proxy//:proxy",
+    siblings = SIBLINGS,
 )
 
 format_test(

@@ -16,6 +16,8 @@ import (
 	"os"
 	"strings"
 
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
+
 	sdk "go.temporal.io/sdk/client"
 )
 
@@ -31,12 +33,8 @@ const (
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
 
-// Exit codes of the host-health process.
-const (
-	exitOK      = 0 // The worker stopped after a stop signal.
-	exitFailure = 1 // The worker could not serve and stopped.
-	exitUsage   = 2 // A flag is missing or invalid.
-)
+// exitUsage preserves the host-health flag error status.
+const exitUsage = 2
 
 var errNoCertificate = errors.New("no certificate in file")
 
@@ -109,11 +107,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	if err != nil {
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
-
-		return exitFailure
 	}
 
-	return exitOK
+	return errs.ExitCode(err).Int()
 }
 
 // isCommand reports whether args start with the two command words.

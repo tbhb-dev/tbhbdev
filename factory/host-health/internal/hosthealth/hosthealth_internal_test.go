@@ -4,6 +4,7 @@
 package hosthealth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -34,6 +35,7 @@ const (
 	pollWait    = 50 * time.Millisecond
 	testHost    = "build-1"
 	hostFlag    = "-host"
+	hostsFlag   = "-hosts"
 	addressFlag = "-address"
 )
 
@@ -85,7 +87,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	require.False(t, polled(hostQueue+testHost, enumspb.TASK_QUEUE_TYPE_WORKFLOW), "workflow poller on the host queue")
 
 	stop()
-	require.Equal(t, exitOK, <-done)
+	require.Equal(t, 0, <-done)
 }
 
 // freeAddress returns a loopback address that nothing listens on.
@@ -154,7 +156,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	}, pollTimeout, pollWait, "/readyz did not turn ready once the server opened")
 
 	stop()
-	require.Equal(t, exitOK, <-done)
+	require.Equal(t, 0, <-done)
 	require.Equal(t, 0, status(t.Context(), "http://"+health+"/healthz"), "health server still serving after the drain")
 }
 
@@ -206,15 +208,29 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "h", "-tls-cert", "c"},
 		{hostFlag, "h", "-tls-key", "k"},
 		{scheduleCommand, applyCommand},
-		{scheduleCommand, applyCommand, "-hosts", "h", hostFlag, "h"},
+		{scheduleCommand, applyCommand, hostsFlag, "h", hostFlag, "h"},
 		{"certificate", "status"},
 		{hostFlag, "h", "-renew-url", "u"},
 		{hostFlag, "h", "-renew-root", "r"},
 		{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
 		{"certificate", "status", "-nope"},
 	} {
-		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
+		var stderr bytes.Buffer
+
+		require.Equal(t, 2, Run(t.Context(), args, t.Output(), &stderr), "Run(%q)", args)
+		require.Contains(t, stderr.String(), "usage: host-health ", "Run(%q)", args)
+		require.NotContains(t, stderr.String(), "-nope", "Run(%q)", args)
 	}
+}
+
+func TestRunReportsFailure(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+
+	args := []string{hostFlag, testHost, "-tls-ca", filepath.Join(t.TempDir(), "missing.pem")}
+	require.Equal(t, 1, Run(t.Context(), args, t.Output(), &stderr))
+	require.Contains(t, stderr.String(), "configure TLS")
 }
 
 func TestTLSConfig(t *testing.T) {

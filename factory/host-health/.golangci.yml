@@ -72,6 +72,10 @@ linters:
             - pkg: log$
               desc: "Use log/slog instead"
 
+    gomoddirectives:
+      # The Go module checks provide ../support as a sibling module.
+      replace-local: true
+
     gomodguard_v2:
       blocked:
         - module: github.com/golang/protobuf

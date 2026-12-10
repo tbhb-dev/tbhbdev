@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 )
 
 const (
@@ -70,11 +72,9 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "host-health:", err)
-
-		return exitFailure
 	}
 
-	return exitOK
+	return errs.ExitCode(err).Int()
 }
 
 func loadRoots(path string) (*x509.CertPool, error) {

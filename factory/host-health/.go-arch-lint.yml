@@ -15,6 +15,7 @@ components:
   hosthealth: {in: internal/hosthealth}
 
 vendors:
+  errs: {in: go.tbhb.dev/tbhbdev/factory/support/errs}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
@@ -27,4 +28,4 @@ deps:
     canUse: [testscript]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [otel, temporal, testify]
+    canUse: [errs, otel, temporal, testify]
