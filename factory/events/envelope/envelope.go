@@ -6,11 +6,11 @@
 package envelope
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
@@ -24,7 +24,9 @@ const (
 	// BodyHashHeader is the message header that carries the body hash.
 	BodyHashHeader = "Event-Body-SHA256"
 
-	subjectPrefix = "events."
+	subjectPrefix   = "events."
+	encodedFields   = 6
+	repositoryField = 4
 )
 
 var (
@@ -38,36 +40,50 @@ var (
 )
 
 // Envelope is one event as stored and delivered.
-//
-//nolint:tagliatelle // The envelope uses the gateway protocol field names.
 type Envelope struct {
-	Type       string  `json:"type"`
-	Provider   string  `json:"provider"`
-	Event      string  `json:"event"`
-	Delivery   string  `json:"delivery"`
-	Repository *string `json:"repository"`
-	ReceivedAt string  `json:"received_at"`
+	Type       string
+	Provider   string
+	Event      string
+	Delivery   string
+	Repository *string
+	ReceivedAt string
 	// Payload is the provider body, kept as the bytes that were signed.
-	Payload []byte `json:"-"`
+	Payload []byte
 	// Projected replaces Payload in the encoding when it is not nil.
-	Projected []byte `json:"-"`
+	Projected []byte
 }
 
-// Encode returns the envelope as JSON with the payload appended as it is.
-func (e Envelope) Encode() []byte {
-	//nolint:errcheck,errchkjson // Envelope metadata contains only strings and null.
-	data, _ := json.Marshal(e)
+// Encode returns the envelope as JSON with the payload appended as it is, so
+// a full payload keeps its signed bytes.
+func (e Envelope) Encode() ([]byte, error) {
+	var repository string
+	if e.Repository != nil {
+		repository = *e.Repository
+	}
+
+	fields := make([]string, 0, encodedFields)
+
+	for _, value := range []string{e.Type, e.Provider, e.Event, e.Delivery, repository, e.ReceivedAt} {
+		quoted, err := json.Marshal(value)
+		if err != nil {
+			return nil, fmt.Errorf("encode envelope field: %w", err)
+		}
+
+		fields = append(fields, string(quoted))
+	}
+
+	if e.Repository == nil {
+		fields[repositoryField] = "null"
+	}
 
 	payload := e.Payload
 	if e.Projected != nil {
 		payload = e.Projected
 	}
 
-	// Append the retained JSON directly so full payloads keep their signed bytes.
-	data = append(bytes.TrimSuffix(data, []byte("}")), `,"payload":`...)
-	data = append(data, payload...)
-
-	return append(data, '}')
+	return []byte(`{"type":` + fields[0] + `,"provider":` + fields[1] + `,"event":` + fields[2] +
+		`,"delivery":` + fields[3] + `,"repository":` + fields[repositoryField] +
+		`,"received_at":` + fields[5] + `,"payload":` + string(payload) + "}"), nil
 }
 
 // Subject returns the subject the envelope is published on.

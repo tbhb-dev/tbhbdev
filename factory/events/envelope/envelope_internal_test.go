@@ -34,7 +34,7 @@ func eventEnvelope(provider, event string, payload []byte) Envelope {
 func TestEncode(t *testing.T) {
 	t.Parallel()
 
-	repo := "tbhb-dev/tbhbdev"
+	repo, escaped := "tbhb-dev/tbhbdev", "a<b&"
 	head := `{"type":"event","provider":"github","event":"issues","delivery":"d1",`
 
 	for _, test := range []struct {
@@ -57,12 +57,18 @@ func TestEncode(t *testing.T) {
 			head + `"repository":null,"received_at":"` + receivedAt + `","payload":{"truncated":true}}`,
 			githubEnvelope(nil, []byte("{}"), []byte(`{"truncated":true}`)),
 		},
+		{
+			"strings escape as the gateway did",
+			head + `"repository":"a\u003cb\u0026","received_at":"` + receivedAt + `","payload":{}}`,
+			githubEnvelope(&escaped, []byte("{}"), nil),
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := string(test.in.Encode()); got != test.want {
-				t.Errorf("Encode() = %s, want %s", got, test.want)
+			got, err := test.in.Encode()
+			if err != nil || string(got) != test.want {
+				t.Errorf("Encode() = %s, %v, want %s", got, err, test.want)
 			}
 		})
 	}

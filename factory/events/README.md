@@ -14,4 +14,4 @@ The module has four layers. `cmd` and `internal/cli` wire the process. `internal
 
 Build it with `bazelisk build //factory/events/cmd/tbhbdev-events`.
 
-The `envelope` package is public. It defines the event envelope, its subject and delivery key, the event check, the GitHub event and delivery patterns, and the body hash. It imports only the standard library.
+Other modules import `envelope`, which defines the event envelope, its subject and delivery key, the event check, the GitHub event and delivery patterns, and the body hash. Its imports are all standard library.
