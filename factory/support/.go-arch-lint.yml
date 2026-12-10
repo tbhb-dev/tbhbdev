@@ -20,6 +20,7 @@ components:
   testkit: {in: testkit}
   errs: {in: errs}
   telemetry: {in: telemetry}
+  git: {in: git}
   github: {in: github}
 
 # The factory modules the support module must never import. No component
@@ -30,6 +31,7 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   rapid: {in: pgregory.net/rapid}
   gogithub: {in: github.com/google/go-github/v93/**}
+  gogit: {in: [github.com/go-git/go-git/v5, github.com/go-git/go-git/v5/**]}
   cli: {in: go.tbhb.dev/tbhbdev/factory/cli/**}
   config: {in: go.tbhb.dev/tbhbdev/factory/config/**}
   x: {in: go.tbhb.dev/tbhbdev/factory/x/**}
@@ -47,4 +49,7 @@ deps:
     canUse: [cobra, pflag, testscript]
   errs: {mayDependOn: [errs], canUse: [rapid]}
   telemetry: {mayDependOn: [telemetry]}
+  git:
+    mayDependOn: [git, errs, process]
+    canUse: [gogit, rapid]
   github: {mayDependOn: [github], canUse: [gogithub]}

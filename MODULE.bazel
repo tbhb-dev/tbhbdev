@@ -179,6 +179,7 @@ use_repo(
     "com_fillmore_labs_errortype",
     "com_github_coder_websocket",
     "com_github_creack_pty",
+    "com_github_go_git_go_git_v5",
     "com_github_go_logr_logr",
     "com_github_google_go_github_v93",
     "com_github_modelcontextprotocol_go_sdk",
