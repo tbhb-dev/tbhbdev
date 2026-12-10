@@ -4,7 +4,7 @@ Status: proposal, not reviewed. The `file:line` references and source line numbe
 
 ## 1. Goal and scope
 
-Under D7, reconciliation repairs missed deliveries without calling the redelivery API. It runs incrementally every 15 minutes and checks open PRs each night (`docs/architecture/decisions/0007-reconciliation-is-the-only-healer.md:4`). This design covers reconciliation and backfill for the pull request metrics the service emits today. Both use the [installation token source](../../internal/appauth).
+Under D7, reconciliation repairs missed deliveries without calling the redelivery API. It runs incrementally every 15 minutes and checks open PRs each night (`docs/architecture/decisions/0007-reconciliation-is-the-only-healer.md:4`). This design covers reconciliation and backfill for the pull request metrics the service emits today. Both use the [installation token source](../../../support/githubapp/appauth).
 
 REST can repair two PR metrics that the service records today from `pull_request` `closed` webhook bodies. Both the `github.pr.merges` counter and the `github.pr.cycle_time` histogram have a `repository` attribute. For the histogram, also include `state` and `start_source` (`internal/recorder/recorder.go:127-133`, `:177-195`). Repairs must reproduce these series using the same `cycleStart` logic (`internal/recorder/recorder.go:197-222`).
 
@@ -14,7 +14,7 @@ The other metrics fall outside this design because REST can’t rebuild them or 
 
 | Piece | Where | What it gives the reconciler |
 | --- | --- | --- |
-| Token source | [Token source, lines 166 to 184](../../internal/appauth/appauth.go) | `Token` caches until 5 minutes remain. `Renew` always fetches. The source satisfies the client’s [`TokenSource` interface, lines 72 to 78](../../internal/ghclient/ghclient.go) |
+| Token source | [Token source, lines 166 to 184](../../../support/githubapp/appauth/appauth.go) | `Token` caches until 5 minutes remain. `Renew` always fetches. The source satisfies the client’s [`TokenSource` interface, lines 72 to 78](../../internal/ghclient/ghclient.go) |
 | GitHub client | [Send path, lines 184 to 229](../../internal/ghclient/ghclient.go) | Budget wait per send, `If-None-Match`, one `Renew` after a 401 (`:214-215`), primary and secondary backoff, `Link` paging (`:491-519`) |
 | Request budget | `internal/budget/budget.go:23-28` | Priorities `Incremental`, `Sweep` and `Backfill` already exist below `Webhook` |
 | PR lister | `internal/backfill/backfill.go:59-105` | Created-order list of all PRs with a page cap and a URL for continuing the list |
@@ -29,7 +29,7 @@ The other metrics fall outside this design because REST can’t rebuild them or 
 3. Wiring in `main`. `main` builds no token source, budget or GitHub client, and never reads `GITHUB_APP_KEY_FILE` (`cmd/github-metrics/main.go:76-150`), even when the host supplies that variable.
 4. An updated-order lister. `backfill.List` hardcodes `sort=created&direction=asc` and `budget.Backfill` (`internal/backfill/backfill.go:66-69`), and `Record` lacks `node_id`, `updated_at`, `body` and the repository (`internal/backfill/backfill.go:27-36`).
 5. A way to clear a stored `ETag`. On receipt, the client [stores a tag in memory, lines 332 to 343](../../internal/ghclient/ghclient.go). Its [`ETags` interface, lines 103 to 124](../../internal/ghclient/ghclient.go), exposes `Get` and `Set`. `Set(url, "")` clears the tag because `send` [skips an empty tag, line 293](../../internal/ghclient/ghclient.go). Clearing a tag has no named operation.
-6. The [access-token request, line 226](../../internal/appauth/appauth.go), omits a body and leaves the token permissions unrestricted by the request. Appendix B limits them to metadata and pull requests (`docs/architecture/appendix-b-app-permissions-and-events.md:109`). For the issuer, the code [sets `iss` to the numeric App ID, lines 189 to 192](../../internal/appauth/appauth.go). Appendix B specifies the client ID (`docs/architecture/appendix-b-app-permissions-and-events.md:107`). Either ID is valid as `iss` on GitHub (unverified here).
+6. The [access-token request, line 226](../../../support/githubapp/appauth/appauth.go), omits a body and leaves the token permissions unrestricted by the request. Appendix B limits them to metadata and pull requests (`docs/architecture/appendix-b-app-permissions-and-events.md:109`). For the issuer, the code [sets `iss` to the numeric App ID, lines 189 to 192](../../../support/githubapp/appauth/appauth.go). Appendix B specifies the client ID (`docs/architecture/appendix-b-app-permissions-and-events.md:107`). Either ID is valid as `iss` on GitHub (unverified here).
 
 ## 4. GitHub calls and their cost
 
@@ -49,7 +49,7 @@ For about 50 repositories, a run takes about 51 requests when lists fit on one p
 
 Whether the token exchange counts against the installation’s REST limit is unverified.
 
-`main` creates one instance of [`Source`](../../internal/appauth/appauth.go) and passes a pointer to the client as its [`TokenSource`](../../internal/ghclient/ghclient.go). Before each send the client calls `Token`. After a 401 it calls `Renew` once, and a second 401 returns a [`*StatusError`, lines 214 to 224](../../internal/ghclient/ghclient.go). When the source fails, the client returns [`ErrTokenSource` without source text, lines 263 to 280](../../internal/ghclient/ghclient.go). For a failure the source [logs its stage and status, lines 211 to 215](../../internal/appauth/appauth.go). If a refresh fails, `Token` returns a cached token while valid and clears it once it expires. When callers see the same 401, they generally share an exchange: after waiting for the mutex, `Renew` reuses a valid token another caller fetched.
+`main` creates one instance of [`Source`](../../../support/githubapp/appauth/appauth.go) and passes a pointer to the client as its [`TokenSource`](../../internal/ghclient/ghclient.go). Before each send the client calls `Token`. After a 401 it calls `Renew` once, and a second 401 returns a [`*StatusError`, lines 214 to 224](../../internal/ghclient/ghclient.go). When the source fails, the client returns [`ErrTokenSource` without source text, lines 263 to 280](../../internal/ghclient/ghclient.go). For a failure the source [logs its stage and status, lines 211 to 215](../../../support/githubapp/appauth/appauth.go). If a refresh fails, `Token` returns a cached token while valid and clears it once it expires. When callers see the same 401, they generally share an exchange: after waiting for the mutex, `Renew` reuses a valid token another caller fetched.
 
 ## 5. The idempotency key
 
@@ -127,7 +127,7 @@ Line counts are estimates of added Go lines, tests included, each under 400.
 | --- | --- | --- | --- | --- |
 | A | `milestones` bucket, `ClaimMilestone`, `RepairFloor`, and watermark reads and writes | `internal/store/store.go`, `internal/store/store_test.go` | 250 | none |
 | B | Add `ClosedPR` and `RecordClosed` with eligibility checks through the `Ledger` interface. Make webhook `Record` claim before any `Add` and add the `no_node_id` drop reason. Add `recorder.New(meter, ledger)` and pass the store from `main` to start claiming in this release | `internal/recorder/recorder.go`, `internal/recorder/recorder_test.go`, `cmd/github-metrics/main.go`, `cmd/github-metrics/main_test.go` | 360 | Merge after A. Development can proceed in parallel against a fake `Ledger` |
-| C | Narrow the token request to metadata and pull requests read | [App token source](../../internal/appauth/appauth.go) and [its tests](../../internal/appauth/appauth_test.go) | 80 | none |
+| C | Narrow the token request to metadata and pull requests read | [App token source](../../../support/githubapp/appauth/appauth.go) and [its tests](../../../support/githubapp/appauth/appauth_test.go) | 80 | none |
 | D | Cache the repository list and add a bounded walk in order of update time. Clear tags on later pages. Return `ClosedPR` values and the newest `updated_at` | `internal/reconcile/list.go`, `internal/reconcile/list_test.go`, `internal/reconcile/BUILD.bazel` | 320 | none |
 | E | One run: per-repository walk, `RecordClosed` calls, watermark advance, first-page tag clear, the failure table as a run result | `internal/reconcile/run.go`, `internal/reconcile/run_test.go`, `internal/reconcile/BUILD.bazel` | 320 | D and interfaces from A and B |
 | F | Scheduler: startup run, 15-minute ticker, deadline, self-metrics and run logs | `internal/reconcile/loop.go`, `internal/reconcile/loop_test.go`, `internal/reconcile/BUILD.bazel` | 250 | E |

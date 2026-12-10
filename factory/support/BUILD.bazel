@@ -15,6 +15,13 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+# The github-metrics module requires this module and replaces it with ../support.
+# Its module checks read the support sources through module_files.
+exports_files(
+    ["go.mod"],
+    visibility = ["//factory/github-metrics:__pkg__"],
+)
+
 filegroup(
     name = "module_files",
     srcs = [
@@ -28,6 +35,8 @@ filegroup(
         "//factory/support/fixtures/legal:repo_files",
         "//factory/support/git:repo_files",
         "//factory/support/github:repo_files",
+        "//factory/support/githubapp/appauth:repo_files",
+        "//factory/support/githubapp/budget:repo_files",
         "//factory/support/output:repo_files",
         "//factory/support/process:repo_files",
         "//factory/support/process/processtest:repo_files",
@@ -36,6 +45,7 @@ filegroup(
         "//factory/support/telemetry:repo_files",
         "//factory/support/testkit:repo_files",
     ],
+    visibility = ["//factory/github-metrics:__pkg__"],
 )
 
 go_library(
@@ -53,6 +63,8 @@ SUPPORT_GO_TARGETS = [
     "//factory/support/files/filestest",
     "//factory/support/git",
     "//factory/support/github",
+    "//factory/support/githubapp/appauth",
+    "//factory/support/githubapp/budget",
     "//factory/support/output",
     "//factory/support/process",
     "//factory/support/ssh",
@@ -68,6 +80,8 @@ SUPPORT_TEST_TARGETS = [
     "//factory/support/files/filestest:filestest_test",
     "//factory/support/git:git_test",
     "//factory/support/github:github_test",
+    "//factory/support/githubapp/appauth:appauth_test",
+    "//factory/support/githubapp/budget:budget_test",
     "//factory/support/output:output_test",
     "//factory/support/process:process_test",
     "//factory/support/process/processtest:processtest_test",

@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 )
 
 const (
@@ -138,6 +138,25 @@ type Response struct {
 // NotModified reports whether the stored `ETag` still matched.
 func (r *Response) NotModified() bool {
 	return r.Status == http.StatusNotModified
+}
+
+const (
+	collectorInterval = 1440 * time.Millisecond
+	collectorBurst    = 60
+	collectorSpacing  = 250 * time.Millisecond
+	collectorFloor    = 500
+)
+
+// CollectorRates returns the pace of the collector's limiter: 2,500 requests
+// an hour, half of the 5,000 an hour floor, spaced to stay under the secondary
+// limit of 240 points a minute, and stopped at 500 requests remaining.
+func CollectorRates() budget.Rates {
+	return budget.Rates{
+		Interval: collectorInterval,
+		Burst:    collectorBurst,
+		Spacing:  collectorSpacing,
+		Floor:    collectorFloor,
+	}
 }
 
 // Client sends the requests. Make one with New.
