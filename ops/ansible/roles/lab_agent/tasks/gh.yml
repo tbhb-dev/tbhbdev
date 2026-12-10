@@ -13,14 +13,14 @@
     - /home/example-user/.local/share
     - /home/example-user/.local/share/tbhbdev
     - /home/example-user/.local/share/tbhbdev/gh
-    - "{{ lab_gh_dir }}"
-    - "{{ lab_gh_bin_dir }}"
+    - "{{ lab_agent_gh_dir }}"
+    - "{{ lab_agent_gh_bin_dir }}"
 
 # The checksum pins the archive, so a changed asset fails the download.
 - name: gh | Download the pinned release archive
   ansible.builtin.get_url:
-    url: https://github.com/cli/cli/releases/download/v{{ lab_gh_version }}/{{ lab_gh_archive_name }}
-    dest: "{{ lab_gh_dir }}/{{ lab_gh_archive_name }}"
+    url: https://github.com/cli/cli/releases/download/v{{ lab_gh_version }}/{{ lab_agent_gh_archive_name }}
+    dest: "{{ lab_agent_gh_dir }}/{{ lab_agent_gh_archive_name }}"
     checksum: sha256:{{ lab_gh_sha256 }}
     owner: agent
     group: devel
@@ -28,8 +28,8 @@
 
 - name: gh | Unpack the binary
   ansible.builtin.unarchive:
-    src: "{{ lab_gh_dir }}/{{ lab_gh_archive_name }}"
-    dest: "{{ lab_gh_dir }}"
+    src: "{{ lab_agent_gh_dir }}/{{ lab_agent_gh_archive_name }}"
+    dest: "{{ lab_agent_gh_dir }}"
     remote_src: true
     owner: agent
     group: devel
@@ -37,25 +37,26 @@
       - --strip-components=2
       - --wildcards
       - "*/bin/gh"
-    creates: "{{ lab_gh_dir }}/gh"
+    creates: "{{ lab_agent_gh_dir }}/gh"
 
 - name: gh | Read the unpacked version
   ansible.builtin.command:
-    argv: ["{{ lab_gh_dir }}/gh", --version]
-  register: lab_gh_reported
+    argv: ["{{ lab_agent_gh_dir }}/gh", --version]
+  register: lab_agent_gh_reported
   changed_when: false
 
 - name: gh | Require the pinned version
   ansible.builtin.assert:
-    that: lab_gh_reported.stdout is search('^gh version ' ~ (lab_gh_version | regex_escape) ~ ' ')
-    fail_msg: "{{ lab_gh_dir }}/gh reports {{ lab_gh_reported.stdout_lines | first }}, not {{ lab_gh_version }}"
+    that: lab_agent_gh_reported.stdout is search('^gh version ' ~ (lab_gh_version | regex_escape) ~ ' ')
+    fail_msg: >-
+      {{ lab_agent_gh_dir }}/gh reports {{ lab_agent_gh_reported.stdout_lines | first }}, not {{ lab_gh_version }}
     quiet: true
 
 # ssh shells put the local bin directory first on PATH.
 - name: gh | Link gh from the agent's local bin
   ansible.builtin.file:
-    src: "{{ lab_gh_dir }}/gh"
-    dest: "{{ lab_gh_bin_dir }}/gh"
+    src: "{{ lab_agent_gh_dir }}/gh"
+    dest: "{{ lab_agent_gh_bin_dir }}/gh"
     state: link
     owner: agent
     group: devel

@@ -34,7 +34,7 @@ def test_the_archive_downloads_only_with_the_pinned_sha256() -> None:
     get_url = download["ansible.builtin.get_url"]
     assert get_url["checksum"] == "sha256:{{ lab_gh_sha256 }}"
     assert "{{ lab_gh_version }}" in get_url["url"]
-    assert get_url["dest"].startswith("{{ lab_gh_dir }}/")
+    assert get_url["dest"] == "{{ lab_agent_gh_dir }}/{{ lab_agent_gh_archive_name }}"
 
 
 def test_the_pins_have_no_default_and_are_required() -> None:
@@ -51,11 +51,14 @@ def test_the_pins_have_no_default_and_are_required() -> None:
 def test_the_agent_bin_links_to_the_pinned_binary() -> None:
     tasks = _gh_tasks()
     link = tasks["gh | Link gh from the agent's local bin"]["ansible.builtin.file"]
-    assert link["src"] == "{{ lab_gh_dir }}/gh"
-    assert link["dest"] == "{{ lab_gh_bin_dir }}/gh"
+    assert link["src"] == "{{ lab_agent_gh_dir }}/gh"
+    assert link["dest"] == "{{ lab_agent_gh_bin_dir }}/gh"
     assert link["state"] == "link"
     assert link["owner"] == "agent"
+    version = tasks["gh | Read the unpacked version"]
+    assert version["register"] == "lab_agent_gh_reported"
     check = tasks["gh | Require the pinned version"]["ansible.builtin.assert"]
+    assert "lab_agent_gh_reported.stdout" in check["that"]
     assert "lab_gh_version" in check["that"]
 
 

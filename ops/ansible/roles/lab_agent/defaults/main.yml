@@ -11,6 +11,8 @@ lab_agent_rootless_packages:
   - passt
 # The GitHub tool. Inventory sets lab_gh_version and lab_gh_sha256, the sha256
 # of gh_<version>_linux_amd64.tar.gz; neither has a default.
-lab_gh_bin_dir: /home/example-user/.local/bin
-lab_gh_dir: /home/example-user/.local/share/tbhbdev/gh/{{ lab_gh_version }}
-lab_gh_archive_name: gh_{{ lab_gh_version }}_linux_amd64.tar.gz
+# Use the inventory overrides when they are set.
+lab_agent_gh_bin_dir: "{{ lab_gh_bin_dir | default('/home/example-user/.local/bin') }}"
+lab_agent_gh_dir: >-
+  {{ lab_gh_dir | default('/home/example-user/.local/share/tbhbdev/gh/' ~ lab_gh_version) }}
+lab_agent_gh_archive_name: "{{ lab_gh_archive_name | default('gh_' ~ lab_gh_version ~ '_linux_amd64.tar.gz') }}"
