@@ -6,6 +6,11 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files(visibility = ["//factory/api:__pkg__"])
 
+exports_files(
+    ["api.yaml"],
+    visibility = ["//factory/api-clients:__subpackages__"],
+)
+
 py_binary(
     name = "generate_server",
     srcs = ["generate_server.py"],
