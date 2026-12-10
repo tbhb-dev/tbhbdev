@@ -6,7 +6,7 @@
 import pytest
 
 from tbhbdev.identity.commit import grammar
-from tbhbdev.identity.trailers import format_value, identity_key
+from tbhbdev.identity.trailers import PARTS, format_value, identity_key, llm_trailers
 from tbhbdev.pull_request import attribution_schema
 from tbhbdev.pull_request.description import with_part
 from tbhbdev.testing import cue as cue_fixture
@@ -18,21 +18,25 @@ pytestmark = pytest.mark.usefixtures("pr_cue")
 KNOWN = {identity_key(GEN)}
 
 
+def vet_rendered(body: str, resolvable: set[tuple[str, ...]]) -> None:
+    attribution_schema.vet_rendered(llm_trailers(body), PARTS, resolvable)
+
+
 def test_the_schema_refuses_a_line_that_matches_no_commit_or_run() -> None:
     line = f"Generated-by: {with_part(OTHER, 'build')}"
     with pytest.raises(SystemExit, match="matches no commit or recorded run"):
-        attribution_schema.vet_rendered(line + "\n", KNOWN)
-    attribution_schema.vet_rendered(line + "\n", KNOWN | {identity_key(OTHER)})
+        vet_rendered(line + "\n", KNOWN)
+    vet_rendered(line + "\n", KNOWN | {identity_key(OTHER)})
 
 
 @pytest.mark.parametrize("value", [GEN, with_part(GEN, "draft")])
 def test_the_schema_refuses_a_line_without_a_valid_part(value: str) -> None:
     with pytest.raises(SystemExit, match="needs a part from build, stack-parent"):
-        attribution_schema.vet_rendered(f"Assisted-by: {value}\n", KNOWN)
+        vet_rendered(f"Assisted-by: {value}\n", KNOWN)
 
 
 def test_the_schema_accepts_a_body_without_attribution() -> None:
-    attribution_schema.vet_rendered("## Why\nx\n", set())
+    vet_rendered("## Why\nx\n", set())
 
 
 @pytest.mark.parametrize(
