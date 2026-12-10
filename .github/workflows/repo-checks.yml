@@ -114,7 +114,7 @@ jobs:
       # The local path would resolve in the caller's checkout, so name the
       # action by repository.
       - name: Set up Bazel for CI
-        uses: tbhb-dev/tbhbdev/.github/actions/setup-bazel-ci@cee22c9f8f1cbab1f3ef5f3a8a266fc5c98f0d4e  # main
+        uses: tbhb-dev/tbhbdev/.github/actions/setup-bazel-ci@5d212983f81dca0135f2c254ae873b61b7702a74  # main
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
           cache-save: false
