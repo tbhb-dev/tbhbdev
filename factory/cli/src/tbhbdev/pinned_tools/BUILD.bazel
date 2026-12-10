@@ -25,7 +25,6 @@ cli_py_library(
 cli_py_library(
     name = "pins",
     srcs = ["pins.py"],
-    data = ["pr-tool-versions.json"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
