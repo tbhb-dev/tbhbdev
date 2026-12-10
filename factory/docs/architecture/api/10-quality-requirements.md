@@ -1,0 +1,21 @@
+---
+type: Architecture Overview
+title: 10. Quality requirements
+description: The scenarios that exercise the contract and lifecycle.
+tags: [architecture, api]
+status: stable
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# 10. Quality requirements
+
+| Quality | Scenario | Expected result |
+| --- | --- | --- |
+| Contract consistency | Regenerate the server from the current OpenAPI document. | The generated file matches the checked-in router. |
+| Standalone operation | Start the HTTP handler without a database and call all three routes. | The version route returns the build version and both probes return HTTP 200. |
+| Readiness | The typed readiness operation reports false. | The router answers HTTP 503. |
+| Graceful shutdown | Cancel the service context with an active request. | The server allows that request to finish within its shutdown window. |
+
+[Contract test](../../../api/openapi/test_api.py) · [Generation check](../../../api/internal/gen/BUILD.bazel) · [Router test](../../../api/internal/gen/api_test.go) · [Listener tests](../../../api/internal/adapters/httpin/httpin_internal_test.go)
