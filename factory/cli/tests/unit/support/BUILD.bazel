@@ -60,10 +60,10 @@ cli_py_test(
     name = "test_timestamps",
     srcs = ["test_timestamps.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
     deps = [
         "//factory/cli/src/tbhbdev/support:timestamps",
         "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
     ],
 )
 
