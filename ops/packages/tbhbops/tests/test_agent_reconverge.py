@@ -133,7 +133,7 @@ def test_linux_unit_with_config_dir() -> None:
     )
     root = f"%h/{CLONE}/{CONFIG_DIR}"
     assert service["Service"]["execstart"] == (
-        f'"{root}/tony/reconverge.sh" --account agent --repo "{root}"'
+        f'"{root}/tony/reconverge.sh" --account agent'
     )
 
 

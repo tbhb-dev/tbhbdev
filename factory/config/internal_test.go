@@ -30,7 +30,7 @@ func pythonKeys() []string {
 func TestRegistryCoversPythonReadersBothWays(t *testing.T) {
 	t.Parallel()
 
-	keys := schema()
+	keys := Default().keys
 	python := pythonKeys()
 	outsideScope := []string{
 		"cli.github_timeout", "op.account", "connect.endpoints", "admin.vault", "admin.item",
