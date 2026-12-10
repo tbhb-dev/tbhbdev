@@ -12,6 +12,7 @@ import pytest
 from unit.admin.test_request import fake as admin_fake
 lazy from unit.admin.test_request import Fake
 
+from tbhbdev import secrets
 from tbhbdev.admin import command as admin
 from tbhbdev.admin.audit import RefusedError
 from tbhbdev.gh_app import args as gh_app_args
@@ -746,3 +747,52 @@ def test_failed_put_reports_status_only(
     argv = ["env-secret", REPO, "release", "TOKEN", "--from", REFERENCE]
     assert run(seal_fake, *argv) == 3
     assert capsys.readouterr().err == "request_failed (HTTP 422)\n"
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["variable", "not-a-repo", "NAME", "value"],
+        ["variable", REPO, "bad/name", "value"],
+        ["env-secret", REPO, "release", "bad name", "--from", REFERENCE],
+    ],
+)
+def test_provision_refuses_ambiguous_paths(fake: Fake, argv: list[str]) -> None:
+    assert run(fake, *argv) == 3
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(200, text="not json"),
+        httpx2.Response(200, json={"key_id": "k1"}),
+        httpx2.Response(200, json={"key_id": "k1", "key": "!!"}),
+        httpx2.Response(200, json={"key_id": "k1", "key": "AAAA"}),
+        httpx2.Response(404, json={"key_id": "k1", "key": PUBLIC_KEY}),
+    ],
+)
+def test_secret_refuses_an_invalid_public_key(
+    seal_fake: Fake, response: httpx2.Response
+) -> None:
+    seal_fake.by_path[("GET", f"{ENVIRONMENT}/secrets/public-key")] = response
+    argv = ["env-secret", REPO, "release", "TOKEN", "--from", REFERENCE]
+    assert run(seal_fake, *argv) == 3
+    assert [method for method, _ in api_calls(seal_fake)] == ["GET"]
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_secret_refuses_an_unavailable_value(seal_fake: Fake, *, fails: bool) -> None:
+    class Reader:
+        def read(self, ref: str, /) -> str:
+            if ref != REFERENCE:
+                return seal_fake.key
+            if fails:
+                raise secrets.SecretsError(ref)
+            return ""
+
+    env = replace(seal_fake.runtime.env, store=Reader)
+    seal_fake.runtime = replace(seal_fake.runtime, env=env)
+    argv = ["env-secret", REPO, "release", "TOKEN", "--from", REFERENCE]
+    assert run(seal_fake, *argv) == 3
+    assert [method for method, _ in api_calls(seal_fake)] == ["GET"]
