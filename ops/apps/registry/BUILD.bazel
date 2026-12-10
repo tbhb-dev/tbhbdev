@@ -1,0 +1,32 @@
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+py_test(
+    name = "registry_tests",
+    srcs = ["tests/test_registry.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/registry/tests",
+    ],
+    data = glob(["*.j2"]) + [
+        "//ops/ansible:roles/registry/tasks/main.yml",
+    ],
+    legacy_create_init = False,
+    main_module = "pytest",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "@cli_pip//jinja2",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+# The Python files of this package, for //:format_test.
+filegroup(
+    name = "python_files",
+    srcs = glob(["**/*.py"]),
+    visibility = ["//:__pkg__"],
+)
