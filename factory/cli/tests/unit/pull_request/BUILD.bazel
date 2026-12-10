@@ -44,7 +44,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity/claude:ancestry",
-        "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/pull_request:baseline",
         "//factory/cli/src/tbhbdev/pull_request:command",
         "//factory/cli/src/tbhbdev/pull_request:prose",

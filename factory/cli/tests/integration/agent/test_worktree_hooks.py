@@ -495,7 +495,7 @@ def test_missing_prek_reaches_supervisor(
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("PATH", host_tools.search())
     monkeypatch.setattr(host_tools, "resolve", RESOLVE)
-    monkeypatch.setattr(worktree_git, "git", constant(""))
+    monkeypatch.setattr(worktree_git, "run", constant(""))
     monkeypatch.setattr(worktree_mirror, "configure_mirror", constant(None))
     monkeypatch.setattr(worktree_mirror, "fetch_commit", constant("a" * 40))
     monkeypatch.setattr(worktree_clone, "clone_run", constant(None))
