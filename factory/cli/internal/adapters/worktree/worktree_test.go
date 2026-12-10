@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
+	"go.tbhb.dev/tbhbdev/factory/support/testkit"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/worktree"
 )
@@ -25,8 +26,17 @@ func TestResolveMatchesGit(t *testing.T) {
 	var params testscript.Params
 
 	params.Dir = "testdata"
+	params.Setup = func(env *testscript.Env) error {
+		err := testkit.Setup(env)
+		if err != nil {
+			return fmt.Errorf("set up Git fixture: %w", err)
+		}
+
+		env.Setenv("GIT", git)
+
+		return nil
+	}
 	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
-		"git": func(script *testscript.TestScript, _ bool, args []string) { script.Check(script.Exec(git, args...)) },
 		"resolve": func(script *testscript.TestScript, _ bool, args []string) {
 			paths, err := worktree.Resolve(script.MkAbs(args[0]))
 			script.Check(err)

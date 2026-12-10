@@ -106,6 +106,7 @@ func TestRepositoryFailsSafely(t *testing.T) {
 		"403":            {githubrepo.ErrForbidden, `{}`, http.StatusForbidden},
 		"404":            {githubrepo.ErrNotFound, `{}`, http.StatusNotFound},
 		"redirect":       {githubrepo.ErrUnexpected, ``, http.StatusFound},
+		"bad gateway":    {githubrepo.ErrUnexpected, `{}`, http.StatusBadGateway},
 		"truncated json": {githubrepo.ErrMalformed, `{"full_name":`, http.StatusOK},
 	}
 
@@ -161,5 +162,20 @@ func TestNewRejectsUnpinnedClients(t *testing.T) {
 
 	if !errors.Is(noPool, githubrepo.ErrUnpinned) || !errors.Is(noTLS, githubrepo.ErrUnpinned) {
 		t.Fatalf("errors = %v, %v", noPool, noTLS)
+	}
+}
+
+func TestNewRequiresQuotaAndToken(t *testing.T) {
+	t.Parallel()
+
+	pool := x509.NewCertPool()
+	reserve := func(context.Context) error { return nil }
+	token := func(context.Context) (string, error) { return "tok", nil }
+
+	_, noReserve := githubrepo.New("https://x/", pool, nil, token)
+	_, noToken := githubrepo.New("https://x/", pool, reserve, nil)
+
+	if noReserve == nil || noToken == nil {
+		t.Fatalf("missing quota or token must fail at construction: errors = %v, %v", noReserve, noToken)
 	}
 }
