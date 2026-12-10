@@ -13,3 +13,5 @@ Set the listen address with `-listen` or `TBHBDEV_EVENTS_LISTEN`. It defaults to
 The module has four layers. `cmd` and `internal/cli` wire the process. `internal/cmd` has one package per leaf. `internal/adapters` serves HTTP, and `internal/domain` defines the readiness state. `.go-arch-lint.yml` is the import contract.
 
 Build it with `bazelisk build //factory/events/cmd/tbhbdev-events`.
+
+Other modules import `envelope`, which defines the event envelope, its subject and delivery key, the event check, the GitHub event and delivery patterns, and the body hash. Its imports are all standard library.
