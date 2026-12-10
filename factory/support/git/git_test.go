@@ -202,3 +202,59 @@ func TestFailureKinds(t *testing.T) {
 		}
 	}
 }
+
+// fake is the hand-written test double of git.Repository for callers' tests.
+// It records the calls made and replays the errors it is given.
+type fake struct {
+	calls []string
+	err   error
+}
+
+var _ git.Repository = (*fake)(nil)
+
+func (f *fake) record(call string) error {
+	f.calls = append(f.calls, call)
+
+	return f.err
+}
+
+func (f *fake) Head() (string, error) { return "fake-head", f.record("head") }
+
+func (f *fake) CommitAll(message string) (string, error) {
+	return "fake-commit", f.record("commit " + message)
+}
+
+func (f *fake) Branch(name string) error { return f.record("branch " + name) }
+
+func (f *fake) WorktreeAdd(_ context.Context, path, branch string) error {
+	return f.record("worktree " + path + " " + branch)
+}
+
+func (f *fake) Merge(_ context.Context, branch string) error { return f.record("merge " + branch) }
+
+func TestFakeRepository(t *testing.T) {
+	t.Parallel()
+
+	failure := errors.New("injected")
+	double := &fake{calls: nil, err: failure}
+
+	var repository git.Repository = double
+
+	_, commitErr := repository.CommitAll("message")
+	failures := []error{
+		repository.Branch("topic"),
+		repository.Merge(context.Background(), "topic"),
+		commitErr,
+	}
+
+	for _, err := range failures {
+		if !errors.Is(err, failure) {
+			t.Fatalf("error = %v, want the injected error", err)
+		}
+	}
+
+	want := "commit message,branch topic,merge topic"
+	if got := strings.Join(double.calls, ","); got != want {
+		t.Fatalf("calls = %q, want %q", got, want)
+	}
+}
