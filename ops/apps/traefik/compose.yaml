@@ -6,12 +6,35 @@
 name: traefik
 
 services:
+  # A new named volume is root-owned, so this one-shot step hands it to the
+  # Traefik user before Traefik starts. It is the only service that runs as root.
+  acme-permissions:
+    # yamllint disable-line rule:line-length
+    image: traefik:v3.6.7@sha256:a9890c898f379c1905ee5b28342f6b408dc863f08db2dab20e46c267d1ff463a
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["chown -R 65532:65532 /acme && chmod 0700 /acme"]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 32m
+    cpus: 0.5
+    pids_limit: 32
+    network_mode: none
+    volumes:
+      - acme:/acme
+
   traefik:
     # v3.6.7 from https://hub.docker.com/_/traefik
     # yamllint disable-line rule:line-length
     image: traefik:v3.6.7@sha256:a9890c898f379c1905ee5b28342f6b408dc863f08db2dab20e46c267d1ff463a
     user: "65532:65532"
     restart: unless-stopped
+    depends_on:
+      acme-permissions:
+        condition: service_completed_successfully
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

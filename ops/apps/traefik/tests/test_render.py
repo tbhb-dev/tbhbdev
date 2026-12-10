@@ -155,7 +155,7 @@ def test_compose_binds_one_address_and_mounts_no_docker_socket(
     tmp_path: Path, environment: str
 ) -> None:
     compose = _compose(tmp_path, environment)
-    (service,) = compose["services"].values()
+    service = compose["services"]["traefik"]
     assert service["ports"] == [f"{ADDRESS}:443:8443/tcp"]
     assert "docker.sock" not in json.dumps(compose)
     for volume in service["volumes"]:
@@ -168,7 +168,7 @@ def test_the_dns_token_comes_from_a_0400_file_secret(
     tmp_path: Path, environment: str
 ) -> None:
     compose = _compose(tmp_path, environment)
-    (service,) = compose["services"].values()
+    service = compose["services"]["traefik"]
     (secret,) = service["secrets"]
     assert secret["mode"] == 0o400
     assert secret["uid"] == service["user"].split(":")[0]
@@ -182,7 +182,7 @@ def test_the_dns_token_comes_from_a_0400_file_secret(
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
 def test_the_service_is_limited_and_hardened(tmp_path: Path, environment: str) -> None:
     compose = _compose(tmp_path, environment)
-    (service,) = compose["services"].values()
+    service = compose["services"]["traefik"]
     assert service["mem_limit"]
     assert service["cpus"]
     assert service["pids_limit"]
@@ -192,3 +192,22 @@ def test_the_service_is_limited_and_hardened(tmp_path: Path, environment: str) -
     assert "no-new-privileges:true" in service["security_opt"]
     assert re.fullmatch(r"traefik:[^@]+@sha256:[0-9a-f]{64}", service["image"])
     assert service["volumes"][0].endswith(":/etc/traefik:ro")
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_the_acme_volume_is_owned_by_the_traefik_user_before_start(
+    tmp_path: Path, environment: str
+) -> None:
+    compose = _compose(tmp_path, environment)
+    service = compose["services"]["traefik"]
+    init = compose["services"]["acme-permissions"]
+    uid, gid = service["user"].split(":")
+    assert service["depends_on"]["acme-permissions"] == {
+        "condition": "service_completed_successfully"
+    }
+    assert "acme:/acme" in service["volumes"]
+    assert "acme:/acme" in init["volumes"]
+    assert f"chown -R {uid}:{gid} /acme" in init["command"][0]
+    assert init["restart"] == "no"
+    assert init["network_mode"] == "none"
+    assert init["cap_drop"] == ["ALL"]
