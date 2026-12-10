@@ -1,7 +1,6 @@
 factory/cli/tests/conftest.py
 factory/cli/tests/cue_fixtures.py
 factory/cli/tests/host_fixtures.py
-factory/cli/tests/integration/agent/conftest.py
 factory/cli/tests/integration/agent/decisions/test_remote_inspection.py
 factory/cli/tests/integration/agent/decisions/test_remote_run.py
 factory/cli/tests/integration/agent/run_host/test_bazel_cache_io.py
@@ -17,6 +16,7 @@ factory/cli/tests/integration/agent/test_command_host_names.py
 factory/cli/tests/integration/agent/test_command_stubs.py
 factory/cli/tests/integration/agent/test_rescue_io.py
 factory/cli/tests/integration/agent/test_sweep.py
+factory/cli/tests/integration/agent/worktree/conftest.py
 factory/cli/tests/integration/agent/worktree/test_checkout.py
 factory/cli/tests/integration/agent/worktree/test_checkout_tools.py
 factory/cli/tests/integration/agent/worktree/test_clone.py
