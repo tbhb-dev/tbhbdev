@@ -15,6 +15,7 @@ vendors:
   rapid: {in: pgregory.net/rapid}
   cobra: {in: github.com/spf13/cobra}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+  testkit: {in: go.tbhb.dev/tbhbdev/factory/support/testkit}
 
 components:
   cli: {in: internal/cli}
@@ -31,11 +32,11 @@ components:
 deps:
   cli: {mayDependOn: [cli, worktree], canUse: [cobra, support]}
   credential: {mayDependOn: [credential]}
-  e2e: {mayDependOn: [e2e], canUse: [testscript]}
+  e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
   releaseverify: {mayDependOn: [releaseverify]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
-  worktree: {mayDependOn: [worktree], canUse: [testscript]}
+  worktree: {mayDependOn: [worktree], canUse: [testscript, testkit]}
