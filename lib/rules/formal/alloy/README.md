@@ -8,6 +8,8 @@ type: Readme
 
 # Alloy model checks
 
+<!-- cspell:words UNSAT -->
+
 Load `alloy_check_test` from `@tbhb_rules_alloy//:defs.bzl`. One target runs every `check` and `run` command of a model against the result you declare for it.
 
 ```starlark
