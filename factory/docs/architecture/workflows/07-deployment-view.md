@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Deployment view
-description: What is known about where the worker runs.
+description: Where the worker runs, as far as the repository records.
 tags: [architecture, go, workflows]
 status: draft
 generated:

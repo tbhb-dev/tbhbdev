@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Constraints
-description: The module, check, and runtime limits that shape the workflows worker.
+description: The module, check, and runtime limits that bound the workflows worker.
 tags: [architecture, go, workflows]
 status: draft
 generated:

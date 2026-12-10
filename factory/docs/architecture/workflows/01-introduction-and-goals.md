@@ -15,7 +15,7 @@ generated:
 
 ## Summary
 
-The workflow worker in `factory/workflow-worker` runs the Temporal workflows of the factory. Today it registers one workflow, `ping`, and one activity, `echo`. They show that the worker connects to Temporal and completes a task end to end. No other factory workflow exists yet.
+The workflow worker in `factory/workflow-worker` runs the Temporal workflows of the factory. Today it registers one workflow, `ping`, and one activity, `echo`. They show that the worker connects to Temporal and completes a task end to end. Other factory workflows are future work.
 
 ## Goals
 

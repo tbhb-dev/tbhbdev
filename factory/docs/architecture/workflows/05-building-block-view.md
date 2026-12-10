@@ -29,7 +29,7 @@ The view `Components` shows the parts below and the calls between them.
 | Component | Code | Responsibility |
 | --- | --- | --- |
 | Run loop | `run` in `cmd/tbhbdev-workflow-worker/main.go` | Parses the flags, dials Temporal, registers `ping` and `echo`, and polls until the context ends. |
-| TLS settings | `setTLS` in the same file | Builds the Transport Layer Security (TLS) configuration from the four TLS flags. |
+| Security settings | `setTLS` in the same file | Builds the Transport Layer Security (TLS) configuration from the four TLS flags. |
 | ping workflow | `ping` in the same file | Runs the `echo` activity with a start-to-close timeout of 10 seconds and returns its output. |
 | echo activity | `echo` in the same file | Returns its input. |
 
@@ -37,4 +37,4 @@ All four share the Go package `cmd/tbhbdev-workflow-worker`. The architecture ch
 
 ## Relationships
 
-The run loop calls the TLS settings and registers the workflow and the activity. The workflow runs the activity through Temporal.
+The run loop calls the security settings and registers the workflow and the activity. The workflow runs the activity through Temporal.

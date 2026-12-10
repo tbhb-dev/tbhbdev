@@ -8,7 +8,7 @@ workspace extends "../factory/workspace.dsl" {
             !adrs decisions
             worker = container "Workflow worker" "One Go binary that polls a task queue and runs the workflows and activities registered in it." "Go" {
                 run = component "Run loop" "Parses the flags, dials Temporal, registers the workflow and activity, and polls until the process gets a signal." "cmd/tbhbdev-workflow-worker"
-                tls = component "TLS settings" "Builds the client certificate settings from the TLS flags. Without a flag the connection is plaintext." "cmd/tbhbdev-workflow-worker"
+                tls = component "Security settings" "Builds the client certificate settings from the TLS flags. Without a flag the connection is plaintext." "cmd/tbhbdev-workflow-worker"
                 ping = component "ping workflow" "Returns its input by running the echo activity with a 10 second timeout." "go.temporal.io/sdk/workflow"
                 echo = component "echo activity" "Returns its input." "go.temporal.io/sdk/activity"
             }
