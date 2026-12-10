@@ -90,10 +90,8 @@ func TestLogProviderProtocol(t *testing.T) {
 	} {
 		t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 
-		provider, err := export.NewLogProvider(
-			t.Context(),
-			export.Options{Protocol: testCase.protocol, Endpoint: "http://127.0.0.1:4317"},
-		)
+		options := export.Options{Protocol: testCase.protocol, Endpoint: "http://127.0.0.1:4317"}
+		provider, err := export.NewLogProvider(t.Context(), options)
 		require.ErrorIs(t, err, testCase.wantErr)
 
 		if testCase.wantErr != nil {
