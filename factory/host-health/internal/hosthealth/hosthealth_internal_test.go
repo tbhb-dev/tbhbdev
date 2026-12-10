@@ -4,12 +4,14 @@
 package hosthealth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"io"
 	"log/slog"
 	"math/big"
 	"net"
@@ -208,14 +210,46 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "h", "--tls-key", "k"},
 		{scheduleCommand, applyCommand},
 		{scheduleCommand, applyCommand, "--hosts", "h", hostFlag, "h"},
-		{"certificate", "status"},
+		{certificateCommand, statusCommand},
 		{hostFlag, "h", "--renew-url", "u"},
 		{hostFlag, "h", "--renew-root", "r"},
 		{hostFlag, "h", "--renew-url", "u", "--renew-root", "r"},
-		{"certificate", "status", "--nope"},
+		{certificateCommand, statusCommand, "--nope"},
 	} {
 		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
 	}
+}
+
+// stringStream exposes the string-writing path used by shared text output.
+type stringStream struct {
+	bytes.Buffer
+}
+
+func (*stringStream) Write([]byte) (int, error) {
+	return 0, io.ErrShortWrite
+}
+
+func TestCertificateStatusWritesResultAndDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	cert, _ := selfSigned(t, 1)
+	root := write(t, filepath.Join(dir, "root.pem"), cert)
+	badRoot := write(t, filepath.Join(dir, "bad.pem"), []byte("invalid PEM"))
+
+	var stdout, stderr stringStream
+
+	args := []string{certificateCommand, statusCommand, hostFlag, testHost, "--state-dir", dir, "--root", root}
+	require.Equal(t, exitOK, Run(t.Context(), args, &stdout, &stderr))
+	require.Equal(t, "missing\n", stdout.String())
+	require.Empty(t, stderr.String())
+
+	stdout.Reset()
+
+	args[len(args)-1] = badRoot
+	require.Equal(t, exitFailure, Run(t.Context(), args, &stdout, &stderr))
+	require.Empty(t, stdout.String())
+	require.Equal(t, "host-health: no certificate in file: "+badRoot+"\n", stderr.String())
 }
 
 func TestTLSConfig(t *testing.T) {

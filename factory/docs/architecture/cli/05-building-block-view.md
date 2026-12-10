@@ -76,4 +76,4 @@ The `telemetry` component of `factory/support` resolves OpenTelemetry endpoint s
 
 ## C4 workspace
 
-[workspace.dsl](workspace.dsl) extends the [root workspace](../../../docs/architecture/factory/workspace.dsl). It has a container for each Go module and a component for each documented package. Its relationships are the allowed edges and nothing else. The workspace has a component view for each container, and a context view and a container view for the tool.
+[workspace.dsl](workspace.dsl) extends the [root workspace](../factory/workspace.dsl). It has a container for each Go module and a component for each documented package. Its relationships are the allowed edges and nothing else. The workspace has a component view for each container, and a context view and a container view for the tool.

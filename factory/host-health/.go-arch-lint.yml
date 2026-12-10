@@ -18,6 +18,7 @@ vendors:
   cobra: {in: github.com/spf13/cobra}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
   testify: {in: github.com/stretchr/testify/**}
@@ -29,4 +30,4 @@ deps:
     canUse: [support, testscript]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [cobra, otel, support, temporal, testify]
+    canUse: [cobra, otel, output, support, temporal, testify]

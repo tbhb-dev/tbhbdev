@@ -86,6 +86,41 @@ func TestResumeAtCursorPlusOneAcrossGap(t *testing.T) {
 	}
 }
 
+func TestPollKeepsCursorFormatWithSeparateLock(t *testing.T) {
+	t.Parallel()
+
+	dir, out := t.TempDir(), new(sink)
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	// The first key is the cursor hash for the key used by pollAt.
+	err = root.WriteFile("state.json", []byte(`{"8254c329a92850f6":2,"other":7}`), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pollAt(t, dir, fakeSource{item(2, false), item(3, true)}, out, at(0))
+
+	if len(out.sent) != 0 {
+		t.Fatalf("poll resent an item at or before the saved cursor: %v", out.sent)
+	}
+
+	state, err := root.ReadFile("state.json")
+	if err != nil || string(state) != `{"8254c329a92850f6":3,"other":7}` {
+		t.Fatalf("state = %q, err = %v", state, err)
+	}
+
+	lock, err := root.ReadFile("state.json.lock")
+	if err != nil || len(lock) != 0 {
+		t.Fatalf("lock file = %q, err = %v", lock, err)
+	}
+}
+
 func TestTwoProcessesShareCursorAndLog(t *testing.T) {
 	t.Parallel()
 

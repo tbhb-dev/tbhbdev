@@ -27,7 +27,7 @@ The table follows `cli.github_timeout` through the first eight rows of the [load
 
 ## Typed value and validation
 
-File values use `github_timeout` under `[cli]` and must be integers from 1 to 600 seconds. The [generated environment reference](../reference/environment.md#settings-and-loader-controls) lists `TBHBDEV_GITHUB_TIMEOUT` as a duration with a `30s` default and all eight layers available. Here, `TBHBDEV_GITHUB_TIMEOUT=6s` becomes `6`. With the flag set, `Config.Get("cli.github_timeout")` returns the Go `int` `7` in `Value`, with layer `flags` and source `--github-timeout` in `Origin`.
+File values use `github_timeout` under `[cli]` and must be integers from 1 to 600 seconds. The [generated environment reference](../../../cli/docs/reference/environment.md#settings-and-loader-controls) lists `TBHBDEV_GITHUB_TIMEOUT` as a duration with a `30s` default and all eight layers available. Here, `TBHBDEV_GITHUB_TIMEOUT=6s` becomes `6`. With the flag set, `Config.Get("cli.github_timeout")` returns the Go `int` `7` in `Value`, with layer `flags` and source `--github-timeout` in `Origin`.
 
 A repository value of `true` still fails.
 

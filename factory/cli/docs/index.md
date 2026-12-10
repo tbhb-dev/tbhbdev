@@ -6,7 +6,7 @@ okf_version: "0.2"
 
 ## Architecture
 
-* [Architecture](architecture/index.md) - The architecture of `tbhbdev-next`, the Go command-line tool.
+* [Architecture](../../docs/architecture/cli/index.md) - The architecture of `tbhbdev-next`, the Go command-line tool.
 
 ## Designs
 

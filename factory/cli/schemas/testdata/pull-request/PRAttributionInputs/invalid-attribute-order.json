@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "commits": [],
+  "posting": {"kind": "LLM", "blob_count": 1, "attributes": [
+    {"key": "model", "value": "example"}, {"key": "harness", "value": "codex"}
+  ]}
+}

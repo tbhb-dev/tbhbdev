@@ -17,18 +17,21 @@ import (
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	sdk "go.temporal.io/sdk/client"
 )
 
 const (
-	namespace       = "host-health"
-	taskQueue       = "host-health"
-	hostQueue       = taskQueue + "-"
-	scheduleCommand = "schedule"
-	applyCommand    = "apply"
-	version         = "dev"
-	usage           = "usage: host-health --host NAME [--address HOST:PORT] [--health-address HOST:PORT] " +
+	namespace          = "host-health"
+	taskQueue          = "host-health"
+	hostQueue          = taskQueue + "-"
+	scheduleCommand    = "schedule"
+	applyCommand       = "apply"
+	certificateCommand = "certificate"
+	statusCommand      = "status"
+	version            = "dev"
+	usage              = "usage: host-health --host NAME [--address HOST:PORT] [--health-address HOST:PORT] " +
 		"[--tls-ca FILE] [--tls-cert FILE --tls-key FILE [--renew-url URL --renew-root FILE]]\n" +
 		"       host-health schedule apply --hosts NAME,NAME... [--path DIR] [--address HOST:PORT] " +
 		"[--tls-ca FILE] [--tls-cert FILE --tls-key FILE]\n" +
@@ -65,22 +68,31 @@ type config struct {
 // The command "schedule apply" upserts the sweep Schedule instead and prints the hosts it removed to stdout.
 // The command "certificate status" runs the certificate status leaf instead.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	streams := output.Streams{Stdout: stdout, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
+	// Keep the fixed text protocol that the deployment commands use.
+	writer, err := output.Resolve(nil, output.Plain, nil, streams)
+	if err != nil {
+		return report(writer, err, exitFailure)
+	}
+
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 
-	root := newRoot(ctx, logger, stdout)
+	root := newRoot(ctx, logger, writer)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	err := root.ExecuteContext(ctx)
+	err = root.ExecuteContext(ctx)
+
+	var failure statusError
 
 	switch {
 	case err == nil:
 		return exitOK
 	case errors.Is(err, errUsage):
-		_, _ = fmt.Fprintln(stderr, err)
-
-		return exitUsage
+		return report(writer, err, exitUsage)
+	case errors.As(err, &failure):
+		return report(writer, fmt.Errorf("host-health: %w", failure.err), exitFailure)
 	default:
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
 
@@ -89,7 +101,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 // newRoot builds the command tree: the root serves, and the leaves apply the Schedule and report the certificate.
-func newRoot(ctx context.Context, logger *slog.Logger, stdout io.Writer) *cobra.Command {
+func newRoot(ctx context.Context, logger *slog.Logger, writer output.Writer) *cobra.Command {
 	var cfg config
 
 	root := command.NewRoot(command.Options{
@@ -124,8 +136,8 @@ func newRoot(ctx context.Context, logger *slog.Logger, stdout io.Writer) *cobra.
 	flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
 
 	root.AddCommand(
-		group(scheduleCommand, "Manage the sweep Schedule", applyLeaf(ctx, stdout)),
-		group("certificate", "Inspect the client certificate", statusLeaf(stdout)),
+		group(scheduleCommand, "Manage the sweep Schedule", applyLeaf(ctx, writer)),
+		group(certificateCommand, "Inspect the client certificate", statusLeaf(writer)),
 	)
 
 	return root
@@ -143,7 +155,7 @@ func group(use, short string, leaves ...*cobra.Command) *cobra.Command {
 }
 
 // applyLeaf returns the leaf that upserts the sweep Schedule.
-func applyLeaf(ctx context.Context, stdout io.Writer) *cobra.Command {
+func applyLeaf(ctx context.Context, writer output.Writer) *cobra.Command {
 	var cfg config
 
 	leaf := new(cobra.Command)
@@ -155,7 +167,7 @@ func applyLeaf(ctx context.Context, stdout io.Writer) *cobra.Command {
 			return errUsage
 		}
 
-		return apply(ctx, cfg, stdout)
+		return apply(ctx, cfg, writer)
 	}
 
 	connectionFlags(leaf, &cfg)
@@ -188,7 +200,16 @@ func noArgs(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-func apply(ctx context.Context, cfg config, stdout io.Writer) error {
+func report(writer output.Writer, err error, code int) int {
+	writeErr := writer.Diagnostic(err)
+	if writeErr != nil {
+		return exitFailure
+	}
+
+	return code
+}
+
+func apply(ctx context.Context, cfg config, writer output.Writer) error {
 	options, err := clientOptions(cfg)
 	if err != nil {
 		return err
@@ -200,7 +221,19 @@ func apply(ctx context.Context, cfg config, stdout io.Writer) error {
 	}
 	defer rpc.Close()
 
-	return applySchedule(ctx, rpc, Input{Path: cfg.path, Hosts: strings.Split(cfg.hosts, ",")}, stdout)
+	removed, err := applySchedule(ctx, rpc, Input{Path: cfg.path, Hosts: strings.Split(cfg.hosts, ",")})
+	if err != nil {
+		return err
+	}
+
+	for _, host := range removed {
+		err = writer.Result("removed "+host, nil)
+		if err != nil {
+			return fmt.Errorf("print the removed hosts: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // tlsConfig builds the client TLS configuration. The key pair loads on every

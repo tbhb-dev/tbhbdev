@@ -17,14 +17,16 @@ repo_files(visibility = ["//factory:__pkg__"])
 
 # The github-metrics module requires this module and replaces it with ../support.
 # Its module checks read the support sources through module_files.
-# The cli module checks declare this module as a sibling.
+# The cli and mcp module checks declare this module as a sibling.
 exports_files(
     ["go.mod"],
     visibility = [
+        "//factory/api:__pkg__",
         "//factory/cli/go_checks:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
+        "//factory/mcp:__pkg__",
     ],
 )
 
@@ -70,6 +72,7 @@ SUPPORT_GO_TARGETS = [
     "//factory/support/command",
     "//factory/support/errs",
     "//factory/support/files",
+    "//factory/support/files/digest",
     "//factory/support/files/filestest",
     "//factory/support/git",
     "//factory/support/github",
@@ -87,6 +90,7 @@ SUPPORT_TEST_TARGETS = [
     "//factory/support/command:command_test",
     "//factory/support/errs:errs_test",
     "//factory/support/files:files_test",
+    "//factory/support/files/digest:digest_test",
     "//factory/support/files/filestest:filestest_test",
     "//factory/support/git:git_test",
     "//factory/support/github:github_test",

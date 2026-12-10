@@ -9,7 +9,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
 const (
@@ -42,12 +42,19 @@ type certConfig struct {
 	root     string
 }
 
+// statusError marks a failure of the certificate status leaf, which Run reports as a text diagnostic.
+type statusError struct{ err error }
+
+func (e statusError) Error() string { return e.err.Error() }
+
+func (e statusError) Unwrap() error { return e.err }
+
 // statusLeaf returns the certificate status leaf: it prints one state word.
-func statusLeaf(stdout io.Writer) *cobra.Command {
+func statusLeaf(writer output.Writer) *cobra.Command {
 	var cfg certConfig
 
 	leaf := new(cobra.Command)
-	leaf.Use = "status"
+	leaf.Use = statusCommand
 	leaf.Short = "Print the state of the client certificate"
 	leaf.Args = noArgs
 	leaf.RunE = func(*cobra.Command, []string) error {
@@ -56,16 +63,16 @@ func statusLeaf(stdout io.Writer) *cobra.Command {
 		}
 
 		roots, err := loadRoots(cfg.root)
-		if err != nil {
-			return err
+		if err == nil {
+			var state string
+
+			state, err = leafState(cfg, roots, time.Now())
+			err = errors.Join(err, writer.Result(state, nil))
 		}
 
-		state, err := leafState(cfg, roots, time.Now())
 		if err != nil {
-			return err
+			return statusError{err: err}
 		}
-
-		_, _ = fmt.Fprintln(stdout, state)
 
 		return nil
 	}

@@ -26,6 +26,7 @@ components:
 vendors:
   ghsupport: {in: go.tbhb.dev/tbhbdev/factory/support/github}
   githubapp: {in: go.tbhb.dev/tbhbdev/factory/support/githubapp/**}
+  support-telemetry: {in: go.tbhb.dev/tbhbdev/factory/support/telemetry}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
   otel: {in: go.opentelemetry.io/otel/**}
   otlp: {in: go.opentelemetry.io/proto/otlp/**}
@@ -41,7 +42,7 @@ deps:
       - store
       - telemetry
       - worker
-    canUse: [otel, githubapp]
+    canUse: [otel, githubapp, support-telemetry]
   backfill:
     mayDependOn: [backfill, ghclient]
     canUse: [githubapp]

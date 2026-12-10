@@ -58,6 +58,11 @@ func (r Runner) begin(ctx context.Context) *running {
 		state.clock = wallClock{}
 	}
 
+	state.sys = r.sys
+	if state.sys.signal == nil {
+		state.sys = realSystem()
+	}
+
 	state.status.Alias, state.status.Vendor = r.Options.Account, r.Options.Vendor
 	state.logger.InfoContext(ctx, "session started", "vendor", r.Options.Vendor, "account", r.Options.Account)
 
