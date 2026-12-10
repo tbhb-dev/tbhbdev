@@ -164,6 +164,10 @@ func TestWritePreservesSnapshotOnWriteFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
 
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Len(t, entries, 1)

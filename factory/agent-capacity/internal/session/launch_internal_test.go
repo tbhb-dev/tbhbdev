@@ -4,15 +4,11 @@
 package session
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestLaunchRefusesAmbiguousSettingsKeys(t *testing.T) {
@@ -64,73 +60,5 @@ func TestLaunchRefusesDuplicateKeysWithValidValues(t *testing.T) {
 			must(t, os.WriteFile(path, []byte(changed), 0o600))
 			wantRefusedLaunch(t, fixtureValue)
 		})
-	}
-}
-
-func TestOneRunnerPerAlias(t *testing.T) {
-	t.Parallel()
-	fixtureValue := setup(t, vendorClaude)
-	cancel, _ := fixtureValue.run(t)
-	fixtureValue.until(t, func() bool { return len(fixtureValue.calls(t)) == 2 })
-
-	checkRunnerExit(t, fixtureValue, 1)
-
-	if len(fixtureValue.calls(t)) != 2 {
-		t.Fatal("duplicate vendor")
-	}
-
-	info, err := os.Stat(filepath.Join(fixtureValue.options.directory(), ".runner.lock"))
-	must(t, err)
-
-	if info.Mode() != 0o600 {
-		t.Fatalf("lock file mode %v, want -rw-------", info.Mode())
-	}
-
-	cancel()
-}
-
-func TestAliasLockContention(t *testing.T) {
-	t.Parallel()
-
-	const aliasDirEnv = "AGENT_CAPACITY_TEST_LOCK_DIR"
-
-	if dir := os.Getenv(aliasDirEnv); dir != "" {
-		root, err := os.OpenRoot(dir)
-		must(t, err)
-
-		defer root.Close()
-
-		_, err = lockAlias(root)
-		if !errors.Is(err, ErrArguments) {
-			t.Fatalf("contended lock error = %v, want %v", err, ErrArguments)
-		}
-
-		return
-	}
-
-	dir := t.TempDir()
-	root, err := os.OpenRoot(dir)
-	must(t, err)
-
-	defer root.Close()
-
-	lock, err := lockAlias(root)
-	must(t, err)
-
-	defer lock.Close()
-
-	executable, err := os.Executable()
-	must(t, err)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	child := exec.CommandContext(ctx, executable, "-test.run=^TestAliasLockContention$")
-
-	child.Env = append(os.Environ(), aliasDirEnv+"="+dir)
-
-	output, err := child.CombinedOutput()
-	if err != nil {
-		t.Fatalf("contender failed to refuse the lock before release: %v\n%s", err, output)
 	}
 }

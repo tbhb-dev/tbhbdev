@@ -374,6 +374,10 @@ func testProbeClaudePreservesEventsOnWriteFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, previous, stored)
 
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
+
 	target := filepath.Join(dir, "directory")
 	require.NoError(t, os.Mkdir(target, 0o700))
 	_, err = runtime.probeClaude(t.Context(), target, "work", time.Now())

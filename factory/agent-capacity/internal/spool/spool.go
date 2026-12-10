@@ -20,10 +20,10 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 )
 
-const snapshotMode = 0o600
-
 // ErrDirectory reports missing explicit configuration without exposing values.
 var ErrDirectory = errors.New("spool directory is required")
+
+const snapshotMode = 0o600
 
 var alias = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
