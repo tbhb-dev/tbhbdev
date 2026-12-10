@@ -1,4 +1,9 @@
 {
+  "github.com/nats-io/jwt/v2": {
+    "direct": 1,
+    "transitive": 2,
+    "reason": "The events adapter tests sign the operator, account and user tokens of an in-process JetStream cluster that requires user JWT credentials."
+  },
   "github.com/nats-io/nats-server/v2": {
     "direct": 1,
     "transitive": 7,
@@ -8,5 +13,10 @@
     "direct": 1,
     "transitive": 3,
     "reason": "The events adapter uses the JetStream client to publish events and read the original message on duplicate delivery."
+  },
+  "github.com/nats-io/nkeys": {
+    "direct": 1,
+    "transitive": 1,
+    "reason": "The events adapter tests generate the keys that sign those tokens and the user's connection nonce."
   }
 }

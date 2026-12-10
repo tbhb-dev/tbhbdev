@@ -15,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nkeys"
 
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
@@ -76,9 +78,102 @@ func (n *node) start(tb testing.TB) {
 	}
 }
 
+// operator is a generated operator, SYS and EVENTS accounts, and one EVENTS
+// user, in the shape of the deployed servers: no connection without the
+// user's JWT and a signature of the server's nonce.
+type operator struct {
+	jwt      string
+	system   string
+	accounts map[string]string
+	creds    Credentials
+}
+
+// keys is the first error of a sequence of key and token operations.
+type keys struct {
+	tb  testing.TB
+	err error
+}
+
+func (k *keys) pair(create func() (nkeys.KeyPair, error)) nkeys.KeyPair {
+	pair, err := create()
+	k.err = errors.Join(k.err, err)
+
+	return pair
+}
+
+func (k *keys) text(value string, err error) string {
+	k.err = errors.Join(k.err, err)
+
+	return value
+}
+
+func newOperator(tb testing.TB) operator {
+	tb.Helper()
+
+	k := &keys{tb: tb, err: nil}
+	signer, sys, events, user := k.pair(nkeys.CreateOperator), k.pair(nkeys.CreateAccount),
+		k.pair(nkeys.CreateAccount), k.pair(nkeys.CreateUser)
+
+	if k.err != nil {
+		tb.Fatal(k.err)
+	}
+
+	operatorKey := k.text(signer.PublicKey())
+	sysKey, eventsKey, userKey := k.text(sys.PublicKey()), k.text(events.PublicKey()), k.text(user.PublicKey())
+
+	operatorClaims := jwt.NewOperatorClaims(operatorKey)
+	if operatorClaims == nil {
+		tb.Fatal("invalid operator key")
+	}
+
+	operatorClaims.Name = "NATS"
+	operatorClaims.SystemAccount = sysKey
+
+	eventsClaims := jwt.NewAccountClaims(eventsKey)
+	sysClaims := jwt.NewAccountClaims(sysKey)
+
+	if eventsClaims == nil || sysClaims == nil {
+		tb.Fatal("invalid account key")
+	}
+
+	eventsClaims.Name = "EVENTS"
+	eventsClaims.Limits.DiskStorage = accountLimit
+	eventsClaims.Limits.Streams = -1
+	eventsClaims.Limits.Consumer = -1
+
+	userClaims := jwt.NewUserClaims(userKey)
+	userClaims.Name = "events"
+
+	operatorJWT := k.text(operatorClaims.Encode(signer))
+	sysJWT := k.text(sysClaims.Encode(signer))
+	eventsJWT := k.text(eventsClaims.Encode(signer))
+	userJWT := k.text(userClaims.Encode(events))
+	seedBytes, err := user.Seed()
+	k.err = errors.Join(k.err, err)
+
+	if k.err != nil {
+		tb.Fatal(k.err)
+	}
+
+	return operator{
+		jwt:      operatorJWT,
+		system:   sysKey,
+		accounts: map[string]string{sysKey: sysJWT, eventsKey: eventsJWT},
+		creds:    Credentials{JWT: Secret(userJWT), Seed: Secret(seedBytes)},
+	}
+}
+
 // cluster starts three servers whose EVENTS account has the production limit.
-func cluster(t *testing.T) []*node {
+func cluster(t *testing.T) ([]*node, Credentials) {
 	t.Helper()
+
+	auth := newOperator(t)
+
+	var preload strings.Builder
+
+	for account, token := range auth.accounts {
+		fmt.Fprintf(&preload, "\t%q: %q\n", account, token)
+	}
 
 	routes := make([]string, servers)
 
@@ -95,15 +190,15 @@ func cluster(t *testing.T) []*node {
 		conf := fmt.Sprintf(`server_name: s%[1]d
 host: 127.0.0.1
 port: %[2]d
-no_auth_user: events
-system_account: SYS
+operator: %[6]q
+system_account: %[7]q
+resolver: MEMORY
+resolver_preload: {
+%[8]s}
 jetstream { store_dir: %[3]q, max_file_store: 100GB }
 cluster { name: test, no_advertise: true, host: 127.0.0.1, port: %[4]d, routes: [%[5]s] }
-accounts {
-	SYS { users: [{user: sys, password: sys}] }
-	EVENTS { jetstream { max_store: %[6]d }, users: [{user: events}] }
-}
-`, index, client[index], t.TempDir(), route[index], strings.Join(routes, ", "), accountLimit)
+`, index, client[index], t.TempDir(), route[index], strings.Join(routes, ", "),
+			auth.jwt, auth.system, preload.String())
 		path := filepath.Join(t.TempDir(), "nats.conf")
 
 		err := os.WriteFile(path, []byte(conf), 0o600)
@@ -121,7 +216,7 @@ accounts {
 		}
 	})
 
-	return nodes
+	return nodes, auth.creds
 }
 
 func (n *node) url() string {
@@ -140,10 +235,10 @@ func event(delivery, body string) envelope.Envelope {
 func provisioned(t *testing.T, run func([]*node, *health.State, natsjs.JetStream)) {
 	t.Helper()
 
-	nodes := cluster(t)
+	nodes, creds := cluster(t)
 	state := new(health.State)
 
-	conn, err := Connect(nodes[0].url(), state)
+	conn, err := Connect(nodes[0].url(), creds, state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,5 +336,38 @@ func waitFor(tb testing.TB, what string, done func() bool) {
 		}
 
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func TestConnectNeedsCredentials(t *testing.T) {
+	t.Parallel()
+
+	nodes, _ := cluster(t)
+
+	conn, err := Connect(nodes[0].url(), Credentials{JWT: "", Seed: ""}, new(health.State))
+	if err == nil {
+		conn.Close()
+		t.Fatal("a connection without credentials was accepted")
+	}
+}
+
+func TestSecretMasks(t *testing.T) {
+	t.Parallel()
+
+	const value = "sensitive"
+
+	creds := Credentials{JWT: value, Seed: value}
+
+	text, err := creds.Seed.MarshalText()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, got := range []string{
+		fmt.Sprintf("%v %+v %#v %s", creds, creds, creds, creds.Seed), string(text), creds.Seed.LogValue().String(),
+	} {
+		if strings.Contains(got, value) {
+			t.Fatalf("a secret leaked: %s", got)
+		}
 	}
 }
