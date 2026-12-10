@@ -10,7 +10,7 @@ Listen address: `--listen` or `TBHBDEV_EVENTS_LISTEN`, default `:8080`.
 
 The leaves run on the shared factory support packages: `command` builds the root, `errs` maps errors to exit codes, and `output` writes results and diagnostics.
 
-The JetStream adapter provisions the `EVENTS` and `PARKED` streams and the `events-state` bucket, and stores each event once, keyed by its delivery ID with the body hash in a header. A repeat with the same body succeeds, another body fails with `ErrBodyConflict`, and an unacknowledged publish fails after five seconds. `serve` does not use it yet.
+The JetStream adapter provisions the `EVENTS` and `PARKED` streams and the `events-state` bucket, and stores each event once, keyed by its delivery ID with the body hash in a header. A repeat with the same body succeeds, another body fails with `ErrBodyConflict`, and an unacknowledged publish fails after five seconds. `serve` leaves it unused for now.
 
 Layers and their import contract: `.go-arch-lint.yml`.
 
