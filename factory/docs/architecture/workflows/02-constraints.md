@@ -16,9 +16,9 @@ generated:
 | Constraint | Source | Effect |
 | --- | --- | --- |
 | The worker is its own Go module. | `factory/workflow-worker/go.mod` | It depends on the Temporal Go SDK and on no other `factory` module. |
-| Only the `cmd` component exists. | `.go-arch-lint.yml` | The architecture check allows `cmd` packages to import each other and to use the Temporal and `testify` packages. Any other vendor is refused. |
-| Flags are the only configuration. | `cmd/tbhbdev-workflow-worker/main.go` | The worker reads no environment variable and no file, except the certificate files that the TLS flags name. |
-| The minimum TLS version is 1.2. | `setTLS` in `main.go` | A TLS flag turns on TLS 1.2 or later. Without a TLS flag the connection is plaintext. |
-| Factory code can't depend on products. | [Factory architecture](01-introduction-and-goals.md#users) | The worker imports nothing from `lib/`. |
+| Only the `cmd` component exists. | `.go-arch-lint.yml` | The architecture check lets `cmd` packages import each other and use the Temporal and `testify` packages. It refuses any other vendor. |
+| Flags are the only configuration. | `cmd/tbhbdev-workflow-worker/main.go` | The worker doesn't read the environment or a file, except the certificate files that the Transport Layer Security (TLS) flags name. |
+| TLS 1.2 is the oldest version. | `setTLS` in `main.go` | A TLS flag turns on TLS 1.2 or later. Without a TLS flag the connection is plaintext. |
+| Factory code can't depend on products. | [Factory architecture](../factory/01-introduction-and-goals.md) | The worker doesn't import `lib/`. |
 
-The Bazel checks for the module are in [BUILD.bazel](../../../workflow-worker/BUILD.bazel): lint, architecture, dead code, vulnerability, and module tidiness.
+The module BUILD file in [factory/workflow-worker](../../../workflow-worker/BUILD.bazel) sets up the lint, architecture, dead code, vulnerability, and module tidiness checks.

@@ -15,18 +15,18 @@ generated:
 
 ## Summary
 
-The workflow worker in `factory/workflow-worker` runs the Temporal workflows of the factory. Today it registers one workflow, `ping`, and one activity, `echo`. They prove that the worker reaches Temporal and runs a task end to end. No factory workflow beyond them exists yet.
+The workflow worker in `factory/workflow-worker` runs the Temporal workflows of the factory. Today it registers one workflow, `ping`, and one activity, `echo`. They show that the worker connects to Temporal and completes a task end to end. No other factory workflow exists yet.
 
 ## Goals
 
 - Run workflows and activities on one Temporal task queue, `coordination` by default.
-- Connect to Temporal in plaintext or over TLS, chosen only by flags.
+- Connect to Temporal in plaintext or over Transport Layer Security (TLS), chosen by flags.
 - Stop cleanly when the process gets an interrupt or termination signal.
-- Keep the worker a single Go binary that the build and the checks can reach.
+- Build the worker as a Go binary that Bazel builds and checks.
 
 ## Users
 
 - Contributors start workflows and read their results through a Temporal client.
 - Maintainers add workflows and activities to the worker and review those changes.
 
-The [workspace](workspace.dsl) extends the [root workspace](../factory/workspace.dsl). It adds the `workflows` system and the Temporal server it depends on.
+The [workspace](workspace.dsl) extends the [root workspace](../factory/workspace.dsl). It adds the `workflows` system and the Temporal server the system depends on.

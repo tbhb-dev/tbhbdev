@@ -16,9 +16,9 @@ generated:
 ## Start
 
 1. `run` parses the flags. An unknown flag or a positional argument returns the usage error.
-2. `setTLS` builds the TLS configuration, or returns the usage error for a certificate without a key, or a key without a certificate.
-3. The worker dials Temporal. A failed dial returns an error that names the address.
-4. The worker registers `ping` and `echo`, starts polling, and logs `workflow worker started` with the address, namespace, and task queue.
+2. `setTLS` builds the Transport Layer Security (TLS) configuration. It returns the usage error for a certificate without a key, or a key without a certificate.
+3. The worker dials Temporal. A failed dial returns an error with the address in its text.
+4. The worker registers `ping` and `echo` and starts polling. It then logs `workflow worker started` with the address, namespace, and task queue.
 
 ## Run the ping workflow
 

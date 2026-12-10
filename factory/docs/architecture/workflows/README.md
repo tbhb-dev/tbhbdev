@@ -5,10 +5,10 @@ The architecture of the worker in `factory/workflow-worker`, in the numbered sec
 - [Introduction and goals](01-introduction-and-goals.md) - What the worker does today and the goals it serves.
 - [Constraints](02-constraints.md) - The module, check, and runtime limits.
 - [Context and scope](03-context-and-scope.md) - The systems around the worker.
-- [Solution strategy](04-solution-strategy.md) - The choices that give the worker its shape.
+- [Solution strategy](04-solution-strategy.md) - How the worker meets its goals.
 - [Building block view](05-building-block-view.md) - The container and its components.
 - [Runtime view](06-runtime-view.md) - Start, run, and stop.
-- [Deployment view](07-deployment-view.md) - What is known about where it runs.
+- [Deployment view](07-deployment-view.md) - Where the worker runs, and what we don't know yet.
 - [Cross-cutting concepts](08-crosscutting-concepts.md) - Logging, errors, and connection security.
 - [Architecture decisions](09-architecture-decisions.md) - The decisions recorded so far.
 - [Quality requirements](10-quality-requirements.md) - Scenarios and the tests that check them.

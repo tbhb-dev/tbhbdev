@@ -17,7 +17,7 @@ generated:
 | --- | --- |
 | Activity | A function that a workflow runs through Temporal, with its own timeout. The worker registers `echo`. |
 | Namespace | The Temporal partition that holds the workflows. The default is `workflows`. |
-| Task queue | The named queue that the worker polls for tasks. The default is `coordination`. |
-| TLS | Transport Layer Security, which encrypts the connection to Temporal. |
+| Task queue | The queue that the worker polls for tasks. The default is `coordination`. |
+| Transport Layer Security (TLS) | The protocol that encrypts the connection to Temporal. |
 | Worker | The process that polls a task queue and runs workflows and activities. |
 | Workflow | A function whose steps Temporal records and can replay. The worker registers `ping`. |

@@ -8,11 +8,11 @@ Accepted
 
 ## Context
 
-The worker needs the Temporal address, namespace, task queue, and optional TLS files. It runs as one binary with no configuration file in the repository.
+The worker needs the Temporal address, namespace, task queue, and optional Transport Layer Security (TLS) files. It runs as one binary, and the repository has no configuration file for it.
 
 ## Decision
 
-The worker reads these settings from command-line flags and from the certificate files that the TLS flags name. It reads no environment variable and no configuration file.
+The worker reads these settings from command-line flags and from the certificate files that the TLS flags name. It doesn't read environment variables or configuration files.
 
 ## Consequences
 

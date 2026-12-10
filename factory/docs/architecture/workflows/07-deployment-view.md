@@ -13,10 +13,16 @@ generated:
 
 # 7. Deployment view
 
-The worker is one binary that Bazel builds with `bazelisk build //factory/workflow-worker/cmd/tbhbdev-workflow-worker`. It needs network access to the Temporal frontend and, when TLS is on, read access to the certificate files.
+Bazel builds the worker as one binary with `bazelisk build //factory/workflow-worker/cmd/tbhbdev-workflow-worker`. It needs network access to the Temporal frontend. With Transport Layer Security (TLS) on, it also needs read access to the certificate files.
 
 ## Unknown
 
-The repository holds no deployment definition for the worker. Where it runs, how it gets its certificates, and which Temporal server and namespace it uses in production are unknown. The maintainer who adds the first deployment resolves these and updates this page.
+The repository contains no deployment definition for the worker. These facts are unknown:
+
+- Where the worker runs.
+- How the worker gets its certificates.
+- Which Temporal server and namespace it uses in production.
+
+The maintainer who adds the first deployment resolves these facts and updates this page.
 
 The defaults are `localhost:7233`, the namespace `workflows`, and the task queue `coordination`.

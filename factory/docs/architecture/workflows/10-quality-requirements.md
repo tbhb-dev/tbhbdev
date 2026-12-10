@@ -15,9 +15,9 @@ generated:
 
 | Quality | Scenario | Check |
 | --- | --- | --- |
-| Reliability | The worker can't reach Temporal. It exits with an error that names the address. | `TestRunDialFailureNamesAddress` |
+| Reliability | Temporal is unreachable. The worker exits with an error that includes the address. | `TestRunDialFailureNamesAddress` |
 | Reliability | A client starts `ping`. It returns its input through `echo`. | `TestPingWorkflowEndToEnd` |
-| Security | A TLS flag is set. The worker verifies the server with TLS 1.2 or later. | `TestSetTLSBuildsMutualConfig` |
+| Security | You set a Transport Layer Security (TLS) flag. The worker verifies the server with TLS 1.2 or later. | `TestSetTLSBuildsMutualConfig` |
 | Security | A certificate has no key, or a CA file has no certificate. The worker refuses to start. | `TestSetTLSRejectsHalfPair`, `TestSetTLSRejectsBadCA` |
 | Usability | A bad flag prints the usage line with every TLS flag. | `TestRunUsageErrors`, `TestUsageListsTLSFlags` |
-| Maintainability | A package imports only the vendors the check allows. | `go_arch_lint_test` in [BUILD.bazel](../../../workflow-worker/BUILD.bazel) |
+| Maintainability | A package imports the vendors the check allows and no others. | `go_arch_lint_test` in the module BUILD file |

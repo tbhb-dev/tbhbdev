@@ -15,16 +15,16 @@ generated:
 
 ## Logging
 
-The worker writes JSON logs with `log/slog` to standard error. It logs the start and stop, and any failure that ends the run. Flag parsing errors aren't printed, because they can quote argument values.
+The worker writes JSON logs with `log/slog` to standard error. It logs the start and stop, and any failure that ends the run. It doesn't print flag parsing errors, because they can quote argument values.
 
 ## Errors
 
-Each error wraps its cause with `%w` and names the step: reading the CA, loading the key pair, dialing, or starting the worker. The usage error is a sentinel, `errUsage`, so tests can match it.
+Each error wraps its cause with `%w` and says which step failed: reading the CA, loading the key pair, dialing, or starting the worker. The usage error is a sentinel, `errUsage`, so tests can match it.
 
 ## Connection security
 
-TLS is opt-in. A CA file sets the root certificates. A certificate and key pair gives mutual TLS. A server name sets the name to verify. The minimum version is TLS 1.2.
+Transport Layer Security (TLS) is opt-in. A CA file sets the root certificates. A certificate and key pair gives mutual TLS. A server name sets the name to verify. TLS 1.2 is the oldest version the worker accepts.
 
 ## Testing
 
-The tests use a Temporal development server and generated certificates. They cover the workflow end to end, the usage errors, the dial failure, and each TLS case.
+The tests use a Temporal development server and generated certificates. They run the workflow end to end and cover the usage errors, the dial failure, and each TLS case.
