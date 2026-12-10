@@ -59,8 +59,8 @@ go.opentelemetry.io/proto/otlp v1.11.1 h1:SCrPqH9NE5CmBrOqpjNCiT0X5mGwMyGERXdogf
 go.opentelemetry.io/proto/otlp v1.11.1/go.mod h1:wq8W4aSf6bOy8RZyESOeQFr9Pu7wydWX/TY4sgvrTPg=
 go.opentelemetry.io/proto/slim/otlp v1.11.1 h1:qf2OA3kQcIDXh3q7b6kc0IzRe8BFXlVIlH5uaOACrVQ=
 go.opentelemetry.io/proto/slim/otlp v1.11.1/go.mod h1:15pWfj6/rYjQzyrC3ZGQoZ0rNgLqI/Lk+jFgYgV4UIE=
-go.tbhb.dev/tbhbdev/factory/support v0.1.1 h1:jOZRRhNVCvbQRVer4Y6kFl6NYWSIXZqzhbQBDHsHk74=
-go.tbhb.dev/tbhbdev/factory/support v0.1.1/go.mod h1:16X5XfutDJFHfdxypgyJ6qaXE3XJaka6hy7+KMldXM8=
+go.tbhb.dev/tbhbdev/factory/support v0.1.2 h1:tO24bIioyqabQdx3XFUdPVxhrj71CzUl8wEbLOxbel8=
+go.tbhb.dev/tbhbdev/factory/support v0.1.2/go.mod h1:16X5XfutDJFHfdxypgyJ6qaXE3XJaka6hy7+KMldXM8=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=

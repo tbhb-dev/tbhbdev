@@ -1,0 +1,26 @@
+#!/bin/sh
+# Stands in for Docker: keeps the Compose definition the role gives it and reports healthy once created.
+set -eu
+
+state=/var/tmp/docker-fixture
+mkdir -p "$state"
+
+case "$*" in
+'compose --file - up --detach --pull missing')
+	if [ ! -f "$state/compose.yaml" ]; then
+		cat >"$state/compose.yaml"
+		echo ' Container tbhbdev-events  Created' >&2
+	fi
+	;;
+container\ inspect\ --format\ *\ tbhbdev-events)
+	[ -f "$state/compose.yaml" ] || {
+		echo 'No such container' >&2
+		exit 1
+	}
+	echo 'true healthy'
+	;;
+*)
+	echo "unexpected: $*" >&2
+	exit 2
+	;;
+esac
