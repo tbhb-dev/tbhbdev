@@ -18,13 +18,17 @@ components:
   # Command leaves: one package per leaf.
   leaf: {in: internal/cmd/*}
   # Adapters: transport implementations.
-  adapter: {in: internal/adapters/*}
+  adapter: {in: internal/adapters/httpserver}
+  httpin: {in: internal/adapters/httpin}
   # Domain: state and policy with no transport.
-  domain: {in: internal/domain/*}
+  domain: {in: internal/domain/health}
+  intake: {in: internal/domain/intake}
 
 deps:
   wiring: {mayDependOn: [wiring, leaf]}
   leaf: {mayDependOn: [adapter]}
   adapter: {mayDependOn: [adapter, domain]}
+  httpin: {mayDependOn: [intake, public]}
   domain: {mayDependOn: [domain]}
+  intake: {mayDependOn: [public]}
   public: {mayDependOn: [public]}
