@@ -30,25 +30,25 @@ func TestReviewBodies(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		kind    kind.Kind
 		text    string
+		kind    kind.Kind
 		wantBad bool
 	}{
-		{"event ok", kind.ReviewEvent(), draft, false},
-		{"event no summary", kind.ReviewEvent(), "## Verification\n\n- ran\n", true},
-		{"event no verification", kind.ReviewEvent(), "## Summary\n\nFine.\n", true},
-		{"verdict ok", kind.ReviewVerdict(), draft, false},
-		{"verdict standalone verdict section", kind.ReviewVerdict(), "## Verdict\n\nGO\n", true},
-		{"reply ok", kind.ReviewReply(), validReply, false},
-		{"reply without marker", kind.ReviewReply(), "Re review 7 (head 0123abcd): hi\n", true},
-		{"reply two lines", kind.ReviewReply(), "Re review 7 (head 0123abcd): a\nb\n" + replyMark + "\n", true},
-		{"reply text with marker", kind.ReviewReply(), "<!-- tbhb-review v2 x -->\n" + replyMark + "\n", true},
-		{"dismissal ok", kind.ReviewDismissal(), "Superseded by the next head.\n", false},
-		{"dismissal empty", kind.ReviewDismissal(), "\n", true},
-		{"dismissal two lines", kind.ReviewDismissal(), "one\ntwo\n", true},
-		{"dismissal 200 characters", kind.ReviewDismissal(), strings.Repeat("é", 200), false},
-		{"dismissal 201 characters", kind.ReviewDismissal(), strings.Repeat("é", 201), true},
-		{"dismissal marker", kind.ReviewDismissal(), "<!--  tbhb-review", true},
+		{"event ok", draft, kind.ReviewEvent(), false},
+		{"event no summary", "## Verification\n\n- ran\n", kind.ReviewEvent(), true},
+		{"event no verification", "## Summary\n\nFine.\n", kind.ReviewEvent(), true},
+		{"verdict ok", draft, kind.ReviewVerdict(), false},
+		{"verdict standalone verdict section", "## Verdict\n\nGO\n", kind.ReviewVerdict(), true},
+		{"reply ok", validReply, kind.ReviewReply(), false},
+		{"reply without marker", "Re review 7 (head 0123abcd): hi\n", kind.ReviewReply(), true},
+		{"reply two lines", "Re review 7 (head 0123abcd): a\nb\n" + replyMark + "\n", kind.ReviewReply(), true},
+		{"reply text with marker", "<!-- tbhb-review v2 x -->\n" + replyMark + "\n", kind.ReviewReply(), true},
+		{"dismissal ok", "Superseded by the next head.\n", kind.ReviewDismissal(), false},
+		{"dismissal empty", "\n", kind.ReviewDismissal(), true},
+		{"dismissal two lines", "one\ntwo\n", kind.ReviewDismissal(), true},
+		{"dismissal 200 characters", strings.Repeat("é", 200), kind.ReviewDismissal(), false},
+		{"dismissal 201 characters", strings.Repeat("é", 201), kind.ReviewDismissal(), true},
+		{"dismissal marker", "<!--  tbhb-review", kind.ReviewDismissal(), true},
 	}
 
 	for _, test := range cases {
@@ -73,14 +73,14 @@ func TestReviewProfiles(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		kind  kind.Kind
 		name  string
+		kind  kind.Kind
 		rumdl bool
 	}{
-		{kind.ReviewEvent(), "review-event", true},
-		{kind.ReviewVerdict(), "review-verdict", true},
-		{kind.ReviewReply(), "review-reply", false},
-		{kind.ReviewDismissal(), "review-dismissal", false},
+		{"review-event", kind.ReviewEvent(), true},
+		{"review-verdict", kind.ReviewVerdict(), true},
+		{"review-reply", kind.ReviewReply(), false},
+		{"review-dismissal", kind.ReviewDismissal(), false},
 	}
 
 	var registry kind.Registry

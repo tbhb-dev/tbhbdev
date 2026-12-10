@@ -13,10 +13,12 @@ import (
 const dismissalLimit = 200
 
 const (
-	eventSchema   = `{"type":"object","properties":{"event":{"enum":["APPROVE","REQUEST_CHANGES","COMMENT"]}},"required":["event"]}`
-	verdictSchema = `{"type":"object","properties":{"verdict":{"enum":["GO","NO-GO"]}},"required":["verdict"]}`
-	replySchema   = `{"type":"object","properties":{"review":{"type":"integer","minimum":1}},"required":["review"]}`
-	dismissSchema = `{"type":"object","properties":{"reason":{"type":"string","minLength":1,"maxLength":200}},"required":["reason"]}`
+	eventSchema = `{"type":"object","required":["event"],` +
+		`"properties":{"event":{"enum":["APPROVE","REQUEST_CHANGES","COMMENT"]}}}`
+	verdictSchema = `{"type":"object","required":["verdict"],"properties":{"verdict":{"enum":["GO","NO-GO"]}}}`
+	replySchema   = `{"type":"object","required":["review"],"properties":{"review":{"type":"integer","minimum":1}}}`
+	dismissSchema = `{"type":"object","required":["reason"],` +
+		`"properties":{"reason":{"type":"string","minLength":1,"maxLength":200}}}`
 )
 
 var (
