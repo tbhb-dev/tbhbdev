@@ -23,7 +23,6 @@ from fake_tool import (
     write_test_hooks,
 )
 
-from tbhbdev import cue_runtime
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import ancestry
 from tbhbdev.pull_request import baseline as pr_baseline
@@ -33,6 +32,7 @@ from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.cue import CUE, use_cue
 from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
@@ -84,10 +84,6 @@ sys.stdout.write(spec["stdout"])
 sys.stderr.write(spec["stderr"])
 sys.exit(spec["rc"])
 """
-
-
-# Bazel supplies the pinned tool on PATH in its test sandbox.
-CUE = Path(shutil.which("cue") or cue_runtime.resolve())
 
 
 TOOL_VERSIONS = dict.fromkeys(("cspell", "gitleaks", "rumdl", "scc", "vale"), "1.2.3")
@@ -209,7 +205,7 @@ def world_files(
     mocker: MockerFixture,
 ) -> World:
     """Give each test its own draft files, fake tools, logs, and home."""
-    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: CUE)
+    use_cue(mocker)
     mocker.patch.object(
         size_gate,
         "size_counts",

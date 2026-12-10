@@ -5,10 +5,11 @@ import re
 from importlib.resources import as_file, files
 from typing import TYPE_CHECKING
 
-from tbhbdev import cue_runtime
 from tbhbdev.support.process import Outcome, run
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tbhbdev.support.json import JSON
 
 type Refusal = tuple[tuple[str, ...], str]
@@ -23,14 +24,15 @@ def _path(text: str) -> tuple[str, ...]:
     )
 
 
-def vet(record: JSON, definition: str = "#PRDraft") -> list[Refusal]:
+def vet(record: JSON, cue: Path) -> list[Refusal]:
     """Return the field path and message of each refusal of a record.
+
+    ``cue`` is the pinned evaluator the caller resolved.
 
     Raises:
         SystemExit: The evaluator or the schema is unavailable, or cue timed out.
     """
     try:
-        cue = cue_runtime.resolve()
         with as_file(files("tbhbdev").joinpath("schemas")) as schemas:
             # Fixed schema name and pinned executable. The record goes on stdin.
             done = run(
@@ -40,7 +42,7 @@ def vet(record: JSON, definition: str = "#PRDraft") -> list[Refusal]:
                     "--all-errors",
                     "-c",
                     "-d",
-                    definition,
+                    "#PRDraft",
                     "pull-request.cue",
                     "json:",
                     "-",
@@ -49,7 +51,7 @@ def vet(record: JSON, definition: str = "#PRDraft") -> list[Refusal]:
                 stdin=json.dumps(record).encode("utf-8"),
                 cwd=schemas,
             )
-    except (cue_runtime.CUEError, OSError) as exc:
+    except OSError as exc:
         message = f"pull request validation could not run: {exc}"
         raise SystemExit(message) from exc
     if done.outcome in {Outcome.TIMED_OUT, Outcome.MISSING}:

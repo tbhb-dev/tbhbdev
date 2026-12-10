@@ -41,7 +41,6 @@ cli_py_library(
     pyi_deps = ["@cli_pip//pytest_mock"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity/claude:ancestry",
@@ -51,6 +50,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/pull_request:tools",
+        "//factory/cli/src/tbhbdev/testing:cue",
         "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/tests:fake_tool",
@@ -229,13 +229,14 @@ cli_py_test(
     name = "test_draft_schema_io",
     srcs = ["test_draft_schema_io.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/testing:cue",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:cue_fixtures",
         "@cli_pip//pytest",
     ],
 )
@@ -254,9 +255,9 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:draft_io",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+        "//factory/cli/src/tbhbdev/testing:cue",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:cue_fixtures",
         "@cli_pip//pytest",
     ],
 )

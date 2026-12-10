@@ -1,27 +1,27 @@
+from pathlib import Path
+
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cue_runtime
 from tbhbdev.content import pull_request
 from tbhbdev.support.process import Outcome, Result
 
 
 def stub(mocker: MockerFixture, result: Result) -> None:
-    mocker.patch.object(cue_runtime, "resolve", return_value="cue")
-    mocker.patch.object(pull_request, "run", return_value=result)
+    mocker.patch.object(pull_request, "run", autospec=True, return_value=result)
 
 
 def test_refusals_carry_unquoted_field_paths(mocker: MockerFixture) -> None:
     stderr = b'_required_sections."Behavior change": conflicting values:\n    ./x:1\n'
     stub(mocker, Result(Outcome.FAILED, 1, b"", stderr))
-    assert pull_request.vet({}) == [
+    assert pull_request.vet({}, Path("cue")) == [
         (("_required_sections", "Behavior change"), "conflicting values")
     ]
 
 
 def test_an_accepted_record_has_no_refusals(mocker: MockerFixture) -> None:
     stub(mocker, Result(Outcome.OK, 0, b"", b""))
-    assert pull_request.vet({}) == []
+    assert pull_request.vet({}, Path("cue")) == []
 
 
 @pytest.mark.parametrize(
@@ -40,4 +40,4 @@ def test_a_tool_failure_stops_the_command(
 ) -> None:
     stub(mocker, result)
     with pytest.raises(SystemExit, match=why):
-        pull_request.vet({})
+        pull_request.vet({}, Path("cue"))

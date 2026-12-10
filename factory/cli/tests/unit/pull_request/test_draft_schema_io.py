@@ -3,14 +3,14 @@
 
 """Tests for pull request draft schema vetting."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-import cue_fixtures
 import pytest
 
 from tbhbdev import cue_runtime
 from tbhbdev.identity.trailers import format_value
 from tbhbdev.pull_request import body as pr_body
+from tbhbdev.testing import cue as cue_fixture
 from tbhbdev.testing.builders.pr_draft_samples import (
     BASE,
     SECTIONS,
@@ -19,10 +19,10 @@ from tbhbdev.testing.builders.pr_draft_samples import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pytest_mock import MockType
 
-review_cue = cue_fixtures.review_cue
-pytestmark = pytest.mark.usefixtures("review_cue")
+pr_cue = cue_fixture.pr_cue
+pytestmark = pytest.mark.usefixtures("pr_cue")
 
 
 def test_minimal_draft_passes() -> None:
@@ -323,12 +323,10 @@ def test_an_opened_by_line_does_not_hide_later_trailers() -> None:
     ]
 
 
-def test_a_missing_evaluator_stops_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing(_root: Path | None = None) -> Path:
-        message = "cue is not installed"
-        raise cue_runtime.CUEError(message)
-
-    monkeypatch.setattr(cue_runtime, "resolve", missing)
+def test_a_missing_evaluator_stops_the_check() -> None:
+    message = "cue is not installed"
+    resolve = cast("MockType", cue_runtime.resolve)
+    resolve.side_effect = cue_runtime.CUEError(message)
     with pytest.raises(SystemExit, match="validation could not run: cue is not"):
         structure(BASE)
 

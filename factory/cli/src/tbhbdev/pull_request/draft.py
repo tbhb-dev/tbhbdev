@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from jsonschema import Draft202012Validator
 
+from tbhbdev import cue_runtime
 from tbhbdev.content import pull_request as pr_schema
 from tbhbdev.pull_request import frontmatter
 from tbhbdev.pull_request.body import (
@@ -226,7 +227,12 @@ def check_body(
         ],
         "facts": {name: [no for no, _ in hits] for name, hits in facts.items() if hits},
     }
-    refusals = pr_schema.vet(record)
+    try:
+        cue = cue_runtime.resolve()
+    except cue_runtime.CUEError as exc:
+        message = f"pull request validation could not run: {exc}"
+        raise SystemExit(message) from exc
+    refusals = pr_schema.vet(record, cue)
     return schema_problems(refusals, facts, (blocks, sections, anchor))
 
 

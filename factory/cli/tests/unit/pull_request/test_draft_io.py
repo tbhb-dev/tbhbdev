@@ -3,7 +3,6 @@
 
 """Tests for pull request draft io."""
 
-import cue_fixtures
 import pytest
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import FIXTURE, World, run_main
@@ -12,16 +11,17 @@ from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import frontmatter
+from tbhbdev.testing import cue as cue_fixture
 from tbhbdev.testing.builders.pr_draft_samples import structure
 
-review_cue = cue_fixtures.review_cue
-pytestmark = pytest.mark.usefixtures("review_cue")
+pr_cue = cue_fixture.pr_cue
 
 draft_world = pr_test_support.draft_world
 host_names = pr_test_support.host_names
 world = pr_test_support.world
 
 
+@pytest.mark.usefixtures("pr_cue")
 def test_fixture_structure_passes() -> None:
     assert structure(FIXTURE.read_text()) == []
 

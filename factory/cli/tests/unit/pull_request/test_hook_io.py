@@ -6,7 +6,7 @@
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from unit.pull_request import pr_test_support
@@ -323,15 +323,12 @@ def test_hook_ignores_trailers_and_the_branch(hooked: World, stdin: MockType) ->
 
 def test_hook_warns_and_skips_without_the_evaluator(
     hooked: World,
-    monkeypatch: pytest.MonkeyPatch,
     stdin: MockType,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def missing(_root: Path | None = None) -> Path:
-        message = "cue is not installed"
-        raise cue_runtime.CUEError(message)
-
-    monkeypatch.setattr(cue_runtime, "resolve", missing)
+    message = "cue is not installed"
+    resolve = cast("MockType", cue_runtime.resolve)
+    resolve.side_effect = cue_runtime.CUEError(message)
     write_hook_draft(hooked, BASE)
     harness, payload = hook_payloads(hooked.root.resolve())["claude-relative"]
     assert run_hook(stdin, harness, payload) == 0

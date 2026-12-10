@@ -121,7 +121,6 @@ cli_py_test(
     srcs = ["test_pull_request.py"],
     imports = ["../.."],
     deps = [
-        "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev/content:pull_request",
         "//factory/cli/src/tbhbdev/support:process",
         "//factory/cli/tests:conftest",
