@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	valeConfig     = ".vale.ini"
 	commitLintPath = "COMMIT_EDITMSG"
 	subjectLimit   = 72
 )
