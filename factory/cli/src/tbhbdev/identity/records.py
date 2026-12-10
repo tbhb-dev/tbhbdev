@@ -3,13 +3,13 @@
 
 """Hash identity IDs and prepare references for writers."""
 
-import hashlib
 import json
 import re
 from typing import cast
 lazy from collections.abc import Iterable, Mapping
 lazy from uuid import UUID
 
+from tbhbdev.support.hashing import sha256_text_hex
 from tbhbdev.support.json import JSON, as_dict, as_str
 
 # Re-exported until the other modules import these from `tbhbdev.support.json`.
@@ -21,7 +21,7 @@ RUN_SLUG_NAME_LIMIT = 54  # A 63-character label reserves nine for "-" and the s
 
 def sha256_64(raw: object) -> str:
     """Hash a raw ID to ``sha-256-64:`` plus the first 16 hex of its SHA-256."""
-    return "sha-256-64:" + hashlib.sha256(str(raw).encode()).hexdigest()[:16]
+    return "sha-256-64:" + sha256_text_hex(str(raw))[:16]
 
 
 def format_run_references(

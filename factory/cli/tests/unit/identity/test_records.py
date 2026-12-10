@@ -26,6 +26,10 @@ def test_sha256_64_shape(raw: str) -> None:
     assert records.hx(hashed) == digest[:16]
 
 
+def test_sha256_64_value_is_pinned() -> None:
+    assert records.sha256_64("x") == "sha-256-64:2d711642b726b044"
+
+
 def test_sha256_64_hashes_the_string_form() -> None:
     assert records.sha256_64(12) == records.sha256_64("12")
 
