@@ -586,6 +586,15 @@ def test_lint_records_the_selected_schemas(
     assert calls[0][2] == tmp_path
 
 
+def test_lint_strips_a_trailer_only_draft(mocker: MockerFixture) -> None:
+    calls = fake_lint(mocker)
+    draft = "Generated-by: LLM harness=example\n"
+    mocker.patch.object(sys.stdin, "read", autospec=True, return_value=draft)
+
+    assert cli.main(["issue", "lint", "-", "--type", "chore"]) == 0
+    assert calls[0][0] == ""
+
+
 @pytest.mark.parametrize(
     ("body", "prose"),
     [
