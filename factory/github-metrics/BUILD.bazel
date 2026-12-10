@@ -65,18 +65,26 @@ go_fix_test(
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 govulncheck(

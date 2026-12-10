@@ -5,6 +5,7 @@
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load(":go_unit.bzl", "SIBLINGS_ATTR", "module_rel", "sibling_dirs")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -14,16 +15,20 @@ _GO_TOOLCHAIN = "@rules_go//go:toolchain"
 def _go_mod_tidy_test_impl(ctx):
     # The module directory, as a short-path prefix ("" at the root).
     prefix = ctx.file.go_mod.short_path[:-len("go.mod")]
-    files = [ctx.file.go_mod, ctx.file.go_sum] + ctx.files.srcs
+    siblings = sibling_dirs(prefix, ctx.files.siblings)
+    files = [ctx.file.go_mod, ctx.file.go_sum] + ctx.files.siblings + ctx.files.srcs
+    rels = {}
     for f in files:
-        if not f.short_path.startswith(prefix):
+        rel = module_rel(prefix, siblings, f)
+        if rel == None:
             fail("{} is not in the module directory {}".format(f.short_path, prefix or "."))
+        rels[f] = rel
     roots = [f for f in ctx.files.proxy if f.basename == "go_mod_proxy.root"]
     if len(roots) != 1:
         fail("proxy must be a go_mod_proxy repository's :proxy target")
     manifest = ctx.actions.declare_file(ctx.label.name + ".files")
     ctx.actions.write(manifest, "".join([
-        "{}\t{}\n".format(f.short_path, f.short_path[len(prefix):])
+        "{}\t{}\n".format(f.short_path, rels[f])
         for f in files
     ]))
 
@@ -66,9 +71,10 @@ requirement fails as untidy.""",
             allow_files = True,
             doc = "The `:proxy` target of a go_mod_proxy repository made from this go.sum.",
         ),
+        "siblings": SIBLINGS_ATTR,
         "srcs": attr.label_list(
             allow_files = True,
-            doc = "The module's Go sources (and embedded files): what tidy reads imports from.",
+            doc = "The module's Go sources (and embedded files): what tidy reads imports from, and those of its siblings.",
         ),
         "_runner": attr.label(
             default = Label("//private:go_mod_tidy.sh.tpl"),
