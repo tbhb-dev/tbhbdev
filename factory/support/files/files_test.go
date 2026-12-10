@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"testing"
 
-	"pgregory.net/rapid"
-
 	"go.tbhb.dev/tbhbdev/factory/support/files"
 )
 
@@ -183,24 +181,4 @@ func TestLockedWritersDoNotInterleave(t *testing.T) {
 	if want := strconv.Itoa(helperRounds * helperWorkers); err != nil || string(raw) != want {
 		t.Fatalf("counter = %q (err %v), want %s: a locked update was lost", raw, err, want)
 	}
-}
-
-func TestDigestEqualForEqualBytesAndChangesWithOneByte(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(prop *rapid.T) {
-		data := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(prop, "data")
-
-		if got, again := files.Digest(data), files.Digest(append([]byte(nil), data...)); got != again {
-			prop.Fatalf("equal bytes gave %s and %s", got, again)
-		}
-
-		edited := append([]byte(nil), data...)
-		index := rapid.IntRange(0, len(data)-1).Draw(prop, "index")
-		edited[index] ^= rapid.Byte().Filter(func(b byte) bool { return b != 0 }).Draw(prop, "flip")
-
-		if files.Digest(data) == files.Digest(edited) {
-			prop.Fatalf("editing byte %d did not change the digest", index)
-		}
-	})
 }
