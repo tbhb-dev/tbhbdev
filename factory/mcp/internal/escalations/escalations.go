@@ -20,8 +20,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files"
 )
 
 const (
@@ -339,19 +340,21 @@ func (i *Inbox) send(ctx context.Context, due notice, now time.Time, sent sendSt
 	return nil
 }
 
-// withCursor runs update with the key's cursor while it holds the state file lock, and stores the cursor it returns.
-func (i *Inbox) withCursor(update func(cursor int64) (int64, error)) error {
+// withCursor updates the key's cursor while holding the adjacent lock file.
+func (i *Inbox) withCursor(update func(cursor int64) (int64, error)) (result error) {
+	lock, err := files.Acquire(i.cfg.StatePath + ".lock")
+	if err != nil {
+		return fmt.Errorf("lock state: %w", err)
+	}
+
+	defer func() { result = errors.Join(result, lock.Release()) }()
+
 	file, err := os.OpenFile(i.cfg.StatePath, os.O_RDWR|os.O_CREATE, fileMode)
 	if err != nil {
 		return fmt.Errorf("open state: %w", err)
 	}
 
 	defer func() { _ = file.Close() }()
-
-	err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
-	if err != nil {
-		return fmt.Errorf("lock state: %w", err)
-	}
 
 	cursors := map[string]int64{}
 

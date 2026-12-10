@@ -14,6 +14,11 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+exports_files(
+    ["go.mod"],
+    visibility = ["//factory/api:__pkg__"],
+)
+
 go_library(
     name = "config",
     srcs = [
