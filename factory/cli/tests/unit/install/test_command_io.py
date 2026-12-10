@@ -109,6 +109,18 @@ def test_main_reports_an_invalid_designs_table(
     assert config.read_text() == old
 
 
+def test_main_reports_an_unreadable_designs_config(
+    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (world.repo / "Designs").mkdir()
+    config = tmp_path / "xdg/tbhbdev/config.toml"
+    config.mkdir(parents=True)
+    assert command.main([], "p") == 1
+    assert f"cannot set [designs] root in {config}: it cannot be read" in (
+        capsys.readouterr().err
+    )
+
+
 def test_hooks_only_installs_harnesses_without_running_git(
     world: World,
     monkeypatch: pytest.MonkeyPatch,
