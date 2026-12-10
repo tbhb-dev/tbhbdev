@@ -21,6 +21,19 @@ def state(rc: int | None, *, session: bool) -> str:
     return "running" if session else "unknown"
 
 
+LOST_EXIT_CODE = 137
+
+
+def lost(
+    rc: int | None, *, phase: str, session: bool, age: float, deadline: int
+) -> bool:
+    """Whether a run with no phase, exit code or session can't be running.
+
+    A run inside its startup deadline may not have made its session yet.
+    """
+    return phase == "unknown" and rc is None and not session and age > deadline
+
+
 def wait(
     rc: int | None, *, session: bool, failed_seconds: float, unreachable: float
 ) -> int | None:
