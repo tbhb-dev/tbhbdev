@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package httpin
 
 import (
-	"bytes"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -17,7 +17,8 @@ import (
 func TestRoutesWithoutDatabase(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(newServer(t.Context()).Handler)
+	const version = "1.2.3+test"
+	server := httptest.NewServer(newServer(t.Context(), version).Handler)
 	t.Cleanup(server.Close)
 
 	for _, test := range []struct {
@@ -59,27 +60,55 @@ func TestRoutesWithoutDatabase(t *testing.T) {
 	}
 }
 
-func TestVersionCommand(t *testing.T) {
-	t.Parallel()
-
-	var stdout bytes.Buffer
-	if err := run(t.Context(), []string{"version"}, &stdout); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := stdout.String(), version+"\n"; got != want {
-		t.Errorf("stdout = %q, want %q", got, want)
-	}
-}
-
 func TestServeStopsOnCancellation(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
-	server := newServer(ctx)
-	server.Addr = "127.0.0.1:0"
 	cancel()
 
-	if err := serve(ctx, server); err != nil {
+	if err := Serve(ctx, "127.0.0.1:0", "dev"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestServeDrainsAnActiveRequest(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var config net.ListenConfig
+	listener, err := config.Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+		return
+	}
+	server := newServer(ctx, "dev")
+	draining := make(chan struct{})
+	server.RegisterOnShutdown(func() { close(draining) })
+	handler := server.Handler
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-draining
+		handler.ServeHTTP(w, r)
+	})
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, server, listener) }()
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+listener.Addr().String()+"/healthz", nil)
+	if err != nil {
+		t.Fatal(err)
+		return
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+		return
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("draining request status = %d, want %d", response.StatusCode, http.StatusOK)
+	}
+	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 }

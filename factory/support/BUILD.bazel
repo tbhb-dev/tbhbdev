@@ -22,9 +22,11 @@ exports_files(
     ["go.mod"],
     visibility = [
         "//factory/agent-capacity:__pkg__",
+        "//factory/api:__pkg__",
         "//factory/cli/go_checks:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
     ],
 )
 
@@ -55,6 +57,7 @@ filegroup(
         "//factory/agent-capacity:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
     ],
 )
 

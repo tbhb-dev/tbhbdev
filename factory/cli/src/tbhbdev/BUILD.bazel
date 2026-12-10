@@ -16,6 +16,14 @@ exports_files(
     visibility = ["//factory/cli/src/tbhbdev/content:__pkg__"],
 )
 
+exports_files(
+    ["schemas/pull-request.cue"],
+    visibility = [
+        "//factory/cli/src/tbhbdev/content:__pkg__",
+        "//factory/cli/tests/integration/pull_request:__pkg__",
+    ],
+)
+
 filegroup(
     name = "module_entrypoint",
     srcs = [
