@@ -28,6 +28,8 @@ GO_TARGETS = [
     "//factory/agent-capacity/cmd/agent-capacity:agent-capacity_test",
     "//factory/agent-capacity/internal/capacity",
     "//factory/agent-capacity/internal/capacity:capacity_test",
+    "//factory/agent-capacity/internal/domain/probe",
+    "//factory/agent-capacity/internal/domain/probe:probe_test",
     "//factory/agent-capacity/internal/export",
     "//factory/agent-capacity/internal/export:export_test",
     "//factory/agent-capacity/internal/source/codex",
@@ -41,7 +43,10 @@ GO_TARGETS = [
 # The tests of every package that has any, for mutation testing.
 GO_TESTS = [target for target in GO_TARGETS if target.endswith("_test")]
 
-_SUPPORT_MODULE = ["//factory/support:go.mod"]
+_SUPPORT_MODULE = [
+    "//factory/config:go.mod",
+    "//factory/support:go.mod",
+]
 
 golangci_lint_test(
     name = "golangci_lint_test",
@@ -78,24 +83,32 @@ go_mod_scan_test(
     name = "go_mod_scan_test",
     srcs = [
         ":repo_files",
+        "//factory/config:module_files",
         "//factory/support:module_files",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
     srcs = [
         ":repo_files",
+        "//factory/config:module_files",
         "//factory/support:module_files",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 # The bazel job runs the scan below; this one is for `bazel run` and SARIF.
@@ -164,6 +177,14 @@ gobco_test(
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
     tests = ["//factory/agent-capacity/internal/capacity:capacity_test"],
+)
+
+gobco_test(
+    name = "probe_gobco_test",
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    tests = ["//factory/agent-capacity/internal/domain/probe:probe_test"],
 )
 
 gobco_test(

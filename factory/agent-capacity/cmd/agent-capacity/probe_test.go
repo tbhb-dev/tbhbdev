@@ -78,9 +78,7 @@ func TestProbeUsage(t *testing.T) {
 	assert.Equal(t, observed, snapshots[0].ObservedAt)
 	assert.Contains(t, string(snapshots[0].Data), `"gemini-5h"`)
 
-	readings, readFailures := newRuntime(t.Context(), slog.New(slog.DiscardHandler)).Registry(dir).Read(
-		t.Context(), observed,
-	)
+	readings, readFailures := quietRuntime(t).Registry(dir).Read(t.Context(), observed)
 	assert.Empty(t, readFailures)
 	assert.Len(t, readings, 4)
 
@@ -380,7 +378,7 @@ func TestRunClaudeUsage(t *testing.T) {
 	t.Setenv("PATH", bin)
 	t.Setenv("CLAUDE_CONFIG_DIR", "/path/to/config")
 
-	runtime := newRuntime(t.Context(), slog.New(slog.DiscardHandler))
+	runtime := quietRuntime(t)
 	output, err := runtime.ClaudeUsage(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{
@@ -592,6 +590,21 @@ type probeTimerReq struct {
 	d  time.Duration
 }
 
+// fakeClock reads the stored time and hands each timer request to the test.
+type fakeClock struct {
+	now        *atomic.Int64
+	registered chan probeTimerReq
+}
+
+func (c fakeClock) Now() time.Time { return time.Unix(0, c.now.Load()).UTC() }
+
+func (c fakeClock) NewTimer(d time.Duration) (<-chan time.Time, func()) {
+	ch := make(chan time.Time, 1)
+	c.registered <- probeTimerReq{ch: ch, d: d}
+
+	return ch, func() {}
+}
+
 func startProbeLoopTest(
 	t *testing.T,
 	start time.Time,
@@ -606,15 +619,8 @@ func startProbeLoopTest(
 
 	now.Store(start.UnixNano())
 
-	readNow := func() time.Time { return time.Unix(0, now.Load()).UTC() }
-
 	registered := make(chan probeTimerReq, 4)
-	newTimer := func(d time.Duration) (<-chan time.Time, func()) {
-		ch := make(chan time.Time, 1)
-		registered <- probeTimerReq{ch: ch, d: d}
-
-		return ch, func() {}
-	}
+	clock := fakeClock{now: now, registered: registered}
 
 	opts, err := parseProbe(args)
 	require.NoError(t, err)
@@ -624,7 +630,7 @@ func startProbeLoopTest(
 	go func() {
 		defer close(done)
 
-		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), readNow, newTimer)
+		runtime.runProbeLoop(ctx, opts, slog.New(slog.DiscardHandler), clock)
 	}()
 
 	return registered, cancel, done
@@ -726,36 +732,6 @@ func TestProbeResetDeadlineCrossedOnTimeout(t *testing.T) {
 
 	cancel()
 	<-done
-
-	assert.False(t, crossedReset(resetAt, resetAt, resetAt))
-	assert.False(t, crossedReset(resetAt, fireAt, fireAt))
-}
-
-func TestEarliestReset(t *testing.T) {
-	t.Parallel()
-
-	now := time.Unix(100000, 0).UTC()
-	earlier := now.Add(5 * time.Minute)
-	later := now.Add(10 * time.Minute)
-	readingAt := func(resetAt time.Time) capacity.Reading {
-		var reading capacity.Reading
-
-		reading.ResetAt = resetAt
-
-		return reading
-	}
-
-	got, found := earliestReset([]capacity.Reading{
-		readingAt(now),
-		readingAt(later),
-		readingAt(earlier),
-		readingAt(later.Add(time.Minute)),
-	}, now)
-	assert.True(t, found)
-	assert.Equal(t, earlier, got)
-
-	_, found = earliestReset([]capacity.Reading{readingAt(now)}, now)
-	assert.False(t, found)
 }
 
 func TestProbeClaudeWriteFailure(t *testing.T) {

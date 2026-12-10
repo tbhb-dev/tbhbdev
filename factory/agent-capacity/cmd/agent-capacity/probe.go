@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/domain/probe"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/agy"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
@@ -97,7 +98,7 @@ type probeOptions struct {
 func parseProbe(args []string) (probeOptions, error) {
 	flags := flag.NewFlagSet("probe", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
+	flags.String(flagSpoolDir, "", "snapshot directory")
 	vendor := flags.String("vendor", "agy", "probe vendor")
 	eventsFile := flags.String("events-file", "", "Claude rate limit events file")
 	account := flags.String("account", "", "account alias")
@@ -107,12 +108,17 @@ func parseProbe(args []string) (probeOptions, error) {
 		return probeOptions{}, capacity.ErrInvalidReading
 	}
 
-	if *vendor != vendorClaude && *dir == "" {
+	values, err := readSettings(os.LookupEnv, flags)
+	if err != nil {
+		return probeOptions{}, capacity.ErrInvalidReading
+	}
+
+	if *vendor != vendorClaude && values.spoolDir == "" {
 		return probeOptions{}, spool.ErrDirectory
 	}
 
 	return probeOptions{
-		dir:        *dir,
+		dir:        values.spoolDir,
 		vendor:     *vendor,
 		eventsFile: *eventsFile,
 		account:    *account,
@@ -135,87 +141,35 @@ func logProbeFailure(ctx context.Context, opts probeOptions, err error, logger *
 	)
 }
 
-func realTimer(d time.Duration) (<-chan time.Time, func()) {
+// systemClock is the clock port of the probe loop, backed by the system clock.
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+func (systemClock) NewTimer(d time.Duration) (<-chan time.Time, func()) {
 	timer := time.NewTimer(d)
 
 	return timer.C, func() { timer.Stop() }
 }
 
-func earliestReset(readings []capacity.Reading, now time.Time) (time.Time, bool) {
-	var earliest time.Time
-
-	for _, reading := range readings {
-		if !reading.ResetAt.After(now) {
-			continue
-		}
-
-		if earliest.IsZero() || reading.ResetAt.Before(earliest) {
-			earliest = reading.ResetAt
-		}
-	}
-
-	return earliest, !earliest.IsZero()
+// vendorSource is the source port of the probe loop. It probes the vendor the options select.
+type vendorSource struct {
+	runtime Runtime
+	logger  *slog.Logger
+	opts    probeOptions
 }
 
-func crossedReset(nextReset, started, current time.Time) bool {
-	return !nextReset.IsZero() && started.Before(nextReset) && !nextReset.After(current)
+func (s vendorSource) Read(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
+	return s.runtime.probeOnce(ctx, s.opts, now, s.logger)
 }
 
-func (r Runtime) runProbeLoop(
-	ctx context.Context,
-	opts probeOptions,
-	logger *slog.Logger,
-	now func() time.Time,
-	newTimer func(time.Duration) (<-chan time.Time, func()),
-) {
-	var nextReset time.Time
-
-	for {
-		started := now()
-		readings, err := r.probeOnce(ctx, opts, started, logger)
-		current := now()
-
-		if err != nil {
-			logProbeFailure(ctx, opts, err, logger)
-		} else if reset, ok := earliestReset(readings, current); ok {
-			nextReset = reset
-		}
-
-		if ctx.Err() != nil {
-			return
-		}
-
-		if err != nil && crossedReset(nextReset, started, current) {
-			nextReset = time.Time{}
-
-			continue
-		}
-
-		if !nextReset.After(current) {
-			nextReset = time.Time{}
-		}
-
-		intervalCh, stopInterval := newTimer(opts.interval)
-
-		var resetCh <-chan time.Time
-
-		stopReset := func() {}
-		if !nextReset.IsZero() {
-			resetCh, stopReset = newTimer(nextReset.Sub(current))
-		}
-
-		select {
-		case <-ctx.Done():
-			stopInterval()
-			stopReset()
-
-			return
-		case <-intervalCh:
-			stopReset()
-		case <-resetCh:
-			stopInterval()
-		}
-	}
+func (r Runtime) runProbeLoop(ctx context.Context, opts probeOptions, logger *slog.Logger, clock probe.Clock) {
+	probe.Loop{
+		Source:   vendorSource{runtime: r, opts: opts, logger: logger},
+		Clock:    clock,
+		Failed:   func(ctx context.Context, err error) { logProbeFailure(ctx, opts, err, logger) },
+		Interval: opts.interval,
+	}.Run(ctx)
 }
 
 func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) int {
@@ -227,7 +181,7 @@ func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) 
 	}
 
 	if opts.interval > 0 {
-		r.runProbeLoop(ctx, opts, logger, time.Now, realTimer)
+		r.runProbeLoop(ctx, opts, logger, systemClock{})
 
 		return 0
 	}

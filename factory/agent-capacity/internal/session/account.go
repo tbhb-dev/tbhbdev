@@ -54,6 +54,8 @@ type Options struct {
 	Exporter  string
 	SpoolDir  string
 	Prompt    string
+	// Path is the PATH the vendor process receives. The wiring supplies it from its settings.
+	Path string
 }
 
 // Valid checks identity and configuration without touching vendor files.
@@ -177,7 +179,7 @@ func checkDirectories(alias *os.Root, vendor string) error {
 func (options Options) environment() []string {
 	dir := options.directory()
 
-	env := []string{"PATH=" + os.Getenv("PATH"), "TERM=xterm-256color", "HOME=" + filepath.Join(dir, "home")}
+	env := []string{"PATH=" + options.Path, "TERM=xterm-256color", "HOME=" + filepath.Join(dir, "home")}
 	if options.Vendor == vendorClaude {
 		return append(env, "XDG_CONFIG_HOME="+filepath.Join(dir, "home", ".config"),
 			"CLAUDE_CONFIG_DIR="+filepath.Join(dir, "config"), "CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000")

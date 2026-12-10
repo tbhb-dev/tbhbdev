@@ -13,15 +13,15 @@ import (
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
 
-// NewLogProvider uses the same endpoint configuration and resource as NewProvider.
+// NewLogProvider sends log records with the same resource and transport options as NewProvider.
 // The batch processor flushes on Shutdown.
-func NewLogProvider(ctx context.Context, sharedEndpoint string) (*sdklog.LoggerProvider, error) {
+func NewLogProvider(ctx context.Context, options Options) (*sdklog.LoggerProvider, error) {
 	res, err := newResource(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	protocol, endpoint, err := exporterConfig("logs", sharedEndpoint)
+	protocol, endpoint, err := exporterConfig("logs", options)
 	if err != nil {
 		return nil, err
 	}
