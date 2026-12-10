@@ -109,3 +109,21 @@
       loop: "{{ lab_agent_agy_shell.results }}"
       loop_control:
         label: "{{ item.item }}"
+
+    - name: Read the pinned gh version
+      ansible.builtin.command:
+        argv: ["{{ lab_gh_dir }}/gh", --version]
+      register: lab_agent_gh
+      changed_when: false
+
+    - name: Read the gh link
+      ansible.builtin.stat:
+        path: /home/example-user/.local/bin/gh
+      register: lab_agent_gh_link
+
+    - name: Check the gh install
+      ansible.builtin.assert:
+        that:
+          - lab_agent_gh.stdout is search('^gh version ' ~ lab_gh_version ~ ' ')
+          - lab_agent_gh_link.stat.islnk
+          - lab_agent_gh_link.stat.lnk_source == lab_gh_dir ~ '/gh'

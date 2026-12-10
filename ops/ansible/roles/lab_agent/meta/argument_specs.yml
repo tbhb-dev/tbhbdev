@@ -23,3 +23,25 @@ argument_specs:
         elements: str
         default: [docker-ce-rootless-extras, uidmap, slirp4netns, passt]
         description: Packages for the rootless daemon. docker_engine supplies the Docker repository.
+      lab_gh_version:
+        type: str
+        required: true
+        description: The pinned GitHub tool release, cli/cli v<version>, as x.y.z.
+      lab_gh_sha256:
+        type: str
+        required: true
+        description: >-
+          The sha256 of the release's linux_amd64 archive. The role downloads the archive only when
+          it matches. Change it with the version.
+      lab_gh_dir:
+        type: str
+        default: /home/example-user/.local/share/tbhbdev/gh/<lab_gh_version>
+        description: Where the pinned gh unpacks. The agent's local bin links to gh here.
+      lab_gh_bin_dir:
+        type: str
+        default: /home/example-user/.local/bin
+        description: The agent's local bin directory, which holds the gh link.
+      lab_gh_archive_name:
+        type: str
+        default: gh_<lab_gh_version>_linux_amd64.tar.gz
+        description: The release archive's file name.

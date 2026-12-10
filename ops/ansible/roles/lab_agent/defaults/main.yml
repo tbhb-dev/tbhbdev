@@ -9,3 +9,8 @@ lab_agent_rootless_packages:
   - uidmap
   - slirp4netns
   - passt
+# The GitHub tool. Inventory sets lab_gh_version and lab_gh_sha256, the sha256
+# of gh_<version>_linux_amd64.tar.gz; neither has a default.
+lab_gh_bin_dir: /home/example-user/.local/bin
+lab_gh_dir: /home/example-user/.local/share/tbhbdev/gh/{{ lab_gh_version }}
+lab_gh_archive_name: gh_{{ lab_gh_version }}_linux_amd64.tar.gz

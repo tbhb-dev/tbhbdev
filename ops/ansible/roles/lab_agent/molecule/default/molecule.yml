@@ -16,6 +16,13 @@ platforms:
 prerun: false
 provisioner:
   name: ansible
+  # Verify reads these pins too, so they live in the inventory.
+  inventory:
+    group_vars:
+      all:
+        lab_gh_version: 2.103.3
+        lab_gh_sha256: 4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d
+        lab_gh_dir: /home/example-user/.local/share/tbhbdev/gh/{{ lab_gh_version }}
   # The driver sets community.docker.docker on each host, which inventory
   # group_vars can't override. docker_api talks to the daemon's API
   # instead of piping modules through docker exec stdin.
