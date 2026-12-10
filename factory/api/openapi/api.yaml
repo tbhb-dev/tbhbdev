@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# The contract for the factory API. Every client and the server come from it.
+openapi: 3.0.3
+info:
+  title: Factory API
+  version: 1.0.0
+  description: The factory API reports its build version and its health.
+paths:
+  /v1/version:
+    get:
+      operationId: getVersion
+      summary: Report the build version.
+      tags: [version]
+      responses:
+        "200":
+          description: The build version of the running server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Report that the process is alive.
+      tags: [health]
+      responses:
+        "200":
+          description: The process is alive.
+  /readyz:
+    get:
+      operationId: getReadiness
+      summary: Report that the server accepts requests.
+      tags: [health]
+      responses:
+        "200":
+          description: The server accepts requests.
+        "503":
+          description: The server does not accept requests yet.
+components:
+  schemas:
+    Version:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: string
+          description: The build version.
+          example: 1.2.3

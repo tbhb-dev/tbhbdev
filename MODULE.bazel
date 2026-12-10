@@ -179,11 +179,14 @@ use_repo(
     "com_fillmore_labs_errortype",
     "com_github_coder_websocket",
     "com_github_creack_pty",
+    "com_github_getkin_kin_openapi",
     "com_github_go_logr_logr",
     "com_github_google_go_github_v93",
     "com_github_modelcontextprotocol_go_sdk",
     "com_github_nats_io_nats_go",
     "com_github_nats_io_nats_server_v2",
+    "com_github_oapi_codegen_oapi_codegen_v2",
+    "com_github_oapi_codegen_runtime",
     "com_github_pelletier_go_toml_v2",
     "com_github_rogpeppe_go_internal",
     "com_github_spf13_cobra",
@@ -229,6 +232,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/event-gateway:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "api_go_mod_proxy",
+    go_sum = "//factory/api:go.sum",
+)
+go_mod_proxy.from_file(
     name = "events_go_mod_proxy",
     go_sum = "//factory/events:go.sum",
 )
@@ -271,6 +278,7 @@ go_mod_proxy.from_file(
 use_repo(
     go_mod_proxy,
     "agent_capacity_go_mod_proxy",
+    "api_go_mod_proxy",
     "auth_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",

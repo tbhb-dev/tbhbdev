@@ -1,0 +1,3 @@
+# Holds the factory API contract and the strict server generated from it.
+# Uses oapi-codegen.
+@tbhb

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Import contract for the API Go module: the generated server and the contract
+# test import no other package of the module.
+version: 3
+
+allow:
+  depOnAnyVendor: true
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+components:
+  # Generated: the strict server from the contract.
+  generated: {in: internal/gen}
+  # Contract: the OpenAPI contract and its test.
+  contract: {in: openapi}
+
+deps:
+  generated: {anyVendorDeps: true}
+  contract: {anyVendorDeps: true}
