@@ -78,14 +78,12 @@ func TestProcess(t *testing.T) {
 		{versionLine, "", []string{versionCommand}, 0},
 		{"", invalidCommand, nil, 1},
 		{"", invalidCommand, []string{serveCommand, invalidInterval}, 1},
-		{"", "setup failed", []string{serveCommand}, 1},
 	} {
 		command := exec.CommandContext(t.Context(), executable, testCase.args...)
 
 		command.Env = append(
 			os.Environ(),
 			processTest+"=1",
-			"OTEL_RESOURCE_ATTRIBUTES=malformed",
 			"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="+sink.URL,
 			"AGENT_CAPACITY_SPOOL_DIR="+t.TempDir(),
 		)
@@ -186,6 +184,19 @@ func quietRuntime(t *testing.T) Runtime {
 	t.Helper()
 
 	return newRuntime(t.Context(), slog.New(slog.DiscardHandler), export.Options{Protocol: "", Endpoint: ""})
+}
+
+func TestRunReportsProviderSetupFailure(t *testing.T) {
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
+	args := []string{serveCommand, "--spool-dir=" + t.TempDir()}
+
+	assert.Equal(t, 1, runtime.Run(t.Context(), args, io.Discard, logger))
+	assertLogs(t, &logs, "setup failed")
 }
 
 func TestRuntimeSetup(t *testing.T) {

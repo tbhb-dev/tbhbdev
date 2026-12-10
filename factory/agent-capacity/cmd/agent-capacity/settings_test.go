@@ -54,26 +54,22 @@ func TestSharedEndpointYieldsToConfiguredEndpoints(t *testing.T) {
 
 	const shared = "http://shared.example"
 
-	unset, err := readSettings(lookupFrom(nil), nil)
-	require.NoError(t, err)
+	for _, testCase := range []struct {
+		name                  string
+		env                   map[string]string
+		wantMetrics, wantLogs string
+	}{
+		{"unset", nil, shared, shared},
+		{"general", map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://general"}, "", ""},
+		{"specific", map[string]string{"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://logs"}, shared, ""},
+	} {
+		got, err := readSettings(lookupFrom(testCase.env), nil)
+		require.NoError(t, err, testCase.name)
 
-	unset = unset.withSharedEndpoint(shared)
-	assert.Equal(t, shared, unset.metrics.Endpoint)
-	assert.Equal(t, shared, unset.logs.Endpoint)
-
-	general, err := readSettings(lookupFrom(map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://general"}), nil)
-	require.NoError(t, err)
-
-	general = general.withSharedEndpoint(shared)
-	assert.Empty(t, general.metrics.Endpoint)
-	assert.Empty(t, general.logs.Endpoint)
-
-	specific, err := readSettings(lookupFrom(map[string]string{"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://logs"}), nil)
-	require.NoError(t, err)
-
-	specific = specific.withSharedEndpoint(shared)
-	assert.Equal(t, shared, specific.metrics.Endpoint)
-	assert.Empty(t, specific.logs.Endpoint)
+		got = got.withSharedEndpoint(shared)
+		assert.Equal(t, testCase.wantMetrics, got.metrics.Endpoint, testCase.name)
+		assert.Equal(t, testCase.wantLogs, got.logs.Endpoint, testCase.name)
+	}
 }
 
 func TestReadSettingsFlagOverridesEnvironment(t *testing.T) {

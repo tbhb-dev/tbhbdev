@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 
@@ -96,11 +97,7 @@ func readSettings(lookup func(string) (string, bool), flags *flag.FlagSet) (sett
 		return fmt.Sprint(value.Value)
 	}
 	protocol := func(specific string) export.Options {
-		if value := text(specific); value != "" {
-			return export.Options{Protocol: value, Endpoint: ""}
-		}
-
-		return export.Options{Protocol: text(keyGeneralProtocol), Endpoint: ""}
+		return export.Options{Protocol: cmp.Or(text(specific), text(keyGeneralProtocol)), Endpoint: ""}
 	}
 
 	endpointSet := func(specific string) bool { return text(specific) != "" || text(keyGeneralEndpoint) != "" }
