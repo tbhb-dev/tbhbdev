@@ -1,4 +1,4 @@
-workspace extends "../../../docs/architecture/factory/workspace.dsl" {
+workspace extends "../factory/workspace.dsl" {
     name "tbhbdev-next"
     description "The Go command-line tool and the components its architecture check allows to import each other."
 
@@ -13,7 +13,6 @@ workspace extends "../../../docs/architecture/factory/workspace.dsl" {
                 repo = component "repo" "Repository use cases." "internal/domain/repo"
                 githubrepo = component "githubrepo" "Reads one repository through the GitHub API client." "internal/adapters/githubrepo"
                 credential = component "credential" "Resolves the real gh executable and reads session GitHub tokens." "internal/adapters/credential"
-                telemetry = component "telemetry" "Resolves OpenTelemetry endpoint settings and enforces the destination allowlist." "internal/adapters/telemetry"
                 worktree = component "worktree" "Discovers Git worktrees from filesystem metadata." "internal/adapters/worktree"
                 e2e = component "e2e" "The end-to-end tests that run the commands with testscript." "internal/e2e"
             }
@@ -22,6 +21,10 @@ workspace extends "../../../docs/architecture/factory/workspace.dsl" {
                 config = component "config" "The root package of the module." "."
                 configtest = component "configtest" "Test helpers for configuration." "configtest"
                 load = component "load" "Loads configuration from TOML." "load"
+            }
+
+            supportModule = container "factory/support" "Shared Go packages for factory commands." "Go" {
+                telemetry = component "telemetry" "Resolves OpenTelemetry settings and exports command logs and spans." "telemetry"
             }
 
             sharedModule = container "factory/x" "The shared support module. No factory/cli package imports it yet." "Go" {
@@ -52,7 +55,7 @@ workspace extends "../../../docs/architecture/factory/workspace.dsl" {
             autoLayout lr
         }
 
-        container tool "Containers" "The three Go modules of the tool." {
+        container tool "Containers" "The Go modules of the tool." {
             include *
             autoLayout lr
         }
@@ -63,6 +66,11 @@ workspace extends "../../../docs/architecture/factory/workspace.dsl" {
         }
 
         component configModule "ConfigComponents" "The components of factory/config and their allowed edges." {
+            include *
+            autoLayout lr
+        }
+
+        component supportModule "SupportComponents" "The shared command telemetry component." {
             include *
             autoLayout lr
         }

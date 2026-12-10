@@ -12,7 +12,7 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/api/cmd/tbhbdev-api",
     visibility = ["//visibility:private"],
-    deps = ["//factory/api/internal/gen"],
+    deps = ["//factory/api/internal/cli"],
 )
 
 go_binary(
@@ -21,14 +21,15 @@ go_binary(
     pure = "on",
     visibility = ["//factory/api:__subpackages__"],
     x_defs = {
-        "go.tbhb.dev/tbhbdev/factory/api/cmd/tbhbdev-api.version": "{STABLE_TBHBDEV_VERSION}+{STABLE_TBHBDEV_COMMIT}",
+        "go.tbhb.dev/tbhbdev/factory/api/internal/cli.version": "{STABLE_TBHBDEV_VERSION}+{STABLE_TBHBDEV_COMMIT}",
     },
 )
 
 go_test(
     name = "tbhbdev-api_test",
-    srcs = ["main_internal_test.go"],
-    embed = [":tbhbdev-api_lib"],
+    srcs = ["linked_test.go"],
+    data = [":tbhbdev-api"],
+    env = {"API_TEST_BINARY": "$(rootpath :tbhbdev-api)"},
     visibility = ["//factory/api:__pkg__"],
-    x_defs = {"go.tbhb.dev/tbhbdev/factory/api/cmd/tbhbdev-api.version": "1.2.3+test"},
+    deps = ["//factory/support/process"],
 )

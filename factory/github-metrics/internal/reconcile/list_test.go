@@ -84,7 +84,7 @@ func newRigAt(
 
 	client, err := ghclient.New(
 		server.URL+prefix,
-		server.Client(),
+		server.Client().Transport,
 		budget.New(ghclient.CollectorRates()),
 		fakeTokens{},
 		fake.etags,

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -195,7 +194,7 @@ func newReconciler(
 
 	limiter := budget.New(ghclient.CollectorRates())
 
-	client, err := ghclient.New(base.String(), http.DefaultClient, limiter, source, tags)
+	client, err := ghclient.New(base.String(), nil, limiter, source, tags)
 	if err != nil {
 		return nil, nil, errInvalidBaseURL
 	}

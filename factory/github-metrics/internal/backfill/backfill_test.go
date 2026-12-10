@@ -36,7 +36,7 @@ func newClient(t *testing.T, handler http.HandlerFunc) (*ghclient.Client, *httpt
 
 	client, err := ghclient.New(
 		server.URL,
-		server.Client(),
+		server.Client().Transport,
 		budget.New(ghclient.CollectorRates()),
 		fakeTokens{},
 		ghclient.NewETags(),
