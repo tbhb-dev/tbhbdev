@@ -110,7 +110,9 @@ jobs:
             echo "No $COMPONENT release tag; skipping."
             exit 0
           fi
-          assets=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          # A failed lookup must fail the job, not read as "no asset". The release
+          # always exists here, so a missing release is an error too.
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
           if [[ $'\n'$assets$'\n' == *$'\nrelease-image.json\n'* ]]; then
             echo "$tag already has release-image.json; skipping."
             exit 0
