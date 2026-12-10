@@ -23,7 +23,7 @@ from tbhbdev.config import agent as config
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
-from tbhbdev.support import ssh
+from tbhbdev.support import arguments, ssh
 
 if TYPE_CHECKING:
     from tbhbdev.agent.launch.decisions.metadata import Run
@@ -182,10 +182,9 @@ def _execute(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
-    try:
-        args = build_parser(prog).parse_args(argv)
-    except SystemExit as exc:
-        return int(exc.code or 0)
+    args = arguments.parse(build_parser(prog), argv)
+    if isinstance(args, int):
+        return args
     try:
         stopped = dispatch.refuse_while_stopped()
         result = _execute(args) if stopped is None else stopped

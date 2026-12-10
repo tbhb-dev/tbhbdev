@@ -86,6 +86,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "arguments",
+    srcs = ["arguments.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [":exit_codes"],
+)
+
+cli_py_library(
     name = "exit_codes",
     srcs = ["exit_codes.py"],
     imports = ["../.."],

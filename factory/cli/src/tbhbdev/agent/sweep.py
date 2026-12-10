@@ -20,7 +20,7 @@ from tbhbdev.agent.model import DEFAULT_BAZEL_BASE_MIN_AGE_DAYS, NAME, Invalid
 from tbhbdev.agent.run_host import bazel_cache as cache
 from tbhbdev.agent.run_host import record_export
 from tbhbdev.agent.worktree_git import GIT_OVERRIDES
-from tbhbdev.support import locks
+from tbhbdev.support import arguments, locks
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
@@ -436,10 +436,9 @@ def sweep_checkouts(
 def main(argv: list[str], prog: str) -> int:
     parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument("--dry-run", action="store_true")
-    try:
-        args = parser.parse_args(argv)
-    except SystemExit as exc:
-        return int(exc.code or 0)
+    args = arguments.parse(parser, argv)
+    if isinstance(args, int):
+        return args
     home = Path.home()
     try:
         min_age_days = settings.bazel_base_min_age_days()

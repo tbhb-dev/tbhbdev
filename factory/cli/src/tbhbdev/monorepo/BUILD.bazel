@@ -60,6 +60,7 @@ cli_py_library(
         ":pathmap",
         ":source",
         ":verify",
+        "//factory/cli/src/tbhbdev/support:arguments",
         "//factory/cli/src/tbhbdev/support:terminal",
     ],
 )

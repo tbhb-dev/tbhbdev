@@ -23,7 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tbhbdev import userconfig, version
-from tbhbdev.support import process
+from tbhbdev.support import arguments, process
 
 REPO_URL = "https://github.com/tbhb-dev/tbhbdev"
 TOOL_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
@@ -131,10 +131,9 @@ def parser(prog: str) -> argparse.ArgumentParser:
 
 def main(argv: list[str], prog: str, runner: Runner = run) -> int:
     """Check each host's build and print one line per host."""
-    try:
-        args = parser(prog).parse_args(argv)
-    except SystemExit as exc:
-        return int(exc.code or 0)
+    args = arguments.parse(parser(prog), argv)
+    if isinstance(args, int):
+        return args
     return check(args, prog, runner)
 
 

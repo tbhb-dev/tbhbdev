@@ -178,6 +178,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/identity/commit:picking",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
+        "//factory/cli/src/tbhbdev/support:arguments",
         "//factory/cli/src/tbhbdev/support:terminal",
     ],
 )
