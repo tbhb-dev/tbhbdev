@@ -12,60 +12,89 @@ import (
 	"errors"
 	"log/slog"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	sdk "go.temporal.io/sdk/client"
+	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/testsuite"
 
-	"github.com/tbhb-dev/tbhbdev/factory/event-gateway/internal/devserver"
+	sdk "go.temporal.io/sdk/client"
 )
 
-const devQueue = "ping-test"
+const (
+	devQueue     = "ping-test"
+	devNamespace = "default"
+)
+
+// startDevServer runs a Temporal dev server from the pinned CLI and returns its address.
+func startDevServer(t *testing.T) string {
+	t.Helper()
+
+	var options testsuite.DevServerOptions
+
+	options.ExistingPath = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEMPORAL_CLI"))
+	options.ClientOptions = new(sdk.Options)
+	options.ClientOptions.Namespace = devNamespace
+
+	server, err := testsuite.StartDevServer(t.Context(), options)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, server.Stop()) })
+
+	return server.FrontendHostPort()
+}
+
+// freeAddress returns a loopback address that nothing listens on.
+func freeAddress(t *testing.T) string {
+	t.Helper()
+
+	var listen net.ListenConfig
+
+	listener, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	address := listener.Addr().String()
+	require.NoError(t, listener.Close())
+
+	return address
+}
 
 func clientOptions(address string) sdk.Options {
 	var options sdk.Options
 
-	options.HostPort, options.Namespace = address, devserver.Namespace
+	options.HostPort, options.Namespace = address, devNamespace
 
 	return options
-}
-
-func check(t *testing.T, err error) {
-	t.Helper()
-
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestPingWorkflowEndToEnd(t *testing.T) {
 	t.Parallel()
 
-	address, _ := devserver.Start(t)
+	address := startDevServer(t)
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 
 	go func() {
 		done <- run(ctx, slog.New(slog.DiscardHandler),
-			[]string{"-address", address, "-namespace", devserver.Namespace, "-task-queue", devQueue})
+			[]string{"-address", address, "-namespace", devNamespace, "-task-queue", devQueue})
 	}()
 
 	rpc, err := sdk.DialContext(t.Context(), clientOptions(address))
-	check(t, err)
+	require.NoError(t, err)
 	t.Cleanup(rpc.Close)
 
 	resultCtx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
 	execution, err := rpc.ExecuteWorkflow(resultCtx, startOptions(), "ping", "hello")
-	check(t, err)
+	require.NoError(t, err)
 
 	var got string
 
-	check(t, execution.Get(resultCtx, &got))
+	require.NoError(t, execution.Get(resultCtx, &got))
 
 	if got != "hello" {
 		t.Fatalf("ping returned %q, want %q", got, "hello")
@@ -73,13 +102,13 @@ func TestPingWorkflowEndToEnd(t *testing.T) {
 
 	// A cancelled context stops the worker and run returns without error.
 	stop()
-	check(t, <-done)
+	require.NoError(t, <-done)
 }
 
 func TestRunDialFailureNamesAddress(t *testing.T) {
 	t.Parallel()
 
-	address := devserver.FreeAddress(t)
+	address := freeAddress(t)
 
 	err := run(t.Context(), slog.New(slog.DiscardHandler), []string{"-address", address})
 	if err == nil || !strings.Contains(err.Error(), address) {
@@ -116,7 +145,7 @@ func TestSetTLSUnsetKeepsPlaintext(t *testing.T) {
 
 	var options sdk.Options
 
-	check(t, setTLS(&options, "", "", "", ""))
+	require.NoError(t, setTLS(&options, "", "", "", ""))
 
 	if options.ConnectionOptions.TLS != nil {
 		t.Fatalf("setTLS with no flags set %v, want nil", options.ConnectionOptions.TLS)
@@ -131,7 +160,7 @@ func TestSetTLSBuildsMutualConfig(t *testing.T) {
 
 	var options sdk.Options
 
-	check(t, setTLS(&options, caPath, certPath, keyPath, "temporal"))
+	require.NoError(t, setTLS(&options, caPath, certPath, keyPath, "temporal"))
 
 	config := options.ConnectionOptions.TLS
 	if config == nil {
@@ -143,7 +172,7 @@ func TestSetTLSBuildsMutualConfig(t *testing.T) {
 	}
 
 	caPEM, err := os.ReadFile(filepath.Clean(caPath))
-	check(t, err)
+	require.NoError(t, err)
 
 	want := x509.NewCertPool()
 	want.AppendCertsFromPEM(caPEM)
@@ -174,7 +203,7 @@ func TestSetTLSRejectsBadCA(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "ca.pem")
-	check(t, os.WriteFile(path, []byte("not a certificate"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte("not a certificate"), 0o600))
 
 	var options sdk.Options
 
@@ -206,10 +235,10 @@ func writeCertificates(t *testing.T, dir string) (string, string, string) {
 	caTemplate.KeyUsage = x509.KeyUsageCertSign
 
 	caPublic, caKey, err := ed25519.GenerateKey(rand.Reader)
-	check(t, err)
+	require.NoError(t, err)
 
 	caDER, err := x509.CreateCertificate(rand.Reader, &caTemplate, &caTemplate, caPublic, caKey)
-	check(t, err)
+	require.NoError(t, err)
 
 	var clientTemplate x509.Certificate
 
@@ -219,13 +248,13 @@ func writeCertificates(t *testing.T, dir string) (string, string, string) {
 	clientTemplate.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 
 	clientPublic, clientKey, err := ed25519.GenerateKey(rand.Reader)
-	check(t, err)
+	require.NoError(t, err)
 
 	clientDER, err := x509.CreateCertificate(rand.Reader, &clientTemplate, &caTemplate, clientPublic, caKey)
-	check(t, err)
+	require.NoError(t, err)
 
 	keyDER, err := x509.MarshalPKCS8PrivateKey(clientKey)
-	check(t, err)
+	require.NoError(t, err)
 
 	caPath := writePEM(t, filepath.Join(dir, "ca.pem"), "CERTIFICATE", caDER)
 	certPath := writePEM(t, filepath.Join(dir, "client.pem"), "CERTIFICATE", clientDER)
@@ -240,7 +269,7 @@ func writePEM(t *testing.T, path, kind string, der []byte) string {
 	var block pem.Block
 
 	block.Type, block.Bytes = kind, der
-	check(t, os.WriteFile(path, pem.EncodeToMemory(&block), 0o600))
+	require.NoError(t, os.WriteFile(path, pem.EncodeToMemory(&block), 0o600))
 
 	return path
 }

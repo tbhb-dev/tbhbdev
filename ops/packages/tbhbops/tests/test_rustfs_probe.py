@@ -2,6 +2,7 @@
 """RustFS classifiers never disclose diagnostic text."""
 
 import pytest
+
 from tbhbops.o11y import rustfs_probe as probe
 
 

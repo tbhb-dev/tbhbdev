@@ -13,6 +13,7 @@ use (
 	./factory/host-health
 	./factory/mcp
 	./factory/support
+	./factory/workflow-worker
 	./factory/x
 	./ops/apps/temporal/claimmapper
 	./tools/lint

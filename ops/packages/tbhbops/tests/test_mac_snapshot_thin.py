@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pytest
 from pytest_mock import MockerFixture, MockType
+
 from tbhbops import mac_snapshot_thin as thinner
 
 LIST = ("/usr/bin/tmutil", "listlocalsnapshotdates", "/")

@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+
 from tbhbops.testing.o11y_capacity import (
     AGE,
     GROUP,

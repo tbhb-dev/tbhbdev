@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import cast
 
 from tbhbdev.agent.model import Harness, Invalid, RunRequest
+from tbhbdev.support.timestamps import utc_z
 lazy from tbhbdev.support.json import JSON
 
 AGY_UTILIZATION_LIMIT = 0.97
@@ -144,9 +145,7 @@ def check_agy_usage(account: str) -> None:
     for window in windows:
         reset_time = _refused_reset(window, current)
         if reset_time is not None:
-            reset = datetime.fromtimestamp(reset_time, tz=UTC).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            )
+            reset = utc_z(datetime.fromtimestamp(reset_time, tz=UTC))
             message = (
                 f"agy account {account!r} {window.window} window at "
                 f"{window.utilization:.2f} (limit {AGY_UTILIZATION_LIMIT:.2f}); "

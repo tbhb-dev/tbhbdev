@@ -3,7 +3,13 @@
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_python//:defs.bzl", "import_linter_test")
+load(
+    "@tbhb_rules_python//:defs.bzl",
+    "bandit_test",
+    "deptry_test",
+    "import_linter_test",
+    "ruff_test",
+)
 
 # gazelle:python_root
 # gazelle:python_generation_mode project
@@ -87,6 +93,38 @@ import_linter_test(
         "//ops/packages:tbhbops/pyproject.toml",
     ] + glob(["tbhbops/**/*.py"]),
     chdir = "ops/packages/tbhbops",
+)
+
+# The Python gates read the sources and the tests of the package.
+TBHBOPS_CHECK_INPUTS = [
+    ":repo_files",
+    "//ops/packages:tbhbops/pyproject.toml",
+    "//ops/packages/tbhbops/src/tbhbops/testing:repo_files",
+    "//ops/packages/tbhbops/tests:repo_files",
+]
+
+ruff_test(
+    name = "ruff_test",
+    srcs = TBHBOPS_CHECK_INPUTS,
+)
+
+# B101 flags every assert, and asserts are pytest's API: the tests and the
+# testing package, which holds test code, are out of scope.
+bandit_test(
+    name = "bandit_test",
+    srcs = TBHBOPS_CHECK_INPUTS,
+    exclude = [
+        "ops/packages/tbhbops/src/tbhbops/testing/*",
+        "ops/packages/tbhbops/tests/*",
+    ],
+)
+
+# deptry checks pyproject.toml's dependencies against the Python under src.
+deptry_test(
+    name = "deptry_test",
+    srcs = TBHBOPS_CHECK_INPUTS,
+    chdir = "ops/packages/tbhbops",
+    roots = ["src"],
 )
 
 # The Python files of this package, for //:format_test.

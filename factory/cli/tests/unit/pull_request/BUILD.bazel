@@ -189,7 +189,6 @@ cli_py_test(
     deps = [
         ":pr_test_support",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],
 )
@@ -420,7 +419,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],
@@ -454,7 +452,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/pull_request:tools",
         "//factory/cli/src/tbhbdev/testing/builders:pr_draft_samples",
         "//factory/cli/tests:conftest",
-        "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],

@@ -6,6 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
+
 from tbhbops.deploy import config
 from tbhbops.deploy.protocol import Json, RefusalError
 from tbhbops.testing.deploy_config import document

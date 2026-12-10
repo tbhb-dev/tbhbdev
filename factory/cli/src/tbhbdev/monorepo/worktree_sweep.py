@@ -9,6 +9,7 @@ from time import time
 from typing import TYPE_CHECKING
 
 from tbhbdev.support.base_dirs import load_base_dirs
+from tbhbdev.support.timestamps import utc_compact
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -35,7 +36,7 @@ def main(_argv: list[str], _prog: str) -> int:
         "PATH": f"/opt/homebrew/bin:/usr/local/bin:{home}/.local/bin:/usr/bin:/bin"
     }
     state = dirs.state_home
-    stamp = datetime.fromtimestamp(time(), UTC).strftime("%Y%m%dT%H%M%SZ")
+    stamp = utc_compact(datetime.fromtimestamp(time(), UTC))
     directory = state / "tbhb/2026-11-13-tools-worktree-sweep" / stamp
     directory.mkdir(parents=True, exist_ok=True)
     run(

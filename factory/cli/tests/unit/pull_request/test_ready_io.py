@@ -30,7 +30,6 @@ def test_ready_marks_the_pull_request_ready(world: World) -> None:
     world.fake("gh", cases=ready_cases())
     assert run_main("ready", "45") == 0
     assert gh_argvs(world) == [
-        ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
         [
             *["pr", "view", "45", "--repo", READY_REPO],
             "--json",
@@ -51,7 +50,6 @@ def test_ready_uses_origin_push_url_for_a_mirror(world: World, tmp_path: Path) -
 
     assert run_main("ready", "45") == 0
     assert gh_argvs(world) == [
-        ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
         [*READY_VIEW.split(), ".author.login"],
         READY_ME.split(),
         ["pr", "ready", "45", "--repo", READY_REPO],

@@ -406,7 +406,7 @@ def local_context(
     )
 
 
-def dedicated_engine(  # noqa: PLR0911, PLR0913  # one refusal per explicit metadata rule
+def dedicated_engine(
     named: str,
     context: str,
     endpoint: str,

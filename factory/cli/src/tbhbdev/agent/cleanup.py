@@ -18,6 +18,7 @@ from tbhbdev.agent.metadata import (
     metadata_path,
 )
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support.timestamps import utc_compact_micro
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -47,7 +48,7 @@ def clean(
         else:
             check_clean(reading.exit_code, session=reading.session, force=force)
             ownerless_only = False
-    stamp = now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = utc_compact_micro(now(UTC))
     moved = transport.shell(
         settings,
         run.host,
@@ -93,7 +94,7 @@ def clean_local(files: runfiles.RunFiles, *, force: bool) -> int:
         check_clean(rc, session=running, force=force)
         trash = files.root / "trash"
         _plain(files.root.parent, files.root, trash)
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        stamp = utc_compact_micro(datetime.now(UTC))
         target = trash / f"{stamp}-{files.name}"
         tree = _local_worktree(files)
         target.mkdir(mode=0o700, parents=True)
