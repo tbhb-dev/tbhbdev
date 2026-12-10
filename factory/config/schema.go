@@ -108,11 +108,12 @@ func stringsKey(name string, minLen int) Key {
 // cliModule registers the settings of the Go command-line tool and the environment variables that feed them.
 func cliModule() Module {
 	return Module{Keys: cliKeys(), Env: []Binding{
-		{Env: "TBHBDEV_GITHUB_TIMEOUT", Key: keyGitHubTimeout, Parse: secondsText},
-		{Env: "PGPORT", Key: keyAnalyticsPort, Parse: integerText},
-		{Env: "PGHOST", Key: keyAnalyticsHost, Parse: nil},
-		{Env: "PGDATABASE", Key: keyAnalyticsDatabase, Parse: nil},
-		{Env: "PGUSER", Key: keyAnalyticsUser, Parse: nil},
+		{Env: "TBHBDEV_GITHUB_TIMEOUT", Flag: "", Key: keyGitHubTimeout, Parse: secondsText},
+		{Env: "", Flag: "github-timeout", Key: keyGitHubTimeout, Parse: nil},
+		{Env: "PGPORT", Flag: "", Key: keyAnalyticsPort, Parse: integerText},
+		{Env: "PGHOST", Flag: "", Key: keyAnalyticsHost, Parse: nil},
+		{Env: "PGDATABASE", Flag: "", Key: keyAnalyticsDatabase, Parse: nil},
+		{Env: "PGUSER", Flag: "", Key: keyAnalyticsUser, Parse: nil},
 	}}
 }
 

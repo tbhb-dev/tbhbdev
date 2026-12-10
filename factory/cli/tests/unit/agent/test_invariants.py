@@ -72,7 +72,7 @@ def workspace_aliases(tree: ast.AST) -> set[str]:
 
 def git_invariant_errors(source: str, *, local: bool) -> list[str]:
     tree = ast.parse(source)
-    git_names = operation_names(tree, "worktree_git", "git")
+    git_names = operation_names(tree, "worktree_git", "run")
     clone_names = operation_names(tree, "worktree_clone", "clone_run")
     if local:
         git_names.add("git")
@@ -103,15 +103,15 @@ def git_invariant_errors(source: str, *, local: bool) -> list[str]:
 @pytest.mark.parametrize(
     ("local", "source", "valid"),
     [
-        (False, "worktree_git.git(path, 'status')", False),
+        (False, "worktree_git.run(path, 'status')", False),
         (
             False,
-            "from tbhbdev.agent import worktree_git as w\nw.git(path)",
+            "from tbhbdev.agent import worktree_git as w\nw.run(path)",
             False,
         ),
         (
             False,
-            "from tbhbdev.agent.worktree_git import git as g\ng(path)",
+            "from tbhbdev.agent.worktree_git import run as g\ng(path)",
             False,
         ),
         (False, "worktree_clone.clone_run(mirror, workspace, url)", False),

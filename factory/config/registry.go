@@ -15,10 +15,12 @@ var (
 	errUnknownBound = errors.New("environment binding names an unregistered key")
 )
 
-// Binding feeds one key from an environment variable. A nil Parse keeps the text as a string.
+// Binding feeds one key from an environment variable or a command-line flag. Env or Flag names the source;
+// a flag name has no leading dashes. A flag value is used as given. A nil Parse keeps the environment text as a string.
 type Binding struct {
 	Parse func(text string) any
 	Env   string
+	Flag  string
 	Key   string
 }
 
@@ -69,7 +71,7 @@ func (r Registry) Extend(modules ...Module) (Registry, error) {
 
 	for _, binding := range next.env {
 		if _, found := next.keys[binding.Key]; !found {
-			return Registry{}, fmt.Errorf("%w: %s feeds %s", errUnknownBound, binding.Env, binding.Key)
+			return Registry{}, fmt.Errorf("%w: %s%s feeds %s", errUnknownBound, binding.Env, binding.Flag, binding.Key)
 		}
 	}
 
