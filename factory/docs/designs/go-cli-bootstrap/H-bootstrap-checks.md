@@ -50,7 +50,7 @@ D1 restored the Python report. Report base and head for each metric. After a met
 
 ## Architecture documentation
 
-The Go plan delivers the first subsystem set in the docs design’s Epic 4. File one issue per section under `factory/cli/docs/architecture/`. Use the twelve numbered filenames in the layout. Each section lists its source pages. On merge, replace the source text in the design with a link to the merged section. Until the repository has the DOC1 checks, check only Vale and links. Then gate section changes with `arc42_docs`. File A13 with DOC3’s issue reference in `blocked_by`.
+The Go plan delivers the first subsystem set in the docs design’s Epic 4. File one issue per section under `factory/docs/architecture/cli/`. Use the twelve numbered filenames in the layout. Each section lists its source pages. On merge, replace the source text in the design with a link to the merged section. Until the repository has the DOC1 checks, check only Vale and links. Then gate section changes with `arc42_docs`. File A13 with DOC3’s issue reference in `blocked_by`.
 
 | Issue | `blocked_by` | Section and verification |
 | --- | --- | --- |

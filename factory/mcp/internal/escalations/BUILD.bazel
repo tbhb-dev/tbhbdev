@@ -15,6 +15,7 @@ go_library(
     ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/mcp/internal/escalations",
     visibility = ["//factory/mcp:__subpackages__"],
+    deps = ["//factory/support/files"],
 )
 
 go_test(

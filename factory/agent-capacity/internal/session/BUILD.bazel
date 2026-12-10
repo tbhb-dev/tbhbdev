@@ -7,16 +7,25 @@ load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/agent-capacity:__pkg__"])
 
+filegroup(
+    name = "session_testdata",
+    srcs = glob(["testdata/**"]),
+    visibility = ["//factory/agent-capacity:__pkg__"],
+)
+
 go_library(
     name = "session",
     srcs = [
         "account.go",
+        "launch.go",
         "logging.go",
         "process.go",
+        "rollouts.go",
         "runner.go",
         "settings.go",
         "starttime_darwin.go",
         "starttime_linux.go",
+        "system.go",
     ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/session",
     visibility = ["//factory/agent-capacity:__subpackages__"],
@@ -38,12 +47,16 @@ go_library(
 go_test(
     name = "session_test",
     srcs = [
+        "account_internal_test.go",
+        "launch_internal_test.go",
         "lifecycle_test.go",
         "logging_internal_test.go",
         "session_test.go",
         "starttime_darwin_test.go",
         "starttime_linux_test.go",
+        "system_internal_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":session"],
     visibility = ["//factory/agent-capacity:__pkg__"],
     deps = [

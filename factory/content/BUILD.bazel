@@ -26,15 +26,24 @@ go_library(
     visibility = ["//factory:__subpackages__"],
 )
 
+filegroup(
+    name = "normalized_issue_fixture",
+    testonly = True,
+    srcs = ["testdata/record-compatibility/normalize/issue.output.json"],
+    visibility = ["//factory/cli/internal/adapters/cuevet:__pkg__"],
+)
+
 go_arch_lint_test(
     name = "go_arch_lint_test",
     size = "small",
     srcs = [
         ":content",
+        "//factory/content/attribute:attribute_test",
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
         "//factory/content/ref:ref_test",
+        "//factory/content/schema:schema_test",
     ],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
@@ -44,10 +53,12 @@ go_fix_test(
     name = "go_fix_test",
     srcs = [
         ":content",
+        "//factory/content/attribute:attribute_test",
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
         "//factory/content/ref:ref_test",
+        "//factory/content/schema:schema_test",
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
@@ -58,10 +69,12 @@ golangci_lint_test(
     name = "golangci_lint_test",
     srcs = [
         ":content",
+        "//factory/content/attribute:attribute_test",
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
         "//factory/content/ref:ref_test",
+        "//factory/content/schema:schema_test",
     ],
     expect_linted = [":repo_files"],
 )
@@ -86,10 +99,12 @@ govulncheck(
     name = "govulncheck",
     srcs = [
         ":content",
+        "//factory/content/attribute",
         "//factory/content/doc",
         "//factory/content/edit",
         "//factory/content/kind",
         "//factory/content/ref",
+        "//factory/content/schema",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
@@ -100,10 +115,12 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = [
         ":content",
+        "//factory/content/attribute",
         "//factory/content/doc",
         "//factory/content/edit",
         "//factory/content/kind",
         "//factory/content/ref",
+        "//factory/content/schema",
     ],
     cacheable = True,
     go_mod = ":go.mod",

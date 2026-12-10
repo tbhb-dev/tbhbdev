@@ -39,7 +39,10 @@ go_test(
         "settings_test.go",
     ],
     embed = [":telemetry"],
-    visibility = ["//factory/support:__pkg__"],
+    visibility = [
+        "//factory/github-metrics:__pkg__",
+        "//factory/support:__pkg__",
+    ],
     deps = [
         "@io_opentelemetry_go_otel//:otel",
         "@io_opentelemetry_go_otel_trace//:trace",

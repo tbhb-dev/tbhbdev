@@ -2,7 +2,6 @@
 
 import os
 import shutil
-from collections import deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -14,6 +13,7 @@ if TYPE_CHECKING:
 from tbhbdev.agent.model import OS, Invalid, Settings
 from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.support import resolve as pinned_resolve
+from tbhbdev.support.host_tools import executable_links
 
 _SEARCH: ContextVar[str] = ContextVar(
     "host_search", default="/usr/bin:/bin:/usr/sbin:/sbin"
@@ -142,32 +142,3 @@ def account_tool(name: str) -> str:
     /usr/local/bin or under the home directory is found here regardless.
     """
     return resolve(name, ":".join((search(), *account_path(str(Path.home())))))
-
-
-def executable_links(path: Path) -> tuple[str, ...]:
-    """Record directory and file links while walking an executable path."""
-    return tuple(str(p) for p in executable_components(path) if p.is_symlink())
-
-
-def executable_components(path: Path) -> Generator[Path]:
-    """Walk every directory and link, including targets containing parent steps."""
-    path.resolve(strict=True)
-    pending = deque(path.parts)
-    current = Path(pending.popleft())
-    yield current
-    while pending:
-        part = pending.popleft()
-        if part == "..":
-            current = current.parent
-            continue
-        current /= part
-        yield current
-        if current.is_symlink():
-            target = current.readlink()
-            if target.is_absolute():
-                current = Path(target.anchor)
-                yield current
-                pending.extendleft(reversed(target.parts[1:]))
-            else:
-                current = current.parent
-                pending.extendleft(reversed(target.parts))

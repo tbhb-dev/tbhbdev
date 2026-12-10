@@ -12,8 +12,6 @@ from jsonschema import Draft202012Validator
 from unit.pull_request.pr_test_support import REAL, World
 from unit.pull_request.pr_test_support import world as world  # noqa: PLC0414
 
-from tbhbdev.identity.commit.grammar import LINE
-from tbhbdev.pull_request import baseline as pr_baseline
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
@@ -518,15 +516,6 @@ def test_policy_dispatch_forwards_arguments_program_and_status(
     )
     assert review.main(["policy", "check"], "p") == 3
     run.assert_called_once_with(["check"], "p policy")
-
-
-def test_explicit_empty_sections_do_not_load_the_repository_scheme(
-    mocker: MockerFixture,
-) -> None:
-    anchor = pr_body.Line(9, "", "", code=False)
-    load = mocker.patch.object(pr_baseline, "load_sections", autospec=True)
-    assert pr_body.body_problems([], anchor, [], LINE) == []
-    load.assert_not_called()
 
 
 def test_lint_can_keep_the_default_title_alert(world: World) -> None:

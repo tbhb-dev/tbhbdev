@@ -4,12 +4,14 @@
 package hosthealth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"io"
 	"log/slog"
 	"math/big"
 	"net"
@@ -33,8 +35,9 @@ const (
 	pollTimeout = 30 * time.Second
 	pollWait    = 50 * time.Millisecond
 	testHost    = "build-1"
-	hostFlag    = "-host"
-	addressFlag = "-address"
+	hostFlag    = "--host"
+	hostsFlag   = "--hosts"
+	addressFlag = "--address"
 )
 
 func TestRunPollsBothQueues(t *testing.T) {
@@ -62,7 +65,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 		args = mutualTLSFlags(t, server.FrontendHostPort())
 	}
 
-	args = append(args, "-health-address", freeAddress(t))
+	args = append(args, "--health-address", freeAddress(t))
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -85,7 +88,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	require.False(t, polled(hostQueue+testHost, enumspb.TASK_QUEUE_TYPE_WORKFLOW), "workflow poller on the host queue")
 
 	stop()
-	require.Equal(t, exitOK, <-done)
+	require.Equal(t, 0, <-done)
 }
 
 // freeAddress returns a loopback address that nothing listens on.
@@ -127,7 +130,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 
-	args := []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}
+	args := []string{hostFlag, testHost, addressFlag, frontend, "--health-address", health}
 
 	done := make(chan int, 1)
 	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
@@ -154,7 +157,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	}, pollTimeout, pollWait, "/readyz did not turn ready once the server opened")
 
 	stop()
-	require.Equal(t, exitOK, <-done)
+	require.Equal(t, 0, <-done)
 	require.Equal(t, 0, status(t.Context(), "http://"+health+"/healthz"), "health server still serving after the drain")
 }
 
@@ -187,34 +190,94 @@ func mutualTLSFlags(t *testing.T, frontend string) []string {
 	return []string{
 		hostFlag, testHost,
 		addressFlag, server.Listener.Addr().String(),
-		"-tls-ca", write(t, filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{
+		"--tls-ca", write(t, filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{
 			Type: "CERTIFICATE", Bytes: server.Certificate().Raw, Headers: nil,
 		})),
-		"-tls-cert", write(t, filepath.Join(dir, "leaf.pem"), cert),
-		"-tls-key", write(t, filepath.Join(dir, "key.pem"), key),
+		"--tls-cert", write(t, filepath.Join(dir, "leaf.pem"), cert),
+		"--tls-key", write(t, filepath.Join(dir, "key.pem"), key),
 	}
 }
 
 func TestRunRejectsBadFlags(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{
-		{},
-		{hostFlag, ""},
-		{"-nope"},
-		{hostFlag, "h", "extra"},
-		{hostFlag, "h", "-tls-cert", "c"},
-		{hostFlag, "h", "-tls-key", "k"},
-		{scheduleCommand, applyCommand},
-		{scheduleCommand, applyCommand, "-hosts", "h", hostFlag, "h"},
-		{"certificate", "status"},
-		{hostFlag, "h", "-renew-url", "u"},
-		{hostFlag, "h", "-renew-root", "r"},
-		{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
-		{"certificate", "status", "-nope"},
+	for diagnostic, cases := range map[string][][]string{
+		usage: {
+			{},
+			{hostFlag, ""},
+			{"--nope"},
+			{hostFlag, "h", "extra"},
+			{hostFlag, "h", "-tls-cert", "c"},
+			{hostFlag, "h", "-tls-key", "k"},
+			{"--help"},
+			{"--version"},
+			{"help", certificateCommand, statusCommand},
+			{"completion", "bash"},
+			{hostFlag, "h", "--json"},
+			{hostFlag, "h", certificateCommand, statusCommand},
+			{scheduleCommand, applyCommand},
+			{scheduleCommand, "--", applyCommand},
+			{scheduleCommand, applyCommand, hostsFlag, "h", hostFlag, "h"},
+			{hostFlag, "h", "-renew-url", "u"},
+			{hostFlag, "h", "-renew-root", "r"},
+			{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
+		},
+		certUsage: {
+			{certificateCommand, statusCommand},
+			{certificateCommand, statusCommand, "-nope=private-argument"},
+			{certificateCommand, statusCommand, "--help"},
+		},
 	} {
-		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
+		for _, args := range cases {
+			var stdout, stderr bytes.Buffer
+
+			require.Equal(t, exitUsage, Run(t.Context(), args, &stdout, &stderr), "Run(%q)", args)
+			require.Empty(t, stdout.String(), "Run(%q)", args)
+			require.Equal(t, diagnostic+"\n", stderr.String(), "Run(%q)", args)
+		}
 	}
+}
+
+func TestRunReportsFailure(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+
+	args := []string{hostFlag, testHost, "--tls-ca", filepath.Join(t.TempDir(), "missing.pem")}
+	require.Equal(t, 1, Run(t.Context(), args, t.Output(), &stderr))
+	require.Contains(t, stderr.String(), "configure TLS")
+}
+
+// stringStream exposes the string-writing path used by shared text output.
+type stringStream struct {
+	bytes.Buffer
+}
+
+func (*stringStream) Write([]byte) (int, error) {
+	return 0, io.ErrShortWrite
+}
+
+func TestCertificateStatusWritesResultAndDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	cert, _ := selfSigned(t, 1)
+	root := write(t, filepath.Join(dir, "root.pem"), cert)
+	badRoot := write(t, filepath.Join(dir, "bad.pem"), []byte("invalid PEM"))
+
+	var stdout, stderr stringStream
+
+	args := []string{certificateCommand, statusCommand, "-host", "-host-value", "--state-dir=" + dir, "-root", root}
+	require.Equal(t, 0, Run(t.Context(), args, &stdout, &stderr))
+	require.Equal(t, "missing\n", stdout.String())
+	require.Empty(t, stderr.String())
+
+	stdout.Reset()
+
+	args[len(args)-1] = badRoot
+	require.Equal(t, 1, Run(t.Context(), args, &stdout, &stderr))
+	require.Empty(t, stdout.String())
+	require.Equal(t, "host-health: no certificate in file: "+badRoot+"\n", stderr.String())
 }
 
 func TestTLSConfig(t *testing.T) {

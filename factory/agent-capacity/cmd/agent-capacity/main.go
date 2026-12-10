@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -20,6 +19,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
+	"go.tbhb.dev/tbhbdev/factory/support/output"
+	"go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/export"
@@ -90,7 +91,7 @@ func exportsLogs(args []string) bool {
 // exportLogs tees the logger into an OpenTelemetry log provider. If setup fails, it keeps the stderr logger.
 // The returned function flushes the provider.
 func exportLogs(ctx context.Context, stderr *slog.Logger) (*slog.Logger, func()) {
-	logs, err := export.NewLogProvider(ctx)
+	logs, err := export.NewLogProvider(ctx, sharedTelemetryEndpoint())
 	if err != nil {
 		stderr.ErrorContext(ctx, "log setup failed", "class", capacity.ErrorClass(err))
 
@@ -106,6 +107,17 @@ func exportLogs(ctx context.Context, stderr *slog.Logger) (*slog.Logger, func())
 			stderr.ErrorContext(ctx, "log shutdown failed", "class", capacity.ErrorClass(shutdownErr))
 		}
 	}
+}
+
+func sharedTelemetryEndpoint() string {
+	var options telemetry.Options
+
+	settings, err := telemetry.Resolve(options)
+	if err != nil || !settings.Allowed {
+		return ""
+	}
+
+	return settings.Endpoint
 }
 
 // collectorLogger writes JSON lines to stderr and sends each record to the OpenTelemetry log provider.
@@ -132,7 +144,9 @@ func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
 				{Name: capacity.CodexProbe, Source: codex.SpoolSource{Dir: dir, Logger: logger}},
 			}
 		},
-		NewProvider: func(ctx context.Context) (Provider, error) { return export.NewProvider(ctx) },
+		NewProvider: func(ctx context.Context) (Provider, error) {
+			return export.NewProvider(ctx, sharedTelemetryEndpoint())
+		},
 		Usage:       runUsage,
 		ClaudeUsage: runClaudeUsage,
 	}
@@ -242,11 +256,7 @@ func runSessionCommand(ctx context.Context, args []string, out io.Writer, logger
 // subcommand returns the command other than serve that the arguments name, or nil for serve.
 func (r Runtime) subcommand(ctx context.Context, args []string, out io.Writer, logger *slog.Logger) func() int {
 	if len(args) == 1 && args[0] == "version" {
-		return func() int {
-			fmt.Fprintln(out, "agent-capacity 0.0.0-dev")
-
-			return 0
-		}
+		return func() int { return version(ctx, out, os.Stderr, logger) }
 	}
 
 	if len(args) == 0 {
@@ -261,6 +271,32 @@ func (r Runtime) subcommand(ctx context.Context, args []string, out io.Writer, l
 	default:
 		return nil
 	}
+}
+
+// version writes the version as a result in the selected output mode. A failure is a diagnostic on stderr.
+func version(ctx context.Context, out, diagnostics io.Writer, logger *slog.Logger) int {
+	env := map[string]string{
+		"TBHBDEV_OUTPUT": os.Getenv("TBHBDEV_OUTPUT"),
+		"AI_AGENT":       os.Getenv("AI_AGENT"),
+		"CLAUDECODE":     os.Getenv("CLAUDECODE"),
+	}
+	streams := output.Streams{Stdout: out, Stderr: diagnostics, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
+
+	writer, err := output.Resolve(nil, output.Plain, env, streams)
+	if err == nil {
+		err = writer.Result("agent-capacity 0.0.0-dev", map[string]string{"version": "0.0.0-dev"})
+	}
+
+	if err == nil {
+		return 0
+	}
+
+	diagnosticErr := writer.Diagnostic(err)
+	if diagnosticErr != nil {
+		logger.ErrorContext(ctx, "diagnostic failed", "class", capacity.ErrorClass(diagnosticErr))
+	}
+
+	return 1
 }
 
 type serveOptions struct {

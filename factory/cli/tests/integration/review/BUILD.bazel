@@ -25,8 +25,6 @@ cli_py_test(
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
-        "//factory/cli/src/tbhbdev/identity/commit:grammar",
-        "//factory/cli/src/tbhbdev/pull_request:baseline",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:prose",

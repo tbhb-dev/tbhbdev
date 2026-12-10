@@ -12,6 +12,7 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/cmd/releaseverify",
     visibility = ["//factory/cli/go_checks:__pkg__"],
+    deps = ["//factory/support/files/digest"],
 )
 
 go_binary(

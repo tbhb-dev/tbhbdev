@@ -1,7 +1,0 @@
----
-- name: Restart Temporal worker
-  ansible.builtin.systemd_service:
-    name: temporal-worker.service
-    daemon_reload: true
-    state: restarted
-  when: not ansible_check_mode

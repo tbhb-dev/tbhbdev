@@ -25,6 +25,7 @@ go_library(
         "//factory/github-metrics/internal/worker",
         "//factory/support/githubapp/appauth",
         "//factory/support/githubapp/budget",
+        "//factory/support/telemetry",
         "@io_opentelemetry_go_otel_metric//:metric",
     ],
 )
@@ -46,7 +47,6 @@ go_test(
     deps = [
         "//factory/github-metrics/internal/recorder",
         "//factory/github-metrics/internal/store",
-        "//factory/github-metrics/internal/worker",
         "@io_opentelemetry_go_otel_sdk_metric//:metric",
         "@io_opentelemetry_go_otel_sdk_metric//metricdata",
     ],

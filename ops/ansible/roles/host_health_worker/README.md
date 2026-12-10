@@ -28,7 +28,7 @@ On a second apply, the role keeps the key and the leaf while `host-health certif
 A different word starts an enrollment.
 
 1. On the controller, `step ca token` runs for the host's one URI. The token is good for one use.
-2. Next, the role writes the token to `enroll.token` in the state folder, mode 0600, and runs `host-health enroll -token-file` on it.
+2. Next, the role writes the token to `enroll.token` in the state folder, mode 0600, and runs `host-health enroll --token-file` on it.
 3. Last, it deletes the token file after a success and after a failure, then restarts the worker.
 
 Tasks that handle the token set `no_log`, which keeps the token out of logs and task output.

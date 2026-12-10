@@ -9,15 +9,19 @@ allow:
   deepScan: false
 
 components:
+  attribute: {in: "attribute"}
   content: {in: "."}
   doc: {in: "doc"}
   edit: {in: "edit"}
   kind: {in: "kind"}
   ref: {in: "ref"}
+  schema: {in: "schema"}
 
 deps:
+  attribute: {mayDependOn: [attribute, doc]}
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
+  schema: {mayDependOn: [schema]}

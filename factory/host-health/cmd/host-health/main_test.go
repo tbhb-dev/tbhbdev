@@ -119,6 +119,11 @@ func TestScripts(t *testing.T) {
 		},
 	}
 	params.Setup = func(env *testscript.Env) error {
+		err := testkit.Setup(env)
+		if err != nil {
+			return fmt.Errorf("set up the shared environment: %w", err)
+		}
+
 		env.Setenv("HEALTH", testkit.FreeAddress(t))
 		env.Setenv("CLOSED", testkit.FreeAddress(t))
 		env.Setenv("BIN", testkit.LinkedBinary("HOST_HEALTH_BINARY"))

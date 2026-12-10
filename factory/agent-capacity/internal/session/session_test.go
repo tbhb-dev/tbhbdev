@@ -70,13 +70,6 @@ func TestMain(m *testing.M) {
 	// Clearing the file creation mask keeps the file mode assertions independent of the invoking shell.
 	syscall.Umask(0)
 
-	exited = func(pid int) { exitedPIDs.Store(pid, true) }
-	sendSignal = func(pid int, signal syscall.Signal) error {
-		signalTargets.Add(int64(pid))
-
-		return syscall.Kill(pid, signal)
-	}
-
 	os.Exit(m.Run())
 }
 
@@ -409,7 +402,7 @@ func (fixtureValue fixture) run(t *testing.T) (context.CancelFunc, <-chan int) {
 	go func() {
 		defer close(finished)
 
-		result <- (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(ctx)
+		result <- (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(ctx)
 	}()
 
 	t.Cleanup(func() {
@@ -636,7 +629,7 @@ func TestLoginDirectoryAndTerminal(t *testing.T) {
 
 	diagnostic.Reset()
 
-	if loginAs(context.Background(), fixtureValue.options, input, &out, &diagnostic, os.Getuid()+1) != 2 {
+	if loginAs(context.Background(), fixtureValue.options, input, &out, &diagnostic, os.Getuid()+1, testSystem()) != 2 {
 		t.Fatal("login accepted foreign ownership")
 	}
 
@@ -811,6 +804,7 @@ func TestSixDayRestartWithFreshSnapshot(t *testing.T) {
 	t.Parallel()
 	fixtureValue := setup(t, vendorClaude)
 	state := new(running)
+	state.sys = testSystem()
 	state.options, state.clock = fixtureValue.options, fixtureValue.clock
 	root, err := spool.SessionRoot(fixtureValue.options.SpoolDir)
 	must(t, err)
@@ -1091,7 +1085,9 @@ func TestChildEnvironmentOmitsAPIKeys(t *testing.T) {
 func checkRunnerExit(t *testing.T, fixtureValue fixture, want int) {
 	t.Helper()
 
-	got := (Runner{Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(context.Background())
+	runner := Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}
+
+	got := runner.Run(context.Background())
 	if got != want {
 		t.Fatalf("exit = %d, want %d", got, want)
 	}
@@ -1146,10 +1142,10 @@ func (c *signalCounts) Count(pid int) int {
 	return c.counts[pid]
 }
 
-var signalTargets signalCounts //nolint:gochecknoglobals // The hook in process.go has no other way to report to a test.
+var signalTargets signalCounts //nolint:gochecknoglobals // The injected calls have no other way to report to a test.
 
 // exitedPIDs holds the process IDs whose results the runner's waiter has queued.
-var exitedPIDs sync.Map //nolint:gochecknoglobals // The hook in process.go has no other way to report to a test.
+var exitedPIDs sync.Map //nolint:gochecknoglobals // The injected calls have no other way to report to a test.
 
 // untilSignedOut moves the clock one status interval per status check. It advances only after the newest recorded
 // check's result is queued and the runner has then run two loop passes, so the runner has consumed that result. The

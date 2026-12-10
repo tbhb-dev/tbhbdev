@@ -793,8 +793,8 @@ jobs:
 
       - name: Fail on any difference from the committed fixtures
         run: |
-          git add --intent-to-add -- factory/content/testdata/python
-          git diff --exit-code -- factory/content/testdata/python
+          git add --intent-to-add -- factory/content/testdata/record-compatibility
+          git diff --exit-code -- factory/content/testdata/record-compatibility
 
   design-report:
     name: design-report
@@ -849,11 +849,12 @@ jobs:
           bazel run --config=ci --run_under="cd $PWD &&" \
             @tbhb_rules//lint/private/design_report -- design-base/factory/cli factory/cli \
             "${body[@]}" --go go-base.json go-head.json > design-report.md
+          bazel run --config=ci //tools/lint/servicecheck -- "$PWD" >> design-report.md
           # Advisory: the documents of the Go tool against its modules and components.
           bazel run --config=ci --run_under="cd $PWD &&" \
             @tbhb_rules//lint/private/design_report -- --drift go.work \
-            factory/cli/docs/architecture/workspace.dsl factory/cli/.go-arch-lint.yml \
-            factory/cli/docs/architecture/05-building-block-view.md \
+            factory/docs/architecture/cli/workspace.dsl factory/cli/.go-arch-lint.yml \
+            factory/docs/architecture/cli/05-building-block-view.md \
             factory/cli factory/config factory/support factory/x >> design-report.md
 
       - name: Upload design report

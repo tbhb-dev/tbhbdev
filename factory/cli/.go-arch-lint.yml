@@ -12,13 +12,22 @@ vendors:
   packages: {in: golang.org/x/tools/go/packages}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   github: {in: github.com/google/go-github/v93/github}
+  github_support: {in: go.tbhb.dev/tbhbdev/factory/support/github}
   rapid: {in: pgregory.net/rapid}
   cobra: {in: github.com/spf13/cobra}
-  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+  support:
+    in:
+      - go.tbhb.dev/tbhbdev/factory/support/command
+      - go.tbhb.dev/tbhbdev/factory/support/output
+      - go.tbhb.dev/tbhbdev/factory/support/process
+  support_digest: {in: go.tbhb.dev/tbhbdev/factory/support/files/digest}
+  testkit: {in: go.tbhb.dev/tbhbdev/factory/support/testkit}
 
 components:
   cli: {in: internal/cli}
+  contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
+  cuevet: {in: internal/adapters/cuevet}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
   githubrepo: {in: internal/adapters/githubrepo}
@@ -29,13 +38,15 @@ components:
   worktree: {in: internal/adapters/worktree}
 
 deps:
-  cli: {mayDependOn: [cli, worktree], canUse: [cobra, support]}
+  cli: {mayDependOn: [cli, worktree], canUse: [cobra, support, support_digest]}
+  contentschemas: {mayDependOn: [contentschemas]}
   credential: {mayDependOn: [credential]}
-  e2e: {mayDependOn: [e2e], canUse: [testscript]}
+  cuevet: {mayDependOn: [cuevet], canUse: [support]}
+  e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
-  githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
+  githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
-  releaseverify: {mayDependOn: [releaseverify]}
+  releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
-  worktree: {mayDependOn: [worktree], canUse: [testscript]}
+  worktree: {mayDependOn: [worktree], canUse: [testscript, testkit]}
