@@ -313,8 +313,9 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
     options = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())[
         "argument_specs"
     ]["main"]["options"]
-    assert all(option["required"] for option in options.values())
-    assert set(INPUTS) == set(options)
+    required = {name for name, option in options.items() if option["required"]}
+    assert required == set(INPUTS)
+    assert set(options) - required == {"postgres_limits", "postgres_environment"}
 
 
 def test_playbook_applies_the_role_to_the_postgres_group() -> None:
@@ -602,3 +603,83 @@ def test_no_all_zero_digest_ships_in_the_compose_project_or_role() -> None:
     ]
     assert files
     assert [p for p in files if zero_digest in p.read_text(errors="replace")] == []
+
+
+DEFAULT_LIMITS = {
+    "postgres": "4g",
+    "pgbouncer": "256m",
+    "postgres-exporter": "128m",
+    "pgbouncer-exporter": "128m",
+    "alloy": "256m",
+    "ts": "256m",
+}
+
+
+def _env_lines(**extra: object) -> list[str]:
+    (task,) = (t for t in _file_tasks() if "lookup(" not in str(t))
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True)
+    content = task["ansible.builtin.copy"]["content"]
+    return environment.from_string(content).render(**INPUTS, **extra).splitlines()
+
+
+def _services(lines: list[str]) -> dict[str, dict]:
+    """Interpolate compose.yaml the way Compose does from the rendered .env."""
+    values = dict(line.split("=", 1) for line in lines)
+
+    def value(match: re.Match[str]) -> str:
+        return values.get(match[1]) or match[2] or ""
+
+    text = re.sub(
+        r"\$\{(\w+)(?::[-?]([^}]*))?\}", value, (APP / "compose.yaml").read_text()
+    )
+    return yaml.safe_load(text)["services"]
+
+
+def test_limits_from_the_input_cap_every_service() -> None:
+    limits = {
+        name: {"mem_limit": f"{n}00m", "cpus": f"0.{n}"}
+        for n, name in enumerate(SERVICES, 1)
+    }
+    services = _services(_env_lines(postgres_limits=limits))
+    assert set(services) == set(limits)
+    for name, limit in limits.items():
+        assert services[name]["mem_limit"] == limit["mem_limit"]
+        assert services[name]["cpus"] == float(limit["cpus"])
+
+
+def test_a_partial_limit_input_leaves_the_other_values_at_their_defaults() -> None:
+    services = _services(_env_lines(postgres_limits={"postgres": {"cpus": 2}}))
+    assert services["postgres"]["cpus"] == 2
+    assert services["postgres"]["mem_limit"] == "4g"
+    assert services["alloy"]["cpus"] == 0
+
+
+def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
+    lines = _env_lines()
+    assert not [line for line in lines if "LIMIT" in line or "CPUS" in line]
+    services = _services(lines)
+    assert {n: s["mem_limit"] for n, s in services.items()} == DEFAULT_LIMITS
+    assert {s["cpus"] for s in services.values()} == {0}
+
+
+def test_the_environment_label_defaults_to_production_and_reaches_alloy() -> None:
+    assert "POSTGRES_ENVIRONMENT=production" in _env_lines()
+    lines = _env_lines(postgres_environment="dev")
+    assert _services(lines)["alloy"]["environment"]["POSTGRES_ENVIRONMENT"] == "dev"
+    config = (APP / "config.alloy").read_text()
+    assert 'sys.env("POSTGRES_ENVIRONMENT")' in config
+    assert "metrics = [otelcol.processor.attributes.environment.input]" in config
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"unknown": {"mem_limit": "1g"}},
+        {"postgres": {"mem_limit": "lots"}},
+        {"postgres": {"cpus": "all"}},
+    ],
+)
+def test_the_checks_refuse_bad_limits(bad: dict) -> None:
+    assert _passes(INPUTS | {"postgres_limits": {"postgres": {"mem_limit": "2g"}}})
+    assert not _passes(INPUTS | {"postgres_limits": bad})
+    assert not _passes(INPUTS | {"postgres_environment": "a b"})
