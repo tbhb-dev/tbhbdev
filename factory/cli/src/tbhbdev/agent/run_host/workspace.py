@@ -10,12 +10,8 @@ from tbhbdev.agent.model import Harness, Profile, RunPaths
 from tbhbdev.agent.run_host import bazel_cache, environment, preflight, telemetry
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.state import Prepared, Run
-from tbhbdev.agent.worktree import (
-    checkout as worktree_checkout,
-)
-from tbhbdev.agent.worktree import (
-    errors as worktree_errors,
-)
+from tbhbdev.agent.worktree import checkout as worktree_checkout
+from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.install import hooks, trust
 
 

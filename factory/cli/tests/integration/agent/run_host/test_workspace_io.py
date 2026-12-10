@@ -29,12 +29,8 @@ from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
-from tbhbdev.agent.worktree import (
-    checkout as worktree_checkout,
-)
-from tbhbdev.agent.worktree import (
-    mirror as worktree_mirror,
-)
+from tbhbdev.agent.worktree import checkout as worktree_checkout
+from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.testing.builders.agent_host_example import (
     constant,
     local_mirror_fetches,

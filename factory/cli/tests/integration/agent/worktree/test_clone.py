@@ -7,18 +7,10 @@ from pathlib import Path
 import pytest
 
 from tbhbdev.agent.model import Invalid, Profile
-from tbhbdev.agent.worktree import (
-    checkout as worktree_checkout,
-)
-from tbhbdev.agent.worktree import (
-    clone as worktree_clone,
-)
-from tbhbdev.agent.worktree import (
-    git as worktree_git,
-)
-from tbhbdev.agent.worktree import (
-    mirror as worktree_mirror,
-)
+from tbhbdev.agent.worktree import checkout as worktree_checkout
+from tbhbdev.agent.worktree import clone as worktree_clone
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,
