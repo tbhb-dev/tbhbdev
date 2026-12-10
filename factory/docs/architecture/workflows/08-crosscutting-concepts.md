@@ -27,4 +27,4 @@ Transport Layer Security (TLS) is opt-in. A CA file sets the root certificates. 
 
 ## Testing
 
-The tests use a Temporal development server and generated certificates. They run the workflow end to end. They also cover the usage errors, the dial failure, and each TLS case.
+The tests use a Temporal development server and generated certificates. They run the workflow end to end. Other tests cover the usage errors and the dial failure. A test for each TLS case checks the connection settings.
