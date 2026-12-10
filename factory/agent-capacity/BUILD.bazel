@@ -177,6 +177,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
     tests = ["//factory/agent-capacity/internal/source/codex:codex_test"],
 )
 
@@ -186,6 +187,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
     tests = ["//factory/agent-capacity/internal/session:session_test"],
 )
 
@@ -194,6 +196,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
     tests = ["//factory/agent-capacity/internal/spool:spool_test"],
 )
 
@@ -202,6 +205,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
     tests = ["//factory/agent-capacity/internal/source/claude:claude_test"],
 )
 
@@ -211,6 +215,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
     tests = ["//factory/agent-capacity/internal/source/agy:agy_test"],
 )
 
