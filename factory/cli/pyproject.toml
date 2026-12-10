@@ -433,6 +433,7 @@ modules = [
   "support/preflight_policy.py",
   "support/process.py",
   "support/resolve.py",
+  "support/sealed_box.py",
   "support/ssh.py",
   "support/terminal.py",
   "support/timestamps.py",

@@ -234,3 +234,11 @@ cli_py_library(
         ":tools",
     ],
 )
+
+cli_py_library(
+    name = "sealed_box",
+    srcs = ["sealed_box.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["@cli_pip//cryptography"],
+)
