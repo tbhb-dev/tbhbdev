@@ -38,14 +38,14 @@ This standard applies to every Go binary in this repository that serves requests
 
 ## How it's checked
 
-Every rule names pull request review, because no automated check covers a service lifecycle yet. A reviewer checks each rule against the changed service code and cites the rule ID in a finding.
+The design report checks signal setup in `main` and looks for liveness and readiness routes. Reviewers check service behavior and cite the rule ID in findings.
 Service tests should call `/healthz` and `/readyz` and assert exit 0 after a signal stop. They should also start the service with an invalid setting. The shared Go lints in the [Go standard](go.md) apply to a service as they do to any Go module.
 
 Other standards own what this page leaves out. Logs, metrics, and traces belong to the observability standard. Secrets and authentication belong to the security standard. Payload formats belong to the data format standard.
 
 ## Exceptions
 
-This standard has no exceptions.
+Agent capacity may use a readiness file for `go-service-003`.
 
 ## Related
 
