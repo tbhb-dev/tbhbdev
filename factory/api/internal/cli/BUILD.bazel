@@ -3,6 +3,7 @@
 
 load("@rules_go//go:def.bzl", "go_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/api:__subpackages__"])
 
@@ -22,4 +23,11 @@ go_library(
         "//factory/support/telemetry",
         "@com_github_spf13_cobra//:cobra",
     ],
+)
+
+go_test(
+    name = "cli_test",
+    srcs = ["cli_test.go"],
+    embed = [":cli"],
+    visibility = ["//factory/api:__pkg__"],
 )
