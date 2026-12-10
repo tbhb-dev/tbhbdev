@@ -21,7 +21,7 @@ py_binary(
 
 genrule(
     name = "generated_server",
-    outs = ["rendered_api.go"],
+    outs = ["rendered_api.go.txt"],
     cmd = "$(execpath :generate_server) > $@",
     tools = [":generate_server"],
     visibility = ["//factory/api/internal/gen:__pkg__"],

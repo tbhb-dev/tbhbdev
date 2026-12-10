@@ -8,5 +8,5 @@ Run `bazelisk test //factory/api/...` to test the HTTP routes and check that the
 
 ```sh
 bazelisk build //factory/api/openapi:generated_server
-cp .bazel-bin/factory/api/openapi/rendered_api.go factory/api/internal/gen/api.gen.go
+cp .bazel-bin/factory/api/openapi/rendered_api.go.txt factory/api/internal/gen/api.gen.go
 ```
