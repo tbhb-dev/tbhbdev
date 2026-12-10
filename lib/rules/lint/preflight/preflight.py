@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# cspell:words gometrics
+# cspell:words gometrics servicecheck
 
 import argparse
 import asyncio
@@ -558,7 +558,9 @@ async def design_report(checkout: Path, scratch: Path) -> None:
         *go,
         capture=True,
     )
-    await asyncio.to_thread((scratch / "design-report.md").write_bytes, report)
+    audit = await run(*BAZEL_RUN, "//tools/lint/servicecheck", "--", root, capture=True)
+    output = scratch / "design-report.md"
+    await asyncio.to_thread(output.write_bytes, report + audit)
 
 
 async def check_with_base(name: str, revisions: Revisions, scratch: Path) -> None:

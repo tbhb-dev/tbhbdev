@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"time"
 
@@ -28,8 +27,8 @@ const (
 var errForeignAction = errors.New("the schedule does not start a workflow with one input")
 
 // applySchedule upserts the Schedule so that it starts the sweep for input every minute.
-// It prints each host that the previous Schedule listed and the input does not.
-func applySchedule(ctx context.Context, rpc sdk.Client, input Input, stdout io.Writer) error {
+// It returns the hosts that the previous Schedule listed and the input does not.
+func applySchedule(ctx context.Context, rpc sdk.Client, input Input) ([]string, error) {
 	action, spec := new(sdk.ScheduleWorkflowAction), new(sdk.ScheduleSpec)
 	action.ID, action.Workflow, action.Args = scheduleID, sweepName, []any{input}
 	action.TaskQueue, action.WorkflowRunTimeout = taskQueue, sweepRunTimeout
@@ -46,11 +45,11 @@ func applySchedule(ctx context.Context, rpc sdk.Client, input Input, stdout io.W
 
 	_, err := rpc.ScheduleClient().Create(ctx, options)
 	if err == nil {
-		return nil
+		return nil, nil
 	}
 
 	if !errors.Is(err, temporal.ErrScheduleAlreadyRunning) {
-		return fmt.Errorf("create the schedule: %w", err)
+		return nil, fmt.Errorf("create the schedule: %w", err)
 	}
 
 	var removed []string
@@ -86,17 +85,10 @@ func applySchedule(ctx context.Context, rpc sdk.Client, input Input, stdout io.W
 
 	err = rpc.ScheduleClient().GetHandle(ctx, scheduleID).Update(ctx, sdk.ScheduleUpdateOptions{DoUpdate: update})
 	if err != nil {
-		return fmt.Errorf("update the schedule: %w", err)
+		return nil, fmt.Errorf("update the schedule: %w", err)
 	}
 
-	for _, host := range removed {
-		_, err = fmt.Fprintf(stdout, "removed %s\n", host)
-		if err != nil {
-			return fmt.Errorf("print the removed hosts: %w", err)
-		}
-	}
-
-	return nil
+	return removed, nil
 }
 
 // previousHosts reads the hosts from the input of a Schedule that applySchedule wrote.

@@ -38,6 +38,7 @@ go_arch_lint_test(
     size = "small",
     srcs = [
         ":content",
+        "//factory/content/attribute:attribute_test",
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
@@ -52,6 +53,7 @@ go_fix_test(
     name = "go_fix_test",
     srcs = [
         ":content",
+        "//factory/content/attribute:attribute_test",
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
@@ -67,6 +69,7 @@ golangci_lint_test(
     name = "golangci_lint_test",
     srcs = [
         ":content",
+        "//factory/content/attribute:attribute_test",
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
@@ -96,6 +99,7 @@ govulncheck(
     name = "govulncheck",
     srcs = [
         ":content",
+        "//factory/content/attribute",
         "//factory/content/doc",
         "//factory/content/edit",
         "//factory/content/kind",
@@ -111,6 +115,7 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = [
         ":content",
+        "//factory/content/attribute",
         "//factory/content/doc",
         "//factory/content/edit",
         "//factory/content/kind",
