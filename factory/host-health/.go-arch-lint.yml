@@ -15,6 +15,8 @@ components:
   hosthealth: {in: internal/hosthealth}
 
 vendors:
+  cobra: {in: github.com/spf13/cobra}
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
@@ -27,4 +29,4 @@ deps:
     canUse: [testscript]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [otel, temporal, testify]
+    canUse: [cobra, otel, support, temporal, testify]

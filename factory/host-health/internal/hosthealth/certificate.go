@@ -8,7 +8,6 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -16,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -28,8 +29,6 @@ const (
 	stateMissing = "missing"
 	stateExpired = "expired"
 	stateWrong   = "wrong"
-
-	certUsage = "usage: host-health certificate status -host NAME -state-dir DIR -root FILE"
 )
 
 var (
@@ -43,38 +42,40 @@ type certConfig struct {
 	root     string
 }
 
-// runStatus runs the certificate status leaf: it prints one state word.
-func runStatus(args []string, stdout, stderr io.Writer) int {
+// statusLeaf returns the certificate status leaf: it prints one state word.
+func statusLeaf(stdout io.Writer) *cobra.Command {
 	var cfg certConfig
 
-	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
+	leaf := new(cobra.Command)
+	leaf.Use = "status"
+	leaf.Short = "Print the state of the client certificate"
+	leaf.Args = noArgs
+	leaf.RunE = func(*cobra.Command, []string) error {
+		if cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
+			return errUsage
+		}
+
+		roots, err := loadRoots(cfg.root)
+		if err != nil {
+			return err
+		}
+
+		state, err := leafState(cfg, roots, time.Now())
+		if err != nil {
+			return err
+		}
+
+		_, _ = fmt.Fprintln(stdout, state)
+
+		return nil
+	}
+
+	flags := leaf.Flags()
 	flags.StringVar(&cfg.host, "host", "", "host name in the URI of the leaf")
 	flags.StringVar(&cfg.stateDir, "state-dir", "", "folder of the client key and leaf")
 	flags.StringVar(&cfg.root, "root", "", "PEM file of the only root that the chain verifies against")
 
-	err := flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
-		_, _ = fmt.Fprintln(stderr, certUsage)
-
-		return exitUsage
-	}
-
-	roots, err := loadRoots(cfg.root)
-	if err == nil {
-		var state string
-
-		state, err = leafState(cfg, roots, time.Now())
-		_, _ = fmt.Fprintln(stdout, state)
-	}
-
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "host-health:", err)
-
-		return exitFailure
-	}
-
-	return exitOK
+	return leaf
 }
 
 func loadRoots(path string) (*x509.CertPool, error) {

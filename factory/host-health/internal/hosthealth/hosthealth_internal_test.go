@@ -33,8 +33,8 @@ const (
 	pollTimeout = 30 * time.Second
 	pollWait    = 50 * time.Millisecond
 	testHost    = "build-1"
-	hostFlag    = "-host"
-	addressFlag = "-address"
+	hostFlag    = "--host"
+	addressFlag = "--address"
 )
 
 func TestRunPollsBothQueues(t *testing.T) {
@@ -62,7 +62,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 		args = mutualTLSFlags(t, server.FrontendHostPort())
 	}
 
-	args = append(args, "-health-address", freeAddress(t))
+	args = append(args, "--health-address", freeAddress(t))
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -127,7 +127,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 
-	args := []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}
+	args := []string{hostFlag, testHost, addressFlag, frontend, "--health-address", health}
 
 	done := make(chan int, 1)
 	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
@@ -187,11 +187,11 @@ func mutualTLSFlags(t *testing.T, frontend string) []string {
 	return []string{
 		hostFlag, testHost,
 		addressFlag, server.Listener.Addr().String(),
-		"-tls-ca", write(t, filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{
+		"--tls-ca", write(t, filepath.Join(dir, "ca.pem"), pem.EncodeToMemory(&pem.Block{
 			Type: "CERTIFICATE", Bytes: server.Certificate().Raw, Headers: nil,
 		})),
-		"-tls-cert", write(t, filepath.Join(dir, "leaf.pem"), cert),
-		"-tls-key", write(t, filepath.Join(dir, "key.pem"), key),
+		"--tls-cert", write(t, filepath.Join(dir, "leaf.pem"), cert),
+		"--tls-key", write(t, filepath.Join(dir, "key.pem"), key),
 	}
 }
 
@@ -201,17 +201,18 @@ func TestRunRejectsBadFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{},
 		{hostFlag, ""},
-		{"-nope"},
+		{"--nope"},
+		{"-host", "h"},
 		{hostFlag, "h", "extra"},
-		{hostFlag, "h", "-tls-cert", "c"},
-		{hostFlag, "h", "-tls-key", "k"},
+		{hostFlag, "h", "--tls-cert", "c"},
+		{hostFlag, "h", "--tls-key", "k"},
 		{scheduleCommand, applyCommand},
-		{scheduleCommand, applyCommand, "-hosts", "h", hostFlag, "h"},
+		{scheduleCommand, applyCommand, "--hosts", "h", hostFlag, "h"},
 		{"certificate", "status"},
-		{hostFlag, "h", "-renew-url", "u"},
-		{hostFlag, "h", "-renew-root", "r"},
-		{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
-		{"certificate", "status", "-nope"},
+		{hostFlag, "h", "--renew-url", "u"},
+		{hostFlag, "h", "--renew-root", "r"},
+		{hostFlag, "h", "--renew-url", "u", "--renew-root", "r"},
+		{"certificate", "status", "--nope"},
 	} {
 		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
 	}
