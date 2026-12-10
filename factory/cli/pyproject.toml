@@ -424,6 +424,7 @@ modules = [
   "support/go_brief_sections.py",
   "support/hashing.py",
   "support/hook_input.py",
+  "support/host_tools.py",
   "support/json.py",
   "support/locks.py",
   "support/model.py",

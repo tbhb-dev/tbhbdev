@@ -17,6 +17,7 @@ components:
 vendors:
   files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
@@ -29,4 +30,4 @@ deps:
     canUse: [support, testscript]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [files, otel, temporal, testify]
+    canUse: [files, otel, output, temporal, testify]
