@@ -19,5 +19,5 @@ deps:
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
-  kind: {mayDependOn: [kind, doc, ref]}
   ref: {mayDependOn: [ref]}
+  kind: {mayDependOn: [kind, doc, ref]}
