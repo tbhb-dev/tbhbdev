@@ -20,15 +20,13 @@ const (
 	review = "LLM harness=codex;model=gpt;part=review"
 	poster = "LLM harness=claude;model=sonnet"
 	plain  = "# T\n\ntext\n"
-	mark   = "<!-- tbhbdev-issue-id:r1 -->"
 )
 
-// fake answers all three ports. A fail of "identity", "trailers" or "journal"
+// fake answers both ports. A fail of "identity" or "trailers"
 // makes that port return errPort.
 type fake struct {
 	fail       string
 	posting    attribute.Trailer
-	marker     doc.Marker
 	live       []attribute.Trailer
 	hasPosting bool
 }
@@ -39,10 +37,6 @@ func (fk fake) Posting(context.Context) (attribute.Trailer, bool, error) {
 
 func (fk fake) Live(context.Context) ([]attribute.Trailer, error) {
 	return fk.live, fk.failure("trailers")
-}
-
-func (fk fake) Receipt(context.Context) (doc.Marker, error) {
-	return fk.marker, fk.failure("journal")
 }
 
 func (fk fake) failure(port string) error {
@@ -62,14 +56,13 @@ func run(t *testing.T, body string, set func(*fake)) (string, error) {
 		live:       nil,
 		fail:       "",
 		posting:    trailer("", ""),
-		marker:     doc.Marker{Kind: "", ID: ""},
 		hasPosting: false,
 	}
 	if set != nil {
 		set(&world)
 	}
 
-	ports := attribute.Ports{Identity: world, Trailers: world, Journal: world}
+	ports := attribute.Ports{Identity: world, Trailers: world}
 
 	got, err := attribute.Apply(t.Context(), doc.Parse([]byte(body), doc.Markdown), ports)
 	if err != nil {
@@ -84,10 +77,6 @@ func live(lines ...attribute.Trailer) func(*fake) {
 }
 
 func agent(world *fake) { world.posting, world.hasPosting = trailer("Assisted-by", poster), true }
-
-func receipt(world *fake) {
-	world.marker = doc.Marker{Kind: "issue-id", ID: "r1"}
-}
 
 func all(steps ...func(*fake)) func(*fake) {
 	return func(world *fake) {
@@ -132,15 +121,6 @@ func TestApply(t *testing.T) {
 			plain + "\nGenerated-by: " + poster + "\n",
 		},
 		{
-			nil, all(receipt, live(trailer(gen, build))),
-			"marker goes before the trailers", plain,
-			plain + "\n" + mark + "\n\nGenerated-by: " + build + "\n",
-		},
-		{
-			nil, receipt, "marker already in the body is kept once", plain + "\n" + mark + "\n",
-			plain + "\n" + mark + "\n",
-		},
-		{
 			nil, live(trailer(gen, build)), "crlf bodies keep their endings", "# T\r\n\r\ntext\r\n",
 			"# T\r\n\r\ntext\r\n\r\nGenerated-by: " + build + "\r\n",
 		},
@@ -158,7 +138,6 @@ func TestApply(t *testing.T) {
 		},
 		{errPort, failing("identity"), "identity failure", plain, ""},
 		{errPort, failing("trailers"), "trailer source failure", plain, ""},
-		{errPort, failing("journal"), "journal failure", plain, ""},
 	}
 
 	for _, test := range tests {

@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package attribute is the attribute stage of the write path. It adds the
-// journal's marker and the attribution trailers to a body, keeps the trailers
+// attribution trailers to a body, keeps the trailers
 // live on the target, and refuses a draft that carries trailers of its own.
 package attribute
 
@@ -44,22 +44,13 @@ type TrailerSource interface {
 	Live(ctx context.Context) ([]Trailer, error)
 }
 
-// Journal reserves the receipt marker of the write.
-type Journal interface {
-	// Receipt returns the marker to place in the body, or the zero Marker for
-	// none.
-	Receipt(ctx context.Context) (doc.Marker, error)
-}
-
 // Ports are the outside facts the stage reads.
 type Ports struct {
 	Identity Identity
 	Trailers TrailerSource
-	Journal  Journal
 }
 
-// Apply returns d with the journal's marker and the merged trailers added at
-// its end. The live trailers come first, each identity once with Generated-by
+// Apply returns d with the merged trailers added at its end. The live trailers come first, each identity once with Generated-by
 // over Assisted-by, then the posting agent as Assisted-by when absent.
 // Generated-by lines lead. d is not changed.
 func Apply(ctx context.Context, d *doc.Document, ports Ports) (*doc.Document, error) {
@@ -78,11 +69,6 @@ func Apply(ctx context.Context, d *doc.Document, ports Ports) (*doc.Document, er
 		return nil, fmt.Errorf("attribute: trailers: %w", err)
 	}
 
-	marker, err := ports.Journal.Receipt(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("attribute: journal: %w", err)
-	}
-
 	if hasPosting {
 		live = append(live, Trailer{Key: "Assisted-by", Value: posting.Value})
 	}
@@ -90,10 +76,6 @@ func Apply(ctx context.Context, d *doc.Document, ports Ports) (*doc.Document, er
 	ending := []byte("\n")
 	if bytes.Contains(text, []byte("\r\n")) {
 		ending = []byte("\r\n")
-	}
-
-	if marker.Kind != "" && !slices.Contains(doc.Markers(string(text)), marker) {
-		text = paragraph(text, ending, "<!-- tbhbdev-"+marker.Kind+":"+marker.ID+" -->")
 	}
 
 	if block := merge(live); len(block) > 0 {
