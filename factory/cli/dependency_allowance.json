@@ -1,0 +1,12 @@
+{
+  "github.com/nats-io/nats-server/v2": {
+    "direct": 1,
+    "transitive": 7,
+    "reason": "The events adapter tests run an in-process JetStream cluster to verify event storage and deduplication."
+  },
+  "github.com/nats-io/nats.go": {
+    "direct": 1,
+    "transitive": 3,
+    "reason": "The events adapter uses the JetStream client to publish events and read the original message on duplicate delivery."
+  }
+}
