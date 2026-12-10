@@ -170,6 +170,7 @@ cli_py_library(
     deps = [
         ":body",
         ":frontmatter",
+        "//factory/cli/src/tbhbdev/content:pull_request",
         "@cli_pip//jsonschema",
     ],
 )

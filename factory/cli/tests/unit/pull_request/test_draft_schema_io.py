@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Tests for pull request draft."""
+"""Tests for pull request draft schema vetting."""
+
+from typing import TYPE_CHECKING
 
 import pytest
+from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
+from tbhbdev import cue_runtime
 from tbhbdev.identity.trailers import format_value
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.testing.builders.pr_draft_samples import (
@@ -13,6 +17,11 @@ from tbhbdev.testing.builders.pr_draft_samples import (
     replace_once,
     structure,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+pytestmark = pytest.mark.usefixtures("review_cue")
 
 
 def test_minimal_draft_passes() -> None:
@@ -304,3 +313,30 @@ def test_verification_accepts_preflight_mentions_without_report_context() -> Non
         "\ntest_preflight.py asserts that preflight passes -ci-only.\n",
     )
     assert structure(text) == []
+
+
+def test_an_opened_by_line_does_not_hide_later_trailers() -> None:
+    assert structure(BASE + "\nOpened-by: x\nGenerated-by: LLM x\n") == [
+        (15, pr_body.OPENED_MESSAGE),
+        (16, "the script writes Generated-by and Assisted-by; remove this line"),
+    ]
+
+
+def test_a_missing_evaluator_stops_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(_root: Path | None = None) -> Path:
+        message = "cue is not installed"
+        raise cue_runtime.CUEError(message)
+
+    monkeypatch.setattr(cue_runtime, "resolve", missing)
+    with pytest.raises(SystemExit, match="validation could not run: cue is not"):
+        structure(BASE)
+
+
+def test_the_schema_reports_the_original_lines() -> None:
+    text = BASE.replace("## Behavior change\n\nb\n\n", "").replace(
+        "\nw\n", "\nsee #7\n"
+    )
+    assert structure("---\nbase: main\n---\n" + text) == [
+        (4, "missing required section 'Behavior change'"),
+        (8, pr_body.BARE_REF_MESSAGE.format(number="7")),
+    ]

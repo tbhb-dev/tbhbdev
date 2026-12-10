@@ -117,6 +117,20 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_pull_request",
+    srcs = ["test_pull_request.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cue_runtime",
+        "//factory/cli/src/tbhbdev/content:pull_request",
+        "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_test(
     name = "test_decision_record",
     srcs = ["test_decision_record.py"],
     imports = ["../.."],

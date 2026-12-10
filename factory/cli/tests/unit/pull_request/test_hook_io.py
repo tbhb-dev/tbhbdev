@@ -12,6 +12,7 @@ import pytest
 from unit.pull_request import pr_test_support
 lazy from pytest_mock import MockerFixture, MockType
 
+from tbhbdev import cue_runtime
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import draft as pr_draft
 from tbhbdev.pull_request import draft_io as pr_draft_io
@@ -318,3 +319,22 @@ def test_hook_ignores_trailers_and_the_branch(hooked: World, stdin: MockType) ->
     write_hook_draft(hooked, BASE)
     harness, payload = hook_payloads(hooked.root.resolve())["claude-relative"]
     assert run_hook(stdin, harness, payload) == 0
+
+
+def test_hook_warns_and_skips_without_the_evaluator(
+    hooked: World,
+    monkeypatch: pytest.MonkeyPatch,
+    stdin: MockType,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def missing(_root: Path | None = None) -> Path:
+        message = "cue is not installed"
+        raise cue_runtime.CUEError(message)
+
+    monkeypatch.setattr(cue_runtime, "resolve", missing)
+    write_hook_draft(hooked, BASE)
+    harness, payload = hook_payloads(hooked.root.resolve())["claude-relative"]
+    assert run_hook(stdin, harness, payload) == 0
+    assert capsys.readouterr().err == (
+        f"{LINT_PROBLEM}: pull request validation could not run: cue is not installed\n"
+    )

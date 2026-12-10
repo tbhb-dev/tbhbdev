@@ -23,6 +23,7 @@ from fake_tool import (
     write_test_hooks,
 )
 
+from tbhbdev import cue_runtime
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import ancestry
 from tbhbdev.pull_request import baseline as pr_baseline
@@ -83,6 +84,10 @@ sys.stdout.write(spec["stdout"])
 sys.stderr.write(spec["stderr"])
 sys.exit(spec["rc"])
 """
+
+
+# Bazel supplies the pinned tool on PATH in its test sandbox.
+CUE = Path(shutil.which("cue") or cue_runtime.resolve())
 
 
 TOOL_VERSIONS = dict.fromkeys(("cspell", "gitleaks", "rumdl", "scc", "vale"), "1.2.3")
@@ -204,6 +209,7 @@ def world_files(
     mocker: MockerFixture,
 ) -> World:
     """Give each test its own draft files, fake tools, logs, and home."""
+    monkeypatch.setattr(cue_runtime, "resolve", lambda _root=None: CUE)
     mocker.patch.object(
         size_gate,
         "size_counts",
@@ -215,6 +221,7 @@ def world_files(
     )
     tools_dir = tmp_path / "bin"
     tools_dir.mkdir()
+    (tools_dir / "cue").symlink_to(CUE)
     # One statement, not a loop: under Bazel's clean environment there is
     # nothing to remove, and a loop body that never runs is a missed branch.
     prefixes = ("CLAUDE", "CODEX", "ANTIGRAVITY", "GIT_", "ASCM_")
