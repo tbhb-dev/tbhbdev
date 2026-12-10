@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "policy": [{"heading": "Why", "required": true}, {"heading": "Risk", "required": false}],
+  "title": {"line": 1, "text": "chore(cli): describe drafts", "conventional": true},
+  "frontmatter": {},
+  "sections": [
+    {"heading": "Risk", "line": 3, "has_content": true, "words": 1},
+    {"heading": "Why", "line": 5, "has_content": true, "words": 1}
+  ],
+  "facts": {}
+}

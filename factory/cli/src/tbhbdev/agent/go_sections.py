@@ -34,6 +34,7 @@ _SHARED = frozenset(
     )
 )
 _GO_RULES = PurePosixPath("lib/rules/go")
+_CLI_ARCHITECTURE = PurePosixPath("factory/docs/architecture/cli")
 _CLI_MODULE = PurePosixPath("factory/cli")
 _CLI_MODULES = (
     _CLI_MODULE,
@@ -137,7 +138,7 @@ def _pages(files: set[PurePosixPath], *, cli: bool) -> list[str]:
     standards = STANDARDS + (CLI_STANDARDS if cli else ())
     pages = [f"- `docs/standards/{page}`" for page in standards]
     if cli:
-        architecture = _CLI_MODULE / "docs/architecture"
+        architecture = _CLI_ARCHITECTURE
         docs = sorted(
             p for p in files if p.is_relative_to(architecture) and p.suffix == ".md"
         )

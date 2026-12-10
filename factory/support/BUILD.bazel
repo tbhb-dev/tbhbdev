@@ -22,9 +22,12 @@ exports_files(
     ["go.mod"],
     visibility = [
         "//factory/agent-capacity:__pkg__",
+        "//factory/api:__pkg__",
         "//factory/cli/go_checks:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
+        "//factory/mcp:__pkg__",
     ],
 )
 
@@ -54,6 +57,7 @@ filegroup(
     visibility = [
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
+        "//factory/host-health:__pkg__",
     ],
 )
 
@@ -69,6 +73,7 @@ SUPPORT_GO_TARGETS = [
     "//factory/support/command",
     "//factory/support/errs",
     "//factory/support/files",
+    "//factory/support/files/digest",
     "//factory/support/files/filestest",
     "//factory/support/git",
     "//factory/support/github",
@@ -86,6 +91,7 @@ SUPPORT_TEST_TARGETS = [
     "//factory/support/command:command_test",
     "//factory/support/errs:errs_test",
     "//factory/support/files:files_test",
+    "//factory/support/files/digest:digest_test",
     "//factory/support/files/filestest:filestest_test",
     "//factory/support/git:git_test",
     "//factory/support/github:github_test",

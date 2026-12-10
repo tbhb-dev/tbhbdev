@@ -68,7 +68,7 @@ func TestCIBackfill(t *testing.T) {
 
 			client, err := ghclient.New(
 				server.URL,
-				server.Client(),
+				server.Client().Transport,
 				budget.New(ghclient.CollectorRates()),
 				fakeTokens{},
 				ghclient.NewETags(),
@@ -261,7 +261,7 @@ func TestCIBackfillKeepsBasePath(t *testing.T) {
 
 	client, err := ghclient.New(
 		server.URL+prefix+"/",
-		server.Client(),
+		server.Client().Transport,
 		budget.New(ghclient.CollectorRates()),
 		fakeTokens{},
 		ghclient.NewETags(),

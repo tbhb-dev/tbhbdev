@@ -55,7 +55,7 @@ func newClient(
 
 	limiter := budget.New(ghclient.CollectorRates())
 
-	client, err := ghclient.New(srv.URL, srv.Client(), limiter, tokens, ghclient.NewETags())
+	client, err := ghclient.New(srv.URL, srv.Client().Transport, limiter, tokens, ghclient.NewETags())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func fakeClient(t *testing.T, transport roundTrip) *ghclient.Client {
 
 	client, err := ghclient.New(
 		"https://api.test",
-		&http.Client{Transport: transport, CheckRedirect: nil, Jar: nil, Timeout: 0},
+		transport,
 		budget.New(ghclient.CollectorRates()),
 		newTokens(),
 		ghclient.NewETags(),
@@ -478,7 +478,7 @@ func TestInsecureBaseIsRejected(t *testing.T) {
 
 	_, err := ghclient.New(
 		"http://api.github.com",
-		http.DefaultClient,
+		nil,
 		budget.New(ghclient.CollectorRates()),
 		newTokens(),
 		ghclient.NewETags(),

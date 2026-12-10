@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+
+	supportgithub "go.tbhb.dev/tbhbdev/factory/support/github"
 )
 
 const (
@@ -44,6 +46,10 @@ const (
 
 	// bodyProbe is how much of a 403 body is searched for a secondary limit.
 	bodyProbe = 4096
+
+	// requestTimeout bounds one send, including its wait for a budget slot, which
+	// can last as long as the budget's longest stop.
+	requestTimeout = 2 * budget.MaxReset
 
 	apiVersion = "2022-11-28"
 	userAgent  = "github-metrics"
@@ -168,10 +174,23 @@ type Client struct {
 	etags  *ETags
 }
 
-// New returns a client for the API at baseURL.
+// sendKey carries the settings of one send to the shared client's quota and
+// token hooks.
+type sendKey struct{}
+
+// sendSettings are the priority of a send and whether it needs a renewed token.
+type sendSettings struct {
+	priority budget.Priority
+	renew    bool
+}
+
+// New returns a client for the API at baseURL. The transport sends each
+// request, and nil uses a TLS transport for the system roots. The shared GitHub
+// client reserves a budget slot and sets the bearer token before each send, and
+// returns a redirect response instead of following it.
 func New(
 	baseURL string,
-	httpClient *http.Client,
+	transport http.RoundTripper,
 	lim *budget.Limiter,
 	tokens TokenSource,
 	etags *ETags,
@@ -185,12 +204,24 @@ func New(
 		return nil, fmt.Errorf("base URL %q: %w", baseURL, ErrInsecureBase)
 	}
 
-	// A redirect would skip the budget and could keep the token on another
-	// port or a child domain. The client returns the redirect response.
-	own := *httpClient
-	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	own := &Client{base: base, http: nil, budget: lim, tokens: tokens, etags: etags}
 
-	return &Client{base: base, http: &own, budget: lim, tokens: tokens, etags: etags}, nil
+	shared, err := supportgithub.New(supportgithub.Config{
+		Roots:      nil,
+		Transport:  transport,
+		Token:      own.token,
+		Reserve:    own.reserve,
+		Origin:     baseURL,
+		Timeout:    requestTimeout,
+		MaxRetries: 0,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create github client: %w", err)
+	}
+
+	own.http = shared.Client()
+
+	return own, nil
 }
 
 // Get fetches a path such as `/repos/o/r/pulls?per_page=100`, or the Next
@@ -214,15 +245,11 @@ func (c *Client) Get(
 	renewed := false
 
 	for attempt := range maxAttempts {
-		token, readyErr := c.ready(ctx, priority, full.Path, renew)
-		if readyErr != nil {
-			return nil, readyErr
-		}
-
+		sendCtx := context.WithValue(ctx, sendKey{}, sendSettings{priority: priority, renew: renew})
 		renewed = renewed || renew
 		renew = false
 
-		got, sendErr := c.send(ctx, full, token)
+		got, sendErr := c.send(sendCtx, full)
 		if sendErr != nil {
 			return nil, sendErr
 		}
@@ -267,21 +294,6 @@ func (c *Client) handleReply(
 	return nil, true, nil
 }
 
-// ready waits for a budget slot and returns the token for one send.
-func (c *Client) ready(
-	ctx context.Context,
-	priority budget.Priority,
-	path string,
-	renew bool,
-) (string, error) {
-	waitErr := c.budget.Wait(ctx, priority)
-	if waitErr != nil {
-		return "", fmt.Errorf("get %s: %w", path, waitErr)
-	}
-
-	return c.token(ctx, renew)
-}
-
 // reply is what one send received.
 type reply struct {
 	header http.Header
@@ -304,13 +316,35 @@ func (c *Client) resolve(target string) (*url.URL, error) {
 	return full, nil
 }
 
-func (c *Client) token(ctx context.Context, renew bool) (string, error) {
+// reserve waits for a budget slot at the priority of the send.
+func (c *Client) reserve(ctx context.Context) error {
+	err := c.budget.Wait(ctx, settingsOf(ctx).priority)
+	if err != nil {
+		return fmt.Errorf("wait for budget: %w", err)
+	}
+
+	return nil
+}
+
+// settingsOf returns the settings Get put on the context of a send.
+func settingsOf(ctx context.Context) sendSettings {
+	settings, ok := ctx.Value(sendKey{}).(sendSettings)
+	if !ok {
+		return sendSettings{priority: 0, renew: false}
+	}
+
+	return settings
+}
+
+// token returns the token for one send, a renewed one after a 401. A failure
+// returns ErrTokenSource without the source's own text.
+func (c *Client) token(ctx context.Context) (string, error) {
 	var (
 		token string
 		err   error
 	)
 
-	if renew {
+	if settingsOf(ctx).renew {
 		token, err = c.tokens.Renew(ctx)
 	} else {
 		token, err = c.tokens.Token(ctx)
@@ -323,13 +357,12 @@ func (c *Client) token(ctx context.Context, renew bool) (string, error) {
 	return token, nil
 }
 
-func (c *Client) send(ctx context.Context, full *url.URL, token string) (*reply, error) {
+func (c *Client) send(ctx context.Context, full *url.URL) (*reply, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, full.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
 
-	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-Github-Api-Version", apiVersion)
 	req.Header.Set("User-Agent", userAgent)
