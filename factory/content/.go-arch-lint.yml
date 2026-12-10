@@ -11,17 +11,23 @@ allow:
 components:
   attribute: {in: "attribute"}
   content: {in: "."}
+  contenttest: {in: "contenttest"}
   doc: {in: "doc"}
   edit: {in: "edit"}
   kind: {in: "kind"}
+  local: {in: "local"}
   ref: {in: "ref"}
   schema: {in: "schema"}
+  write: {in: "write"}
 
 deps:
   attribute: {mayDependOn: [attribute, doc]}
   content: {mayDependOn: [content]}
+  contenttest: {mayDependOn: [contenttest, attribute, doc, edit, kind, ref, write]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
+  local: {mayDependOn: [local, contenttest, doc, ref, write]}
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
   schema: {mayDependOn: [schema]}
+  write: {mayDependOn: [write, attribute, doc, edit, kind, ref]}
