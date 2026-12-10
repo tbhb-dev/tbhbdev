@@ -40,6 +40,15 @@ exports_files(
     visibility = ["//factory:__pkg__"],
 )
 
+# //factory/cli/tests/integration/pull_request:test_schema
+exports_files(
+    [
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        ".github/pull-request-sections.toml",
+    ],
+    visibility = ["//factory/cli/tests/integration/pull_request:__pkg__"],
+)
+
 # @tbhb_rules//repo/tests:affected_targets_test
 exports_files([".github/actions/affected-targets/action.yml"])
 
