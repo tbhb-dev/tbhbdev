@@ -11,6 +11,7 @@ allow:
 
 components:
   channel: {in: internal/channel}
+  escalations: {in: internal/escalations}
 
 vendors:
   mcp:
@@ -20,3 +21,5 @@ deps:
   channel:
     mayDependOn: [channel]
     canUse: [mcp]
+  escalations:
+    mayDependOn: [escalations]
