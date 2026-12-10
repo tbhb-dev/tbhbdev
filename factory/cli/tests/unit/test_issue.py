@@ -586,15 +586,39 @@ def test_lint_records_the_selected_schemas(
     assert calls[0][2] == tmp_path
 
 
+@pytest.mark.parametrize(
+    ("body", "prose"),
+    [
+        ("Body", "Body"),
+        ("Body\n\nGenerated-by: LLM harness=example;model=example\n", "Body"),
+        ("Body\r\n\r\nAssisted-by: LLM harness=example\r\n", "Body"),
+        (
+            (
+                "Body\n\nGenerated-by: LLM harness=example\n"
+                "\nAssisted-by: LLM harness=example\n"
+            ),
+            "Body",
+        ),
+        (
+            "```text\nGenerated-by: LLM harness=example\n```",
+            "```text\nGenerated-by: LLM harness=example\n```",
+        ),
+    ],
+    ids=["plain", "footer", "crlf-footer", "repeated-footer", "code"],
+)
 def test_lint_reads_a_reference_without_the_vault(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    body: str,
+    prose: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
 ) -> None:
     class Client:
         def rest(self, method: str, path: str) -> dict[str, object]:
             assert (method, path) == ("GET", "/repos/o/r/issues/7")
             return {
                 "title": "Readers can retry",
-                "body": "Body",
+                "body": body,
                 "type": {"name": "Feature"},
             }
 
@@ -603,7 +627,7 @@ def test_lint_reads_a_reference_without_the_vault(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["issue", "lint", "o/r#7"]) == 0
-    assert calls[0][:2] == ("# Readers can retry\n\nBody", "feature")
+    assert calls[0][:2] == (f"# Readers can retry\n\n{prose}", "feature")
 
 
 def test_lint_needs_a_type_and_a_readable_source(
