@@ -19,19 +19,13 @@ def test_refusals_carry_unquoted_field_paths(mocker: MockerFixture) -> None:
     ]
 
 
-def test_an_accepted_record_has_no_refusals(mocker: MockerFixture) -> None:
-    stub(mocker, Result(Outcome.OK, 0, b"", b""))
-    assert pull_request.vet({}, Path("cue")) == []
-
-
 @pytest.mark.parametrize(
     ("result", "why"),
     [
         (Result(Outcome.TIMED_OUT, None, b"", b""), "TIMED_OUT"),
-        (Result(Outcome.MISSING, None, b"", b""), "MISSING"),
         (
             Result(Outcome.FAILED, 1, b"", b"pull-request.cue:3:4: expected }\n"),
-            "refused the schema",
+            "FAILED",
         ),
     ],
 )

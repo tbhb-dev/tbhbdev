@@ -54,9 +54,6 @@ def vet(record: JSON, cue: Path) -> list[Refusal]:
     except OSError as exc:
         message = f"pull request validation could not run: {exc}"
         raise SystemExit(message) from exc
-    if done.outcome in {Outcome.TIMED_OUT, Outcome.MISSING}:
-        message = f"pull request validation could not run: cue {done.outcome.name}"
-        raise SystemExit(message)
     if done.ok:
         return []
     errors = [
@@ -64,7 +61,7 @@ def vet(record: JSON, cue: Path) -> list[Refusal]:
         for line in done.stderr.decode("utf-8", errors="replace").splitlines()
         if not line[:1].isspace() and (found := _ERROR.fullmatch(line))
     ]
-    if not errors:
-        message = "pull request validation could not run: cue refused the schema"
+    if done.outcome is not Outcome.FAILED or not errors:
+        message = f"pull request validation could not run: cue {done.outcome.name}"
         raise SystemExit(message)
     return [(_path(found[1]), found[2]) for found in errors]
