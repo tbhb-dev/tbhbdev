@@ -4,6 +4,7 @@
 package contentschemas_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,7 +22,8 @@ func repoRoot(t *testing.T) string {
 	}
 
 	for ; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-		if _, err := os.Stat(filepath.Join(dir, "factory", "cli", "schemas", "core.cue")); err == nil {
+		_, err = os.Stat(filepath.Join(dir, "factory", "cli", "schemas", "core.cue"))
+		if err == nil {
 			return dir
 		}
 	}
@@ -34,12 +36,11 @@ func repoRoot(t *testing.T) string {
 func TestPathsFindEveryFileASelectionNames(t *testing.T) {
 	t.Parallel()
 
-	names := []string{"core.cue", "issue.cue", "taxonomy.cue", "review.cue", "issue-sections.cue", "issue-comment.work-note.cue"}
-	for _, issueType := range []string{
-		"chore", "defect", "epic", "feature", "imported",
-		"incident", "initiative", "research", "spike", "task",
-	} {
-		names = append(names, "issue."+issueType+".cue")
+	names := []string{
+		"core.cue", "issue.cue", "taxonomy.cue", "review.cue",
+		"issue-sections.cue", "issue-comment.work-note.cue",
+		"issue.chore.cue", "issue.defect.cue", "issue.epic.cue", "issue.feature.cue", "issue.imported.cue",
+		"issue.incident.cue", "issue.initiative.cue", "issue.research.cue", "issue.spike.cue", "issue.task.cue",
 	}
 
 	paths, err := contentschemas.Paths(repoRoot(t), names)
@@ -58,8 +59,9 @@ func TestPathsRefuseAnUnknownOrEscapingName(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"missing.cue", "../schemas/core.cue"} {
-		if _, err := contentschemas.Paths(repoRoot(t), []string{name}); err == nil {
-			t.Errorf("Paths(%q) succeeded", name)
+		_, err := contentschemas.Paths(repoRoot(t), []string{name})
+		if !errors.Is(err, contentschemas.ErrName) {
+			t.Errorf("Paths(%q) error = %v, want ErrName", name, err)
 		}
 	}
 }

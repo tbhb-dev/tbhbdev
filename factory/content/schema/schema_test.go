@@ -11,19 +11,20 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/content/schema"
 )
 
-var (
-	shared   = []string{"core.cue", "issue.cue", "taxonomy.cue"}
-	allTypes = []string{
-		"chore", "defect", "epic", "feature", "imported",
-		"incident", "initiative", "research", "spike", "task",
-	}
-)
+func shared() []string {
+	return []string{"core.cue", "issue.cue", "taxonomy.cue"}
+}
 
 func TestIssueSelectionsMatchContentVet(t *testing.T) {
 	t.Parallel()
 
+	allTypes := []string{
+		"chore", "defect", "epic", "feature", "imported",
+		"incident", "initiative", "research", "spike", "task",
+	}
+
 	for _, issueType := range allTypes {
-		files := append(slices.Clone(shared), "issue-sections.cue", "issue."+issueType+".cue")
+		files := append(shared(), "issue-sections.cue", "issue."+issueType+".cue")
 
 		body := "#Draft & ({blocks: #Variant.blocks, metrics: #Variant.metrics, ...})"
 		if issueType == "incident" {
@@ -31,8 +32,8 @@ func TestIssueSelectionsMatchContentVet(t *testing.T) {
 		}
 
 		cases := map[bool]schema.Selection{
-			true:  {Files: files, Definition: "#Draft & (#TypedIssue & #Variant)"},
-			false: {Files: files, Definition: body},
+			true:  {Definition: "#Draft & (#TypedIssue & #Variant)", Files: files},
+			false: {Definition: body, Files: files},
 		}
 
 		for withMetadata, want := range cases {
@@ -62,7 +63,8 @@ func TestWorkNoteAndReviewSelections(t *testing.T) {
 	t.Parallel()
 
 	note := schema.WorkNote()
-	wantNote := append(slices.Clone(shared), "issue-sections.cue", "issue-comment.work-note.cue")
+
+	wantNote := append(shared(), "issue-sections.cue", "issue-comment.work-note.cue")
 
 	if !slices.Equal(note.Files, wantNote) || note.Definition != "#Draft & (#Variant)" {
 		t.Errorf("WorkNote() = %+v", note)

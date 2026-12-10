@@ -24,20 +24,22 @@ func TestVetRunsThePinnedCue(t *testing.T) {
 	t.Parallel()
 
 	file := filepath.Join(t.TempDir(), "note.cue")
-	if err := os.WriteFile(file, []byte("#Note: {text: string, count: int}\n"), 0o600); err != nil {
+
+	err := os.WriteFile(file, []byte("#Note: {text: string, count: int}\n"), 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	ctx := context.Background()
 
-	err := cuevet.Vet(ctx, pinnedCue(t), "#Note", []string{file}, []byte(`{"text": "a", "count": 1}`))
+	err = cuevet.Vet(ctx, pinnedCue(t), "#Note", []string{file}, []byte(`{"text": "a", "count": 1}`))
 	if err != nil {
 		t.Errorf("Vet(valid draft) = %v", err)
 	}
 
 	err = cuevet.Vet(ctx, pinnedCue(t), "#Note", []string{file}, []byte(`{"text": "a", "count": "x"}`))
 
-	var refusal *cuevet.Refusal
+	var refusal *cuevet.RefusalError
 	if !errors.As(err, &refusal) || !strings.Contains(refusal.Output, "count") {
 		t.Errorf("Vet(invalid draft) = %v, want a refusal naming count", err)
 	}

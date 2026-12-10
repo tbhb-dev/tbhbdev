@@ -19,19 +19,14 @@ var ErrUnknownType = errors.New("no issue schema for the type")
 // Selection is the schema files to load, by file name, and the CUE definition
 // the draft must satisfy.
 type Selection struct {
-	Files      []string
 	Definition string
-}
-
-var issueTypes = []string{
-	"chore", "defect", "epic", "feature", "imported",
-	"incident", "initiative", "research", "spike", "task",
+	Files      []string
 }
 
 func work(variantFile, definition string) Selection {
 	return Selection{
-		Files:      []string{"core.cue", "issue.cue", "taxonomy.cue", "issue-sections.cue", variantFile},
 		Definition: "#Draft & (" + definition + ")",
+		Files:      []string{"core.cue", "issue.cue", "taxonomy.cue", "issue-sections.cue", variantFile},
 	}
 }
 
@@ -40,7 +35,12 @@ func work(variantFile, definition string) Selection {
 // and an incident also takes its body rules.
 func Issue(issueType string, withMetadata bool) (Selection, error) {
 	issueType = strings.ToLower(issueType)
-	if !slices.Contains(issueTypes, issueType) {
+	known := []string{
+		"chore", "defect", "epic", "feature", "imported",
+		"incident", "initiative", "research", "spike", "task",
+	}
+
+	if !slices.Contains(known, issueType) {
 		return Selection{}, fmt.Errorf("%w: %q", ErrUnknownType, issueType)
 	}
 
@@ -69,5 +69,5 @@ func Review(withMetadata bool) Selection {
 		definition = "#Review"
 	}
 
-	return Selection{Files: []string{"core.cue", "issue.cue", "review.cue"}, Definition: definition}
+	return Selection{Definition: definition, Files: []string{"core.cue", "issue.cue", "review.cue"}}
 }

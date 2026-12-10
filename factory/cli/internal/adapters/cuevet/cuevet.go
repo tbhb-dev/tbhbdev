@@ -16,12 +16,12 @@ import (
 
 const timeout = 30 * time.Second
 
-// Refusal means cue ran and the draft did not satisfy the definition.
-type Refusal struct {
+// RefusalError means cue ran and the draft did not satisfy the definition.
+type RefusalError struct {
 	Output string
 }
 
-func (r *Refusal) Error() string {
+func (r *RefusalError) Error() string {
 	return "cue refused the draft: " + r.Output
 }
 
@@ -36,7 +36,8 @@ func Vet(ctx context.Context, binary, definition string, files []string, draft [
 
 	var stderr bytes.Buffer
 
-	command := exec.CommandContext(ctx, binary, args...) //nolint:gosec // The binary is pinned and the arguments are schema names.
+	// #nosec G204 -- The binary is the pinned cue and the arguments are schema paths.
+	command := exec.CommandContext(ctx, binary, args...)
 	command.Stdin = bytes.NewReader(draft)
 	command.Stderr = &stderr
 
@@ -44,7 +45,7 @@ func Vet(ctx context.Context, binary, definition string, files []string, draft [
 
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && ctx.Err() == nil {
-		return &Refusal{Output: stderr.String()}
+		return &RefusalError{Output: stderr.String()}
 	}
 
 	if err != nil {

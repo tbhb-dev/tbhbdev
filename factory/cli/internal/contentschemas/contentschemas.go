@@ -13,6 +13,9 @@ import (
 	"path/filepath"
 )
 
+// ErrName means a schema name is not a bare file name, or no schema has it.
+var ErrName = errors.New("unusable schema name")
+
 // Paths returns the absolute path of each named file under the checkout at
 // root. A name is a bare file name, looked up in the shared schemas first.
 func Paths(root string, names []string) ([]string, error) {
@@ -24,14 +27,16 @@ func Paths(root string, names []string) ([]string, error) {
 
 	for _, name := range names {
 		if filepath.Base(name) != name {
-			return nil, fmt.Errorf("schema name %q is not a bare file name", name)
+			return nil, fmt.Errorf("%w: %q is not a bare file name", ErrName, name)
 		}
 
 		found := false
 
 		for _, dir := range dirs {
 			path := filepath.Join(dir, name)
-			if _, err := os.Stat(path); err == nil {
+
+			_, err := os.Stat(path)
+			if err == nil {
 				paths, found = append(paths, path), true
 
 				break
@@ -39,7 +44,7 @@ func Paths(root string, names []string) ([]string, error) {
 		}
 
 		if !found {
-			return nil, errors.New("no schema file named " + name)
+			return nil, fmt.Errorf("%w: no schema file named %q", ErrName, name)
 		}
 	}
 
