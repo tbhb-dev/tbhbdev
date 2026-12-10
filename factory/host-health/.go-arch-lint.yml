@@ -19,13 +19,14 @@ vendors:
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
   testify: {in: github.com/stretchr/testify/**}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   cmd:
     mayDependOn: [cmd, hosthealth]
-    canUse: [testscript]
+    canUse: [support, testscript]
   hosthealth:
     mayDependOn: [hosthealth]
     canUse: [errs, otel, temporal, testify]

@@ -72,10 +72,6 @@ linters:
             - pkg: log$
               desc: "Use log/slog instead"
 
-    gomoddirectives:
-      # The Go module checks provide ../support as a sibling module.
-      replace-local: true
-
     gomodguard_v2:
       blocked:
         - module: github.com/golang/protobuf
@@ -109,6 +105,11 @@ linters:
     exhaustruct_v5:
       ignore-patterns:
         - 'github\.com/spf13/cobra\.Command$'
+
+    gomoddirectives:
+      # The module requires factory/support and replaces it with ../support,
+      # which the Go module rules take as a sibling module.
+      replace-local: true
 
     funlen:
       lines: 100
