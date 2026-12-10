@@ -35,17 +35,17 @@ const (
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
 
-// Exit codes of the host-health process.
-const (
-	exitOK      = 0 // The worker stopped after a stop signal.
-	exitFailure = 1 // The worker could not serve and stopped.
-	exitUsage   = 2 // A flag is missing or invalid.
-)
-
 var (
 	errNoCertificate = errors.New("no certificate in file")
-	errUsage         = errors.New(usage)
+	errUsage         = &UsageError{message: usage}
 )
+
+// UsageError carries the usage diagnostic for missing or invalid arguments.
+type UsageError struct {
+	message string
+}
+
+func (e *UsageError) Error() string { return e.message }
 
 type config struct {
 	address string
@@ -61,15 +61,15 @@ type config struct {
 	renewRoot string
 }
 
-// Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
+// Run serves until ctx ends and drains within 30 seconds.
 // The command "schedule apply" upserts the sweep Schedule instead and prints the hosts it removed to stdout.
 // The certificate status leaf runs instead when args start with its name.
-func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	streams := output.Streams{Stdout: stdout, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
 	// Keep the fixed text protocol that the deployment commands use.
 	writer, err := output.Resolve(nil, output.Plain, nil, streams)
 	if err != nil {
-		return report(writer, err, exitFailure)
+		return report(writer, err)
 	}
 
 	if isCommand(args, certificateCommand, statusCommand) {
@@ -108,7 +108,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
 		(cfg.hosts == "" && cfg.host == "") ||
 		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
-		return report(writer, errUsage, exitUsage)
+		return report(writer, errUsage)
 	}
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
@@ -121,20 +121,18 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	if err != nil {
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
-
-		return exitFailure
 	}
 
-	return exitOK
+	return err
 }
 
-func report(writer output.Writer, err error, code int) int {
+func report(writer output.Writer, err error) error {
 	writeErr := writer.Diagnostic(err)
 	if writeErr != nil {
-		return exitFailure
+		return fmt.Errorf("report the failure: %w", writeErr)
 	}
 
-	return code
+	return err
 }
 
 // isCommand reports whether args start with the two command words.

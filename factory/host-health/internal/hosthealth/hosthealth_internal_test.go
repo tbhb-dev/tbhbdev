@@ -69,7 +69,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 
-	done := make(chan int, 1)
+	done := make(chan error, 1)
 	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
 
 	polled := func(queue string, kind enumspb.TaskQueueType) bool {
@@ -87,7 +87,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	require.False(t, polled(hostQueue+testHost, enumspb.TASK_QUEUE_TYPE_WORKFLOW), "workflow poller on the host queue")
 
 	stop()
-	require.Equal(t, exitOK, <-done)
+	require.NoError(t, <-done)
 }
 
 // freeAddress returns a loopback address that nothing listens on.
@@ -131,7 +131,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 
 	args := []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}
 
-	done := make(chan int, 1)
+	done := make(chan error, 1)
 	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
 
 	require.Eventually(t, func() bool {
@@ -156,7 +156,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	}, pollTimeout, pollWait, "/readyz did not turn ready once the server opened")
 
 	stop()
-	require.Equal(t, exitOK, <-done)
+	require.NoError(t, <-done)
 	require.Equal(t, 0, status(t.Context(), "http://"+health+"/healthz"), "health server still serving after the drain")
 }
 
@@ -215,7 +215,9 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
 		{certificateCommand, statusCommand, "-nope"},
 	} {
-		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
+		var usageErr *UsageError
+
+		require.ErrorAs(t, Run(t.Context(), args, t.Output(), t.Output()), &usageErr, "Run(%q)", args)
 	}
 }
 
@@ -239,14 +241,14 @@ func TestCertificateStatusWritesResultAndDiagnostic(t *testing.T) {
 	var stdout, stderr stringStream
 
 	args := []string{certificateCommand, statusCommand, hostFlag, testHost, "-state-dir", dir, "-root", root}
-	require.Equal(t, exitOK, Run(t.Context(), args, &stdout, &stderr))
+	require.NoError(t, Run(t.Context(), args, &stdout, &stderr))
 	require.Equal(t, "missing\n", stdout.String())
 	require.Empty(t, stderr.String())
 
 	stdout.Reset()
 
 	args[len(args)-1] = badRoot
-	require.Equal(t, exitFailure, Run(t.Context(), args, &stdout, &stderr))
+	require.ErrorIs(t, Run(t.Context(), args, &stdout, &stderr), errNoCertificate)
 	require.Empty(t, stdout.String())
 	require.Equal(t, "host-health: no certificate in file: "+badRoot+"\n", stderr.String())
 }

@@ -21,7 +21,7 @@ func TestScheduleApplyUpsertsAndNamesRemovedHosts(t *testing.T) {
 		var stdout bytes.Buffer
 
 		args := []string{scheduleCommand, applyCommand, "-hosts", hosts, addressFlag, server.FrontendHostPort()}
-		require.Equal(t, exitOK, Run(t.Context(), args, &stdout, t.Output()))
+		require.NoError(t, Run(t.Context(), args, &stdout, t.Output()))
 
 		return stdout.String()
 	}

@@ -37,7 +37,7 @@ const (
 var (
 	errNoChain   = errors.New("the file carries no certificate")
 	errWrongHost = errors.New("the leaf does not carry the URI of the host")
-	errCertUsage = errors.New(certUsage)
+	errCertUsage = &UsageError{message: certUsage}
 )
 
 type certConfig struct {
@@ -47,7 +47,7 @@ type certConfig struct {
 }
 
 // runStatus runs the certificate status leaf: it prints one state word.
-func runStatus(args []string, writer output.Writer) int {
+func runStatus(args []string, writer output.Writer) error {
 	var cfg certConfig
 
 	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
@@ -58,7 +58,7 @@ func runStatus(args []string, writer output.Writer) int {
 
 	err := flags.Parse(args)
 	if err != nil || flags.NArg() != 0 || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
-		return report(writer, errCertUsage, exitUsage)
+		return report(writer, errCertUsage)
 	}
 
 	roots, err := loadRoots(cfg.root)
@@ -70,10 +70,10 @@ func runStatus(args []string, writer output.Writer) int {
 	}
 
 	if err != nil {
-		return report(writer, fmt.Errorf("host-health: %w", err), exitFailure)
+		return report(writer, fmt.Errorf("host-health: %w", err))
 	}
 
-	return exitOK
+	return nil
 }
 
 func loadRoots(path string) (*x509.CertPool, error) {

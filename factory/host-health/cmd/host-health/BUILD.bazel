@@ -12,7 +12,10 @@ go_library(
     srcs = ["main.go"],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/host-health/cmd/host-health",
     visibility = ["//visibility:private"],
-    deps = ["//factory/host-health/internal/hosthealth"],
+    deps = [
+        "//factory/host-health/internal/hosthealth",
+        "//factory/support/errs",
+    ],
 )
 
 go_binary(
