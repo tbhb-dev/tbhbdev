@@ -15,9 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nats-server/v2/server"
-	"github.com/nats-io/nkeys"
 
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
@@ -75,91 +73,6 @@ func (n *node) start(tb testing.TB) {
 
 	if !n.srv.ReadyForConnections(10 * time.Second) {
 		tb.Fatal("server not ready")
-	}
-}
-
-// operator is a generated operator, SYS and EVENTS accounts, and one EVENTS
-// user, in the shape of the deployed servers: no connection without the
-// user's JWT and a signature of the server's nonce.
-type operator struct {
-	jwt      string
-	system   string
-	accounts map[string]string
-	creds    Credentials
-}
-
-// keys is the first error of a sequence of key and token operations.
-type keys struct {
-	tb  testing.TB
-	err error
-}
-
-func (k *keys) pair(create func() (nkeys.KeyPair, error)) nkeys.KeyPair {
-	pair, err := create()
-	k.err = errors.Join(k.err, err)
-
-	return pair
-}
-
-func (k *keys) text(value string, err error) string {
-	k.err = errors.Join(k.err, err)
-
-	return value
-}
-
-func newOperator(tb testing.TB) operator {
-	tb.Helper()
-
-	k := &keys{tb: tb, err: nil}
-	signer, sys, events, user := k.pair(nkeys.CreateOperator), k.pair(nkeys.CreateAccount),
-		k.pair(nkeys.CreateAccount), k.pair(nkeys.CreateUser)
-
-	if k.err != nil {
-		tb.Fatal(k.err)
-	}
-
-	operatorKey := k.text(signer.PublicKey())
-	sysKey, eventsKey, userKey := k.text(sys.PublicKey()), k.text(events.PublicKey()), k.text(user.PublicKey())
-
-	operatorClaims := jwt.NewOperatorClaims(operatorKey)
-	if operatorClaims == nil {
-		tb.Fatal("invalid operator key")
-	}
-
-	operatorClaims.Name = "NATS"
-	operatorClaims.SystemAccount = sysKey
-
-	eventsClaims := jwt.NewAccountClaims(eventsKey)
-	sysClaims := jwt.NewAccountClaims(sysKey)
-
-	if eventsClaims == nil || sysClaims == nil {
-		tb.Fatal("invalid account key")
-	}
-
-	eventsClaims.Name = "EVENTS"
-	eventsClaims.Limits.DiskStorage = accountLimit
-	eventsClaims.Limits.Streams = -1
-	eventsClaims.Limits.Consumer = -1
-
-	userClaims := jwt.NewUserClaims(userKey)
-	userClaims.Name = "events"
-
-	operatorJWT := k.text(operatorClaims.Encode(signer))
-	sysJWT := k.text(sysClaims.Encode(signer))
-	eventsJWT := k.text(eventsClaims.Encode(signer))
-	userJWT := k.text(userClaims.Encode(events))
-	seedBytes, err := user.Seed()
-	k.err = errors.Join(k.err, err)
-
-	if k.err != nil {
-		tb.Fatal(k.err)
-	}
-
-	return operator{
-		jwt:      operatorJWT,
-		system:   sysKey,
-		accounts: map[string]string{sysKey: sysJWT, eventsKey: eventsJWT},
-		creds:    Credentials{JWT: Secret(userJWT), Seed: Secret(seedBytes)},
 	}
 }
 

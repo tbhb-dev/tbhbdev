@@ -23,16 +23,17 @@ go_library(
 
 go_test(
     name = "jetstream_test",
-    srcs = ["jetstream_internal_test.go"],
+    srcs = [
+        "jetstream_internal_test.go",
+        "operator_internal_test.go",
+    ],
     embed = [":jetstream"],
     visibility = ["//factory/events:__pkg__"],
     deps = [
         "//factory/events/envelope",
         "//factory/events/internal/domain/health",
         "//factory/events/internal/domain/intake",
-        "@com_github_nats_io_jwt_v2//:jwt",
         "@com_github_nats_io_nats_go//jetstream",
         "@com_github_nats_io_nats_server_v2//server",
-        "@com_github_nats_io_nkeys//:nkeys",
     ],
 )
