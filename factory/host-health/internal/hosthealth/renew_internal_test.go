@@ -215,6 +215,10 @@ func TestRenewReplacesLeafForNewConnections(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Dir(rig.cfg.tlsCert))
 	require.NoError(t, err)
 	require.Len(t, entries, 3, "no temporary file stays behind")
+
+	info, err := os.Stat(rig.cfg.tlsCert)
+	require.NoError(t, err)
+	require.Equal(t, leafMode, info.Mode().Perm())
 }
 
 func TestRenewLoopRenewsAtOnceWhenPastTwoThirds(t *testing.T) {

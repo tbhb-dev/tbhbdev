@@ -48,13 +48,13 @@ def test_linux_unit_is_sandboxed_and_sets_every_setting_as_a_flag() -> None:
     assert "ReadWritePaths=/var/lib/temporal-health" in lines
     (exec_start,) = [line for line in lines if line.startswith("ExecStart=")]
     for flag in (
-        "-host host-a",
-        "-address fake.example:7233",
-        "-tls-ca /fake/ca.pem",
-        "-tls-cert /var/lib/temporal-health/client.crt",
-        "-tls-key /var/lib/temporal-health/client.key",
-        "-renew-url https://ca.example.invalid/renew",
-        "-renew-root /fake/root.pem",
+        "--host host-a",
+        "--address fake.example:7233",
+        "--tls-ca /fake/ca.pem",
+        "--tls-cert /var/lib/temporal-health/client.crt",
+        "--tls-key /var/lib/temporal-health/client.key",
+        "--renew-url https://ca.example.invalid/renew",
+        "--renew-root /fake/root.pem",
     ):
         assert flag in exec_start
     assert "Environment=" not in "\n".join(lines)
@@ -64,8 +64,8 @@ def test_macos_property_list_keeps_the_worker_alive() -> None:
     plist = _render("dev.tbhb.host-health-worker.plist.j2")
     assert "<key>UserName</key>\n    <string>temporal-health</string>" in plist
     assert "<key>KeepAlive</key>\n    <true/>" in plist
-    assert "<string>-tls-key</string>\n        <string>/var/lib" in plist
-    assert "<string>-host</string>\n        <string>host-a</string>" in plist
+    assert "<string>--tls-key</string>\n        <string>/var/lib" in plist
+    assert "<string>--host</string>\n        <string>host-a</string>" in plist
 
 
 def test_role_creates_a_hidden_locked_account_and_a_private_state_folder() -> None:
@@ -112,11 +112,11 @@ def test_container_runs_the_mounted_binary_with_four_mounts_and_a_list_health_ch
     assert worker["entrypoint"] == ["/usr/local/bin/host-health"]
     command = " ".join(worker["command"])
     for flag in (
-        "-host host-a",
-        "-address fake.example:7233",
-        "-tls-ca /fake/ca.pem",
-        "-tls-key /var/lib/temporal-health/client.key",
-        "-renew-url https://ca.example.invalid/renew",
+        "--host host-a",
+        "--address fake.example:7233",
+        "--tls-ca /fake/ca.pem",
+        "--tls-key /var/lib/temporal-health/client.key",
+        "--renew-url https://ca.example.invalid/renew",
     ):
         assert flag in command
     mounts = {m["target"]: m for m in worker["volumes"]}
@@ -159,7 +159,7 @@ def test_one_shot_tasks_reuse_the_definition_through_compose_run() -> None:
         t["ansible.builtin.command"]
         for t in tasks[:1] + tasks[1]["block"]
         if "ansible.builtin.command" in t
-        and "-state-dir" in t["ansible.builtin.command"]["argv"]
+        and "--state-dir" in t["ansible.builtin.command"]["argv"]
     ]
     assert len(runs) == 2
     for run in runs:
