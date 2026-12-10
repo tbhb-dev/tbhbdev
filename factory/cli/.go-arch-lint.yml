@@ -14,7 +14,12 @@ vendors:
   github: {in: github.com/google/go-github/v93/github}
   rapid: {in: pgregory.net/rapid}
   cobra: {in: github.com/spf13/cobra}
-  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+  support:
+    in:
+      - go.tbhb.dev/tbhbdev/factory/support/command
+      - go.tbhb.dev/tbhbdev/factory/support/output
+      - go.tbhb.dev/tbhbdev/factory/support/process
+  support_digest: {in: go.tbhb.dev/tbhbdev/factory/support/files/digest}
 
 components:
   cli: {in: internal/cli}
@@ -31,7 +36,7 @@ components:
   worktree: {in: internal/adapters/worktree}
 
 deps:
-  cli: {mayDependOn: [cli, worktree], canUse: [cobra, support]}
+  cli: {mayDependOn: [cli, worktree], canUse: [cobra, support, support_digest]}
   contentschemas: {mayDependOn: [contentschemas]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
@@ -40,6 +45,6 @@ deps:
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
-  releaseverify: {mayDependOn: [releaseverify]}
+  releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
   worktree: {mayDependOn: [worktree], canUse: [testscript]}
