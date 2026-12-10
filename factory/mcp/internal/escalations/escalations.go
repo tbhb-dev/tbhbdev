@@ -153,19 +153,15 @@ func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 
 		now := i.now()
 
-		for _, due := range sent.plan(items, now) {
+		if due, ok := sent.plan(items, now); ok {
 			if recentCount(times, now) >= due.limit {
-				held = append(held, due.items...)
-
-				continue
+				held = due.items
+			} else {
+				err = i.send(ctx, due, now, sent)
+				if err != nil {
+					return cursor, err
+				}
 			}
-
-			err = i.send(ctx, due, now, sent)
-			if err != nil {
-				return cursor, err
-			}
-
-			times = append(times, now)
 		}
 
 		return settled(items, cursor), nil
@@ -258,23 +254,16 @@ type notice struct {
 	limit int
 }
 
-// plan returns the notifications due at now, pages first.
-func (sent sendState) plan(items []Item, now time.Time) []notice {
-	var out []notice
+// plan returns the page notification due at now, if any.
+func (sent sendState) plan(items []Item, now time.Time) (notice, bool) {
+	pages, newPage := sent.pages(items, now)
+	limit := otherLimit
 
-	if pages, newPage := sent.pages(items, now); len(pages) > 0 {
-		out = append(out, notice{class: classPage, items: pages, limit: otherLimit + btoi(newPage)})
+	if newPage {
+		limit++
 	}
 
-	return out
-}
-
-func btoi(b bool) int {
-	if b {
-		return 1
-	}
-
-	return 0
+	return notice{class: classPage, items: pages, limit: limit}, len(pages) > 0
 }
 
 // pages returns the unanswered pages that are new or last sent an hour ago, and whether one is new.
