@@ -9,7 +9,6 @@
       - agent_workspace_connect_storage in ['native', 'file']
       - agent_workspace_connect_vaults | length > 0
       - agent_workspace_connect_endpoints | length > 0
-      - agent_workspace_gitleaks_ref is match(('^op://' ~ '[^/]+/[^/]+/[^/]+$'))
     quiet: true
 
 - name: Read the uv pin from the repository's mise.toml
@@ -147,42 +146,8 @@
       changed_when: false
       no_log: true
 
-    - name: Read the private gitleaks config through the controller's Connect token
-      ansible.builtin.set_fact:
-        agent_workspace_private_config: >-
-          {{ lookup('ansible.builtin.pipe', agent_workspace_lookup_command + ' ' +
-          (agent_workspace_gitleaks_ref | quote)) }}
-        cacheable: false
-      no_log: true
-      when: not ansible_check_mode
-
-    - name: Validate the private gitleaks config before installing it
-      ansible.builtin.command:
-        argv:
-          - uv
-          - run
-          - --project
-          - "{{ agent_workspace_tools }}"
-          - python
-          - -c
-          - "{{ agent_workspace_validate_code }}"
-        stdin: "{{ agent_workspace_private_config }}"
-      vars:
-        agent_workspace_validate_code: |
-          import sys, tomllib
-          data = tomllib.loads(sys.stdin.read())
-          if data.get('extend', {}).get('path') != '.gitleaks.toml':
-              raise SystemExit('Invalid private gitleaks extension')
-          if not any(r.get('id') == 'tbhb-private-canary' for r in data.get('rules', [])):
-              raise SystemExit('Missing private gitleaks canary')
-      changed_when: false
-      no_log: true
-      when: not ansible_check_mode
-
-    - name: Install the account's private gitleaks config
+    - name: Install gitleaks and remove the old host scan config
       ansible.builtin.include_tasks: gitleaks.yml
-      vars:
-        agent_workspace_config_home: "{{ agent_workspace_home }}"
 
     - name: Read the reviews App credentials through the controller's Connect token
       ansible.builtin.set_fact:
@@ -198,9 +163,8 @@
       ansible.builtin.include_tasks: reviews.yml
       when: not ansible_check_mode
 
-- name: Discard the private config from host variables
+- name: Discard the reviews credentials from host variables
   ansible.builtin.set_fact:
-    agent_workspace_private_config: ""
     agent_workspace_reviews_cache: {}
     cacheable: false
   no_log: true
