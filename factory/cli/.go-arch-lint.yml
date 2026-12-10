@@ -41,5 +41,5 @@ deps:
   main: {mayDependOn: [main, cli]}
   releaseverify: {mayDependOn: [releaseverify]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
-  telemetry: {mayDependOn: [telemetry], canUse: [otel, otlp_proto]}
+  telemetry: {mayDependOn: [telemetry], canUse: [otel, otlp_proto, support]}
   worktree: {mayDependOn: [worktree], canUse: [testscript]}

@@ -23,7 +23,7 @@ def test_event_gateway_tags_take_precedence_over_docker_unit() -> None:
     )
     tag_rule = (
         '    source_labels = ["__journal_syslog_identifier"]\n'
-        '    regex         = "(event-gateway|event-gateway-gateway|event-gateway-tunnel)"\n'
+        '    regex         = "(event-gateway|event-gateway-gateway|event-gateway-tunnel|tbhbdev-events)"\n'
         '    target_label  = "service_name"\n'
         '    replacement   = "$1"\n'
     )

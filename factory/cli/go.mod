@@ -16,7 +16,7 @@ require (
 	go.opentelemetry.io/otel/sdk/log v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
 	go.opentelemetry.io/proto/otlp v1.11.1
-	go.tbhb.dev/tbhbdev/factory/support v0.1.1
+	go.tbhb.dev/tbhbdev/factory/support v0.1.2
 	golang.org/x/tools v0.53.0
 	google.golang.org/protobuf v1.36.12
 	pgregory.net/rapid v1.3.0

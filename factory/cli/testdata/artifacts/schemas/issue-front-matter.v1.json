@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "version", "state", "title"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "version": {"type": "integer", "minimum": 1},
+    "state": {"enum": ["open", "closed"]},
+    "title": {"type": "string", "minLength": 1},
+    "last_request_id": {"type": "string", "pattern": "^[0-9a-f-]{36}$"}
+  }
+}
