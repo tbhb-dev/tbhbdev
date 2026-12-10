@@ -18,6 +18,7 @@ vendors:
 
 components:
   cli: {in: internal/cli}
+  contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
   cuevet: {in: internal/adapters/cuevet}
   e2e: {in: internal/e2e}
@@ -31,6 +32,7 @@ components:
 
 deps:
   cli: {mayDependOn: [cli, worktree], canUse: [cobra, support]}
+  contentschemas: {mayDependOn: [contentschemas]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript]}

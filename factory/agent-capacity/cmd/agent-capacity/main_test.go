@@ -38,6 +38,7 @@ const (
 	serveCommand     = "serve"
 	processTest      = "AGENT_CAPACITY_PROCESS_TEST"
 	versionCommand   = "version"
+	versionLine      = "agent-capacity 0.0.0-dev\n"
 	extraArgument    = "extra"
 	invalidCommand   = "invalid command"
 	invalidInterval  = "--interval=invalid"
@@ -74,7 +75,7 @@ func TestProcess(t *testing.T) {
 		args    []string
 		code    int
 	}{
-		{"agent-capacity 0.0.0-dev\n", "", []string{versionCommand}, 0},
+		{versionLine, "", []string{versionCommand}, 0},
 		{"", invalidCommand, nil, 1},
 		{"", invalidCommand, []string{serveCommand, invalidInterval}, 1},
 		{"", "setup failed", []string{serveCommand}, 1},
@@ -106,6 +107,47 @@ func TestProcess(t *testing.T) {
 		assert.Equal(t, testCase.output, out.String())
 		assertLogs(t, &logs, testCase.message)
 	}
+}
+
+func TestVersionOutput(t *testing.T) {
+	// Restore the variable after the last case.
+	t.Setenv("TBHBDEV_OUTPUT", "")
+
+	discard := slog.New(slog.DiscardHandler)
+
+	for _, testCase := range []struct {
+		mode   string
+		stdout string
+		stderr string
+		code   int
+	}{
+		{"json", "{\"version\":\"0.0.0-dev\"}\n", "", 0},
+		{"plain", versionLine, "", 0},
+		{"bogus", "", "TBHBDEV_OUTPUT must be json, plain, or human\n", 1},
+	} {
+		t.Setenv("TBHBDEV_OUTPUT", testCase.mode)
+
+		var out, diagnostics bytes.Buffer
+
+		assert.Equal(t, testCase.code, version(t.Context(), &out, &diagnostics, discard), testCase.mode)
+		assert.Equal(t, testCase.stdout, out.String(), testCase.mode)
+		assert.Equal(t, testCase.stderr, diagnostics.String(), testCase.mode)
+	}
+}
+
+func TestVersionWriteFailure(t *testing.T) {
+	t.Setenv("TBHBDEV_OUTPUT", "")
+
+	var diagnostics, logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+
+	assert.Equal(t, 1, version(t.Context(), failingWriter{}, &diagnostics, logger))
+	assert.Equal(t, "write line: "+errWrite.Error()+"\n", diagnostics.String())
+	assertLogs(t, &logs, "")
+
+	assert.Equal(t, 1, version(t.Context(), failingWriter{}, failingWriter{}, logger))
+	assertLogs(t, &logs, "diagnostic failed")
 }
 
 func TestParseInterval(t *testing.T) {
@@ -356,7 +398,7 @@ func runCases() []runCase {
 			meterErr:    false,
 			shutdownErr: false,
 			want:        0,
-			output:      "agent-capacity 0.0.0-dev\n",
+			output:      versionLine,
 		},
 		{args: nil, setupErr: false, meterErr: false, shutdownErr: false, want: 1, output: ""},
 		{args: []string{unknownCommand}, setupErr: false, meterErr: false, shutdownErr: false, want: 1, output: ""},

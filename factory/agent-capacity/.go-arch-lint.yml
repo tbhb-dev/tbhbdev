@@ -30,13 +30,13 @@ vendors:
   testify: {in: github.com/stretchr/testify/**}
   pty: {in: github.com/creack/pty}
   sys: {in: golang.org/x/sys/**}
-  shared-telemetry: {in: go.tbhb.dev/tbhbdev/factory/support/telemetry}
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
 
 # go-arch-lint requires a non-empty dependency list for each component.
 deps:
   cmd:
     mayDependOn: [cmd, capacity, export, codex, spool, claude, agy, session]
-    canUse: [otel, otel-root, otel-contrib, testify, shared-telemetry]
+    canUse: [otel, otel-root, otel-contrib, testify, support]
   capacity:
     mayDependOn: [capacity]
     canUse: [testify]

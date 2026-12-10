@@ -52,6 +52,7 @@ golangci_lint_test(
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
+    # Report only this module: support exports functions that other modules call.
     filter = "^github\\.com/tbhb-dev/tbhbdev/factory/agent-capacity(/|$)",
 )
 
@@ -75,18 +76,26 @@ go_arch_lint_test(
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 # The bazel job runs the scan below; this one is for `bazel run` and SARIF.
@@ -116,6 +125,7 @@ gomutants_test(
     cpus = 2,
     data = [
         "//factory/agent-capacity/cmd/agent-capacity:testdata/agy-usage.json",
+        "//factory/agent-capacity/internal/session:session_testdata",
         "//factory/agent-capacity/internal/source/agy:testdata/usage-data.json",
     ],
     flags = [
@@ -174,6 +184,7 @@ gobco_test(
 
 gobco_test(
     name = "session_gobco_test",
+    data = ["//factory/agent-capacity/internal/session:session_testdata"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",

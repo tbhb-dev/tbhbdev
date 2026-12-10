@@ -55,6 +55,7 @@ filegroup(
         "//factory/support/testkit:repo_files",
     ],
     visibility = [
+        "//factory/agent-capacity:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
