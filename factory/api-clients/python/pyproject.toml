@@ -9,13 +9,13 @@ dependencies = [
   "attrs>=22.2.0",
 ]
 
-[tool.uv.build-backend]
-module-name = "factory_api_client"
-module-root = ""
-
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "factory_api_client"
+module-root = ""
 
 [tool.ruff]
 line-length = 120
