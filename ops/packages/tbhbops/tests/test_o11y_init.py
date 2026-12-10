@@ -7,6 +7,7 @@ from pathlib import Path
 lazy from types import ModuleType
 
 import pytest
+
 from tbhbops.o11y import init, render, validate
 
 GATEWAY_FILES = ("alert_gateway_url", "alert_gateway_secret")

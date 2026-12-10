@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+
 from tbhbops.o11y import receipt as r
 
 RUN = "0123456789abcdef"
