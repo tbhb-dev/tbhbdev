@@ -40,10 +40,10 @@ Every scenario pairs with a budget or a test. A test that enforces a budget also
 
 | Scenario | Budget | Check |
 | --- | --- | --- |
-| A change adds CUE, a Git library, the GitHub client library, an OpenTelemetry exporter, or a terminal style library to the dependency graph of the root binary or the hook fixture. | The graph contains none of those modules. | `TestStartupImports` in [budget_test.go](../../internal/budget/budget_test.go) |
-| A change adds a package that the linked binary initializes, or grows its init cost. | The listed packages initialize and no others, and init bytes and allocations stay within 10% of the baseline. The test runs on Linux amd64 alone. | `TestLinkedInit` and `TestPlantedInitRegression` in [budget_test.go](../../internal/budget/budget_test.go) |
-| A change adds allocations to building the root command or dispatching a hook. | Root construction allocates at most 17 times, and hook dispatch with a fake command at most 2. | `TestHotAllocations` in [budget_test.go](../../internal/budget/budget_test.go) |
-| A change grows a release binary. | Each of the four release assets stays within 5% of its first measured size. | `TestReleaseBytes` in [releasebytes_test.go](../../internal/releasebytes/releasebytes_test.go) |
+| A change adds CUE, a Git library, the GitHub client library, an OpenTelemetry exporter, or a terminal style library to the dependency graph of the root binary or the hook fixture. | The graph contains none of those modules. | `TestStartupImports` in [budget_test.go](../../../cli/internal/budget/budget_test.go) |
+| A change adds a package that the linked binary initializes, or grows its init cost. | The listed packages initialize and no others, and init bytes and allocations stay within 10% of the baseline. The test runs on Linux amd64 alone. | `TestLinkedInit` and `TestPlantedInitRegression` in [budget_test.go](../../../cli/internal/budget/budget_test.go) |
+| A change adds allocations to building the root command or dispatching a hook. | Root construction allocates at most 17 times, and hook dispatch with a fake command at most 2. | `TestHotAllocations` in [budget_test.go](../../../cli/internal/budget/budget_test.go) |
+| A change grows a release binary. | Each of the four release assets stays within 5% of its first measured size. | `TestReleaseBytes` in [releasebytes_test.go](../../../cli/internal/releasebytes/releasebytes_test.go) |
 | A change slows the version command or the hook fixture. | The p95 of each timed command stays within 120% of the median of the last ten nightly p95 values. | Job `cli-startup-timing` in [mutation-nightly.yml](../../../../.github/workflows/mutation-nightly.yml) |
 | The nightly build of the release binary grows. | The size stays within 105% of the median of the last ten nightly sizes. | Job `cli-startup-timing` |
 
@@ -51,10 +51,10 @@ Every scenario pairs with a budget or a test. A test that enforces a budget also
 
 | Scenario | Budget | Check |
 | --- | --- | --- |
-| The telemetry collector is off, denied, or never answers. | The command keeps its exit code and its output, and returns within the flush deadline. | `TestObserveKeepsResultWithoutExport` in [export_test.go](../../internal/adapters/telemetry/export_test.go) |
-| The collector never answers while a hook runs. | The telemetry flush timeout is 100 ms, and the nightly hook with a stalled collector stays within 100 ms of the hook with telemetry off. | `TestNewExporterSharesOneHundredMilliseconds` in [export_test.go](../../internal/adapters/telemetry/export_test.go), and the `hook.stalled` alert of job `cli-startup-timing` |
+| The telemetry collector is off, denied, or never answers. | The command keeps its exit code and its output, and returns within the flush deadline. | `TestObserveKeepsResultWithoutExport` in [export_test.go](../../../cli/internal/adapters/telemetry/export_test.go) |
+| The collector never answers while a hook runs. | The telemetry flush timeout is 100 ms, and the nightly hook with a stalled collector stays within 100 ms of the hook with telemetry off. | `TestNewExporterSharesOneHundredMilliseconds` in [export_test.go](../../../cli/internal/adapters/telemetry/export_test.go), and the `hook.stalled` alert of job `cli-startup-timing` |
 | A Go test passes alone but fails under concurrency. | Each affected Go test passes 20 repeated runs with the race detector on. | Job `go-race-stress` in [mutation-nightly.yml](../../../../.github/workflows/mutation-nightly.yml) |
-| The repository reader meets a refused request, a failed reservation, or an expired deadline. | The reader returns the matching error and sends no more requests than the table in [section 11](11-risks-and-technical-debt.md#repository-reader-refusals) lists. | `TestRepositoryFailsSafely` and `TestRepositoryRefusesBeforeSending` in [githubrepo_test.go](../../internal/adapters/githubrepo/githubrepo_test.go) |
+| The repository reader meets a refused request, a failed reservation, or an expired deadline. | The reader returns the matching error and sends no more requests than the table in [section 11](11-risks-and-technical-debt.md#repository-reader-refusals) lists. | `TestRepositoryFailsSafely` and `TestRepositoryRefusesBeforeSending` in [githubrepo_test.go](../../../cli/internal/adapters/githubrepo/githubrepo_test.go) |
 
 ## Nightly results
 
