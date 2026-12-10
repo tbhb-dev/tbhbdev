@@ -30,6 +30,10 @@ func main() {
 	if len(a.Key) != ed25519.PublicKeySize || a.Environment == "" || a.Listen == "" || a.LockURL == "" {
 		log.Fatal("configure a public key, environment, listen address and lock URL")
 	}
+	a.rejectedDir = os.Args[2] + ".rejected"
+	if err := os.MkdirAll(a.rejectedDir, 0700); err != nil {
+		log.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", a.serveStatus)
 	server := http.Server{Addr: a.Listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}

@@ -36,6 +36,9 @@ func TestRollout(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/lock" {
 					_ = json.NewEncoder(w).Encode(signedLock{Payload: payload, Signature: signature})
+				} else if r.URL.Path == "/next" {
+					next := []byte(`{"environment":"test","images":{"db":"` + old + `"}}`)
+					_ = json.NewEncoder(w).Encode(signedLock{Payload: next, Signature: ed25519.Sign(key, next)})
 				} else if tc.name == "rollback" {
 					w.WriteHeader(http.StatusServiceUnavailable)
 				}
@@ -44,6 +47,7 @@ func TestRollout(t *testing.T) {
 			a := agent{config: config{Environment: "test", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock",
 				Compose: map[string]string{"api": "api.yaml", "db": "db.yaml", "events": "events.yaml", "frontend": "frontend.yaml", "web": "web.yaml"},
 				Checks:  map[string]string{"api": server.URL + "/version", "events": server.URL + "/version", "frontend": server.URL + "/version", "web": server.URL + "/version"}},
+				rejectedDir: t.TempDir(),
 				docker: func(image string, args ...string) ([]byte, error) {
 					switch {
 					case args[0] == "inspect":
@@ -63,6 +67,15 @@ func TestRollout(t *testing.T) {
 			if tc.name == "rollback" {
 				if err := a.reconcile(); err != nil || !slices.Equal(calls, tc.want) {
 					t.Fatalf("repeat reconcile() after rollback = %v, applies = %v, want %v", err, calls, tc.want)
+				}
+				restarted := agent{config: a.config, docker: a.docker, rejectedDir: a.rejectedDir}
+				if err := restarted.reconcile(); err != nil || !slices.Equal(calls, tc.want) {
+					t.Fatalf("reconcile() after restart = %v, applies = %v, want %v", err, calls, tc.want)
+				}
+				restarted.LockURL = server.URL + "/next"
+				want := append(slices.Clone(tc.want), "db:"+old, "check:"+old)
+				if err := restarted.reconcile(); err != nil || !slices.Equal(calls, want) {
+					t.Fatalf("reconcile() with a new lock = %v, applies = %v, want %v", err, calls, want)
 				}
 			}
 		})
@@ -90,7 +103,7 @@ func TestRetryLockAfterDiscoveryFailure(t *testing.T) {
 				Environment: "test", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock",
 				Compose: map[string]string{"db": "db.yaml", "api": "api.yaml"},
 				Checks:  map[string]string{"api": server.URL + "/version"},
-			}, docker: func(_ string, args ...string) ([]byte, error) {
+			}, rejectedDir: t.TempDir(), docker: func(_ string, args ...string) ([]byte, error) {
 				if args[0] == "inspect" {
 					if !recovered && command == "inspect" && args[3] == "api" {
 						return nil, unavailable

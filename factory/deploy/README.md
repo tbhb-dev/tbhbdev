@@ -2,6 +2,8 @@
 
 Start `tbhbdev-deploy agent CONFIG.json` on a machine with Docker Compose. The agent waits 30 seconds between lock requests. During rollout, it reconciles `db`, `api`, `workflows`, `events`, `frontend`, and `web` in that order. On a failed check, it restores the previous image or removes the service if this was its first deployment. A different lock starts the next rollout.
 
+The agent records rejected locks in the `CONFIG.json.rejected` directory beside the configuration file and skips them after a restart. Keep that directory writable by the agent and preserve it across restarts.
+
 Use a JSON object with these configuration fields.
 
 | Field | Value |

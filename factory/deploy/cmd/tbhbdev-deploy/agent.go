@@ -5,11 +5,14 @@ package main
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/json"
 	"expvar"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -35,9 +38,10 @@ type signedLock struct {
 
 type agent struct {
 	config
-	docker func(image string, args ...string) ([]byte, error)
-	status expvar.Map
-	last   string
+	docker      func(image string, args ...string) ([]byte, error)
+	status      expvar.Map
+	last        string
+	rejectedDir string
 }
 
 type result struct {
@@ -76,6 +80,12 @@ func (a *agent) reconcile() error {
 			return fmt.Errorf("invalid image or missing configuration for %q", component)
 		}
 	}
+	rejection := filepath.Join(a.rejectedDir, fmt.Sprintf("%x", sha256.Sum256(signed.Payload)))
+	if _, err := os.Stat(rejection); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("read rejected lock: %w", err)
+	}
 	order := []string{"db", "api", "workflows", "events", "frontend", "web"}
 	previous := make(map[string]string, len(lock.Images))
 	for _, name := range order {
@@ -91,7 +101,7 @@ func (a *agent) reconcile() error {
 	a.last = string(signed.Payload)
 	for _, name := range order {
 		if image, ok := lock.Images[name]; ok {
-			if err := a.apply(name, image, previous[name]); err != nil {
+			if err := a.apply(name, image, previous[name], rejection); err != nil {
 				return fmt.Errorf("apply %s: %w", name, err)
 			}
 		}
@@ -113,7 +123,7 @@ func (a *agent) currentImage(name, image string) (string, error) {
 	return strings.TrimSpace(string(ref)), err
 }
 
-func (a *agent) apply(name, image, previous string) error {
+func (a *agent) apply(name, image, previous, rejection string) error {
 	up := []string{"up", "--wait", "--no-deps", name}
 	_, err := a.compose(name, image, up...)
 	if err == nil {
@@ -126,6 +136,10 @@ func (a *agent) apply(name, image, previous string) error {
 	if err == nil {
 		a.status.Set(name, expvar.Func(func() any { return result{Image: image, Check: "passed"} }))
 		return nil
+	}
+	// Keep the lock rejected if the process stops during or after rollback.
+	if recordErr := os.Mkdir(rejection, 0700); recordErr != nil && !os.IsExist(recordErr) {
+		err = fmt.Errorf("%w; record rejected lock: %w", err, recordErr)
 	}
 	var rollback error
 	if previous == "" {
