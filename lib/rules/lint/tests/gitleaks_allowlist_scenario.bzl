@@ -9,6 +9,11 @@ load("//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "path_dir", "shell_e
 GITLEAKS_ALLOWLIST_FIXTURE = """printf 'api_key = %s%s # /home/x/.codex/auth.json\\n' true Kj82Fd90cYbqJ6uV3nW7sH1p
 """
 
+# A go.sum checksum line whose module path holds "api"; the hash is public.
+# Split so this file's own lines stay clean under the scan.
+GO_SUM_MODULE = "github.com/acme/api v1.2.3"
+GO_SUM_HASH = "gCcQH4NWwNzKNSZECKA7HFLmPqPzLjpi1wdn/9jHybE="
+
 GITLEAKS_PATH_FIXTURE = """printf '<add key="Password" value="/home/x/.codex/auth.json %s%s" />\\n' Kj82Fd90 cYbqJ6uV3nW7sH1p
 """
 
@@ -86,6 +91,14 @@ regex = '"'''/home/[a-z]+/\\.codex/auth\\.json'''"'
     (printf '# '; {fixture}) >>"$work/.gitleaks.toml"
     (cd "$work" && "$subject" dir --no-banner --redact --verbose --config .gitleaks.toml .) >"$work/out" 2>&1 || status=$?
     ;;
+  go_sum)
+    rm "$work/creds.txt" "$work/nuget.config"
+    mkdir -p "$work/sub"
+    printf '%s h1:%s\\n' '{go_sum_module}' '{go_sum_hash}' >"$work/go.sum"
+    cp "$work/go.sum" "$work/sub/go.sum"
+    cp "$work/go.sum" "$work/notes.txt"
+    (cd "$work" && "$subject" dir --no-banner --redact --verbose --config .gitleaks.toml .) >"$work/out" 2>&1 || status=$?
+    ;;
   own_config_history)
     rm "$work/creds.txt" "$work/nuget.config"
     printf '[[rules]]\\nid = "credential-absolute-path"\\ndescription = "Credential path"\\nregex = '"'''/home/[a-z]+/\\.codex/auth\\.json'''"'\\n# /home/x/.codex/auth.json\\n' >"$work/.gitleaks.toml"
@@ -116,6 +129,11 @@ elif [[ {scenario} == singular_allowlist ]]; then
   grep -Eq 'RuleID: +credential-absolute-path' "$work/out"
   grep -Eq 'File: +docs/x\\.md' "$work/out"
   ! grep -Eq 'File: +ignored/' "$work/out"
+elif [[ {scenario} == go_sum ]]; then
+  [[ $status == 1 ]]
+  grep -Eq 'RuleID: +generic-api-key' "$work/out"
+  grep -Eq 'File: +notes\\.txt' "$work/out"
+  ! grep -Eq 'File: +(sub/)?go\\.sum' "$work/out"
 elif [[ {scenario} == own_config_* ]]; then
   [[ $status == 1 ]]
   grep -Eq 'RuleID: +credential-absolute-path' "$work/out"
@@ -141,6 +159,8 @@ def _scenario_impl(ctx):
         _DRIVER.format(
             config = ctx.file.config.short_path,
             fixture = GITLEAKS_ALLOWLIST_FIXTURE,
+            go_sum_hash = GO_SUM_HASH,
+            go_sum_module = GO_SUM_MODULE,
             path_fixture = GITLEAKS_PATH_FIXTURE,
             git_dir = path_dir(ctx.attr.git),
             scenario = ctx.attr.scenario,
@@ -161,7 +181,7 @@ gitleaks_allowlist_scenario_test = rule(
     attrs = SHELL_ATTRS | {
         "config": attr.label(default = "//:.gitleaks.toml", allow_single_file = True),
         "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
-        "scenario": attr.string(mandatory = True, values = ["defaults", "history", "own_config_history", "own_config_tree", "private", "singular_allowlist", "staged", "text", "tree"]),
+        "scenario": attr.string(mandatory = True, values = ["defaults", "go_sum", "history", "own_config_history", "own_config_tree", "private", "singular_allowlist", "staged", "text", "tree"]),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
     },
 )

@@ -10,6 +10,7 @@ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
+load("@tbhb_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@tbhb_rules_python//:defs.bzl", "ruff_test")
 load("//lib/rules-smoke:defs.bzl", "rules_smoke_tests")
 
@@ -355,6 +356,15 @@ gitleaks_history_test(
     name = "gitleaks_history_test",
     config = ".gitleaks.toml",
     tags = ["ci-only"],
+)
+
+# A go.sum checksum line is public, so the committed policy must not flag it,
+# while the same line in another file still reports generic-api-key.
+gitleaks_allowlist_scenario_test(
+    name = "gitleaks_go_sum_test",
+    config = ".gitleaks.toml",
+    scenario = "go_sum",
+    subject = "@tbhb_rules//lint:gitleaks",
 )
 
 editorconfig_checker_test(
