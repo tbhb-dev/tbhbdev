@@ -12,4 +12,18 @@
     "github>tbhb-dev/tbhbdev//lib/renovate-config/rules-cloudflare.json5",
     "github>tbhb-dev/tbhbdev//lib/renovate-config/workflow.json5",
   ],
+
+  packageRules: [
+    {
+      description: "Refresh the offline proxy for the Go API client generator",
+      matchManagers: ["gomod"],
+      matchDepTypes: ["require", "indirect"],
+      matchFileNames: ["factory/api-clients/go-tools/go.mod"],
+      postUpgradeTasks: {
+        commands: ["node factory/api-clients/go-tools/update_proxy.mjs"],
+        fileFilters: ["MODULE.bazel"],
+        executionMode: "branch",
+      },
+    },
+  ],
 }
