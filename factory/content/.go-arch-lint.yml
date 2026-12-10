@@ -16,6 +16,7 @@ components:
   kind: {in: "kind"}
   ref: {in: "ref"}
   schema: {in: "schema"}
+  write: {in: "write"}
 
 deps:
   attribute: {mayDependOn: [attribute, doc]}
@@ -25,3 +26,4 @@ deps:
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
   schema: {mayDependOn: [schema]}
+  write: {mayDependOn: [write, attribute, doc, edit, kind, ref]}
