@@ -15,7 +15,6 @@ MASK = 0xFFFFFFFF
 SIGMA = struct.unpack("<4I", b"expand 32-byte k")
 BLOCK = 64
 KEY = 32
-TAG = 16
 ROUND_PAIRS = 10
 COLUMNS = ((0, 4, 8, 12), (5, 9, 13, 1), (10, 14, 2, 6), (15, 3, 7, 11))
 ROWS = ((0, 1, 2, 3), (5, 6, 7, 4), (10, 11, 8, 9), (15, 12, 13, 14))
