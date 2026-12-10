@@ -31,7 +31,11 @@ MODULE_LIMIT = "max-module-lines"
 TEST_LIMIT = "max-test-lines"
 LAYERS = "layers"
 IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
-ENTRY_BASELINES = {"test_doubles_baseline.txt", "test_tree_imports_baseline.txt"}
+ENTRY_BASELINES = {
+    "efficiency_baseline.txt",
+    "test_doubles_baseline.txt",
+    "test_tree_imports_baseline.txt",
+}
 CONFIG_PATH = re.compile(r"factory/[^/]+/(pyproject\.toml|go-lint-baselines\.toml)")
 NOQA = re.compile(r"#\s*(?:(?:ruff|flake8):\s*)?noqa\b(?::\s*(.*))?", re.IGNORECASE)
 CODES = re.compile(r"[A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*", re.IGNORECASE)

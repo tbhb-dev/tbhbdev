@@ -4,10 +4,10 @@
   ansible.builtin.include_tasks: restart.yml
   when: nats_host_class == 'voter' and not ansible_check_mode
 
-- name: Restart the storage server
+- name: Restart the container server
   listen: Restart NATS
   ansible.builtin.include_tasks: restart_storage.yml
-  when: nats_host_class == 'storage' and not ansible_check_mode
+  when: nats_host_class in ['storage', 'single'] and not ansible_check_mode
 
 - name: Restart NATS telemetry
   ansible.builtin.systemd_service:

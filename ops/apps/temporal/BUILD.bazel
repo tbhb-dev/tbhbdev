@@ -4,6 +4,15 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
 
+# The role tests render these files with the role's environment file.
+exports_files(
+    [
+        "alloy.alloy",
+        "compose.yaml",
+    ],
+    visibility = ["//ops/packages/tbhbops/tests:__pkg__"],
+)
+
 sh_test(
     name = "postgres17_gate_test",
     timeout = "eternal",

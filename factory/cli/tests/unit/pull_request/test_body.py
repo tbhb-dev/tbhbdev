@@ -6,10 +6,10 @@
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from unit.pull_request.pr_draft_samples import GEN_LINE, SECTIONS
 
 from tbhbdev.identity.commit.grammar import LINE
 from tbhbdev.pull_request import body as pr_body
+from tbhbdev.testing.builders.pr_draft_samples import GEN_LINE, SECTIONS
 
 
 @pytest.mark.parametrize(

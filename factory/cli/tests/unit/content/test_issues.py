@@ -14,15 +14,17 @@ from tbhbdev.content import issues as cw
 from tbhbdev.content.issue import relationships as ir
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
+from tbhbdev.support.json import Json
+from tbhbdev.testing.files import read_jsonl
 
 pytestmark = pytest.mark.usefixtures("scans")
 
-type Call = tuple[str, str, cw.Json | None]
+type Call = tuple[str, str, Json | None]
 REF = cw.IssueRef("example", "demo", 7)
 CHILD = cw.IssueRef("example", "other", 9)
 BLOCKED_BY = "/dependencies/blocked_by?per_page=100"
 VISIBILITIES: list[str] = []
-ITEM: cw.Json = {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
+ITEM: Json = {"data": {"addProjectV2ItemById": {"item": {"id": "ITEM"}}}}
 create_demo = partial(
     cw.create_issue, "example/demo", "Title", "Body", issue_type="Task"
 )
@@ -37,9 +39,9 @@ class RecordingClient:
     reads: list[str] = field(default_factory=list)
     other_visibility: str = "public"
     project_public: bool | None = True
-    issues: dict[str, cw.Json] = field(default_factory=dict)
+    issues: dict[str, Json] = field(default_factory=dict)
 
-    def rest(self, method: str, path: str, payload: cw.Json | None = None) -> cw.Json:
+    def rest(self, method: str, path: str, payload: Json | None = None) -> Json:
         if (method, path) == ("GET", "/repos/example/demo"):
             self.reads.append(path)
             return {"visibility": self.visibility, "full_name": self.full_name}
@@ -48,7 +50,7 @@ class RecordingClient:
             return {"visibility": self.other_visibility, "full_name": "example/other"}
         self.calls.append((method, path, payload))
         if path.endswith(BLOCKED_BY):
-            return cast("cw.Json", cast("object", []))
+            return cast("Json", cast("object", []))
         return {
             "number": 7,
             "id": 456 if path == REF.path else 123,
@@ -58,7 +60,7 @@ class RecordingClient:
             **self.issues.get(path, {}),
         }
 
-    def graphql(self, query: str, variables: cw.Json) -> cw.Json:
+    def graphql(self, query: str, variables: Json) -> Json:
         if query.startswith("query"):
             self.reads.append(query)
             return {
@@ -100,10 +102,8 @@ def scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, st
     return seen
 
 
-def audit(tmp_path: Path) -> list[cw.Json]:
-    entries = [
-        json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()
-    ]
+def audit(tmp_path: Path) -> list[Json]:
+    entries = read_jsonl(tmp_path / "audit.jsonl")
     for entry in entries:
         assert set(entry) == {"time", "verb", "repo", "number", "scan", "caller"}
         assert entry["repo"] == "example/demo"
@@ -153,7 +153,7 @@ def test_create_recovery(case: str, refusal: str, tmp_path: Path) -> None:
         create_demo(client=client)
     receipt = journal.receipt("lost")
     assert receipt is not None
-    post: cw.Json = {
+    post: Json = {
         "title": "Title",
         "body": f"Body\n\n<!-- tbhbdev-issue:{receipt.opaque_marker} -->",
         "type": "Task",
@@ -207,7 +207,7 @@ def test_create_refuses_conflicting_receipt(
 
 def test_project(tmp_path: Path) -> None:
     client = RecordingClient()
-    value: cw.Json = {"singleSelectOptionId": "OPTION"}
+    value: Json = {"singleSelectOptionId": "OPTION"}
     create_demo(project="PROJECT", fields={"FIELD": value}, client=client)
     variables = {"project": "PROJECT", "item": "ITEM", "field": "FIELD", "value": value}
     assert client.calls[1:] == [
@@ -372,7 +372,7 @@ class RelationshipWrite(Protocol):
         client: cw.Client,
         caller: str = "tbhbdev",
         dry_run: bool = False,
-    ) -> cw.Json | None: ...
+    ) -> Json | None: ...
 
 
 @pytest.mark.parametrize(
@@ -399,7 +399,7 @@ class RelationshipWrite(Protocol):
     ],
 )
 def test_relationship_write(
-    case: tuple[RelationshipWrite, str, cw.Json, Call], tmp_path: Path
+    case: tuple[RelationshipWrite, str, Json, Call], tmp_path: Path
 ) -> None:
     write, verb, preview, expected = case
     client = RecordingClient()
@@ -463,7 +463,7 @@ def test_relationship_write(
     ],
 )
 def test_issue_relationship(
-    case: tuple[list[str], Call, str, cw.Json, int],
+    case: tuple[list[str], Call, str, Json, int],
     dry_run: bool,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -512,8 +512,7 @@ def test_issue_relationship(
 
 @pytest.mark.parametrize("ref", ["7", "#0", "#-7", "#²", "bad#7", "example/..#7"])
 def test_issue_relationship_rejects_bad_refs(
-    ref: str,
-    capsys: pytest.CaptureFixture[str],
+    ref: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exc:
         close_main(["issue", "link-sub", ref, "#9"], prog="tbhbdev issue")
@@ -535,7 +534,7 @@ def test_issue_relationship_requires_one_direction(
 @pytest.mark.parametrize("caller", ["tbhbdev", "pm"])
 def test_audit_caller(caller: str, tmp_path: Path) -> None:
     client = RecordingClient(other_visibility="private")
-    fields: dict[str, cw.Json] = {"FIELD": {"text": "value"}}
+    fields: dict[str, Json] = {"FIELD": {"text": "value"}}
     create_demo(project="PROJECT", fields=fields, client=client, caller=caller)
     cw.add_comment(REF, "Comment", client=client, caller=caller)
     cw.close_issue(REF, "completed", comment="Done", client=client, caller=caller)
@@ -556,7 +555,7 @@ def test_dry_run_text(comment: str | None, tmp_path: Path) -> None:
     assert cw.add_comment(REF, "Comment", client=client, dry_run=True) == {
         "body": "Comment"
     }
-    payload: cw.Json = {"state": "closed", "state_reason": "completed"}
+    payload: Json = {"state": "closed", "state_reason": "completed"}
     expected = {"comment": {"body": comment}, "issue": payload} if comment else payload
     preview = cw.close_issue(
         REF, "completed", comment=comment, client=client, dry_run=True
@@ -567,9 +566,9 @@ def test_dry_run_text(comment: str | None, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("fields", [None, {"FIELD": {"text": "Reports/sample.md"}}])
-def test_dry_run_ids(fields: dict[str, cw.Json] | None, tmp_path: Path) -> None:
+def test_dry_run_ids(fields: dict[str, Json] | None, tmp_path: Path) -> None:
     client = RecordingClient(project_public=False, other_visibility="private")
-    project: cw.Json = {
+    project: Json = {
         "add_item": {
             "query": cw.ADD_ITEM,
             "variables": {"project": "PROJECT", "content": "ISSUE"},
@@ -718,7 +717,7 @@ def test_project_evidence_refusals_precede_issue_creation(
     public: bool | None, evidence: str, reason: str, tmp_path: Path
 ) -> None:
     client = RecordingClient(project_public=public)
-    fields: dict[str, cw.Json] = {"FIELD": {"text": evidence}}
+    fields: dict[str, Json] = {"FIELD": {"text": evidence}}
     with pytest.raises(cw.Refused, match=reason):
         create_demo(project="PROJECT", fields=fields, client=client)
     assert client.calls == []
@@ -859,7 +858,7 @@ TASK = {"type": {"name": "Task"}}
     ],
 )
 def test_link_sub_issue_refuses_visibility(
-    parent: cw.Json, child: cw.Json, reason: str, dry_run: bool, tmp_path: Path
+    parent: Json, child: Json, reason: str, dry_run: bool, tmp_path: Path
 ) -> None:
     client = RecordingClient(issues={REF.path: parent, CHILD.path: child})
     with pytest.raises(cw.Refused) as exc:

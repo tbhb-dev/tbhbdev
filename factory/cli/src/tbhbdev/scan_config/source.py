@@ -1,12 +1,12 @@
 """Read the private scan config from its secret source."""
 
-import hashlib
 import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev.guard import secret_scan
 from tbhbdev.secrets_connect import SecretsError
+from tbhbdev.support.hashing import sha256_text_hex
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,7 +24,7 @@ class ScanConfig:
 def public() -> ScanConfig:
     """The repository's own public scan config, which has no private rules."""
     text = f'[extend]\npath = "{secret_scan.GITLEAKS_EXTENDS}"\n'
-    return ScanConfig(text, hashlib.sha256(text.encode()).hexdigest(), 0)
+    return ScanConfig(text, sha256_text_hex(text), 0)
 
 
 def load(reference: str, read: Callable[[str], str]) -> ScanConfig:
@@ -46,4 +46,4 @@ def load(reference: str, read: Callable[[str], str]) -> ScanConfig:
             f"{secret_scan.GITLEAKS_CANARY} rule"
         )
         raise ValueError(message)
-    return ScanConfig(text, hashlib.sha256(text.encode()).hexdigest(), len(rules))
+    return ScanConfig(text, sha256_text_hex(text), len(rules))

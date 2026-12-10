@@ -4,9 +4,8 @@
 ---
 name: tier0-approval
 
-# Enforce mode: a green tier 0 pull request, or a clean merge of the default
-# branch onto an approved head, is approved at its exact head by the
-# tbhb-dev-auto-reviews App, then queued for merge with the job token. The
+# Enforce mode: a green tier 0 pull request is approved at its exact head by
+# the tbhb-dev-auto-reviews App, then queued for merge with the job token. The
 # App token goes to the approval step alone and the App only approves. The
 # decision and the reason go to an artifact and the job summary.
 # A workflow_run workflow runs from the default branch, so this file takes

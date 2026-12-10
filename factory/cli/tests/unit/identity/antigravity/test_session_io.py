@@ -438,7 +438,7 @@ def test_cmd_record_agy_claims_the_launch_and_keeps_the_start(
     feed(monkeypatch, data)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     sid = records.sha256_64(CONV)
-    want = {"launch": LAUNCH, "started_at": EARLY}
+    want = {"run": LAUNCH, "started_at": EARLY}
     assert {k: sessions.load_record(sid).get(k) for k in want} == want
     assert loaded(launch_file)["session"] == sid
     monkeypatch.setattr(time, "time", returning(NOW + 60))
@@ -470,7 +470,7 @@ def test_cmd_record_agy_subagent_never_claims_the_launch(
         records.sha256_64(SUB), repo, root=records.sha256_64(CONV)
     )
     assert kid["started_at"] == identity_trailers.utc(NOW) != EARLY
-    assert "launch" not in kid
+    assert "run" not in kid
     assert "session" not in loaded(launch_file)
     root = agy_post(
         conversationId=CONV, cwd=str(repo), artifactDirectoryPath=f"{brain / CONV}/"
@@ -478,4 +478,4 @@ def test_cmd_record_agy_subagent_never_claims_the_launch(
     feed(monkeypatch, root)
     assert dispatcher.cmd_record("antigravity", {}) == 0
     assert loaded(launch_file)["session"] == records.sha256_64(CONV)
-    assert sessions.load_record(records.sha256_64(CONV), repo)["launch"] == LAUNCH
+    assert sessions.load_record(records.sha256_64(CONV), repo)["run"] == LAUNCH

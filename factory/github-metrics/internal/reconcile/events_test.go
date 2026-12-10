@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
 )
 

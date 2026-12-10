@@ -3,13 +3,13 @@
 from subprocess import SubprocessError  # nosec B404
 from typing import TYPE_CHECKING, NoReturn, cast
 
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 _F_VALS = """... on IssueFieldTextValue { text: value field {
 ... on IssueFieldText { name } } } ... on IssueFieldNumberValue { number: value

@@ -15,6 +15,7 @@ import yaml
 from tbhbdev.monorepo import source
 from tbhbdev.monorepo.command import main
 from tbhbdev.monorepo.pathmap import Rewrite, dump, load
+from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -44,15 +45,6 @@ SOURCE_FILES: dict[str, bytes] = {
     "CLAUDE.md": b"Claude rules\n",
     "AGENTS.md": b"Agent rules\n",
 }
-
-
-def git(path: Path, *args: str, data: bytes | None = None) -> str:
-    return subprocess.run(
-        ["git", "-C", str(path), *args],
-        input=data,
-        capture_output=True,
-        check=True,
-    ).stdout.decode()
 
 
 def commit_all(path: Path, message: str = "commit") -> str:
@@ -191,7 +183,7 @@ def test_map_refuses_submodules_and_odd_paths(src: Src, capsys: Capsys) -> None:
     assert run("map", str(path), "HEAD", "--dest", DEST) == 2
     assert "sub is a commit" in capsys.readouterr().err
     git(path, "rm", "-q", "--cached", "sub")
-    blob = git(path, "hash-object", "-w", "--stdin", data=b"x").strip()
+    blob = git(path, "hash-object", "-w", "--stdin", data="x").strip()
     odd = f"100644,{blob},bad".encode() + b"\xff"
     subprocess.run(
         ["git", "-C", str(path), "update-index", "--add", "--cacheinfo", odd],

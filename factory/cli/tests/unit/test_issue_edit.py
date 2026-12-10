@@ -5,7 +5,7 @@ import pytest
 lazy import pytest_mock
 
 from tbhbdev import cli
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from types import SimpleNamespace

@@ -7,6 +7,8 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from tbhbdev.support.timestamps import utc_z
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -14,14 +16,13 @@ KEY_GEN = "Generated-by"
 KEY_ASSIST = "Assisted-by"
 # The part a session played in the PR; attribute values hold no spaces.
 PARTS = ("build", "stack-parent", "review-fix", "refinement")
-START_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 START_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
 START_ATTR = re.compile(r"(?<![^\s;])started_at=([^\s;]+)")
 
 
 def utc(timestamp: float) -> str:
     """A UTC ISO 8601 time with whole seconds and a Z suffix."""
-    return datetime.fromtimestamp(timestamp, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc_z(datetime.fromtimestamp(timestamp, UTC))
 
 
 def start_ok(value: object) -> str | None:
@@ -29,7 +30,7 @@ def start_ok(value: object) -> str | None:
     if not isinstance(value, str) or not START_RE.fullmatch(value):
         return None
     try:
-        datetime.strptime(value, START_FORMAT).replace(tzinfo=UTC)  # DTZ007
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%S%z")
     except ValueError:
         return None
     return value
@@ -53,14 +54,14 @@ def identity_key(value: str) -> tuple[str, ...]:
     """Who a trailer value names.
 
     An LLM value names harness slug, model, session, subagent; a tool value
-    names ``tbhbdev``, command, launch.
+    names ``tbhbdev``, command, run.
     """
     kind, blob = value.split()[:2]
     attrs = {
         key: val for key, _, val in (pair.partition("=") for pair in blob.split(";"))
     }
     if kind == "tbhbdev":
-        return (kind, attrs["command"], attrs.get("launch", ""))
+        return (kind, attrs["command"], attrs.get("run", ""))
     return (
         attrs["harness"].partition(":")[0],
         attrs.get("model", ""),
@@ -101,10 +102,10 @@ ATTR_ORDER = [
     "command",
     "effort",
     "harness",
-    "launch",
     "model",
     "part",
     "recovered",
+    "run",
     "session",
     "started_at",
     "subagent",
@@ -170,7 +171,7 @@ def earliest_starts(found: list[Trailer]) -> list[Trailer]:
     the hook's re-stamp of an amended commit collapses onto the original line.
     A line that differs in any other attribute stays apart, which means a
     hand-written early time cannot replace the hook's line and drop its
-    ``launch``. The twin with the earliest ``started_at`` replaces the rest, so
+    ``run``. The twin with the earliest ``started_at`` replaces the rest, so
     a value with the field beats one without it.
     """
     best: dict[tuple[str, str], str] = {}

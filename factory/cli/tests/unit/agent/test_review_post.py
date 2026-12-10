@@ -13,10 +13,11 @@ import httpx2
 import pytest
 from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
-from tbhbdev import content_review, cue_runtime
+from tbhbdev import cue_runtime
 from tbhbdev.agent import credentials, review_post, run_stop_hook, runfiles
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid, Profile, RunKind, RunRequest
+from tbhbdev.content.review import check_review
 from tbhbdev.identity import records as identity_records
 from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.review import review, review_doc
@@ -57,7 +58,7 @@ def record_sessions(directory: Path, launch_name: str, flaw: str | None) -> None
         record = {
             "harness": slug if flaw == "no-version" else f"{slug}:{number}",
             "root": identity_records.sha256_64("parent") if flaw == "child" else root,
-            "launch": identity_records.sha256_64(
+            "run": identity_records.sha256_64(
                 "other" if flaw == "other-launch" else launch_name
             ),
         }
@@ -229,9 +230,7 @@ def test_review_mints_only_the_permissions_needed_to_post(
             .split("\n## Verification", 1)[0]
             .endswith("## Findings\n\nInline findings: 1 (P1 correctness 1).\nF1.\n")
         )
-        assert not content_review.check_review(
-            payload["body"], event="REQUEST_CHANGES", posted=True
-        )
+        assert not check_review(payload["body"], event="REQUEST_CHANGES", posted=True)
 
 
 def test_an_unavailable_read_token_still_posts_the_verdict(
@@ -295,10 +294,10 @@ def test_posts_at_the_pinned_commit_with_identity_in_the_body(
     assert HEAD not in payload["body"]
     assert payload["body"].endswith(f"\n\n{review_post.stamp(run, tmp_path / 'ws')}\n")
     assert (
-        "Generated-by: LLM effort=high;harness=codex:0.171.0;launch=sha-256-64:"
-        in payload["body"]
-    )
-    assert ";model=openai:gpt-6.2-sol;session=sha-256-64:" in payload["body"]
+        "Generated-by: LLM effort=high;harness=codex:0.171.0;"
+        "model=openai:gpt-6.2-sol;run=sha-256-64:"
+    ) in payload["body"]
+    assert "launch=" not in payload["body"]
     assert run.files.path("review").read_text() == "github.com/o/r#7 99"
 
 
@@ -553,7 +552,7 @@ def test_host_and_cli_prefer_the_same_draft(
         assert "Inline findings: 1 (P1 correctness 1)." in payload["body"]
         assert "comments" in payload
     assert payload["commit_id"] == HEAD
-    assert not content_review.check_review(
+    assert not check_review(
         payload["body"], metadata=review_doc.parse(text).metadata, posted=True
     )
     assert review_doc.parse_marker(payload["body"]) == review_doc.marker_id(

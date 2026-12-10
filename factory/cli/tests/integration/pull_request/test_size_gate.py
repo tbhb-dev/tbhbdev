@@ -18,6 +18,7 @@ from tbhbdev.pull_request import size_gate as sg
 from tbhbdev.pull_request import sizing as pr_sizing
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.support import tools as support_tools
+from tbhbdev.testing.git import git
 
 
 @pytest.mark.parametrize(
@@ -39,21 +40,9 @@ def test_size_count_matches_rules_counting(
     """CI counts BUILD code too, while exempting prose and generated files."""
     monkeypatch.chdir(tmp_path)
 
-    def git(*args: str) -> str:
-        return subprocess.check_output(["git", *args], text=True).strip()
-
-    git("init", "-q")
-    git(
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.invalid",
-        "commit",
-        "-qm",
-        "base",
-        "--allow-empty",
-    )
-    base = git("rev-parse", "HEAD")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "commit", "-qm", "base", "--allow-empty")
+    base = git(tmp_path, "rev-parse", "HEAD")
     for name, content in {
         "source.py": "x = 1\n" * source_lines + "# comment\n\n",
         "BUILD": "x = 1\n" * 9,
@@ -75,16 +64,8 @@ def test_size_count_matches_rules_counting(
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-    git("add", ".")
-    git(
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.invalid",
-        "commit",
-        "-qm",
-        "change",
-    )
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "change")
     runner = sg.process.run
 
     def without_bazel(
@@ -110,30 +91,17 @@ def test_branch_exemption_uses_the_base_policy(
 ) -> None:
     monkeypatch.chdir(tmp_path)
 
-    def git(*args: str) -> str:
-        return subprocess.check_output(
-            [
-                "git",
-                "-c",
-                "user.name=test",
-                "-c",
-                "user.email=test@example.invalid",
-                *args,
-            ],
-            text=True,
-        ).strip()
-
-    git("init", "-q")
+    git(tmp_path, "init", "-q")
     policy = tmp_path / ".github/pr-size-exempt-branches.txt"
     policy.parent.mkdir()
     policy.write_text("# Cleanup exemption\n\nagent/cleanup-*")
-    git("add", ".")
-    git("commit", "-qm", "base")
-    base = git("rev-parse", "HEAD")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    base = git(tmp_path, "rev-parse", "HEAD")
     (tmp_path / "source.py").write_text("x = 1\n" * 401)
     policy.write_text(policy.read_text() + "\nagent/self-exempt\n")
-    git("add", ".")
-    git("commit", "-qm", "change")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "change")
 
     monkeypatch.setattr(pr_tools, "git", Mock(return_value=(0, head_branch)))
     monkeypatch.setattr(pr_sizing, "_size_base", Mock(return_value=(base, None)))
@@ -172,27 +140,12 @@ def test_only_verified_imports_are_exempt(
     expected: tuple[int, int, int],
 ) -> None:
     def commit(repo: Path, *, base: bool = False) -> str:
-        def git(*args: str) -> str:
-            return subprocess.check_output(
-                [
-                    "git",
-                    "-C",
-                    str(repo),
-                    "-c",
-                    "user.name=test",
-                    "-c",
-                    "user.email=test@example.invalid",
-                    *args,
-                ],
-                text=True,
-            ).strip()
-
         if base:
             repo.mkdir()
-            git("init", "-q")
-        git("add", ".")
-        git("commit", "-qm", "test", "--allow-empty")
-        return git("rev-parse", "HEAD")
+            git(repo, "init", "-q")
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "test", "--allow-empty")
+        return git(repo, "rev-parse", "HEAD")
 
     source = tmp_path / "source"
     commit(source, base=True)
@@ -229,35 +182,40 @@ def test_stacked_conflict_counts_against_parent(
 ) -> None:
     monkeypatch.chdir(tmp_path)
 
-    def git(*args: str) -> None:
-        subprocess.run(["git", *args], capture_output=True, check=True)
-
-    git("init", "-q", "-b", "main")
-    git("config", "user.name", "test")
-    git("config", "user.email", "test@example.invalid")
-    git("commit", "-qm", "root", "--allow-empty")
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "commit", "-qm", "root", "--allow-empty")
     source = tmp_path / "source.py"
-    git("switch", "-qc", "parent")
+    build = tmp_path / "BUILD.bazel"
+    git(tmp_path, "switch", "-qc", "parent")
     source.write_text("parent = 1\n")
-    git("add", "source.py")
-    git("commit", "-qm", "parent work")
-    git("switch", "-q", "main")
+    build.write_text("parent\n")
+    git(tmp_path, "add", "source.py", "BUILD.bazel")
+    git(tmp_path, "commit", "-qm", "parent work")
+    git(tmp_path, "switch", "-q", "main")
     source.write_text("main = 1\n")
-    git("add", "source.py")
-    git("commit", "-qm", "main work")
+    build.write_text("main\n")
+    git(tmp_path, "add", "source.py", "BUILD.bazel")
+    git(tmp_path, "commit", "-qm", "main work")
 
-    git("switch", "-qc", "child", "parent")
+    git(tmp_path, "switch", "-qc", "child", "parent")
     with pytest.raises(subprocess.CalledProcessError) as conflict:
-        git("merge", "--no-edit", "main")
+        git(tmp_path, "merge", "--no-edit", "main")
     assert conflict.value.returncode == 1
     source.write_text("parent = 1\nmain = 1\n")
-    git("add", "source.py")
-    git("commit", "-qm", "merge main")
+    build.write_text("parent\nmain\n")
+    git(tmp_path, "add", "source.py", "BUILD.bazel")
+    git(tmp_path, "commit", "-qm", "merge main")
     source.write_text("parent = 1\nmain = 1\n" + "child = 1\n" * 10)
-    git("commit", "-qam", "child work")
+    git(tmp_path, "commit", "-qam", "child work")
 
-    with pytest.raises(sg.SizeCountError, match="main conflicts with parent"):
+    with pytest.raises(sg.SizeCountError) as refusal:
         sg.size_counts("parent", "HEAD", default_ref="main")
+    assert str(refusal.value) == (
+        "pr_size_count: main conflicts with parent in these files:\n"
+        "  BUILD.bazel\n"
+        "  source.py\n"
+        "The parent needs main merged into it first; merge it, then count again."
+    )
 
 
 @pytest.mark.parametrize(

@@ -23,6 +23,7 @@ from tbhbdev.monorepo.source import (
     resolve,
 )
 from tbhbdev.monorepo.verify import check
+from tbhbdev.support import arguments
 from tbhbdev.support.terminal import terminal_text
 
 if TYPE_CHECKING:
@@ -168,10 +169,9 @@ COMMANDS = {"map": make_map, "import": import_files, "verify": verify_tree}
 
 
 def main(argv: list[str], prog: str) -> int:
-    try:
-        args = parser(prog).parse_args(argv)
-    except SystemExit as exc:
-        return int(exc.code or 0)
+    args = arguments.parse(parser(prog), argv)
+    if isinstance(args, int):
+        return args
     try:
         return COMMANDS[args.command](args)
     except (MonorepoError, OSError, UnicodeError) as exc:

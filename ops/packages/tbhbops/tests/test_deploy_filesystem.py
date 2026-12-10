@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 import pytest
+
 from tbhbops.deploy import filesystem as fs
 from tbhbops.deploy.protocol import RefusalError
 

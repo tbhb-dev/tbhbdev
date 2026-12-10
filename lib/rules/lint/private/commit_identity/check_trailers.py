@@ -21,9 +21,9 @@ ATTR_ORDER = [
     "command",
     "effort",
     "harness",
-    "launch",
     "model",
     "part",
+    "run",
     "session",
     "started_at",
     "subagent",
@@ -69,7 +69,7 @@ def check_pair(pair: str, committer_time: int | None = None) -> str | None:
         problem = f"bad effort {value}"
     elif key == "part" and value not in PARTS:
         problem = f"bad part {value}"
-    elif key in {"launch", "session", "subagent"} and not HASH_RE.fullmatch(value):
+    elif key in {"run", "session", "subagent"} and not HASH_RE.fullmatch(value):
         problem = f"bad {key} hash"
     elif key == "started_at":
         problem = check_started_at(value, committer_time)

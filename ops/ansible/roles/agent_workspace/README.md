@@ -16,11 +16,11 @@ generated:
 
 <!-- cspell:words pathlib pyproject runpy tbhbops -->
 
-`agent-workspace.yml` selects `agent_hosts` from inventory and connects as ops. The role maintains the workspace with `become_user: {{ agent_workspace_user }}`, which defaults to `agent`, and installs that account's private `gitleaks` configuration.
+`agent-workspace.yml` selects `agent_hosts` from inventory and connects as ops. The role maintains the workspace with `become_user: {{ agent_workspace_user }}`, which defaults to `agent`. It installs the `gitleaks` binary and deletes the old private scan config file from that account's home. The scan config now arrives in each launch's payload, so provisioning doesn't install one.
 
 ## Deployment vars
 
-Clones live under the run account's home at `<home>/Code/github.com/<org>/<repo>`. On macOS that's `/Users/example-user/Code/github.com/tbhb-dev/tools`, and on Linux `/home/example-user/Code/github.com/tbhb-dev/tools`. The account comes from `agent_workspace_user`, which defaults to `agent`, and its home from `agent_workspace_home`, which defaults to `/Users/<user>` on macOS and `/home/<user>` elsewhere. A host that runs agents as `ops` sets `agent_workspace_user: ops` and gets `<ops home>/Code/...` with no other change. Its own vars fix the root at `<home>/Code`, so writes stay inside the run account's home.
+Clones live under the run account's home at `<home>/Code/github.com/<org>/<repo>`. On macOS that's `/Users/example-user/Code/github.com/tbhb-dev/tbhbdev`, and on Linux `/home/example-user/Code/github.com/tbhb-dev/tbhbdev`. The account comes from `agent_workspace_user`, which defaults to `agent`, and its home from `agent_workspace_home`, which defaults to `/Users/<user>` on macOS and `/home/<user>` elsewhere. A host that runs agents as `ops` sets `agent_workspace_user: ops` and gets `<ops home>/Code/...` with no other change. Its own vars fix the root at `<home>/Code`, so writes stay inside the run account's home.
 
 The role makes `<home>/Code` at 0700. Its owner is the account and its group is the account's primary group. Each clone belongs to the same owner and group, and Git sets the file modes inside it. Other users, the operator included, can't read the workspace. When the operator needs the logs, `sudo` reads them. Clones that already exist in the tony account's home stay in place, and the role leaves them alone.
 
@@ -32,15 +32,15 @@ The role adds `.worktrees` once to `.git/info/exclude` in the `tbhb-dev/tbhbdev`
 
 Set `workspace: false` on an entry to exclude it from cloning and `workspace.repos`. Entries without this key remain in the workspace.
 
-`agent_workspace_private_clones` defaults to `true`. Set it to `false` to skip every repository without `anonymous: true`, including existing clones. The `lab` and `lab_macos` groups turn off private clones until the GitHub App supplies the account's credential. Other hosts keep cloning both kinds. The inventory marks `tbhb-dev/tools` and `tbhb-dev/rules` anonymous.
+`agent_workspace_private_clones` defaults to `true`. Set it to `false` to skip every repository without `anonymous: true`, including existing clones. The `lab` and `lab_macos` groups turn off private clones until the GitHub App supplies the account's credential. Other hosts keep cloning both kinds. The inventory marks `tbhb-dev/tbhbdev` and `tbhb-dev/rules` anonymous.
 
 The agent needs git and either `uv` or mise on `agent_workspace_path`. The role runs the `uv` that `mise.toml` pins in this repository, which the controller reads from the checkout holding the role. An account `uv` at another version, including an earlier one on `PATH`, doesn't take precedence: the role runs `mise install uv@<pin>` and links its binary into `~/.local/bin/uv`, and `~/.local/bin` comes first on `agent_workspace_path`. The role keeps a `uv` that already reports the pinned version. It doesn't install mise itself, so on a Linux account without mise on `agent_workspace_path` the role keeps the account's `uv` at whatever version it has and continues. This step follows the installation of mise by `ops_tbhbdev` and works on Linux and macOS. A check run skips these installs.
 
 On macOS, the role runs `mise use --global conda:bash@5.3` with `MISE_LOCKFILE_PLATFORMS=macos-arm64,linux-arm64,linux-x64` for both `agent_workspace_user` and `ops` and links `~/.local/bin/bash` to the installed binary. A managed block in `~/.zprofile` with the `agent_workspace` marker puts `~/.local/bin` first on `PATH` after the system login profile runs `path_helper`. The role removes standalone hand-edited `PATH` lines for `~/.local/bin` from `~/.zshenv`. The role leaves `/bin/bash` and each account's login shell unchanged. Check mode previews changes without modifying files.
 
-`agent_workspace_tools` defaults to `<home>/Code/github.com/tbhb-dev/tools`, so list `tbhb-dev/tools` in `agent_workspace_repos`. After cloning, `Ansible` fetches origin/main anonymously over HTTPS with an empty credential helper and `GIT_TERMINAL_PROMPT=0`. It refuses installation if the tools checkout is dirty (including files Git doesn't track), off main or detached, or its `HEAD` differs from the fetched origin/main. These refusals leave the installed command untouched, matching self-update's rule. With a clean checkout at origin/main, this role installs `~/.local/bin/tbhbdev` from that checkout's full commit with `uv tool install --reinstall git+file://<tools checkout>@<commit>`. This uses the [tools documentation's `uv` tool install command](https://github.com/tbhb-dev/tools#running-a-tool) with a local Git source and a commit pin. Its [pyproject.toml](https://github.com/tbhb-dev/tools/blob/main/pyproject.toml) declares the `tbhbdev` entry point and Python version, which `uv` supplies. Keeping the install here makes the checkout available before installation and the command available before token validation.
+`agent_workspace_tools` defaults to `<home>/Code/github.com/tbhb-dev/tbhbdev`, so list `tbhb-dev/tbhbdev` in `agent_workspace_repos`. After cloning, `Ansible` fetches origin/main anonymously over HTTPS with an empty credential helper and `GIT_TERMINAL_PROMPT=0`. It refuses installation if the monorepo checkout is dirty (including files Git doesn't track), off main or detached, or its `HEAD` differs from the fetched origin/main. These refusals leave the installed command untouched, matching self-update's rule. With a clean checkout at origin/main, this role installs `~/.local/bin/tbhbdev` from that checkout's full commit with `uv tool install --reinstall git+file://<monorepo checkout>@<commit>#subdirectory=factory/cli`, a local Git source with a commit pin. Its [pyproject.toml](https://github.com/tbhb-dev/tbhbdev/blob/main/factory/cli/pyproject.toml) declares the `tbhbdev` entry point and Python version, which `uv` supplies. Keeping the install here makes the checkout available before installation and the command available before token validation.
 
-Installation reads the version from the committed `pyproject.toml` and compares `tbhbdev --version` with `tbhbdev <version> (<full commit>)` before rebuilding. Matching output leaves the install unchanged. A rebuild reports a change upon installation. Check mode skips the fetch, checkout checks, and install.
+Installation reads the version from the committed `factory/cli/pyproject.toml` and compares `tbhbdev --version` with `tbhbdev <version> (<full commit>)` before rebuilding. Matching output leaves the install unchanged. A rebuild reports a change upon installation. Check mode skips the fetch, checkout checks, and install.
 
 The clone helper preserves feature branches, detached heads, dirty tracked files, and local commits. It updates a clean default branch through a fast forward. Mise installs the tools configured in `<home>/Code` without changing pins or trusting new configurations.
 
@@ -52,7 +52,7 @@ For the account template, populate `agent_account_tbhbdev_config` with the opera
 
 ```yaml
 agent_workspace_repos:
-  - name: tbhb-dev/tools
+  - name: tbhb-dev/tbhbdev
     public: true
     anonymous: true
   - name: tbhb-dev/rules
@@ -181,8 +181,8 @@ Running the script takes `ssh` to the Mac and password-free `sudo` to `ops`. `--
 | Upgrade clones | Moved to `agent_workspace`, as agent. |
 | Upgrade host token and vault check | Moved to `agent_workspace`, using the host credential. |
 | Upgrade recorded token name and 14 day expiry warning | Later, if expiring tokens remain. The plan recommends tokens without expiry. Expired credentials fail the live check. |
-| Upgrade private `gitleaks` lookup and validation | Moved to the controller lookup and TOML validation before writing. |
-| Upgrade agent `gitleaks` install | Moved to `agent_workspace`, at 0600 under 0700. |
+| Upgrade private `gitleaks` lookup and validation | Removed. The scan config now travels in the launch payload. |
+| Upgrade agent `gitleaks` install | The binary moved to `agent_workspace`. The role removes the old config file. |
 | Upgrade operator `gitleaks` install | Dropped: ops roles no longer write into the operator's home. |
 | Bootstrap 5 server and vault creation, including grants | Later operator provisioning. Reapply reads the existing item without writing it. |
 | Bootstrap 5 creation | `tbhbops connect token-commands` prints the script, and @tbhb runs it. |
@@ -192,7 +192,7 @@ Running the script takes `ssh` to the Mac and password-free `sudo` to `ops`. `--
 | Bootstrap 5 vault reach check | `tbhbops connect check`. |
 | Bootstrap 6 deployment configuration | Moved to the `agent_account` template and deployment vars. |
 
-Bootstrap steps 1 to 4 remain in `agent_account`. Step 7's `gitleaks` generator waits for later `tbhbops` work, while step 8 becomes the workspace playbook. Tools retains `tbhbdev host` until the migration finishes.
+Bootstrap steps 1 to 4 remain in `agent_account`. Step 7's `gitleaks` generator no longer exists, while step 8 becomes the workspace playbook. Tools retains `tbhbdev host` until the migration finishes.
 
 ## Verification scope
 

@@ -15,12 +15,13 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
-from agent_host_example import constant
 
 from tbhbdev.agent import process_group as groups
-from tbhbdev.agent import runfiles, worktree_errors
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.model import Invalid
+from tbhbdev.agent.worktree import errors as worktree_errors
+from tbhbdev.testing.builders.agent_host_example import constant
 
 if TYPE_CHECKING:
     from collections.abc import Callable

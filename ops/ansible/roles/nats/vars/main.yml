@@ -12,17 +12,13 @@ nats_config_dir: /etc/nats
 nats_config: /etc/nats/nats.conf
 nats_store_dir: /var/lib/nats
 nats_log_dir: /var/log/nats
-# The design's ports, limits and timings.
-nats_client_port: 4222
-nats_cluster_port: 6222
-nats_monitor_port: 8222
+# The design's timings and limits. The ports, memory cap and container name are inputs: see defaults/main.yml.
 nats_route_user: route
 nats_route_auth_timeout: 2
 nats_lame_duck_seconds: 120
 nats_lame_duck_grace_seconds: 10
 nats_log_size_limit: 104857600
 nats_log_max_num: 7
-nats_memory_max: 4G
 nats_cpu_weight: 200
 nats_io_weight: 200
 # The nightly stream snapshot job.
@@ -31,12 +27,13 @@ nats_backup_dir: /var/lib/nats-backup
 nats_backup_script: /usr/local/lib/nats-stream-backup.py
 nats_backup_path: /usr/local/bin:/usr/bin:/bin
 # The storage host class runs the server in one container under Container Manager's Docker.
-nats_container_name: nats
 nats_container_id: 65532
 nats_container_pids: 256
 # Docker's own log for the container: the server logs to stderr, and Docker rotates it.
 nats_container_log_size: 100m
 nats_container_log_files: 7
+# The single host class keeps its config in its own directory, beside any other server.
+nats_single_config_dir: /opt/{{ nats_container_name }}
 nats_boot_script: /usr/local/bin/nats-start-on-boot.sh
 nats_boot_wait_seconds: 300
 # The exporter and the Alloy that send the server's metrics and logs.

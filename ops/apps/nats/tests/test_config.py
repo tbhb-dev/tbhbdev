@@ -102,7 +102,11 @@ def trust() -> dict[str, Any]:
 
 
 def render(
-    tmp_path: Path, trust: dict[str, Any], node_class: str, **overrides: Any
+    tmp_path: Path,
+    trust: dict[str, Any],
+    node_class: str,
+    without: tuple[str, ...] = (),
+    **overrides: Any,
 ) -> Path:
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(APP),
@@ -131,6 +135,8 @@ def render(
         **trust,
         **overrides,
     }
+    for name in without:
+        del settings[name]
     path = tmp_path / "nats.conf"
     path.write_text(env.get_template("nats.conf.j2").render(settings))
     return path
@@ -195,7 +201,7 @@ def test_every_entry_has_its_own_line(
 
 
 @pytest.mark.parametrize("node_class", ["voter", "storage"])
-def test_empty_routes_and_accounts_still_pass_the_server_check(
+def test_empty_accounts_still_pass_the_server_check(
     tmp_path: Path, trust: dict[str, Any], node_class: str
 ) -> None:
     config = render(tmp_path, trust, node_class, accounts={})
@@ -205,16 +211,106 @@ def test_empty_routes_and_accounts_still_pass_the_server_check(
         text=True,
         check=False,
     )
-    assert "routes: [\n  ]" in config.read_text()
     assert "resolver_preload: {\n}" in config.read_text()
     assert result.returncode == 0, result.stderr
 
 
-def test_jetstream_is_on_for_voters_only(tmp_path: Path, trust: dict[str, Any]) -> None:
-    voter = render(tmp_path, trust, "voter").read_text()
-    storage = render(tmp_path, trust, "storage").read_text()
-    assert "jetstream {" in voter
-    assert "jetstream {" not in storage
+def test_jetstream_is_on_for_voters_and_single_only(
+    tmp_path: Path, trust: dict[str, Any]
+) -> None:
+    for node_class, expected in {
+        "voter": True,
+        "storage": False,
+        "single": True,
+    }.items():
+        text = render(tmp_path, trust, node_class).read_text()
+        assert ("jetstream {" in text) is expected
+
+
+def _check_with_the_server(config: Path) -> None:
+    result = subprocess.run(
+        [_find_server(), "-t", "-c", config],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("node_class", ["voter", "storage"])
+def test_no_routes_means_no_cluster_block_and_no_route_secret(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    settings = {"route_user": None, "route_password": None}
+    config = render(tmp_path, trust, node_class, routes=[], **settings)
+    text = config.read_text()
+    assert "cluster" not in text
+    assert "authorization" not in text
+    _check_with_the_server(config)
+
+
+def test_single_with_no_routes_has_no_cluster_block_and_needs_no_secret(
+    tmp_path: Path, trust: dict[str, Any]
+) -> None:
+    config = render(
+        tmp_path,
+        trust,
+        "single",
+        without=("cluster_name", "cluster_addr", "cluster_port", "route_user")
+        + ("route_password", "route_auth_timeout"),
+    )
+    assert "cluster {" not in config.read_text()
+    assert "routes:" not in config.read_text()
+    _check_with_the_server(config)
+
+
+def test_a_voter_with_routes_keeps_its_cluster_block(
+    tmp_path: Path, trust: dict[str, Any]
+) -> None:
+    text = render(tmp_path, trust, "voter", routes=ROUTES).read_text()
+    assert text.count('cluster {\n  name: "tbhb"\n  host: "127.0.0.1"\n') == 1
+    assert "    timeout: 2\n  }\n  routes: [\n" in text
+    assert text.count("nats-route://") == len(ROUTES)
+    assert "  ]\n}\njetstream {\n" in text
+
+
+def test_voter_and_storage_configs_are_unchanged(
+    tmp_path: Path, trust: dict[str, Any]
+) -> None:
+    shared = {
+        "server_name": "n1",
+        "client_addr": "10.0.0.5",
+        "client_port": 4222,
+        "cluster_addr": "10.0.0.5",
+        "cluster_port": 6222,
+        "routes": ["10.0.0.9:6222"],
+        "route_password": "pw",
+        "log_file": "/l",
+        "log_size_limit": 1,
+        "store_dir": "/s",
+        "operator_jwt": "op",
+        "system_account": "sys",
+        "accounts": {"A1": "j1"},
+    }
+    head = (
+        'server_name: "n1"\nhost: "10.0.0.5"\nport: 4222\n\n'
+        'lame_duck_duration: "2m"\nlame_duck_grace_period: "10s"\n\n'
+        'log_file: "/l"\nlog_size_limit: 1\nlog_max_num: 7\n\n'
+        'cluster {\n  name: "tbhb"\n  host: "10.0.0.5"\n  port: 6222\n'
+        '  authorization {\n    user: "route"\n    password: "pw"\n    timeout: 2\n  }\n'
+        '  routes: [\n    "nats-route://route:pw@10.0.0.9:6222"\n  ]\n}\n'
+    )
+    tail = (
+        'operator: "op"\nsystem_account: "sys"\nresolver: MEMORY\n'
+        'resolver_preload: {\n  "A1": "j1"\n}\n'
+    )
+    expected = {
+        "voter": head + 'jetstream {\n  store_dir: "/s"\n}\n' + tail,
+        "storage": head + tail,
+    }
+    for node_class, text in expected.items():
+        config = render(tmp_path, trust, node_class, **shared)
+        assert config.read_text() == text
 
 
 def test_a_route_without_the_secret_fails(

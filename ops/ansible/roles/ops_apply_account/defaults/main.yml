@@ -1,0 +1,7 @@
+---
+# The account the controller's plays run as. It must exist already.
+ops_apply_account_user: ops
+ops_apply_account_home: "/home/{{ ops_apply_account_user }}"
+# The PATH a play sees in a session of the account.
+ops_apply_account_path: "{{ ops_apply_account_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# ops_apply_account_session_keys and ops_apply_account_repos come from the caller.

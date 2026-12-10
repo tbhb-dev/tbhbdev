@@ -15,13 +15,13 @@ from tbhbdev.content.issue.read_snapshot import (
     run_snapshot_read,
 )
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
-from tbhbdev.content_model import Refused, split_issue_record
+from tbhbdev.content.model import Refused, split_issue_record
 from tbhbdev.support import tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")

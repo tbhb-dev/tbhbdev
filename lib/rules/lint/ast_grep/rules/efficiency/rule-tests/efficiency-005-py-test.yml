@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: efficiency-005-py
+valid:
+  - |
+      for line in handle:
+          use(line)
+  - items = list(values)
+  - names = list(values)
+  - total = sum(values)
+invalid:
+  - lines = handle.readlines()
+  - |
+      for item in list(values):
+          use(item)
+  - total = sum(list(values))
+  - ordered = sorted(list(values))

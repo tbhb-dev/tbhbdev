@@ -1,6 +1,5 @@
 """Durable append-only audit records, required before any secret or HTTP call."""
 
-import hashlib
 import json
 import os
 import stat
@@ -11,6 +10,7 @@ lazy from pathlib import Path
 
 from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
+from tbhbdev.support.hashing import sha256_hex
 lazy from tbhbdev.admin.policy.rules import Decision
 lazy from tbhbdev.support.json import JSON
 
@@ -107,7 +107,7 @@ class Audit:
                 raise RefusedError(msg)
             data = block + data
             position = start
-        return hashlib.sha256(data.rpartition(b"\n")[2]).hexdigest()
+        return sha256_hex(data.rpartition(b"\n")[2])
 
     @staticmethod
     def same_file(directory: int, descriptor: int) -> None:
@@ -170,5 +170,5 @@ def record(
         "code": decision.code,
         "status": None,
         "phase": "before",
-        "body_sha256": hashlib.sha256(body).hexdigest(),
+        "body_sha256": sha256_hex(body),
     }

@@ -11,8 +11,7 @@ from pathlib import Path
 from typing import NoReturn, cast
 from urllib.parse import urlparse
 
-from tbhbdev import content_vet
-from tbhbdev.content import issues, org_fields
+from tbhbdev.content import issues, org_fields, vet
 from tbhbdev.content.issue.read import qualified_ref
 from tbhbdev.content.issue_client import GitHubClient
 from tbhbdev.content.issues import IssueRef
@@ -20,6 +19,7 @@ from tbhbdev.identity import trailers
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request.frontmatter import FrontmatterError, parse_frontmatter
+lazy from tbhbdev.support.json import JSON
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 LINT_PATH = Path(".github") / "ISSUE_CHECK_COMMENT.md"
@@ -32,17 +32,17 @@ _HELD_READINESS = frozenset({"Parked", "Needs info"})
 _COMMENT_MARKER = "<!-- tbhbdev:issue-check -->"
 
 
-def lint_draft(text: str, kind: str, schemas: Path) -> content_vet.CheckResult:
+def lint_draft(text: str, kind: str, schemas: Path) -> vet.CheckResult:
     """Lint issue text with optional YAML frontmatter."""
     try:
         metadata, body = parse_frontmatter(text)
     except FrontmatterError as exc:
-        return content_vet.CheckResult((content_vet.Finding("draft", "", str(exc)),))
+        return vet.CheckResult((vet.Finding("draft", "", str(exc)),))
     if metadata is not None and not isinstance(metadata, dict):
-        return content_vet.CheckResult(
-            (content_vet.Finding("draft", "", "Frontmatter must be a mapping."),)
+        return vet.CheckResult(
+            (vet.Finding("draft", "", "Frontmatter must be a mapping."),)
         )
-    return content_vet.lint(body, kind, schemas, metadata=metadata)
+    return vet.lint(body, kind, schemas, metadata=metadata)
 
 
 @dataclass(frozen=True)
@@ -70,14 +70,14 @@ def _emit(
 ) -> int:
     if json_output:
         payload = {
-            "schema_version": content_vet.SCHEMA_VERSION,
+            "schema_version": vet.SCHEMA_VERSION,
             "outcome": outcome,
             "findings": [asdict(f) for f in findings],
         }
         print(json.dumps(payload))
     else:
-        pinned = schemas == content_vet.SCHEMAS
-        ver = f"version {content_vet.SCHEMA_VERSION}" if pinned else schemas
+        pinned = schemas == vet.SCHEMAS
+        ver = f"version {vet.SCHEMA_VERSION}" if pinned else schemas
         print(f"schema: {ver}")
         for f in findings:
             print(f"{f.severity} {f.rule} [{f.section}] {f.message}")
@@ -85,7 +85,7 @@ def _emit(
     return {"pass": EXIT_PASS, "fail": EXIT_FAIL}.get(outcome, EXIT_ERROR)
 
 
-def issue_type_name(issue: dict[str, object]) -> str | None:
+def issue_type_name(issue: JSON) -> str | None:
     issue_type = issue.get("type")
     name = issue_type.get("name") if isinstance(issue_type, dict) else None
     return name if isinstance(name, str) else None
@@ -113,9 +113,7 @@ def _check_area_label(labels: object) -> list[CheckFinding]:
     return []
 
 
-def _check_parent(
-    client: GitHubClient, issue: dict[str, object], kind: str
-) -> list[CheckFinding]:
+def _check_parent(client: GitHubClient, issue: JSON, kind: str) -> list[CheckFinding]:
     expected = _PARENT_TYPES.get(kind)
     if expected is None:
         return []
@@ -140,7 +138,7 @@ def _check_parent(
 
 
 def _plan_readiness(
-    ref: IssueRef, client: GitHubClient, issue: dict[str, object], *, passed: bool
+    ref: IssueRef, client: GitHubClient, issue: JSON, *, passed: bool
 ) -> tuple[list[CheckFinding], str | None]:
     """Return the readiness warning and the target to write, without writing."""
     target = "Ready" if passed else "Draft"
@@ -221,7 +219,7 @@ def _vet_prose(body: str) -> None:
 def _prepare_comment(
     ref: IssueRef,
     client: GitHubClient,
-    issue: dict[str, object],
+    issue: JSON,
     findings: list[CheckFinding],
     *,
     passed: bool,
@@ -274,18 +272,17 @@ def _evaluate(
         _fail("api-error", "api", "Invalid issue body from API.")
     type_name = issue_type_name(issue)
     kind = (type_name or "").casefold()
-    if kind not in content_vet.WORK_VARIANTS:
+    if kind not in vet.WORK_VARIANTS:
         _fail("issue-type", "type", f"Unknown or missing issue type: {type_name!r}.")
     if (set_readiness or comment) and type_name not in APP_TYPES:
         _fail("issue-type", "type", f"The issues app cannot write a {type_name} issue.")
     body = trailers.LLM_LINES.sub("", raw_body or "").rstrip()
-    lint = content_vet.lint(f"# {issue['title']}\n\n{body}", kind, schemas)
+    lint = vet.lint(f"# {issue['title']}\n\n{body}", kind, schemas)
     findings = [
-        CheckFinding(f.code, content_vet.section(f), "error", f.message)
-        for f in lint.refusals
+        CheckFinding(f.code, vet.section(f), "error", f.message) for f in lint.refusals
     ]
     findings.extend(
-        CheckFinding(f.code, content_vet.section(f), "warning", f.message)
+        CheckFinding(f.code, vet.section(f), "warning", f.message)
         for f in lint.warnings
     )
     findings.extend(_check_area_label(issue.get("labels", [])))
@@ -308,7 +305,7 @@ def run(
     source: str,
     *,
     json_output: bool = False,
-    schemas: Path = content_vet.SCHEMAS,
+    schemas: Path = vet.SCHEMAS,
     set_readiness: bool = False,
     comment: bool = False,
 ) -> int:

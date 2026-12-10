@@ -1,20 +1,15 @@
 """Exercise coordinator launch through fake tools and run records."""
 
 import json
+import re
 import subprocess
 import time
 from importlib.metadata import PathDistribution
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 import pytest
-from agent_cli_example import run_agent
-from driver_scenarios import (
-    COMMIT,
-    CONFIG,
-    arguments,
-    command,
-    launch,
-)
+from agent_cli_example import command, launch, run_agent
 
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, metadata, model, transport
@@ -29,6 +24,7 @@ from tbhbdev.testing.builders.agent_driver import (
     Remote,
     setup,
 )
+from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -47,6 +43,43 @@ def test_default_launch_sends_unsandboxed_request(
     wire = json.loads((remote.state / "sample.request.json").read_text())
     assert wire["unsandboxed"] is True
     assert wire["authorized_by"] is None
+
+
+DNS_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+
+
+def test_launch_records_id_name_and_slug(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    remote = setup(tmp_path, monkeypatch)
+    mocker.patch.object(
+        agent_settings, "load", autospec=True, side_effect=lambda: CONFIG
+    )
+    assert launch(remote) == 0
+    record = json.loads(metadata.metadata_path("sample").read_text())
+    assert UUID(record["run_id"]).version == 7
+    assert record["run_name"] == "sample"
+    assert record["run_slug"] == coordinator.run_slug("sample", record["run_id"])
+    assert record["run_slug"].startswith("sample-")
+
+
+@pytest.mark.parametrize(
+    ("name", "short"),
+    [("Sample_Run", "sample-run"), ("_", "run"), ("a" * 64, "a" * 54)],
+)
+def test_slug_is_a_dns_label(name: str, short: str) -> None:
+    run_id = "01890a5d-ac96-774b-bcce-b302099a8057"
+    slug = coordinator.run_slug(name, run_id)
+    assert slug == f"{short}-099a8057"
+    assert DNS_LABEL.fullmatch(slug)
+    assert len(slug) <= 63
+
+
+def test_slug_differs_for_ids_in_one_millisecond() -> None:
+    first = "01890a5d-ac96-774b-bcce-b302099a8057"
+    second = "01890a5d-ac96-7c01-8a3f-5e11d2c4f6b9"
+    assert coordinator.run_slug("sample", first) == "sample-099a8057"
+    assert coordinator.run_slug("sample", second) == "sample-d2c4f6b9"
 
 
 def fake_installation(

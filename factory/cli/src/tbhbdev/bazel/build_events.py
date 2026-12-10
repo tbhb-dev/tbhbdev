@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-type Event = dict[str, object]
+    from tbhbdev.support.json import JSON
+
+type Event = JSON
 
 # Number of residual arguments that are target patterns for each command.
 PATTERN_LIMITS: dict[str | None, int | None] = {
@@ -31,7 +33,7 @@ def _message(event: Event, field: str) -> Event:
     return cast("Event", event.get(field, {}))
 
 
-def _cache_counts(actions: Event) -> dict[str, object]:
+def _cache_counts(actions: Event) -> JSON:
     """Hits and misses; 0 for a field Bazel's proto JSON omits, null with no message."""
     if "actionCacheStatistics" not in actions:
         return {"hits": None, "misses": None}
@@ -90,31 +92,44 @@ def _action_counts(runners: dict[str, int]) -> dict[str, int | None]:
     }
 
 
-def add_counts(lines: Iterable[str]) -> dict[str, int]:
-    """Sum the counts of the summary lines; a line without a count adds nothing."""
-    totals = dict.fromkeys(COUNT_KEYS, 0)
+def _json_records(lines: Iterable[str]) -> Iterable[tuple[Event, bool]]:
+    """Yield each record and whether its line was malformed."""
     for line in lines:
         try:
-            summary = json.loads(line)
+            record = json.loads(line)
         except json.JSONDecodeError:
-            continue
+            yield {}, True
+        else:
+            yield record, False
+
+
+def run_summary(
+    lines: Iterable[str],
+) -> tuple[dict[str, int], dict[str, object] | None]:
+    """Sum cache counts and return the first invocation by its start time."""
+    totals = dict.fromkeys(COUNT_KEYS, 0)
+    first = None
+    first_started = None
+    for summary, _ in _json_records(lines):
         for key in COUNT_KEYS:
-            totals[key] += summary.get(key) or 0
-    return totals
+            totals[key] += cast("int | None", summary.get(key)) or 0
+        started = cast("int | None", summary.get("started_ns"))
+        if started is not None and (first_started is None or started < first_started):
+            first_started = started
+            first = {
+                key: summary.get(key)
+                for key in ("wall_seconds", "server_start_seconds", "analysis_seconds")
+            }
+    return totals, first
 
 
-def summarize(lines: Iterable[str]) -> dict[str, object]:
+def summarize(lines: Iterable[str]) -> JSON:
     """Summarize the events available in a complete or interrupted build."""
     groups: defaultdict[str, list[Event]] = defaultdict(list)
     skipped_lines = 0
 
-    for line in lines:
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            skipped_lines += 1
-            continue
-
+    for event, malformed in _json_records(lines):
+        skipped_lines += malformed
         _collect(
             groups,
             event,
@@ -133,11 +148,17 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
     original = command_lines.get("original", {})
     chunks = _message(_first(_sections([original], "residual")), "chunkList")
     residual = cast("list[str]", chunks.get("chunk", []))
-    options = _sections(command_lines.values(), "command options")
-    pattern_file = any(
-        option.get("optionName") == "target_pattern_file"
-        for option in _repeated((_message(s, "optionList") for s in options), "option")
-    )
+    sections = _sections(command_lines.values(), "command options")
+    options = {
+        option.get("optionName"): option.get("optionValue")
+        for option in _repeated((_message(s, "optionList") for s in sections), "option")
+    }
+    startup_ms = _number(options.get("startup_time"))
+    # Bazel reports client startup on both cold and warm servers. The restart
+    # reason marks invocations in which it started a new server.
+    server_start_ms = startup_ms
+    if startup_ms is not None and not options.get("restart_reason"):
+        server_start_ms = 0
 
     # Query residuals can contain expressions, and run can pass arguments to a binary.
     residual = residual[: PATTERN_LIMITS.get(command, 0)]
@@ -150,7 +171,7 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
     patterns = residual or expanded or None
 
     wide = any(re.fullmatch(r"(?:@[^/]*//|//)?\.\.\.", p) for p in patterns or ())
-    classes = (("wide", wide), ("affected", pattern_file))
+    classes = (("wide", wide), ("affected", "target_pattern_file" in options))
 
     metrics = _first(groups["buildMetrics"])
     timing = _message(metrics, "timingMetrics")
@@ -170,6 +191,7 @@ def summarize(lines: Iterable[str]) -> dict[str, object]:
         "class": next((name for name, applies in classes if applies), "narrow"),
         "exit_code": code,
         "wall_ms": _number(timing.get("wallTimeInMs")),
+        "server_start_ms": server_start_ms,
         "analysis_ms": _number(timing.get("analysisPhaseTimeInMs")),
         "execution_ms": _number(timing.get("executionPhaseTimeInMs")),
         "actions_executed": _number(actions.get("actionsExecuted")),

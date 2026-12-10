@@ -4,6 +4,7 @@ import hashlib
 from dataclasses import FrozenInstanceError, replace
 
 import pytest
+
 from tbhbops.o11y import render
 
 ENV = {

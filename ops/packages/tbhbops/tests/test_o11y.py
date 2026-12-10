@@ -572,3 +572,51 @@ def test_temporal_dashboard_has_server_panels() -> None:
     exprs = [t["expr"] for p in panels.values() for t in p["targets"]]
     assert not any("pg_" in expr for expr in exprs)
     assert not any("container_memory" in expr or "cadvisor" in expr for expr in exprs)
+
+
+def _rule_proof_line(stdout: str, rc: int = 0) -> str:
+    """Render the proof play's debug message against a fake Grafana answer."""
+    (play,) = yaml.safe_load((ANSIBLE / "playbooks" / "o11y-proof.yml").read_text())
+    env = jinja2.nativetypes.NativeEnvironment()
+    env.filters["from_json"] = json.loads
+    # Ansible's `bool` filter is not part of Jinja2; mirror its string handling.
+    env.filters["bool"] = lambda value: (
+        value
+        if isinstance(value, bool)
+        else str(value).strip().lower() in {"1", "true", "t", "yes", "y", "on"}
+    )
+    context = dict(play["vars"]) | {
+        "o11y_proof_read": {"rc": rc, "stdout": stdout},
+        "inventory_hostname": "o11y-a",
+    }
+    task = play["tasks"][1]
+    for name, template in task["vars"].items():
+        context[name] = env.from_string(template).render(**context)
+    return " ".join(
+        env.from_string(task["ansible.builtin.debug"]["msg"]).render(**context).split()
+    )
+
+
+def test_rule_proof_passes_when_grafana_loads_the_rule() -> None:
+    line = _rule_proof_line(json.dumps({"uid": "host-health-stale"}))
+    assert (
+        line
+        == "PROOF o11y PASS o11y-a: Grafana loaded the alert rule host-health-stale"
+    )
+
+
+@pytest.mark.parametrize(
+    ("stdout", "rc"), [("", 1), (json.dumps({"uid": "another-rule"}), 0)]
+)
+def test_rule_proof_fails_when_the_rule_is_missing(stdout: str, rc: int) -> None:
+    assert _rule_proof_line(stdout, rc).startswith("PROOF o11y FAIL o11y-a")
+
+
+def test_rule_proof_reads_without_changing_the_stack() -> None:
+    (play,) = yaml.safe_load((ANSIBLE / "playbooks" / "o11y-proof.yml").read_text())
+    read = play["tasks"][0]
+    assert play["hosts"] == "o11y"
+    assert read["check_mode"] is False
+    assert read["changed_when"] is False
+    assert read["failed_when"] is False
+    assert "ansible.builtin.command" in read

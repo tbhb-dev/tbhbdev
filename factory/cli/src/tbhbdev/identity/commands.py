@@ -2,11 +2,12 @@
 # Copyright Tony Burns
 """Interpret shell command text for agent attribution and commit stamping."""
 
-import hashlib
 import re
 import shlex
 from itertools import dropwhile, takewhile
 from pathlib import PurePath
+
+from tbhbdev.support.hashing import sha256_text_hex
 
 # A control character, or the octal escape macOS ps writes for one.
 CONTROL = re.compile(r"\\(?:0[0-3][0-7]|177)|[\x00-\x1f\x7f]")
@@ -56,7 +57,7 @@ def flat(cmd: str) -> str:
 def cmd_hashes(cmd: str) -> list[str]:
     """SHA-256 of a command as given, stripped (the harness may trim it) and flat."""
     forms = (cmd, cmd.strip(), flat(cmd), flat(cmd).strip())
-    return sorted({hashlib.sha256(c.encode()).hexdigest() for c in forms})
+    return sorted({sha256_text_hex(c) for c in forms})
 
 
 def command_candidates(cmdline: str) -> list[str]:

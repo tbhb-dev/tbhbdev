@@ -4,10 +4,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import make_run
 
-from tbhbdev.agent import runfiles, settings, worktree_mirror
+from tbhbdev.agent import runfiles, settings
 from tbhbdev.agent.run_host import dispatcher, paths
+from tbhbdev.agent.worktree import mirror as worktree_mirror
+from tbhbdev.testing.builders.agent_host_example import make_run
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

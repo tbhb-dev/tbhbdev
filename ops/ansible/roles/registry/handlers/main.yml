@@ -1,0 +1,7 @@
+---
+- name: Restart the registry
+  ansible.builtin.command:
+    argv: [docker, compose, restart, zot]
+    chdir: "{{ registry_dir }}"
+  changed_when: true
+  when: not ansible_check_mode

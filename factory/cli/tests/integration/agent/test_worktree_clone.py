@@ -5,20 +5,18 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from agent_host_example import (
+
+from tbhbdev.agent import worktree_checkout
+from tbhbdev.agent.model import Invalid, Profile
+from tbhbdev.agent.worktree import clone as worktree_clone
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.agent.worktree import mirror as worktree_mirror
+from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,
     repository,
     run_request,
 )
-
-from tbhbdev.agent import (
-    worktree_checkout,
-    worktree_clone,
-    worktree_git,
-    worktree_mirror,
-)
-from tbhbdev.agent.model import Invalid, Profile
 
 
 def test_copying_clone_has_no_shared_object_inode(tmp_path: Path) -> None:
@@ -52,7 +50,7 @@ def test_clone_destination_is_exclusive(
     def unexpected(*_args: object) -> str:
         pytest.fail("git must not touch an existing destination")
 
-    monkeypatch.setattr(worktree_git, "git", unexpected)
+    monkeypatch.setattr(worktree_git, "run", unexpected)
     with pytest.raises(FileExistsError):
         worktree_clone.clone_run(
             tmp_path / "mirror", workspace, "example", Profile.BUILD
@@ -74,7 +72,7 @@ def test_clone_directory_mode_is_private_before_git(
         return ""
 
     monkeypatch.setattr(Path, "mkdir", mkdir)
-    monkeypatch.setattr(worktree_git, "git", git_command)
+    monkeypatch.setattr(worktree_git, "run", git_command)
     worktree_clone.clone_run(
         tmp_path / "mirror", tmp_path / "workspace", "example", Profile.BUILD
     )
@@ -139,7 +137,7 @@ def test_git_shape_follows_checkout_and_hooks_and_supports_real_commits(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, clone = repository(tmp_path)
-    original_git = worktree_git.git
+    original_git = worktree_git.run
     original_shape = worktree_clone.prepare_git
     checked: list[str] = []
 
@@ -158,7 +156,7 @@ def test_git_shape_follows_checkout_and_hooks_and_supports_real_commits(
         checked.append("shape")
         original_shape(path)
 
-    monkeypatch.setattr(worktree_git, "git", git_before_shape)
+    monkeypatch.setattr(worktree_git, "run", git_before_shape)
     monkeypatch.setattr(worktree_clone, "prepare_git", shape_after_hooks)
     workspace = worktree_checkout.create(clone, "shape", run_request())
     assert checked == ["checkout", "shape"]
@@ -201,7 +199,7 @@ def test_build_git_uses_the_run_gh_credential(
 ) -> None:
     mirror = tmp_path / "mirror"
     mirror.mkdir()
-    worktree_git.git(mirror, "init", "--bare", "--template=")
+    worktree_git.run(mirror, "init", "--bare", "--template=")
     clone = tmp_path / "clone"
     worktree_clone.clone_run(
         mirror, clone, "https://example.test/repo.git", Profile.BUILD

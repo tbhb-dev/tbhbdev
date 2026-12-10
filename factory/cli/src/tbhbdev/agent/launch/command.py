@@ -23,7 +23,7 @@ from tbhbdev.config import agent as config
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
-from tbhbdev.support import ssh
+from tbhbdev.support import arguments, ssh
 
 if TYPE_CHECKING:
     from tbhbdev.agent.launch.decisions.metadata import Run
@@ -155,8 +155,9 @@ def _execute(args: argparse.Namespace) -> int:
     body = json.dumps(request.to_dict(run.request))
     inputs = transport.Inputs(body, prompt_text, schema_text, run.owner)
     try:
-        left = deadline - time.monotonic()
-        ship.send(loaded, run.host, run, bundle, inputs, left, scan.text)
+        shipping = time.monotonic()
+        ship.send(loaded, run.host, run, bundle, inputs, deadline - shipping, scan.text)
+        owner = transport.Stdin(run.owner, f"{time.monotonic() - shipping}\n".encode())
         cmd = bootstrap.start(
             run.name,
             loaded.sockets_dir,
@@ -164,7 +165,6 @@ def _execute(args: argparse.Namespace) -> int:
             (run.cli_sha256, scan.sha256),
             steer=args.steer,
         )
-        owner = transport.Stdin(run.owner)
         transport.call(
             loaded, run.host, cmd, owner, timeout=deadline - time.monotonic()
         )
@@ -182,10 +182,9 @@ def _execute(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
-    try:
-        args = build_parser(prog).parse_args(argv)
-    except SystemExit as exc:
-        return int(exc.code or 0)
+    args = arguments.parse(build_parser(prog), argv)
+    if isinstance(args, int):
+        return args
     try:
         stopped = dispatch.refuse_while_stopped()
         result = _execute(args) if stopped is None else stopped

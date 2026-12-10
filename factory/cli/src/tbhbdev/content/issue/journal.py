@@ -13,14 +13,14 @@ from subprocess import CalledProcessError  # nosec B404
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 from tbhbdev.support import locks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 
     from tbhbdev.content.issue_client import Client, IssueRef
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 
 ADD_ITEM = """mutation($project: ID!, $content: ID!) {

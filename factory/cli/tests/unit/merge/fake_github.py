@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from tbhbdev.merge.command import main
+from tbhbdev.testing.files import read_jsonl
 
 FIXTURE = Path(__file__).parents[1] / "pull_request" / "testdata" / "passing-draft.md"
 
@@ -134,6 +135,9 @@ class Tools:
             "merge_rc": 0,
             "merge_out": "merged\n",
             "merge_err": "",
+            "edit_rc": 0,
+            "edit_out": "",
+            "edit_err": "",
             "repo_rc": 0,
             "repo_out": "PUBLIC\\n",
             "repo_err": "",
@@ -183,7 +187,11 @@ class Tools:
             "url": f"https://github.com/{TARGET}/pull/12",
         }
         data.update(fields)
+        rollup = data["statusCheckRollup"]
+        count = data.pop("rollup_total", len(rollup) if isinstance(rollup, list) else 0)
+        last = {"commit": {"statusCheckRollup": {"contexts": {"totalCount": count}}}}
         pull = {
+            "commits": {"nodes": [last]},
             "headRefOid": head,
             "reviewDecision": data["reviewDecision"],
             "reviews": {
@@ -200,14 +208,10 @@ class Tools:
         )
 
     def scanned(self) -> list[dict[str, object]]:
-        log = self.bin / "gitleaks.log"
-        if not log.exists():
-            return []
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        return read_jsonl(self.bin / "gitleaks.log")
 
     def calls(self) -> list[dict[str, object]]:
-        log = self.bin / "gh.log"
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        return read_jsonl(self.bin / "gh.log")
 
 
 def amend(tools: Tools, **spec: object) -> None:
@@ -217,10 +221,7 @@ def amend(tools: Tools, **spec: object) -> None:
 
 
 def repo_reads(tools: Tools) -> list[dict[str, object]]:
-    log = tools.bin / "gh.repo.log"
-    if not log.exists():
-        return []
-    return [json.loads(line) for line in log.read_text().splitlines()]
+    return read_jsonl(tools.bin / "gh.repo.log")
 
 
 def read_back(message: str) -> str:

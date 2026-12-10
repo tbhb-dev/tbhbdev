@@ -13,7 +13,10 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 filegroup(
     name = "schema_files",
     srcs = glob(["schemas/*.cue"]),
-    visibility = ["//factory/cli/src/tbhbdev:__pkg__"],
+    visibility = [
+        "//factory/cli/src/tbhbdev:__pkg__",
+        "//factory/cli/src/tbhbdev/content:__pkg__",
+    ],
 )
 
 filegroup(
@@ -35,7 +38,7 @@ from pathlib import Path
 
 import yaml
 
-from tbhbdev.content_model import normalize
+from tbhbdev.content.model import normalize
 
 SHARED = Path("factory/cli/schemas")
 PM = Path("factory/cli/src/tbhbdev/pm/schemas")
@@ -108,7 +111,7 @@ py_test(
     ],
     main = "vet_schemas.py",
     deps = [
-        "//factory/cli/src/tbhbdev:content_model",
+        "//factory/cli/src/tbhbdev/content:model",
         "@cli_pip//pyyaml",
     ],
 )

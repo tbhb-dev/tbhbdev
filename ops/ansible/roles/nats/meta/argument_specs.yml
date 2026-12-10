@@ -14,32 +14,43 @@ argument_specs:
         type: str
         required: false
         default: voter
-        choices: [voter, storage]
+        choices: [voter, storage, single]
         description: >-
           voter runs JetStream under systemd. storage runs a routing server with JetStream off in a
-          container under Container Manager's Docker and ignores the backup variables.
+          container under Container Manager's Docker and ignores the backup variables. single runs one
+          server outside a cluster with JetStream on in a container with a named Docker volume. It keeps
+          its config under nats_single_config_dir, leaves the systemd unit, /etc/nats and
+          /var/lib/nats alone, and ignores the cluster, route and backup variables.
       nats_storage_image:
         type: str
         required: false
-        description: Server image pinned by digest. The storage host class needs it.
+        description: Server image pinned by digest. The storage and single host classes need it.
       nats_bind_addr:
         type: str
         required: true
         description: Address for the client, cluster and monitor listeners.
       nats_cluster_name:
         type: str
-        required: true
-        description: Cluster name shared by every server.
+        required: false
+        description: Cluster name shared by every server. The voter and storage host classes need it.
       nats_routes:
         type: list
         elements: str
-        required: true
-        description: HOST:PORT of the other servers' cluster ports.
+        required: false
+        default: []
+        description: >-
+          HOST:PORT of the other servers' cluster ports. When the list is empty the config has
+          no cluster block and the route password is not needed. The single host class has no routes.
       nats_route_password:
         type: str
-        required: true
+        required: false
         no_log: true
-        description: Password the servers authenticate to each other with.
+        description: Password the servers authenticate to each other with. Needed when there are routes.
+      nats_cpu_quota:
+        type: str
+        required: false
+        default: ""
+        description: CPU quota of the voter's unit, such as 150%. The unit sets none while it is empty.
       nats_operator_jwt:
         type: str
         required: true
@@ -54,6 +65,43 @@ argument_specs:
         required: true
         no_log: true
         description: Account JWT by public key, preloaded into the memory resolver.
+      nats_container_name:
+        type: str
+        required: false
+        default: nats
+        description: >-
+          Container name of the storage and single host classes, also the Compose project and the
+          prefix of the data volume.
+      nats_client_port:
+        type: int
+        required: false
+        default: 4222
+        description: Client port.
+      nats_cluster_port:
+        type: int
+        required: false
+        default: 6222
+        description: Cluster port.
+      nats_monitor_port:
+        type: int
+        required: false
+        default: 8222
+        description: Monitor port, served on the loopback address.
+      nats_memory_max:
+        type: str
+        required: false
+        default: 4G
+        description: Memory cap, as the systemd limit of a voter and as mem_limit of a container.
+      nats_cpus:
+        type: float
+        required: false
+        default: 1
+        description: CPU limit of the single host class's container.
+      nats_environment:
+        type: str
+        required: false
+        default: lab
+        description: Value of the environment label on the single host class's container.
       nats_otlp_endpoint:
         type: str
         required: false

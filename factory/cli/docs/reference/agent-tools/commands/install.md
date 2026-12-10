@@ -10,7 +10,7 @@ type: Reference
 
 `install` installs the git hooks and the user-level harness hooks.
 
-Run `tbhbdev install cli REVISION` to upgrade the command-line tool. The installer checks the new executable's version and sends an empty event to its `guard-gh-poll` hook before replacing the live symlink. A failed probe leaves the current executable in place. After the switch, the new executable refreshes the user-level harness configurations. If that refresh fails, correct the reported configuration error and repeat the install. Sessions that cache hook commands at startup need to restart to load the refreshed commands.
+Run `tbhbdev install cli REVISION` to upgrade the command-line tool. The installer checks the new executable's version, has it refresh the user-level harness configurations, and sends an empty event to its `guard-gh-poll` hook before replacing the live symlink. A failed probe leaves the current executable in place, and the refreshed hook files stay. If the refresh fails, correct the reported configuration error and repeat the install. Sessions that cache hook commands at startup need to restart to load the refreshed commands.
 
 Run `tbhbdev install` once on each host, from a clone of a tbhb-dev repository.
 It installs Git hooks, updates harness settings and installs the tools those hooks use.

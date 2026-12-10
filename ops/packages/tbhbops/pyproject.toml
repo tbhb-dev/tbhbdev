@@ -90,6 +90,15 @@ source_paths = ["src"]
 also_copy = ["src"]
 pytest_add_cli_args_test_selection = ["tests"]
 
+[tool.ruff]
+line-length = 88
+target-version = "py315"
+
+[tool.deptry]
+# The testing package holds test code, which imports pytest and stays out of
+# the wheel.
+extend_exclude = ["src/tbhbops/testing"]
+
 [tool.uv.build-backend]
 wheel-exclude = ["tbhbops/testing/**"]
 

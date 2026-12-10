@@ -27,12 +27,13 @@ cli_py_library(
     srcs = ["review.py"],
     data = [":data"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":review_doc",
         ":review_policy",
         ":threads",
-        "//factory/cli/src/tbhbdev:content_review",
+        "//factory/cli/src/tbhbdev/content:review",
         "//factory/cli/src/tbhbdev/pull_request:attribution",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
@@ -54,11 +55,12 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":inline",
-        "//factory/cli/src/tbhbdev:content_review",
+        "//factory/cli/src/tbhbdev/content:review",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
         "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support:vale",
     ],
@@ -68,8 +70,9 @@ cli_py_library(
     name = "inline",
     srcs = ["inline.py"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:content_model"],
+    deps = ["//factory/cli/src/tbhbdev/content:model"],
 )
 
 cli_py_library(
@@ -77,6 +80,7 @@ cli_py_library(
     srcs = ["review_policy.py"],
     data = [":data"],
     imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",

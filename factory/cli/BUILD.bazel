@@ -151,6 +151,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/agent/launch:package_files",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:package_files",
         "//factory/cli/src/tbhbdev/agent/run_host:package_files",
+        "//factory/cli/src/tbhbdev/agent/worktree:package_files",
         "//factory/cli/src/tbhbdev/bazel:package_files",
         "//factory/cli/src/tbhbdev/build_launch:package_files",
         "//factory/cli/src/tbhbdev/config:package_files",
@@ -221,6 +222,12 @@ filegroup(
         "//factory/cli/tests:__subpackages__",
         "//factory/github-metrics/internal/review:__pkg__",
     ],
+)
+
+filegroup(
+    name = "repo_settings_example",
+    srcs = ["docs/reference/alpha/repo-settings.example.toml"],
+    visibility = ["//factory/cli/tests/unit/repo:__pkg__"],
 )
 
 filegroup(
@@ -406,6 +413,38 @@ sh_test(
     }),
 )
 
+# Efficiency rules: no per-item gh spawn, no sleep in an item loop, no one-use list.
+# Files that still breach a rule are listed in the baseline, which may only shrink
+# (see lib/rules/lint/check_lint_baselines.py).
+ast_grep_lint(
+    name = "ast_grep_efficiency_scan",
+    srcs = [
+        ":source_files",
+        "//factory/cli/tests:package_files",
+    ],
+    baseline = "efficiency_baseline.txt",
+    rule_dirs = ["@tbhb_rules//lint/ast_grep:efficiency_rules"],
+)
+
+genrule(
+    name = "ast_grep_efficiency_script",
+    outs = ["ast_grep_efficiency.sh"],
+    cmd = "printf '#!/usr/bin/env bash\\nexec \"$$TEST_SRCDIR/$$SCAN_RLOCATIONPATH\"\\n' > $@",
+    executable = True,
+)
+
+sh_test(
+    name = "ast_grep_efficiency",
+    srcs = [":ast_grep_efficiency_script"],
+    data = [":ast_grep_efficiency_scan"],
+    env = {"SCAN_RLOCATIONPATH": "$(rlocationpath :ast_grep_efficiency_scan)"},
+    # Tech debt: validate the ast-grep and Git subprocesses on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 # A clean scan: no module under src or tests may import annotations from __future__.
 ast_grep_lint(
     name = "ast_grep_no_future_annotations",
@@ -442,11 +481,15 @@ sh_test(
     }),
 )
 
-# B101 flags every assert, and asserts are pytest's API.
+# B101 flags every assert, and asserts are pytest's API: the tests and the
+# testing package, which holds test code, are out of scope.
 bandit_test(
     name = "bandit_test",
     srcs = CLI_CHECK_INPUTS,
-    exclude = ["factory/cli/tests/*"],
+    exclude = [
+        "factory/cli/src/tbhbdev/testing/*",
+        "factory/cli/tests/*",
+    ],
 )
 
 # deptry checks pyproject.toml's dependencies against the Python under src.

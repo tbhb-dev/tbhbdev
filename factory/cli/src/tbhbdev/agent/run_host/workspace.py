@@ -3,39 +3,43 @@
 import json
 from pathlib import Path
 
-from tbhbdev.agent import (
-    credentials,
-    push,
-    runfiles,
-    worktree_checkout,
-    worktree_errors,
-)
+from tbhbdev.agent import credentials, push, runfiles, worktree_checkout
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Harness, Profile, RunPaths
 from tbhbdev.agent.run_host import bazel_cache, environment, preflight, telemetry
 from tbhbdev.agent.run_host.paths import planned_paths
 from tbhbdev.agent.run_host.state import Prepared, Run
+from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.install import hooks, trust
 
 
 def prepare_workspace(run: Run) -> Prepared:
     paths = planned_paths(run)
     value, _ = preflight.resolve_harness(run, paths)
-    if run.request.profile is Profile.SCRATCH:
-        # A scratch run has no repository: no clone, mirror, branch or push.
-        with worktree_errors.preparation_step("scratch directory"):
-            workspace = Path(paths.worktree)
-            runfiles.private_dir(workspace.parent)
-            workspace.mkdir(mode=0o700)
-    else:
-        workspace = worktree_checkout.create(
-            Path(repo.clone_path(run.home, run.request.repo)),
-            run.files.name,
-            run.request,
-            lambda: credentials.fetch_token(run.request, run.settings),
-            hook_env=environment.hook_environment(value),
-        )
+    steps = dict.fromkeys(("hook install", "hook verification"), 0.0)
+    token = worktree_errors.step_seconds.set(steps)
+    try:
+        with run.measure_setup("worktree"):
+            if run.request.profile is Profile.SCRATCH:
+                # A scratch run has no repository.
+                with worktree_errors.preparation_step("scratch directory"):
+                    workspace = Path(paths.worktree)
+                    runfiles.private_dir(workspace.parent)
+                    workspace.mkdir(mode=0o700)
+            else:
+                workspace = worktree_checkout.create(
+                    Path(repo.clone_path(run.home, run.request.repo)),
+                    run.files.name,
+                    run.request,
+                    lambda: credentials.fetch_token(run.request, run.settings),
+                    hook_env=environment.hook_environment(value),
+                )
+    finally:
+        worktree_errors.step_seconds.reset(token)
+    hooks_seconds = sum(steps.values())
+    run.setup_steps["hooks"] = hooks_seconds
+    run.setup_steps["worktree"] -= hooks_seconds
     with worktree_errors.preparation_step("credential delivery"):
         delivery = credentials.deliver(run.request, run.settings, run.tmpdir)
     paths = RunPaths(
@@ -57,19 +61,18 @@ def prepare_workspace(run: Run) -> Prepared:
             runfiles.private_dir(Path(paths.codex_home))
             source = runfiles.private_dir(run.home / ".codex") / "auth.json"
             before = credentials.auth_copy(source, Path(paths.codex_home) / "auth.json")
-        with worktree_errors.preparation_step("codex config"):
+        with (
+            run.measure_setup("hooks"),
+            worktree_errors.preparation_step("codex config"),
+        ):
             prepare_codex_config(Path(paths.codex_home), run.settings.otel_endpoint)
     start = None
     if run.request.profile is Profile.BUILD and not run.request.no_commit:
         with worktree_errors.preparation_step("stop hook baseline"):
             start = push.head(workspace, f"agent/{run.files.name}")
-    return Prepared(
-        paths,
-        delivery,
-        before,
-        bazel_cache.bazel_bases(run.home, str(workspace)),
-        start,
-    )
+    with run.measure_setup("caches"):
+        bases = bazel_cache.bazel_bases(run.home, str(workspace))
+    return Prepared(paths, delivery, before, bases, start, run.setup_steps)
 
 
 def prepare_codex_config(home: Path, endpoint: str | None) -> None:

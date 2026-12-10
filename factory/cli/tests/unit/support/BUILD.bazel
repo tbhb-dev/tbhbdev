@@ -19,6 +19,17 @@ filegroup(
 )
 
 cli_py_test(
+    name = "test_arguments",
+    srcs = ["test_arguments.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:arguments",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
     name = "test_git_io",
     srcs = ["test_git_io.py"],
     imports = ["../.."],
@@ -30,6 +41,13 @@ cli_py_test(
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
+)
+
+cli_py_test(
+    name = "test_hashing",
+    srcs = ["test_hashing.py"],
+    imports = ["../.."],
+    deps = ["//factory/cli/src/tbhbdev/support:hashing"],
 )
 
 cli_py_test(
@@ -53,6 +71,16 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:resolve",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_timestamps",
+    srcs = ["test_timestamps.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:timestamps",
+        "//factory/cli/tests:conftest",
     ],
 )
 
@@ -81,5 +109,16 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_sealed_box",
+    srcs = ["test_sealed_box.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/support:sealed_box",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//cryptography",
     ],
 )

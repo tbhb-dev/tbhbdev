@@ -43,8 +43,17 @@
         - {path: /home/example-user/fixture/tbhbdev, mode: '0700'}
         - {path: "{{ ['/home/example-user/.config', 'tbhbdev'] | join('/') }}", mode: '0700'}
         - {path: "{{ ['/home/example-user/.config', 'tbhbdev', 'secrets'] | join('/') }}", mode: '0700'}
+        - {path: "{{ ['/'.join(('/home', 'agent', '.config')), 'gitleaks'] | join('/') }}", mode: '0700'}
         # An existing root that is too open: the role tightens it.
         - {path: /home/example-user/Code, mode: '0755'}
+    # An earlier provisioning run installed the private scan config; the role removes it.
+    - name: Leave the old host scan config in the agent's home
+      ansible.builtin.copy:
+        dest: "{{ ['/'.join(('/home', 'agent', '.config')), 'gitleaks', 'private.toml'] | join('/') }}"
+        content: old host copy
+        owner: agent
+        group: devel
+        mode: '0600'
     - name: Install mise, leaving uv absent until the role provisions it
       ansible.builtin.copy:
         src: mise
@@ -96,9 +105,10 @@
               git config user.name Molecule
               git config user.email molecule@example.invalid
               echo first > tracked
-              printf '[project]\nname = "tbhbdev"\nversion = "0"\n' > pyproject.toml
+              mkdir -p factory/cli
+              printf '[project]\nname = "tbhbdev"\nversion = "0"\n' > factory/cli/pyproject.toml
               git add tracked
-              git add pyproject.toml
+              git add factory/cli/pyproject.toml
               git commit --quiet -m first
               git push --quiet origin main
             )

@@ -126,7 +126,7 @@ class Ident:
     model: str | None = None
     effort: str | None = None
     surface: str | None = None
-    launch: str | None = None
+    run: str | None = None
     started_at: str | None = None
 
     @classmethod
@@ -146,8 +146,8 @@ class Ident:
         found = {
             "effort": self.effort,
             "harness": self.harness,
-            "launch": self.launch,
             "model": self.model,
+            "run": self.run,
             "session": self.root,
             "started_at": self.started_at,
             "subagent": self.subagent,

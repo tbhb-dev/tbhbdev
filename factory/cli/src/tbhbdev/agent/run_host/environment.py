@@ -2,6 +2,7 @@
 
 import shlex
 from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
 
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.bundle import stamp as bundle_stamp
@@ -19,6 +20,9 @@ from tbhbdev.agent.model import (
     RunRequest,
     Settings,
 )
+
+if TYPE_CHECKING:
+    from tbhbdev.support.json import JSON
 
 LINUX_LANG = "C.UTF-8"
 MACOS_LANG = "en_US.UTF-8"
@@ -46,7 +50,7 @@ def _check(host: Host, *, account: str) -> None:
         raise Invalid(message)
 
 
-def _hooks(program: str) -> dict[str, object]:
+def _hooks(program: str) -> JSON:
     """The settings' hooks: the Agent model guard and the shell-call recorder.
 
     A launch may name any model. Hooks stay on for this, so the user's own

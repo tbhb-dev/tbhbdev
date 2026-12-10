@@ -8,6 +8,7 @@ import pytest
 from tbhbdev.identity import verify_range
 from tbhbdev.identity.commit import policy as identity_commit_policy
 from tbhbdev.identity.verify_range import main as verify_main
+from tbhbdev.testing.git import git
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,13 +36,7 @@ class Repository:
         self.base = self.commit(parents=[])
 
     def git(self, *args: str, data: str | None = None) -> str:
-        return subprocess.run(
-            ["git", "-C", str(self.path), *args],
-            input=data,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
+        return git(self.path, *args, data=data)
 
     def commit(
         self,
@@ -675,10 +670,10 @@ def test_git_decodes_bytes_without_newline_translation(
     )
 
 
-def test_a_commit_with_launch_and_started_at_passes(repo: Repository) -> None:
+def test_a_commit_with_run_and_started_at_passes(repo: Repository) -> None:
     value = (
-        "LLM effort=high;harness=codex:0.164.0;launch=sha-256-64:0a1b2c3d4e5f6071;"
-        "model=openai:gpt-6.1-sol;session=sha-256-64:fb2bbc10b42a2d56;"
+        "LLM effort=high;harness=codex:0.164.0;"
+        "model=openai:gpt-6.1-sol;run=sha-256-64:0a1b2c3d4e5f6071;session=sha-256-64:fb2bbc10b42a2d56;"
         "started_at=2026-11-14T00:02:41Z;surface=exec"
     )
     tip = repo.commit(message=f"feat: example\n\nGenerated-by: {value}\n")

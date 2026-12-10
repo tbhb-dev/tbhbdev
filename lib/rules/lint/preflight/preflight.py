@@ -74,8 +74,10 @@ AGENT_CHECKS = (
     "prose",
     "lint-baselines",
     "pr-size",
+    "design-report",
     "commit-subjects",
 )
+ROOT_MODULE_FILES = frozenset({"MODULE.bazel", "MODULE.bazel.lock"})
 ALWAYS = (
     *RANGE_TARGETS,
     *FIXED_COMMANDS,
@@ -93,6 +95,26 @@ def type_checks_for(paths: list[str]) -> tuple[str, ...]:
         for name, (prefix, _) in TYPE_CHECKS.items()
         if any(path.startswith(prefix) for path in paths)
     )
+
+
+def cli_paths_changed(paths: list[str]) -> bool:
+    return any(path.startswith("factory/cli/") for path in paths)
+
+
+def agent_checks_for(paths: list[str]) -> tuple[str, ...]:
+    """The stages a run records before a push.
+
+    cli-coverage joins for a factory/cli change: CI's coverage job took a median
+    of 3 m 14 s over five recent factory/cli PR heads, under the 5 m limit.
+    module-tidy joins for module files.
+    """
+    module_changed = any(
+        path in ROOT_MODULE_FILES or path.rpartition("/")[2] == "go.mod"
+        for path in paths
+    )
+    coverage = ("cli-coverage",) if cli_paths_changed(paths) else ()
+    tidy = ("module-tidy",) if module_changed else ()
+    return (*AGENT_CHECKS, *coverage, *tidy)
 
 
 def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
@@ -618,7 +640,9 @@ async def stage(
     paths: list[str],
 ) -> Outcome:
     if name == "cli-coverage" and not (
-        explicit or await cli_tests_affected(scratch, paths)
+        cli_paths_changed(paths)
+        if explicit
+        else await cli_tests_affected(scratch, paths)
     ):
         say(f"Skipping {name}: no CLI test affected")
         return None
@@ -677,15 +701,18 @@ async def finalize_records(
     results: list[tuple[str, Outcome]],
     check: str | None,
     recorded: set[str] | None,
+    paths: list[str],
 ) -> None:
     """Record or invalidate the passing preflight results after a run."""
     if not check:
         await record_result(revisions, results)
     elif False in (outcome for _, outcome in results):
         await invalidate_passing_records(revisions)
-    elif recorded is not None and set(AGENT_CHECKS).issubset(recorded):
+    elif recorded is not None and set(agent_checks_for(paths)).issubset(recorded):
         await record_result(
-            revisions, [(name, True) for name in AGENT_CHECKS], suffix=".agent"
+            revisions,
+            [(name, True) for name in agent_checks_for(paths)],
+            suffix=".agent",
         )
 
 
@@ -728,7 +755,7 @@ async def main() -> int:
     results, recorded = await run_checks(checks, revisions, scratch, args.check, paths)
     sys.stdout.write(summary(results, args.base) + "\n")
     passed = False not in (outcome for _, outcome in results)
-    await finalize_records(revisions, results, args.check, recorded)
+    await finalize_records(revisions, results, args.check, recorded, paths)
     word = "pass" if passed else "fail"
     say(f"Preflight finished in {clock() - started:.0f} s: {word}")
     reports = {"design-report.md", "agent-capacity.sarif"}

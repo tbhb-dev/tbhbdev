@@ -32,13 +32,14 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":examples",
         ":fake_github",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/identity/commit:policy",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:github",
+        "//factory/cli/src/tbhbdev/testing:files",
+        "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
@@ -55,12 +56,13 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":examples",
         ":fake_github",
         "//factory/cli/src/tbhbdev/identity:storage",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/merge:write",
+        "//factory/cli/src/tbhbdev/testing:files",
+        "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
@@ -76,6 +78,7 @@ cli_py_test(
         ":conftest",
         ":fake_github",
         "//factory/cli/src/tbhbdev/merge:github",
+        "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -88,13 +91,13 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":examples",
         ":fake_github",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/merge:body",
         "//factory/cli/src/tbhbdev/merge:compose",
         "//factory/cli/src/tbhbdev/merge:github",
         "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -105,14 +108,10 @@ cli_py_library(
     srcs = ["fake_github.py"],
     imports = ["../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/merge:command"],
-)
-
-cli_py_library(
-    name = "examples",
-    srcs = ["examples.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/merge:command",
+        "//factory/cli/src/tbhbdev/testing:files",
+    ],
 )
 
 cli_py_test(
@@ -136,8 +135,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":examples",
         "//factory/cli/src/tbhbdev/merge:evidence",
+        "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -149,11 +148,11 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":examples",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/merge:message",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:description",
+        "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -190,8 +189,8 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
-        ":examples",
         "//factory/cli/src/tbhbdev/merge:renovate",
+        "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -244,9 +243,8 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":examples",
         ":fake_github",
-        "//factory/cli/src/tbhbdev/pinned_tools:pins",
+        "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
     ],

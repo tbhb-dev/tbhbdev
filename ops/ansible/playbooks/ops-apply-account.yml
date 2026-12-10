@@ -1,0 +1,10 @@
+---
+# Prerequisites: the ops account exists, git is installed, and the caller
+# sets ops_apply_account_session_keys and ops_apply_account_repos. Check first:
+#   mise run playbook -- playbooks/ops-apply-account.yml --check --diff
+- name: Set up the controller's apply account
+  hosts: lab
+  gather_facts: true
+  become: true
+  roles:
+    - ops_apply_account

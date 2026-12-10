@@ -11,9 +11,9 @@ from socketserver import StreamRequestHandler
 from typing import TYPE_CHECKING, override
 
 import pytest
-from agent_host_example import make_run
 
 from tbhbdev.agent.run_host import record_export
+from tbhbdev.testing.builders.agent_host_example import make_run
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -65,7 +65,12 @@ def test_sends_one_record(
     code = 0 if kind == "end" else None
     entry: dict[str, object] = {"run": run.files.name, "started": 1000}
     if kind == "end":
-        entry.update(ended=1001, error_tail=["private", "é"])
+        entry.update(
+            ended=1001,
+            error_tail=["private", "é"],
+            phase_seconds={"worktree": 1.0},
+            first_bazel={"wall_seconds": 5.0, "server_start_seconds": 0.5},
+        )
     stored = entry | {"exit_code": code}
     exported = stored.copy()
     if kind == "end":
@@ -85,6 +90,7 @@ def test_sends_one_record(
         "host.name": run.host.name,
         "tbhb.account": run.request.account,
         "tbhb.run.id": run.files.name,
+        "tbhb.run.profile": run.request.profile.value,
     }
     [scope] = resource["scopeLogs"]
     [log] = scope["logRecords"]

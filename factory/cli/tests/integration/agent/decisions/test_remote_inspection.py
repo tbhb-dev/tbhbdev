@@ -1,10 +1,9 @@
 """Inspect Git history and export patches from scratch repositories."""
 
-import json
 import shlex
 import subprocess
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy from pathlib import Path
 
 import pytest
@@ -31,6 +30,7 @@ from tbhbdev.testing.builders.remote_script import (
     execute_ssh,
     no_session,
 )
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -139,7 +139,7 @@ def test_inspection_fetch_does_not_write_metadata(
     )
     assert fetch_head.read_text() == "preserve fetch head\n"
     assert not (mirror / "logs").exists()
-    invocations = [json.loads(line) for line in calls.read_text().splitlines()]
+    invocations = cast("list[list[str]]", read_jsonl(calls))
     fetch = next(args for args in invocations if "fetch" in args)
     assert fetch[fetch.index("transfer.fsckObjects=true") - 1] == "-c"
     query = next(args for args in invocations if "--no-ext-diff" in args)

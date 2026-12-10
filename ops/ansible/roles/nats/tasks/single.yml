@@ -1,0 +1,61 @@
+---
+- name: single | Create the config directory
+  ansible.builtin.file:
+    path: "{{ nats_single_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ nats_container_id }}"
+    mode: "0750"
+
+- name: single | Render the server config
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/nats/nats.conf.j2"
+    dest: "{{ nats_single_config_dir }}/nats.conf"
+    owner: "{{ nats_container_id }}"
+    group: "{{ nats_container_id }}"
+    mode: "0600"
+  vars:
+    node_class: single
+    server_name: "{{ nats_container_name }}"
+    client_addr: 0.0.0.0
+    client_port: "{{ nats_client_port }}"
+    routes: []
+    lame_duck_duration: "{{ nats_lame_duck_seconds }}s"
+    lame_duck_grace_period: "{{ nats_lame_duck_grace_seconds }}s"
+    store_dir: /data/jetstream
+    operator_jwt: "{{ nats_operator_jwt }}"
+    system_account: "{{ nats_system_account }}"
+    accounts: "{{ nats_accounts }}"
+  no_log: true
+  notify: Restart NATS
+
+# A new named volume belongs to root, and the container runs as another user.
+- name: single | Give the container user the data volume
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --user
+      - "0"
+      - --volume
+      - "{{ nats_container_name }}-data:/data"
+      - --entrypoint
+      - chown
+      - "{{ nats_storage_image }}"
+      - "{{ nats_container_id }}:{{ nats_container_id }}"
+      - /data
+  changed_when: false
+  when: not ansible_check_mode
+
+# The definition goes in on stdin, so no Compose file is read from disk.
+- name: single | Create the container
+  ansible.builtin.command:
+    argv: [docker, compose, --file, "-", up, --detach]
+    stdin: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
+  register: nats_up
+  changed_when: nats_up.stderr is search('Created|Recreated|Started')
+  when: not ansible_check_mode
+
+- name: single | Apply the pending restarts
+  ansible.builtin.meta: flush_handlers

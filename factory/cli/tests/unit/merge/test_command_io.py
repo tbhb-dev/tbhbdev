@@ -15,15 +15,6 @@ lazy from collections.abc import Mapping
 
 import pytest
 from fake_tool import pythonpath
-from unit.merge.examples import (
-    ASSIST,
-    GEN,
-    OPENED,
-    RENDERED,
-    RENOVATE_AUTHOR,
-    RENOVATE_BODY,
-    SECTIONS,
-)
 from unit.merge.fake_github import (
     APPROVED_HEAD,
     OTHER_HEAD,
@@ -44,6 +35,16 @@ from tbhbdev.identity.storage import user_store
 from tbhbdev.merge import command
 from tbhbdev.merge.command import main
 from tbhbdev.merge.github import QUEUE_QUERY, VIEW_FIELDS
+from tbhbdev.testing.builders.merge_examples import (
+    ASSIST,
+    GEN,
+    OPENED,
+    RENDERED,
+    RENOVATE_AUTHOR,
+    RENOVATE_BODY,
+    SECTIONS,
+)
+from tbhbdev.testing.files import read_jsonl
 
 SRC = Path(command.__file__).parents[2]
 
@@ -471,7 +472,7 @@ def test_merge_queue_dry_run_prints_the_cleaned_message(
         queue_out=queue_data(),
     )
     assert run_main("12", "--dry-run") == 0
-    # A MERGE queue keeps the subject and body passed to gh pr merge.
+    # The body already matches, so no edit is previewed.
     assert capsys.readouterr().out == (
         "gh pr merge 12 --merge --subject 'fix: tidy (#12)' "
         f"--body-file - --match-head-commit {APPROVED_HEAD}\n\n"
@@ -554,6 +555,33 @@ def test_a_queue_merge_refusal_preserves_the_gh_error(
     assert len(queued_tools.calls()) == 3
 
 
+def renovate_queue(tools: Tools) -> None:
+    """A Renovate PR whose body differs from the composed one, queued."""
+    tools.view(
+        title="chore(deps): update dependency macos to v26",
+        body=RENOVATE_BODY,
+        author=RENOVATE_AUTHOR,
+        baseRefName="release/One",
+    )
+    amend(
+        tools,
+        rules_out=queue_rules("MERGE"),
+        queue_before_out=queue_data(removal={"id": "old", "reason": "Old"}),
+        queue_out=queue_data(state="OPEN", isInMergeQueue=True),
+    )
+
+
+def test_a_failed_body_edit_stops_before_the_queue_merge(
+    queued_tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    renovate_queue(queued_tools)
+    amend(queued_tools, edit_rc=1, edit_out="out\n", edit_err="no access\n")
+    assert run_main("12") == 1
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("out\n", "no access\n")
+    assert len(queued_tools.calls()) == 3
+
+
 def test_merge_queue_enqueues_with_the_matched_head(
     queued_tools: Tools, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -570,6 +598,7 @@ def test_merge_queue_enqueues_with_the_matched_head(
         "api", "graphql", "-f", f"query={QUEUE_QUERY}", "-f", f"owner={owner}",
         "-f", f"repo={repo}", "-F", "number=12",
     ]  # fmt: skip
+    # The body already matches, so the edit that restarts CI is skipped.
     assert merge == {
         "argv": [
             "pr",
@@ -588,18 +617,49 @@ def test_merge_queue_enqueues_with_the_matched_head(
     assert before == after
 
 
+def test_a_queued_renovate_merge_sets_the_update_list_as_the_body(
+    queued_tools: Tools,
+) -> None:
+    renovate_queue(queued_tools)
+    assert run_main("12") == 0
+    edit = queued_tools.calls()[2]
+    assert edit["argv"] == ["pr", "edit", "12", "--body-file", "-"]
+    assert edit["stdin"] == "- macos 15 → 26 (major)\n"
+
+
+def test_a_queued_merge_leaves_the_sectioned_body_as_it_is(
+    queued_tools: Tools,
+) -> None:
+    """The body keeps its ``##`` headings: the merge posts no headingless one."""
+    assert run_main("12") == 0
+    assert [call["argv"][1] for call in queued_tools.calls()] == [  # type: ignore[index]
+        "view", "graphql", "merge", "graphql",
+    ]  # fmt: skip
+
+
+def test_pending_checks_with_auto_merge_armed_exit_zero(
+    queued_tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    amend(
+        queued_tools,
+        queue_out=queue_data(
+            state="OPEN", isInMergeQueue=False, autoMergeRequest={"enabledAt": "t"}
+        ),
+    )
+    assert run_main("12") == 0
+    assert capsys.readouterr().out == ("PR #12: auto-merge armed, waiting on checks\n")
+
+
 BYPASS_REPO = "tbhb-dev/tbhbdev"
 MINTED = "minted-app-value"
 CALLER_LAUNCH = "sha-256-64:" + "d" * 16
 REVIEW_LAUNCH = "sha-256-64:" + "e" * 16
 CALLER_SESSION = "sha-256-64:" + "c" * 16
-CALLER = (
-    f"LLM harness=claude-code:2.1.0;session={CALLER_SESSION};launch={CALLER_LAUNCH}"
-)
+CALLER = f"LLM harness=claude-code:2.1.0;session={CALLER_SESSION};run={CALLER_LAUNCH}"
 APP_REVIEW = {
     "id": "review-7",
     "author": {"login": "tbhb-dev-agent-reviews", "__typename": "Bot"},
-    "body": f"ok\n\nGenerated-by: LLM harness=gemini;model=m;launch={REVIEW_LAUNCH}\n",
+    "body": f"ok\n\nGenerated-by: LLM harness=gemini;model=m;run={REVIEW_LAUNCH}\n",
     "state": "APPROVED",
     "commit": {"oid": APPROVED_HEAD},
 }
@@ -655,7 +715,7 @@ def rows(name: str) -> list[dict[str, object]]:
     path = user_store() / name
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text().splitlines()]
+    return read_jsonl(path)
 
 
 def test_bypass_needs_an_expected_head(bypass: Bypass) -> None:
@@ -685,7 +745,7 @@ def test_bypass_refuses_a_pull_request_not_approved_at_the_head(
 @pytest.mark.parametrize(
     ("field", "line"),
     [
-        ("commit", f"Generated-by: LLM harness=codex;launch={CALLER_LAUNCH}"),
+        ("commit", f"Generated-by: LLM harness=codex;run={CALLER_LAUNCH}"),
         ("body", f"Opened-by: LLM harness=codex;session={CALLER_SESSION}"),
     ],
 )

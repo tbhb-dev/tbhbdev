@@ -30,6 +30,8 @@ lazy from tbhbdev.gh_app.api import Minted
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from tbhbdev.support.json import JSON
+
 # cspell:words extraheader
 
 type Kind = Literal[
@@ -155,7 +157,7 @@ def _cache(path: Path) -> dict[str, int]:
         value: object = json.loads(data)
         if not isinstance(value, dict):
             raise RepoTokenError(kind="token_file")
-        entries: dict[str, object] = value
+        entries: JSON = value
         if any(type(ident) is not int or ident <= 0 for ident in entries.values()):
             raise RepoTokenError(kind="token_file")
     except ValueError:

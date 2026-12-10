@@ -59,7 +59,7 @@ type ThreadPage = dict[str, list[Thread] | JSON]
 type Repository = dict[str, dict[str, ThreadPage]]
 
 
-def graphql(api: ReviewAPI, query: str, **variables: object) -> dict[str, object]:
+def graphql(api: ReviewAPI, query: str, **variables: object) -> JSON:
     try:
         return send_graphql(api, query, **variables)
     except GraphQLError as exc:
@@ -106,7 +106,7 @@ def list_rows(api: ReviewAPI, repo: str, pr: int, *, unresolved: bool) -> Iterat
 def comment_thread(api: ReviewAPI, repo: str, pr: int, comment_id: str) -> str:
     # GitHub exposes the root comment on a reply, and threads on the PR.
     comment = api.request("GET", f"repos/{repo}/pulls/comments/{comment_id}")
-    match cast("dict[str, object]", comment):  # pragma: no mutate -- cast
+    match cast("JSON", comment):  # pragma: no mutate -- cast
         case {"id": int(found), **fields} if str(found) == comment_id:
             root = str(fields.get("in_reply_to_id") or found)
         case _:

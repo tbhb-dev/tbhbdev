@@ -38,6 +38,7 @@ _CLI_MODULE = PurePosixPath("factory/cli")
 _CLI_MODULES = (
     _CLI_MODULE,
     PurePosixPath("factory/config"),
+    PurePosixPath("factory/support"),
     PurePosixPath("factory/x"),
 )
 _GO_TEST = re.compile(

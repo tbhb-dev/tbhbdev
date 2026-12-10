@@ -133,6 +133,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",

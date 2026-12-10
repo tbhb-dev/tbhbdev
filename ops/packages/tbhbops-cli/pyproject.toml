@@ -75,6 +75,24 @@ source_paths = ["src"]
 also_copy = ["src"]
 pytest_add_cli_args_test_selection = ["tests"]
 
+# The lint gates of the factory tool, with the same settings.
+[tool.complexipy]
+paths = ["src"]
+# Sonar's default cognitive complexity ceiling.
+max-complexity-allowed = 15
+
+[tool.vulture]
+paths = ["src", "tests"]
+# pytest calls fixtures by name, which vulture cannot see.
+ignore_decorators = ["@pytest.fixture"]
+# http.server calls the receipt test server's handler methods by name.
+ignore_names = ["do_GET", "do_POST", "log_message"]
+
+[tool.deptry]
+# The testing package holds test code, which imports pytest and stays out of
+# the wheel.
+extend_exclude = ["src/tbhbops_cli/testing"]
+
 [tool.uv.sources]
 tbhbops = { workspace = true }
 

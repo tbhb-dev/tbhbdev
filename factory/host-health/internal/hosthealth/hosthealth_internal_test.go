@@ -68,7 +68,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	defer stop()
 
 	done := make(chan int, 1)
-	go func() { done <- Run(ctx, args, t.Output()) }()
+	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
 
 	polled := func(queue string, kind enumspb.TaskQueueType) bool {
 		desc, describeErr := server.Client().DescribeTaskQueue(ctx, queue, kind)
@@ -127,10 +127,10 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 
+	args := []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}
+
 	done := make(chan int, 1)
-	go func() {
-		done <- Run(ctx, []string{hostFlag, testHost, addressFlag, frontend, "-health-address", health}, t.Output())
-	}()
+	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
 
 	require.Eventually(t, func() bool {
 		return status(ctx, "http://"+health+"/healthz") == http.StatusOK
@@ -205,8 +205,15 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		{hostFlag, "h", "extra"},
 		{hostFlag, "h", "-tls-cert", "c"},
 		{hostFlag, "h", "-tls-key", "k"},
+		{scheduleCommand, applyCommand},
+		{scheduleCommand, applyCommand, "-hosts", "h", hostFlag, "h"},
+		{"certificate", "status"},
+		{hostFlag, "h", "-renew-url", "u"},
+		{hostFlag, "h", "-renew-root", "r"},
+		{hostFlag, "h", "-renew-url", "u", "-renew-root", "r"},
+		{"certificate", "status", "-nope"},
 	} {
-		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output()), "Run(%q)", args)
+		require.Equal(t, exitUsage, Run(t.Context(), args, t.Output(), t.Output()), "Run(%q)", args)
 	}
 }
 

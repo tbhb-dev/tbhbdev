@@ -11,10 +11,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import (
-    make_run,
-    run_request,
-)
 from run_host_fixtures import HOST_FIXTURES
 
 from tbhbdev.agent import runfiles, settings
@@ -28,6 +24,10 @@ from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.testing.builders.agent import LINUX
 from tbhbdev.testing.builders.agent import settings as example_settings
 from tbhbdev.testing.builders.agent_config import EXAMPLE
+from tbhbdev.testing.builders.agent_host_example import (
+    make_run,
+    run_request,
+)
 from tbhbdev.testing.builders.run_request import BUILD, CLAUDE
 lazy from tbhbdev.agent.run_host import state
 

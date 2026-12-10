@@ -17,10 +17,9 @@ from fake_tool import (
     write_private_config,
     write_test_hooks,
 )
-from unit.merge.examples import SECTIONS
 from unit.merge.fake_github import COG, GH, GITLEAKS, Tools, amend, queue_data
 
-from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.testing.builders.merge_examples import SECTIONS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,7 +41,7 @@ def tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Tools:
     bin_dir.mkdir()
     git_dir = tmp_path / "git"
     link_git(git_dir)
-    version = tool_pins.pinned_version("gitleaks")
+    version = "1.2.3"
     for name, body in (("gh", GH), ("cog", COG), ("gitleaks", GITLEAKS)):
         write_isolated_tool(bin_dir / name, body.format(version=version))
     # One statement, not a loop: under Bazel's clean environment there is

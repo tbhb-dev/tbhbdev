@@ -101,6 +101,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/launch:ship",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:bootstrap",
         "//factory/cli/src/tbhbdev/support:ssh",
+        "//factory/cli/src/tbhbdev/testing:files",
     ],
 )
 
@@ -120,5 +121,84 @@ cli_py_library(
     deps = [
         ":agent",
         ":agent_driver",
+    ],
+)
+
+cli_py_library(
+    name = "driver_scenarios",
+    srcs = ["driver_scenarios.py"],
+    imports = ["../../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent",
+        ":agent_driver",
+        "//factory/cli/src/tbhbdev/agent:lifecycle",
+        "//factory/cli/src/tbhbdev/agent:metadata",
+        "//factory/cli/src/tbhbdev/agent/decisions:repo",
+        "//factory/cli/src/tbhbdev/agent/driver:hosts",
+        "//factory/cli/src/tbhbdev/agent/driver:launch",
+        "//factory/cli/src/tbhbdev/agent/driver:startup",
+        "//factory/cli/src/tbhbdev/agent/driver:version_heal",
+        "//factory/cli/src/tbhbdev/agent/launch:command",
+        "//factory/cli/src/tbhbdev/support:polling",
+    ],
+)
+
+cli_py_library(
+    name = "install_expectations",
+    srcs = ["install_expectations.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/install:hooks",
+        "//factory/cli/src/tbhbdev/install:trust",
+    ],
+)
+
+cli_py_library(
+    name = "install_world",
+    srcs = ["install_world.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/testing:files"],
+)
+
+cli_py_library(
+    name = "merge_examples",
+    srcs = ["merge_examples.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
+cli_py_library(
+    name = "pr_draft_samples",
+    srcs = ["pr_draft_samples.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/identity/commit:grammar",
+        "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/pull_request:draft",
+        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
+    ],
+)
+
+cli_py_library(
+    name = "agent_host_example",
+    srcs = ["agent_host_example.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = [
+        ":agent",
+        ":run_request",
+        "//factory/cli/src/tbhbdev/agent:build_info",
+        "//factory/cli/src/tbhbdev/agent:model",
+        "//factory/cli/src/tbhbdev/agent:runfiles",
+        "//factory/cli/src/tbhbdev/agent/decisions:request",
+        "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/agent/worktree:git",
+        "@cli_pip//pytest",
     ],
 )

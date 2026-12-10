@@ -37,6 +37,9 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
         assert "ports" not in service
         assert service["mem_limit"]
+        # The data host defaults to runsc, whose sandbox cannot use Docker's
+        # embedded resolver, so every service must pick runc explicitly.
+        assert service["runtime"] == "runc", name
         if name != "ts":
             assert service["cap_drop"] == ["ALL"]
             assert "no-new-privileges:true" in service["security_opt"]
@@ -96,6 +99,8 @@ def test_pgbouncer_uses_auth_query(compose: dict[str, Any]) -> None:
     assert pgbouncer["user"] == "70:70"
     assert env["AUTH_TYPE"] == "scram-sha-256"
     assert env["AUTH_USER"] == "pgbouncer_auth"
+    # The image's `[databases]` wildcard takes auth_user from DB_USER.
+    assert env["DB_USER"] == env["AUTH_USER"]
     assert env["AUTH_DBNAME"] == "postgres"
     assert env["AUTH_FILE"] == "/etc/pgbouncer/userlist.txt"
     assert (
@@ -126,6 +131,37 @@ def test_alloy_mounts_config(compose: dict[str, Any]) -> None:
     assert (APP / "config.alloy").is_file()
 
 
+def test_alloy_has_a_writable_volume_at_its_storage_path(
+    compose: dict[str, Any],
+) -> None:
+    alloy = compose["services"]["alloy"]
+    storage = next(
+        arg.split("=", 1)[1]
+        for arg in alloy["command"]
+        if arg.startswith("--storage.path=")
+    )
+    mounts = {
+        volume["target"]: volume
+        for volume in alloy["volumes"]
+        if isinstance(volume, dict)
+    }
+    assert storage in mounts
+    assert mounts[storage]["type"] == "volume"
+    assert not mounts[storage].get("read_only")
+    assert mounts[storage]["source"] in compose["volumes"]
+    assert alloy["cap_drop"] == ["ALL"]
+
+
+def test_alloy_runs_as_the_image_owner_of_its_storage(
+    compose: dict[str, Any],
+) -> None:
+    # The image owns its storage directories as 473:473 with mode 0770, and
+    # root cannot override that mode once every capability is dropped.
+    alloy = compose["services"]["alloy"]
+    assert alloy["user"] == "473:473"
+    assert alloy["cap_drop"] == ["ALL"]
+
+
 def test_ts_sidecar_forwards_pgbouncer(compose: dict[str, Any]) -> None:
     sidecar = compose["services"]["ts"]
     assert sidecar["environment"]["TS_SERVE_CONFIG"] == "/config/serve.json"
@@ -145,14 +181,15 @@ def test_host_paths_are_required_and_file_mounts_are_read_only(
     volumes = compose["services"]["postgres"]["volumes"]
     binds = {bind["target"]: bind for bind in volumes if isinstance(bind, dict)}
     assert re.fullmatch(
-        r"\$\{POSTGRES_DATA_DIR:\?[^}]*\}/pgdata",
+        r"\$\{POSTGRES_DATA_SOURCE:-\$\{POSTGRES_DATA_DIR:\?[^}]*\}/pgdata\}",
         binds["/var/lib/postgresql/data/pgdata"]["source"],
     )
+    assert {b["type"] for b in binds.values()} == {"${POSTGRES_MOUNT_TYPE:-bind}"}
     assert binds["/var/lib/postgresql/data/pgdata"]["bind"] == {
         "create_host_path": False
     }
     assert re.fullmatch(
-        r"\$\{POSTGRES_LOG_DIR:\?[^}]*\}",
+        r"\$\{POSTGRES_LOG_SOURCE:-\$\{POSTGRES_LOG_DIR:\?[^}]*\}\}",
         binds["/var/log/postgresql"]["source"],
     )
     assert binds["/var/log/postgresql"]["bind"] == {"create_host_path": False}
@@ -161,3 +198,14 @@ def test_host_paths_are_required_and_file_mounts_are_read_only(
         for volume in service.get("volumes", []):
             if isinstance(volume, str):
                 assert volume.endswith(":ro")
+
+
+def test_proof_reads_the_exporter_by_a_name_postgres_resolves(
+    compose: dict[str, Any],
+) -> None:
+    playbook = APP.parents[1] / "ansible" / "playbooks" / "postgres-proof.yml"
+    match = re.search(r"/dev/tcp/([^/\s]+)/9187", playbook.read_text(encoding="utf-8"))
+    assert match, "the proof must read the exporter over /dev/tcp"
+    exporter_networks = compose["services"]["postgres-exporter"]["networks"]
+    assert set(exporter_networks) <= set(compose["services"]["postgres"]["networks"])
+    assert match.group(1) in exporter_networks["default"]["aliases"]

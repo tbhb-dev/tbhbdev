@@ -16,3 +16,8 @@ agent_capacity_codex_account: primary
 agent_capacity_claude_transcripts: ""
 agent_capacity_claude_account: primary
 agent_capacity_run: true
+# Cutover from the standalone collector (macOS): launch files to unload and delete once
+# the monorepo daemon is proven running, and the tool clones to point at the monorepo.
+agent_capacity_retired_launch_files: []
+agent_capacity_host_clones: []
+agent_capacity_monorepo_remote: ""

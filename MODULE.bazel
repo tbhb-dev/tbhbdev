@@ -229,8 +229,20 @@ go_mod_proxy.from_file(
     go_sum = "//factory/event-gateway:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "events_go_mod_proxy",
+    go_sum = "//factory/events:go.sum",
+)
+go_mod_proxy.from_file(
     name = "host_health_go_mod_proxy",
     go_sum = "//factory/host-health:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "auth_go_mod_proxy",
+    go_sum = "//factory/auth:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "mcp_go_mod_proxy",
+    go_sum = "//factory/mcp:go.sum",
 )
 go_mod_proxy.from_file(
     name = "cli_go_mod_proxy",
@@ -245,18 +257,31 @@ go_mod_proxy.from_file(
     go_sum = "//factory/content:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "support_go_mod_proxy",
+    go_sum = "//factory/support:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "workflow_worker_go_mod_proxy",
+    go_sum = "//factory/workflow-worker:go.sum",
+)
+go_mod_proxy.from_file(
     name = "x_go_mod_proxy",
     go_sum = "//factory/x:go.sum",
 )
 use_repo(
     go_mod_proxy,
     "agent_capacity_go_mod_proxy",
+    "auth_go_mod_proxy",
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
     "content_go_mod_proxy",
     "event_gateway_go_mod_proxy",
+    "events_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
+    "mcp_go_mod_proxy",
+    "support_go_mod_proxy",
+    "workflow_worker_go_mod_proxy",
     "x_go_mod_proxy",
 )
 

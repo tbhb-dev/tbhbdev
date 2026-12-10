@@ -2,10 +2,8 @@
 # Copyright Tony Burns
 
 load("@rules_go//go:def.bzl", "go_library")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
 load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
 load(":go_lint.bzl", "golangci_lint_test")
 
@@ -15,15 +13,16 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+# The support module names this go.mod as a sibling in its illegal-edge proof.
+exports_files(
+    ["go.mod"],
+    visibility = ["//factory/support:__pkg__"],
+)
+
 filegroup(
     name = "module_files",
     srcs = [
         ":repo_files",
-        "//factory/x/errs:repo_files",
-        "//factory/x/output:repo_files",
-        "//factory/x/process:repo_files",
-        "//factory/x/process/processtest:repo_files",
-        "//factory/x/testkit:repo_files",
     ],
 )
 
@@ -36,19 +35,9 @@ go_library(
 
 X_GO_TARGETS = [
     ":x",
-    "//factory/x/errs",
-    "//factory/x/output",
-    "//factory/x/process",
-    "//factory/x/testkit",
 ]
 
-X_TEST_TARGETS = [
-    "//factory/x/errs:errs_test",
-    "//factory/x/output:output_test",
-    "//factory/x/process:process_test",
-    "//factory/x/process/processtest:processtest_test",
-    "//factory/x/testkit:testkit_test",
-]
+X_TEST_TARGETS = []
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
@@ -70,7 +59,6 @@ golangci_lint_test(
     name = "golangci_lint_test",
     srcs = X_GO_TARGETS + X_TEST_TARGETS,
     expect_linted = [":module_files"],
-    expect_linted_exclude = ["factory/x/fixtures/badtestkit/*"],
 )
 
 go_mod_scan_test(
@@ -115,33 +103,4 @@ format_test(
     ],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/x",
-)
-
-golangci_lint_test(
-    name = "proof_badtestkit",
-    srcs = ["//factory/x/fixtures/badtestkit"],
-    tags = ["manual"],
-)
-
-expect_failure_test(
-    name = "proof_badtestkit_fails",
-    pattern = "\\(depguard\\)",
-    test = ":proof_badtestkit",
-)
-
-genquery(
-    name = "testkit_attrs_query",
-    testonly = True,
-    expression = "//factory/x/testkit:testkit",
-    opts = ["--output=xml"],
-    scope = ["//factory/x/testkit"],
-)
-
-sh_test(
-    name = "testkit_testonly_test",
-    size = "small",
-    timeout = "short",
-    srcs = ["testkit_testonly_test.sh"],
-    args = ["$(rootpath :testkit_attrs_query)"],
-    data = [":testkit_attrs_query"],
 )

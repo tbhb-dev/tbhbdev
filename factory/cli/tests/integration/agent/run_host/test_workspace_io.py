@@ -11,26 +11,13 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from agent_host_example import (
-    constant,
-    local_mirror_fetches,
-    make_run,
-    preparation_failure,
-    repository,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     preparation,
     shipped_bundle,
 )
 
-from tbhbdev.agent import (
-    credentials,
-    push,
-    runfiles,
-    worktree_checkout,
-    worktree_mirror,
-)
+from tbhbdev.agent import credentials, push, runfiles, worktree_checkout
 from tbhbdev.agent.model import (
     Harness,
     Invalid,
@@ -42,6 +29,15 @@ from tbhbdev.agent.run_host import environment as host_environment
 from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
+from tbhbdev.agent.worktree import mirror as worktree_mirror
+from tbhbdev.testing.builders.agent_host_example import (
+    constant,
+    local_mirror_fetches,
+    make_run,
+    preparation_failure,
+    repository,
+)
+from tbhbdev.testing.git import git
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -91,13 +87,16 @@ def test_workspace_failure_names_its_step_and_safe_cause(
     assert "sensitive" not in str(caught.value)
 
 
-def with_identity_cli(run: state.Run, *, ready: bool) -> state.Run:
+def with_identity_cli(
+    run: state.Run, monkeypatch: pytest.MonkeyPatch, *, ready: bool
+) -> state.Run:
     tools = run.home / ".local/bin"
     tools.mkdir(parents=True)
     cli = tools / "tbhbdev"
     check = '[ "$*" = "identity trailer --dry-run" ]' if ready else "exit 1"
     cli.write_text(f"#!/bin/sh\n{check}\n")
     cli.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tools), prepend=":")
     return dataclasses.replace(
         run,
         settings=dataclasses.replace(
@@ -110,7 +109,7 @@ def with_identity_cli(run: state.Run, *, ready: bool) -> state.Run:
 def test_hook_probe_refuses_before_credentials(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = with_identity_cli(make_run(tmp_path), ready=False)
+    run = with_identity_cli(make_run(tmp_path), monkeypatch, ready=False)
 
     def forbidden(*_args: object) -> str:
         pytest.fail("hook failure must precede fetch and credential delivery")
@@ -160,13 +159,11 @@ def test_prepare_uses_one_worktree_and_private_destinations(
     clone.rename(clone.parent / "example-repo")
     clone = clone.parent / "example-repo"
     local_mirror_fetches(monkeypatch, clone.parent / "origin")
-    commit = subprocess.check_output(
-        ["git", "-C", str(clone), "rev-parse", "HEAD"], text=True
-    ).strip()
+    commit = git(clone, "rev-parse", "HEAD")
     run = dataclasses.replace(
         run, request=dataclasses.replace(run.request, commit=commit)
     )
-    run = with_identity_cli(run, ready=True)
+    run = with_identity_cli(run, monkeypatch, ready=True)
     value, _ = host_preflight.resolve_harness(run, host_paths.planned_paths(run))
     expected_path = value.tool_path if harness is Harness.CODEX else value.env["PATH"]
     assert host_environment.hook_environment(value)["PATH"] == expected_path
@@ -200,6 +197,7 @@ def test_prepare_uses_one_worktree_and_private_destinations(
 
     monkeypatch.setattr(credentials, "deliver", after_git_shape)
     result = host_workspace.prepare_workspace(run)
+    assert all(result.setup_steps[step] > 0 for step in ("worktree", "hooks", "caches"))
     assert result.paths.home == str(run.home)
     assert result.paths.worktree == str(clone / ".worktrees" / "agent-example")
     assert result.paths.tmpdir == str(run.tmpdir)

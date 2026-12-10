@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# cspell:words processtest sshtest
+
+---
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  # The fixtures under fixtures/ are checked as part of support: the legal one
+  # passes and the illegal one fails on the vendors below.
+  support: {in: [".", "fixtures/*"]}
+  files: {in: "files"}
+  filestest: {in: "files/filestest"}
+  process: {in: "process"}
+  processtest: {in: "process/processtest"}
+  ssh: {in: ssh}
+  sshtest: {in: ssh/sshtest}
+  testkit: {in: testkit}
+  command: {in: command}
+  errs: {in: errs}
+  output: {in: output}
+  telemetry: {in: telemetry}
+  git: {in: git}
+  github: {in: github}
+  githubapp: {in: "githubapp/**"}
+
+# The factory modules the support module must never import. No component
+# lists them in canUse.
+vendors:
+  cobra: {in: github.com/spf13/cobra}
+  pflag: {in: github.com/spf13/pflag}
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  rapid: {in: pgregory.net/rapid}
+  gogithub: {in: github.com/google/go-github/v93/**}
+  cli: {in: go.tbhb.dev/tbhbdev/factory/cli/**}
+  config: {in: go.tbhb.dev/tbhbdev/factory/config/**}
+  x: {in: go.tbhb.dev/tbhbdev/factory/x/**}
+
+deps:
+  support: {mayDependOn: [support]}
+  files:
+    mayDependOn: [files]
+    canUse: [rapid]
+  filestest: {mayDependOn: [filestest]}
+  process: {mayDependOn: [process]}
+  processtest: {mayDependOn: [process, processtest]}
+  ssh: {mayDependOn: [ssh, process, sshtest]}
+  sshtest: {mayDependOn: [sshtest]}
+  testkit:
+    mayDependOn: [testkit]
+    canUse: [cobra, pflag, testscript]
+  command:
+    mayDependOn: [command, output, testkit]
+    canUse: [cobra, testscript]
+  errs: {mayDependOn: [errs], canUse: [rapid]}
+  output: {mayDependOn: [errs, output], canUse: [rapid]}
+  telemetry: {mayDependOn: [telemetry]}
+  git:
+    mayDependOn: [git, errs, process]
+    canUse: [rapid]
+  github: {mayDependOn: [github], canUse: [gogithub]}
+  githubapp: {mayDependOn: [githubapp]}

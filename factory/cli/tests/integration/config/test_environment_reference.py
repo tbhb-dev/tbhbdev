@@ -251,10 +251,16 @@ def _extract_from_module(tree: ast.Module, consts: dict[str, object]) -> set[str
 
 
 def extract_python_env_reads(src_root: Path) -> set[str]:
-    """Extract environment variable names read or filtered in Python sources."""
+    """Extract environment variable names read or filtered in Python sources.
+
+    The testing package is test infrastructure and stays out of the wheel, so
+    the product's environment contract does not cover its reads.
+    """
     trees: dict[str, ast.Module] = {}
     consts: dict[str, dict[str, object]] = {}
     for path in sorted(src_root.rglob("*.py")):
+        if "testing" in path.relative_to(src_root).parts[:1]:
+            continue
         rel = path.relative_to(src_root.parent).with_suffix("")
         mod = ".".join(rel.parts).removesuffix(".__init__")
         tree = ast.parse(path.read_text(encoding="utf-8"))

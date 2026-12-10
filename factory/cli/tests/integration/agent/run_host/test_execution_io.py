@@ -19,14 +19,6 @@ from typing import TYPE_CHECKING, cast
 from unittest.mock import Mock
 
 import pytest
-from agent_host_example import (
-    commit,
-    constant,
-    git,
-    local_mirror_fetches,
-    make_run,
-    repository,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     Child,
@@ -46,7 +38,6 @@ from tbhbdev.agent import (
     runfiles,
     shims,
     worktree_checkout,
-    worktree_git,
     worktree_hooks,
 )
 from tbhbdev.agent.model import Harness, Invalid, Policy
@@ -58,6 +49,16 @@ from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import intake as host_intake
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.agent.run_host import workspace as host_workspace
+from tbhbdev.agent.worktree import git as worktree_git
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    constant,
+    git,
+    local_mirror_fetches,
+    make_run,
+    repository,
+)
+from tbhbdev.testing.files import read_jsonl
 lazy from tbhbdev.agent.run_host import state
 
 if TYPE_CHECKING:
@@ -184,7 +185,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
     _, clone = repository(run.home / "Code" / "github.com" / "tbhb-dev")
     clone.rename(clone.parent / "example-repo")
     local_mirror_fetches(monkeypatch, clone.parent / "origin")
-    original = worktree_git.git
+    original = worktree_git.run
 
     def hang() -> str:
         code = (
@@ -216,7 +217,7 @@ def test_startup_deadline_stops_the_recorded_setup_group(
         return hang()
 
     monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
-    monkeypatch.setattr(worktree_git, "git", git)
+    monkeypatch.setattr(worktree_git, "run", git)
     monkeypatch.setattr(worktree_hooks, "verify_run_hooks", constant(None))
     if phase == "secret":
         prepared = preparation(run)
@@ -248,7 +249,7 @@ def test_preparation_failure_through_worker_preserves_exit_category(
     monkeypatch.setattr(process_group, "boot_id", constant("example-boot"))
     if kind == "mirror-fetch":
         local_mirror_fetches(monkeypatch, clone.parent / "origin")
-        original_git = worktree_git.git
+        original_git = worktree_git.run
 
         def git(path: Path, *args: str, token: str | None = None) -> str:
             if path.name == "example-repo.git" and args[0] == "fetch":
@@ -260,7 +261,7 @@ def test_preparation_failure_through_worker_preserves_exit_category(
             return original_git(path, *args, token=token)
 
         monkeypatch.setattr(worktree_hooks, "verify_run_hooks", constant(None))
-        monkeypatch.setattr(worktree_git, "git", git)
+        monkeypatch.setattr(worktree_git, "run", git)
         monkeypatch.setattr(credentials, "fetch_token", constant(None))
         expected_rc = host_execution.SUBPROCESS_ERROR_EXIT
         expected_log = (
@@ -808,10 +809,7 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
             profile=run.request.profile,
             harness=run.request.harness,
         )
-        entries = [
-            json.loads(line)
-            for line in (run.files.root / runfiles.INDEX).read_text().splitlines()
-        ]
+        entries = read_jsonl(run.files.root / runfiles.INDEX)
         assert entries[0]["worktree"] == prepared.paths.worktree
         assert entries[0]["state"] == "running"
         assert entries[0]["exit_code"] is None

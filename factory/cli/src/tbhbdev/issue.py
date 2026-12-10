@@ -15,7 +15,6 @@ from typing import NoReturn, cast, override
 from uuid import uuid4
 
 from tbhbdev import (
-    content_vet,
     issue_check,
     issue_edit,
     issue_help,
@@ -30,12 +29,14 @@ from tbhbdev import (
 )
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
+from tbhbdev.content import vet as content_vet
 from tbhbdev.content.issue import plans, read, relations, restore
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.support import locks
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
 lazy from tbhbdev.pull_request import close, issue_creation
+lazy from tbhbdev.support.json import JSON
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
 
@@ -134,20 +135,18 @@ def _build_new_parser(prog: str) -> _Parser:
     return parser
 
 
-def _load_store(path: Path) -> dict[str, object]:
+def _load_store(path: Path) -> JSON:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
         msg = "invalid issue store format"
         raise TypeError(msg)
-    return cast("dict[str, object]", data)
+    return cast("JSON", data)
 
 
-def _find_issue(
-    issues: list[dict[str, object]], issue_id: str
-) -> tuple[int, dict[str, object]]:
-    for index, item in enumerate(issues):
+def _find_issue(issues: list[JSON], issue_id: str) -> JSON:
+    for item in issues:
         if item.get("id") == issue_id:
-            return index, item
+            return item
     msg = f"issue {issue_id} not found"
     raise content.Refused(msg)
 
@@ -160,7 +159,7 @@ def _run_read(args: argparse.Namespace) -> str:
     if args.offline and store.get("allow_offline") is False:
         msg = "offline reads are disabled for this store"
         raise content.Refused(msg)
-    issues = cast("list[dict[str, object]]", store["issues"])
+    issues = cast("list[JSON]", store["issues"])
     if args.verb == "list":
         end = args.cursor + args.limit if args.limit is not None else None
         page = plans.members(issues, args.plan)[args.cursor : end]
@@ -170,7 +169,7 @@ def _run_read(args: argparse.Namespace) -> str:
             f"{row.get('id')}\t{row.get('state')}\t{row.get('title')}" for row in page
         )
         return "\n".join(rows) or "(no issues)"
-    _, item = _find_issue(issues, args.id)
+    item = _find_issue(issues, args.id)
     if args.json:
         return json.dumps(item)
     return (
@@ -214,16 +213,18 @@ def _run_write(args: argparse.Namespace) -> str:
     ):
         msg = "work notes require a live issue reference (owner/repo#N)"
         raise _UsageError(msg)
-    if writer == "vault":
-        return _run_vault(args, _store_path(".tbhbdev/issues").resolve())
-    if args.if_sha is not None or args.lock_held:
-        msg = "--if-sha and --lock-held require TBHBDEV_ISSUE_WRITER=vault"
+    if writer != "vault":
+        msg = "set TBHBDEV_ISSUE_WRITER to vault or github to write an issue"
         raise _UsageError(msg)
-    return _run_snapshot_write(args)
+    return _run_vault(args, _store_path(".tbhbdev/issues").resolve())
 
 
-def _store_path(default: str = ".tbhbdev/issues.json") -> Path:
-    return Path(userconfig.load_issue().store or default)
+def _store_path(default: str | None = None) -> Path:
+    store = userconfig.load_issue().store or default
+    if store is None:
+        msg = "set TBHBDEV_ISSUE_STORE to the issue snapshot file"
+        raise _UsageError(msg)
+    return Path(store)
 
 
 def _check_version(args: argparse.Namespace, version: object) -> None:
@@ -293,26 +294,6 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
     if args.verb == "comment":
         edited += f"{newline}{newline}## Comment{newline}{newline}{args.body}{newline}"
     return edited
-
-
-def _run_snapshot_write(args: argparse.Namespace) -> str:
-    store_path = _store_path()
-    store = _load_store(store_path)
-    issues = cast("list[dict[str, object]]", store["issues"])
-    index, item = _find_issue(issues, args.id)
-    version = item.get("version", 0)
-    _check_version(args, version)
-    updated = item | _fields(args, item.get("state"))
-    if args.verb == "comment":
-        note = {"body": args.body, "request_id": args.request_id}
-        updated["comments"] = [*cast("list[object]", updated.get("comments", [])), note]
-    updated["version"] = cast("int", version) + 1
-    if args.request_id is not None:
-        updated["last_request_id"] = args.request_id
-    if not args.dry_run:
-        issues[index] = updated
-        store_path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
-    return json.dumps({"dry_run": args.dry_run, "issue": updated})
 
 
 def _run_new(argv: list[str], prog: str) -> int:
@@ -421,7 +402,7 @@ def _run_import(file: Path, prog: str) -> int:
         return 2
     findings.extend(issue_import.check(blocks))
     notes = [b.legacy for b in blocks.values() if b.legacy]
-    report: dict[str, object] = {}
+    report: JSON = {}
     if notes and not findings:
         try:
             report = issue_status.report(len(blocks), notes)

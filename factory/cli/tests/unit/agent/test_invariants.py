@@ -30,18 +30,18 @@ def owned_calls(
 
 
 def operation_names(tree: ast.AST, module: str, operation: str) -> set[str]:
-    names = {f"{module}.{operation}"}
+    package = "tbhbdev.agent.worktree"
+    names = set()
     for node in ast.walk(tree):
-        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+        if not isinstance(node, ast.ImportFrom):
             continue
-        names.update(
-            f"{alias.asname or alias.name}.{operation}"
-            for alias in node.names
-            if alias.name.rsplit(".", 1)[-1] == module
-        )
-        if isinstance(node, ast.ImportFrom) and (
-            (node.module or "").rsplit(".", 1)[-1] == module
-        ):
+        if node.module == package:
+            names.update(
+                f"{alias.asname or alias.name}.{operation}"
+                for alias in node.names
+                if alias.name == module
+            )
+        elif node.module == f"{package}.{module}":
             names.update(
                 alias.asname or alias.name
                 for alias in node.names
@@ -72,8 +72,8 @@ def workspace_aliases(tree: ast.AST) -> set[str]:
 
 def git_invariant_errors(source: str, *, local: bool) -> list[str]:
     tree = ast.parse(source)
-    git_names = operation_names(tree, "worktree_git", "git")
-    clone_names = operation_names(tree, "worktree_clone", "clone_run")
+    git_names = operation_names(tree, "git", "run")
+    clone_names = operation_names(tree, "clone", "clone_run")
     if local:
         git_names.add("git")
         clone_names.add("clone_run")
@@ -103,18 +103,29 @@ def git_invariant_errors(source: str, *, local: bool) -> list[str]:
 @pytest.mark.parametrize(
     ("local", "source", "valid"),
     [
-        (False, "worktree_git.git(path, 'status')", False),
         (
             False,
-            "from tbhbdev.agent import worktree_git as w\nw.git(path)",
+            "from tbhbdev.agent.worktree import git\ngit.run(path, 'status')",
             False,
         ),
         (
             False,
-            "from tbhbdev.agent.worktree_git import git as g\ng(path)",
+            "from tbhbdev.agent.worktree import git as w\nw.run(path)",
             False,
         ),
-        (False, "worktree_clone.clone_run(mirror, workspace, url)", False),
+        (
+            False,
+            "from tbhbdev.agent.worktree.git import run as g\ng(path)",
+            False,
+        ),
+        (
+            False,
+            (
+                "from tbhbdev.agent.worktree import clone\n"
+                "clone.clone_run(mirror, workspace, url)"
+            ),
+            False,
+        ),
         (True, "def finish(workspace):\n git(workspace, 'status')", False),
         (True, "def finish(run):\n git(run.worktree, 'status')", False),
         (True, "def finish(workspace):\n path = workspace\n git(path)", False),
@@ -139,7 +150,9 @@ def test_git_after_launch_invariant() -> None:
     root = Path(__file__).resolve().parents[3] / "src"
     agent = root / "tbhbdev/agent"
     preparation = {
-        agent / f"worktree_{stage}.py" for stage in ("checkout", "clone", "mirror")
+        agent / "worktree_checkout.py",
+        agent / "worktree" / "clone.py",
+        agent / "worktree" / "mirror.py",
     }
     violations = {
         str(path.relative_to(root)): errors

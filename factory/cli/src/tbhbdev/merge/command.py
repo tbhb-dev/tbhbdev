@@ -3,6 +3,7 @@
 """Preview or perform a pull request merge with a clean commit message."""
 
 import os
+import shlex
 import sys
 from typing import TYPE_CHECKING
 
@@ -14,7 +15,7 @@ from tbhbdev.gh_app.runtime import GitHubAppError, default_env
 from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
 from tbhbdev.merge.compose import build_message, require_final_body
-from tbhbdev.merge.evidence import commit_messages, view_entries
+from tbhbdev.merge.evidence import commit_messages, rollup_entries
 from tbhbdev.merge.github import (
     ATTRIBUTION,
     REVIEWS_APP,
@@ -25,7 +26,7 @@ from tbhbdev.merge.github import (
     verify_head,
 )
 from tbhbdev.merge.message import require_clean_message
-from tbhbdev.merge.options import build_parser, merge_args, preview
+from tbhbdev.merge.options import build_parser, edit_args, merge_args, preview
 from tbhbdev.merge.queue import queue_removal, queue_result
 from tbhbdev.merge.renovate import renovate_body
 from tbhbdev.merge.review_gate import approving_review, caller_refusal, check_run_ids
@@ -89,7 +90,7 @@ def bypass_merge(
     The token lives in this process only. The intent row is written before the
     first call that needs the token, and a failed write stops the merge.
     """
-    reviews = fetch_reviews(target, number, request.head)
+    reviews, total = fetch_reviews(target, number, request.head)
     review, review_launch = approving_review(
         REVIEWS_APP, request.head, reviews, ATTRIBUTION
     )
@@ -99,8 +100,8 @@ def bypass_merge(
         "head": request.head,
         "review": review,
         "review_launch": review_launch,
-        "check_runs": check_run_ids(view_entries(request.rollup, "statusCheckRollup")),
-        "caller_launch": caller["launch"],
+        "check_runs": check_run_ids(rollup_entries(request.rollup, total)),
+        "caller_launch": caller["run"],
         "result": "intent",
     }
     try:
@@ -137,6 +138,55 @@ def bypass_merge(
     return 1
 
 
+def set_body(target: str, number: int, body: str) -> int:
+    """Set the PR body, which the merge queue reads; the edit restarts CI."""
+    edited = write.gh_write(
+        "merge-body", (target, number), edit_args(number), stdin=body
+    )
+    if edited.returncode:
+        print(edited.stdout, end="")
+        print(edited.stderr, end="", file=sys.stderr)
+    return edited.returncode
+
+
+def dry_run_text(
+    number: int, gh_args: Sequence[str], message: Message, new_body: str | None
+) -> str:
+    """The commands and message a merge would use, with the body edit if due."""
+    edit = "" if new_body is None else shlex.join([GH, *edit_args(number)]) + "\n"
+    return edit + preview([GH, *gh_args], message)
+
+
+def write_merge(
+    target: str,
+    number: int,
+    gh_args: Sequence[str],
+    message: Message,
+    previous_removal: str | None,
+) -> int:
+    """Merge with gh; a queued merge (a removal is given) reports the queue."""
+    done = write.gh_write("merge", (target, number), gh_args, stdin=message.body)
+    if previous_removal is not None and done.returncode == 0:
+        print(done.stderr, end="", file=sys.stderr)
+        print(queue_result(queue_state(target, number), number, previous_removal))
+        return 0
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
+    return done.returncode
+
+
+def compose_message(request: PullRequest, number: int) -> tuple[str, Message]:
+    """The body to merge with and its checked message; a Renovate PR gets a list."""
+    body = renovate_body(request.body) if request.renovate else request.body
+    message = build_message(
+        request.title, number, body, agent=request.agent and not request.renovate
+    )
+    require_clean_message(message, number)
+    if not request.renovate:
+        require_final_body(request.body)
+    return body, message
+
+
 def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     """Preview or merge the verified head with an explicit subject and body."""
     parser = build_parser(prog)
@@ -154,15 +204,13 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     check_repository(target)
     caller = bypass_caller(request, target, number) if args.bypass else {}
     queued = requires_queue(rules) and not args.bypass
-    body = renovate_body(request.body) if request.renovate else request.body
-    message = build_message(
-        request.title, number, body, agent=request.agent and not request.renovate
-    )
-    require_clean_message(message, number)
-    if not request.renovate:
-        require_final_body(request.body)
-    # A MERGE queue keeps the explicit subject and body. Remember the last
+    body, message = compose_message(request, number)
+    # The queue ignores the subject and body passed to gh pr merge: it builds the
+    # merge commit from the PR body, so a body that already matches is left
+    # alone: an edit restarts CI. The body is posted as written, with its
+    # headings, so the pr-loop heading check still passes. Remember the last
     # removal so a previous event cannot be mistaken for this merge result.
+    new_body = body if queued and body != request.body else None
     previous_removal = queue_removal(queue_state(target, number))[0] if queued else ""
     scan_secrets(
         message.text(), f"the commit message for PR #{number}", repo_visibility(target)
@@ -171,15 +219,11 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
     if args.dry_run:
         if args.bypass:
             print(f"would bypass the merge queue for PR #{number} at {request.head}")
-        print(preview([GH, *gh_args], message), end="")
+        print(dry_run_text(number, gh_args, message, new_body), end="")
         return 0
     if args.bypass:
         return bypass_merge(request, target, number, caller, message)
-    done = write.gh_write("merge", (target, number), gh_args, stdin=message.body)
-    if queued and done.returncode == 0:
-        print(done.stderr, end="", file=sys.stderr)
-        print(queue_result(queue_state(target, number), number, previous_removal))
-        return 0
-    print(done.stdout, end="")
-    print(done.stderr, end="", file=sys.stderr)
-    return done.returncode
+    removal = previous_removal if queued else None
+    if new_body is not None and (failed := set_body(target, number, new_body)):
+        return failed
+    return write_merge(target, number, gh_args, message, removal)

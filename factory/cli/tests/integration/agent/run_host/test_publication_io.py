@@ -10,13 +10,6 @@ from unittest.mock import ANY, Mock, call
 
 import httpx2
 import pytest
-from agent_host_example import (
-    commit,
-    constant,
-    git,
-    make_run,
-    repository,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     PUSH_RUN,
@@ -46,6 +39,13 @@ from tbhbdev.agent.run_host import state
 from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.identity import records as identity_records
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.testing.builders.agent_host_example import (
+    commit,
+    constant,
+    git,
+    make_run,
+    repository,
+)
 
 __all__ = ["pytestmark"]
 
@@ -92,7 +92,7 @@ def test_review_posts_the_identity_recorded_at_session_start(
     launch = identity_records.sha256_64(run.files.name)
     session = "01a19ebf-adec-7210-8ba8-550921c2b924"
     (directory / "launch.json").write_text(
-        json.dumps({"launch": launch, "started_at": "2026-12-06T05:02:52Z"})
+        json.dumps({"run": launch, "started_at": "2026-12-06T05:02:52Z"})
     )
 
     transcript = tmp_path / "transcript.jsonl"
@@ -153,7 +153,7 @@ def test_review_posts_the_identity_recorded_at_session_start(
     trailer = post.call_args.args[3]["body"].rstrip().splitlines()[-1]
     assert trailer.startswith("Generated-by: LLM ")
     assert f"harness={versioned_harness};" in trailer
-    assert f"launch={launch};" in trailer
+    assert f"run={launch};" in trailer
     assert f"session={identity_records.sha256_64(session)};" in trailer
 
 
@@ -253,7 +253,7 @@ def test_review_post_failure_sets_the_completion_status(
                 {
                     "harness": f"{run.request.harness.value}:1.0.0",
                     "root": root,
-                    "launch": identity_records.sha256_64(run.files.name),
+                    "run": identity_records.sha256_64(run.files.name),
                 }
             )
         )

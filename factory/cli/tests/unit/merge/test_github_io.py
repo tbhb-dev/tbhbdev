@@ -23,11 +23,12 @@ from unit.merge.fake_github import (
 )
 
 from tbhbdev.merge.github import VIEW_FIELDS, check_repository, fetch
+from tbhbdev.testing.files import read_jsonl
 
 
 def settings_calls(tools: Tools) -> list[dict[str, object]]:
     log = tools.bin / "gh.settings.log"
-    return [json.loads(line) for line in log.read_text().splitlines()]
+    return read_jsonl(log)
 
 
 @pytest.mark.parametrize(
@@ -64,6 +65,7 @@ def settings_calls(tools: Tools) -> list[dict[str, object]]:
         ),
         ({"statusCheckRollup": []}, "no checks to verify"),
         ({"statusCheckRollup": None}, "no usable statusCheckRollup"),
+        ({"commits": {}}, "no usable commits"),
         ({"statusCheckRollup": [None]}, "invalid statusCheckRollup entry"),
         ({"commits": []}, "no commits for the current head"),
         ({"commits": [commit("short")]}, "commit with invalid SHA, message or authors"),
@@ -435,6 +437,22 @@ def test_the_ancestry_lookup_failure_is_reported(tools: Tools) -> None:
     tools.view()
     amend(tools, compare_rc=1, compare_err="no\nbase\n")
     assert run_main("12") == "gh commit ancestry lookup failed: no base"
+
+
+def test_a_pr_with_108_checks_passes_the_dry_run(tools: Tools) -> None:
+    skipped = {"name": "job", "status": "COMPLETED", "conclusion": "SKIPPED"}
+    passed = {"name": "conclusion", "status": "COMPLETED", "conclusion": "SUCCESS"}
+    tools.view(statusCheckRollup=[passed, *[skipped] * 107])
+    assert run_main("12", "--dry-run") == 0
+
+
+def test_a_rollup_github_cut_off_refuses_the_merge(tools: Tools) -> None:
+    skipped = {"name": "job", "status": "COMPLETED", "conclusion": "SKIPPED"}
+    tools.view(statusCheckRollup=[skipped] * 100, rollup_total=108)
+    assert run_main("12", "--dry-run") == (
+        "not merging PR #12: gh pr view returned no usable statusCheckRollup "
+        "or cut it off"
+    )
 
 
 def many_commits(count: int) -> list[dict[str, object]]:

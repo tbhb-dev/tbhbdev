@@ -21,6 +21,7 @@ from tbhbdev.merge.evidence import (
     parse_pull_request,
     refusals,
     review_snapshot,
+    rollup_entries,
     view_entries,
 )
 from tbhbdev.merge.queue import parse_queue_state
@@ -58,6 +59,9 @@ query($owner: String!, $repo: String!, $number: Int!) {
         pageInfo { hasNextPage }
         nodes { id state body commit { oid } author { login __typename } }
       }
+      commits(last: 1) {
+        nodes { commit { statusCheckRollup { contexts(first: 1) { totalCount } } } }
+      }
     }
   }
 }
@@ -68,6 +72,7 @@ query($owner: String!, $repo: String!, $number: Int!) {
     pullRequest(number: $number) {
       state
       isInMergeQueue
+      autoMergeRequest { enabledAt }
       mergeCommit { oid }
       timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
         nodes { ... on RemovedFromMergeQueueEvent { id reason } }
@@ -99,8 +104,8 @@ def fetch(number: int) -> PullRequest:
     return parse_pull_request(done.stdout, AGENT_EMAIL)
 
 
-def fetch_reviews(target: str, number: int, head: str) -> list[Review]:
-    """Read review authors with their GitHub account type."""
+def fetch_reviews(target: str, number: int, head: str) -> tuple[list[Review], int]:
+    """Read review authors with their account type, and GitHub's check count."""
     if not NAME_WITH_OWNER.fullmatch(target):
         error = "not merging: can't tell which repository the PR is in"
         raise SystemExit(error)
@@ -138,7 +143,7 @@ def pull_commits(request: PullRequest, target: str, number: int) -> list[object]
     """
     listed = request.commits
     if not isinstance(listed, list) or len(listed) < VIEW_LIMIT:
-        return view_entries(listed, "commits")
+        return view_entries(listed)
     endpoint = f"repos/{target}/pulls/{number}/commits"
     done = gh(["api", "--paginate", endpoint, "--jq", COMMITS_JQ])
     if done.returncode != 0:
@@ -169,14 +174,11 @@ def verify_head(
         raise SystemExit(error)
     target = target_of_pr(request.url)
     try:
-        checks = [
-            check_entry(entry)
-            for entry in view_entries(request.rollup, "statusCheckRollup")
-        ]
+        reviews, total = fetch_reviews(target, number, request.head)
+        checks = [check_entry(entry) for entry in rollup_entries(request.rollup, total)]
         entries = pull_commits(request, target, number)
         messages = commit_messages(entries, request.head)
         shas = [cast("dict[str, str]", entry)["oid"] for entry in entries]
-        reviews = fetch_reviews(target, number, request.head)
         own = own_commits(target, request.base, request.head)
         commits = dict(zip(shas, messages, strict=True))
         pull = Pull(request.head, reviews, checks, commits, own)

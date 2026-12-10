@@ -3,8 +3,9 @@
   ansible.builtin.assert:
     that:
       - postgres_root is match('^/[A-Za-z0-9_/-]+\Z')
-      - postgres_data_dir is match('^/[A-Za-z0-9_/-]+\Z')
-      - postgres_log_dir is match('^/[A-Za-z0-9_/-]+\Z')
+      - postgres_storage in ['host', 'docker']
+      - postgres_storage == 'docker' or postgres_data_dir is match('^/[A-Za-z0-9_/-]+\Z')
+      - postgres_storage == 'docker' or postgres_log_dir is match('^/[A-Za-z0-9_/-]+\Z')
       - postgres_otlp_endpoint is match('^https?://[A-Za-z0-9.:/_-]+\Z')
       - postgres_overlay_host is match('^[A-Za-z0-9-]+\Z')
       - postgres_secrets_vault is match('^[A-Za-z0-9_-]+\Z')
@@ -21,6 +22,16 @@
         | reject('match', '^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z') | list | length == 0
       - postgres_pgbouncer_exporter_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
       - postgres_ts_authkey_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - >-
+        postgres_limits | default({}) | list
+        | reject('in', 'postgres pgbouncer postgres-exporter pgbouncer-exporter alloy ts'.split()) | list | length == 0
+      - >-
+        (postgres_limits | default({})).values() | map(attribute='mem_limit', default='1g')
+        | reject('match', '^[0-9]+[bkmg]?\Z') | list | length == 0
+      - >-
+        (postgres_limits | default({})).values() | map(attribute='cpus', default=0)
+        | map('string') | reject('match', '^[0-9]+([.][0-9]+)?\Z') | list | length == 0
+      - postgres_environment | default('production') is match('^[A-Za-z0-9_-]+\Z')
     quiet: true
 
 - name: Render the environment and secret files

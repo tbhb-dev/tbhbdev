@@ -1,0 +1,52 @@
+---
+- name: Verify the apply account
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Run the converge playbook in check mode on the converged host
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - --inventory
+          - "{{ lookup('ansible.builtin.env', 'MOLECULE_INVENTORY_FILE') }}"
+          - --limit
+          - "{{ inventory_hostname }}"
+          - --check
+          - "{{ playbook_dir }}/converge.yml"
+      delegate_to: localhost
+      register: ops_apply_account_check
+      changed_when: false
+
+    - name: Require that the check run changes nothing
+      ansible.builtin.assert:
+        that: ops_apply_account_check.stdout is search('changed=0 ')
+        quiet: true
+
+    - name: Read the account's session environment
+      ansible.builtin.slurp:
+        src: /home/ops/.ssh/environment
+      register: ops_apply_account_environment
+
+    - name: Read each clone's push URL
+      ansible.builtin.command:
+        argv: [git, -C, "/home/ops/{{ item }}", config, remote.origin.pushurl]
+      become: true
+      become_user: ops
+      register: ops_apply_account_pushurls
+      changed_when: false
+      loop: [public, private]
+
+    - name: Read the account's authorized keys
+      ansible.builtin.slurp:
+        src: /home/ops/.ssh/authorized_keys
+      register: ops_apply_account_authorized
+
+    - name: Check the key, the PATH and the push URLs
+      ansible.builtin.assert:
+        that:
+          - (ops_apply_account_authorized.content | b64decode) is search('apply-session')
+          - >-
+              ops_apply_account_environment.content | b64decode ==
+              'PATH=/home/ops/.local/bin:/usr/local/bin:/usr/bin:/bin\n'
+          - ops_apply_account_pushurls.results | map(attribute='stdout') | unique | list == ['no_push']
+        quiet: true

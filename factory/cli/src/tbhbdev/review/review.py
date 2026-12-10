@@ -7,12 +7,12 @@ import re
 import sys
 from importlib.resources import files
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import yaml
 from jsonschema import Draft202012Validator
 
-from tbhbdev.content_review import check_review
+from tbhbdev.content.review import check_review
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import body as pr_body
 from tbhbdev.pull_request import frontmatter
@@ -22,6 +22,9 @@ from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.review import review_doc, review_policy, threads
 from tbhbdev.support import tools
 from tbhbdev.support.files import AGENT_STATE
+
+if TYPE_CHECKING:
+    from tbhbdev.support.json import JSON
 
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -163,7 +166,7 @@ def check_text(text: str, number: int, *, lint: bool = True) -> list[pr_body.Pro
     )
     if problems:
         return problems
-    fields = cast("dict[str, object]", data)
+    fields = cast("JSON", data)
     first = offset + 1
     problems = [(first, why) for why in check_review(body, event=str(fields["event"]))]
     return lint_body(body, first) if lint and not problems else problems
@@ -187,9 +190,7 @@ def lint_body(body: str, first: int) -> list[pr_body.Problem]:
 class GhApi:
     # Posts as the agent's own account, separate from the review App in
     # agent/review_post.py. Run-host does not use these commands.
-    def request(
-        self, method: str, path: str, payload: dict[str, object] | None = None
-    ) -> object:
+    def request(self, method: str, path: str, payload: JSON | None = None) -> object:
         args = [tools.find_tool(tools.GH), "api", "--method", method, path]
         stdin = ""
         if payload is not None:
@@ -206,7 +207,7 @@ class GhApi:
 
 def api_author(api: review_doc.ReviewAPI) -> str:
     user = api.request("GET", "user")
-    match cast("dict[str, object] | None", user):  # pragma: no mutate -- cast
+    match cast("JSON | None", user):  # pragma: no mutate -- cast
         case {"login": str(login)} if login:
             return login
         case _:
@@ -220,7 +221,7 @@ def post_event_draft(text: str, number: int) -> int | None:
             "\n".join(f"line {n}: {why}" for n, why in problems)
         )
     meta, body = frontmatter.parse_frontmatter(text)
-    fields = cast("dict[str, object]", meta)
+    fields = cast("JSON", meta)
     event = str(fields["event"])
     if event not in {"APPROVE", "REQUEST_CHANGES"}:
         message = "set event to APPROVE or REQUEST_CHANGES to post a decision"

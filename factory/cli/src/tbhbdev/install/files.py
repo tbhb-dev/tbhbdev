@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.install.model import InstallError
 from tbhbdev.install.settings import parse_config
+from tbhbdev.support.timestamps import utc_compact
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,7 +36,7 @@ def read_config(path: Path) -> tuple[str | None, JSON]:
 
 def stamp() -> str:
     """The current UTC time, for backup names."""
-    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return utc_compact(datetime.now(UTC))
 
 
 def free_name(path: Path) -> Path:

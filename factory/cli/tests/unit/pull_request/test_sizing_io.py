@@ -8,9 +8,7 @@ import os
 from pathlib import Path
 
 import pytest
-from fake_tool import PR_ORIGIN as ORIGIN
 from unit.pull_request import pr_test_support
-from unit.pull_request.pr_draft_samples import BASE
 from unit.pull_request.pr_test_support import (
     REAL_GIT,
     REAL_RUN,
@@ -31,6 +29,7 @@ lazy from pytest_mock import MockerFixture
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.testing.builders.pr_draft_samples import BASE
 
 host_names = pr_test_support.host_names
 world = pr_test_support.world
@@ -142,7 +141,4 @@ def test_create_counts_against_origin_fetch_repository(
     assert run_main("create", "--dry-run") == 0
     counter.assert_called_once()
     assert counter.call_args.args == ("refs/remotes/origin/main", "HEAD")
-    lookup_url = push_url if local_mirror else ORIGIN
-    assert [argv for argv in gh_argvs(world) if "nameWithOwner,url" in argv] == [
-        ["repo", "view", lookup_url, "--json", "nameWithOwner,url"],
-    ]
+    assert not any("nameWithOwner,url" in argv for argv in gh_argvs(world))

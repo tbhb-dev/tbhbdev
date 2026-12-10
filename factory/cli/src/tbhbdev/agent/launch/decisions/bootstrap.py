@@ -123,7 +123,7 @@ def start(
     *,
     steer: bool = False,
 ) -> tuple[str, ...]:
-    """The start command, for the CLI bundle and scan config DIGESTS."""
+    """Start the bundle from DIGESTS, reading the owner and ship time on stdin."""
     sha256, scan_sha256 = digests
     cli = _cli_path(name)
     command = shlex.join(
@@ -144,9 +144,11 @@ def start(
         command += " --steer"
     script = (
         owned(name)
+        + "IFS= read -r bundle_seconds || exit 65\n"
         + socket_root(sockets_dir)
         + verify(cli, sha256)
         + f'tmux -S "$s/agents" -f /dev/null new-session -d -s ag-{name} '
+        + '/usr/bin/env "TBHBDEV_CLI_BUNDLE_SECONDS=$bundle_seconds" '
         + f'"{cli}/bin/tbhbdev" {command}'
     )
     return ("/bin/sh", "-c", script)

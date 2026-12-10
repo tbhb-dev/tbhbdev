@@ -44,6 +44,7 @@ py_binary(
     imports = ["../.."],
     legacy_create_init = False,
     main = "release_gate.py",
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":go_asset",
@@ -127,6 +128,7 @@ cli_py_library(
     deps = [
         ":model",
         ":settings",
+        "//factory/cli/src/tbhbdev/support:timestamps",
     ],
 )
 
@@ -225,6 +227,7 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev:version",
+        "//factory/cli/src/tbhbdev/support:arguments",
         "//factory/cli/src/tbhbdev/support:process",
     ],
 )

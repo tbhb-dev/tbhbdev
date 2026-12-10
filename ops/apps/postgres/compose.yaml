@@ -1,7 +1,10 @@
 ---
 name: postgres
 
+# The data host's default runtime is runsc, a sandbox that cannot use Docker's
+# embedded resolver at 127.0.0.11, so no service resolves another by name.
 x-hardening: &hardening
+  runtime: runc
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
 
@@ -14,7 +17,8 @@ services:
     pull_policy: never
     # The deployment creates and owns the data and log directories for 999:999.
     user: "999:999"
-    mem_limit: 4g
+    mem_limit: ${POSTGRES_POSTGRES_MEM_LIMIT:-4g}
+    cpus: ${POSTGRES_POSTGRES_CPUS:-0}
     restart: unless-stopped
     networks:
       - default
@@ -24,12 +28,12 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
-      - type: bind
-        source: ${POSTGRES_DATA_DIR:?Set the Postgres data directory}/pgdata
+      - type: ${POSTGRES_MOUNT_TYPE:-bind}
+        source: ${POSTGRES_DATA_SOURCE:-${POSTGRES_DATA_DIR:?Set the Postgres data directory}/pgdata}
         target: /var/lib/postgresql/data/pgdata
         bind: {create_host_path: false}
-      - type: bind
-        source: ${POSTGRES_LOG_DIR:?Set the Postgres log directory}
+      - type: ${POSTGRES_MOUNT_TYPE:-bind}
+        source: ${POSTGRES_LOG_SOURCE:-${POSTGRES_LOG_DIR:?Set the Postgres log directory}}
         target: /var/log/postgresql
         bind: {create_host_path: false}
       - ./.secrets/postgres_password:/run/secrets/postgres_password:ro
@@ -59,7 +63,8 @@ services:
     image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
     # edoburu/pgbouncer runs as postgres (70:70); .secrets/pgbouncer_userlist is 0640 for deploy:70.
     user: "70:70"
-    mem_limit: 256m
+    mem_limit: ${POSTGRES_PGBOUNCER_MEM_LIMIT:-256m}
+    cpus: ${POSTGRES_PGBOUNCER_CPUS:-0}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -73,6 +78,8 @@ services:
       DEFAULT_POOL_SIZE: "25"
       AUTH_TYPE: scram-sha-256
       AUTH_USER: pgbouncer_auth
+      # The image's `*` database line takes auth_user from DB_USER (default postgres).
+      DB_USER: pgbouncer_auth
       AUTH_DBNAME: postgres
       AUTH_FILE: /etc/pgbouncer/userlist.txt
       AUTH_QUERY: SELECT usename, passwd FROM pgbouncer_auth.get_auth($1)
@@ -89,18 +96,25 @@ services:
     <<: *hardening
     # yamllint disable-line rule:line-length
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
-    mem_limit: 128m
+    mem_limit: ${POSTGRES_POSTGRES_EXPORTER_MEM_LIMIT:-128m}
+    cpus: ${POSTGRES_POSTGRES_EXPORTER_CPUS:-0}
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     env_file: ./.secrets/postgres-exporter.env
+    # The proof dials this alias from the postgres container, so the name is
+    # declared on the network the two share instead of left to the service name.
+    networks:
+      default:
+        aliases: [pg-exporter]
 
   pgbouncer-exporter:
     <<: *hardening
     # yamllint disable-line rule:line-length
     image: prometheuscommunity/pgbouncer-exporter:v0.12.1@sha256:30f31b6c2efdad3647f8182cc7c1a3a19e42bae5d17387694989f969371c230d
-    mem_limit: 128m
+    mem_limit: ${POSTGRES_PGBOUNCER_EXPORTER_MEM_LIMIT:-128m}
+    cpus: ${POSTGRES_PGBOUNCER_EXPORTER_CPUS:-0}
     restart: unless-stopped
     depends_on:
       pgbouncer:
@@ -111,7 +125,11 @@ services:
     <<: *hardening
     # yamllint disable-line rule:line-length
     image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
-    mem_limit: 256m
+    # The image owns its storage directories as 473:473 with mode 0770; root
+    # cannot override that mode once every capability is dropped.
+    user: "473:473"
+    mem_limit: ${POSTGRES_ALLOY_MEM_LIMIT:-256m}
+    cpus: ${POSTGRES_ALLOY_CPUS:-0}
     restart: unless-stopped
     depends_on:
       - postgres-exporter
@@ -122,14 +140,26 @@ services:
       - --storage.path=/var/lib/alloy/data
     environment:
       POSTGRES_OTLP_ENDPOINT: ${POSTGRES_OTLP_ENDPOINT:?Set the OTLP endpoint}
+      POSTGRES_ENVIRONMENT: ${POSTGRES_ENVIRONMENT:-production}
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
-      - ${POSTGRES_LOG_DIR:?Set the Postgres log directory}:/var/log/postgresql:ro
+      - type: ${POSTGRES_MOUNT_TYPE:-bind}
+        source: ${POSTGRES_LOG_SOURCE:-${POSTGRES_LOG_DIR:?Set the Postgres log directory}}
+        target: /var/log/postgresql
+        read_only: true
+        bind: {}
+      # Alloy's storage path: a named volume, so the container can create it
+      # without any capability.
+      - type: volume
+        source: alloy-data
+        target: /var/lib/alloy/data
 
   ts:
+    runtime: runc
     # yamllint disable-line rule:line-length
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
-    mem_limit: 256m
+    mem_limit: ${POSTGRES_TS_MEM_LIMIT:-256m}
+    cpus: ${POSTGRES_TS_CPUS:-0}
     restart: unless-stopped
     depends_on:
       - pgbouncer
@@ -147,6 +177,9 @@ services:
         target: /var/lib/tailscale
       - ./serve.json:/config/serve.json:ro
       - ./.secrets/ts_authkey:/run/secrets/ts_authkey:ro
+
+volumes:
+  alloy-data:
 
 networks:
   default: {}

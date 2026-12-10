@@ -14,13 +14,20 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
+
+	sdk "go.temporal.io/sdk/client"
 )
 
 const (
-	namespace = "host-health"
-	taskQueue = "host-health"
-	hostQueue = taskQueue + "-"
-	usage     = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
+	namespace       = "host-health"
+	taskQueue       = "host-health"
+	hostQueue       = taskQueue + "-"
+	scheduleCommand = "schedule"
+	applyCommand    = "apply"
+	usage           = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
+		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE [-renew-url URL -renew-root FILE]]\n" +
+		"       host-health schedule apply -hosts NAME,NAME... [-path DIR] [-address HOST:PORT] " +
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
 
@@ -37,32 +44,56 @@ type config struct {
 	address string
 	health  string
 	host    string
+	hosts   string
+	path    string
 	tlsCA   string
 	tlsCert string
 	tlsKey  string
+
+	renewURL  string
+	renewRoot string
 }
 
 // Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
-func Run(ctx context.Context, args []string, stderr io.Writer) int {
+// The command "schedule apply" upserts the sweep Schedule instead and prints the hosts it removed to stdout.
+// The certificate status leaf runs instead when args start with its name.
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if isCommand(args, "certificate", "status") {
+		return runStatus(args[2:], stdout, stderr)
+	}
+
 	var cfg config
 
 	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
 	// Flag parsing errors can quote argument values.
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&cfg.address, "address", "localhost:7233", "Temporal frontend address")
-	flags.StringVar(
-		&cfg.health,
-		"health-address",
-		"127.0.0.1:8080",
-		"loopback address that serves /healthz and /readyz",
-	)
-	flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
 	flags.StringVar(&cfg.tlsCA, "tls-ca", "", "PEM file of the CA that signed the Temporal frontend")
 	flags.StringVar(&cfg.tlsCert, "tls-cert", "", "PEM file of the client certificate, with -tls-key")
 	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with -tls-cert")
 
+	applying := isCommand(args, scheduleCommand, applyCommand)
+	if applying {
+		args = args[2:]
+
+		flags.StringVar(&cfg.hosts, "hosts", "", "comma-separated host names of the sweep")
+		flags.StringVar(&cfg.path, "path", "/", "path whose disk each host reads")
+	} else {
+		flags.StringVar(
+			&cfg.health,
+			"health-address",
+			"127.0.0.1:8080",
+			"loopback address that serves /healthz and /readyz",
+		)
+		flags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
+		flags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with -renew-root and -tls-cert")
+		flags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
+	}
+
 	err := flags.Parse(args)
-	if err != nil || flags.NArg() != 0 || cfg.host == "" || (cfg.tlsCert == "") != (cfg.tlsKey == "") {
+	if err != nil || flags.NArg() != 0 || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
+		(applying && cfg.hosts == "") || (!applying && cfg.host == "") ||
+		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
 		_, _ = fmt.Fprintln(stderr, usage)
 
 		return exitUsage
@@ -70,14 +101,39 @@ func Run(ctx context.Context, args []string, stderr io.Writer) int {
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 
-	err = serve(ctx, logger, cfg)
+	if applying {
+		err = apply(ctx, cfg, stdout)
+	} else {
+		err = serve(ctx, logger, cfg)
+	}
+
 	if err != nil {
-		logger.ErrorContext(ctx, "serve failed", "error", err)
+		logger.ErrorContext(ctx, "host-health failed", "error", err)
 
 		return exitFailure
 	}
 
 	return exitOK
+}
+
+// isCommand reports whether args start with the two command words.
+func isCommand(args []string, first, second string) bool {
+	return len(args) >= 2 && args[0] == first && args[1] == second
+}
+
+func apply(ctx context.Context, cfg config, stdout io.Writer) error {
+	options, err := clientOptions(cfg)
+	if err != nil {
+		return err
+	}
+
+	rpc, err := sdk.NewLazyClient(options)
+	if err != nil {
+		return fmt.Errorf("build Temporal client: %w", err)
+	}
+	defer rpc.Close()
+
+	return applySchedule(ctx, rpc, Input{Path: cfg.path, Hosts: strings.Split(cfg.hosts, ",")}, stdout)
 }
 
 // tlsConfig builds the client TLS configuration. The key pair loads on every

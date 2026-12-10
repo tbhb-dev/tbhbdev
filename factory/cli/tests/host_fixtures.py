@@ -4,10 +4,6 @@ import os
 from pathlib import Path
 
 import pytest
-from agent_host_example import (
-    constant,
-    isolate_host_git,
-)
 from run_host_fixtures import harness_without_push
 from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC0414
 
@@ -21,6 +17,10 @@ from tbhbdev.agent import (
     runfiles,
 )
 from tbhbdev.agent.run_host import sweep_first
+from tbhbdev.testing.builders.agent_host_example import (
+    constant,
+    isolate_host_git,
+)
 from tbhbdev.testing.builders.credential_values import VALUES
 
 

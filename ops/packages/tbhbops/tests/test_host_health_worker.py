@@ -1,0 +1,230 @@
+"""Keep the host-health worker role one account, one unit, and no Schedule."""
+
+import ast
+import json
+from pathlib import Path
+
+import yaml
+from jinja2 import Template
+from jinja2.nativetypes import NativeEnvironment
+
+ANSIBLE = next(
+    path / "ansible"
+    for path in Path(__file__).parents
+    if (path / "ansible" / "roles").is_dir()
+)
+ROLE = ANSIBLE / "roles" / "host_health_worker"
+PLAYBOOKS = ANSIBLE / "playbooks"
+# Obviously fake values: the real ones belong to the deployment repository.
+CONTEXT = {
+    "ansible_managed": "Ansible managed",
+    "host_health_worker_account": "temporal-health",
+    "host_health_worker_binary": "/usr/local/bin/host-health",
+    "host_health_worker_state_dir": "/var/lib/temporal-health",
+    "host_health_worker_host": "host-a",
+    "host_health_worker_address": "fake.example:7233",
+    "host_health_worker_tls_ca": "/fake/ca.pem",
+    "host_health_worker_health_address": "127.0.0.1:8080",
+    "host_health_worker_renew_url": "https://ca.example.invalid/renew",
+    "host_health_worker_renew_root": "/fake/root.pem",
+    "host_health_worker_container": True,
+    "host_health_worker_image": "registry.example.invalid/busybox@sha256:fake",
+    "host_health_worker_volume": "/volume1",
+    "host_health_worker_extra_hosts": {"temporal.example.invalid": "192.0.2.10"},
+}
+
+
+def _render(name: str) -> str:
+    return Template((ROLE / "templates" / name).read_text(encoding="utf-8")).render(
+        **CONTEXT
+    )
+
+
+def test_linux_unit_is_sandboxed_and_sets_every_setting_as_a_flag() -> None:
+    lines = _render("host-health-worker.service.j2").splitlines()
+    assert "User=temporal-health" in lines
+    assert "ProtectHome=yes" in lines
+    assert "MemoryMax=64M" in lines
+    assert "ReadWritePaths=/var/lib/temporal-health" in lines
+    (exec_start,) = [line for line in lines if line.startswith("ExecStart=")]
+    for flag in (
+        "-host host-a",
+        "-address fake.example:7233",
+        "-tls-ca /fake/ca.pem",
+        "-tls-cert /var/lib/temporal-health/client.crt",
+        "-tls-key /var/lib/temporal-health/client.key",
+        "-renew-url https://ca.example.invalid/renew",
+        "-renew-root /fake/root.pem",
+    ):
+        assert flag in exec_start
+    assert "Environment=" not in "\n".join(lines)
+
+
+def test_macos_property_list_keeps_the_worker_alive() -> None:
+    plist = _render("dev.tbhb.host-health-worker.plist.j2")
+    assert "<key>UserName</key>\n    <string>temporal-health</string>" in plist
+    assert "<key>KeepAlive</key>\n    <true/>" in plist
+    assert "<string>-tls-key</string>\n        <string>/var/lib" in plist
+    assert "<string>-host</string>\n        <string>host-a</string>" in plist
+
+
+def test_role_creates_a_hidden_locked_account_and_a_private_state_folder() -> None:
+    text = (ROLE / "tasks" / "main.yml").read_text(encoding="utf-8")
+    tasks = yaml.safe_load(text)
+    user = next(t for t in tasks if "ansible.builtin.user" in t)["ansible.builtin.user"]
+    assert user["password_lock"] == "{{ ansible_facts.system == 'Linux' }}"
+    assert user["hidden"] == "{{ ansible_facts.system == 'Darwin' or omit }}"
+    state = next(t for t in tasks if "state folder" in t["name"])
+    assert state["ansible.builtin.file"]["mode"] == "0700"
+
+
+def test_only_the_schedule_playbook_applies_the_schedule() -> None:
+    for path in ROLE.rglob("*"):
+        if path.is_file() and "molecule" not in path.parts:
+            assert "schedule" not in path.read_text(encoding="utf-8").lower(), path
+    worker = (PLAYBOOKS / "host-health.yml").read_text(encoding="utf-8")
+    assert "schedule" not in worker.lower()
+    schedule = (PLAYBOOKS / "host-health-schedule.yml").read_text(encoding="utf-8")
+    (play,) = yaml.safe_load(schedule)
+    (task,) = play["tasks"]
+    argv = task["ansible.builtin.command"]["argv"]
+    assert argv[1:3] == ["schedule", "apply"]
+    assert not {"systemd", "launchctl", "restart", "role"} & set(schedule.split())
+
+
+def _definition() -> dict:
+    return yaml.safe_load(_render("compose.yaml.j2"))
+
+
+def test_container_joins_only_its_bridge_network_and_pins_names() -> None:
+    definition = _definition()
+    worker = definition["services"]["worker"]
+    assert worker["networks"] == ["health"]
+    assert definition["networks"] == {"health": {"driver": "bridge"}}
+    assert worker["extra_hosts"] == {"temporal.example.invalid": "192.0.2.10"}
+    assert "network_mode" not in worker
+
+
+def test_container_runs_the_mounted_binary_with_four_mounts_and_a_list_health_check() -> (
+    None
+):
+    worker = _definition()["services"]["worker"]
+    assert worker["entrypoint"] == ["/usr/local/bin/host-health"]
+    command = " ".join(worker["command"])
+    for flag in (
+        "-host host-a",
+        "-address fake.example:7233",
+        "-tls-ca /fake/ca.pem",
+        "-tls-key /var/lib/temporal-health/client.key",
+        "-renew-url https://ca.example.invalid/renew",
+    ):
+        assert flag in command
+    mounts = {m["target"]: m for m in worker["volumes"]}
+    assert set(mounts) == {
+        "/usr/local/bin/host-health",
+        "/var/lib/temporal-health",
+        "/fake/ca.pem",
+        "/volume1",
+    }
+    writable = [target for target, m in mounts.items() if not m.get("read_only")]
+    assert writable == ["/var/lib/temporal-health"]
+    test = worker["healthcheck"]["test"]
+    assert test[0] == "CMD"
+    assert test[-1] == "http://127.0.0.1:8080/readyz"
+
+
+def test_container_is_unprivileged_with_a_read_only_root() -> None:
+    worker = _definition()["services"]["worker"]
+    assert worker["user"] == "65532:65532"
+    assert worker["cap_drop"] == ["ALL"]
+    assert worker["read_only"] is True
+    assert "no-new-privileges:true" in worker["security_opt"]
+
+
+def test_one_shot_tasks_reuse_the_definition_through_compose_run() -> None:
+    vars_ = yaml.safe_load((ROLE / "vars" / "main.yml").read_text(encoding="utf-8"))
+    expression = vars_["host_health_worker_one_shot"]
+    prefix = ast.literal_eval(Template(expression).render(**CONTEXT))
+    assert prefix == [
+        "docker", "compose", "--file", "-", "run", "--rm", "-T", "--no-deps", "worker",
+    ]  # fmt: skip
+    host = ast.literal_eval(
+        Template(expression).render(
+            **{**CONTEXT, "host_health_worker_container": False}
+        )
+    )
+    assert host == ["/usr/local/bin/host-health"]
+    tasks = yaml.safe_load((ROLE / "tasks" / "enroll.yml").read_text(encoding="utf-8"))
+    runs = [
+        t["ansible.builtin.command"]
+        for t in tasks[:1] + tasks[1]["block"]
+        if "ansible.builtin.command" in t
+        and "-state-dir" in t["ansible.builtin.command"]["argv"]
+    ]
+    assert len(runs) == 2
+    for run in runs:
+        assert run["argv"].startswith("{{ host_health_worker_one_shot + [")
+        assert "host_health_worker_definition" in run["stdin"]
+
+
+def test_missing_docker_compose_stops_the_role_with_a_named_error() -> None:
+    text = (ROLE / "tasks" / "main.yml").read_text(encoding="utf-8")
+    tasks = yaml.safe_load(text)
+    probe = next(
+        t
+        for t in tasks
+        if "docker compose" in t["name"] and "ansible.builtin.command" in t
+    )
+    assert probe["ansible.builtin.command"]["argv"] == ["docker", "compose", "version"]
+    check = next(
+        t
+        for t in tasks
+        if "ansible.builtin.assert" in t and "docker compose" in t["name"]
+    )
+    assert (
+        "host_health_worker: docker compose is missing"
+        in check["ansible.builtin.assert"]["fail_msg"]
+    )
+
+
+def _stamp_proof_line(stdout: str, rc: int = 0) -> str:
+    """Render the proof play's debug message against a fake Mimir answer."""
+    (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
+    env = NativeEnvironment()
+    env.filters["from_json"] = json.loads
+    context = dict(play["vars"]) | {
+        "host_health_proof_read": {"rc": rc, "stdout": stdout},
+        "inventory_hostname": "o11y-a",
+    }
+    task = play["tasks"][1]
+    for name, template in task["vars"].items():
+        context[name] = env.from_string(template).render(**context)
+    return " ".join(
+        env.from_string(task["ansible.builtin.debug"]["msg"]).render(**context).split()
+    )
+
+
+def _ages(*ages: str) -> str:
+    result = [{"metric": {}, "value": [0, age]} for age in ages]
+    return json.dumps({"status": "success", "data": {"result": result}})
+
+
+def test_stamp_proof_passes_only_when_every_stamp_is_under_105_seconds() -> None:
+    assert _stamp_proof_line(_ages("3.5", "104.9")).startswith(
+        "PROOF host-health PASS o11y-a: 2 stamps"
+    )
+    assert _stamp_proof_line(_ages("3.5", "105")).startswith("PROOF host-health FAIL")
+
+
+def test_stamp_proof_fails_without_stamps_or_when_mimir_is_unreachable() -> None:
+    assert _stamp_proof_line(_ages()).startswith("PROOF host-health FAIL")
+    assert _stamp_proof_line("", rc=1).startswith("PROOF host-health FAIL")
+
+
+def test_stamp_proof_reads_in_check_mode_and_changes_nothing() -> None:
+    (play,) = yaml.safe_load((PLAYBOOKS / "host-health-proof.yml").read_text())
+    read = play["tasks"][0]
+    assert read["check_mode"] is False
+    assert read["changed_when"] is False
+    assert read["failed_when"] is False
+    assert "ansible.builtin.command" in read

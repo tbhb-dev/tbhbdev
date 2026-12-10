@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import make_run
 from run_host_fixtures import (
     HOST_FIXTURES,
     RESOLVE,
@@ -25,6 +24,7 @@ from tbhbdev.agent.run_host import harness as host_harness
 from tbhbdev.agent.run_host import paths as host_paths
 from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.bazel import bazel_launchers
+from tbhbdev.testing.builders.agent_host_example import make_run
 
 __all__ = ["pytestmark"]
 

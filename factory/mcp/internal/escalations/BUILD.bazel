@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/mcp:__subpackages__"])
+
+go_library(
+    name = "escalations",
+    srcs = [
+        "escalations.go",
+        "toolset.go",
+    ],
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/mcp/internal/escalations",
+    visibility = ["//factory/mcp:__subpackages__"],
+)
+
+go_test(
+    name = "escalations_test",
+    srcs = [
+        "escalations_test.go",
+        "toolset_test.go",
+    ],
+    visibility = ["//factory/mcp:__pkg__"],
+    deps = [":escalations"],
+)

@@ -9,14 +9,14 @@ from tbhbdev.content.issue_client import (
     SubprocessError,
     audit,
 )
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
     from tbhbdev.content.issue_client import Client
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 
 _ISSUE_PAGES = """query($owner: String!, $name: String!, $cursor: String) {

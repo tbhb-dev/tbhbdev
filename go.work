@@ -4,12 +4,17 @@ toolchain go1.27.4
 
 use (
 	./factory/agent-capacity
+	./factory/auth
 	./factory/cli
 	./factory/config
 	./factory/content
 	./factory/event-gateway
+	./factory/events
 	./factory/github-metrics
 	./factory/host-health
+	./factory/mcp
+	./factory/support
+	./factory/workflow-worker
 	./factory/x
 	./ops/apps/temporal/claimmapper
 	./tools/lint

@@ -737,9 +737,24 @@ def test_similar_label_does_not_select_cli_coverage(mocker: MockerFixture) -> No
 def test_explicit_check_runs_cli_coverage_without_selection(
     mocker: MockerFixture,
 ) -> None:
-    ran = drive_main(mocker, ["--check", "cli-coverage"], None)
+    ran = drive_main(
+        mocker,
+        ["--check", "cli-coverage"],
+        None,
+        changed_path="factory/cli/src/tbhbdev/command.py",
+    )
 
     assert ran == ["cli-coverage"]
+
+
+@pytest.mark.usefixtures("workspace")
+def test_explicit_check_skips_cli_coverage_outside_factory_cli(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran = drive_main(mocker, ["--check", "cli-coverage"], None)
+
+    assert ran == []
+    assert "Skipping cli-coverage: no CLI test affected" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("workspace")
@@ -1300,7 +1315,94 @@ def test_pr_size_after_a_stack_conflict_measures_from_the_default_branch_merge_b
 def test_agent_stage_set_includes_range_checks() -> None:
     assert "pr-size" in preflight.AGENT_CHECKS
     assert "commit-subjects" in preflight.AGENT_CHECKS
-    assert len(preflight.AGENT_CHECKS) == 6
+    assert "design-report" in preflight.AGENT_CHECKS
+    assert len(preflight.AGENT_CHECKS) == 7
+
+
+@pytest.mark.parametrize(
+    ("paths", "tidy"),
+    [
+        (["MODULE.bazel"], True),
+        (["MODULE.bazel.lock"], True),
+        (["factory/agent-capacity/go.mod"], True),
+        (["go.mod"], True),
+        (["lib/rules/MODULE.bazel"], False),
+        (["factory/ops/main.go", "docs/go.mod.md", "lib/MODULE.bazel.bak"], False),
+        ([], False),
+    ],
+)
+def test_agent_stage_set_adds_module_tidy_when_a_module_file_changed(
+    paths: list[str], *, tidy: bool
+) -> None:
+    expected = (
+        (*preflight.AGENT_CHECKS, "module-tidy") if tidy else (preflight.AGENT_CHECKS)
+    )
+
+    assert preflight.agent_checks_for(paths) == expected
+
+
+@pytest.mark.parametrize(
+    ("paths", "coverage"),
+    [
+        (["factory/cli/src/tbhbdev/command.py"], True),
+        (["README.md", "factory/cli/tests/unit/test_command.py"], True),
+        (["ops/templates/a.j2", "lib/rules/lint/preflight/preflight.py"], False),
+        (["factory/cli-tools/main.py"], False),
+        ([], False),
+    ],
+)
+def test_agent_stage_set_adds_cli_coverage_for_a_factory_cli_change(
+    paths: list[str], *, coverage: bool
+) -> None:
+    expected = (
+        (*preflight.AGENT_CHECKS, "cli-coverage")
+        if coverage
+        else preflight.AGENT_CHECKS
+    )
+
+    assert preflight.agent_checks_for(paths) == expected
+
+
+def test_agent_record_waits_for_cli_coverage_when_factory_cli_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
+        "factory/cli/src/tbhbdev/command.py\0"
+    )
+    _record_ran(mocker)
+    monkeypatch.setenv(RUN_ENV, "1")
+    agent_record = records / f"{HEAD}.agent"
+
+    for stage in preflight.AGENT_CHECKS:
+        _argv(mocker, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+    assert not agent_record.exists()
+
+    _argv(mocker, "--check", "cli-coverage")
+    assert asyncio.run(preflight.main()) == 0
+    assert agent_record.exists()
+
+
+def test_agent_record_waits_for_module_tidy_when_a_module_file_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
+        "factory/agent-capacity/go.mod\0"
+    )
+    _record_ran(mocker)
+    monkeypatch.setenv(RUN_ENV, "1")
+    agent_record = records / f"{HEAD}.agent"
+
+    for stage in preflight.AGENT_CHECKS:
+        _argv(mocker, "--check", stage)
+        assert asyncio.run(preflight.main()) == 0
+    assert not agent_record.exists()
+
+    _argv(mocker, "--check", "module-tidy")
+    assert asyncio.run(preflight.main()) == 0
+    assert agent_record.exists()
 
 
 def test_agent_commands_record_aggregate_only_after_all_pass(
@@ -1311,7 +1413,7 @@ def test_agent_commands_record_aggregate_only_after_all_pass(
     monkeypatch.setenv(RUN_ENV, "1")
     agent_record = records / f"{HEAD}.agent"
 
-    for stage in ("affected-tests", "gazelle", "prose", "lint-baselines", "pr-size"):
+    for stage in preflight.AGENT_CHECKS[:-1]:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
         assert not agent_record.exists()
@@ -1407,13 +1509,7 @@ def test_agent_records_are_isolated_between_heads(
     assert not (records / f"{head2}.agent").exists()
     assert (records / f"{HEAD}.agent").exists()
 
-    for stage in (
-        "affected-tests",
-        "prose",
-        "lint-baselines",
-        "pr-size",
-        "commit-subjects",
-    ):
+    for stage in set(preflight.AGENT_CHECKS) - {"gazelle"}:
         _argv(mocker, "--check", stage)
         assert asyncio.run(preflight.main()) == 0
     assert (records / f"{head2}.agent").read_text(encoding="utf-8") == (

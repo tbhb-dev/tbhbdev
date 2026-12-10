@@ -46,7 +46,7 @@ D1a is complete. The design-report job in `.github/workflows/ci.yml` appends the
 | T1c. Modernize `github-metrics` | [T1] | Fix this module and pass its Go modernization and metrics tests. |
 | T2. Error type analysis | [] | Keep root `nogo` vet. Add `errortype` with a good error and a rejected pointer/value mismatch. Enable optional checks individually against the tree. |
 | T3. Nil analysis | [T2] | Pin `nilaway` in root `nogo`. Compile with both analyzers. Accept a checked pointer and reject a reachable nil dereference. |
-| T4. Shared test kit | [4, 6] | Publish `factory/x/testkit` with isolated `HOME`, terminal, and `testscript` helpers. Allow the directory import where tests use it. `Depguard` on non-test files and Bazel `testonly` reject production use. Prove both cases. |
+| T4. Shared test kit | [4, 6] | Publish `factory/support/testkit` with isolated `HOME`, terminal, and `testscript` helpers. Allow the directory import where tests use it. `Depguard` on non-test files and Bazel `testonly` reject production use. Prove both cases. |
 | T4a. Config fixtures | [9] | Put synthetic snapshot builders in `factory/config/configtest`. Accept an external test and reject a production import. Include in the next config tag. |
 | T5. Nightly race stress | [4] | Select changed Go tests and their dependents, repeat with race, and cache bypass. Preserve a planted flaky log and skip PR events. |
 | T6. Deterministic budgets | [12a, 19, 21] | Commit per-platform first-build baselines. Gate dispatch imports, linked init, hot allocations on 12a’s test-only hook path, and no calls to a provider before dispatch, and release asset bytes. Plant one regression per gate. [Measurements](F-telemetry-and-startup.md) |
@@ -56,7 +56,7 @@ D1a is complete. The design-report job in `.github/workflows/ci.yml` appends the
 | U1. Command and UX test kit | [12] | Walk a fixture Cobra tree. Reject excess depth, duplicate operations, and conflicting flags. Test a typo suggestion with zero execution, help/stream golden files, parseable JSON, idle stdin, replay and dry-run. |
 | U1b. Check released vocabulary (**file later**) | [U1, 12b, 13, 17] | Walk the real tree and compare each released leaf’s help, flags, status, streams, JSON and closed-stdin timeout with the [reviewed inventory for the later release](S-command-vocabulary.md). |
 | U2. Generate the config reference | [8, S6] | Generate the environment table from the registry. Check defaults, types, owners, secret flags and Python names including constants and filtered names. Fail on stale output, schema keys without a reader, or reads outside the schema. Track planned port bindings explicitly. |
-| X1. Process runner | [4, 6] | Publish `x/process` and `testonly` `processtest`. Run a controlled child, preserve exit and cancellation and record `argv` and streams with the fake. Verify the tag before issue 15. |
+| X1. Process runner | [4, 6] | Publish `support/process` and `testonly` `processtest`. Run a controlled child, preserve exit and cancellation and record `argv` and streams with the fake. Verify the tag before issue 15. |
 | X2. Rooted file access (**file later**) | [4, 6] | File with the first port that needs `x/fsys`. Prove a permitted read and a refused escape under a real temporary directory. Publish the tested API and adjacent fake. |
 | X3. SSH through process (**file later**) | [X1] | File with the first SSH port. Test `x/ssh` with the recording runner for exact options and status. Permit only the ssh-to-process edge and publish with `sshtest`. |
 

@@ -15,6 +15,7 @@ components:
   hosthealth: {in: internal/hosthealth}
 
 vendors:
+  otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
   testify: {in: github.com/stretchr/testify/**}
@@ -26,4 +27,4 @@ deps:
     canUse: [testscript]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [temporal, testify]
+    canUse: [otel, temporal, testify]

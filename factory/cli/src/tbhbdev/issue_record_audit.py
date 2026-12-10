@@ -5,18 +5,19 @@ import sys
 from typing import cast
 lazy from pathlib import Path
 
-from tbhbdev.content_model import split_issue_record
+from tbhbdev.content.model import split_issue_record
+lazy from tbhbdev.support.json import JSON
 
 VAULT_RECORD_KEYS = frozenset(
     ["destination", "stack_on", "stack_reason", "needs", "blocked_by_unlinked"]
 )
 
 
-def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | None:
+def _missing_record_keys(entry: JSON) -> tuple[str, list[str]] | None:
     issue_id = str(entry["id"])
     if entry.get("state", "open") != "open" or not entry.get("imported", True):
         return None
-    vault = cast("dict[str, object]", entry.get("vault") or {})
+    vault = cast("JSON", entry.get("vault") or {})
     raw_body = entry.get("body")
     _, existing = split_issue_record("" if raw_body is None else str(raw_body))
     present = existing if isinstance(existing, dict) else {}
@@ -29,8 +30,8 @@ def _missing_record_keys(entry: dict[str, object]) -> tuple[str, list[str]] | No
 
 
 def _load_record_findings(file: Path) -> list[tuple[str, list[str]]]:
-    raw = cast("dict[str, object]", json.loads(file.read_text(encoding="utf-8")))
-    raw_issues = cast("list[dict[str, object]]", raw["issues"])
+    raw = cast("JSON", json.loads(file.read_text(encoding="utf-8")))
+    raw_issues = cast("list[JSON]", raw["issues"])
     return [
         finding
         for entry in raw_issues

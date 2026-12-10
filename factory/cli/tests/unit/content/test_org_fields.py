@@ -20,9 +20,11 @@ from tbhbdev.content.issue import journal as issue_journal
 from tbhbdev.content.issue import snapshot as snap
 from tbhbdev.content.issue.edit import IssueEdit, edit_issue
 from tbhbdev.content.issues import TransitionContext
-from tbhbdev.content_model import Json, Refused
-from tbhbdev.content_vet import Finding
+from tbhbdev.content.model import Refused
+from tbhbdev.content.vet import Finding
 from tbhbdev.testing.fakes.snapshot_graphql import SnapClient
+from tbhbdev.testing.files import read_jsonl
+lazy from tbhbdev.support.json import Json
 
 pytestmark = pytest.mark.usefixtures("private_issue_scans")
 
@@ -269,10 +271,7 @@ def test_incident_has_no_work_type() -> None:
         of.set_org_fields(REF, COMPLETE_VALUES, create=True, client=task)
 
 
-@pytest.mark.parametrize(
-    "values",
-    [{"Nope": "x"}, {"Priority": "Urgent"}],
-)
+@pytest.mark.parametrize("values", [{"Nope": "x"}, {"Priority": "Urgent"}])
 def test_unknown_field_or_option_is_refused(values: dict[str, str]) -> None:
     client = OrgClient()
     with pytest.raises(Refused):
@@ -308,8 +307,8 @@ def test_org_field_write_is_audited_and_scanned(
 ) -> None:
     of.set_org_fields(REF, {"Readiness": "Ready"}, client=OrgClient(), caller="t")
     assert private_issue_scans == [("Ready", "issue field")]
-    (entry,) = (tmp_path / "audit.jsonl").read_text().splitlines()
-    assert json.loads(entry)["verb"] == "set_org_fields"
+    (entry,) = read_jsonl(tmp_path / "audit.jsonl")
+    assert entry["verb"] == "set_org_fields"
 
 
 def test_set_org_fields_uses_repo_scoped_app_token_for_mutation(

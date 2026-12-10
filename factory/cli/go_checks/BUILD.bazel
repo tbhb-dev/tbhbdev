@@ -38,6 +38,7 @@ go_arch_lint_test(
     srcs = GO_TARGETS + GO_TEST_TARGETS,
     config = "//factory/cli:.go-arch-lint.yml",
     go_mod = "//factory/cli:go.mod",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_fix_test(
@@ -46,6 +47,7 @@ go_fix_test(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 golangci_lint_test(
@@ -57,6 +59,8 @@ golangci_lint_test(
 go_deadcode_test(
     name = "go_deadcode_test",
     srcs = ["//factory/cli/cmd/tbhbdev-next"],
+    # The module's own packages: the sibling's unused functions are its own to report.
+    filter = "^go\\.tbhb\\.dev/tbhbdev/factory/cli(/|$)",
 )
 
 go_mod_scan_test(
@@ -90,6 +94,7 @@ govulncheck(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 govulncheck_test(
@@ -99,6 +104,7 @@ govulncheck_test(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 format_test(
@@ -137,6 +143,7 @@ go_arch_lint_test(
     srcs = GO_TARGETS + GO_TEST_TARGETS + ["//factory/cli/go_checks/fixtures/unclassified"],
     config = "//factory/cli:.go-arch-lint.yml",
     go_mod = "//factory/cli:go.mod",
+    siblings = ["//factory/support:go.mod"],
     tags = PROOF_TAGS,
 )
 

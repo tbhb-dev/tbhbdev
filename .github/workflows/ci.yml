@@ -412,6 +412,31 @@ jobs:
           bazel test --config=ci --build_tests_only \
             --test_env="GITLEAKS_HISTORY_RANGE=$base..$head" //:gitleaks_history_test
 
+      # The rules library and its nested modules are separate Bazel modules, so
+      # the affected-target shards above never select their lint targets. These
+      # run from the main workspace, on one shard, and a cached result is reused.
+      - name: Lint the rules library tools and the Python rules private module
+        if: matrix.shard == 1
+        shell: bash
+        run: |
+          bazel test --config=ci --build_tests_only \
+            @tbhb_rules//tools:ruff_test \
+            @tbhb_rules//tools:pyrefly_test \
+            @tbhb_rules//tools:pyrefly_windows_test \
+            @tbhb_rules//tools:pylint_test \
+            @tbhb_rules//tools:vulture_test \
+            @tbhb_rules//tools:complexipy_test \
+            @tbhb_rules//tools:deptry_test \
+            @tbhb_rules//tools:bandit_test \
+            @tbhb_rules_python//private:ruff_test \
+            @tbhb_rules_python//private:pyrefly_test \
+            @tbhb_rules_python//private:pyrefly_windows_test \
+            @tbhb_rules_python//private:pylint_test \
+            @tbhb_rules_python//private:vulture_test \
+            @tbhb_rules_python//private:complexipy_test \
+            @tbhb_rules_python//private:deptry_test \
+            @tbhb_rules_python//private:bandit_test
+
   cli-coverage:
     name: factory/cli branch coverage
     needs: affected-targets
@@ -593,7 +618,7 @@ jobs:
           ASSET: ${{ matrix.asset }}
         run: |
           chmod +x "release/$ASSET"
-          release/"$ASSET" --version --json | tee version.json
+          release/"$ASSET" version view --json | tee version.json
           grep -q '"schema_version":1' version.json
           grep -Eq '"version":"0\.0\.0-[0-9a-f]{12}"' version.json
 
@@ -643,7 +668,7 @@ jobs:
           short=$(git rev-parse --short=12 HEAD)
           bazelisk run //factory/cli/cmd/releaseverify -- "$PWD/release" "0.0.0-$short"
           release/tbhbdev-next_linux_amd64 --help
-          version=$(release/tbhbdev-next_linux_amd64 --version --json)
+          version=$(release/tbhbdev-next_linux_amd64 version view --json)
           grep -q '"schema_version":1' <<<"$version"
 
       - name: Rehearse the hook fixture dispatch
@@ -829,7 +854,7 @@ jobs:
             @tbhb_rules//lint/private/design_report -- --drift go.work \
             factory/cli/docs/architecture/workspace.dsl factory/cli/.go-arch-lint.yml \
             factory/cli/docs/architecture/05-building-block-view.md \
-            factory/cli factory/config factory/x >> design-report.md
+            factory/cli factory/config factory/support factory/x >> design-report.md
 
       - name: Upload design report
         if: ${{ !cancelled() && hashFiles('design-report.md') != '' }}

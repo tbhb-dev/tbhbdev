@@ -9,10 +9,10 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from unit.install.conftest import World, make_repo
 
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import session
+from tbhbdev.testing.builders.install_world import World, make_repo
 
 if TYPE_CHECKING:
     from pathlib import Path

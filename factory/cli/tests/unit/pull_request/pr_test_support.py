@@ -22,17 +22,17 @@ from fake_tool import (
     write_private_config,
     write_test_hooks,
 )
-from unit.pull_request.pr_draft_samples import BASE
 
 from tbhbdev.identity import records, sessions
 from tbhbdev.identity.claude import ancestry
-from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.pull_request import baseline as pr_baseline
 from tbhbdev.pull_request import command as pr_command
 from tbhbdev.pull_request import prose as pr_prose
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request import size_gate
 from tbhbdev.pull_request import tools as pr_tools
+from tbhbdev.testing.builders.pr_draft_samples import BASE
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -85,7 +85,7 @@ sys.exit(spec["rc"])
 """
 
 
-TOOL_VERSIONS = {name: tool_pins.pinned_version(name) for name in tool_pins.PINNED}
+TOOL_VERSIONS = dict.fromkeys(("cspell", "gitleaks", "rumdl", "scc", "vale"), "1.2.3")
 TARGET = "tbhb-dev/public-target"
 PR_COMMITS_CALL = ["api", "--hostname", "github.com", "--paginate", "--slurp"]
 BRANCH_LOOKUP = (
@@ -145,7 +145,7 @@ class World:
         log = self.bin / f"{name}.log"
         if not log.exists():
             return []
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        return read_jsonl(log)
 
     def git(self, *args: str) -> str:
         done = subprocess.run(

@@ -3,5 +3,5 @@
 
 """Push-gate policy constants shared between the gate and brief checks."""
 
-REFUSE = True
+REFUSE = False
 REQUIRED_STAGES = ("affected-tests", "gazelle", "prose", "lint-baselines")

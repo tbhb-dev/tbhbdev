@@ -6,19 +6,13 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from driver_scenarios import (
-    CONFIG,
-    command,
-    kept,
-    launch,
-    set_clock,
-    ticking,
-)
+from agent_cli_example import command, launch
 
 from tbhbdev.agent import lifecycle, metadata, model, transport
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.support import polling, ssh
+from tbhbdev.testing.builders.driver_scenarios import CONFIG, kept, set_clock, ticking
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture

@@ -4,12 +4,12 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 import pytest
-from driver_scenarios import CONFIG, PREPARE, ticking
 
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.testing.builders.agent_driver import setup
+from tbhbdev.testing.builders.driver_scenarios import CONFIG, PREPARE, ticking
 
 if TYPE_CHECKING:
     import argparse

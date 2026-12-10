@@ -11,8 +11,10 @@ _TEST_ROOT = "factory/cli/tests"
 IO_PACKAGES = [
     _TEST_ROOT + "/unit",
     _TEST_ROOT + "/unit/agent",
+    _TEST_ROOT + "/unit/content",
     _TEST_ROOT + "/unit/gh_app",
     _TEST_ROOT + "/unit/pull_request",
+    _TEST_ROOT + "/unit/testing",
 ]
 
 # Tag a target "io" while it still fails with the I/O guard on; the tagged labels
@@ -45,7 +47,10 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
         native.filegroup(
             name = "io_build_file",
             srcs = ["BUILD.bazel"],
-            visibility = ["//" + _TEST_ROOT + ":__pkg__"],
+            visibility = [
+                "//" + _TEST_ROOT + ":__pkg__",
+                "//" + _TEST_ROOT + "/unit/testing:__pkg__",
+            ],
         )
     io_test = (
         (package + "/").startswith(_TEST_ROOT + "/integration/") or
@@ -80,7 +85,7 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
             "-p",
             "no:cacheprovider",
             "-p",
-            "bazel_test_setup",
+            "tbhbdev.testing.plugins.bazel_test_setup",
             "-o",
             "faulthandler_timeout=45",
             "-o",
@@ -92,11 +97,11 @@ def cli_py_test(name, srcs, deps = [], data = [], extra_deps = [], pyi_deps = []
             "--cov-branch",
             "--cov-report=",
             "--cov-fail-under=0",
-        ] + ([] if io_test else ["-p", "bazel_test_io"]) + [
+        ] + ([] if io_test else ["-p", "tbhbdev.testing.plugins.bazel_test_io"]) + [
             package + "/" + filename,
         ],
         data = data + tools + ["//factory/cli:pyproject.toml"],
-        deps = deps + ["//" + _TEST_ROOT + ":bazel_test_setup", "//" + _TEST_ROOT + ":sitecustomize", "@cli_pip//pytest_cov"] + ([] if io_test else ["//" + _TEST_ROOT + ":bazel_test_io"]),
+        deps = deps + ["//factory/cli/src/tbhbdev/testing/plugins:bazel_test_setup", "//" + _TEST_ROOT + ":sitecustomize", "@cli_pip//pytest_cov"] + ([] if io_test else ["//factory/cli/src/tbhbdev/testing/plugins:bazel_test_io"]),
         env = env,
         imports = imports,
         legacy_create_init = False,

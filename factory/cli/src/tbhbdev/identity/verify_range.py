@@ -8,6 +8,7 @@ from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity.commit import grammar as trailer_grammar
 from tbhbdev.identity.commit import picking as identity_commit_picking
 from tbhbdev.identity.commit import policy as identity_policy
+from tbhbdev.support import arguments
 from tbhbdev.support.terminal import terminal_text
 
 SUBJECT_LIMIT = 72
@@ -133,10 +134,9 @@ def main(argv: list[str], prog: str) -> int:
         action="store_true",
         help="require valid identity trailers on non-merge commits",
     )
-    try:
-        args = parser.parse_args(argv)
-    except SystemExit as exc:
-        return int(exc.code or 0)
+    args = arguments.parse(parser, argv)
+    if isinstance(args, int):
+        return args
     try:
         base, tip = (
             git_output(

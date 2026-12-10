@@ -4,6 +4,7 @@ import json
 
 import pytest
 from pytest_mock import MockerFixture
+
 from tbhbops.deploy import daemon
 from tbhbops.deploy.command import Command
 from tbhbops.deploy.protocol import Json, RefusalError

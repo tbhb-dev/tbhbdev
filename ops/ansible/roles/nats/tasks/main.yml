@@ -3,9 +3,13 @@
   ansible.builtin.include_tasks: storage.yml
   when: nats_host_class == 'storage'
 
-- name: End the role on the storage host class
+- name: Run the single variant
+  ansible.builtin.include_tasks: single.yml
+  when: nats_host_class == 'single'
+
+- name: End the role on the container host classes
   ansible.builtin.meta: end_role
-  when: nats_host_class == 'storage'
+  when: nats_host_class in ['storage', 'single']
 
 - name: Create the service account
   ansible.builtin.user:
@@ -68,7 +72,7 @@
     cluster_addr: "{{ nats_bind_addr }}"
     cluster_port: "{{ nats_cluster_port }}"
     route_user: "{{ nats_route_user }}"
-    route_password: "{{ nats_route_password }}"
+    route_password: "{{ nats_route_password | default('') }}"
     route_auth_timeout: "{{ nats_route_auth_timeout }}"
     routes: "{{ nats_routes }}"
     lame_duck_duration: "{{ nats_lame_duck_seconds }}s"

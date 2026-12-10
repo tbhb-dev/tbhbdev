@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from agent_host_example import bounded_file_reads
 
 from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import request
@@ -21,7 +20,9 @@ from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host.index import IndexRun, index_entry
 from tbhbdev.support import files as support_files
 from tbhbdev.support import locks
+from tbhbdev.testing.builders.agent_host_example import bounded_file_reads
 from tbhbdev.testing.builders.run_request import BUILD
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -160,8 +161,8 @@ def test_rc_is_replaced_only_after_complete_flush(
 def test_appended_index_end_row_records_its_layout_version(tmp_path: Path) -> None:
     run = IndexRun(request.parse(BUILD), "a", "example", 1.0, None, None)
     runfiles.append(tmp_path, index_entry(run, 0, ended=2.0))
-    (row,) = (tmp_path / "index.jsonl").read_text().splitlines()
-    assert json.loads(row)["index_v"] == runfiles.INDEX_VERSION == 1
+    (row,) = read_jsonl(tmp_path / "index.jsonl")
+    assert row["index_v"] == runfiles.INDEX_VERSION == 1
     assert runfiles.latest(tmp_path)["a"]["index_v"] == 1
 
 
@@ -177,9 +178,7 @@ def test_index_keeps_last_line(tmp_path: Path, key: str) -> None:
         runfiles.append(tmp_path, line)
     ended = {"v": 1, "run": "a", "state": "ended", "trace_id": None, "exit_code": 0}
     assert runfiles.latest(tmp_path) == {"a": ended, "b": lines[1]}
-    assert [
-        json.loads(line) for line in (tmp_path / "index.jsonl").read_text().splitlines()
-    ] == lines
+    assert read_jsonl(tmp_path / "index.jsonl") == lines
     assert (tmp_path / "index.jsonl").stat().st_mode & 0o777 == 0o600
     assert (tmp_path / "index.lock").stat().st_mode & 0o777 == 0o600
 

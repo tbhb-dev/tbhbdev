@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 lazy import argparse
 
 from tbhbdev import userconfig
+from tbhbdev.admin import provision
 from tbhbdev.admin.audit import RefusedError
 from tbhbdev.admin.request import Runtime, Settings, call, default_runtime
 from tbhbdev.gh_app import args as gh_app_args
@@ -20,7 +21,10 @@ if TYPE_CHECKING:
 
 USAGE = """usage: {prog} call METHOD PATH [--json FILE|-] --reason TEXT [--dry-run]
        {prog} secret-repos add --org ORG --secret NAME REPO... [--reason TEXT]
-Settings on either command: --app NAME --item NAME --vault NAME --app-id ID
+       {prog} environment REPO NAME [--reason TEXT]
+       {prog} variable REPO NAME VALUE [--env ENV] [--reason TEXT]
+       {prog} env-secret REPO ENV NAME --from op://VAULT/ITEM/FIELD [--reason TEXT]
+Settings on every command: --app NAME --item NAME --vault NAME --app-id ID
 """
 COMPONENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
@@ -40,7 +44,26 @@ def parser() -> argparse.ArgumentParser:
     repositories.add_argument("--secret", required=True)
     repositories.add_argument("repos", nargs="+")
     repositories.add_argument("--reason", default="add repositories to selected secret")
-    for command in (direct, repositories):
+    environment = commands.add_parser("environment")
+    environment.add_argument("repo")
+    environment.add_argument("name")
+    variable = commands.add_parser("variable")
+    variable.add_argument("repo")
+    variable.add_argument("name")
+    variable.add_argument("value")
+    variable.add_argument("--env")
+    env_secret = commands.add_parser("env-secret")
+    env_secret.add_argument("repo")
+    env_secret.add_argument("env")
+    env_secret.add_argument("name")
+    env_secret.add_argument("--from", dest="source", required=True)
+    for command, reason in (
+        (environment, "create environment"),
+        (variable, "set variable"),
+        (env_secret, "set environment secret"),
+    ):
+        command.add_argument("--reason", default=reason)
+    for command in (direct, repositories, environment, variable, env_secret):
         command.add_argument("--app", default=Settings.app)
         command.add_argument("--item")
         command.add_argument("--vault")
@@ -145,8 +168,14 @@ def dispatch(runtime: Runtime, args: argparse.Namespace) -> int:
         runtime,
         settings=Settings(args.app, item, vault, args.app_id, protected_repositories()),
     )
-    if args.command == "secret-repos":
-        return secret_repos(runtime, args)
+    handlers = {
+        "secret-repos": secret_repos,
+        "environment": provision.environment,
+        "variable": provision.variable,
+        "env-secret": provision.secret,
+    }
+    if args.command in handlers:
+        return handlers[args.command](runtime, args)
     status, text = call(
         runtime,
         args.method,

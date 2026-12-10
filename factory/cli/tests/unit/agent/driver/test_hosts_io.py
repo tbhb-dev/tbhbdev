@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agent_cli_example import run_agent
-from driver_scenarios import set_clock
 
 from tbhbdev import secrets, telemetry, userconfig, version
 from tbhbdev.agent import admission, cli_bundle, metadata, transport
@@ -22,6 +21,7 @@ from tbhbdev.install import version_check
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent import LINUX, MARKER, noop, settings
 from tbhbdev.testing.builders.agent_driver import Remote, setup
+from tbhbdev.testing.builders.driver_scenarios import set_clock
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -167,6 +167,26 @@ def test_ignore_limits_launches_warns_and_is_recorded(
     assert "warning: example-linux: load 9 >= limit 4" in capsys.readouterr().err
     assert json.loads(metadata.metadata_path("sample").read_text())["ignore_limits"]
     assert metadata.load(CONFIG, "sample").ignore_limits
+
+
+def limit_probes(host: Remote) -> int:
+    return sum(
+        "# tbhbdev-limits" in str(record["args"])
+        for record in host.records("ssh", limits=True)
+    )
+
+
+@pytest.mark.parametrize("target", ["example-linux", None])
+def test_a_host_over_its_load_limit_is_probed_once_and_the_launch_says_why(
+    host: Remote, capsys: pytest.CaptureFixture[str], target: str | None
+) -> None:
+    over = dataclasses.replace(CONFIG.hosts[0], auto_select=True, load_limit=4)
+    config = dataclasses.replace(CONFIG, hosts=(over,))
+    agent_settings.load.return_value = config  # type: ignore[attr-defined]
+    host.configure(limits="9 32 33554432 16777216 100 0 - -")
+    assert launch(host, target=target) != 0
+    assert limit_probes(host) == 1
+    assert "load 9 >= limit 4" in capsys.readouterr().err
 
 
 def test_a_failed_read_refuses(

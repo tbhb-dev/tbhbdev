@@ -16,7 +16,7 @@ from tbhbdev.testing.builders.identity import (
     SRC_GEN_NO_MODEL,
 )
 
-TOOL_GEN = "tbhbdev command=pr-create;version=1;launch=sha-256-64:0123456789abcdef"
+TOOL_GEN = "tbhbdev command=pr-create;version=1;run=sha-256-64:0123456789abcdef"
 
 
 @pytest.mark.parametrize(

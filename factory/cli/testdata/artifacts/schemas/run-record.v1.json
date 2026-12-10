@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["index_v", "run", "host", "started", "ended", "exit_code", "state"],
+  "properties": {
+    "index_v": {"const": 1},
+    "v": {"type": "integer", "minimum": 1},
+    "kind": {"type": "string"},
+    "harness": {"type": "string"},
+    "model": {"type": "string"},
+    "account": {"type": "string"},
+    "repo": {"type": "string"},
+    "class": {"type": "string"},
+    "variant": {"type": ["string", "null"]},
+    "profile": {"type": "string"},
+    "effort": {"type": ["string", "null"]},
+    "reason": {"type": ["string", "null"]},
+    "role": {"type": ["string", "null"]},
+    "unsandboxed": {"type": "boolean"},
+    "authorized_by": {"type": ["string", "null"]},
+    "run": {"type": "string", "pattern": "^[0-9]{8}T[0-9]{6}Z-[a-z0-9-]+$"},
+    "host": {"type": "string", "minLength": 1},
+    "worktree": {"type": ["string", "null"]},
+    "started": {"type": "number", "minimum": 0},
+    "ended": {"type": ["number", "null"], "minimum": 0},
+    "exit_code": {"type": ["integer", "null"]},
+    "cleaned": {"type": ["number", "null"]},
+    "kept": {"type": "boolean"},
+    "claude_profile": {"type": ["string", "null"]},
+    "trace_id": {"type": ["string", "null"], "pattern": "^[0-9a-f]{32}$"},
+    "state": {"enum": ["running", "ended"]}
+  }
+}

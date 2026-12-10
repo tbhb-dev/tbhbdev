@@ -11,11 +11,11 @@ from tbhbdev import adr_decision_trail
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.journal import IssueJournal
 from tbhbdev.content.issue.read import _GitHubReader
-from tbhbdev.content_model import Refused
+from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue.journal import IssueReceipt
-    from tbhbdev.content_model import Json
+    from tbhbdev.support.json import Json
 
 _TRANSITIONS = (
     "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"

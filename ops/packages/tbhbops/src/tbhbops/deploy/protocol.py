@@ -20,7 +20,7 @@ class RefusalError(ValueError):
     """A safe reason that contains neither secret bytes nor command output."""
 
 
-def require(condition: bool, reason: str) -> None:  # noqa: FBT001  # predicate assertion API
+def require(condition: bool, reason: str) -> None:
     if not condition:
         raise RefusalError(reason)
 

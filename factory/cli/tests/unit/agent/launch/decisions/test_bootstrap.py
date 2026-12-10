@@ -26,6 +26,19 @@ def test_receive_claims_before_extracting() -> None:
     assert 'for p in "$d/run."*' in script
 
 
+def test_the_tmux_probe_has_a_hard_timeout_and_exits_75_when_it_expires() -> None:
+    script = bootstrap.receive(
+        "run", "sockets", "0" * 64, "3.15", scan_sha256=SCAN_DIGEST
+    )
+    helper = script.split("tmux_state() {\n")[1].split("\n}\n")[0]
+    assert 'error=$(bounded tmux -S "$s/agents" -f /dev/null' in helper
+    assert 'test "$code" -eq 1 || exit 75' in helper
+    bounded = script.split("bounded() {\n")[1].split("\n}\n")[0]
+    assert 'timeout 10 "$@"' in bounded
+    assert "alarm 10" in bounded
+    assert "tmux" not in bounded
+
+
 def test_receive_checks_digest_before_unpacking_and_installing() -> None:
     digest = "1234" * 16
     python = "/some path/python with 'quotes'"
@@ -74,11 +87,16 @@ def test_receive_writes_only_the_isolated_tbhbdev_entry_point() -> None:
 def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     digest = "1234" * 16
     shell, option, script = bootstrap.start(
-        "run", "sockets", LINUX.name, (digest, SCAN_DIGEST), steer=steer
+        "run",
+        "sockets",
+        LINUX.name,
+        (digest, SCAN_DIGEST),
+        steer=steer,
     )
     assert (shell, option) == ("/bin/sh", "-c")
     assert 'owner="$d/run.owner"' in script
     assert 'test "$(cat "$owner")" = "$given" || exit 73' in script
+    assert "IFS= read -r bundle_seconds || exit 65" in script
     verify = bootstrap.verify("$d/run.cli", digest)
     assert script.index(verify) < script.index("new-session")
     assert script.index(f'test "${{digest%% *}}" = {digest} || exit 65') < script.index(
@@ -86,6 +104,7 @@ def test_start_dispatches_shipped_program(steer: bool, extra: str) -> None:
     )
     expected = shlex.split(
         "tmux -S '$s/agents' -f /dev/null new-session -d -s ag-run "
+        "/usr/bin/env 'TBHBDEV_CLI_BUNDLE_SECONDS=$bundle_seconds' "
         "'$d/run.cli/bin/tbhbdev' agent run run --host "
         f"{shlex.quote(LINUX.name)} --owned --cli-sha256 {digest} "
         f"--scan-sha256 {SCAN_DIGEST}{extra}"

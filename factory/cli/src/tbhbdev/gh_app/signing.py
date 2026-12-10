@@ -14,6 +14,7 @@ from tbhbdev.gh_app.runtime import GitHubAppError, fill
 
 if TYPE_CHECKING:
     from tbhbdev.gh_app.runtime import Env
+    from tbhbdev.support.json import JSON
 
 PEM_PATTERN = re.compile(
     r"-----BEGIN ([A-Z0-9 ]+)-----(.*?)-----END \1-----", re.DOTALL
@@ -47,7 +48,7 @@ def b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-def claims(app_id: str, now: int) -> dict[str, object]:
+def claims(app_id: str, now: int) -> JSON:
     return {"iat": now - JWT_BACKDATE, "exp": now + JWT_LIFETIME, "iss": app_id}
 
 

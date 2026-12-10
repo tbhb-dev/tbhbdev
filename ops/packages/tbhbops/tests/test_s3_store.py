@@ -3,6 +3,7 @@
 import dataclasses
 
 import pytest
+
 from tbhbops.s3_store import (
     O11Y_BUCKETS,
     Consumer,

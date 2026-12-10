@@ -1,6 +1,7 @@
 """Validate normalized Compose fields and resource bounds."""
 
 import pytest
+
 from tbhbops.deploy import model, model_fields
 from tbhbops.deploy.protocol import Json, RefusalError, mapping
 from tbhbops.testing.deploy_model import changed_kitchen, minimal

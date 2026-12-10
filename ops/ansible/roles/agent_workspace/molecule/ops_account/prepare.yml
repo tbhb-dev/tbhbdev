@@ -20,6 +20,13 @@
         - /home/ops/fixture/tbhbdev
         - /home/ops/fixture/no-mise
         - "{{ ['/home/ops/.config', 'tbhbdev', 'secrets'] | join('/') }}"
+        - "{{ ['/home/ops/.config', 'gitleaks'] | join('/') }}"
+    - name: Leave the old host scan config in ops's home
+      ansible.builtin.copy:
+        dest: "{{ ['/home/ops/.config', 'gitleaks', 'private.toml'] | join('/') }}"
+        content: old host copy
+        owner: ops
+        mode: '0600'
     - name: Install command fixtures
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../default/files/{{ item }}"
@@ -74,9 +81,10 @@
           git config user.name Molecule
           git config user.email molecule@example.invalid
           echo first > tracked
-          printf '[project]\nname = "tbhbdev"\nversion = "0"\n' > pyproject.toml
+          mkdir -p factory/cli
+          printf '[project]\nname = "tbhbdev"\nversion = "0"\n' > factory/cli/pyproject.toml
           git add tracked
-          git add pyproject.toml
+          git add factory/cli/pyproject.toml
           git commit --quiet -m first
           git push --quiet origin main
           git config --global url./home/ops/repo.git.insteadOf https://github.com/fixture/repo.git

@@ -15,6 +15,7 @@ from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.support import ssh
+from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -185,12 +186,7 @@ class Remote:
 
     def records(self, tool: str, *, limits: bool = False) -> list[dict[str, object]]:
         """The calls to TOOL, without host probes unless LIMITS is true."""
-        path = self.root / f"{tool}.jsonl"
-        found = (
-            [json.loads(line) for line in path.read_text().splitlines()]
-            if path.exists()
-            else []
-        )
+        found = read_jsonl(self.root / f"{tool}.jsonl")
         return [
             r
             for r in found

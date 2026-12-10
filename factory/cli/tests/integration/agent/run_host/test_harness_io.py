@@ -16,12 +16,6 @@ lazy from collections.abc import Callable
 
 import httpx2
 import pytest
-from agent_host_example import (
-    constant,
-    git,
-    host_settings,
-    make_run,
-)
 from run_host_fixtures import (
     HOST_FIXTURES,
     Child,
@@ -56,6 +50,12 @@ from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
+from tbhbdev.testing.builders.agent_host_example import (
+    constant,
+    git,
+    host_settings,
+    make_run,
+)
 lazy from tbhbdev.agent.run_host import state
 
 __all__ = ["pytestmark"]
@@ -246,13 +246,13 @@ def test_harness_deadlines(
 
 
 @pytest.mark.parametrize("preflight_only", [False, True])
-def test_review_records_launch_before_starting_harness(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preflight_only: bool
+@pytest.mark.parametrize("profile", ["review", "build"])
+def test_run_is_recorded_before_starting_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preflight_only: bool, profile: str
 ) -> None:
-    run = make_run(tmp_path, profile=Profile.REVIEW.value, commit="a" * 40)
+    run = make_run(tmp_path, profile=profile, commit={"review": "a" * 40}.get(profile))
     prepared = preparation(run)
-    worktree = Path(prepared.paths.worktree)
-    git(worktree, "init")
+    git(worktree := Path(prepared.paths.worktree), "init")
     launch_file = worktree / ".git" / "tbhbdev-state" / "launch.json"
     run.files.write("prompt", "review")
 
@@ -260,7 +260,7 @@ def test_review_records_launch_before_starting_harness(
         _spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
         record = json.loads(launch_file.read_text())
-        assert record["launch"] == sha256_64(run.files.name)
+        assert record["run"] == sha256_64(run.files.name)
         assert start_ok(record["started_at"])
         assert "session" not in record
         child = Child()
@@ -293,8 +293,8 @@ def test_harness_measures_setup_and_model_seconds(
     run.begun, run.deadline = 1000.0, 2000.0
     run.files.write("prompt", "example")
     child = Child()
-    # The deadline check, the launch, then the end of the wait.
-    ticks = iter([1001.0, 1004.5, 1024.5, 9999.0])
+    # Harness preparation, the deadline check, launch, and the end of the wait.
+    ticks = iter([1000.5, 1001.0, 1004.5, 1024.5, 9999.0])
     monkeypatch.setattr(time, "monotonic", lambda: next(ticks))
 
     def launch(*_args: object, **kwargs: object) -> Child:

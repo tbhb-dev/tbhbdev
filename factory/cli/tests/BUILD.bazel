@@ -4,7 +4,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli:python.bzl", "cli_py_library")
-load(":pytest.bzl", "IO_PACKAGES", "cli_py_test")
+load(":pytest.bzl", "cli_py_test")
 
 # gazelle:python_root
 # gazelle:python_resolve_sibling_imports true
@@ -20,6 +20,14 @@ exports_files(
         "//factory/cli/tests/integration:__pkg__",
         "//factory/cli/tests/integration/ci:__pkg__",
     ],
+)
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "io_test_baseline.txt",
+    ],
+    visibility = ["//factory/cli/tests/unit/testing:__pkg__"],
 )
 
 repo_files(
@@ -41,24 +49,7 @@ cli_py_library(
     name = "agent_git_plants",
     srcs = ["agent_git_plants.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [":agent_host_example"],
-)
-
-cli_py_library(
-    name = "agent_host_example",
-    srcs = ["agent_host_example.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/agent:build_info",
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
-        "//factory/cli/src/tbhbdev/agent:worktree_git",
-        "//factory/cli/src/tbhbdev/agent/decisions:request",
-        "//factory/cli/src/tbhbdev/agent/run_host:state",
-        "//factory/cli/src/tbhbdev/testing/builders:agent",
-        "//factory/cli/src/tbhbdev/testing/builders:run_request",
-        "@cli_pip//pytest",
-    ],
+    deps = ["//factory/cli/src/tbhbdev/testing/builders:agent_host_example"],
 )
 
 cli_py_library(
@@ -106,10 +97,12 @@ cli_py_test(
     srcs = ["test_admin.py"],
     deps = [
         ":conftest",
+        "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/admin:audit",
         "//factory/cli/src/tbhbdev/admin:command",
         "//factory/cli/src/tbhbdev/admin:request",
         "//factory/cli/src/tbhbdev/gh_app:args",
+        "//factory/cli/src/tbhbdev/testing:files",
         "//factory/cli/tests/unit/admin:test_request_support",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
@@ -126,6 +119,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/admin:request",
         "//factory/cli/src/tbhbdev/admin/policy:rules",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
+        "//factory/cli/src/tbhbdev/testing:files",
         "@cli_pip//httpx2",
         "@cli_pip//pytest",
     ],
@@ -182,27 +176,6 @@ cli_py_test(
     ],
 )
 
-cli_py_test(
-    name = "test_bazel_test_setup",
-    srcs = ["test_bazel_test_setup.py"],
-    data = [
-        "BUILD.bazel",
-        "io_test_baseline.txt",
-    ] + ["//%s:io_build_file" % package for package in IO_PACKAGES],
-    env = {"IO_PACKAGES": " ".join(IO_PACKAGES)},
-    deps = ["@cli_pip//pytest"],
-)
-
-cli_py_test(
-    name = "test_bazel_test_setup_io",
-    srcs = ["test_bazel_test_setup_io.py"],
-    deps = [
-        ":bazel_test_io",
-        ":conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
 copy_file(
     name = "cspell_advisory_fixture",
     src = "@tbhb_rules//lint:cspell_advisory.py",
@@ -245,9 +218,6 @@ filegroup(
         "//factory/cli/tests/unit:test_cli.py",
         "//factory/cli/tests/unit:test_command.py",
         "//factory/cli/tests/unit:test_command_table.py",
-        "//factory/cli/tests/unit:test_content_decision_record.py",
-        "//factory/cli/tests/unit:test_content_model.py",
-        "//factory/cli/tests/unit:test_content_vet.py",
         "//factory/cli/tests/unit:test_cue_runtime.py",
         "//factory/cli/tests/unit:test_issue.py",
         "//factory/cli/tests/unit:test_plugins.py",
@@ -284,6 +254,8 @@ filegroup(
         "//factory/cli/tests/unit/run_telemetry:package_files",
         "//factory/cli/tests/unit/session_archive:package_files",
         "//factory/cli/tests/unit/support:package_files",
+        "//factory/cli/tests/unit/testing:package_files",
+        "//factory/cli/tests/unit/testing/plugins:package_files",
     ],
     visibility = ["//factory/cli:__pkg__"],
 )
@@ -315,25 +287,6 @@ filegroup(
 )
 
 cli_py_library(
-    name = "bazel_test_io",
-    srcs = ["bazel_test_io.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["@cli_pip//pytest"],
-)
-
-cli_py_library(
-    name = "bazel_test_setup",
-    srcs = ["bazel_test_setup.py"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = [
-        "@cli_pip//pyfakefs",  # keep
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",  # keep
-        "@cli_pip//time_machine",  # keep
-    ],
-)
-
-cli_py_library(
     name = "sitecustomize",
     srcs = ["sitecustomize.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
@@ -348,6 +301,7 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/agent:host_tools",
+        "//factory/cli/src/tbhbdev/testing:files",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
     ],
@@ -378,28 +332,11 @@ cli_py_library(
     name = "agent_cli_example",
     srcs = ["agent_cli_example.py"],
     extra_deps = ["//factory/cli/src/tbhbdev/agent:command"],
-    visibility = ["//factory/cli/tests:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev:cli"],
-)
-
-cli_py_library(
-    name = "driver_scenarios",
-    srcs = ["driver_scenarios.py"],
-    pyi_deps = ["@cli_pip//pytest"],
+    pyi_deps = ["//factory/cli/src/tbhbdev/testing/builders:agent_driver"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":agent_cli_example",
-        "//factory/cli/src/tbhbdev/agent:lifecycle",
-        "//factory/cli/src/tbhbdev/agent:metadata",
-        "//factory/cli/src/tbhbdev/agent/decisions:repo",
-        "//factory/cli/src/tbhbdev/agent/driver:hosts",
-        "//factory/cli/src/tbhbdev/agent/driver:launch",
-        "//factory/cli/src/tbhbdev/agent/driver:startup",
-        "//factory/cli/src/tbhbdev/agent/driver:version_heal",
-        "//factory/cli/src/tbhbdev/agent/launch:command",
-        "//factory/cli/src/tbhbdev/support:polling",
-        "//factory/cli/src/tbhbdev/testing/builders:agent",
-        "//factory/cli/src/tbhbdev/testing/builders:agent_driver",
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/testing/builders:driver_scenarios",
     ],
 )
 
@@ -408,7 +345,6 @@ cli_py_library(
     srcs = ["run_host_fixtures.py"],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":agent_host_example",
         "//factory/cli/src/tbhbdev/agent:credentials",
         "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:model",
@@ -421,6 +357,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/run_host:bazel_shutdown",
         "//factory/cli/src/tbhbdev/agent/run_host:harness",
         "//factory/cli/src/tbhbdev/agent/run_host:state",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "@cli_pip//pytest",
     ],
 )
@@ -432,7 +369,6 @@ cli_py_library(
     imports = ["."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
-        ":agent_host_example",
         ":run_host_fixtures",
         ":runfile_fixtures",
         "//factory/cli/src/tbhbdev:secrets",
@@ -443,6 +379,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent/run_host:sweep_first",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/src/tbhbdev/testing/builders:credential_values",
         "@cli_pip//pytest",
     ],

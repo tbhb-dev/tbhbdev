@@ -8,7 +8,6 @@ import json
 from typing import cast
 
 import pytest
-from fake_tool import PR_ORIGIN as ORIGIN
 from unit.pull_request import pr_test_support
 from unit.pull_request.pr_test_support import (
     BRANCH_LOOKUP,
@@ -44,7 +43,6 @@ def test_delete_branch_deletes_only_the_origin_pr_head(
     assert run_main("delete-branch", "45") == 0
     calls = world.calls("gh.repo") + world.calls("gh")
     assert [call["argv"] for call in calls] == [
-        ["repo", "view", ORIGIN, "--json", "nameWithOwner,url"],
         [
             *["pr", "view", "45", "--repo", "github.com/tbhb-dev/example"],
             "--json",
@@ -105,7 +103,7 @@ def test_delete_branch_refuses_protected_or_unknown_branches(
 
 @pytest.mark.parametrize(
     "lookup",
-    ["repo view", "pr view", BRANCH_LOOKUP],
+    ["pr view", BRANCH_LOOKUP],
 )
 @pytest.mark.parametrize("output", ["not JSON", "[]", "{}"])
 @pytest.mark.parametrize("rc", [0, 3])
@@ -137,6 +135,7 @@ def test_delete_branch_requires_origin(world: World) -> None:
 def test_delete_branch_requires_a_matching_github_origin(
     world: World, url: object
 ) -> None:
+    world.git("remote", "set-url", "origin", "https://example.test/o/n.git")
     cases = branch_cases()
     cases["repo view"]["stdout"] = json.dumps(
         {"nameWithOwner": "tbhb-dev/example", "url": url}

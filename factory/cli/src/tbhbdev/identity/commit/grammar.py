@@ -28,7 +28,7 @@ def check_pair(pair: str) -> str | None:
         problem = f"unknown attribute {key}"
     elif key == "effort" and value not in EFFORTS:
         problem = f"bad effort {value}"
-    elif key in {"launch", "session", "subagent"} and not HASH_RE.fullmatch(value):
+    elif key in {"run", "session", "subagent"} and not HASH_RE.fullmatch(value):
         problem = f"bad {key} hash"
     elif key == "started_at" and not start_ok(value):
         problem = f"bad started_at {value}"

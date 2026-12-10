@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Start this Compose project with deploy/up.sh, which sets GITHUB_METRICS_IMAGE
+# to an image digest and RECEIVER_RESOLV_CONF to the checked resolver file.
+# METRICS_NETWORK names the existing Docker network that reaches the collector.
+#
+# The webhook secret and tunnel token are files in secrets/. The App private key
+# reaches the receiver only through secrets/runtime/github_app_key, the copy
+# up.sh publishes with mode 400 and owner 65532:65532.
+name: github-metrics
+
+services:
+  receiver:
+    image: ${GITHUB_METRICS_IMAGE:?start with deploy/up.sh, which sets the image digest}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    environment:
+      LISTEN_ADDR: ":8080"
+      STORE_FILE: /var/lib/github-metrics/store.db
+      WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      GITHUB_APP_KEY_FILE: /run/secrets/github_app_key
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_INSTALLATION_ID: ${GITHUB_INSTALLATION_ID:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    volumes:
+      - store:/var/lib/github-metrics
+      - ${RECEIVER_RESOLV_CONF:?start with deploy/up.sh, which checks the resolver file}:/etc/resolv.conf:ro
+    secrets:
+      - webhook_secret
+      - github_app_key
+    networks:
+      - edge
+      - metrics
+    healthcheck:
+      test: ["CMD", "/github-metrics", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/tunnel_token]
+    secrets:
+      - tunnel_token
+    depends_on:
+      receiver:
+        condition: service_healthy
+    networks:
+      - edge
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  webhook_secret:
+    file: ./secrets/webhook_secret
+  github_app_key:
+    file: ./secrets/runtime/github_app_key
+  tunnel_token:
+    file: ./secrets/tunnel_token
+
+networks:
+  edge: {}
+  metrics:
+    name: ${METRICS_NETWORK:?set METRICS_NETWORK in the environment or in .env beside compose.yaml}
+    external: true
+
+volumes:
+  store: {}

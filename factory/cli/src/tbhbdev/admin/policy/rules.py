@@ -111,6 +111,14 @@ FAMILIES = (
     ),
     (rf"{ORG}/issue-types(?:/[0-9]+)?", "organization_issue_types"),
     (rf"{ORG}/issue-fields(?:/[0-9]+)?", "organization_issue_fields"),
+    # Only a GET reaches these: explicit_refusal refuses a paid write first.
+    (rf"{ORG}/settings/billing(?:/{_PART})*", "organization_administration"),
+    (rf"{ORG}/copilot(?:/{_PART})*", "organization_copilot_seat_management"),
+    (rf"{ORG}/codespaces(?:/{_PART})*", "organization_codespaces"),
+    (
+        rf"{ORG}/actions/(?:hosted|larger)-runners(?:/{_PART})*",
+        "organization_self_hosted_runners",
+    ),
     (rf"{_REPO}/contents(?:/{_PART})*", "contents"),
     (
         rf"{_REPO}/pulls(?:/[0-9]+)?(?:/(?:reviews|comments|requested_reviewers)(?:/[0-9]+)?)?",
@@ -369,7 +377,9 @@ def explicit_refusal(
         rf"{ORG}/issue-(?:types|fields)(?:/[0-9]+)?", path
     ):
         return "endpoint_denied"
-    if set(path.split("/")) & PAID or "security_and_analysis" in fields(body):
+    if (method != "GET" and set(path.split("/")) & PAID) or (
+        "security_and_analysis" in fields(body)
+    ):
         return "paid_feature"
     if fields(body) & {"actions_spending_limit", "spending_limit", "use_static_ip"}:
         return "paid_feature"

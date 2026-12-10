@@ -33,7 +33,7 @@ bazel = "9.3.3"
 bazelisk = "1.31.0"
 go = "1.27.4"
 python = "3.15"
-uv = "0.13.12"
+uv = "0.13.13"
 prek = "0.6.0"
 
 # Match the pins in lib/rules/pins and MODULE.bazel.

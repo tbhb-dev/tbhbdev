@@ -4,8 +4,7 @@
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory/cli/tests:pytest.bzl", "cli_py_test")
 
-# gazelle:resolve py agent_example //factory/cli/tests:agent_example
-# gazelle:resolve py agent_host_example //factory/cli/tests:agent_host_example
+# gazelle:resolve py agent_host_example //factory/cli/src/tbhbdev/testing/builders:agent_host_example
 # gazelle:resolve py fake_tool //factory/cli/tests:fake_tool
 # gazelle:resolve py run_host_fixtures //factory/cli/tests:run_host_fixtures
 # gazelle:resolve py runfile_fixtures //factory/cli/tests:runfile_fixtures
@@ -64,7 +63,7 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent/run_host:record_export",
-        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -103,7 +102,7 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/run_host:telemetry",
-        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "@cli_pip//pytest",
     ],
 )
@@ -114,7 +113,7 @@ cli_py_test(
     imports = ["../../.."],
     deps = [
         "//factory/cli/src/tbhbdev/agent/run_host:end_record",
-        "//factory/cli/tests:agent_host_example",
+        "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "@cli_pip//pytest",
     ],
 )
