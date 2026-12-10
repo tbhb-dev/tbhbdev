@@ -25,7 +25,7 @@ Rule IDs use the prefix `observability`.
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `observability-001` | `must` | Send the logs of every service to Loki, and keep standard output as a second copy. | One query finds any service's logs, and a collector outage loses nothing that standard output still holds. | Pull request review |
+| `observability-001` | `must` | Send the logs of every service to Loki, and keep standard output as a second copy. | One query finds any service's logs, and standard output keeps its copy during a collector outage. | Pull request review |
 | `observability-002` | `must` | Export logs as OpenTelemetry Protocol (OTLP) log records, and put the run, request, or delivery identifier in structured metadata rather than in a label. | Loki indexes fewer streams, and a query still finds one run. | Pull request review |
 | `observability-003` | `must` | Export traces, metrics, and logs over OTLP to the collector on the loopback address (port 4318 for HTTP, port 4317 for gRPC). The collector routes each signal to its backend. | A service doesn't hold a backend address, and the collector is the one place that sets routing and limits. | Pull request review |
 | `observability-004` | `must` | Read the export endpoint from `OTEL_EXPORTER_OTLP_ENDPOINT` and default it to the loopback address. | A host or test run can redirect export without a code change. | `//lib/telemetry/tests/unit:test_instrumentation` and pull request review for other languages |
