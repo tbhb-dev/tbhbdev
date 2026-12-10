@@ -1,4 +1,4 @@
-workspace extends "../../../../docs/architecture/workspace.dsl" {
+workspace extends "../../../docs/architecture/factory/workspace.dsl" {
     name "tbhbdev-next"
     description "The Go command-line tool and the components its architecture check allows to import each other."
 

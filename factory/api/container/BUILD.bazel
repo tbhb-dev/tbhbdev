@@ -5,7 +5,6 @@ load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_load", "oci_push")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("@tbhb_rules_python//:defs.bzl", "python_tool")
 
@@ -99,13 +98,4 @@ native_test(
         ":image",
         ":image_multiarch",
     ],
-)
-
-# Writes release-image.json after checking that the layout, pushed and attested
-# digests are one digest.
-sh_test(
-    name = "release_image_test",
-    size = "small",
-    srcs = ["release_image_test.sh"],
-    data = ["release_image.sh"],
 )

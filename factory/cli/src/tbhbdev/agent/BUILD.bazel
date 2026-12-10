@@ -135,6 +135,20 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "design_context",
+    srcs = ["design_context.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":model",
+        ":runfiles",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:credentials",
+        "//factory/cli/src/tbhbdev/agent/driver/decisions:prompt",
+    ],
+)
+
+cli_py_library(
     name = "worktree_checkout",
     srcs = ["worktree_checkout.py"],
     imports = ["../.."],

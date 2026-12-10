@@ -74,6 +74,15 @@
   changed_when: false
   when: postgres_storage == 'docker'
 
+# Compose keeps containers for disabled profiles even with --remove-orphans.
+- name: up | Remove the disabled Tailscale sidecar
+  ansible.builtin.command:
+    argv: [docker, compose, --profile, tailscale, rm, --stop, --force, ts]
+    chdir: "{{ postgres_root }}"
+  register: postgres_ts_remove
+  changed_when: postgres_ts_remove.stderr is search('Removed')
+  when: not (postgres_tailscale_enabled | default(true) | bool)
+
 - name: up | Start the Compose project and wait for health
   ansible.builtin.command:
     argv: [docker, compose, up, -d, --wait, --remove-orphans]
@@ -84,13 +93,9 @@
 # Compose emits one JSON object per line; older versions emit a JSON array.
 - name: up | Wait for every long-running container to be running and healthy
   vars:
-    postgres_long_running:
-      - postgres
-      - pgbouncer
-      - postgres-exporter
-      - pgbouncer-exporter
-      - alloy
-      - ts
+    postgres_long_running: >-
+      {{ ['postgres', 'pgbouncer', 'postgres-exporter', 'pgbouncer-exporter', 'alloy']
+        + (['ts'] if postgres_tailscale_enabled | default(true) | bool else []) }}
     postgres_containers: >-
       {{ postgres_ps.stdout | from_json
         if postgres_ps.stdout.strip().startswith('[')

@@ -9,7 +9,14 @@ from importlib import metadata as pkg
 from typing import TYPE_CHECKING
 
 from tbhbdev import secrets, telemetry, userconfig
-from tbhbdev.agent import cli_bundle, host_tools, metadata, settings, transport
+from tbhbdev.agent import (
+    cli_bundle,
+    design_context,
+    host_tools,
+    metadata,
+    settings,
+    transport,
+)
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.driver import dispatch, hosts, reviews, startup
 from tbhbdev.agent.driver import inputs as brief_inputs
@@ -141,6 +148,11 @@ def _execute(args: argparse.Namespace) -> int:
         run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
+    designs = (
+        design_context.collect(prompt_text)
+        if run.request.profile in (Profile.BUILD, Profile.REVIEW)
+        else None
+    )
     scan = _scan_config(run.request.profile)
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
     deadline = time.monotonic() + loaded.launch_wait_seconds
@@ -153,7 +165,9 @@ def _execute(args: argparse.Namespace) -> int:
         reviews.refuse_live_duplicate_build(loaded, run)
         metadata.save(run)
     body = json.dumps(request.to_dict(run.request))
-    inputs = transport.Inputs(body, prompt_text, schema_text, run.owner)
+    inputs = transport.Inputs(
+        body, prompt_text, schema_text, run.owner, designs=designs
+    )
     try:
         shipping = time.monotonic()
         ship.send(loaded, run.host, run, bundle, inputs, deadline - shipping, scan.text)

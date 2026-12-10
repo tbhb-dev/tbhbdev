@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: events
+
+services:
+  events:
+    # The deploy receiver validates the interpolated image reference.
+    image: ${IMAGE:?Set IMAGE to the events image pinned by SHA-256 digest}
+    command: [serve]
+    runtime: runsc
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, /tbhbdev-events, healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: journald
+      options:
+        tag: events

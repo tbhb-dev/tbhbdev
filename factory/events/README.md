@@ -12,7 +12,7 @@ The leaves run on the shared factory support packages: `command` builds the root
 
 Layers and their import contract: `.go-arch-lint.yml`.
 
-Image: `//factory/events/container:image_multiarch`, pushed to `ghcr.io/tbhb-dev/tbhbdev-events` by digest through the `release-events` workflow, which logs the digest.
+The `release-components` workflow builds `//factory/events/container:image_multiarch` for each new events release and pushes the image by digest. It attaches `release-image.json` with the digest and the hash of `ops/apps/events/compose.yaml`. Enable events releases by including `factory/events` in `RELEASE_COMPONENTS`.
 
 Build it with `bazelisk build //factory/events/cmd/tbhbdev-events`.
 
