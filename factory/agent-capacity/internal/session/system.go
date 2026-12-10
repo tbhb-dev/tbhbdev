@@ -6,6 +6,7 @@ package session
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"syscall"
 )
 
@@ -18,8 +19,8 @@ type system struct {
 	exited func(pid int)
 	// statRoot reads the file information of a name inside a root.
 	statRoot func(root *os.Root, name string) (fs.FileInfo, error)
-	// psPath is the listing program.
-	psPath string
+	// listing returns the command that lists every process with its parent.
+	listing func() *exec.Cmd
 }
 
 func realSystem() system {
@@ -27,6 +28,9 @@ func realSystem() system {
 		signal:   syscall.Kill,
 		exited:   func(int) {},
 		statRoot: (*os.Root).Stat,
-		psPath:   "/bin/ps",
+		listing: func() *exec.Cmd {
+			//nolint:noctx // A timer stops a stuck listing, which keeps the callers free of a context parameter.
+			return exec.Command("/bin/ps", "-A", "-o", "pid=,ppid=")
+		},
 	}
 }

@@ -153,7 +153,7 @@ func (s *running) launch() error {
 
 	// A start that can't list processes would never record a descendant, and the cleanup would report success. The
 	// start fails first and the run stops.
-	_, err := os.Stat(s.sys.psPath)
+	_, err := os.Stat(s.sys.listing().Path)
 	if err != nil {
 		return ErrArguments
 	}

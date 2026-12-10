@@ -43,9 +43,9 @@ func (wallClock) After(delay time.Duration) <-chan time.Time { return time.After
 
 // Runner runs one alias and publishes only fixed status fields. The alias lock file records the lock.
 type Runner struct {
+	sys     system
 	Clock   Clock
 	Options Options
-	sys     system
 }
 
 type running struct {

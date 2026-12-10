@@ -957,7 +957,7 @@ func TestRunWithoutClockStopsOnCancel(t *testing.T) {
 	cancel()
 
 	if got := (Runner{
-		Options: fixtureValue.options, Clock: nil, sys: system{signal: nil, exited: nil, statRoot: nil, psPath: ""},
+		Options: fixtureValue.options, Clock: nil, sys: system{signal: nil, exited: nil, statRoot: nil, listing: nil},
 	}).Run(ctx); got != 1 {
 		t.Fatal(got)
 	}
@@ -4123,7 +4123,7 @@ func testNaturalExit(t *testing.T, terminal bool, linger int) {
 // withListing returns a system whose process listing is a program.
 func withListing(program string) system {
 	sys := testSystem()
-	sys.psPath = program
+	sys.listing = func() *exec.Cmd { return exec.CommandContext(context.Background(), program, "-A", "-o", "pid=,ppid=") }
 
 	return sys
 }

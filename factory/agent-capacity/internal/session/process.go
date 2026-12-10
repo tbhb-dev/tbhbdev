@@ -233,8 +233,7 @@ type snapshot struct {
 func (sys system) takeSnapshot() (snapshot, bool) {
 	var out strings.Builder
 
-	//nolint:noctx,gosec // A timer stops a stuck listing, and the program path is set in code, never from input.
-	cmd := exec.Command(sys.psPath, "-A", "-o", "pid=,ppid=")
+	cmd := sys.listing()
 	cmd.Stdout = &out
 
 	// A failed start makes Wait return at once, before the timer can fire. The timer never meets a missing process.
