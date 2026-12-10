@@ -132,7 +132,7 @@ def save_agy_session(
         return None
     session = sha256_64(sid)
     path = state / "sessions" / f"{hx(session)}.json"
-    # The executing conversation can be a subagent: only its root claims the launch.
+    # The executing conversation can be a subagent: only its root claims the run.
     artifacts = as_str(data.get("artifactDirectoryPath"))
     brain = (
         Path(artifacts).parent
@@ -154,7 +154,7 @@ def save_agy_session(
         if artifacts:
             rec["brain_root"] = str(brain)
         write_json(path, rec)
-    fixed = {k: rec.get(k) for k in ("started_at", "launch")}
+    fixed = {k: rec.get(k) for k in ("started_at", "run")}
     sessions.write_user_record(session, without(rec, fixed), fixed)
     return rec
 

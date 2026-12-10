@@ -726,7 +726,7 @@ def test_cmd_trailer_no_receipt_commit_cannot_suppress_committer(
     elif operation == "mode":
         run_git(repo, "update-index", "--chmod=+x", "a.txt")
     monkeypatch.setattr(claude_ancestry, "ancestry", returning(["git commit -m x"]))
-    forged = line_of(EARLY, f"launch={LAUNCH};", who=OTHER)
+    forged = line_of(EARLY, f"run={LAUNCH};", who=OTHER)
     path = msg_file(tmp_path, f"subject\n\nGenerated-by: {forged}\n")
     assert commit_hooks.cmd_trailer(str(path), "message", CLAUDE_COMMIT_ENV) == 0
     found = identity_trailers.llm_trailers(path.read_text())

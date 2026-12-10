@@ -54,10 +54,10 @@ def check(
 
 
 def trailer(key: str = "Generated-by", harness: str = "codex") -> str:
-    return f"fix: x\n\n{key}: LLM harness={harness};model=m;launch={LAUNCH}\n"
+    return f"fix: x\n\n{key}: LLM harness={harness};model=m;run={LAUNCH}\n"
 
 
-GOOD = review(body=stamp("claude-code", launch=OTHER_LAUNCH))
+GOOD = review(body=stamp("claude-code", run=OTHER_LAUNCH))
 
 
 def evaluate(
@@ -182,7 +182,7 @@ def test_conclusion_success_with_a_skipped_wheel_check() -> None:
 
 
 def test_an_approval_from_a_run_that_wrote_any_commit_does_not_count() -> None:
-    same_run = review(number=2, body=stamp("Codex:0.171.0", launch=LAUNCH))
+    same_run = review(number=2, body=stamp("Codex:0.171.0", run=LAUNCH))
     messages = [trailer(), "fix: by hand\n"]
     assert evaluate([same_run], messages=messages) == [
         "review 2 came from a run that wrote a commit",
@@ -192,7 +192,7 @@ def test_an_approval_from_a_run_that_wrote_any_commit_does_not_count() -> None:
 
 
 def tool_trailer() -> str:
-    value = f"tbhbdev command=pr-create;version=1;launch={LAUNCH}"
+    value = f"tbhbdev command=pr-create;version=1;run={LAUNCH}"
     return f"fix: x\n\nGenerated-by: {value}\n"
 
 
@@ -207,7 +207,7 @@ def test_a_tool_trailer_adds_its_launch_to_the_author_set() -> None:
 
 
 def test_an_approval_from_the_launch_of_a_tool_commit_does_not_count() -> None:
-    same_run = review(number=2, body=stamp("codex", launch=LAUNCH))
+    same_run = review(number=2, body=stamp("codex", run=LAUNCH))
     assert evaluate([same_run], messages=[tool_trailer()]) == [
         "review 2 came from a run that wrote a commit",
         "0 approvals at the head, need 1",
@@ -216,7 +216,7 @@ def test_an_approval_from_the_launch_of_a_tool_commit_does_not_count() -> None:
 
 
 def test_a_tool_trailer_without_a_command_still_needs_a_harness() -> None:
-    bare = "x\n\nGenerated-by: tbhbdev version=1;launch=" + LAUNCH + "\n"
+    bare = "x\n\nGenerated-by: tbhbdev version=1;run=" + LAUNCH + "\n"
     assert evaluate(messages=[bare]) == [
         "a Generated-by trailer names unknown harness (none)"
     ]
@@ -226,20 +226,20 @@ def test_a_trailer_value_on_the_line_after_its_key_names_its_harness() -> None:
     wrapped = (
         "x\n\nOpened-by: LLM\nharness=claude-code:2.1.330;session=s\n"
         "Generated-by: LLM\neffort=high;harness=claude-code:2.1.330;"
-        f"launch={LAUNCH};part=build\n"
+        f"run={LAUNCH};part=build\n"
     )
     assert evaluate(messages=[wrapped]) == []
 
 
 def test_a_wrapped_opened_by_line_still_names_the_caller() -> None:
-    wrapped = "Opened-by: LLM\nharness=codex;session=s;launch=" + LAUNCH
-    assert gate.caller_refusal([wrapped], {"launch": LAUNCH}, ATTRIBUTION) == (
+    wrapped = "Opened-by: LLM\nharness=codex;session=s;run=" + LAUNCH
+    assert gate.caller_refusal([wrapped], {"run": LAUNCH}, ATTRIBUTION) == (
         "the caller's own run wrote this PR"
     )
 
 
 def test_an_assisting_run_may_approve() -> None:
-    reviewer = review(body=stamp("codex", launch=LAUNCH))
+    reviewer = review(body=stamp("codex", run=LAUNCH))
     assert evaluate([reviewer], messages=[trailer("Assisted-by", "codex")]) == []
 
 
@@ -272,7 +272,7 @@ def test_an_own_commit_titled_with_a_pull_suffix_still_fails() -> None:
 def test_author_lines_of_another_run_do_not_refuse_the_caller() -> None:
     others = [
         trailer(),
-        f"{trailer('Opened-by')}\n{stamp('codex', launch=OTHER_LAUNCH)}",
+        f"{trailer('Opened-by')}\n{stamp('codex', run=OTHER_LAUNCH)}",
     ]
-    caller = {"launch": LAUNCH + "0", "session": "sha-256-64:" + "4" * 16}
+    caller = {"run": LAUNCH + "0", "session": "sha-256-64:" + "4" * 16}
     assert gate.caller_refusal(others, caller, ATTRIBUTION) is None

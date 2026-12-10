@@ -5,12 +5,16 @@ package output_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
-	"go.tbhb.dev/tbhbdev/factory/x/errs"
-	"go.tbhb.dev/tbhbdev/factory/x/output"
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
 const (
@@ -253,4 +257,63 @@ func TestStructuredDiagnostic(t *testing.T) {
 	if stderr.String() != want {
 		t.Fatalf("stderr = %q, want %q", &stderr, want)
 	}
+}
+
+func TestRenderEveryKindAndModeKeepsSecretOffBothStreams(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		mode := rapid.SampledFrom([]output.Mode{output.Human, output.Plain, output.JSON}).Draw(draw, "mode")
+		class := rapid.SampledFrom([]errs.ExitClass{
+			errs.ExitFailure, errs.ExitInterrupted, errs.ExitRefused, errs.ExitAuth, errs.ExitUsage, errs.ExitStaleNote,
+		}).Draw(draw, "class")
+		secret := "planted-" + rapid.StringMatching(`[A-Za-z0-9]{8,24}`).Draw(draw, "secret")
+		viaKind := rapid.Bool().Draw(draw, "structured")
+
+		failure := fmt.Errorf("read %s failed: %w", secret, errRead)
+		if viaKind {
+			failure = fmt.Errorf("wrapped: %w", &errs.Error{
+				Cause: errRead, Code: "kind", Message: "message " + secret, Hint: "hint " + secret,
+				ExitClass: class, Reported: false,
+			})
+		}
+
+		var stdout, stderr bytes.Buffer
+
+		var streams output.Streams
+
+		streams.Stdout, streams.Stderr = &stdout, &stderr
+
+		writer, err := output.Resolve([]output.Mode{mode}, output.JSON, nil, streams)
+		if err != nil {
+			draw.Fatal(err)
+		}
+
+		err = errors.Join(
+			writer.Result("result", map[string]string{"value": "result"}),
+			writer.Progress("working"),
+			writer.Diagnostic(failure, secret),
+		)
+		if err != nil {
+			draw.Fatal(err)
+		}
+
+		if strings.Contains(stdout.String(), secret) || strings.Contains(stderr.String(), secret) {
+			draw.Fatalf("secret leaked: stdout = %q, stderr = %q", &stdout, &stderr)
+		}
+
+		if mode != output.JSON {
+			return
+		}
+
+		var result map[string]string
+
+		diagnostic := map[string]any{}
+		lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+
+		if json.Unmarshal(stdout.Bytes(), &result) != nil ||
+			json.Unmarshal([]byte(lines[len(lines)-1]), &diagnostic) != nil {
+			draw.Fatalf("JSON did not parse: stdout = %q, stderr = %q", &stdout, &stderr)
+		}
+	})
 }

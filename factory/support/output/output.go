@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"go.tbhb.dev/tbhbdev/factory/x/errs"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 )
 
 // Mode selects the representation of results and diagnostics.

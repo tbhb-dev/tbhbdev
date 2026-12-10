@@ -26,7 +26,7 @@ lazy from tbhbdev.identity.models import Ident
 
 
 def with_record(value: str, *, branch_start: str | None = None) -> str:
-    """A trailer value with the ``launch`` and ``started_at`` of its session record.
+    """A trailer value with the ``run`` and ``started_at`` of its session record.
 
     The record is the machine's word, so its fields replace whatever the line
     says. Invalid lines stay untouched for commit-msg to reject. Other text,
@@ -44,9 +44,9 @@ def with_record(value: str, *, branch_start: str | None = None) -> str:
 
 
 def with_start(ident: Ident) -> Ident:
-    """An identity with the ``launch`` and ``started_at`` of its session record.
+    """An identity with the ``run`` and ``started_at`` of its session record.
 
-    A subagent's record has its own ``started_at``, and its ``launch`` falls
+    A subagent's record has its own ``started_at``, and its ``run`` falls
     back to its root's.
     """
     root_rec = load_record(ident.root)
@@ -67,7 +67,7 @@ def add_trailers(
     The set is the message's own ``LLM`` trailers, ``kept`` (an amended
     commit's) and the new ones. A new line replaces the older lines of its own
     agent, so nothing typed in a message overrides what the hook stamps, and a
-    session record's ``launch`` and ``started_at`` replace any line's.
+    session record's ``run`` and ``started_at`` replace any line's.
     A human's Signed-off-by (if any) is left where git put it.
     """
     text = msgfile.read_text()
