@@ -45,7 +45,7 @@ type Item struct {
 
 // Source reads the inbox.
 type Source interface {
-	// Items returns the items with an id above after, in id order.
+	// Items returns the items with an id above after, in id order, with their answers applied.
 	Items(ctx context.Context, after int64) ([]Item, error)
 }
 
@@ -56,8 +56,9 @@ type Sender interface {
 
 // FileSource reads the inbox from a JSON lines file. It reads the file by path on every call, so it follows rotation.
 type FileSource struct {
-	Logger *slog.Logger
-	Path   string
+	Logger      *slog.Logger
+	Path        string
+	AnswersPath string
 }
 
 // Items implements Source. It logs and skips rows that are not valid items.
@@ -98,6 +99,15 @@ func (f FileSource) Items(ctx context.Context, after int64) ([]Item, error) {
 
 	slices.SortFunc(items, func(a, b Item) int { return int(a.ID - b.ID) })
 
+	answered, err := answeredIDs(f.AnswersPath, items)
+	if err != nil {
+		return nil, err
+	}
+
+	for n := range items {
+		items[n].Answered = answered[items[n].ID]
+	}
+
 	return items, nil
 }
 
@@ -117,8 +127,6 @@ type Config struct {
 	Key       string
 	StatePath string
 	LogPath   string
-	// AnswersPath is the answers file; an item with a row in it is never sent.
-	AnswersPath string
 }
 
 // Inbox sends the inbox to one key. Processes that share the state and log files and the key share its cursor.
@@ -144,9 +152,9 @@ func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 	var held []Item
 
 	err := i.withCursor(func(cursor int64) (int64, error) {
-		items, err := i.answeredItems(ctx, cursor)
+		items, err := i.cfg.Source.Items(ctx, cursor)
 		if err != nil {
-			return cursor, err
+			return cursor, fmt.Errorf("read inbox: %w", err)
 		}
 
 		sent, times, err := i.readLog()
@@ -171,26 +179,6 @@ func (i *Inbox) Poll(ctx context.Context) ([]Item, error) {
 	})
 
 	return held, err
-}
-
-// answeredItems reads the items above cursor and marks answered every one that the answers file answers.
-func (i *Inbox) answeredItems(ctx context.Context, cursor int64) ([]Item, error) {
-	items, err := i.cfg.Source.Items(ctx, cursor)
-	if err != nil {
-		return nil, fmt.Errorf("read inbox: %w", err)
-	}
-
-	answered, err := answeredIDs(i.cfg.AnswersPath, items)
-	if err != nil {
-		return nil, err
-	}
-
-	items = slices.Clone(items)
-	for n := range items {
-		items[n].Answered = answered[items[n].ID]
-	}
-
-	return items, nil
 }
 
 func (i *Inbox) now() time.Time {
