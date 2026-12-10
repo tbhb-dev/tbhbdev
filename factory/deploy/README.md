@@ -21,16 +21,16 @@ Encode the lock's `payload` and `signature` as Base64 strings in a JSON object. 
 
 ## Promote
 
-Start `tbhbdev-deploy promote CONFIG.json` on the machine that serves locks. Every 30 seconds it reads the newest release of each component, signs a `dqt` lock and writes it to `dqt.json` in `dir`. Serve `http://LISTEN/dqt.json` as the `dqt` agent's `lock_url` and `prd.json` as the `prd` agent's. It refuses a newest release without a `release-image.json` asset and writes no lock until every release has one.
+Run `tbhbdev-deploy promote CONFIG.json` on the machine that serves locks. Every 30 seconds it reads the newest release of each component, signs a `dqt` lock and writes it as `dqt.json` in `dir`. Point the `dqt` agent's `lock_url` at `http://LISTEN/dqt.json` and the `prd` agent's at `prd.json`. If a newest release has no `release-image.json` asset, promote refuses it and leaves the lock as it was until every release has one.
 
-It writes `prd.json` only when `applied_url`, the `dqt` agent's `GET /v1/applied`, shows every image of `dqt.json` with a `passed` check. Create a `hold-prd` file in `dir` to keep the current `prd.json`; remove it to continue.
+Promote writes `prd.json` after `applied_url`, the `dqt` agent's `GET /v1/applied`, shows a `passed` check for every image in `dqt.json`. While a `hold-prd` file exists in `dir`, `prd.json` stays as it is. Delete the file to resume.
 
 | Field | Value |
 | --- | --- |
 | `key_file` | File holding the Base64 Ed25519 seed that signs locks. |
 | `dir` | Directory for the lock files and `hold-prd`. |
 | `listen` | Address and port serving `dir`. |
-| `releases_url` | GitHub releases list of the repository, newest first, for example `.../releases?per_page=100`. |
+| `releases_url` | GitHub releases list of the repository, newest first, such as `.../releases?per_page=100`. |
 | `applied_url` | `GET /v1/applied` of the `dqt` agent. |
 | `components` | Component names and the release tag prefix of each, so `apps/api` matches `apps/api/v1.2.3`. |
 
