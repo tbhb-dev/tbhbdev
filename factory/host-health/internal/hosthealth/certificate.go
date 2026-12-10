@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
 const (
@@ -44,7 +46,7 @@ type certConfig struct {
 }
 
 // runStatus runs the certificate status leaf: it prints one state word.
-func runStatus(args []string, stdout, stderr io.Writer) int {
+func runStatus(args []string, writer output.Writer) int {
 	var cfg certConfig
 
 	flags := flag.NewFlagSet("host-health", flag.ContinueOnError)
@@ -55,7 +57,7 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 
 	err := flags.Parse(args)
 	if err != nil || flags.NArg() != 0 || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
-		_, _ = fmt.Fprintln(stderr, certUsage)
+		_ = writer.Progress(certUsage) //nolint:errcheck // The usage exit code takes precedence.
 
 		return exitUsage
 	}
@@ -65,11 +67,12 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 		var state string
 
 		state, err = leafState(cfg, roots, time.Now())
-		_, _ = fmt.Fprintln(stdout, state)
+		_ = writer.Result(state, nil) //nolint:errcheck // The exit code reflects certificate status.
 	}
 
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "host-health:", err)
+		//nolint:errcheck // The underlying failure determines the exit code.
+		_ = writer.Diagnostic(fmt.Errorf("host-health: %w", err))
 
 		return exitFailure
 	}
