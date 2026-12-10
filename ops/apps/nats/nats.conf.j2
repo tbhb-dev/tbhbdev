@@ -18,7 +18,8 @@ log_size_limit: {{ log_size_limit }}
 log_max_num: {{ log_max_num }}
 
 {% endif %}
-{% if node_class != "single" %}
+{# One server with no routes has no cluster, and no route secret. #}
+{% if routes | length > 0 %}
 cluster {
   name: {{ q(cluster_name) }}
   host: {{ q(cluster_addr) }}

@@ -13,6 +13,9 @@ TimeoutStopSec={{ nats_lame_duck_seconds + nats_lame_duck_grace_seconds + 30 }}s
 Restart=on-failure
 LimitNOFILE=800000
 MemoryMax={{ nats_memory_max }}
+{% if nats_cpu_quota | default('') | length > 0 %}
+CPUQuota={{ nats_cpu_quota }}
+{% endif %}
 CPUWeight={{ nats_cpu_weight }}
 IOWeight={{ nats_io_weight }}
 NoNewPrivileges=true

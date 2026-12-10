@@ -151,7 +151,7 @@ def test_server_serves_metrics_and_sends_traces_to_alloy(
 def test_alloy_collects_the_project_telemetry(compose: dict[str, Any]) -> None:
     alloy = compose["services"]["alloy"]
     assert alloy["image"].startswith("grafana/alloy:")
-    assert alloy["mem_limit"] == "256m"
+    assert alloy["mem_limit"] == "${TEMPORAL_ALLOY_MEM_LIMIT:-256m}"
     assert alloy["cap_drop"] == ["ALL"]
     assert "./alloy.alloy:/etc/alloy/alloy.alloy:ro" in alloy["volumes"]
     assert "/var/run/docker.sock:/var/run/docker.sock:ro" in alloy["volumes"]
@@ -168,5 +168,10 @@ def test_alloy_collects_the_project_telemetry(compose: dict[str, Any]) -> None:
     assert "create_directory = true" in queue
     assert "sending_queue" in config
     assert "storage = otelcol.storage.file" in config
+    processor = config.split('otelcol.processor.attributes "environment" {', 1)[1]
+    assert 'sys.env("TEMPORAL_ENVIRONMENT")' in processor
     for signal in ("metrics", "logs", "traces"):
-        assert f"{signal} = [otelcol.exporter.otlphttp.stack.input]" in config
+        assert f"{signal} = [otelcol.processor.attributes.environment.input]" in config
+        assert re.search(
+            rf"{signal}\s*= \[otelcol.exporter.otlphttp.stack.input\]", processor
+        )

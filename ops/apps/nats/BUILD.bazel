@@ -18,6 +18,7 @@ py_test(
     ],
     data = [
         "nats.conf.j2",
+        "//ops/ansible:roles/nats/defaults/main.yml",
         "//ops/ansible:roles/nats/files/stream-backup.py",
         "//ops/ansible:roles/nats/meta/argument_specs.yml",
         "//ops/ansible:roles/nats/tasks/backup.yml",
@@ -27,10 +28,12 @@ py_test(
         "//ops/ansible:roles/nats/tasks/storage.yml",
         "//ops/ansible:roles/nats/tasks/telemetry.yml",
         "//ops/ansible:roles/nats/templates/compose.yaml.j2",
+        "//ops/ansible:roles/nats/templates/nats.service.j2",
         "//ops/ansible:roles/nats/templates/nats-alloy.alloy.j2",
         "//ops/ansible:roles/nats/templates/nats-alloy.service.j2",
         "//ops/ansible:roles/nats/templates/nats-exporter.service.j2",
         "//ops/ansible:roles/nats/templates/start-on-boot.sh.j2",
+        "//ops/ansible:roles/nats/vars/main.yml",
     ] + select({
         "@bazel_tools//src/conditions:linux_aarch64": [
             "@age_linux_arm64//:age",

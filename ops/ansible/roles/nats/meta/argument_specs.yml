@@ -37,12 +37,20 @@ argument_specs:
         type: list
         elements: str
         required: false
-        description: HOST:PORT of the other servers' cluster ports. The voter and storage host classes need it.
+        default: []
+        description: >-
+          HOST:PORT of the other servers' cluster ports. When the list is empty the config has
+          no cluster block and the route password is not needed. The single host class has no routes.
       nats_route_password:
         type: str
         required: false
         no_log: true
-        description: Password the servers authenticate to each other with. The voter and storage host classes need it.
+        description: Password the servers authenticate to each other with. Needed when there are routes.
+      nats_cpu_quota:
+        type: str
+        required: false
+        default: ""
+        description: CPU quota of the voter's unit, such as 150%. The unit sets none while it is empty.
       nats_operator_jwt:
         type: str
         required: true

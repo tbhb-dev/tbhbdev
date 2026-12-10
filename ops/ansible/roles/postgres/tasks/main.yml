@@ -21,6 +21,16 @@
         | reject('match', '^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z') | list | length == 0
       - postgres_pgbouncer_exporter_password_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
       - postgres_ts_authkey_ref is match('^op://' ~ postgres_secrets_vault ~ '/[^/]+/[^/]+\Z')
+      - >-
+        postgres_limits | default({}) | list
+        | reject('in', 'postgres pgbouncer postgres-exporter pgbouncer-exporter alloy ts'.split()) | list | length == 0
+      - >-
+        (postgres_limits | default({})).values() | map(attribute='mem_limit', default='1g')
+        | reject('match', '^[0-9]+[bkmg]?\Z') | list | length == 0
+      - >-
+        (postgres_limits | default({})).values() | map(attribute='cpus', default=0)
+        | map('string') | reject('match', '^[0-9]+([.][0-9]+)?\Z') | list | length == 0
+      - postgres_environment | default('production') is match('^[A-Za-z0-9_-]+\Z')
     quiet: true
 
 - name: Render the environment and secret files

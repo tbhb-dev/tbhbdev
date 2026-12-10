@@ -1,0 +1,11 @@
+# Help and version run on a linked binary whose config is broken.
+env SAMPLE_CONFIG=broken
+exec sample --help
+stdout 'Usage:'
+stdout 'config'
+exec sample --version
+stdout 'sample version 1.2.3'
+exec sample config --help
+stdout 'check'
+! exec sample config check
+stderr 'broken config'

@@ -24,6 +24,7 @@ filegroup(
 )
 
 exports_files([
+    "roles/nats/defaults/main.yml",
     "roles/nats/files/stream-backup.py",
     "roles/nats/meta/argument_specs.yml",
     "roles/nats/tasks/backup.yml",
@@ -36,7 +37,9 @@ exports_files([
     "roles/nats/templates/nats-alloy.alloy.j2",
     "roles/nats/templates/nats-alloy.service.j2",
     "roles/nats/templates/nats-exporter.service.j2",
+    "roles/nats/templates/nats.service.j2",
     "roles/nats/templates/start-on-boot.sh.j2",
+    "roles/nats/vars/main.yml",
     "pyproject.toml",
     "requirements.lock.json",
     "requirements.yml",
