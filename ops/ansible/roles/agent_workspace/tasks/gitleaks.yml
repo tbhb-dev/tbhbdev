@@ -1,5 +1,5 @@
 ---
-- name: gitleaks | Install gitleaks binary and private config for this account
+- name: gitleaks | Install the gitleaks binary and remove the old scan config for this account
   become: true
   become_user: "{{ agent_workspace_user }}"
   when: not ansible_check_mode
@@ -23,7 +23,6 @@
         state: directory
         mode: "{{ item.mode }}"
       loop:
-        - {path: "{{ [agent_workspace_config_home, '.config', 'gitleaks'] | join('/') }}", mode: '0700'}
         - {path: "{{ agent_workspace_gitleaks_cache }}", mode: '0700'}
         - {path: "{{ agent_workspace_gitleaks_dir }}", mode: '0700'}
         - {path: "{{ [agent_workspace_home, '.local', 'bin'] | join('/') }}", mode: '0755'}
@@ -62,10 +61,8 @@
         remote_src: true
         mode: '0755'
 
-    - name: gitleaks | Write the validated private gitleaks config atomically
-      ansible.builtin.copy:
-        dest: "{{ [agent_workspace_config_home, '.config', 'gitleaks'] | join('/') }}/private.toml"
-        content: "{{ agent_workspace_private_config }}\n"
-        mode: '0600'
-      no_log: true
-      diff: false
+    # Each launch carries its own scan config, so no copy stays on the host.
+    - name: gitleaks | Remove the old host scan config
+      ansible.builtin.file:
+        path: "{{ [agent_workspace_home, '.config', 'gitleaks', 'private.toml'] | join('/') }}"
+        state: absent

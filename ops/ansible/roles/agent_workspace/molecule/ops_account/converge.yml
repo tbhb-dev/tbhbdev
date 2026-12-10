@@ -5,7 +5,6 @@
   hosts: all
   vars:
     agent_workspace_reviews_ref: "{{ 'op://' ~ 'test-vault/review-app' }}"
-    agent_workspace_gitleaks_ref: "{{ 'op://' ~ 'test-vault/scanner/config' }}"
     agent_workspace_connect_endpoints: [https://op-connect.example.example.invalid]
     agent_workspace_user: ops
     agent_workspace_repos:
