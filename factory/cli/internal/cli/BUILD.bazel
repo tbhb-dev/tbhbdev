@@ -20,6 +20,7 @@ go_library(
     deps = [
         "//factory/cli/internal/adapters/worktree",
         "//factory/support/command",
+        "//factory/support/files/digest",
         "//factory/support/output",
         "@com_github_spf13_cobra//:cobra",
     ],

@@ -23,6 +23,7 @@ go_library(
     visibility = ["//factory/host-health:__subpackages__"],
     deps = [
         "//factory/support/command",
+        "//factory/support/errs",
         "//factory/support/files",
         "//factory/support/output",
         "@com_github_spf13_cobra//:cobra",

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package spool //nolint:testpackage // Exercise temporary file failures through the private writer.
+package spool //nolint:testpackage // Test snapshot read errors through readFile.
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -53,9 +54,26 @@ func TestIdentity(t *testing.T) {
 
 func TestWriteAtomic(t *testing.T) {
 	t.Parallel()
-	dir := filepath.Join(t.TempDir(), "spool")
+
+	const (
+		spoolChildEnv = "AGENT_CAPACITY_TEST_SPOOL_CHILD"
+		replacement   = `{"seven_day":null}`
+	)
+
 	snapshot := sample()
 	snapshot.ObservedAt = snapshot.ObservedAt.In(time.FixedZone("offset", 3600))
+
+	if os.Getenv(spoolChildEnv) == "1" {
+		mask := syscall.Umask(0o200)
+		defer syscall.Umask(mask)
+
+		snapshot.Data = json.RawMessage(replacement)
+		require.NoError(t, Write(".", snapshot))
+
+		return
+	}
+
+	dir := filepath.Join(t.TempDir(), "spool")
 	require.NoError(t, Write(dir, snapshot))
 	path := filepath.Join(dir, "claude-work.json")
 	old, err := os.Open(path)
@@ -63,8 +81,23 @@ func TestWriteAtomic(t *testing.T) {
 
 	defer old.Close()
 
-	snapshot.Data = json.RawMessage(`{"seven_day":null}`)
-	require.NoError(t, Write(dir, snapshot))
+	executable, err := os.Executable()
+	require.NoError(t, err)
+
+	// The child can change its umask without affecting parallel tests.
+	child := exec.CommandContext(t.Context(), executable, "-test.run=^TestWriteAtomic$")
+	child.Dir = dir
+
+	child.Env = append(child.Environ(), spoolChildEnv+"=1")
+
+	output, err := child.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+
+	stored, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	want := `{"observed_at":"1970-01-02T03:46:40Z","vendor":"claude","account":"work","data":{"seven_day":null}}`
+	assert.Equal(t, want, string(stored))
 
 	var previous Snapshot
 	require.NoError(t, json.NewDecoder(old).Decode(&previous))
@@ -75,6 +108,7 @@ func TestWriteAtomic(t *testing.T) {
 	assert.Empty(t, failures)
 
 	snapshot.ObservedAt = snapshot.ObservedAt.UTC()
+	snapshot.Data = json.RawMessage(replacement)
 	assert.Equal(t, []Snapshot{snapshot}, got)
 
 	info, err := os.Stat(path)
@@ -108,26 +142,41 @@ func TestWriteFailures(t *testing.T) {
 	require.ErrorIs(t, Write(dir, invalid), capacity.ErrInvalidReading)
 	file := filepath.Join(dir, "file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	require.Error(t, write(file, sample(), func(string, string) (*os.File, error) {
-		assert.Fail(t, "temporary file attempted after directory failure")
-
-		return nil, errors.ErrUnsupported
-	}))
-	require.ErrorIs(t, write(dir, sample(), func(string, string) (*os.File, error) {
-		return nil, errors.ErrUnsupported
-	}), errors.ErrUnsupported)
-	require.Error(t, write(dir, sample(), func(dir, pattern string) (*os.File, error) {
-		closed, err := os.CreateTemp(dir, pattern)
-		require.NoError(t, err)
-		require.NoError(t, closed.Close())
-
-		return closed, nil
-	}))
+	require.Error(t, Write(file, sample()))
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "claude-work.json"), 0o700))
 	require.Error(t, Write(dir, sample()))
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Len(t, entries, 2)
+}
+
+func TestWriteFailurePreservesSnapshot(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	snapshot := sample()
+	require.NoError(t, Write(dir, snapshot))
+	path := filepath.Join(dir, "claude-work.json")
+	previous, err := os.ReadFile(path)
+	require.NoError(t, err)
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+
+	mode := info.Mode().Perm()
+
+	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, mode)) })
+	require.NoError(t, os.Chmod(dir, mode&^0o200))
+
+	snapshot.Data = json.RawMessage(`{"seven_day":null}`)
+	require.ErrorIs(t, Write(dir, snapshot), os.ErrPermission)
+
+	stored, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, previous, stored)
+
+	info, err = os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 func TestRead(t *testing.T) {

@@ -41,6 +41,8 @@ GO_TARGETS = [
 # The tests of every package that has any, for mutation testing.
 GO_TESTS = [target for target in GO_TARGETS if target.endswith("_test")]
 
+SUPPORT_MODULE = ["//factory/support:go.mod"]
+
 _SUPPORT_MODULE = ["//factory/support:go.mod"]
 
 golangci_lint_test(
@@ -179,6 +181,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = SUPPORT_MODULE,
     tests = ["//factory/agent-capacity/internal/source/codex:codex_test"],
 )
 
@@ -188,6 +191,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = SUPPORT_MODULE,
     tests = ["//factory/agent-capacity/internal/session:session_test"],
 )
 
@@ -196,6 +200,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = SUPPORT_MODULE,
     tests = ["//factory/agent-capacity/internal/spool:spool_test"],
 )
 
@@ -204,6 +209,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = SUPPORT_MODULE,
     tests = ["//factory/agent-capacity/internal/source/claude:claude_test"],
 )
 
@@ -213,6 +219,7 @@ gobco_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    siblings = SUPPORT_MODULE,
     tests = ["//factory/agent-capacity/internal/source/agy:agy_test"],
 )
 

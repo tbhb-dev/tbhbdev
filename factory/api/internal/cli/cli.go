@@ -82,7 +82,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 	writeVersion := func(text string) error {
 		return writer.Result(text, map[string]string{"version": version})
 	}
-	root.Args = cobra.NoArgs
+	root.Args = noArguments
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		if cmd.Flags().Lookup("version").Value.String() == "true" {
 			return writeVersion(cmd.Name() + " version " + version)
@@ -94,12 +94,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 			ExitClass: errs.ExitFailure,
 		}
 	}
+	root.SetFlagErrorFunc(usageError)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
 	serve := &cobra.Command{
-		Use: "serve", Short: "Serve the API until interrupted", Args: cobra.NoArgs,
+		Use: "serve", Short: "Serve the API until interrupted", Args: noArguments,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			settings, err := telemetry.Resolve(telemetry.Options{})
 			if err != nil {
@@ -112,7 +113,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 		},
 	}
 	healthcheck := &cobra.Command{
-		Use: "healthcheck", Short: "Probe the API's liveness endpoint", Args: cobra.NoArgs,
+		Use: "healthcheck", Short: "Probe the API's liveness endpoint", Args: noArguments,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return healthprobe.Check(cmd.Context(), address)
 		},
@@ -121,7 +122,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 		cmd.Flags().String("listen", defaultListen, "API listen address")
 	}
 	root.AddCommand(serve, healthcheck, &cobra.Command{
-		Use: "version", Short: "Print the build version", Args: cobra.NoArgs,
+		Use: "version", Short: "Print the build version", Args: noArguments,
 		RunE: func(*cobra.Command, []string) error {
 			return writeVersion(version)
 		},
@@ -132,4 +133,15 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 		return errs.ExitFailure
 	}
 	return errs.ExitCode(err)
+}
+
+func noArguments(cmd *cobra.Command, args []string) error {
+	if err := cobra.NoArgs(cmd, args); err != nil {
+		return usageError(cmd, err)
+	}
+	return nil
+}
+
+func usageError(cmd *cobra.Command, err error) error {
+	return &errs.Error{Code: "usage", Cause: err, Hint: "Run " + cmd.CommandPath() + " --help."}
 }
