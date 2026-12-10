@@ -12,6 +12,7 @@ lazy import argparse
 from tbhbops.deploy.config import load_sender, secret_reference, service, text
 from tbhbops.deploy.entrypoint import receive
 from tbhbops.deploy.protocol import (
+    Json,
     RefusalError,
     array,
     decode,
@@ -28,8 +29,6 @@ QUOTE_SAFE = ""
 HOST_PUNCTUATION = ".-"
 
 if TYPE_CHECKING:
-    from tbhbops.deploy.protocol import Json
-
     from tbhbops_cli.cli import System
 
 
@@ -57,8 +56,7 @@ def parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 def resolve(server: connect.Connect, reference: str) -> bytes:
     vault, item, field = secret_reference(reference)
     listed = cast(
-        # typing.cast ignores its type argument at runtime.
-        "Json",  # pragma: no mutate
+        Json,
         server.call("GET", "/v1/vaults", "listing vaults"),
     )
     require(isinstance(listed, list), "vault listing")
@@ -72,8 +70,7 @@ def resolve(server: connect.Connect, reference: str) -> bytes:
     vault_id = urllib.parse.quote(text(matches[0].get("id")), safe=QUOTE_SAFE)
     base = f"/v1/vaults/{vault_id}/items"
     listed = cast(
-        # typing.cast ignores its type argument at runtime.
-        "Json",  # pragma: no mutate
+        Json,
         server.call("GET", base, "listing items"),
     )
     require(isinstance(listed, list), "item listing")
@@ -87,8 +84,7 @@ def resolve(server: connect.Connect, reference: str) -> bytes:
     item_id = urllib.parse.quote(text(items[0].get("id")), safe=QUOTE_SAFE)
     body = mapping(
         cast(
-            # typing.cast ignores its type argument at runtime.
-            "Json",  # pragma: no mutate
+            Json,
             server.call("GET", f"{base}/{item_id}", "reading item"),
         )
     )
