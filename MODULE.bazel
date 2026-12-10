@@ -31,6 +31,17 @@ oci.pull(
 )
 use_repo(oci, "distroless_static", "distroless_static_linux_amd64", "distroless_static_linux_arm64_v8")
 
+oci.pull(
+    name = "web_busybox",
+    digest = "sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478",
+    image = "docker.io/library/busybox",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64/v8",
+    ],
+)
+use_repo(oci, "web_busybox", "web_busybox_linux_amd64", "web_busybox_linux_arm64_v8")
+
 # gomodscan, the dependency scanner behind go_mod_scan_test. Not on the BCR,
 # so it comes from Git, pinned to a commit. The patch makes tbhb_rules, which
 # its BUILD files load, a regular dependency and its tool-pin extension a dev
@@ -108,6 +119,15 @@ npm.npm_translate_lock(
     pnpm_lock = "//factory/bazel-r2-cache:pnpm-lock.yaml",
 )
 npm.npm_translate_lock(
+    name = "npm_bff_client",
+    data = [
+        "//factory/bff-clients/typescript:package.json",
+        "//factory/bff-clients/typescript:pnpm-workspace.yaml",
+    ],
+    lifecycle_hooks = {"*": []},
+    pnpm_lock = "//factory/bff-clients/typescript:pnpm-lock.yaml",
+)
+npm.npm_translate_lock(
     name = "npm_design",
     data = [
         "//lib/design:package.json",
@@ -125,7 +145,17 @@ npm.npm_translate_lock(
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//lib/design:pnpm-lock.yaml",
 )
-use_repo(npm, "npm_bazel_r2_cache", "npm_design", "npm_go_vanity")
+npm.npm_translate_lock(
+    name = "npm_web",
+    data = [
+        "//factory/bff-clients/typescript:package.json",
+        "//factory/web:package.json",
+        "//factory/web:pnpm-workspace.yaml",
+    ],
+    lifecycle_hooks = {"*": []},
+    pnpm_lock = "//factory/web:pnpm-lock.yaml",
+)
+use_repo(npm, "npm_bazel_r2_cache", "npm_bff_client", "npm_design", "npm_go_vanity", "npm_web")
 
 pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm", dev_dependency = True)
 pnpm.pnpm(
