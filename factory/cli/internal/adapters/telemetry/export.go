@@ -28,6 +28,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	tracesvc "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
+
+	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 )
 
 const (
@@ -39,7 +41,7 @@ const (
 
 // Exporter sends one span and one log record for each observed command run.
 type Exporter struct {
-	Settings Settings
+	Settings sharedtelemetry.Settings
 	// FlushTimeout bounds how long Observe waits for the endpoint after the command ends.
 	FlushTimeout time.Duration
 }
@@ -47,9 +49,9 @@ type Exporter struct {
 // NewExporter resolves the settings from the environment and the settings
 // files. A malformed endpoint leaves the zero settings, which export nothing.
 func NewExporter() Exporter {
-	var settings Settings
+	var settings sharedtelemetry.Settings
 
-	resolved, err := Resolve(Options{Getenv: nil, HomeDir: nil, ManagedPath: ""})
+	resolved, err := sharedtelemetry.Resolve(sharedtelemetry.Options{Getenv: nil, HomeDir: nil, ManagedPath: ""})
 	if err == nil {
 		settings = resolved
 	}

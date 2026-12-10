@@ -24,6 +24,7 @@ import (
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
+	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 )
 
 const (
@@ -105,8 +106,8 @@ func (r *receiver) body(path string) []byte {
 	return fmt.Append(nil, body)
 }
 
-func settings(endpoint string, disabled, allowed bool) telemetry.Settings {
-	var set telemetry.Settings
+func settings(endpoint string, disabled, allowed bool) sharedtelemetry.Settings {
+	var set sharedtelemetry.Settings
 
 	set.Endpoint, set.Disabled, set.Allowed = endpoint, disabled, allowed
 
@@ -125,7 +126,7 @@ func parentContext(t *testing.T) context.Context {
 	return trace.ContextWithRemoteSpanContext(t.Context(), trace.NewSpanContext(cfg))
 }
 
-func observe(t *testing.T, set telemetry.Settings, flush time.Duration) (int, string, string) {
+func observe(t *testing.T, set sharedtelemetry.Settings, flush time.Duration) (int, string, string) {
 	t.Helper()
 
 	var stdout, stderr bytes.Buffer
@@ -225,7 +226,7 @@ func TestObserveKeepsResultWithoutExport(t *testing.T) {
 	stalled := newReceiver(t, true)
 	tests := []struct {
 		name  string
-		set   telemetry.Settings
+		set   sharedtelemetry.Settings
 		flush time.Duration
 	}{
 		{"off", settings("", true, false), time.Second},
