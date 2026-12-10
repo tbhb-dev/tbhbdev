@@ -3,7 +3,7 @@
 A Go service that turns GitHub pull request activity into OpenTelemetry
 traces and metrics.
 
-See the [architecture](docs/architecture/README.md), the
+See the [architecture](../docs/architecture/github-metrics/README.md), the
 [reconciler backfill design](docs/design/reconciler-backfill.md), and the
 [repository instructions](../../AGENTS.md).
 

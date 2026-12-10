@@ -1,4 +1,6 @@
-workspace "github-metrics" "Turns GitHub pull request activity into OpenTelemetry traces, metrics, and logs. Today only the receiver, request budget, and GitHub client exist. The rest is design." {
+workspace extends "../factory/workspace.dsl" {
+    name "github-metrics"
+    description "Turns GitHub pull request activity into OpenTelemetry traces, metrics, and logs. Today only the receiver, request budget, and GitHub client exist. The rest is design."
 
     model {
         engineer = person "Engineer" "Reads pull request timelines, timing metrics, and service logs in the observability backends."
