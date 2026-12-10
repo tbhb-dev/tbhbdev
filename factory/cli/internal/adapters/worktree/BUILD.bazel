@@ -28,6 +28,7 @@ go_test(
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [
         ":worktree",
+        "//factory/support/testkit",
         "@com_github_rogpeppe_go_internal//testscript",
     ],
 )

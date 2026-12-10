@@ -42,6 +42,7 @@ filegroup(
         "//factory/cli:repo_files",
         "//factory/config:repo_files",
         "//factory/content:repo_files",
+        "//factory/deploy:repo_files",
         "//factory/docs/architecture/api:repo_files",
         "//factory/docs/architecture/cli:repo_files",
         "//factory/docs/architecture/events:repo_files",
