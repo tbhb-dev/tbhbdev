@@ -13,3 +13,5 @@ Set the listen address with `-listen` or `TBHBDEV_EVENTS_LISTEN`. It defaults to
 The module has four layers. `cmd` and `internal/cli` wire the process. `internal/cmd` has one package per leaf. `internal/adapters` serves HTTP, and `internal/domain` defines the readiness state. `.go-arch-lint.yml` is the import contract.
 
 Build it with `bazelisk build //factory/events/cmd/tbhbdev-events`.
+
+The `release-events` workflow builds the image from `//factory/events/container:image_multiarch` and pushes it to `ghcr.io/tbhb-dev/tbhbdev-events` by digest. It prints the digest in the run log.
