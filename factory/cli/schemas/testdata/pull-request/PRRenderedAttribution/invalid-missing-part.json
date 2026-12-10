@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "resolvable": [["tbhbdev", "pr", ""]],
+  "trailers": [{"key": "Generated-by", "value": {"kind": "tbhbdev", "blob_count": 1, "attributes": [
+    {"key": "command", "value": "pr"}, {"key": "version", "value": "1"}
+  ]}}]
+}

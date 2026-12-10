@@ -6,7 +6,6 @@ package session
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,7 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
 )
 
@@ -45,6 +43,7 @@ func (wallClock) After(delay time.Duration) <-chan time.Time { return time.After
 
 // Runner runs one alias and publishes only fixed status fields. The alias lock file records the lock.
 type Runner struct {
+	sys     system
 	Clock   Clock
 	Options Options
 }
@@ -59,6 +58,7 @@ type running struct {
 	checkAt        time.Time
 	nextCheck      time.Time
 	clock          Clock
+	sys            system
 	check          *process
 	child          *process
 	alias          *os.Root
@@ -302,136 +302,6 @@ func (s *running) idleStop() (int, bool) {
 	return 1, s.publish(phaseIdle, "operator_stop") != nil
 }
 
-func (s *running) statusCheck() (int, bool) {
-	if s.check != nil {
-		return s.pollStatusCheck()
-	}
-
-	due := !s.clock.Now().Before(s.nextCheck)
-
-	execDue := s.options.Vendor == vendorCodex && s.child == nil && !s.clock.Now().Before(s.nextExec)
-	if !due && !execDue {
-		return 0, false
-	}
-
-	// The directories were checked at the start of the run, and a link could have replaced one since.
-	if checkDirectories(s.alias, s.options.Vendor) != nil {
-		return s.finish(1, "status_failed"), true
-	}
-
-	args := []string{"auth", "status"}
-	if s.options.Vendor == vendorCodex {
-		args = []string{commandLogin, "status"}
-	}
-
-	child, err := start(s.options.command(args...), false, &s.warning)
-	if err != nil {
-		return s.finish(1, "status_failed"), true
-	}
-
-	s.check = child
-
-	s.checkAt = s.clock.Now()
-	if s.child == nil && s.publish(phaseChecking, reasonNone) != nil {
-		return 1, true
-	}
-
-	return 0, false
-}
-
-func (s *running) pollStatusCheck() (int, bool) {
-	select {
-	case err := <-s.check.done:
-		s.check.closeTerminal()
-
-		s.check = nil
-		if err != nil {
-			return s.statusFailure(err)
-		}
-
-		s.signedOutCount = 0
-
-		s.nextCheck = s.clock.Now().Add(statusInterval)
-		if s.child == nil && !s.clock.Now().Before(s.nextExec) {
-			return s.launchAfterCheck()
-		}
-
-		if s.child == nil && s.options.Vendor == vendorCodex && s.publish(phaseIdle, reasonNone) != nil {
-			return 1, true
-		}
-	default:
-		if s.clock.Now().Sub(s.checkAt) >= checkTimeout {
-			s.stopChildren()
-
-			return s.finish(1, "status_failed"), true
-		}
-	}
-
-	return 0, false
-}
-
-// launchAfterCheck starts the child once a status check passes. A settings file the runner refuses gets its own
-// reason, so it reads differently from a child that couldn't start.
-func (s *running) launchAfterCheck() (int, bool) {
-	err := s.launch()
-	if errors.Is(err, errSettingsRefused) {
-		return s.finish(1, "settings_refused"), true
-	}
-
-	if err != nil {
-		return s.finish(1, "start_failed"), true
-	}
-
-	return 0, false
-}
-
-func (s *running) statusFailure(err error) (int, bool) {
-	restarted := s.child != nil
-
-	s.stopChildren()
-
-	if restarted && exitCode(err) == 1 {
-		s.status.Restarts = append(s.status.Restarts, s.clock.Now())
-		if s.limitReached() {
-			return s.finish(0, "restart_limit"), true
-		}
-	}
-
-	if exitCode(err) == 1 {
-		s.signedOutCount++
-		if s.signedOutCount >= signedOutLimit {
-			return s.finish(0, "signed_out"), true
-		}
-
-		s.nextCheck = s.clock.Now().Add(statusInterval)
-		// An idle Codex runner keeps a later exec time.
-		if restarted || s.nextExec.Before(s.nextCheck) {
-			s.nextExec = s.nextCheck
-		}
-
-		if s.publishAfterFailure(restarted) != nil {
-			return 1, true
-		}
-
-		return 0, false
-	}
-
-	return s.finish(1, "status_failed"), true
-}
-
-// publishAfterFailure reports the phase after one failed status check.
-func (s *running) publishAfterFailure(restarted bool) error {
-	if restarted {
-		return s.publish(phaseChecking, reasonNone)
-	}
-
-	if s.options.Vendor == vendorCodex {
-		return s.publish(phaseIdle, reasonNone)
-	}
-
-	return nil
-}
-
 func (s *running) limitReached() bool {
 	cutoff := s.clock.Now().Add(-restartWindow)
 
@@ -446,51 +316,6 @@ func (s *running) limitReached() bool {
 	s.status.Restarts = recent
 
 	return len(recent) >= restartMaximum
-}
-
-func codexExecArgs(prompt string) []string {
-	return []string{
-		commandExec, "-m", "gpt-6.1-sol", "--skip-git-repo-check", "--sandbox", "read-only",
-		"-c", `approval_policy="never"`, prompt,
-	}
-}
-
-func (s *running) launch() error {
-	// Directories are checked before every start, because a link may have replaced one since the last start.
-	if checkDirectories(s.alias, s.options.Vendor) != nil {
-		return ErrArguments
-	}
-
-	// A start that can't list processes would never record a descendant, and the cleanup would report success. The
-	// start fails first and the run stops.
-	_, err := os.Stat(psPath)
-	if err != nil {
-		return ErrArguments
-	}
-
-	command := statusCommand(s.options.Exporter, s.options.Account, s.options.SpoolDir)
-	if s.options.Vendor == vendorClaude && checkSettings(s.alias, command) != nil {
-		return errSettingsRefused
-	}
-
-	args := []string{"--model", "claude-haiku-5-5", "/loop 5m " + s.options.Prompt}
-	if s.options.Vendor == vendorCodex {
-		args = codexExecArgs(s.options.Prompt)
-	}
-
-	child, err := start(s.options.command(args...), s.options.Vendor == vendorClaude, &s.warning)
-	if err != nil {
-		return err
-	}
-
-	s.child = child
-	s.started = s.clock.Now()
-
-	s.nextExec = s.started.Add(execInterval)
-	// Each child starts its own reading window.
-	s.readingAt = s.started
-
-	return s.publish(phaseRunning, reasonNone)
 }
 
 func (s *running) observeChild() (int, bool) {
@@ -526,7 +351,7 @@ func (s *running) childEnded(err error) (int, bool) {
 		return s.finish(1, "child_exit"), true
 	}
 
-	if cleanRollouts(s.alias, s.clock.Now()) != nil {
+	if s.sys.cleanRollouts(s.alias, s.clock.Now()) != nil {
 		return s.finish(1, "cleanup_failed"), true
 	}
 
@@ -600,73 +425,3 @@ var errSettingsRefused = errors.New("the settings file was refused")
 
 // errCleanupIncomplete is the result of a child that ended cleanly while a recorded descendant couldn't be read.
 var errCleanupIncomplete = errors.New("a descendant could not be checked")
-
-//nolint:gochecknoglobals // Tests replace the call to simulate a concurrent filesystem change.
-var statRoot = (*os.Root).Stat
-
-// cleanRollouts removes Codex rollout files older than the weekly usage window. The alias root confines every
-// lookup, so a component swapped for a link can't point outside the account directory. A swap between the checks and
-// the open of codex/sessions is caught by the same-file comparison below. A swap of codex alone, before the check of
-// codex/sessions, leaves the cleanup inside the alias on a directory that passed every check, which is the bound.
-func cleanRollouts(alias *os.Root, now time.Time) error {
-	var sessions fs.FileInfo
-
-	for _, name := range []string{vendorCodex, "codex/sessions"} {
-		info, err := alias.Lstat(name)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-
-		if err != nil || !info.IsDir() {
-			return ErrArguments
-		}
-
-		sessions = info
-	}
-
-	root, err := alias.OpenRoot("codex/sessions")
-	if err != nil {
-		return ErrArguments
-	}
-	defer root.Close()
-
-	opened, _ := statRoot(root, ".") //nolint:errcheck // The nil result carries the error.
-	if !os.SameFile(sessions, opened) {
-		return ErrArguments
-	}
-
-	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return ErrArguments
-		}
-
-		// gomutants:disable-next-line BRANCH_IF reason="The later check skips these entries too."
-		if !entry.Type().IsRegular() {
-			return nil
-		}
-
-		return removeOldRollout(root, name, now)
-	})
-	if err != nil {
-		return ErrArguments
-	}
-
-	return nil
-}
-
-func removeOldRollout(root *os.Root, name string, now time.Time) error {
-	info, err := root.Lstat(name)
-	if err != nil {
-		return ErrArguments
-	}
-
-	if !info.Mode().IsRegular() || now.Sub(info.ModTime()) <= capacity.CodexWeeklyWindow {
-		return nil
-	}
-
-	if root.Remove(name) != nil {
-		return ErrArguments
-	}
-
-	return nil
-}

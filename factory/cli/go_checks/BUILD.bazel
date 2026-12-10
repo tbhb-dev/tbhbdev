@@ -18,7 +18,6 @@ GO_TARGETS = [
     "//factory/cli/internal/adapters/credential",
     "//factory/cli/internal/adapters/cuevet",
     "//factory/cli/internal/adapters/githubrepo",
-    "//factory/cli/internal/adapters/telemetry",
     "//factory/cli/internal/contentschemas",
     "//factory/cli/internal/domain/repo",
 ]
@@ -29,7 +28,6 @@ GO_TEST_TARGETS = [
     "//factory/cli/internal/adapters/cuevet:cuevet_test",
     "//factory/cli/internal/adapters/githubrepo:githubrepo_test",
     "//factory/cli/internal/domain/repo:repo_test",
-    "//factory/cli/internal/adapters/telemetry:telemetry_test",
     "//factory/cli/internal/adapters/worktree:worktree_test",
     "//factory/cli/internal/cli:cli_test",
     "//factory/cli/internal/contentschemas:contentschemas_test",
