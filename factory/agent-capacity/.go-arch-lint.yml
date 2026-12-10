@@ -31,12 +31,13 @@ vendors:
   testify: {in: github.com/stretchr/testify/**}
   pty: {in: github.com/creack/pty}
   sys: {in: golang.org/x/sys/**}
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
 
 # go-arch-lint requires a non-empty dependency list for each component.
 deps:
   cmd:
     mayDependOn: [cmd, capacity, export, codex, spool, claude, agy, session]
-    canUse: [files, otel, otel-root, otel-contrib, testify]
+    canUse: [files, otel, otel-root, otel-contrib, testify, support]
   capacity:
     mayDependOn: [capacity]
     canUse: [testify]

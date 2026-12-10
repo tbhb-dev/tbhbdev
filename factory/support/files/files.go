@@ -7,13 +7,13 @@ package files
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"go.tbhb.dev/tbhbdev/factory/support/files/digest"
 )
 
 // privateMode is the mode of the temporary file and of the lock file.
@@ -23,9 +23,7 @@ var _ error = syscall.Errno(0)
 
 // Digest returns the lowercase hex SHA-256 of data.
 func Digest(data []byte) string {
-	sum := sha256.Sum256(data)
-
-	return hex.EncodeToString(sum[:])
+	return digest.SHA256(data)
 }
 
 // WriteAtomic replaces the file at path with data. A reader sees the old

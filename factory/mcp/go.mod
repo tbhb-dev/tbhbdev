@@ -4,7 +4,10 @@ go 1.27
 
 toolchain go1.27.4
 
-require github.com/modelcontextprotocol/go-sdk v1.9.0
+require (
+	github.com/modelcontextprotocol/go-sdk v1.9.0
+	go.tbhb.dev/tbhbdev/factory/support v0.1.2
+)
 
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
