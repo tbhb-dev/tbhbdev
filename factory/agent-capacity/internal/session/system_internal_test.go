@@ -17,3 +17,8 @@ func testSystem() system {
 
 	return sys
 }
+
+// zeroSystem returns a system with no call set, which a run replaces with the real calls.
+func zeroSystem() system {
+	return system{signal: nil, exited: nil, statRoot: nil, listing: nil}
+}

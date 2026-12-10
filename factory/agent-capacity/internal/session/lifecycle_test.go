@@ -451,9 +451,8 @@ func TestOptionsValidation(t *testing.T) {
 			t.Fatal(name, "approved")
 		}
 
-		if code := (Runner{sys: testSystem(), Options: options, Clock: fixtureValue.clock}).Run(
-			context.Background(),
-		); code != 1 {
+		runner := Runner{sys: testSystem(), Options: options, Clock: fixtureValue.clock}
+		if code := runner.Run(context.Background()); code != 1 {
 			t.Fatal(name, "ran with exit", code)
 		}
 	}
@@ -935,9 +934,7 @@ func TestRunWithoutClockStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if got := (Runner{
-		Options: fixtureValue.options, Clock: nil, sys: system{signal: nil, exited: nil, statRoot: nil, listing: nil},
-	}).Run(ctx); got != 1 {
+	if got := (Runner{Options: fixtureValue.options, Clock: nil, sys: zeroSystem()}).Run(ctx); got != 1 {
 		t.Fatal(got)
 	}
 
@@ -2845,9 +2842,8 @@ func TestRunRefusesPromptsBeforeAnyWork(t *testing.T) {
 			fixtureValue := setup(t, vendorClaude)
 			fixtureValue.options.Prompt = prompt
 
-			if code := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(
-				ctx,
-			); code != 1 {
+			runner := Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}
+			if code := runner.Run(ctx); code != 1 {
 				t.Fatal(code)
 			}
 
