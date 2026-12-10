@@ -22,6 +22,7 @@ exports_files(
     ["go.mod"],
     visibility = [
         "//factory/cli/go_checks:__pkg__",
+        "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
     ],
 )
@@ -49,7 +50,10 @@ filegroup(
         "//factory/support/telemetry:repo_files",
         "//factory/support/testkit:repo_files",
     ],
-    visibility = ["//factory/github-metrics:__pkg__"],
+    visibility = [
+        "//factory/events:__pkg__",
+        "//factory/github-metrics:__pkg__",
+    ],
 )
 
 go_library(

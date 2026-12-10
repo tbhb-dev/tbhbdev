@@ -6,26 +6,14 @@ package healthcheck
 
 import (
 	"context"
-	"flag"
 	"fmt"
-	"io"
 
 	"go.tbhb.dev/tbhbdev/factory/events/internal/adapters/httpserver"
 )
 
-// Run parses the healthcheck flags and fails unless the service answers /healthz.
-func Run(ctx context.Context, args []string, stderr io.Writer, defaultListen string) error {
-	flags := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-
-	listen := flags.String("listen", defaultListen, "address the service listens on")
-
-	err := flags.Parse(args)
-	if err != nil {
-		return fmt.Errorf("parse flags: %w", err)
-	}
-
-	err = httpserver.Probe(ctx, *listen)
+// Run fails unless the service on listen answers /healthz.
+func Run(ctx context.Context, listen string) error {
+	err := httpserver.Probe(ctx, listen)
 	if err != nil {
 		return fmt.Errorf("healthcheck: %w", err)
 	}
