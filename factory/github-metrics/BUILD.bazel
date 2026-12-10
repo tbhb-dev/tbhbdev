@@ -50,7 +50,8 @@ go_arch_lint_test(
 
 go_deadcode_test(
     name = "go_deadcode_test",
-    srcs = GO_TARGETS,
+    # Include the entry points for the shared command exporters.
+    srcs = GO_TARGETS + ["//factory/support/telemetry:telemetry_test"],
 )
 
 go_fix_test(
