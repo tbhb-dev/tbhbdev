@@ -35,6 +35,11 @@ exports_files([
 # //factory/cli/tests/integration/ci:test_issue_checks_workflow_io
 exports_files([".github/workflows/issue-checks.yml"])
 
+exports_files(
+    ["go.work"],
+    visibility = ["//factory:__pkg__"],
+)
+
 # //factory/cli/tests/integration/pull_request:test_schema
 exports_files(
     [

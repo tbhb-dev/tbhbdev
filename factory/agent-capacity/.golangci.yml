@@ -89,6 +89,11 @@ linters:
             - github.com/gofrs/uuid/v5
           reason: "Use the v5+ module path; older paths predate generics fixes"
 
+    gomoddirectives:
+      # The module requires factory/support and replaces it with ../support,
+      # which the Go module rules take as a sibling module.
+      replace-local: true
+
     errcheck:
       check-type-assertions: true
       check-blank: true

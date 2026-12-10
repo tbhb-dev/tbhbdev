@@ -9,30 +9,30 @@ env GIT_COMMITTER_NAME=Fixture
 env GIT_AUTHOR_EMAIL=fixture@example.invalid
 env GIT_COMMITTER_EMAIL=fixture@example.invalid
 
-git init -q -b main primary
-git -C primary commit --allow-empty -qm initial
-git -C primary worktree add -qb linked ../linked
-git init -q --separate-git-dir=metadata external
-git -C primary -c protocol.file.allow=always submodule add -q $WORK/primary sub
-git init -q --bare primary/bare
+exec $GIT init -q -b main primary
+exec $GIT -C primary commit --allow-empty -qm initial
+exec $GIT -C primary worktree add -qb linked ../linked
+exec $GIT init -q --separate-git-dir=metadata external
+exec $GIT -C primary -c protocol.file.allow=always submodule add -q $WORK/primary sub
+exec $GIT init -q --bare primary/bare
 mkdir primary/nested linked/nested external/nested primary/sub/nested
 
-git -C primary/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+exec $GIT -C primary/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
 cp stdout want
 resolve primary/nested
 cmp stdout want
 
-git -C linked/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+exec $GIT -C linked/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
 cp stdout want
 resolve linked/nested
 cmp stdout want
 
-git -C external/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+exec $GIT -C external/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
 cp stdout want
 resolve external/nested
 cmp stdout want
 
-git -C primary/sub/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
+exec $GIT -C primary/sub/nested rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir
 cp stdout want
 resolve primary/sub/nested
 cmp stdout want
