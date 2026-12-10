@@ -25,6 +25,7 @@ filegroup(
         "//factory/config:repo_files",
         "//factory/content:repo_files",
         "//factory/docs/architecture/factory:repo_files",
+        "//factory/docs/architecture/workflows:repo_files",
         "//factory/events:repo_files",
         "//factory/github-metrics:repo_files",
         "//factory/go-vanity:repo_files",
