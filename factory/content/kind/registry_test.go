@@ -93,3 +93,22 @@ func TestForRefUnknownKind(t *testing.T) {
 		t.Errorf("ForRef() error = %v, want ErrUnknownKind", err)
 	}
 }
+
+func TestNewRegistryFindsEveryKind(t *testing.T) {
+	t.Parallel()
+
+	registry, err := kind.NewRegistry()
+	if err != nil {
+		t.Fatalf("NewRegistry() error = %v", err)
+	}
+
+	for _, name := range []string{
+		"commit", "merge-commit", "decision-record",
+		"review-event", "review-verdict", "review-reply", "review-dismissal",
+	} {
+		got, found := registry.ForRef(reference(ref.KindName(name)))
+		if found != nil || got.Name != name {
+			t.Errorf("ForRef(%q) = %q, %v", name, got.Name, found)
+		}
+	}
+}

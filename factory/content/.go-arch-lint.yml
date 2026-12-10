@@ -9,6 +9,7 @@ allow:
   deepScan: false
 
 components:
+  attribute: {in: "attribute"}
   content: {in: "."}
   doc: {in: "doc"}
   edit: {in: "edit"}
@@ -16,6 +17,7 @@ components:
   ref: {in: "ref"}
 
 deps:
+  attribute: {mayDependOn: [attribute, doc]}
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}

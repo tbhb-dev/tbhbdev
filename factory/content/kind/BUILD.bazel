@@ -10,6 +10,9 @@ repo_files(visibility = ["//factory/content:__pkg__"])
 go_library(
     name = "kind",
     srcs = [
+        "all.go",
+        "commit.go",
+        "decision.go",
         "kind.go",
         "registry.go",
         "review.go",
