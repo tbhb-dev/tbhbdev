@@ -302,7 +302,6 @@ func (s *running) idleStop() (int, bool) {
 	return 1, s.publish(phaseIdle, "operator_stop") != nil
 }
 
-
 func (s *running) limitReached() bool {
 	cutoff := s.clock.Now().Add(-restartWindow)
 
@@ -318,7 +317,6 @@ func (s *running) limitReached() bool {
 
 	return len(recent) >= restartMaximum
 }
-
 
 func (s *running) observeChild() (int, bool) {
 	select {

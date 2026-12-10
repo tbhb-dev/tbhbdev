@@ -89,7 +89,9 @@ func testSystem() system {
 
 // login runs Login with the test system and the real user.
 func login(ctx context.Context, options Options, input *os.File, output, diagnostic io.Writer) int {
-	return loginAs(ctx, options, input, output, diagnostic, os.Getuid(), testSystem())
+	uid, sys := os.Getuid(), testSystem()
+
+	return loginAs(ctx, options, input, output, diagnostic, uid, sys)
 }
 
 // exitAsFakeVendor exits outside TestMain because the coverage tool rewrites os.Exit calls in TestMain.
@@ -1104,7 +1106,9 @@ func TestChildEnvironmentOmitsAPIKeys(t *testing.T) {
 func checkRunnerExit(t *testing.T, fixtureValue fixture, want int) {
 	t.Helper()
 
-	got := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(context.Background())
+	got := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(
+		context.Background(),
+	)
 	if got != want {
 		t.Fatalf("exit = %d, want %d", got, want)
 	}

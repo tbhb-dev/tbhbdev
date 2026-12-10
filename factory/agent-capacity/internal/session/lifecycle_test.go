@@ -372,9 +372,19 @@ func stateFor(t *testing.T, fixtureValue fixture) *running {
 // terminalProcess returns a process around a running command with the given terminal side and an open drain.
 func terminalProcess(cmd *exec.Cmd, reader *os.File) *process {
 	return &process{
-		sys: testSystem(), cmd: cmd, done: make(chan error, 1), terminal: reader, drained: make(chan struct{}), ended: nil, swept: nil,
-		cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{},
-		unread: map[int]bool{},
+		sys:        testSystem(),
+		cmd:        cmd,
+		done:       make(chan error, 1),
+		terminal:   reader,
+		drained:    make(chan struct{}),
+		ended:      nil,
+		swept:      nil,
+		cleaned:    nil,
+		members:    nil,
+		mutex:      sync.Mutex{},
+		reaped:     atomic.Bool{},
+		listFailed: atomic.Bool{},
+		unread:     map[int]bool{},
 	}
 }
 
@@ -384,8 +394,19 @@ func finished(err error) *process {
 	done <- err
 
 	return &process{
-		sys: testSystem(), cmd: nil, done: done, terminal: nil, drained: nil, ended: nil, swept: nil, cleaned: nil, members: nil,
-		mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{}, unread: map[int]bool{},
+		sys:        testSystem(),
+		cmd:        nil,
+		done:       done,
+		terminal:   nil,
+		drained:    nil,
+		ended:      nil,
+		swept:      nil,
+		cleaned:    nil,
+		members:    nil,
+		mutex:      sync.Mutex{},
+		reaped:     atomic.Bool{},
+		listFailed: atomic.Bool{},
+		unread:     map[int]bool{},
 	}
 }
 
@@ -451,7 +472,9 @@ func TestOptionsValidation(t *testing.T) {
 			t.Fatal(name, "approved")
 		}
 
-		if code := (Runner{sys: testSystem(), Options: options, Clock: fixtureValue.clock}).Run(context.Background()); code != 1 {
+		if code := (Runner{sys: testSystem(), Options: options, Clock: fixtureValue.clock}).Run(
+			context.Background(),
+		); code != 1 {
 			t.Fatal(name, "ran with exit", code)
 		}
 	}
@@ -933,7 +956,9 @@ func TestRunWithoutClockStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if got := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: nil}).Run(ctx); got != 1 {
+	if got := (Runner{
+		Options: fixtureValue.options, Clock: nil, sys: system{signal: nil, exited: nil, statRoot: nil, psPath: ""},
+	}).Run(ctx); got != 1 {
 		t.Fatal(got)
 	}
 
@@ -2253,13 +2278,13 @@ func TestCleanupRejectsSwappedSessionsDirectory(t *testing.T) {
 
 	sys.statRoot = func(*os.Root, string) (fs.FileInfo, error) { return other, nil }
 
-	if !errors.Is(testSystem().cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(sys.cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("swapped sessions directory accepted")
 	}
 
 	sys.statRoot = func(*os.Root, string) (fs.FileInfo, error) { return nil, fs.ErrPermission }
 
-	if !errors.Is(testSystem().cleanRollouts(alias, now), ErrArguments) {
+	if !errors.Is(sys.cleanRollouts(alias, now), ErrArguments) {
 		t.Fatal("unreadable sessions directory accepted")
 	}
 
@@ -2270,7 +2295,7 @@ func TestCleanupRejectsSwappedSessionsDirectory(t *testing.T) {
 
 	sys.statRoot = (*os.Root).Stat
 
-	must(t, testSystem().cleanRollouts(alias, now))
+	must(t, sys.cleanRollouts(alias, now))
 
 	_, err = os.Lstat(sessionFile)
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -2842,7 +2867,9 @@ func TestRunRefusesPromptsBeforeAnyWork(t *testing.T) {
 			fixtureValue := setup(t, vendorClaude)
 			fixtureValue.options.Prompt = prompt
 
-			if code := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(ctx); code != 1 {
+			if code := (Runner{sys: testSystem(), Options: fixtureValue.options, Clock: fixtureValue.clock}).Run(
+				ctx,
+			); code != 1 {
 				t.Fatal(code)
 			}
 
@@ -4923,6 +4950,7 @@ func listing(t *testing.T, body string) system {
 	script := filepath.Join(t.TempDir(), "ps.sh")
 
 	must(t, os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0o700)) //nolint:gosec // The script must run.
+
 	return withListing(script)
 }
 

@@ -211,7 +211,14 @@ func Login(ctx context.Context, options Options, input *os.File, output, diagnos
 	return loginAs(ctx, options, input, output, diagnostic, os.Getuid(), realSystem())
 }
 
-func loginAs(ctx context.Context, options Options, input *os.File, output, diagnostic io.Writer, uid int, sys system) int {
+func loginAs(
+	ctx context.Context,
+	options Options,
+	input *os.File,
+	output, diagnostic io.Writer,
+	uid int,
+	sys system,
+) int {
 	// Approved returns false on every error, and a failed approval takes the same refusal as an unlisted alias.
 	// The refusal prints the fixed diagnostic line and exits with the refusal code.
 	approved, _ := options.Approved() //nolint:errcheck // The false result carries the error.
@@ -271,9 +278,19 @@ func waitLogin(ctx context.Context, sys system, cmd *exec.Cmd) error {
 	// descendants are listed for as long as it runs instead, and killed by process ID after a canceled login ends.
 	// One listing at the cancel would miss the children of a child that the same terminal signal already ended.
 	tracker := &process{
-		sys: sys, cmd: cmd, done: nil, terminal: nil, drained: nil, ended: make(chan struct{}), swept: make(chan struct{}),
-		cleaned: nil, members: nil, mutex: sync.Mutex{}, reaped: atomic.Bool{}, listFailed: atomic.Bool{},
-		unread: map[int]bool{},
+		sys:        sys,
+		cmd:        cmd,
+		done:       nil,
+		terminal:   nil,
+		drained:    nil,
+		ended:      make(chan struct{}),
+		swept:      make(chan struct{}),
+		cleaned:    nil,
+		members:    nil,
+		mutex:      sync.Mutex{},
+		reaped:     atomic.Bool{},
+		listFailed: atomic.Bool{},
+		unread:     map[int]bool{},
 	}
 
 	go tracker.sweepWhileRunning()

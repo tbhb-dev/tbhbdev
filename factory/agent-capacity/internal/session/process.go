@@ -233,7 +233,7 @@ type snapshot struct {
 func (sys system) takeSnapshot() (snapshot, bool) {
 	var out strings.Builder
 
-	//nolint:noctx // A timer stops a stuck listing, which keeps the callers free of a context parameter.
+	//nolint:noctx,gosec // A timer stops a stuck listing, and the program path is set in code, never from input.
 	cmd := exec.Command(sys.psPath, "-A", "-o", "pid=,ppid=")
 	cmd.Stdout = &out
 
