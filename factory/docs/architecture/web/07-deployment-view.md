@@ -18,4 +18,4 @@ The web server runs as one container named `web` on the same Compose network as 
 | `auth` | The auth service | 8000 |
 | `events` | The events service | 8000 |
 
-The web container mounts the session key file of the auth service, read-only. It receives no other secret. A container image and a Compose file for `web` don't exist yet. They arrive with the first code change.
+The web container mounts the session key file of the auth service, read-only. Other secrets stay outside the container. A container image and a Compose file for `web` don't exist yet. They arrive with the first code change.
