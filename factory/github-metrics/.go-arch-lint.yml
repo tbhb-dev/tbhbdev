@@ -24,6 +24,7 @@ components:
   worker: {in: internal/worker}
 
 vendors:
+  ghsupport: {in: go.tbhb.dev/tbhbdev/factory/support/github}
   githubapp: {in: go.tbhb.dev/tbhbdev/factory/support/githubapp/**}
   support-telemetry: {in: go.tbhb.dev/tbhbdev/factory/support/telemetry}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
@@ -47,7 +48,7 @@ deps:
     canUse: [githubapp]
   ghclient:
     mayDependOn: [ghclient]
-    canUse: [githubapp]
+    canUse: [ghsupport, githubapp]
   receiver:
     mayDependOn: [receiver, store]
   reconcile:

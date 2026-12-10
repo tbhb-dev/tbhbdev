@@ -120,7 +120,7 @@ func reviewDraft(name, schema string) Kind {
 		Name:   name,
 		Schema: []byte(schema),
 		Lint: LintProfile{
-			ValePath:    ".vale.ini",
+			ValePath:    valeConfig,
 			ValeSection: ".github/PULL_REQUEST_REVIEW_DRAFT.md",
 			CSpell:      false,
 			Rumdl:       false,

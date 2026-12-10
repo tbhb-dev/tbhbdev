@@ -8,6 +8,7 @@ from tbhbdev.install import cli_build, version_check
 from tbhbdev.install.arguments import build_parser
 from tbhbdev.install.check_tools import install_check_tools
 from tbhbdev.install.config import install_config
+from tbhbdev.install.designs import install_designs_root
 from tbhbdev.install.git.hooks import install_git_hooks
 from tbhbdev.install.model import HARNESSES
 from tbhbdev.install.session import session_start
@@ -44,6 +45,7 @@ def main(argv: list[str], prog: str) -> int:
     status |= install_ssh_shim(dry_run=args.dry_run)
     status |= install_harness_hooks(dry_run=args.dry_run)
     status |= install_statusline(env, dry_run=args.dry_run)
+    status |= install_designs_root(dry_run=args.dry_run)
     return status
 
 
