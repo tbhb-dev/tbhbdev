@@ -90,8 +90,14 @@ func TestTwoProcessesShareCursorAndLog(t *testing.T) {
 	}
 
 	// The send row holds the key hash, never the key, and every id the notification covers.
-	//nolint:gosec // The test reads its own temp directory.
-	raw, err := os.ReadFile(filepath.Join(dir, "send.jsonl"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	raw, err := root.ReadFile("send.jsonl")
 	if err != nil || strings.Contains(string(raw), `"k"`) || !strings.Contains(string(raw), `"class":"q","ids":[1]`) {
 		t.Fatalf("send log %q: %v", raw, err)
 	}
