@@ -27,8 +27,11 @@ const retryBackoff = 100 * time.Millisecond
 
 // Config describes one GitHub API origin and the rules every request follows.
 type Config struct {
-	// Roots holds the certificates to trust; nil trusts the system roots.
+	// Roots holds the certificates to trust; nil trusts the system roots. It is unused when
+	// Transport is set.
 	Roots *x509.CertPool
+	// Transport sends each guarded request. Nil builds a TLS 1.2 transport that trusts Roots.
+	Transport http.RoundTripper
 	// Token returns the bearer token for one request.
 	Token func(context.Context) (string, error)
 	// Reserve takes one quota slot, and fails when none is free. It runs before every attempt.
@@ -54,10 +57,14 @@ func New(cfg Config) (*gh.Client, error) {
 		return nil, fmt.Errorf("%w: the timeout must be positive and the retry limit not negative", ErrInvalidConfig)
 	}
 
-	transport := new(http.Transport)
-	transport.TLSClientConfig = new(tls.Config)
-	transport.TLSClientConfig.RootCAs = cfg.Roots
-	transport.TLSClientConfig.MinVersion = tls.VersionTLS12
+	transport := cfg.Transport
+	if transport == nil {
+		pinned := new(http.Transport)
+		pinned.TLSClientConfig = new(tls.Config)
+		pinned.TLSClientConfig.RootCAs = cfg.Roots
+		pinned.TLSClientConfig.MinVersion = tls.VersionTLS12
+		transport = pinned
+	}
 
 	client := httpClient(cfg, transport)
 
