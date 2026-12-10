@@ -11,6 +11,7 @@ go_library(
     name = "testkit",
     testonly = True,
     srcs = [
+        "fixtures.go",
         "testkit.go",
         "tree.go",
     ],

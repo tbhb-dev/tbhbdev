@@ -11,25 +11,29 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 
 	logspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
-	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
-	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/telemetry"
+	"go.tbhb.dev/tbhbdev/factory/support/telemetry"
 )
 
 const (
 	sentinel     = "SENTINEL-4f1c9a"
 	exportStatus = 3
+	serviceName  = "test-command-tool"
 )
 
 // parentIDs returns the remote parent's trace and span IDs.
@@ -60,19 +64,20 @@ func attrValues(attrs []*commonpb.KeyValue) map[string]string {
 }
 
 type receiver struct {
-	server *httptest.Server
-	bodies sync.Map
+	server   *httptest.Server
+	bodies   sync.Map
+	logPosts atomic.Int32
 }
 
 // newReceiver decodes what the exporters send. A stalled receiver holds each
 // request until the test ends.
-func newReceiver(t *testing.T, stall bool) *receiver {
+func newReceiver(t *testing.T, status int) *receiver {
 	t.Helper()
 
 	recv := new(receiver)
 	release := make(chan struct{})
 	recv.server = httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if stall {
+		if status == 0 {
 			select {
 			case <-release:
 			case <-request.Context().Done():
@@ -89,7 +94,12 @@ func newReceiver(t *testing.T, stall bool) *receiver {
 		}
 
 		recv.bodies.Store(request.URL.Path, string(body))
-		response.WriteHeader(http.StatusOK)
+
+		if request.URL.Path == "/v1/logs" {
+			recv.logPosts.Add(1)
+		}
+
+		response.WriteHeader(status)
 	}))
 
 	t.Cleanup(func() {
@@ -106,12 +116,13 @@ func (r *receiver) body(path string) []byte {
 	return fmt.Append(nil, body)
 }
 
-func settings(endpoint string, disabled, allowed bool) sharedtelemetry.Settings {
-	var set sharedtelemetry.Settings
+func exporter(t *testing.T, endpoint string) telemetry.Exporter {
+	t.Helper()
 
-	set.Endpoint, set.Disabled, set.Allowed = endpoint, disabled, allowed
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
+	t.Setenv("TBHB_TELEMETRY_ALLOW_HOSTS", "localhost")
 
-	return set
+	return telemetry.NewExporter(serviceName)
 }
 
 // parentContext carries a remote parent span that the exported span must inherit.
@@ -126,12 +137,11 @@ func parentContext(t *testing.T) context.Context {
 	return trace.ContextWithRemoteSpanContext(t.Context(), trace.NewSpanContext(cfg))
 }
 
-func observe(t *testing.T, set sharedtelemetry.Settings, flush time.Duration) (int, string, string) {
+func observe(t *testing.T, exp telemetry.Exporter) (int, string, string) {
 	t.Helper()
 
 	var stdout, stderr bytes.Buffer
 
-	exp := telemetry.Exporter{Settings: set, FlushTimeout: flush}
 	code := exp.Observe(parentContext(t), "hook", func(context.Context) int {
 		stdout.WriteString("out " + sentinel)
 		stderr.WriteString("err")
@@ -147,10 +157,10 @@ func observe(t *testing.T, set sharedtelemetry.Settings, flush time.Duration) (i
 func first[T any](items []*T) *T { return append(items, new(T))[0] }
 
 func TestObserveExportsSpanAndLog(t *testing.T) {
-	t.Parallel()
+	t.Setenv("OTEL_SDK_DISABLED", "false")
 
-	recv := newReceiver(t, false)
-	code, stdout, stderr := observe(t, settings(recv.server.URL, false, true), 5*time.Second)
+	recv := newReceiver(t, http.StatusOK)
+	code, stdout, stderr := observe(t, exporter(t, recv.server.URL))
 
 	if code != exportStatus || stdout != "out "+sentinel || stderr != "err" {
 		t.Fatalf("result = %d %q %q", code, stdout, stderr)
@@ -168,8 +178,18 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 		t.Fatalf("decode exports: %v", err)
 	}
 
-	span := first(first(first(traces.GetResourceSpans()).GetScopeSpans()).GetSpans())
-	record := first(first(first(logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords())
+	resourceSpans := first(traces.GetResourceSpans())
+	resourceLogs := first(logs.GetResourceLogs())
+	span := first(first(resourceSpans.GetScopeSpans()).GetSpans())
+	record := first(first(resourceLogs.GetScopeLogs()).GetLogRecords())
+
+	for _, attrs := range [][]*commonpb.KeyValue{
+		resourceSpans.GetResource().GetAttributes(), resourceLogs.GetResource().GetAttributes(),
+	} {
+		if got := attrValues(attrs)["service.name"]; got != serviceName+"|0" {
+			t.Errorf("service.name = %q, want %s", got, serviceName)
+		}
+	}
 
 	traceID, spanID := span.GetTraceId(), span.GetSpanId()
 	if len(traceID) != 16 || len(spanID) != 8 ||
@@ -196,13 +216,14 @@ func TestObserveExportsSpanAndLog(t *testing.T) {
 }
 
 func TestParentFromEnvSetsExportedTraceID(t *testing.T) {
-	t.Parallel()
-
 	parentTrace, parentSpan := parentIDs()
-	env := map[string]string{"TRACEPARENT": fmt.Sprintf("00-%s-%s-01", parentTrace, parentSpan)}
-	ctx := telemetry.ParentFromEnv(t.Context(), func(key string) string { return env[key] })
-	recv := newReceiver(t, false)
-	exp := telemetry.Exporter{Settings: settings(recv.server.URL, false, true), FlushTimeout: 5 * time.Second}
+	t.Setenv("TRACEPARENT", fmt.Sprintf("00-%s-%s-01", parentTrace, parentSpan))
+	t.Setenv("TRACESTATE", "")
+	t.Setenv("OTEL_SDK_DISABLED", "false")
+
+	ctx := telemetry.ParentFromEnv(t.Context())
+	recv := newReceiver(t, http.StatusOK)
+	exp := exporter(t, recv.server.URL)
 
 	exp.Observe(ctx, "hook", func(context.Context) int { return 0 })
 
@@ -220,26 +241,28 @@ func TestParentFromEnvSetsExportedTraceID(t *testing.T) {
 	}
 }
 
-func TestObserveKeepsResultWithoutExport(t *testing.T) {
-	t.Parallel()
-
-	stalled := newReceiver(t, true)
+func TestObserveKeepsResultWhenExportFails(t *testing.T) {
+	working := newReceiver(t, http.StatusOK)
+	failed := newReceiver(t, http.StatusBadRequest)
+	stalled := newReceiver(t, 0)
 	tests := []struct {
-		name  string
-		set   sharedtelemetry.Settings
-		flush time.Duration
+		name     string
+		endpoint string
+		disabled bool
 	}{
-		{"off", settings("", true, false), time.Second},
-		{"denied", settings("http://203.0.113.9:4318", false, false), time.Second},
-		{"stalled", settings(stalled.server.URL, false, true), 100 * time.Millisecond},
+		{"off", working.server.URL, true},
+		{"denied", "http://203.0.113.9:4318", false},
+		{"failed", failed.server.URL, false},
+		{"stalled", stalled.server.URL, false},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+			t.Setenv("OTEL_SDK_DISABLED", strconv.FormatBool(test.disabled))
 
+			exp := exporter(t, test.endpoint)
 			start := time.Now()
-			code, stdout, stderr := observe(t, test.set, test.flush)
+			code, stdout, stderr := observe(t, exp)
 
 			if elapsed := time.Since(start); elapsed > time.Second {
 				t.Errorf("returned after %v, want within the flush deadline", elapsed)
@@ -250,12 +273,63 @@ func TestObserveKeepsResultWithoutExport(t *testing.T) {
 			}
 		})
 	}
+
+	if got := working.logPosts.Load(); got != 0 {
+		t.Errorf("disabled exporter posted %d logs", got)
+	}
 }
 
-func TestNewExporterSharesOneHundredMilliseconds(t *testing.T) {
-	t.Parallel()
+func TestObserveLogsEachCall(t *testing.T) {
+	t.Setenv("OTEL_SDK_DISABLED", "false")
 
-	if got := telemetry.NewExporter().FlushTimeout; got != 100*time.Millisecond {
-		t.Errorf("FlushTimeout = %v, want 100ms", got)
+	recv := newReceiver(t, http.StatusOK)
+	exp := exporter(t, recv.server.URL)
+
+	for call := int32(1); call <= 2; call++ {
+		exp.Observe(t.Context(), "hook", func(context.Context) int { return 0 })
+
+		if got := recv.logPosts.Load(); got != call {
+			t.Fatalf("log posts after call %d = %d", call, got)
+		}
+
+		var logs logspb.ExportLogsServiceRequest
+
+		err := proto.Unmarshal(recv.body("/v1/logs"), &logs)
+		if err != nil {
+			t.Fatalf("decode logs: %v", err)
+		}
+
+		records := first(first(logs.GetResourceLogs()).GetScopeLogs()).GetLogRecords()
+		if len(records) != 1 || first(records).GetBody().GetStringValue() != "command hook" {
+			t.Errorf("call %d wrote %v, want one command log record", call, records)
+		}
+	}
+}
+
+func TestObserveKeepsProcessErrorHandler(t *testing.T) {
+	t.Setenv("OTEL_SDK_DISABLED", "false")
+
+	var reports atomic.Int32
+
+	previous := otel.GetErrorHandler()
+
+	t.Cleanup(func() { otel.SetErrorHandler(previous) })
+
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) { reports.Add(1) }))
+
+	failed := newReceiver(t, http.StatusBadRequest)
+	exp := exporter(t, failed.server.URL)
+	observe(t, exp)
+	failed.server.Close()
+	observe(t, exp)
+
+	if got := reports.Load(); got != 0 {
+		t.Errorf("collector errors reached the process error handler: %d", got)
+	}
+
+	otel.Handle(os.ErrPermission)
+
+	if got := reports.Load(); got != 1 {
+		t.Errorf("process error handler calls = %d, want 1", got)
 	}
 }
