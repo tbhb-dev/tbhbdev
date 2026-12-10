@@ -29,6 +29,7 @@ exports_files([
     "roles/nats/tasks/backup.yml",
     "roles/nats/tasks/main.yml",
     "roles/nats/tasks/restart_storage.yml",
+    "roles/nats/tasks/single.yml",
     "roles/nats/tasks/storage.yml",
     "roles/nats/tasks/telemetry.yml",
     "roles/nats/templates/compose.yaml.j2",

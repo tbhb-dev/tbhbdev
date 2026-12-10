@@ -8,7 +8,7 @@ status: draft
 
 <!-- cspell:words WireGuard -->
 
-The `nats` role installs the pinned `nats-server` release and runs it as a JetStream voter under systemd. This file records the role's known breaches of the [security standard](../../../../docs/standards/security.md). Each entry gives what it covers, why it stands, and how to undo it.
+The `nats` role installs the pinned `nats-server` release and runs it as a JetStream voter under systemd. The `single` host class instead runs one unclustered server with JetStream in a container, beside any other server on the host. This file records the role's known breaches of the [security standard](../../../../docs/standards/security.md). Each entry gives what it covers, why it stands, and how to undo it.
 
 ## Security debt
 

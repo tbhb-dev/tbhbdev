@@ -1,2 +1,11 @@
 ---
 nats_host_class: voter
+# Ports, the memory cap and the container name are inputs, so a second server can sit beside this one.
+nats_client_port: 4222
+nats_cluster_port: 6222
+nats_monitor_port: 8222
+nats_memory_max: 4G
+nats_container_name: nats
+# The single host class's CPU limit and the environment label its container carries.
+nats_cpus: 1
+nats_environment: lab
