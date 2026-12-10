@@ -27,12 +27,12 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
-      - type: bind
-        source: ${POSTGRES_DATA_DIR:?Set the Postgres data directory}/pgdata
+      - type: ${POSTGRES_MOUNT_TYPE:-bind}
+        source: ${POSTGRES_DATA_SOURCE:-${POSTGRES_DATA_DIR:?Set the Postgres data directory}/pgdata}
         target: /var/lib/postgresql/data/pgdata
         bind: {create_host_path: false}
-      - type: bind
-        source: ${POSTGRES_LOG_DIR:?Set the Postgres log directory}
+      - type: ${POSTGRES_MOUNT_TYPE:-bind}
+        source: ${POSTGRES_LOG_SOURCE:-${POSTGRES_LOG_DIR:?Set the Postgres log directory}}
         target: /var/log/postgresql
         bind: {create_host_path: false}
       - ./.secrets/postgres_password:/run/secrets/postgres_password:ro
@@ -137,7 +137,11 @@ services:
       POSTGRES_OTLP_ENDPOINT: ${POSTGRES_OTLP_ENDPOINT:?Set the OTLP endpoint}
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
-      - ${POSTGRES_LOG_DIR:?Set the Postgres log directory}:/var/log/postgresql:ro
+      - type: ${POSTGRES_MOUNT_TYPE:-bind}
+        source: ${POSTGRES_LOG_SOURCE:-${POSTGRES_LOG_DIR:?Set the Postgres log directory}}
+        target: /var/log/postgresql
+        read_only: true
+        bind: {}
       # Alloy's storage path: a named volume, so the container can create it
       # without any capability.
       - type: volume
