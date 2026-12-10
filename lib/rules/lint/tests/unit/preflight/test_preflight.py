@@ -525,19 +525,17 @@ def test_unselected_stage_and_unchanged_head_are_unchanged(
     assert not other_records.exists()
 
 
-@pytest.mark.parametrize("fallback", [False, True])
-def test_affected_tests_filters_tags_and_reports_fallback(
+@pytest.mark.parametrize("count", [2, 300])
+def test_affected_tests_filters_tags(
     tmp_path: Path,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
-    fallback: bool,
+    count: int,
 ) -> None:
     targets = tmp_path / "targets.txt"
-    targets.write_text(
-        "//ops/ansible:lint_test\n//ops/ansible:syntax_test\n", encoding="utf-8"
-    )
-    reason = "target-determinator failed with exit status 1: cquery failed"
-    selection = f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n"
+    labels = "".join(f"//ops/ansible:test_{i}\n" for i in range(count))
+    targets.write_text(labels, encoding="utf-8")
+    selection = f"all=false\nfile={targets}\n"
     commands: list[tuple[object, ...]] = []
 
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
@@ -560,12 +558,7 @@ def test_affected_tests_filters_tags_and_reports_fallback(
     assert not any(str(arg).startswith("--jobs") for arg in command)
     assert "--local_test_jobs=4" in command
     assert "--build_tests_only" in command
-    warning = capsys.readouterr().err
-    if fallback:
-        assert "Warning: affected test selection fell back to all targets" in warning
-        assert reason in warning
-    else:
-        assert not warning
+    assert not capsys.readouterr().err
 
 
 CLI_TEST = "//factory/cli/tests/unit:test_command"
@@ -627,16 +620,16 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
     mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
     mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
 
-    assert asyncio.run(preflight.main()) == 0
-    expected = {
+    assert asyncio.run(preflight.main()) == (mode == "fallback")
+    expected: dict[str, list[str]] = {
         "coverage": [shell_test, other_test],
-        "fallback": [*selected, f"-{CLI_TEST}"],
+        "fallback": [],
     }
     assert tested == expected.get(mode, selected)
     assert targets.read_text(encoding="utf-8") == original
     assert (
         ("bazelisk", "run", "--config=ci", "//factory/cli:coverage") in commands
-    ) == (mode in expected)
+    ) == (mode in {"coverage", "fallback"})
 
 
 def drive_main(
@@ -773,6 +766,58 @@ def test_stage_lines_and_final_line(
     assert lines[-1].endswith(" s: pass")
 
 
+@pytest.mark.parametrize("fallback", [False, True])
+def test_oversize_selection_leaves_stage_pending_and_runs_later_stages(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    fallback: bool,
+) -> None:
+    records, _ = _setup_fake_repo(tmp_path, monkeypatch, mocker)
+    targets = tmp_path / "targets.txt"
+    labels = "//...\n" if fallback else "".join(f"//pkg:test_{i}\n" for i in range(301))
+    targets.write_text(labels, encoding="utf-8")
+    reason = "target-determinator failed with exit status 1: cquery failed"
+    executed: list[str] = []
+
+    def fake_run(
+        *command: str | Path, env: dict[str, str] | None = None, **_kwargs: object
+    ) -> bytes:
+        if _is_select_command(command):
+            assert env is not None
+            Path(env["GITHUB_OUTPUT"]).write_text(
+                f"all={str(fallback).lower()}\nreason={reason}\nfile={targets}\n",
+                encoding="utf-8",
+            )
+        elif command[:2] == ("bazelisk", "test"):
+            pytest.fail("oversize selection started Bazel tests")
+        elif command[:2] == ("bazelisk", "run"):
+            executed.append(
+                str(command[3] if command[2] == "--config=ci" else command[2])
+            )
+        return b""
+
+    mocker.patch.object(preflight, "run", autospec=True, side_effect=fake_run)
+    prose_check = mocker.patch.object(preflight, "prose", autospec=True)
+    stages = ("affected-tests", "gazelle", "prose", "lint-baselines")
+    mocker.patch.object(preflight, "checks_for", autospec=True, return_value=stages)
+    _argv(mocker)
+
+    assert asyncio.run(preflight.main()) == 1
+    assert executed == ["//:gazelle", "@tbhb_rules//lint:lint_baselines"]
+    prose_check.assert_awaited_once()
+    output = capsys.readouterr()
+    assert "PENDING affected-tests " in output.out
+    assert "PASS lint-baselines " in output.out
+    assert (reason if fallback else "301 targets, above the local limit") in output.err
+    assert not (records / HEAD).exists()
+    assert (records / f"{HEAD}.stages").read_text(encoding="utf-8") == (
+        f"base {BASE} merge-base {BASE}\n"
+        "gazelle PASS\nlint-baselines PASS\nprose PASS\n"
+    )
+
+
 @pytest.mark.usefixtures("workspace")
 def test_failed_stage_is_reported_with_its_time(
     mocker: MockerFixture,
@@ -809,7 +854,7 @@ def test_failed_stage_is_reported_with_its_time(
 def test_record_result_counts_a_skipped_stage_as_passed(
     tmp_path: Path,
     mocker: MockerFixture,
-    results: list[tuple[str, bool | None]],
+    results: list[tuple[str, preflight.Outcome]],
     expected: str,
 ) -> None:
     head, tree, base = "a" * 40, "b" * 40, "c" * 40
