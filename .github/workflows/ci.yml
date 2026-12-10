@@ -793,8 +793,8 @@ jobs:
 
       - name: Fail on any difference from the committed fixtures
         run: |
-          git add --intent-to-add -- factory/content/testdata/python
-          git diff --exit-code -- factory/content/testdata/python
+          git add --intent-to-add -- factory/content/testdata/record-compatibility
+          git diff --exit-code -- factory/content/testdata/record-compatibility
 
   design-report:
     name: design-report
