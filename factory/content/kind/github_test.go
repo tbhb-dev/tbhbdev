@@ -18,14 +18,16 @@ const (
 func TestGitHubKinds(t *testing.T) {
 	t.Parallel()
 
+	const valePath = ".vale.ini"
+
 	draft := kind.LintProfile{
-		ValePath:    ".vale.ini",
+		ValePath:    valePath,
 		ValeSection: ".github/PULL_REQUEST_DRAFT.md",
 		CSpell:      true,
 		Rumdl:       true,
 	}
 	review := kind.LintProfile{
-		ValePath:    ".vale.ini",
+		ValePath:    valePath,
 		ValeSection: ".github/PULL_REQUEST_REVIEW_DRAFT.md",
 		CSpell:      false,
 		Rumdl:       false,

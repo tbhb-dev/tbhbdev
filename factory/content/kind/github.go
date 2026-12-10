@@ -23,17 +23,17 @@ func Issue() Kind {
 
 // PRComment describes a comment in a pull request's conversation.
 func PRComment() Kind {
-	return reviewDraft("pr-comment")
+	return commentDraft("pr-comment")
 }
 
 // ReviewComment describes an inline pull request review comment.
 func ReviewComment() Kind {
-	return reviewDraft("review-comment")
+	return commentDraft("review-comment")
 }
 
 // IssueComment describes a comment on an issue.
 func IssueComment() Kind {
-	return reviewDraft("issue-comment")
+	return commentDraft("issue-comment")
 }
 
 func titledDraft(name ref.KindName) Kind {
@@ -69,7 +69,7 @@ func titledDraft(name ref.KindName) Kind {
 	}
 }
 
-func reviewDraft(name string) Kind {
+func commentDraft(name string) Kind {
 	return Kind{
 		Name:   name,
 		Schema: nil,

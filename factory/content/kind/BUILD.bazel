@@ -14,6 +14,7 @@ go_library(
         "kind.go",
         "rebase.go",
         "registry.go",
+        "review.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/content/kind",
     visibility = ["//factory:__subpackages__"],
@@ -29,6 +30,7 @@ go_test(
         "github_test.go",
         "rebase_test.go",
         "registry_test.go",
+        "review_test.go",
     ],
     visibility = ["//factory/content:__pkg__"],
     deps = [
