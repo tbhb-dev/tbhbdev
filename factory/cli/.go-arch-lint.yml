@@ -12,12 +12,14 @@ vendors:
   packages: {in: golang.org/x/tools/go/packages}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   github: {in: github.com/google/go-github/v93/github}
+  github_support: {in: go.tbhb.dev/tbhbdev/factory/support/github}
   rapid: {in: pgregory.net/rapid}
   cobra: {in: github.com/spf13/cobra}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
 
 components:
   cli: {in: internal/cli}
+  contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
   cuevet: {in: internal/adapters/cuevet}
   e2e: {in: internal/e2e}
@@ -31,11 +33,12 @@ components:
 
 deps:
   cli: {mayDependOn: [cli, worktree], canUse: [cobra, support]}
+  contentschemas: {mayDependOn: [contentschemas]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
-  githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github]}
+  githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
   releaseverify: {mayDependOn: [releaseverify]}
