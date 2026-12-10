@@ -3,7 +3,9 @@
   ansible.builtin.assert:
     that:
       - temporal_root is match('^/[A-Za-z0-9_/-]+\Z')
-      - temporal_overlay_host is match('^[A-Za-z0-9-]+\Z')
+      - >-
+        not (temporal_tailscale_enabled | default(true) | bool)
+        or (temporal_overlay_host | default('')) is match('^[A-Za-z0-9-]+\Z')
       - temporal_otlp_endpoint is match('^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?\\Z')
       - temporal_postgres_host is match('^[A-Za-z0-9.-]+\Z')
       - temporal_secrets_vault is match('^[A-Za-z0-9_-]+\Z')
