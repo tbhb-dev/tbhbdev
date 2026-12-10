@@ -74,6 +74,7 @@
   ansible.builtin.command:
     argv: [git, -C, "{{ item }}", remote, set-url, origin, "{{ agent_capacity_monorepo_remote }}"]
   loop: "{{ agent_capacity_host_clones }}"
+  become: true
   become_user: "{{ agent_capacity_user }}"
   changed_when: true
   when:
