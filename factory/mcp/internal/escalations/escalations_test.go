@@ -72,7 +72,7 @@ func poll(t *testing.T, dir string, src escalations.Source, out *sink) {
 }
 
 func item(id int64, class string, answered bool) escalations.Item {
-	return escalations.Item{ID: id, Time: start(), Class: class, Summary: "s", Answered: answered, Due: time.Time{}}
+	return escalations.Item{ID: id, Time: start(), Class: class, Summary: "s", Answered: answered}
 }
 
 func TestResumeAtCursorPlusOneAcrossGap(t *testing.T) {
@@ -153,25 +153,6 @@ func TestFileSourceSkipsInvalidRowsAndFollowsRotation(t *testing.T) {
 }
 
 func at(minutes int) *clock { return &clock{now: start().Add(time.Duration(minutes) * time.Minute)} }
-
-func TestPageRepeatsHourlyAndIsMarkedOverdue(t *testing.T) {
-	t.Parallel()
-
-	dir, out := t.TempDir(), new(sink)
-	page := item(1, "page", false)
-	page.Due = start().Add(90 * time.Minute)
-	src := fakeSource{page, item(2, "record", false), item(3, "update", false)}
-
-	for _, minute := range []int{0, 30, 60, 119, 120} {
-		pollAt(t, dir, src, out, at(minute))
-	}
-
-	// Records and updates never notify; the page goes at 0, 60 and 120, and is overdue only at 120.
-	if len(out.sent) != 3 || strings.Contains(out.texts[1], "overdue") ||
-		!strings.Contains(out.texts[2], "#1 s (overdue)") {
-		t.Fatalf("sent %v %q", out.sent, out.texts)
-	}
-}
 
 func TestCeilingHoldsUntilASlotFreesAndOnlyAPageTakesTheFourth(t *testing.T) {
 	t.Parallel()

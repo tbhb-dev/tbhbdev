@@ -12,7 +12,7 @@ A toolset sends a channel notification with `Notify(meta, content)`. `Notify` cl
 
 `internal/escalations` reads the session escalation inbox through a `Source`.
 `FileSource` reads a JSON lines file and follows rotation. It logs invalid rows and skips them.
-`Inbox.Poll` sends a page at once and again each hour until someone answers it. Each notification marks items past their due as `overdue`. Rows of other classes never notify.
+`Inbox.Poll` sends a page at once and again each hour until someone answers it. Rows of other classes never notify.
 A rolling hour holds at most 4 sends in the send log: a new page needs fewer than 4, and a repeat needs fewer than 3. `Poll` returns the items it holds for a free slot, for the heartbeat.
 The cursor stops before the first item that may still send. A restart resumes at cursor plus 1.
 Processes with one key share the cursor under a lock on the state file (mode 0600).

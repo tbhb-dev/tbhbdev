@@ -37,7 +37,6 @@ const (
 // Item is one row of the inbox.
 type Item struct {
 	Time     time.Time `json:"time"`
-	Due      time.Time `json:"due"`
 	Class    string    `json:"class"`
 	Summary  string    `json:"summary"`
 	ID       int64     `json:"id"`
@@ -134,7 +133,7 @@ func New(cfg Config) *Inbox {
 }
 
 // Poll sends what is due at the clock's time and returns the items it holds back for a free slot, for the heartbeat.
-// A page goes out at once and repeats hourly until answered, marked overdue after its due.
+// A page goes out at once and repeats hourly until answered.
 // A rolling hour holds at most four sends in the shared log, and only a new page may be the fourth.
 // Other classes never notify. The cursor stops before the first item that may still send,
 // so a restart resumes at cursor plus 1. A failed send leaves the cursor, and the send log decides what is sent again.
@@ -308,12 +307,7 @@ func (i *Inbox) send(ctx context.Context, due notice, now time.Time, sent sendSt
 		idText := strconv.FormatInt(item.ID, 10)
 		ids, row.IDs = append(ids, idText), append(row.IDs, item.ID)
 
-		line := "#" + idText + " " + item.Summary
-		if !item.Due.IsZero() && now.After(item.Due) {
-			line += " (overdue)"
-		}
-
-		lines = append(lines, line)
+		lines = append(lines, "#"+idText+" "+item.Summary)
 	}
 
 	meta := map[string]string{"class": due.class, "ids": strings.Join(ids, ",")}
