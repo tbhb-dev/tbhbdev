@@ -1,0 +1,10 @@
+{
+  "statusLine type": [
+    "\"type\": \"command\"",
+    "\"type\": \"command\", \"type\": \"command\""
+  ],
+  "defaultMode": [
+    "\"defaultMode\": \"dontAsk\"",
+    "\"defaultMode\": \"dontAsk\", \"defaultMode\": \"dontAsk\""
+  ]
+}

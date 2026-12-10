@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+# gazelle:exclude testdata
+
+go_library(
+    name = "servicecheck_lib",
+    srcs = [
+        "command.go",
+        "servicecheck.go",
+    ],
+    importpath = "go.tbhb.dev/tbhbdev/tools/lint/servicecheck",
+    visibility = ["//visibility:private"],
+)
+
+go_binary(
+    name = "servicecheck",
+    embed = [":servicecheck_lib"],
+    visibility = ["//factory:__pkg__"],
+)
+
+go_test(
+    name = "servicecheck_test",
+    srcs = ["servicecheck_test.go"],
+    data = glob(["testdata/**"]),
+    embed = [":servicecheck_lib"],
+)
