@@ -11,7 +11,6 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-VAULT = "Temporal"
 PURPOSE_NAMES = {
     "sslserver": "TLS Web Server Authentication",
     "sslclient": "TLS Web Client Authentication",
@@ -39,6 +38,10 @@ def main() -> None:
     parser.add_argument(
         "--proof-identity", required=True, help="Proof client SPIFFE URI"
     )
+    parser.add_argument("--vault", default="Temporal", help="Vault for the items")
+    parser.add_argument(
+        "--environment", help="Environment name appended to each item title"
+    )
     args = parser.parse_args()
     if args.frontend.rstrip(".").lower() == "temporal":
         parser.error("--frontend must differ from the Compose service name")
@@ -50,20 +53,32 @@ def main() -> None:
             "client identities must be distinct SPIFFE URIs from the CA trust domain"
         )
 
+    suffix = f" {args.environment}" if args.environment else ""
     leaves = (
         (
-            "Temporal server TLS",
+            f"Temporal server TLS{suffix}",
             ("DNS:temporal", f"DNS:{args.frontend}"),
             ("sslserver", "sslclient"),
         ),
-        ("Temporal UI client TLS", (f"URI:{args.ui_identity}",), ("sslclient",)),
-        ("Temporal proof client TLS", (f"URI:{args.proof_identity}",), ("sslclient",)),
+        (
+            f"Temporal UI client TLS{suffix}",
+            (f"URI:{args.ui_identity}",),
+            ("sslclient",),
+        ),
+        (
+            f"Temporal proof client TLS{suffix}",
+            (f"URI:{args.proof_identity}",),
+            ("sslclient",),
+        ),
     )
-    listed = run(["tbhbdev", "secret", "list", VAULT], "access the Temporal vault")
+    listed = run(
+        ["tbhbdev", "secret", "list", args.vault], f"access the {args.vault} vault"
+    )
     existing = {line.split("\t")[1] for line in listed.splitlines()}
     if existing.intersection(title for title, _, _ in leaves):
         raise SystemExit(
-            "Temporal certificate items already exist. Reconcile them before reissuing."
+            f"Temporal certificate items already exist in the {args.vault} vault. "
+            "Reconcile them before reissuing."
         )
 
     os.umask(0o077)
@@ -135,13 +150,13 @@ def main() -> None:
 
         for title, (cert, key) in pairs.items():
             run(
-                ["tbhbdev", "secret", "create", VAULT, title],
-                f"store {title} in the Temporal vault",
+                ["tbhbdev", "secret", "create", args.vault, title],
+                f"store {title} in the {args.vault} vault",
                 json.dumps(
                     {"certificate": cert.read_text(), "private-key": key.read_text()}
                 ),
             )
-            print(f"Stored {title}.", flush=True)
+            print(f"Stored {title} in the {args.vault} vault.", flush=True)
 
 
 if __name__ == "__main__":
