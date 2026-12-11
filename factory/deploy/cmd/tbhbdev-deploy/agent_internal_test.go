@@ -129,6 +129,38 @@ func TestRollout(t *testing.T) {
 	}
 }
 
+func TestIncompleteConfig(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	payload := []byte(`{"environment":"dqt","images":{"web":"` + image + `","api":"` + image + `","frontend":"` + image + `"}}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)})
+	}))
+	defer server.Close()
+	check := server.URL + "/version"
+	for _, tc := range []struct {
+		name    string
+		compose map[string]string
+		checks  map[string]string
+		want    string
+	}{
+		{"frontend compose", map[string]string{"api": "a.yaml", "web": "w.yaml"}, map[string]string{"api": check, "frontend": check, "web": check}, `component "frontend" has no compose file`},
+		{"web check", map[string]string{"api": "a.yaml", "frontend": "f.yaml", "web": "w.yaml"}, map[string]string{"api": check, "frontend": check}, `component "web" has no check URL`},
+		{"api only", map[string]string{"api": "a.yaml"}, map[string]string{"api": check}, `component "frontend" has no compose file`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			applied := 0
+			a := agent{config: config{Environment: "dqt", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL, Compose: tc.compose, Checks: tc.checks},
+				rejectedDir: t.TempDir(),
+				docker:      func(string, ...string) ([]byte, error) { applied++; return nil, nil },
+			}
+			if err := a.reconcile(); err == nil || !strings.Contains(err.Error(), tc.want) || applied != 0 {
+				t.Fatalf("reconcile() = %v, docker calls = %d, want %q and no docker calls", err, applied, tc.want)
+			}
+		})
+	}
+}
+
 func TestAppliedRoute(t *testing.T) {
 	a := agent{rejectedDir: t.TempDir()}
 	for path, want := range map[string]int{"/v1/applied": http.StatusOK, "/status": http.StatusNotFound} {
