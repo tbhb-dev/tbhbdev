@@ -17,10 +17,9 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/agent"
 )
 
-var (
-	errUnknown = errors.New("no such build")
-	errLink    = errors.New("ssh link failed")
-)
+var errUnknown = errors.New("no such build")
+
+var errLink = errors.New("ssh link failed")
 
 // sayf stands in for the command layer's line writer.
 func sayf(out io.Writer, format string, args ...any) {
@@ -138,11 +137,13 @@ func newRig(hosts ...agent.Host) *rig {
 	return run
 }
 
-func (r *rig) expect(t *testing.T, want int) {
+// expect runs the launch and wants its exit code and, when given, a fragment of its output.
+func (r *rig) expect(t *testing.T, want int, fragment string) {
 	t.Helper()
 
-	if code := r.launch.Execute(t.Context(), noFiles()); code != want {
-		t.Errorf("code = %d, want %d; out %q, err %q", code, want, r.out.String(), r.err.String())
+	code := r.launch.Execute(t.Context(), noFiles())
+	if code != want || !strings.Contains(r.out.String(), fragment) {
+		t.Errorf("code = %d, want %d; out %q (want %q), err %q", code, want, r.out.String(), fragment, r.err.String())
 	}
 }
 
@@ -161,14 +162,10 @@ func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
 	run.probes.full["a"] = true
 	run.remote.readings = []agent.Reading{reading(agent.PhaseBrief, false, 0, true)}
 
-	run.expect(t, 0)
+	run.expect(t, 0, "run-1: launched host=b account=acct\n")
 
 	if len(run.remote.sent) != 1 || run.remote.sent[0] != "b:tbhbdev-linux-amd64:d-amd64" {
 		t.Errorf("sent = %v, want only b's amd64 build", run.remote.sent)
-	}
-
-	if got := run.out.String(); got != "run-1: launched host=b account=acct\n" {
-		t.Errorf("out = %q", got)
 	}
 }
 
@@ -180,7 +177,7 @@ func TestLaunchSendsNothingWhenRefused(t *testing.T) {
 	unbuilt := newRig(target("a", ""))
 
 	for _, run := range []*rig{full, unbuilt} {
-		run.expect(t, agent.ExitRefused)
+		run.expect(t, agent.ExitRefused, "")
 
 		if len(run.remote.sent) != 0 {
 			t.Errorf("sent = %v, err %q", run.remote.sent, run.err.String())
@@ -207,11 +204,7 @@ func TestLaunchRemoteExitsReachTheCallerAsOne(t *testing.T) {
 				run.remote.startErr = failure
 			}
 
-			run.expect(t, 1)
-
-			if !strings.Contains(run.out.String(), "remote-failed") {
-				t.Errorf("%s exit %d: out = %q", step, remote, run.out.String())
-			}
+			run.expect(t, 1, "remote-failed")
 		}
 	}
 }
@@ -223,17 +216,13 @@ func TestLaunchLostLinkIsUnreachableUnlessOwnerCheckSays73(t *testing.T) {
 	lost := newRig(target("a", "arm64"))
 	lost.remote.sendErr = errLink
 
-	lost.expect(t, 75)
-
-	if !strings.Contains(lost.out.String(), "phase=unreachable") {
-		t.Errorf("out = %q", lost.out.String())
-	}
+	lost.expect(t, 75, "phase=unreachable")
 
 	taken := newRig(target("a", "arm64"))
 	taken.remote.startErr = errLink
 	taken.remote.ownedErr = &agent.RemoteError{Code: 73, Detail: "not owner"}
 
-	taken.expect(t, 1)
+	taken.expect(t, 1, "")
 }
 
 // AC3: a run not started by the deadline is killed and the launch exits 1.
@@ -242,11 +231,7 @@ func TestLaunchKillsARunNotStartedByTheDeadline(t *testing.T) {
 
 	run := newRig(target("a", "arm64"))
 
-	run.expect(t, 1)
-
-	if !strings.Contains(run.out.String(), "launch unconfirmed host=a phase=check") {
-		t.Errorf("out = %q", run.out.String())
-	}
+	run.expect(t, 1, "launch unconfirmed host=a phase=check")
 
 	if strings.Join(run.remote.calls, ",") != killed {
 		t.Errorf("calls = %v, want kill", run.remote.calls)
@@ -262,7 +247,7 @@ func TestLaunchShimsPhaseGetsMoreTime(t *testing.T) {
 	run.remote.readings = slices.Repeat([]agent.Reading{reading("shims", false, 0, false)}, 4)
 	run.remote.readings = append(run.remote.readings, reading(agent.PhaseBrief, false, 0, true))
 
-	run.expect(t, 0)
+	run.expect(t, 0, "")
 }
 
 // AC4: slot refusals keep their codes before the harness starts and read as 1 after it.
@@ -284,7 +269,7 @@ func TestLaunchSlotRefusalCodes(t *testing.T) {
 		run := newRig(target("a", "arm64"))
 		run.remote.readings = []agent.Reading{scenario.reading}
 
-		run.expect(t, scenario.want)
+		run.expect(t, scenario.want, "")
 
 		if got := strings.Contains(strings.Join(run.remote.calls, ","), "clean"); got != scenario.cleaned {
 			t.Errorf("%+v: cleaned = %v, want %v", scenario.reading, got, scenario.cleaned)
@@ -304,10 +289,10 @@ func TestLaunchUnreadableRunIsKilled(t *testing.T) {
 	stalled.remote.stall = true
 
 	for _, run := range []*rig{unreadable, stalled} {
-		run.expect(t, 1)
+		run.expect(t, 1, "phase=unreachable")
 
-		if !strings.Contains(run.out.String(), "phase=unreachable") || strings.Join(run.remote.calls, ",") != killed {
-			t.Errorf("out = %q, calls = %v", run.out.String(), run.remote.calls)
+		if strings.Join(run.remote.calls, ",") != killed {
+			t.Errorf("calls = %v, want kill", run.remote.calls)
 		}
 	}
 }
