@@ -16,7 +16,6 @@ from tbhbdev.agent.run_host.state import (
     Run,
     RunInterruptedError,
 )
-from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support.github import tls as github_tls
 
@@ -116,7 +115,7 @@ def read_pull_number(run: Run, branch: str) -> str | None:
         )
         response.raise_for_status()
         record = response.json()
-    except OSError, ValueError, httpx2.HTTPError, GitHubAppError:
+    except OSError, ValueError, httpx2.HTTPError:
         return None
     return publication_plan.pull_number(record)
 

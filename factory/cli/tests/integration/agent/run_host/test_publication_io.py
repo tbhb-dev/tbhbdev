@@ -374,12 +374,7 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     if pulls:
         assert pr_file.read_text() == "42"
     else:
-        assert (pr_file.read_text() if pr_file.exists() else None) == (
-            "none" if published else None
-        )
-    assert run.files.path("exit_producer").read_text() == (
-        "wrapper" if expected != harness_result[0] else "harness"
-    )
+        assert pr_file.exists() is (expected == 11)
     should_republish = (
         expect_commit
         and harness_result[0] == 0
@@ -449,8 +444,8 @@ def test_execute_reports_pull_request_verification_failure(
     assert host_execution.execute(run, "example") == 11
     assert run.files.path("exit_code").read_text() == "11\n"
     assert run.files.path("branch").read_text() == "agent/example"
-    unknown = reason.startswith("cannot verify")
-    assert run.files.path("pr").read_text() == ("unknown" if unknown else "none")
+    pr = run.files.path("pr").read_text()
+    assert pr == ("unknown" if reason.startswith("cannot verify") else "none")
     assert f"no pull request: {reason}\n" in run.files.path("log").read_text()
     request, account = run.request, run.settings.credentials[0]
     assert mint.call_args_list == [

@@ -123,7 +123,10 @@ def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
         draft_pr.open_draft(run, workspace, rc, result)
     branch = run.files.path("branch")
     if branch.is_file() and not run.files.path("pr").exists():
-        publication.record_pull_request(run, branch.read_text().strip())
+        try:
+            publication.record_pull_request(run, branch.read_text().strip())
+        except Exception:  # noqa: BLE001 -- any failed read leaves the PR unknown
+            run.files.write("pr", "unknown")
 
 
 def audit_summary(run: Run, prepared: Prepared | None, rc: int) -> None:
