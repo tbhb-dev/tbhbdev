@@ -41,7 +41,7 @@ These rows continue the [environment reference](D-environment.md). These binding
 | `LANG` | `runtime.locale` | locale | omit from inherited allowlist when absent | agent worktree | No |
 | `MAIN_TIP` | `runtime.main_tip` | Git object ID | no main-tip exemption | pr size helper | No |
 | `MISE_DATA_DIR` | `paths.mise_data` | directory | data root/mise | agent, pinned tools | No |
-| `PATH` | `runtime.search_path` | search path | OS default search path or run tool path | agent, `gh` shim | No |
+| `PATH` | `runtime.search_path` | search path | Default path from the OS or path for run tools | agent, `gh` shim | No |
 | `PREK_SKIP` | `runtime.prek_skip` | nonempty hook skip list | absent | pre-push guard | No |
 | `PR_AUTHOR` | `runtime.pr_author` | account identifier | no author exemption | pr size helper | No |
 | `PYTEST_DEBUG_TEMPROOT` | `runtime.pytest_temp_root` | directory | run temp dir | agent run handoff | No |
