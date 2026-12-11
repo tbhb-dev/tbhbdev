@@ -14,6 +14,24 @@
       - host_alloy_tempo_otlp_endpoint is match('^https?://[^\s"]+\Z')
     quiet: true
 
+# Alloy needs the numeric group of the socket to read container logs. stat
+# follows a symlinked socket, so the gid is the one of the real socket.
+- name: Read the Docker socket group
+  ansible.builtin.stat:
+    path: /var/run/docker.sock
+    follow: true
+  register: host_alloy_docker_socket
+
+- name: Check that the Docker socket and its group exist
+  ansible.builtin.assert:
+    that:
+      - host_alloy_docker_socket.stat.exists
+      - host_alloy_docker_socket.stat.issock
+      - host_alloy_docker_socket.stat.gid is integer
+      - host_alloy_docker_socket.stat.gid >= 0
+    fail_msg: /var/run/docker.sock is missing or is not a socket with a numeric group.
+    quiet: true
+
 - name: Create the project directory
   ansible.builtin.file:
     path: "{{ host_alloy_root }}"

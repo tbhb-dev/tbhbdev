@@ -16,6 +16,7 @@ TEMPORAL_COMPOSE = ANSIBLE.parent / "apps" / "temporal" / "compose.yaml"
 ROLE = ANSIBLE / "roles" / "host_alloy"
 INPUTS = {
     "ansible_managed": "Ansible managed",
+    "host_alloy_docker_socket": {"stat": {"gid": 989}},
     "host_alloy_environment": "prd",
     "host_alloy_container_id": 473,
     "host_alloy_memory": "256m",
@@ -52,6 +53,12 @@ def test_container_is_hardened() -> None:
     assert service["user"] == "473:473"
     assert service["mem_limit"] == "256m"
     assert service["security_opt"] == ["no-new-privileges:true"]
+
+
+def test_container_joins_the_group_of_the_docker_socket() -> None:
+    service = yaml.safe_load(_render("compose.yaml.j2"))["services"]["alloy"]
+    assert service["group_add"] == ["989"]
+    assert "/var/run/docker.sock:/var/run/docker.sock:ro" in service["volumes"]
 
 
 def test_temporal_is_scraped_with_the_production_instance() -> None:

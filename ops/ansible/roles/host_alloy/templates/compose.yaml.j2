@@ -8,6 +8,8 @@ services:
     runtime: runc
     restart: unless-stopped
     user: "{{ host_alloy_container_id }}:{{ host_alloy_container_id }}"
+    # The numeric group of the Docker socket lets the non-root user read it.
+    group_add: ["{{ host_alloy_docker_socket.stat.gid }}"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: {{ host_alloy_memory }}
