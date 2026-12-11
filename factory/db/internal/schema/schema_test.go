@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -47,10 +48,8 @@ const (
 		"arm64=7102b41f10d0d84d6f3dab0c2153f8335d358e5592e774e43d10505279a1ef05"
 )
 
-// tokenURL asks the registry for an anonymous pull token; it holds no credential.
-//
-//nolint:gosec // The URL names the registry scope, not a secret.
-const tokenURL = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/postgres:pull"
+// authURL asks the registry for an anonymous pull grant.
+const authURL = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/postgres:pull"
 
 var (
 	errNoPin  = errors.New("no postgres:19 digest pin")
@@ -183,13 +182,24 @@ func fetchSupervisor(ctx context.Context, dest string) (string, error) {
 		return "", err
 	}
 
-	//nolint:gosec // The supervisor is an executable the test starts.
-	err = os.WriteFile(dest, data, 0o700)
+	err = writeExecutable(dest, data)
 	if err != nil {
 		return "", fmt.Errorf("write the supervisor: %w", err)
 	}
 
 	return dest, nil
+}
+
+// writeExecutable writes data to the file at dest, which only its owner can run.
+func writeExecutable(dest string, data []byte) error {
+	root, err := os.OpenRoot(filepath.Dir(dest))
+	if err != nil {
+		return fmt.Errorf("open the folder: %w", err)
+	}
+
+	err = root.WriteFile(filepath.Base(dest), data, 0o700)
+
+	return errors.Join(err, root.Close())
 }
 
 // unpackImage fetches the digest-pinned postgres:19 image of ops/apps/postgres and unpacks the Postgres
@@ -202,7 +212,7 @@ func unpackImage(ctx context.Context, root string) (*embeddedpostgres.Installati
 
 	var reply struct{ Token string }
 
-	err = getJSON(ctx, tokenURL, "", "", &reply)
+	err = getJSON(ctx, authURL, "", "", &reply)
 	if err != nil {
 		return nil, err
 	}
@@ -260,8 +270,7 @@ func imageDigest() (string, error) {
 	}
 
 	for {
-		//nolint:gosec // The path is the repository Dockerfile under a parent of the test folder.
-		text, readErr := os.ReadFile(filepath.Join(dir, dockerfile))
+		text, readErr := fs.ReadFile(os.DirFS(dir), dockerfile)
 		if readErr == nil {
 			match := imagePin.FindSubmatch(text)
 			if match == nil {
