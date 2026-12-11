@@ -479,8 +479,9 @@ def test_fault_draft(
             run.files.write("fetched_bases", stacked_base)
     tip, subject = prepare_fault_draft_checkout(workspace, change, monkeypatch)
     pulls.configure_mock(side_effect=replies(change))
-    tokens, header = {"without token": ([None, None], None)}.get(
-        change, (["rescue", "fresh"], "Bearer fresh")
+    # The last token is for the end record's own PR lookup, which gets none here.
+    tokens, header = {"without token": ([None, None, None], None)}.get(
+        change, (["rescue", "fresh", None], "Bearer fresh")
     )
     monkeypatch.setattr(rescue.credentials, "github_token", Mock(side_effect=tokens))
     assert completion.finish(run, ready, None, rc) == rc
@@ -493,8 +494,12 @@ def test_fault_draft(
     assert requests[0].url.params["state"] == "all"
     log = run.files.path("log").read_text()
     if refusal:
-        # The refused draft left no PR number: the lookup is none or unknown.
-        assert not run.files.path("pr").read_text().strip().isdigit()
+        # A refused draft leaves no PR number. Without a token nothing is published
+        # and no branch is recorded; otherwise the end record's lookup finds no token.
+        pr = run.files.path("pr")
+        assert (pr.read_text() if pr.exists() else None) == (
+            None if change == "without token" else "unknown"
+        )
         assert f"draft pull request: not opened: {refusal}" in log
         if change == "large":
             assert git(workspace.parent / "origin", "rev-parse", REF) == tip
