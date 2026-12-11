@@ -47,3 +47,17 @@
           - deploy_agent_database_url.stat.exists
           - deploy_agent_database_url.stat.mode == '0400'
           - deploy_agent_database_url.stat.uid == 65532
+
+    - name: Read the database URL secret
+      ansible.builtin.slurp:
+        src: /var/lib/tbhbdev-deploy/compose/.secrets/database_url
+      register: deploy_agent_database_url_content
+      no_log: true
+
+    - name: Check the URL names factory_app, the encoded password, PgBouncer and the factory database
+      ansible.builtin.assert:
+        that:
+          - >-
+            deploy_agent_database_url_content.content | b64decode ==
+            'postgres://factory_app:p%2Fw%3Aexample@pgbouncer:6432/factory\n'
+      no_log: true

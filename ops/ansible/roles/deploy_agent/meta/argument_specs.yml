@@ -41,5 +41,19 @@ argument_specs:
         default: {}
         description: >-
           Secret files under compose/.secrets, by file name. Each has content, and optionally owner,
-          group (both default root) and mode (default 0400). The api component needs database_url,
-          the factory_app database URL through PgBouncer, owned by 65532.
+          group (both default root) and mode (default 0400). The role writes database_url itself.
+      deploy_agent_database_password_ref:
+        type: str
+        description: >-
+          Controller op:// reference for the factory_app password. Required with an api component,
+          which gets database_url, owned by 65532, built from it.
+      deploy_agent_lookup_command:
+        type: str
+        description: >-
+          Controller command invoked with the quoted reference; it prints the secret.
+          Required with an api component.
+      deploy_agent_database_address:
+        type: str
+        description: >-
+          Host and port of PgBouncer as the api container reaches it, such as pgbouncer:6432.
+          Required with an api component.

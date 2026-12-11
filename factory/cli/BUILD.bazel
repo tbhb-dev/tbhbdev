@@ -202,6 +202,29 @@ filegroup(
 )
 
 filegroup(
+    name = "content_schemas",
+    srcs = [
+        "schemas/core.cue",
+        "schemas/issue.chore.cue",
+        "schemas/issue.cue",
+        "schemas/issue.defect.cue",
+        "schemas/issue.epic.cue",
+        "schemas/issue.feature.cue",
+        "schemas/issue.imported.cue",
+        "schemas/issue.incident.cue",
+        "schemas/issue.initiative.cue",
+        "schemas/issue.research.cue",
+        "schemas/issue.spike.cue",
+        "schemas/issue.task.cue",
+        "schemas/issue-comment.work-note.cue",
+        "schemas/issue-sections.cue",
+        "schemas/review.cue",
+        "schemas/taxonomy.cue",
+    ],
+    visibility = ["//factory/cli/internal/contentschemas:__pkg__"],
+)
+
+filegroup(
     name = "analytics_settings_examples",
     srcs = glob(["schemas/testdata/analytics-settings/**"]),
     visibility = [

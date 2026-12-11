@@ -2,8 +2,7 @@
 // Copyright Tony Burns
 
 // Package contentschemas finds the CUE schema files a content schema
-// selection names. The shared schemas live with the CLI and the issue
-// variants with the project-management templates.
+// selection names. Every schema lives in the CLI schemas folder.
 package contentschemas
 
 import (
@@ -17,12 +16,9 @@ import (
 var ErrName = errors.New("unusable schema name")
 
 // Paths returns the absolute path of each named file under the checkout at
-// root. A name is a bare file name, looked up in the shared schemas first.
+// root. A name is a bare file name in the CLI schemas folder.
 func Paths(root string, names []string) ([]string, error) {
-	dirs := []string{
-		filepath.Join(root, "factory", "cli", "schemas"),
-		filepath.Join(root, "factory", "cli", "src", "tbhbdev", "pm", "schemas"),
-	}
+	dir := filepath.Join(root, "factory", "cli", "schemas")
 	paths := make([]string, 0, len(names))
 
 	for _, name := range names {
@@ -30,22 +26,14 @@ func Paths(root string, names []string) ([]string, error) {
 			return nil, fmt.Errorf("%w: %q is not a bare file name", ErrName, name)
 		}
 
-		found := false
+		path := filepath.Join(dir, name)
 
-		for _, dir := range dirs {
-			path := filepath.Join(dir, name)
-
-			_, err := os.Stat(path)
-			if err == nil {
-				paths, found = append(paths, path), true
-
-				break
-			}
-		}
-
-		if !found {
+		_, err := os.Stat(path)
+		if err != nil {
 			return nil, fmt.Errorf("%w: no schema file named %q", ErrName, name)
 		}
+
+		paths = append(paths, path)
 	}
 
 	return paths, nil

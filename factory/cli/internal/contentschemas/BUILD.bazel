@@ -10,20 +10,9 @@ load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/cli:__pkg__"])
 
-filegroup(
-    name = "python_schemas",
-    srcs = [
-        "//factory/cli/src/tbhbdev:schemas/core.cue",
-        "//factory/cli/src/tbhbdev:schemas/issue.cue",
-        "//factory/cli/src/tbhbdev:schemas/review.cue",
-        "//factory/cli/src/tbhbdev:schemas/taxonomy.cue",
-        "//factory/cli/src/tbhbdev/pm:schema_files",
-    ],
-)
-
 genrule(
     name = "schemas",
-    srcs = [":python_schemas"],
+    srcs = ["//factory/cli:content_schemas"],
     outs = [
         "cue/core.cue",
         "cue/issue-comment.work-note.cue",
@@ -51,12 +40,12 @@ sh_test(
     srcs = ["check_copies.sh"],
     args = [
         "$(rootpath :cue/core.cue)",
-        "$(rootpaths :python_schemas)",
+        "$(rootpaths //factory/cli:content_schemas)",
     ],
     data = [
         ":cue/core.cue",
-        ":python_schemas",
         ":schemas",
+        "//factory/cli:content_schemas",
         "//factory/cli:schemas",
     ],
 )
@@ -73,7 +62,6 @@ go_test(
     srcs = ["contentschemas_test.go"],
     data = [
         "//factory/cli:schemas",
-        "//factory/cli/src/tbhbdev/pm:schema_files",
     ],
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [":contentschemas"],

@@ -117,7 +117,7 @@ cli_py_library(
     srcs = ["pull_request.py"],
     data = [
         "//factory/cli:schemas",
-        "//factory/cli/src/tbhbdev:schemas/pull-request.cue",
+        "//factory/cli/src/tbhbdev:package_schemas",
     ],
     imports = ["../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
@@ -130,9 +130,7 @@ cli_py_library(
     srcs = ["review.py"],
     data = [
         "//factory/cli:schemas",
-        "//factory/cli/src/tbhbdev:schemas/core.cue",
-        "//factory/cli/src/tbhbdev:schemas/issue.cue",
-        "//factory/cli/src/tbhbdev:schemas/review.cue",
+        "//factory/cli/src/tbhbdev:package_schemas",
     ],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
@@ -149,10 +147,7 @@ cli_py_library(
     srcs = ["vet.py"],
     data = [
         "//factory/cli:schemas",
-        "//factory/cli/src/tbhbdev:schemas/core.cue",
-        "//factory/cli/src/tbhbdev:schemas/issue.cue",
-        "//factory/cli/src/tbhbdev:schemas/taxonomy.cue",
-        "//factory/cli/src/tbhbdev/pm:schema_files",
+        "//factory/cli/src/tbhbdev:package_schemas",
     ],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],

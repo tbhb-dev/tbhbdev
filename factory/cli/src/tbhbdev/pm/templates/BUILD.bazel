@@ -28,7 +28,6 @@ from pathlib import Path
 from tbhbdev.content.model import normalize
 
 SHARED = Path("factory/cli/schemas")
-PM = Path("factory/cli/src/tbhbdev/pm/schemas")
 TEMPLATES_DIR = Path("factory/cli/src/tbhbdev/pm/templates")
 
 CASES = {
@@ -251,13 +250,13 @@ def vet(cue: str, case: dict, text: str) -> tuple[bool, str]:
     if obj == "issue":
         schemas = [
             *(str(SHARED / name) for name in ("core.cue", "issue.cue", "taxonomy.cue")),
-            str(PM / "issue-sections.cue"),
-            str(PM / f"issue.{variant}.cue"),
+            str(SHARED / "issue-sections.cue"),
+            str(SHARED / f"issue.{variant}.cue"),
         ]
     else:
         schemas = [
             *(str(SHARED / name) for name in ("core.cue", "taxonomy.cue")),
-            str(PM / f"issue-comment.{variant}.cue"),
+            str(SHARED / f"issue-comment.{variant}.cue"),
         ]
     done = subprocess.run(
         [cue, "vet", "-c", "-d", "#Variant", *schemas, "json:", "-"],

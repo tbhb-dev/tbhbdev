@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@rules_python//python:defs.bzl", "py_library")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 package(default_visibility = ["//factory:__subpackages__"])
@@ -16,5 +17,31 @@ py_library(
     deps = [
         "@cli_pip//attrs",
         "@cli_pip//httpx2",
+    ],
+)
+
+py_test(
+    name = "client_test",
+    srcs = ["test_client.py"],
+    main = "test_client.py",
+    deps = [":factory_api_client"],
+)
+
+# The generator runs through uv and downloads its pinned version, so it runs on request.
+sh_test(
+    name = "generate_test",
+    srcs = ["generate_test.sh"],
+    args = [
+        "$(rootpath //factory/api/openapi:api.yaml)",
+        "$(rootpath factory_api_client/py.typed)",
+    ],
+    data = [
+        "//factory/api/openapi:api.yaml",
+    ] + glob(["factory_api_client/**"]),
+    tags = [
+        "external",
+        "local",
+        "manual",
+        "requires-network",
     ],
 )
