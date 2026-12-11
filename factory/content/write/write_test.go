@@ -4,11 +4,18 @@
 package write_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/content/attribute"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
@@ -30,17 +37,30 @@ const (
 type fakeWorld struct {
 	refuse string
 	calls  []string
+	sent   []write.Sealed
 	target write.Target
 }
 
 func newWorld(target write.Target, refuse string) *fakeWorld {
-	return &fakeWorld{refuse: refuse, calls: nil, target: target}
+	return &fakeWorld{refuse: refuse, calls: nil, sent: nil, target: target}
 }
 
 func (world *fakeWorld) Target(context.Context, ref.Ref) (write.Target, error) {
 	world.calls = append(world.calls, write.StagePrepare)
 
 	return world.target, nil
+}
+
+func (world *fakeWorld) Write(_ context.Context, sealed write.Sealed, _ write.ApplyOptions) error {
+	world.calls = append(world.calls, write.StageWrite)
+
+	if world.refuse == write.StageWrite {
+		return errPort
+	}
+
+	world.sent = append(world.sent, sealed)
+
+	return nil
 }
 
 func (world *fakeWorld) Check(context.Context, kind.Kind, *doc.Document) error {
@@ -107,7 +127,7 @@ func (world *fakeWorld) writer(t *testing.T) write.Writer {
 
 	return write.Writer{
 		Kinds: &registry, Transport: world, Schema: world, Linter: world, Scanner: world,
-		Attribute: attribute.Ports{Identity: world, Trailers: world},
+		Attribute: attribute.Ports{Identity: world, Trailers: world}, Audit: nil,
 	}
 }
 
@@ -119,7 +139,7 @@ func apply(t *testing.T, world *fakeWorld, expect write.Expect) (write.Sealed, e
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 	sealed, err := world.writer(t).
-		Apply(t.Context(), reference, patch, write.ApplyOptions{Expect: expect, LockHeld: false})
+		Apply(t.Context(), reference, patch, write.ApplyOptions{Expect: expect, LockHeld: false, DryRun: false})
 	if err != nil {
 		return sealed, fmt.Errorf("apply: %w", err)
 	}
@@ -242,5 +262,94 @@ func TestCreate(t *testing.T) {
 	sealed, err := apply(t, newWorld(target, ""), noExpect())
 	if err != nil || sealed.Op() != write.Create {
 		t.Errorf("Apply() = %v, %v, want a create", sealed.Op(), err)
+	}
+}
+
+// send seals a body for issue 7, then sends it with an audit sink that writes to the returned buffer.
+func send(t *testing.T, world *fakeWorld, dryRun bool) (*bytes.Buffer, error) {
+	t.Helper()
+
+	sealed, err := apply(t, world, noExpect())
+	if err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+
+	out := new(bytes.Buffer)
+	moment := time.Date(2026, time.December, 11, 1, 2, 3, 0, time.UTC)
+	writer := world.writer(t)
+	writer.Audit = write.JSONLines{Out: out, Now: func() time.Time { return moment }, Caller: "tbhbdev"}
+
+	err = writer.Send(t.Context(), sealed, write.ApplyOptions{Expect: noExpect(), LockHeld: false, DryRun: dryRun})
+	if err != nil {
+		return out, fmt.Errorf("send: %w", err)
+	}
+
+	return out, nil
+}
+
+func TestSendWritesAndAuditsOnce(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(existing(1), "")
+
+	out, err := send(t, world, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(world.sent) != 1 || string(world.sent[0].Body()) != newBody {
+		t.Fatalf("sent = %v, want the sealed body once", world.sent)
+	}
+
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("audit = %q, want one line", out.String())
+	}
+
+	var got map[string]any
+
+	err = json.Unmarshal([]byte(lines[0]), &got)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	digest := sha256.Sum256([]byte(newBody))
+	want := map[string]any{
+		"time": "2026-12-11T01:02:03Z", "verb": "update", "caller": "tbhbdev", "repo": "o/r",
+		"number": float64(7), "scan": "clean", "kind": kindName, "digest": hex.EncodeToString(digest[:]),
+	}
+
+	if !maps.Equal(got, want) {
+		t.Errorf("audit = %v, want %v", got, want)
+	}
+}
+
+func TestDryRunSkipsTheSendAndTheAudit(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(existing(1), "")
+
+	out, err := send(t, world, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(world.sent) != 0 || out.Len() != 0 {
+		t.Errorf("sent = %v, audit = %q, want neither", world.sent, out.String())
+	}
+}
+
+func TestFailedSendWritesNoAuditLine(t *testing.T) {
+	t.Parallel()
+
+	out, err := send(t, newWorld(existing(1), write.StageWrite), false)
+
+	var refused *write.Error
+	if !errors.As(err, &refused) || refused.Stage != write.StageWrite || refused.Code != write.CodeTool {
+		t.Fatalf("Send() error = %v, want a tool refusal at the write stage", err)
+	}
+
+	if out.Len() != 0 {
+		t.Errorf("audit = %q, want none", out.String())
 	}
 }

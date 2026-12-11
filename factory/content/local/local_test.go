@@ -39,7 +39,7 @@ func store(t *testing.T) (local.Transport, string) {
 
 // options builds the options of a write.
 func options(digest [32]byte, lockHeld bool) write.ApplyOptions {
-	return write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: digest}, LockHeld: lockHeld}
+	return write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: digest}, LockHeld: lockHeld, DryRun: false}
 }
 
 // code returns the code of a write.Error, or the empty string for any other error.

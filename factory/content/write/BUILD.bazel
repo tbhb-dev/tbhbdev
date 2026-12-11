@@ -9,7 +9,10 @@ repo_files(visibility = ["//factory/content:__pkg__"])
 
 go_library(
     name = "write",
-    srcs = ["write.go"],
+    srcs = [
+        "audit.go",
+        "write.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/content/write",
     visibility = ["//factory:__subpackages__"],
     deps = [

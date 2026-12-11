@@ -16,6 +16,11 @@ import (
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/githubcontent"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
+	"go.tbhb.dev/tbhbdev/factory/content/contenttest"
+	"go.tbhb.dev/tbhbdev/factory/content/doc"
+	"go.tbhb.dev/tbhbdev/factory/content/edit"
+	"go.tbhb.dev/tbhbdev/factory/content/ref"
+	"go.tbhb.dev/tbhbdev/factory/content/write"
 )
 
 const issuePath = "/repos/o/n/issues/7"
@@ -172,3 +177,79 @@ func (fakeTransport) Write(context.Context, contentports.Payload) (contentports.
 }
 
 var _ contentports.Transport = fakeTransport{Transport: nil}
+
+// sealTransport is the writer's transport for a sealed payload: it reads a fixed target and
+// sends nothing, because the test sends the payload through the adapter.
+type sealTransport struct{ target write.Target }
+
+func (s sealTransport) Target(context.Context, ref.Ref) (write.Target, error) { return s.target, nil }
+
+func (sealTransport) Write(context.Context, write.Sealed, write.ApplyOptions) error { return nil }
+
+func issueRef(kind ref.KindName) ref.Ref {
+	return ref.Ref{Kind: kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7}
+}
+
+func TestSealedIssueGoesThroughTheAdapter(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"))
+
+	live, err := srv.client.Target(t.Context(), contentports.Ref{Owner: "o", Repo: "n", Number: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	title, body := "new", "# new\n\nchanged\n"
+	transport := sealTransport{target: write.Target{
+		Current: doc.Parse([]byte("# old\n\nb\n"), doc.Markdown), Snapshot: live.Snapshot,
+		Version: live.Version, Visibility: ref.Private, Exists: true,
+	}}
+	patch := edit.Patch{Title: &title, Body: &body, Record: nil, Meta: nil, Sections: nil}
+	sealed := contenttest.SealPatch(t, transport, issueRef(ref.Issue), patch)
+
+	payload, err := githubcontent.Payload(sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = srv.client.Write(t.Context(), payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "{\"title\":\"new\",\"body\":\"# new\\n\\nchanged\\n\"}\n"
+	if got := srv.sent["PATCH "+issuePath]; got != want {
+		t.Errorf("sent = %q, want %q", got, want)
+	}
+}
+
+func TestPayloadRefusesWhatTheAdapterCannotSend(t *testing.T) {
+	t.Parallel()
+
+	title, body := "t", "# t\n"
+	tests := []struct {
+		cause error
+		kind  ref.KindName
+		title *string
+	}{
+		{githubcontent.ErrNotIssue, ref.Pull, &title},
+		{githubcontent.ErrNoTitle, ref.Issue, nil},
+	}
+
+	for _, test := range tests {
+		t.Run(test.cause.Error(), func(t *testing.T) {
+			t.Parallel()
+
+			patch := edit.Patch{Title: test.title, Body: &body, Record: nil, Meta: nil, Sections: nil}
+			sealed := contenttest.SealPatch(t, sealTransport{target: write.Target{}}, issueRef(test.kind), patch)
+
+			_, err := githubcontent.Payload(sealed)
+
+			var failure *contentports.Error
+			if !errors.As(err, &failure) || failure.Code != contentports.CodeInvalid || !errors.Is(err, test.cause) {
+				t.Fatalf("Payload() error = %v, want content.invalid caused by %v", err, test.cause)
+			}
+		})
+	}
+}

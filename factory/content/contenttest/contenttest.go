@@ -45,10 +45,22 @@ func (Pass) Live(context.Context) ([]attribute.Trailer, error) { return nil, nil
 func Seal(t *testing.T, transport write.Transport, path, body string) write.Sealed {
 	t.Helper()
 
+	target := ref.Ref{Kind: ref.File, Repo: ref.Repo{Owner: "", Name: ""}, ID: "", Commit: "", Path: path, Number: 0}
+	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
+
+	return SealPatch(t, transport, target, patch)
+}
+
+// SealPatch runs patch through a Writer that accepts every check, for a kind
+// named by target, and returns the payload. It fails the test when a stage
+// refuses.
+func SealPatch(t *testing.T, transport write.Transport, target ref.Ref, patch edit.Patch) write.Sealed {
+	t.Helper()
+
 	var registry kind.Registry
 
 	err := registry.Register(kind.Kind{
-		Name:     string(ref.File),
+		Name:     string(target.Kind),
 		Schema:   nil,
 		Validate: func(kind.Subject) []kind.Finding { return nil },
 		Lint:     kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
@@ -59,15 +71,13 @@ func Seal(t *testing.T, transport write.Transport, path, body string) write.Seal
 
 	writer := write.Writer{
 		Kinds: &registry, Transport: transport, Schema: Pass{}, Linter: Pass{}, Scanner: Pass{},
-		Attribute: attribute.Ports{Identity: Pass{}, Trailers: Pass{}},
+		Attribute: attribute.Ports{Identity: Pass{}, Trailers: Pass{}}, Audit: nil,
 	}
-	target := ref.Ref{Kind: ref.File, Repo: ref.Repo{Owner: "", Name: ""}, ID: "", Commit: "", Path: path, Number: 0}
-	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
-	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false}
+	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, DryRun: false}
 
 	sealed, err := writer.Apply(t.Context(), target, patch, options)
 	if err != nil {
-		t.Fatalf("contenttest: seal %s: %v", path, err)
+		t.Fatalf("contenttest: seal %s: %v", target.Path, err)
 	}
 
 	return sealed

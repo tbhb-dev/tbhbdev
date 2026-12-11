@@ -4,7 +4,8 @@
 // Package write runs the prepare step and the stages of a content write:
 // schema, rules, attribute, lint, scan, and seal. Only this package builds a
 // Sealed payload, so a transport sends nothing that did not pass the stages
-// first. Sending the payload and the audit line come in a later change.
+// first. Send then hands the payload to the transport and appends the audit
+// line.
 package write
 
 import (
@@ -60,6 +61,7 @@ const (
 	StageLint      = "lint"
 	StageScan      = "scan"
 	StageWrite     = "write"
+	StageAudit     = "audit"
 )
 
 // ErrMoved is the cause of a CodeStale refusal.
@@ -78,6 +80,15 @@ const (
 	// Update changes a target that exists.
 	Update
 )
+
+// String names the op as the audit line's verb.
+func (o Op) String() string {
+	if o == Create {
+		return "create"
+	}
+
+	return "update"
+}
 
 // Target is what a transport knows about a reference before the write.
 type Target struct {
@@ -103,14 +114,19 @@ type ApplyOptions struct {
 	Expect Expect
 	// LockHeld says the caller of a local write already holds the store's lock.
 	LockHeld bool
+	// DryRun stops Send before the transport and the audit line.
+	DryRun bool
 }
 
 // Sealed is the payload a transport sends. Only this package builds one.
 type Sealed struct {
-	body   []byte
-	ref    ref.Ref
-	digest [32]byte
-	op     Op
+	body     []byte
+	title    string
+	ref      ref.Ref
+	digest   [32]byte
+	seen     [32]byte
+	op       Op
+	hasTitle bool
 }
 
 // Ref returns the target the payload is for.
@@ -125,9 +141,17 @@ func (s Sealed) Digest() [32]byte { return s.digest }
 // Body returns a copy of the body.
 func (s Sealed) Body() []byte { return bytes.Clone(s.body) }
 
-// Transport reads the target.
+// Title returns the title the patch set and whether it set one.
+func (s Sealed) Title() (string, bool) { return s.title, s.hasTitle }
+
+// Seen returns the snapshot of the target when the payload was built. A
+// transport compares it with the live target just before it writes.
+func (s Sealed) Seen() [32]byte { return s.seen }
+
+// Transport reads the target and sends sealed payloads.
 type Transport interface {
 	Target(ctx context.Context, r ref.Ref) (Target, error)
+	Write(ctx context.Context, s Sealed, o ApplyOptions) error
 }
 
 // Schema checks a document against the schema of its kind. The stage skips a
@@ -154,6 +178,7 @@ type Writer struct {
 	Linter    Linter
 	Scanner   Scanner
 	Attribute attribute.Ports
+	Audit     Audit
 }
 
 // Apply runs the patch through every stage. A refusal returns an *Error and
@@ -190,9 +215,36 @@ func (w Writer) Apply(ctx context.Context, target ref.Ref, patch edit.Patch, opt
 	}
 
 	body := final.Render()
-	sealed := Sealed{ref: target, op: operation, body: body, digest: sha256.Sum256(body)}
+	sealed := Sealed{
+		ref: target, op: operation, body: body, digest: sha256.Sum256(body), seen: live.Snapshot,
+		title: "", hasTitle: patch.Title != nil,
+	}
+
+	if patch.Title != nil {
+		sealed.title = *patch.Title
+	}
 
 	return sealed, nil
+}
+
+// Send hands the sealed payload to the transport, then appends one audit
+// line. A dry run does neither. A refused or failed send appends no line.
+func (w Writer) Send(ctx context.Context, sealed Sealed, options ApplyOptions) error {
+	if options.DryRun {
+		return nil
+	}
+
+	err := w.Transport.Write(ctx, sealed, options)
+	if err != nil {
+		return toolError(StageWrite, err)
+	}
+
+	err = w.Audit.Append(ctx, entryOf(sealed))
+	if err != nil {
+		return toolError(StageAudit, err)
+	}
+
+	return nil
 }
 
 // check runs stages 1 to 5 and returns the document to send.

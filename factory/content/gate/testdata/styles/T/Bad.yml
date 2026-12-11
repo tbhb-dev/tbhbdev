@@ -1,0 +1,5 @@
+extends: existence
+message: not allowed
+level: error
+tokens:
+  - forbidden
