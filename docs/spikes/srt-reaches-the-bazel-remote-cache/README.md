@@ -58,9 +58,9 @@ Caused by: io.netty.channel.unix.Errors$NativeIoException: newSocketDomain(..) f
 
 The control reproduces the issue's symptom. `srt` prints nothing about a denial. Bazel prints one warning and runs every action locally. The build succeeds, 8 times slower. Only the hit count shows the failure.
 
-On Linux the seccomp filter blocks creation of any `AF_UNIX` socket, so an `allowUnixSockets` list doesn't help. `--remote_proxy` needs that socket. The route therefore depends on `allowAllUnixSockets: true`, the value decision S1 already proposes for the Linux agent VMs.
+On Linux the seccomp filter blocks creation of any `AF_UNIX` socket, so an `allowUnixSockets` list doesn't help. `--remote_proxy` needs that socket. The route depends on `allowAllUnixSockets: true`, the value decision S1 already proposes for the Linux agent VMs.
 
-**macOS: not run.** The macOS rows of AC1 remain open. The design says `allowUnixSockets` has no effect on macOS, which predicts that the forwarder and the flag suffice. That is a prediction and a run must confirm it.
+**macOS: not run.** The macOS rows of AC1 remain open. The design says `allowUnixSockets` has no effect on macOS, which predicts that the forwarder and the flag suffice. A run on macOS has to confirm that prediction.
 
 ## AC2: encryption and the credential helper
 
@@ -77,7 +77,7 @@ http=401 ssl_verify=0
 The credential helper works inside the sandbox when it can read its own folder:
 
 - The helper is a shell script. It reads a token file beside it and prints an `Authorization` header without any network call.
-- The cache answers 401 to a request without the header. With the helper's header the same request gets 404, a clean miss on an all-zero hash, so the cache accepts the header.
+- The cache answers 401 to a request without the header. With the helper's header the same request gets 404, a clean miss on an all-zero hash. The cache accepts the header.
 - Run inside `srt`, the helper printed `{"headers":{"Authorization":["Bearer <redacted>"]}}`.
 - With `denyRead` on the helper's folder, Bazel fails hard: `CredentialHelperException: ... Cannot run program ".../credential-helper": Exec failed, error: 2`, then `Build did NOT complete successfully`. The run policy has to leave that folder readable, and a sandboxed run can then read the cache token.
 
@@ -104,12 +104,12 @@ A process in the sandbox can read any site on the same edge by choosing its name
 
 ## Findings
 
-1. The Linux route works with the forwarder, `--remote_proxy=unix:<socket>` and `allowAllUnixSockets: true`. Cache hits match the unsandboxed build.
+1. The Linux route works with the forwarder, `--remote_proxy=unix:<socket>` and `allowAllUnixSockets: true`. Cache hits match a build outside the sandbox.
 2. On Linux, `allowUnixSockets` can't replace `allowAllUnixSockets` in 0.0.83. A run can connect to any Unix socket it can see, which debt S1 already records.
-3. The socket reaches any site on the cache's edge. A forwarder that checks the server name, or a cache address that no other site shares, would close the gap.
-4. A broken route is quiet. Without the forwarder Bazel warns once and rebuilds locally. A sandboxed run should check the `remote cache hit` count and not rely on the exit code.
-5. The helper's folder has to stay readable in the sandbox, or every cache read fails.
-6. Under open egress, the design's current text for S5 needs no forwarder. This spike covers the closed-egress case that a future egress limit would need. The direct route under open egress needs the library launcher, and this run didn't use it.
+3. A process can connect through the socket to any site on the cache's edge. Checking the server name in the forwarder, or giving the cache an address shared with no other site, would limit it to one host.
+4. A broken route is quiet. Without the forwarder Bazel warns once and rebuilds locally. Check the `remote cache hit` count in a sandboxed run, and don't rely on the exit code.
+5. The policy has to leave the helper's folder readable, or every cache read fails.
+6. Under open egress, the design's current text for S5 drops the forwarder. This spike covers the closed-egress case that a future egress limit would need. The direct route under open egress needs the library launcher, and this run didn't use it.
 
 ## Left open
 
