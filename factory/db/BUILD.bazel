@@ -84,6 +84,7 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = GO_TARGETS,
     cacheable = True,
+    data = ["//factory/db/internal/schema:migrations/0001_schema_info.up.sql"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
