@@ -36,6 +36,7 @@ var (
 	ErrReviewReserve = errors.New("slot reserved for reviews")
 
 	errStarted     = errors.New("run has already started")
+	errHarness     = errors.New("harness exited")
 	errNoHarness   = errors.New("no harness runner is attached")
 	errReviewShape = errors.New("review profile is not supported")
 	errStartRef    = errors.New("start_ref is not supported")
@@ -44,7 +45,7 @@ var (
 // request is the part of a run request that intake reads.
 type request struct {
 	Profile  string `json:"profile"`
-	StartRef string `json:"start_ref"`
+	StartRef string `json:"start_ref"` //nolint:tagliatelle // the request file is snake_case
 }
 
 // Records is a run's own record files, keyed by suffix.
@@ -137,8 +138,13 @@ func intake(raw []byte) error {
 func refusal(err error) error { return fmt.Errorf("run refused: %w", err) }
 
 func (r Run) admitted(ctx context.Context) (int, error) {
-	// A failed sweep never stops a launch; it only runs before admission.
-	_ = r.Host.Sweep(ctx)
+	// A failed sweep is logged and never stops a launch.
+	if r.Host.Sweep(ctx) != nil {
+		err := r.Records.Write("log", "sweep: failed; the launch goes on\n")
+		if err != nil {
+			return r.end(ExitSetup, fmt.Errorf("write log: %w", err))
+		}
+	}
 
 	release, err := r.Host.Reserve()
 	if err != nil {
@@ -162,11 +168,11 @@ func (r Run) admitted(ctx context.Context) (int, error) {
 
 func (r Run) setup(ctx context.Context) (int, error) {
 	steps := []struct {
-		phase string
 		do    func(context.Context) error
+		phase string
 	}{
-		{PhaseCheck, r.Host.Check},
-		{PhaseWorkspace, r.Host.Workspace},
+		{r.Host.Check, PhaseCheck},
+		{r.Host.Workspace, PhaseWorkspace},
 	}
 
 	for _, step := range steps {
@@ -176,7 +182,7 @@ func (r Run) setup(ctx context.Context) (int, error) {
 		}
 
 		if err != nil {
-			return ExitSetup, err
+			return ExitSetup, fmt.Errorf("%s: %w", step.phase, err)
 		}
 	}
 
@@ -188,7 +194,7 @@ func (r Run) setup(ctx context.Context) (int, error) {
 		}
 
 		if err != nil {
-			return ExitSetup, err
+			return ExitSetup, fmt.Errorf("%s: %w", PhaseShims, err)
 		}
 
 		return 0, nil
@@ -213,7 +219,7 @@ func (r Run) harness(ctx context.Context) (int, error) {
 	}
 
 	if code != 0 {
-		return r.end(code, fmt.Errorf("harness exited %d", code))
+		return r.end(code, fmt.Errorf("%w: %d", errHarness, code))
 	}
 
 	return r.end(0, nil)
@@ -230,13 +236,14 @@ func (r Run) phase(name string) error {
 
 // end writes the log line, then the exit code, so a reader of the code finds the reason.
 func (r Run) end(code int, cause error) (int, error) {
+	var logErr error
 	if cause != nil {
-		_ = r.Records.Write("log", cause.Error()+"\n")
+		logErr = r.Records.Write("log", cause.Error()+"\n")
 	}
 
-	err := r.Records.Write("exit_code", fmt.Sprintf("%d\n", code))
+	err := errors.Join(logErr, r.Records.Write("exit_code", fmt.Sprintf("%d\n", code)))
 	if err != nil {
-		return ExitSetup, fmt.Errorf("write exit code: %w", err)
+		return ExitSetup, fmt.Errorf("write end record: %w", err)
 	}
 
 	return code, cause
