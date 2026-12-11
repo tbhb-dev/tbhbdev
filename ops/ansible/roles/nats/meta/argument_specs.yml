@@ -102,6 +102,13 @@ argument_specs:
         required: false
         default: lab
         description: Value of the environment label on the single host class's container.
+      nats_slice:
+        type: str
+        required: false
+        default: ""
+        description: >-
+          systemd slice for a voter's unit and its backup unit, as a drop-in. Set it on a voter that
+          shares its host with other work. The unit stays in the default slice while it is empty.
       nats_otlp_endpoint:
         type: str
         required: false

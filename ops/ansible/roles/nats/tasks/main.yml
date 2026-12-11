@@ -69,6 +69,11 @@
     mode: "0644"
   notify: Restart NATS
 
+- name: Place the server in the shared-host slice
+  ansible.builtin.include_tasks: slice.yml
+  vars:
+    nats_slice_unit: nats.service
+
 - name: Apply the pending restarts
   ansible.builtin.meta: flush_handlers
 
