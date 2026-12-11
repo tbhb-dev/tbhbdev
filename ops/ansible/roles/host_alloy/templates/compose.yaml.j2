@@ -7,7 +7,10 @@ services:
     # The default runtime of the data host is runsc, which cannot reach the Docker socket.
     runtime: runc
     restart: unless-stopped
+    user: "{{ host_alloy_container_id }}:{{ host_alloy_container_id }}"
+    cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    mem_limit: {{ host_alloy_memory }}
     command:
       - run
       - --stability.level=public-preview

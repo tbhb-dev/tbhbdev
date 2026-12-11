@@ -6,6 +6,9 @@
       - host_alloy_environment is match('^[A-Za-z0-9_-]+\Z')
       - host_alloy_temporal_instance is match('^[A-Za-z0-9_.-]+\Z')
       - host_alloy_postgres_instance is match('^[A-Za-z0-9_.-]+\Z')
+      - host_alloy_container_id is integer
+      - host_alloy_container_id > 0
+      - host_alloy_memory is match('^[1-9][0-9]*[bkmg]\Z')
       - host_alloy_mimir_otlp_endpoint is match('^https?://[^\s"]+\Z')
       - host_alloy_loki_otlp_endpoint is match('^https?://[^\s"]+\Z')
       - host_alloy_tempo_otlp_endpoint is match('^https?://[^\s"]+\Z')
