@@ -14,7 +14,9 @@ name: release-components
 # Each image job selects the newest tag of its component and publishes only
 # when that tag's GitHub release has no `release-image.json`. It builds and
 # hashes at `refs/tags/$tag`, so a rerun never builds newer code than the
-# release. It builds the image, pushes it by digest, attests the digest, adds
+# release. It builds the image, pushes it by digest, attests the digest (up to
+# three attempts on a transparency-log 5xx; `release-components-rerun` reruns a
+# run whose only failed step is the attestation), adds
 # the version tags and uploads release-image.json (the digest and Compose hash)
 # to the release. The last step pulls the image without credentials and fails
 # if the package is private, except on the first release of the component. An
@@ -178,13 +180,38 @@ jobs:
             echo "digest=$digest"
           } >>"$GITHUB_OUTPUT"
 
+      # The attest action runs from its own checkout, the same commit that
+      # actions/attest-build-provenance v4.2.2 uses, so a transparency-log 5xx
+      # can be retried in a script. A step that uses an action cannot retry.
+      - name: Fetch the attest action
+        if: steps.release.outputs.tag != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: actions/attest
+          ref: 508db95dd578ae2727ebd6217d5ba78e4fbda05d  # v4.2.1
+          path: .attest-action
+          sparse-checkout: |
+            action.yml
+            dist
+          persist-credentials: false
+
+      # Up to 3 attempts, only on a transparency-log 5xx. The script comes from
+      # the triggering commit, as the one that uploads release-image.json does.
       - name: Attest the pushed digest
         if: steps.release.outputs.tag != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
-        with:
-          subject-name: ${{ env.REPOSITORY }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
+        shell: bash
+        env:
+          INPUT_SUBJECT-NAME: ${{ env.REPOSITORY }}
+          INPUT_SUBJECT-DIGEST: ${{ steps.push.outputs.digest }}
+          INPUT_PUSH-TO-REGISTRY: 'true'
+          INPUT_CREATE-STORAGE-RECORD: 'true'
+          INPUT_SHOW-SUMMARY: 'true'
+          INPUT_GITHUB-TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-http-header-size=32768
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:.github/attest-retry.sh" >"$RUNNER_TEMP/attest-retry.sh"
+          bash "$RUNNER_TEMP/attest-retry.sh" node .attest-action/dist/index.js
 
       - name: Add the version tags
         if: steps.release.outputs.tag != ''
