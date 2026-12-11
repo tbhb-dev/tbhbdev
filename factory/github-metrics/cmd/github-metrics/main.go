@@ -390,8 +390,13 @@ func runHealthcheck(addr string, stderr io.Writer) int {
 	streams := output.Streams{Stdout: io.Discard, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
 
 	writer, resolveErr := output.Resolve(nil, output.Plain, nil, streams)
-	if resolveErr == nil {
-		_ = writer.Diagnostic(err)
+	if resolveErr != nil {
+		return 1
+	}
+
+	diagErr := writer.Diagnostic(err)
+	if diagErr != nil {
+		return 1
 	}
 
 	return 1
