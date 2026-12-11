@@ -36,7 +36,7 @@ func TestLeafExitCodes(t *testing.T) {
 		{versionLeaf, []string{versionLeaf}, 0},
 		{"version with a bad flag", []string{versionLeaf, "--nope"}, 2},
 		{"root with a bad flag", []string{"--bogus"}, 2},
-		{"no leaf", nil, 2},
+		{"no leaf", []string{}, 2},
 		{"unknown leaf", []string{"bogus"}, 2},
 	}
 
@@ -58,7 +58,7 @@ func TestBareRunReportsUsage(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 
-	code := cli.Run(t.Context(), nil, &stdout, &stderr, noEnv)
+	code := cli.Run(t.Context(), []string{}, &stdout, &stderr, noEnv)
 	if code != 2 {
 		t.Fatalf("exit %d, want 2: %s", code, stderr.String())
 	}
