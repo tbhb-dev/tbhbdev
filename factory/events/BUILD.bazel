@@ -63,6 +63,11 @@ go_deadcode_test(
 go_fix_test(
     name = "go_fix_test",
     srcs = GO_TARGETS,
+    data = [
+        "//factory/events/internal/adapters/jetstream:testdata/operator.conf",
+        "//factory/events/internal/adapters/jetstream:testdata/user.jwt",
+        "//factory/events/internal/adapters/jetstream:testdata/user.seed",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@events_go_mod_proxy//:proxy",

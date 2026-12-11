@@ -552,7 +552,7 @@ func TestConcurrentMilestoneClaims(t *testing.T) {
 }
 
 func TestRepairFloorIsStampedOnFirstCall(t *testing.T) {
-	t.Setenv("RECONCILE_FLOOR_RESET", "0")
+	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "store.db")
 	now := time.Date(2026, time.November, 15, 12, 0, 0, 123, time.UTC)
@@ -573,20 +573,18 @@ func TestRepairFloorIsStampedOnFirstCall(t *testing.T) {
 }
 
 func TestRepairFloorResetOnce(t *testing.T) {
-	t.Setenv("RECONCILE_FLOOR_RESET", "0")
+	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "store.db")
 	now := time.Date(2026, time.November, 15, 12, 0, 0, 123, time.UTC)
 	clock := func() time.Time { return now }
-	repo := openAt(t, path, clock)
+	repo := openAt(t, path, clock, store.WithFloorReset(false))
 	checkRepairFloor(t, repo, now)
 	closeStore(t, repo)
 
-	t.Setenv("RECONCILE_FLOOR_RESET", "1")
-
 	now = now.Add(time.Hour)
 	started := now
-	repo = openAt(t, path, clock)
+	repo = openAt(t, path, clock, store.WithFloorReset(true))
 
 	now = now.Add(time.Minute)
 
@@ -597,15 +595,14 @@ func TestRepairFloorResetOnce(t *testing.T) {
 	checkRepairFloor(t, repo, started)
 	closeStore(t, repo)
 
-	t.Setenv("RECONCILE_FLOOR_RESET", "0")
-	repo = openAt(t, path, clock)
+	repo = openAt(t, path, clock, store.WithFloorReset(false))
 	checkRepairFloor(t, repo, started)
 }
 
-func openAt(t *testing.T, path string, now func() time.Time) *store.Bolt {
+func openAt(t *testing.T, path string, now func() time.Time, opts ...store.Option) *store.Bolt {
 	t.Helper()
 
-	repo, err := store.OpenAt(path, now)
+	repo, err := store.OpenAt(path, now, opts...)
 	if err != nil {
 		t.Fatalf("OpenAt: %v", err)
 	}

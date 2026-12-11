@@ -4,7 +4,10 @@
 # cspell:words creack stretchr
 
 ---
-# The command wires sources to the capacity model and metrics export.
+# Four layers: cmd and cli wire the process, domain holds the policy, and
+# adapters read the sources and export the metrics. The edges below are the
+# only ones allowed. Domain packages import no adapter, and adapters import no
+# wiring, so each edge points from wiring to adapters to domain.
 version: 3
 
 allow:
@@ -12,14 +15,19 @@ allow:
   deepScan: false
 
 components:
+  # Wiring.
   cmd: {in: cmd/agent-capacity}
+  cli: {in: internal/cli}
+  # Domain.
   capacity: {in: internal/capacity}
+  probe: {in: internal/domain/probe}
   spool: {in: internal/spool}
+  # Adapters.
   session: {in: internal/session}
   claude: {in: internal/source/claude}
   agy: {in: internal/source/agy}
-  export: {in: internal/export}
   codex: {in: internal/source/codex}
+  export: {in: internal/export}
 
 vendors:
   files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
@@ -37,10 +45,15 @@ vendors:
 # go-arch-lint requires a non-empty dependency list for each component.
 deps:
   cmd:
-    mayDependOn: [cmd, capacity, export, codex, spool, claude, agy, session]
-    canUse: [files, otel, otel-root, otel-contrib, testify, support, config]
+    mayDependOn: [cli]
+  cli:
+    mayDependOn: [cli, capacity, probe, export, codex, spool, claude, agy, session]
+    canUse: [otel, otel-root, otel-contrib, testify, support, config]
   capacity:
     mayDependOn: [capacity]
+    canUse: [testify]
+  probe:
+    mayDependOn: [capacity, probe]
     canUse: [testify]
   export:
     mayDependOn: [capacity, export]

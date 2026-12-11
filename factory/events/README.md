@@ -8,6 +8,12 @@ A walking skeleton for the events service, built as `tbhbdev-events`. It runs wi
 
 Listen address: `--listen` or `TBHBDEV_EVENTS_LISTEN`, default `:8080`.
 
+`serve` can start without repository patterns while webhook wiring is pending.
+Use `TBHBDEV_EVENTS_REPOSITORIES` or `--repositories` to supply a comma-separated list of `owner/name` patterns, such as `tbhb-dev/*,!tbhb-dev/*-spike`.
+An explicit `--repositories` value overrides the environment, and `serve` checks any nonempty list at startup.
+The adapter acknowledges and logs deliveries from repositories that fall outside the list or match an exclusion.
+Organization events without a repository pass through.
+
 The leaves run on the shared factory support packages: `command` builds the root, `errs` maps errors to exit codes, and `output` writes results and diagnostics.
 
 The JetStream adapter provisions the `EVENTS` and `PARKED` streams and the `events-state` bucket. It publishes each verified request body unchanged on `events.<provider>.<event>`, with the delivery metadata (`Event-Provider`, `Event-Name`, `Event-Delivery`, `Event-Received-At`, `Event-Signature-Verified`, `Event-Body-SHA256`) in headers and `<provider>:<delivery>` as the message ID. A repeat with the same body succeeds, another body fails with `ErrBodyConflict`, and an unacknowledged publish fails after five seconds. A body over 26 MiB less a 64 KiB header reserve fails with `ErrStoreLimit`, and the server's `max_payload` must be at least 26 MiB. `serve` leaves it unused for now.

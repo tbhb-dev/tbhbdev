@@ -25,9 +25,12 @@ GO_TARGETS = [
     "//factory/agent-capacity/internal/source/agy",
     "//factory/agent-capacity/internal/source/agy:agy_test",
     "//factory/agent-capacity/cmd/agent-capacity",
-    "//factory/agent-capacity/cmd/agent-capacity:agent-capacity_test",
+    "//factory/agent-capacity/internal/cli",
+    "//factory/agent-capacity/internal/cli:cli_test",
     "//factory/agent-capacity/internal/capacity",
     "//factory/agent-capacity/internal/capacity:capacity_test",
+    "//factory/agent-capacity/internal/domain/probe",
+    "//factory/agent-capacity/internal/domain/probe:probe_test",
     "//factory/agent-capacity/internal/export",
     "//factory/agent-capacity/internal/export:export_test",
     "//factory/agent-capacity/internal/source/codex",
@@ -131,7 +134,7 @@ gomutants_test(
     name = "gomutants_test",
     cpus = 2,
     data = [
-        "//factory/agent-capacity/cmd/agent-capacity:testdata/agy-usage.json",
+        "//factory/agent-capacity/internal/cli:testdata/agy-usage.json",
         "//factory/agent-capacity/internal/session:session_testdata",
         "//factory/agent-capacity/internal/source/agy:testdata/usage-data.json",
     ],
@@ -157,12 +160,12 @@ gomutants_test(
 # Every outcome of every condition in the command package.
 gobco_test(
     name = "agent_capacity_gobco_test",
-    data = ["//factory/agent-capacity/cmd/agent-capacity:testdata/agy-usage.json"],
+    data = ["//factory/agent-capacity/internal/cli:testdata/agy-usage.json"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
     siblings = _SIBLING_MODULES,
-    tests = ["//factory/agent-capacity/cmd/agent-capacity:agent-capacity_test"],
+    tests = ["//factory/agent-capacity/internal/cli:cli_test"],
 )
 
 gobco_test(
@@ -171,6 +174,14 @@ gobco_test(
     go_sum = ":go.sum",
     proxy = "@agent_capacity_go_mod_proxy//:proxy",
     tests = ["//factory/agent-capacity/internal/capacity:capacity_test"],
+)
+
+gobco_test(
+    name = "probe_gobco_test",
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@agent_capacity_go_mod_proxy//:proxy",
+    tests = ["//factory/agent-capacity/internal/domain/probe:probe_test"],
 )
 
 gobco_test(

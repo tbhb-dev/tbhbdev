@@ -46,6 +46,14 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
             assert IMAGE_DIGEST_RE.fullmatch(service["image"])
 
 
+def test_every_service_takes_oom_score_adj_from_a_variable(
+    compose: dict[str, Any],
+) -> None:
+    for name, service in compose["services"].items():
+        prefix = "POSTGRES_" + name.upper().replace("-", "_")
+        assert service["oom_score_adj"] == f"${{{prefix}_OOM_SCORE_ADJ:-0}}", name
+
+
 def test_images_are_pinned_by_real_digest(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
         if name in LOCALLY_BUILT_SERVICES:

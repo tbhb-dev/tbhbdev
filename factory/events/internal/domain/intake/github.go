@@ -8,7 +8,10 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/events/envelope"
@@ -34,14 +37,57 @@ func CheckMAC(secret, body, digest []byte) bool {
 	return hmac.Equal(mac.Sum(nil), digest)
 }
 
-// GitHub sends the authenticated request bytes to the store, with the
-// delivery metadata, as they were received. A ping is stored like any event.
-func GitHub(ctx context.Context, store Store, event, delivery string, body []byte, receivedAt time.Time) error {
+// GitHub holds the policy and dependencies for authenticated GitHub deliveries.
+type GitHub struct {
+	Store        Store
+	Logger       *slog.Logger
+	Repositories Repositories
+}
+
+// Ingest sends the unchanged bytes of accepted GitHub deliveries to the store.
+func (g GitHub) Ingest(ctx context.Context, event, delivery string, body []byte, receivedAt time.Time) error {
 	if !envelope.ValidGitHubEvent(event) || !envelope.ValidGitHubDelivery(delivery) || len(body) == 0 {
 		return ErrPayload
 	}
 
-	return store(ctx, envelope.Envelope{
+	var fields map[string]json.RawMessage
+
+	err := json.Unmarshal(body, &fields)
+	if err != nil {
+		return fmt.Errorf("%w: decode GitHub payload: %w", ErrPayload, err)
+	}
+
+	var scope map[string]json.RawMessage
+
+	if raw, found := fields["repository"]; found {
+		err = json.Unmarshal(raw, &scope)
+	}
+
+	if err != nil {
+		return fmt.Errorf("%w: decode GitHub repository: %w", ErrPayload, err)
+	}
+
+	var repository *string
+
+	if scope != nil {
+		repository = new(string)
+	}
+
+	if name, found := scope["full_name"]; found {
+		err = json.Unmarshal(name, repository)
+		if err != nil {
+			return fmt.Errorf("%w: decode GitHub repository name: %w", ErrPayload, err)
+		}
+	}
+
+	if repository != nil && !g.Repositories.allows(*repository) {
+		g.Logger.InfoContext(ctx, "dropped GitHub delivery outside configured repositories",
+			"repository", *repository, "delivery", delivery)
+
+		return nil
+	}
+
+	return g.Store(ctx, envelope.Envelope{
 		Provider:   "github",
 		Event:      event,
 		Delivery:   delivery,

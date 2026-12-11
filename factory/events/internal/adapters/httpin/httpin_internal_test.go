@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -53,16 +54,28 @@ func status(t *testing.T, handler http.Handler, req *http.Request, want int) {
 	}
 }
 
+func githubIntake(tb testing.TB, patterns string, store intake.Store, logs io.Writer) intake.GitHub {
+	tb.Helper()
+
+	repositories, err := intake.ParseRepositories(patterns)
+	if err != nil {
+		tb.Fatalf("parse repository patterns: %v", err)
+	}
+
+	return intake.GitHub{Store: store, Logger: slog.New(slog.NewTextHandler(logs, nil)), Repositories: repositories}
+}
+
 func TestGitHubIntake(t *testing.T) {
 	t.Parallel()
 
 	var stored envelope.Envelope
 
-	handler := Public(func(_ context.Context, event envelope.Envelope) error {
+	github := githubIntake(t, "org/repo", func(_ context.Context, event envelope.Envelope) error {
 		stored = event
 
 		return nil
-	}, []byte(key))
+	}, io.Discard)
+	handler := Public(github, []byte(key))
 
 	// Spacing and key order are kept.
 	const raw = `{ "repository":{"full_name":"org/repo"}, "action":"opened" }`
@@ -85,11 +98,66 @@ func TestGitHubIntake(t *testing.T) {
 	}
 
 	// A 25 MB body publishes byte for byte; one past the budget does not.
-	large := strings.Repeat("x", 25_000_000)
+	const (
+		prefix = `{"repository":{"full_name":"org/repo"},"padding":"`
+		suffix = `"}`
+	)
+
+	large := prefix + strings.Repeat("x", 25_000_000-len(prefix)-len(suffix)) + suffix
 	status(t, handler, signed(t, large), http.StatusAccepted)
 
 	if string(stored.Payload) != large {
 		t.Fatal("25 MB body changed")
+	}
+}
+
+func TestGitHubRepositoryFiltering(t *testing.T) {
+	t.Parallel()
+
+	const (
+		exact = "tbhb-dev/repo-a,tbhb-dev/repo-b"
+		glob  = "tbhb-dev/*,!tbhb-dev/*-spike"
+	)
+
+	for _, test := range []struct {
+		patterns   string
+		repository string
+		wantStore  bool
+	}{
+		{exact, "tbhb-dev/repo-a", true},
+		{exact, "tbhb-dev/repo-b", true},
+		{exact, "TBHB-DEV/Repo-B", true},
+		{exact, "tbhb-dev/repo-c", false},
+		{glob, "tbhb-dev/repo-c", true},
+		{glob, "tbhb-dev/repo-spike", false},
+		{glob, "another-org/repo-c", false},
+		{"!tbhb-dev/*-spike,tbhb-dev/*", "tbhb-dev/repo-spike", false},
+		{exact, "", true},
+	} {
+		var logs strings.Builder
+
+		stored := false
+		github := githubIntake(t, test.patterns, func(context.Context, envelope.Envelope) error {
+			stored = true
+
+			return nil
+		}, &logs)
+		body := `{"organization":{"login":"tbhb-dev"}}`
+
+		if test.repository != "" {
+			body = `{"repository":{"full_name":"` + test.repository + `"}}`
+		}
+
+		status(t, Public(github, []byte(key)), signed(t, body), http.StatusAccepted)
+
+		if stored != test.wantStore {
+			t.Errorf("%q with patterns %q: stored %v, want %v", test.repository, test.patterns, stored, test.wantStore)
+		}
+
+		logged := strings.Contains(logs.String(), "repository="+test.repository)
+		if logged == test.wantStore {
+			t.Errorf("%q with patterns %q: unexpected drop log %q", test.repository, test.patterns, logs.String())
+		}
 	}
 }
 
@@ -101,7 +169,8 @@ func TestGitHubRejections(t *testing.T) {
 
 		return nil
 	}
-	handler := Public(store, []byte(key))
+	github := githubIntake(t, "org/repo", store, io.Discard)
+	handler := Public(github, []byte(key))
 
 	for _, test := range []struct {
 		body   string
@@ -117,6 +186,8 @@ func TestGitHubRejections(t *testing.T) {
 		{"{}", eventHeader, "Issues", http.StatusBadRequest},
 		{"{}", deliveryHeader, "", http.StatusBadRequest},
 		{"", "", "", http.StatusBadRequest},
+		{"{", "", "", http.StatusBadRequest},
+		{`{"repository":{}}`, "", "", http.StatusAccepted},
 	} {
 		req := signed(t, test.body)
 		if test.header != "" {
@@ -142,8 +213,7 @@ func TestGitHubRejections(t *testing.T) {
 	status(t, handler, get, http.StatusNotFound)
 	other := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/grafana", nil)
 	status(t, handler, other, http.StatusNotFound)
-
-	status(t, Public(store, []byte(" ")), signed(t, "{}"), http.StatusNotFound)
+	status(t, Public(github, []byte(" ")), signed(t, "{}"), http.StatusNotFound)
 }
 
 func TestGitHubStoreStatus(t *testing.T) {
@@ -157,9 +227,10 @@ func TestGitHubStoreStatus(t *testing.T) {
 		{intake.ErrStoreLimit, http.StatusRequestEntityTooLarge},
 		{errors.ErrUnsupported, http.StatusServiceUnavailable},
 	} {
-		store := func(context.Context, envelope.Envelope) error { return test.err }
-		handler := Public(store, []byte(key))
-		status(t, handler, signed(t, "{}"), test.want)
+		github := githubIntake(t, "org/repo", func(context.Context, envelope.Envelope) error {
+			return test.err
+		}, io.Discard)
+		status(t, Public(github, []byte(key)), signed(t, "{}"), test.want)
 	}
 }
 
@@ -174,11 +245,11 @@ func FuzzGitHubUnsigned(f *testing.F) {
 
 		req.Header.Set(hubSignature, signature)
 
-		handler := Public(func(context.Context, envelope.Envelope) error {
+		github := githubIntake(t, "org/repo", func(context.Context, envelope.Envelope) error {
 			t.Fatal("stored a body without a valid signature")
 
 			return nil
-		}, []byte(key))
-		handler.ServeHTTP(httptest.NewRecorder(), req)
+		}, io.Discard)
+		Public(github, []byte(key)).ServeHTTP(httptest.NewRecorder(), req)
 	})
 }
