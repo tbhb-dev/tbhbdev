@@ -149,12 +149,17 @@ func TestPassLookbackAndCheckpoint(t *testing.T) {
 	}
 }
 
-func TestPassPageBound(t *testing.T) {
+func TestPassListsEveryPageBackToTheCheckpoint(t *testing.T) {
 	t.Parallel()
 
 	pages := make([][]redelivery.Delivery, 0, 12)
 	for i := range int64(12) {
-		pages = append(pages, []redelivery.Delivery{delivery(990-i, 200)})
+		status := 200
+		if i == 11 {
+			status = 502
+		}
+
+		pages = append(pages, []redelivery.Delivery{delivery(990-i, status)})
 	}
 
 	github := newFake(pages...)
@@ -162,8 +167,8 @@ func TestPassPageBound(t *testing.T) {
 
 	mustPass(t, github, checkpoint)
 
-	if github.listed != redelivery.MaxPages || checkpoint.id != 990 {
-		t.Fatalf("pages %d, checkpoint %d", github.listed, checkpoint.id)
+	if github.listed != len(pages) || !slices.Equal(github.requested, []int64{979}) || checkpoint.id != 990 {
+		t.Fatalf("pages %d, requested %v, checkpoint %d", github.listed, github.requested, checkpoint.id)
 	}
 }
 

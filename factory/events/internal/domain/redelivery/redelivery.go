@@ -15,12 +15,12 @@ import (
 	"time"
 )
 
-// The bounds of one pass. The hourly bound is the budget of the GitHub port.
+// The bounds of one pass. The hourly bound is the budget of the GitHub port,
+// which also ends a listing: a page cap would leave the older deliveries unread
+// and the checkpoint would skip them.
 const (
 	// Lookback is how far back a pass with no checkpoint lists.
 	Lookback = time.Hour
-	// MaxPages is the most pages of deliveries a pass lists.
-	MaxPages = 10
 	// MaxRedeliveries is the most redelivery requests a pass sends.
 	MaxRedeliveries = 20
 )
@@ -132,16 +132,15 @@ func Pass(ctx context.Context, github GitHub, checkpoint Checkpoint, now time.Ti
 }
 
 // list returns the deliveries newer than since. Without a checkpoint it stops
-// at the first delivery older than the lookback. The page bound ends the
-// listing and returns what was listed. A stop returns ErrStopped and no
-// deliveries, because the listing is newest first and a partial one is missing
-// the older deliveries.
+// at the first delivery older than the lookback. It reads every page back to
+// that point. A stop returns ErrStopped and no deliveries, because the listing
+// is newest first and a partial one is missing the older deliveries.
 func list(ctx context.Context, github GitHub, since int64, lookback time.Time) ([]Delivery, error) {
 	var window []Delivery
 
 	cursor := ""
 
-	for range MaxPages {
+	for {
 		page, err := github.List(ctx, cursor)
 		if err != nil {
 			return nil, fmt.Errorf("list deliveries: %w", err)
@@ -156,13 +155,11 @@ func list(ctx context.Context, github GitHub, since int64, lookback time.Time) (
 		}
 
 		if page.Next == "" {
-			break
+			return window, nil
 		}
 
 		cursor = page.Next
 	}
-
-	return window, nil
 }
 
 func save(ctx context.Context, checkpoint Checkpoint, last, since int64) error {
