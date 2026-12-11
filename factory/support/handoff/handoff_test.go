@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -15,9 +16,11 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/handoff"
 )
 
-var errUnknown = errors.New("no such build")
-
-var errLink = errors.New("ssh link failed")
+var (
+	errUnknown = errors.New("no such build")
+	errLink    = errors.New("ssh link failed")
+	errFull    = errors.New("no free slot")
+)
 
 // box is a host the launch can target.
 type box struct{ name, arch, account string }
@@ -102,13 +105,12 @@ type rig struct {
 	remote *fakeHost
 	full   map[string]bool
 	out    *bytes.Buffer
-	err    *bytes.Buffer
 	launch *handoff.Launch[box]
 }
 
 func (r *rig) admit(_ context.Context, host box) (string, error) {
 	if r.full[host.name] {
-		return "", errors.New(host.name + ": no free slot")
+		return "", fmt.Errorf("%s: %w", host.name, errFull)
 	}
 
 	return "", nil
@@ -123,14 +125,13 @@ func newRig(hosts ...box) *rig {
 		},
 		full:   map[string]bool{},
 		out:    new(bytes.Buffer),
-		err:    new(bytes.Buffer),
 		launch: nil,
 	}
 
 	tick := &clock{now: start}
 	run.launch = &handoff.Launch[box]{
 		Admit: run.admit, Build: release, Remote: run.remote, Now: func() time.Time { return tick.now },
-		Sleep: tick.sleep, Out: run.out, Err: run.err, SlowPhase: "shims",
+		Sleep: tick.sleep, Out: run.out, Err: run.out, SlowPhase: "shims",
 		HarnessCodes: []int{slotFull, reviewReserve}, Name: "run-1", Candidates: hosts,
 		Deadline: start.Add(10 * time.Second),
 	}
@@ -144,7 +145,7 @@ func (r *rig) expect(t *testing.T, want int, fragment string) {
 
 	code := r.launch.Execute(t.Context(), noFiles())
 	if code != want || !strings.Contains(r.out.String(), fragment) {
-		t.Errorf("code = %d, want %d; out %q (want %q), err %q", code, want, r.out.String(), fragment, r.err.String())
+		t.Errorf("code = %d, want %d; out %q (want %q)", code, want, r.out.String(), fragment)
 	}
 }
 
@@ -178,12 +179,12 @@ func TestLaunchSendsNothingWhenRefused(t *testing.T) {
 		run.expect(t, handoff.ExitRefused, "")
 
 		if len(run.remote.sent) != 0 {
-			t.Errorf("sent = %v, err %q", run.remote.sent, run.err.String())
+			t.Errorf("sent = %v, out %q", run.remote.sent, run.out.String())
 		}
 	}
 
-	if !strings.Contains(full.err.String(), "a: no free slot") {
-		t.Errorf("err = %q", full.err.String())
+	if !strings.Contains(full.out.String(), "a: no free slot") {
+		t.Errorf("err = %q", full.out.String())
 	}
 }
 
