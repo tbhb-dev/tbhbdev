@@ -6,6 +6,7 @@
 import argparse
 import ipaddress
 import json
+import re
 from pathlib import Path
 
 # Each router: its host (the public domain, `factory.<internal>`,
@@ -44,6 +45,28 @@ def listen_address(value: str) -> str:
             "listen address must be one host address, not 0.0.0.0"
         )
     return str(address)
+
+
+def mem_limit(value: str) -> str:
+    """Accept a Compose memory size such as 128m."""
+    if not re.fullmatch(r"[1-9][0-9]*[bkmg]", value):
+        raise argparse.ArgumentTypeError(
+            f"memory limit {value!r} is not a size such as 128m"
+        )
+    return value
+
+
+def oom_score_adj(value: str) -> int:
+    """Accept an OOM score adjustment from -1000 to 1000."""
+    try:
+        score = int(value)
+    except ValueError:
+        score = 1001
+    if not -1000 <= score <= 1000:
+        raise argparse.ArgumentTypeError(
+            f"oom score adjustment {value!r} is not an integer from -1000 to 1000"
+        )
+    return score
 
 
 def static_config(ca_server: str | None) -> dict[str, object]:
@@ -109,6 +132,12 @@ def main() -> None:
         "--temporal-host",
         help="Temporal route name, default temporal.<internal-domain>",
     )
+    parser.add_argument(
+        "--mem-limit", type=mem_limit, help="memory limit, for example 128m"
+    )
+    parser.add_argument(
+        "--oom-score-adj", type=oom_score_adj, help="OOM score adjustment"
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -126,7 +155,12 @@ def main() -> None:
         ),
     ):
         (args.out / name).write_text(json.dumps(document, indent=2) + "\n")
-    (args.out / "compose.env").write_text(f"TRAEFIK_LISTEN_ADDR={args.listen_addr}\n")
+    env = [f"TRAEFIK_LISTEN_ADDR={args.listen_addr}"]
+    if args.mem_limit:
+        env.append(f"TRAEFIK_MEM_LIMIT={args.mem_limit}")
+    if args.oom_score_adj is not None:
+        env.append(f"TRAEFIK_OOM_SCORE_ADJ={args.oom_score_adj}")
+    (args.out / "compose.env").write_text("\n".join(env) + "\n")
 
 
 if __name__ == "__main__":

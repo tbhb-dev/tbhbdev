@@ -869,3 +869,26 @@ func TestRunRepairsReopenedClose(t *testing.T) {
 		t.Fatalf("result = %+v, err = %v, recorded = %+v", got, err, record)
 	}
 }
+
+func TestRunSkipsRepositoriesOutsideScope(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.January, 2, 12, 0, 0, 0, time.UTC)
+
+	var fake runFake
+
+	fake.repos = []string{"example/x", "example/x-spike", "other/y"}
+	fake.watermarks = map[string]time.Time{}
+	fake.walk = walkOf(now)
+
+	lister := reconcile.NewScopedLister(&fake, scope(t, "example/*,!example/*-spike"))
+
+	got, err := reconcile.Run(t.Context(), lister, &fake, &fake, &fake, runClock(now))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Equal(fake.walked, []string{"example/x"}) || got.Repositories != 1 {
+		t.Fatalf("walked = %v, repositories = %d, want only example/x", fake.walked, got.Repositories)
+	}
+}

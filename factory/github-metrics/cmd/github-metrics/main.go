@@ -15,6 +15,12 @@
 // private key file. Set all three to configure reconciliation.
 // GITHUB_API_URL is the GitHub API base and defaults to https://api.github.com.
 //
+// TBHBDEV_GITHUB_METRICS_REPOSITORIES and the --repositories flag, which
+// overrides it, list the repositories the service acts on, in the shared
+// repofilter syntax. The webhook receiver, the reconcile walk and the CI
+// backfill ignore every other repository. An unset, empty or invalid list
+// stops the service from starting.
+//
 // LISTEN_ADDR is the listen address and defaults to :8080. The health check
 // probes that address, or loopback when its host is a wildcard.
 //
@@ -40,6 +46,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
 	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
@@ -53,6 +60,7 @@ import (
 )
 
 const (
+	repositoriesEnv = "TBHBDEV_GITHUB_METRICS_REPOSITORIES"
 	version         = "0.0.0-dev"
 	shutdownTimeout = 10 * time.Second
 	probeTimeout    = 3 * time.Second
@@ -68,6 +76,8 @@ var (
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "probe the health endpoint and exit")
+	repositories := flag.String("repositories", os.Getenv(repositoriesEnv),
+		"comma-separated owner/name patterns with * globs and ! exclusions (env: "+repositoriesEnv+")")
 
 	flag.Parse()
 
@@ -83,7 +93,7 @@ func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, addr, log)
+	err := run(ctx, addr, *repositories, log)
 
 	stop()
 
@@ -93,7 +103,12 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, addr string, log *slog.Logger) error {
+func run(ctx context.Context, addr, repositories string, log *slog.Logger) error {
+	scope, scopeErr := repofilter.Parse(repositories)
+	if scopeErr != nil {
+		return fmt.Errorf("configure --repositories or %s: %w", repositoriesEnv, scopeErr)
+	}
+
 	var metrics telemetry.Settings
 
 	if strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "" {
@@ -117,6 +132,8 @@ func run(ctx context.Context, addr string, log *slog.Logger) error {
 		return err
 	}
 
+	backfillCfg.Scope = scope
+
 	secret, err := webhookSecret()
 	if err != nil {
 		return err
@@ -132,9 +149,9 @@ func run(ctx context.Context, addr string, log *slog.Logger) error {
 		return errors.Join(err, repo.Close())
 	}
 
-	srv := receiver.NewServer(addr, receiver.Handler(secret, repo, log))
+	srv := receiver.NewServer(addr, receiver.Handler(secret, repo, scope, log))
 
-	return errors.Join(serve(ctx, srv, repo, log, cfg, backfillCfg, metrics), repo.Close())
+	return errors.Join(serve(ctx, srv, repo, log, cfg, scope, backfillCfg, metrics), repo.Close())
 }
 
 func serve(
@@ -143,6 +160,7 @@ func serve(
 	repo *store.Bolt,
 	log *slog.Logger,
 	cfg reconcileConfig,
+	scope repofilter.Filter,
 	backfillCfg reconcile.CIConfig,
 	metrics telemetry.Settings,
 ) error {
@@ -156,7 +174,7 @@ func serve(
 		return fmt.Errorf("set up telemetry: %w", err)
 	}
 
-	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, cfg, meter, repo, log)
+	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, cfg, scope, meter, repo, log)
 	if err != nil {
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 		defer cancel()
@@ -164,7 +182,7 @@ func serve(
 		return errors.Join(err, shutdownTelemetry(shutdownCtx))
 	}
 
-	queueWorker := newWorker(repo, consumer, log, relay, metrics.Enabled)
+	queueWorker := newWorker(repo, scopedRecorder{next: consumer, scope: scope}, log, relay, metrics.Enabled)
 
 	workerErr := startWorker(ctx, stop, queueWorker)
 	reconcileErr := startReconciler(ctx, loop, stop)

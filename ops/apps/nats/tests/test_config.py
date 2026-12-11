@@ -227,6 +227,17 @@ def test_jetstream_is_on_for_voters_and_single_only(
         assert ("jetstream {" in text) is expected
 
 
+@pytest.mark.parametrize("node_class", ["voter", "storage", "single"])
+def test_payload_and_pending_limits_are_set_for_every_class(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    config = render(tmp_path, trust, node_class, routes=ROUTES)
+    text = config.read_text()
+    assert "\nmax_payload: 27262976\n" in text
+    assert "\nmax_pending: 134217728\n" in text
+    _check_with_the_server(config)
+
+
 @pytest.mark.parametrize("limit", ["64MB", 67108864])
 def test_max_memory_store_comes_from_a_variable(
     tmp_path: Path, trust: dict[str, Any], limit: str | int
@@ -311,6 +322,7 @@ def test_voter_and_storage_configs_are_unchanged(
     }
     head = (
         'server_name: "n1"\nhost: "10.0.0.5"\nport: 4222\n\n'
+        "max_payload: 27262976\nmax_pending: 134217728\n\n"
         'lame_duck_duration: "2m"\nlame_duck_grace_period: "10s"\n\n'
         'log_file: "/l"\nlog_size_limit: 1\nlog_max_num: 7\n\n'
         'cluster {\n  name: "tbhb"\n  host: "10.0.0.5"\n  port: 6222\n'

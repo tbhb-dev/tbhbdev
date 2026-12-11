@@ -302,3 +302,50 @@ def test_traefik_trusts_the_root_installed_beside_its_config(
     service = _compose(tmp_path, environment)["services"]["traefik"]
     # The config directory mounts at /etc/traefik, where the play installs the root.
     assert service["environment"]["LEGO_CA_CERTIFICATES"] == "/etc/traefik/root_ca.crt"
+
+
+def test_the_limit_flags_set_the_memory_limit_and_oom_score_adj(
+    tmp_path: Path,
+) -> None:
+    result = _render(
+        tmp_path,
+        ADDRESS,
+        "dqt.tbhb.dev",
+        "dqt.tbhb.cloud",
+        "wildcard",
+        "--mem-limit",
+        "128m",
+        "--oom-score-adj",
+        "500",
+    )
+    assert result.returncode == 0, result.stderr
+    env = dict(
+        line.split("=", 1) for line in (tmp_path / "compose.env").read_text().split()
+    )
+    service = yaml.safe_load(_interpolate(COMPOSE.read_text(), env))["services"][
+        "traefik"
+    ]
+    assert service["mem_limit"] == "128m"
+    assert str(service["oom_score_adj"]) == "500"
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_without_limit_flags_the_compose_defaults_stand(
+    tmp_path: Path, environment: str
+) -> None:
+    service = _compose(tmp_path, environment)["services"]["traefik"]
+    assert "TRAEFIK_MEM_LIMIT" not in (tmp_path / "compose.env").read_text()
+    assert service["mem_limit"] == "256m"
+    assert str(service["oom_score_adj"]) == "0"
+
+
+@pytest.mark.parametrize(
+    "flag, value", [("--mem-limit", "lots"), ("--oom-score-adj", "1001")]
+)
+def test_a_malformed_limit_is_refused(tmp_path: Path, flag: str, value: str) -> None:
+    result = _render(
+        tmp_path, ADDRESS, "dqt.tbhb.dev", "dqt.tbhb.cloud", "wildcard", flag, value
+    )
+    assert result.returncode != 0
+    assert flag in result.stderr
+    assert list(tmp_path.iterdir()) == []
