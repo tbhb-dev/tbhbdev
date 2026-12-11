@@ -12,6 +12,5 @@
   "facts": {},
   "trailers": [{"key": "Generated-by", "value": {"kind": "LLM", "blob_count": 1, "attributes": [
     {"key": "harness", "value": "codex"}, {"key": "model", "value": "example"}
-  ]}}],
-  "git_round_trip": true
+  ]}}]
 }
