@@ -10,6 +10,12 @@ allow:
 
 vendors:
   cobra: {in: github.com/spf13/cobra}
+  envelope: {in: go.tbhb.dev/tbhbdev/factory/events/envelope}
+  nats:
+    in:
+      - github.com/nats-io/nats.go
+      - github.com/nats-io/nats.go/**
+      - github.com/nats-io/nats-server/v2/server
   command: {in: go.tbhb.dev/tbhbdev/factory/support/command}
   errs: {in: go.tbhb.dev/tbhbdev/factory/support/errs}
   output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
@@ -21,6 +27,9 @@ components:
   cli: {in: internal/cli}
   leaf: {in: internal/cmd}
   httpserver: {in: internal/adapters/httpserver}
+  route: {in: internal/domain/route}
+  derive: {in: internal/domain/derive}
+  jetstream: {in: internal/adapters/jetstream}
   e2e: {in: internal/e2e}
 
 deps:
@@ -28,4 +37,7 @@ deps:
   cli: {mayDependOn: [leaf, httpserver], canUse: [cobra, command, errs, output]}
   leaf: {canUse: [cobra, output]}
   httpserver: {mayDependOn: [httpserver]}
+  route: {mayDependOn: [route]}
+  derive: {canUse: [envelope]}
+  jetstream: {mayDependOn: [derive], canUse: [nats]}
   e2e: {canUse: [testkit, testscript]}

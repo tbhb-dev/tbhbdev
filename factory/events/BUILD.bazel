@@ -26,7 +26,21 @@ exports_files(
         "go.mod",
         "go.sum",
     ],
-    visibility = ["//factory/events:__subpackages__"],
+    visibility = [
+        "//factory/dispatcher:__pkg__",
+        "//factory/events:__subpackages__",
+    ],
+)
+
+# The dispatcher requires this module's envelope package and replaces the
+# module with ../events. Its module checks read the sources through here.
+filegroup(
+    name = "module_files",
+    srcs = [
+        ":repo_files",
+        "//factory/events/envelope:repo_files",
+    ],
+    visibility = ["//factory/dispatcher:__pkg__"],
 )
 
 GO_TARGETS = [
