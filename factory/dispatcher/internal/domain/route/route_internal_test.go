@@ -36,9 +36,7 @@ func (f *fakeTemporal) Do(_ context.Context, call Call) error {
 type fakeParks map[string]string
 
 func (f fakeParks) Parked(_ context.Context, seq uint64, rule string) (bool, error) {
-	_, found := f[fmt.Sprintf("%d.%s", seq, rule)]
-
-	return found, nil
+	return f[fmt.Sprintf("%d.%s", seq, rule)] != "", nil
 }
 
 func (f fakeParks) Park(_ context.Context, seq uint64, rule, reason string) error {
