@@ -6,6 +6,8 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    ansible_pipelining: true
   tasks:
     - name: Issue and verify the dqt Temporal server and UI leaves
       when: not ansible_check_mode
