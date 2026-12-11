@@ -8,7 +8,9 @@ name: release-components
 # listed in the RELEASE_COMPONENTS repository variable, plus factory/web and factory/bff.
 # The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` at the
 # checked-out main tip and a GitHub release with the component's merged pull
-# requests since the last tag as notes.
+# requests since the last tag as notes. The component's Compose file,
+# `ops/apps/<name>/compose.yaml`, counts as part of the component, so a tag that
+# predates its Compose file is followed by a new tag at the main tip.
 # A rerun continues from the last published tag and never replaces one.
 #
 # Each image job takes the tag the release job recorded for its component and
@@ -74,7 +76,9 @@ jobs:
           done
           tags='{}'
           for component in $COMPONENTS; do
-            bash factory/go-vanity/release_component.sh "$component"
+            name=${component##*/}
+            if [[ $name == bff ]]; then name=bff-web; fi
+            bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
               --format='%(refname:short)' "refs/tags/$component/v*")
             if [[ -n $tag ]] && ! gh release view "$tag" >/dev/null 2>&1; then
