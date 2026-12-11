@@ -28,6 +28,11 @@ const (
 
 var errUnparsable = errors.New("unparsable output")
 
+// RefusalError reports that a host refuses a launch. Its message names the host and the reason.
+type RefusalError struct{ message string }
+
+func (e *RefusalError) Error() string { return e.message }
+
 // Host is one configured host and the limits it applies to a launch.
 // A LoadLimit of 0 means the host's CPU count.
 type Host struct {
@@ -72,13 +77,16 @@ func admit(ctx context.Context, host Host, req Request, probes Prober, ignore bo
 
 	message, refuse := judge(host, text, readErr, req.memoryMiB(), ignore)
 	if refuse {
-		return "", errors.New(message)
+		return "", &RefusalError{message}
 	}
 
-	if !ignore {
-		if full, err := probes.SlotFull(ctx, host); err == nil && full {
-			return "", errors.New(host.Name + ": no free slot")
-		}
+	if ignore {
+		return message, nil
+	}
+
+	full, err := probes.SlotFull(ctx, host)
+	if err == nil && full {
+		return "", &RefusalError{host.Name + ": no free slot"}
 	}
 
 	return message, nil
@@ -88,7 +96,7 @@ func admit(ctx context.Context, host Host, req Request, probes Prober, ignore bo
 // whatever the overrides. A refusal names no alternative.
 func Admit(ctx context.Context, host Host, req Request, probes Prober) (string, error) {
 	if host.MaxConcurrentRuns == 0 {
-		return "", errors.New(host.Name + ": max_concurrent_runs is 0")
+		return "", &RefusalError{host.Name + ": max_concurrent_runs is 0"}
 	}
 
 	return admit(ctx, host, req, probes, req.IgnoreLimits)
