@@ -12,7 +12,7 @@ type: Reference
 
 ## Answer
 
-No tagged `pgvectorscale` release lists Postgres 19 as supported, as of 2026-12-11. No first-supporting tag exists, so it has no commit or `cargo-pgrx` version to report. The shared Postgres image can't pin a `pgvectorscale` release tag for 19.
+No tagged `pgvectorscale` release lists Postgres 19 as supported, as of 2026-12-11. With no supporting tag, there is no commit or `cargo-pgrx` version to report. The shared Postgres image can't pin a `pgvectorscale` release tag for 19.
 
 ## Evidence
 
