@@ -147,7 +147,10 @@ def test_the_proof_play_keeps_the_push_password_out_of_its_output() -> None:
     assert [t["name"] for t in users] == [
         "Require the proof inputs",
         "Log in as the push user",
+        "Read the tags the registry already holds for each cache image",
     ]
+    (listing,) = (t for t in users if "ansible.builtin.uri" in t)
+    assert listing["no_log"] is True
     (login,) = (t for t in users if "ansible.builtin.command" in t)
     assert login["no_log"] is True
     assert login["ansible.builtin.command"]["stdin"] == "{{ registry_push_password }}"
@@ -156,6 +159,18 @@ def test_the_proof_play_keeps_the_push_password_out_of_its_output() -> None:
     (report,) = (t for t in tasks if "ansible.builtin.debug" in t)
     msg = report["ansible.builtin.debug"]["msg"]
     assert msg == "registry proof ok {{ registry_proof_digest }}"
+
+
+def test_the_proof_play_skips_check_mode_and_rejects_a_stored_cache_image() -> None:
+    (play,) = yaml.safe_load(PROOF.read_text())
+    stop = play["tasks"][1]
+    assert stop["name"] == "Stop before pushing in check mode"
+    assert stop["ansible.builtin.meta"] == "end_play"
+    assert stop["when"] == "ansible_check_mode"
+    names = [t["name"] for t in _proof_tasks()]
+    assert names.index("Require each cache image to be new to the registry") < (
+        names.index("Pull one image through each cache")
+    )
 
 
 def test_the_proof_play_pulls_by_digest_and_through_each_cache() -> None:

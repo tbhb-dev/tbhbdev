@@ -8,6 +8,11 @@
 # registry_proof_cache_images.
 # Docker logs in from a private config directory that the play removes, and every
 # task that touches the password has no_log, so no credential reaches the output.
+# The play pushes an image, so it does nothing in check mode (the `tbhbops play`
+# default) and ends after the input check. A cache pull only proves the upstream
+# path when the registry does not hold the image yet, so the play fails if a
+# registry_proof_cache_images tag is already stored; give each run a tag that
+# no earlier run pulled.
 # Roll back by deleting the proof image from the registry.
 #   mise run playbook -- playbooks/registry-proof.yml
 - name: Prove the image registry
@@ -30,6 +35,10 @@
           Set registry_domain, registry_push_user and registry_push_password, and
           give registry_proof_cache_images an image for each registry_upstreams entry.
         quiet: true
+
+    - name: Stop before pushing in check mode
+      ansible.builtin.meta: end_play
+      when: ansible_check_mode
 
     - name: Make a private Docker config directory
       ansible.builtin.tempfile:
@@ -107,6 +116,37 @@
               - "{{ registry_proof_repository }}@{{ registry_proof_digest }}"
           changed_when: false
           check_mode: false
+
+        # Zot serves a stored manifest without asking the upstream, so a tag
+        # that is already listed would pass without proving the cache. The tag
+        # list is read without a manifest request, which would trigger the sync.
+        - name: Read the tags the registry already holds for each cache image
+          ansible.builtin.uri:
+            url: "https://{{ registry_domain }}/v2/{{ registry_proof_cache_images[item].rsplit(':', 1)[0] }}/tags/list"
+            url_username: "{{ registry_push_user }}"
+            url_password: "{{ registry_push_password }}"
+            force_basic_auth: true
+            status_code: [200, 404]
+            return_content: true
+          loop: "{{ registry_proof_upstreams }}"
+          register: registry_proof_stored
+          changed_when: false
+          check_mode: false
+          no_log: true
+
+        - name: Require each cache image to be new to the registry
+          ansible.builtin.assert:
+            that:
+              - >-
+                registry_proof_cache_images[item].rsplit(':', 1)[1]
+                not in ((registry_proof_stored.results[idx].json | default({})).tags | default([], true))
+            fail_msg: >-
+              {{ registry_proof_cache_images[item] }} is already stored, so a pull
+              would not prove the upstream path. Use a tag no earlier run pulled.
+            quiet: true
+          loop: "{{ registry_proof_upstreams }}"
+          loop_control:
+            index_var: idx
 
         - name: Pull one image through each cache
           ansible.builtin.command:
