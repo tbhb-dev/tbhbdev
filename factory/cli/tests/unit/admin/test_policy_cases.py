@@ -629,6 +629,9 @@ def test_unknown_settings(path: str) -> None:
             "administration",
         ),
         ("PUT", "/repos/tbhb-dev/widget/actions/secrets/build", {}, "secrets"),
+        ("GET", f"{ENVIRONMENT_PATH}/secrets/public-key", None, "environments"),
+        ("PUT", f"{ENVIRONMENT_PATH}/secrets/build", {}, "environments"),
+        ("POST", f"{ENVIRONMENT_PATH}/variables", {}, "environments"),
         (
             "PATCH",
             "/repos/tbhb-dev/widget/actions/variables/name",

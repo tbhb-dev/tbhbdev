@@ -82,7 +82,13 @@ func (a *agent) save(state rollout) error {
 	return os.Rename(path+".tmp", path)
 }
 
-func (a *agent) serveStatus(w http.ResponseWriter, _ *http.Request) {
+func (a *agent) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/applied", a.serveApplied)
+	return mux
+}
+
+func (a *agent) serveApplied(w http.ResponseWriter, _ *http.Request) {
 	state, err := a.load()
 	if err != nil {
 		http.Error(w, "read rollout status", http.StatusInternalServerError)
