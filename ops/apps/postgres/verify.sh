@@ -172,6 +172,37 @@ SQL
   done
 }
 
+# Run SQL on a client database as the given role over the local trust socket.
+psql_as() {
+  local role=$1 db=$2
+  shift 2
+  psql_run -U "${role}" -d "${db}" "$@"
+}
+
+# Run SQL that must be refused; fail when it succeeds.
+expect_denied() {
+  if psql_as "$@" >/dev/null 2>&1; then
+    echo "Expected denial for: $*" >&2
+    exit 1
+  fi
+}
+
+check_client_grants() {
+  local client=$1 table=$2 owner="${1}_owner" app="${1}_app" ro="${1}_ro"
+  psql_as "${app}" "${client}" -c "INSERT INTO ${table} (id) VALUES (1)" >/dev/null
+  psql_as "${app}" "${client}" -c "UPDATE ${table} SET id = 2" >/dev/null
+  local seen can_insert
+  seen=$(psql_as "${ro}" "${client}" -c "SELECT id FROM ${table}")
+  [[ "${seen}" == 2 ]]
+  # The read-only role has no write privilege, not merely a read-only session.
+  can_insert=$(psql_as postgres "${client}" -c \
+    "SELECT has_table_privilege('${ro}', '${table}', 'INSERT')")
+  [[ "${can_insert}" == f ]]
+  expect_denied "${ro}" "${client}" -c "INSERT INTO ${table} (id) VALUES (3)"
+  expect_denied "${app}" "${client}" -c "CREATE TABLE ${table}_denied (id int)"
+  psql_as "${owner}" "${client}" -c "DROP TABLE ${table}"
+}
+
 export POSTGRES_CONTAINER="${container_name}" PGUSER=postgres
 export PGBOUNCER_USERLIST_FILE="${scratch}/secrets/userlist.txt"
 for role in temporal factory_owner factory_app factory_ro gateway_owner gateway_app \
@@ -181,7 +212,19 @@ done
 
 "${build_script%/*}/provision.sh"
 first_snapshot=$(snapshot_state)
+for client in factory gateway graph; do
+  # A table created after provisioning gets the default privileges.
+  psql_as "${client}_owner" "${client}" -c "CREATE TABLE public.new_table (id int)" >/dev/null
+  check_client_grants "${client}" public.new_table
+  # A table created before provisioning ran gets the grants from the next run.
+  psql_as "${client}_owner" "${client}" -c "CREATE TABLE public.old_table (id int)" >/dev/null
+  psql_as "${client}_owner" "${client}" \
+    -c "REVOKE ALL ON public.old_table FROM ${client}_app, ${client}_ro" >/dev/null
+done
 "${build_script%/*}/provision.sh"
+for client in factory gateway graph; do
+  check_client_grants "${client}" public.old_table
+done
 second_snapshot=$(snapshot_state)
 diff -u <(printf '%s\n' "${first_snapshot}") <(printf '%s\n' "${second_snapshot}")
 

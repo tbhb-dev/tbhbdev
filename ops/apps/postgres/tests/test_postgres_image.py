@@ -134,6 +134,10 @@ def test_verify_script_checks_hardening_provisioning_and_pgbackrest() -> None:
     assert "--security-opt=no-new-privileges:true" in text
     assert "--user 999:999" in text
     assert "provision.sh" in text
+    assert "pg_database" in text
+    assert "pg_authid" in text
+    assert "CREATE TABLE" in text
+    assert "has_table_privilege" in text
     assert "pgbackrest version" in text
     assert "pg_up 1" in text
 

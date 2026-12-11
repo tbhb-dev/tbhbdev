@@ -106,6 +106,29 @@ def test_provision_sql_logins_limits_timeouts_and_infra() -> None:
         assert re.search(rf"\('{client}_ro',[^)]*,\s*true\)", sql)
 
 
+def test_provision_sql_grants_app_and_ro_roles_on_tables() -> None:
+    sql = PROVISION_SQL.read_text(encoding="utf-8")
+    for client in ("factory", "gateway", "graph"):
+        block = re.search(rf"\\connect {client}\n(.*?)(?=\\connect|\Z)", sql, re.DOTALL)
+        assert block
+        body = block.group(1)
+        owner, app, ro = f"{client}_owner", f"{client}_app", f"{client}_ro"
+        assert f"GRANT USAGE ON SCHEMA public TO {app}, {ro};" in body
+        assert (
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public "
+            f"TO {app};"
+        ) in body
+        assert f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {ro};" in body
+        assert (
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA public "
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {app};"
+        ) in body
+        assert (
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA public "
+            f"GRANT SELECT ON TABLES TO {ro};"
+        ) in body
+
+
 def _make_fake_psql(
     tmp_path: Path, exit_code: int = 0, capture: Path | None = None
 ) -> Path:

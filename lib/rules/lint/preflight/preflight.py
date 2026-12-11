@@ -13,8 +13,13 @@ import signal
 import sys
 import tempfile
 import time
+from contextlib import suppress
+from functools import partial
 from pathlib import Path
-from typing import Final, Literal, NamedTuple
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 DEFAULT_BASE = "origin/main"
 SELECTION = "selection"
@@ -35,6 +40,15 @@ BAZEL_TEST = ("bazelisk", "test", "--config=ci")
 BAZEL_RUN = ("bazelisk", "run", "--config=ci")
 BAZEL_SHUTDOWN_SECONDS = 30
 LOCAL_TEST_LIMIT = 300
+# Leave time in a 40-minute build for edits, Bazel startup and publication.
+AGENT_STAGE_SECONDS = {
+    "affected-tests": 720,
+    "gazelle": 240,
+    "prose": 240,
+    "lint-baselines": 240,
+}
+# The selector has a watchdog of its own, including up to 60 s to stop tools.
+AGENT_SELECTION_SECONDS = 480
 GO_METRICS = "//factory/cli/cmd/gometrics:report"
 FIXED_COMMANDS = {
     "gazelle": ("bazelisk", "run", "//:gazelle", "--", "-mode=diff"),
@@ -389,6 +403,7 @@ async def affected_tests(
     await asyncio.to_thread(output.unlink, missing_ok=True)
     await run("git", "clone", "--quiet", "--shared", "--no-checkout", ".", checkout)
     await run("git", "checkout", "--quiet", "--detach", head, cwd=checkout)
+    managed = bool(os.environ.get(RUN_ENV))
     try:
         await run(
             "bash",
@@ -404,6 +419,9 @@ async def affected_tests(
                 "RUNNER_TEMP": str(scratch),
                 "GITHUB_OUTPUT": str(output),
                 "BAZEL_OPTS": "--config=ci",
+                **(
+                    {"TIMEOUT_SECONDS": str(AGENT_SELECTION_SECONDS)} if managed else {}
+                ),
             },
         )
     finally:
@@ -415,6 +433,8 @@ async def affected_tests(
             (line[7:] for line in lines if line.startswith("reason=")),
             "no reason reported",
         )
+        if managed and " timed out after " in reason:
+            raise TimeoutError(reason)
         message = f"Affected test selection fell back to all targets: {reason}"
         raise SelectionTooLargeError(message)
     target_file = selected_file(selection)
@@ -631,16 +651,41 @@ async def check(
             raise OSError(errno.EINVAL, "unknown check", name)
 
 
-def record_timeout(name: str, detail: str) -> None:
-    """Append the timed-out stage and its limit to the run log, when one is set."""
+def record_stage_status(name: str, status: str) -> None:
+    """Append the stage state to the run log, when one is set."""
     if path := os.environ.get("TBHBDEV_RUN_LOG"):
-        with Path(path).open("a", encoding="utf-8") as log:
-            log.write(f"preflight: {name} timed out twice: {detail}\n")
+        with suppress(OSError), Path(path).open("a", encoding="utf-8") as log:
+            log.write(f"preflight: {name} {status}\n")
 
 
 def say(text: str) -> None:
     sys.stderr.write(f"{text}\n")
     sys.stderr.flush()
+
+
+async def check_stage(
+    name: str,
+    limit: int | None,
+    operation: Callable[[], Awaitable[None]],
+) -> Outcome:
+    for attempt in range(2):
+        try:
+            async with asyncio.timeout(limit):
+                await operation()
+        except TimeoutError as error:
+            say(str(error) or f"{name} timed out")
+            if limit is not None or attempt:
+                raise
+            say(f"Retrying {name} once")
+        except SelectionTooLargeError as error:
+            say(str(error))
+            return PENDING
+        except (OSError, CheckError) as error:
+            say(str(error) or f"{name} failed")
+            return False
+        else:
+            break
+    return True
 
 
 async def stage(
@@ -659,31 +704,26 @@ async def stage(
         return None
     say(f"Running {name}")
     began = clock()
-    outcome: Outcome = True
-    # A stage that reaches its time limit runs once more before it fails.
-    for attempt in range(2):
-        try:
-            await check(
-                name,
-                revisions,
-                scratch,
-                coverage_paths=paths if explicit is None else None,
-                type_check_paths=paths if explicit is not None else None,
-            )
-        except TimeoutError as error:
-            say(str(error) or f"{name} timed out")
-            if attempt == 0:
-                say(f"Retrying {name} once")
-                continue
-            record_timeout(name, str(error))
-            outcome = False
-        except SelectionTooLargeError as error:
-            say(str(error))
-            outcome = PENDING
-        except (OSError, CheckError) as error:
-            say(str(error) or f"{name} failed")
-            outcome = False
-        break
+    limit = AGENT_STAGE_SECONDS.get(name) if os.environ.get(RUN_ENV) else None
+    if limit is not None:
+        record_stage_status(name, "started")
+    operation = partial(
+        check,
+        name,
+        revisions,
+        scratch,
+        coverage_paths=paths if explicit is None else None,
+        type_check_paths=paths if explicit is not None else None,
+    )
+    try:
+        outcome = await check_stage(name, limit, operation)
+    except TimeoutError as error:
+        detail = "timed out" if limit is not None else f"timed out twice: {error}"
+        record_stage_status(name, detail)
+        outcome = False
+    else:
+        if limit is not None:
+            record_stage_status(name, "finished")
     say(f"Finished {name} in {clock() - began:.0f} s ({STATUS[outcome]})")
     return outcome
 
