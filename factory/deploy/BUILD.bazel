@@ -27,7 +27,7 @@ repo_files(visibility = ["//factory:__pkg__"])
 
 # The checksum file lists the asset by its release name, as `sha256sum -c` reads.
 genrule(
-    name = "tbhbdev-deploy_linux_amd64.sha256",
+    name = "tbhbdev-deploy_linux_amd64_checksum",
     srcs = [":tbhbdev-deploy_linux_amd64"],
     outs = ["tbhbdev-deploy_linux_amd64.sha256"],
     cmd = "printf '%s  tbhbdev-deploy_linux_amd64\\n' \"$$( (sha256sum $< 2>/dev/null || shasum -a 256 $<) | cut -d' ' -f1)\" > $@",
@@ -39,12 +39,12 @@ sh_test(
     srcs = ["release_asset_test.sh"],
     data = [
         ":tbhbdev-deploy_linux_amd64",
-        ":tbhbdev-deploy_linux_amd64.sha256",
+        ":tbhbdev-deploy_linux_amd64_checksum",
         ":tbhbdev-deploy_linux_amd64_rebuild",
     ],
     env = {
         "ASSET_RLOCATIONPATH": "$(rlocationpath :tbhbdev-deploy_linux_amd64)",
-        "CHECKSUM_RLOCATIONPATH": "$(rlocationpath :tbhbdev-deploy_linux_amd64.sha256)",
+        "CHECKSUM_RLOCATIONPATH": "$(rlocationpath :tbhbdev-deploy_linux_amd64_checksum)",
         "REBUILD_RLOCATIONPATH": "$(rlocationpath :tbhbdev-deploy_linux_amd64_rebuild)",
     },
 )
