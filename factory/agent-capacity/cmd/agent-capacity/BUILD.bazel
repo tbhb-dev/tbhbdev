@@ -26,6 +26,7 @@ go_library(
     visibility = ["//visibility:private"],
     deps = [
         "//factory/agent-capacity/internal/capacity",
+        "//factory/agent-capacity/internal/domain/probe",
         "//factory/agent-capacity/internal/export",
         "//factory/agent-capacity/internal/session",
         "//factory/agent-capacity/internal/source/agy",
