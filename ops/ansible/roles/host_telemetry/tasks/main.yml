@@ -67,9 +67,16 @@
         not host_telemetry_scrape_temporal or
         (host_telemetry_temporal_metrics_port | int >= 1 and
         host_telemetry_temporal_metrics_port | int <= 65535)
+      - >-
+        host_telemetry_log_files | map(attribute='path') | select('match', '^/[A-Za-z0-9._/@+ -]+$')
+        | list | length == host_telemetry_log_files | length
+      - >-
+        host_telemetry_log_files | map(attribute='service_name') | select('match', '^[A-Za-z0-9._-]+$')
+        | list | length == host_telemetry_log_files | length
     fail_msg: >-
       host_telemetry_alloy_version must be an apt package version, host_telemetry_otlp_endpoint
-      an http or https URL without a path, and Temporal scrape settings must be a valid host and port
+      an http or https URL without a path, Temporal scrape settings must be a valid host and port,
+      and each host_telemetry_log_files entry an absolute path of plain characters and a plain service name
     quiet: true
 
 - name: Create the apt keyring directory

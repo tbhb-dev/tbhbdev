@@ -1,59 +1,15 @@
 """Remote agent claims, sessions, status, and logs."""
 
-import shlex
-from typing import TYPE_CHECKING
-
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.decisions.remote.remote_shell import (
-    ENSURE_RUN_DIR,
     FILE_HELPERS,
     owned,
     socket_root,
 )
-from tbhbdev.agent.decisions.remote_host import program
-
-if TYPE_CHECKING:
-    from tbhbdev.agent.model import Host
 
 
 def session(name: str, command: str, sockets_dir: str) -> str:
     return owned(name) + socket_root(sockets_dir) + f"tmux_state {command} ag-{name}\n"
-
-
-def transfer(name: str, sockets_dir: str) -> str:
-    return (
-        socket_root(sockets_dir)
-        + f"""tmux_state has-session ag-{name}
-test "$present" -eq 0 || exit 73
-"""
-        + ENSURE_RUN_DIR
-        + f"""# Read the owner from stdin and claim the name before extraction.
-IFS= read -r given || exit 73
-test -n "$given" || exit 73
-set -C
-for p in "$d/{name}."*; do
-    if test -e "$p" || test -L "$p"; then exit 73; fi
-done
-( printf '%s\\n' "$given" > "$d/{name}{files.OWNER}" ) || exit 73
-tar -xf - -C "$d"
-"""
-    )
-
-
-def start(
-    name: str, sockets_dir: str, host: Host, *, steer: bool = False
-) -> tuple[str, ...]:
-    command = shlex.join(("agent", "run-host", name, "--host", host.name, "--owned"))
-    if steer:
-        command += " --steer"
-    return (
-        "/bin/sh",
-        "-c",
-        owned(name)
-        + socket_root(sockets_dir)
-        + f'tmux -S "$s/agents" -f /dev/null new-session -d -s ag-{name} '
-        + f"{program(host)} {command}",
-    )
 
 
 def read(

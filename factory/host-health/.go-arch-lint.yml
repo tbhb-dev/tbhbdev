@@ -20,12 +20,15 @@ vendors:
   errs: {in: go.tbhb.dev/tbhbdev/factory/support/errs}
   files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  otlp: {in: go.opentelemetry.io/proto/otlp/**}
   output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
+  protobuf: {in: google.golang.org/protobuf/proto}
   temporal:
     in: [go.temporal.io/api/**, go.temporal.io/sdk/**]
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
   testify: {in: github.com/stretchr/testify/**}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  unix: {in: golang.org/x/sys/unix}
 
 deps:
   cmd:
@@ -33,4 +36,4 @@ deps:
     canUse: [support, testscript]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [cobra, command, errs, files, otel, output, temporal, testify]
+    canUse: [cobra, command, errs, files, otel, otlp, output, protobuf, temporal, testify, unix]

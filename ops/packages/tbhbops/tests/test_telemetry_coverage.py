@@ -15,7 +15,6 @@ PLAYBOOKS = next(
 
 GAP_GROUPS = {
     "lab_macos": "No macOS telemetry role or macOS Molecule scenario.",
-    "operator_macs": "No macOS telemetry role or macOS Molecule scenario.",
     "windows": "No Windows telemetry role.",
 }
 

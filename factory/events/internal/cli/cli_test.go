@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,8 +15,11 @@ import (
 )
 
 const (
-	drainDeadline = 30 * time.Second
-	versionLeaf   = "version"
+	drainDeadline   = 30 * time.Second
+	listenFlag      = "--listen"
+	repositoriesEnv = "TBHBDEV_EVENTS_REPOSITORIES"
+	serveLeaf       = "serve"
+	versionLeaf     = "version"
 )
 
 func noEnv(string) string { return "" }
@@ -63,14 +67,14 @@ func TestServeAnswersHealthThenDrains(t *testing.T) {
 	exited := make(chan int, 1)
 
 	go func() {
-		code, _ := run(ctx, "serve", "--listen", addr)
+		code, _ := run(ctx, serveLeaf, listenFlag, addr)
 		exited <- code
 	}()
 
 	deadline := time.Now().Add(drainDeadline)
 
 	for {
-		code, out := run(t.Context(), "healthcheck", "--listen", addr)
+		code, out := run(t.Context(), "healthcheck", listenFlag, addr)
 		if code == 0 {
 			break
 		}
@@ -94,6 +98,43 @@ func TestServeAnswersHealthThenDrains(t *testing.T) {
 	}
 }
 
+func TestServeRepositoryConfiguration(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+		env  string
+		want string
+		args []string
+	}{
+		{"invalid environment", "tbhb-dev", repositoriesEnv, nil},
+		{"empty entry", "tbhb-dev/repo-a,", repositoriesEnv, nil},
+		{"unsupported glob", "tbhb-dev/repo-?", repositoriesEnv, nil},
+		{"empty flag overrides environment", "invalid", "listen on", []string{"--repositories="}},
+		{"valid flag overrides environment", "invalid", "listen on", []string{"--repositories=tbhb-dev/*,!tbhb-dev/*-spike"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stdout, stderr bytes.Buffer
+
+			args := append([]string{serveLeaf, listenFlag, "invalid-address"}, test.args...)
+
+			code := cli.Run(t.Context(), args, &stdout, &stderr, func(key string) string {
+				if key == repositoriesEnv {
+					return test.env
+				}
+
+				return ""
+			})
+
+			if code == 0 || !strings.Contains(stderr.String(), test.want) {
+				t.Fatalf("exit %d, want an error containing %q: %s", code, test.want, stderr.String())
+			}
+		})
+	}
+}
+
 // TestLeafExitCodes runs each leaf and checks its exit code.
 func TestLeafExitCodes(t *testing.T) {
 	t.Parallel()
@@ -106,8 +147,8 @@ func TestLeafExitCodes(t *testing.T) {
 		want int
 	}{
 		{versionLeaf, []string{versionLeaf}, 0},
-		{"healthcheck without a service", []string{"healthcheck", "--listen", closed}, 1},
-		{"serve with a bad flag", []string{"serve", "--nope"}, 1},
+		{"healthcheck without a service", []string{"healthcheck", listenFlag, closed}, 1},
+		{"serve with a bad flag", []string{serveLeaf, "--nope"}, 1},
 		{"no leaf", nil, 2},
 		{"unknown leaf", []string{"bogus"}, 2},
 	}
