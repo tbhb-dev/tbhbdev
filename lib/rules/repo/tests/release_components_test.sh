@@ -40,3 +40,17 @@ if [[ $layout != "$expected" ]]; then
   echo 'FAIL: "Push the image by digest" must resolve the layout under the absolute Bazel bin path' >&2
   exit 1
 fi
+
+# A pull request that changes the release flow rehearses it before merge.
+if ! awk '
+  /^  pull_request:$/ { in_pr = 1; next }
+  in_pr && /^  [a-z_]+:$/ { in_pr = 0 }
+  in_pr && $0 == "      - factory/go-vanity/release_component.sh" { script = 1 }
+  in_pr && $0 == "      - .github/workflows/release-components.yml" { flow = 1 }
+  in_pr && $0 == "      - factory/*/container/**" { images = 1 }
+  $0 ~ /run: bash lib\/rules\/repo\/tests\/release_flow_check.sh$/ { job = 1 }
+  END { exit !(script && flow && images && job) }
+' "$workflow"; then
+  echo 'FAIL: pull requests that change the release flow must run release_flow_check.sh' >&2
+  exit 1
+fi
