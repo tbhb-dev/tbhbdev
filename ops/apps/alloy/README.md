@@ -1,11 +1,12 @@
-# Host Alloy
+# Alloy on Docker hosts
 
 One Grafana Alloy process on a Linux Docker host scrapes the PostgreSQL and
 PgBouncer exporters and Temporal metrics. It discovers scrape addresses and
-container logs through the local Docker socket. The exporters keep their
-Compose bridge addresses and publish no ports on the host.
+container logs through the local Docker socket. The exporters listen on the
+Compose bridge network without publishing host ports.
 
-Set these variables for the Alloy process:
+Alloy sends telemetry over the OpenTelemetry Protocol (OTLP). Set these
+environment variables for the Alloy process.
 
 | Variable | Value |
 | --- | --- |
@@ -15,16 +16,16 @@ Set these variables for the Alloy process:
 | `ALLOY_ENVIRONMENT` | The host's telemetry environment, `production` by default |
 | `ALLOY_OTLP_HTTP_ADDRESS` | HTTP listen address, `127.0.0.1:4318` by default |
 
-The three outputs can also use the same OTLP ingress URL when that endpoint
-routes each signal to its backend. Alloy appends the signal path to each base
-URL. The gRPC receiver listens on `127.0.0.1:4317`.
+Use a shared OTLP ingress URL if it routes each signal to its backend. Alloy
+appends the signal path to each base URL. The gRPC receiver listens on
+`127.0.0.1:4317`.
 
 On a Temporal host, set `ALLOY_OTLP_HTTP_ADDRESS` to the Docker host-gateway
 address on port 4318 so the Temporal container can send traces. Alloy needs
 access to `/var/run/docker.sock` and write access to `/var/lib/alloy/data`
 for its queues and log positions.
 
-From the repository root, validate the configuration and run it:
+Check the configuration and start Alloy from the repository root.
 
 ```sh
 alloy validate --stability.level=public-preview ops/apps/alloy/config.alloy
