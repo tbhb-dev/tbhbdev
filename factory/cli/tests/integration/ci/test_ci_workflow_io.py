@@ -430,7 +430,7 @@ def test_ci_test_steps_do_not_exclude_slow_external() -> None:
         assert "slow-external" not in script
 
 
-def test_ci_gates_merges_on_bazel_jobs_only() -> None:
+def test_ci_gates_merges_on_the_required_jobs_only() -> None:
     jobs = _workflow_jobs()
     required = {
         "affected-targets",
@@ -442,6 +442,9 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "pr-size",
         "release-assets",
         "release-run",
+        "web-audit",
+        "web-checks",
+        "web-scope",
     }
     assert set(jobs) == required | {
         "conclusion",

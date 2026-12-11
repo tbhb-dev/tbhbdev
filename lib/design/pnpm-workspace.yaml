@@ -16,3 +16,7 @@ allowBuilds: {}
 # Lock refreshes skip versions younger than 5 days (7200 minutes), the
 # same cooldown Renovate applies to version bumps.
 minimumReleaseAge: 7200
+
+# svgo 4.1.0 still asks for css-what 7, which has advisories fixed in 8.1.0.
+overrides:
+  css-what@<8.1.0: 8.1.0
