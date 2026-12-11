@@ -10,6 +10,7 @@ use (
 	./factory/cli
 	./factory/config
 	./factory/content
+	./factory/db
 	./factory/deploy
 	./factory/events
 	./factory/github-metrics
