@@ -18,7 +18,7 @@ Stable rule IDs (`python-observability-NNN`) let reviews and build briefs cite t
 
 ## Scope
 
-This standard covers traces and attributes that any first-party Python project emit. No Python code here configures `logging`, so this set has no logging rules.
+This standard covers the traces and attributes of any first-party Python project. No Python code here configures `logging`, so this set has no logging rules.
 The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules

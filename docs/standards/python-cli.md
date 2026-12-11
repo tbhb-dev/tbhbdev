@@ -18,7 +18,7 @@ Stable rule IDs (`python-cli-NNN`) let reviews and build briefs cite the same ob
 
 ## Scope
 
-This standard covers each command-line entry point of any first-party Python project. New `tbhbdev` commands go to Go under the [language choice standard](language-choice.md). No Python program here serves requests or runs until stopped, so this set has no service page. A Python service needs a design under that standard first.
+This standard covers each command-line entry point of any first-party Python project. New `tbhbdev` commands go to Go under the [language choice standard](language-choice.md). No Python program here serves requests or runs until stopped. This set therefore has no service page, and a Python service needs its own design first.
 The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules

@@ -34,7 +34,7 @@ The [Python standard](python.md) sets the language version, typing, and lint rul
 | `python-security-007` | `must` | Join a path from untrusted input to a base directory, and refuse a result outside the base. | A crafted name can't leave the directory. | Pull request review |
 | `python-security-008` | `must` | Verify the certificate on each outbound call, and never pass `verify=False`. | An unverified connection accepts any peer. | `//factory/cli:bandit_test` (`B501`) |
 | `python-security-009` | `must` | Give each outbound call a timeout. | A hung peer can't hang the tool. | `//factory/cli:ruff_test` (`S113`) |
-| `python-security-010` | `must` | Pass `pip-audit` with fresh advisories in CI, and fix or record each finding. | A known-vulnerable dependency is reported before merge. | `//factory/cli:pip_audit_test` |
+| `python-security-010` | `must` | Pass `pip-audit` with fresh advisories in CI, and fix or record each finding. | A known-vulnerable dependency shows up before merge. | `//factory/cli:pip_audit_test` |
 
 ## How it's checked
 
