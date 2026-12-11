@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
+	"go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
@@ -128,9 +129,9 @@ type Courier struct {
 	Client *Client
 }
 
-// Write sends a sealed issue. The issue's title is the first level-1 heading of the sealed body,
-// and the rest of the body is the issue text. It returns the number of the created or updated
-// issue.
+// Write sends a sealed issue, or a draft release when the sealed reference is a release. The
+// title is the first level-1 heading of the sealed body, and the rest of the body is the text.
+// It returns the number of the created or updated issue, or zero for a release.
 func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
 	result, err := c.Client.Write(ctx, payloadOf(sealed))
 	if err != nil {
@@ -168,14 +169,20 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 
 	reference := sealed.Ref()
 
+	operation, tag := contentports.OpIssue, ""
+	if reference.Kind == ref.Release {
+		operation, tag = contentports.OpRelease, reference.ID
+	}
+
 	return contentports.Payload{
 		Title: sealed.Title(),
 		Body:  string(body),
 		Head:  "",
 		Base:  "",
+		Tag:   tag,
 		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
 		Seen:  sealed.Seen(),
-		Op:    contentports.OpIssue,
+		Op:    operation,
 	}
 }
 
@@ -221,6 +228,8 @@ func (c *Client) send(ctx context.Context, payload contentports.Payload) (int, *
 		return c.editPull(ctx, payload)
 	case contentports.OpIssue:
 		return c.writeIssue(ctx, payload)
+	case contentports.OpRelease:
+		return c.release(ctx, payload)
 	}
 
 	return 0, nil, fmt.Errorf("%w: %d", ErrUnknownOp, payload.Op)
@@ -239,6 +248,20 @@ func (c *Client) comment(ctx context.Context, payload contentports.Payload) (int
 	}
 
 	return ref.Number, resp, nil
+}
+
+// release creates a draft release. A release has no number, so the number it returns is zero.
+func (c *Client) release(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
+	var request github.CreateReleaseRequest
+
+	request.TagName, request.Name, request.Body, request.Draft = payload.Tag, &payload.Title, &payload.Body, new(true)
+
+	_, resp, err := c.api.Repositories.CreateRelease(ctx, payload.Ref.Owner, payload.Ref.Repo, request)
+	if err != nil {
+		return 0, resp, fmt.Errorf("create release: %w", err)
+	}
+
+	return 0, resp, nil
 }
 
 func (c *Client) writeIssue(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {

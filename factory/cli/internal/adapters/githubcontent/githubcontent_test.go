@@ -109,7 +109,7 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "", Base: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
+		Title: "t", Body: "body", Head: "", Base: "", Tag: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
 	}
 
 	got, err := srv.client.Write(t.Context(), payload)
@@ -184,7 +184,7 @@ func TestCreatePullRequestSendsTheBranches(t *testing.T) {
 	srv := newRig(t, http.StatusOK)
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "topic", Base: "main", Op: contentports.OpPRCreate,
+		Title: "t", Body: "body", Head: "topic", Base: "main", Tag: "", Op: contentports.OpPRCreate,
 		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
 	}
 
@@ -227,7 +227,7 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 			}
 
 			payload := contentports.Payload{
-				Title: "t2", Body: "b2", Head: "", Base: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
+				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
 			}
 
 			got, err := srv.client.Write(t.Context(), payload)
@@ -311,12 +311,14 @@ func newSender(t *testing.T, srv *rig, audit io.Writer) write.Sender {
 
 	var registry kind.Registry
 
-	err := registry.Register(kind.Kind{
-		Name: string(ref.Issue), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
-		Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
-	})
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{string(ref.Issue), string(ref.Release)} {
+		err := registry.Register(kind.Kind{
+			Name: name, Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
+			Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	pass := contenttest.Pass{}
@@ -396,6 +398,30 @@ func TestSendIssueKeepsFrontMatterAndDropsOnlyTheTitle(t *testing.T) {
 
 	want := "{\"title\":\"New title\",\"body\":\"---\\nrelates_to:\\n  - o/n#1\\n---\\nnew text\\n\"}\n"
 	if sent := srv.sentSnapshot()["PATCH "+issuePath]; sent != want {
+		t.Fatalf("sent = %q, want %q", sent, want)
+	}
+}
+
+func TestSendCreatesADraftRelease(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+
+	reference := ref.Ref{
+		Kind: ref.Release, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "v1.2.3", Commit: "", Path: "", Number: 0,
+	}
+	body := "# v1.2.3\n\nSkeleton release 1.2.3.\n"
+	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
+
+	_, err := newSender(t, srv, io.Discard).Send(t.Context(), reference, patch, write.ApplyOptions{
+		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "{\"tag_name\":\"v1.2.3\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
+	if sent := srv.sentSnapshot()["POST /repos/o/n/releases"]; sent != want {
 		t.Fatalf("sent = %q, want %q", sent, want)
 	}
 }
