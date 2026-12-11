@@ -60,6 +60,7 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 	}
 
 	event, delivery := request.Header.Get("X-Github-Event"), request.Header.Get("X-Github-Delivery")
+	msgID := "github:" + delivery
 	digest := sha256.Sum256(body)
 
 	if svc.damage != "" && strings.HasPrefix(delivery, svc.damage+"-") {
@@ -70,7 +71,7 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 	defer svc.mu.Unlock()
 
 	// Like JetStream, accept a repeated message ID without storing it again.
-	if slices.ContainsFunc(svc.stored, func(msg Stored) bool { return msg.Header["Nats-Msg-Id"] == "github:"+delivery }) {
+	if slices.ContainsFunc(svc.stored, func(msg Stored) bool { return msg.Header["Nats-Msg-Id"] == msgID }) {
 		response.WriteHeader(http.StatusAccepted)
 
 		return
@@ -82,7 +83,7 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 		Header: map[string]string{
 			"Event-Provider": "github", "Event-Name": event, "Event-Delivery": delivery,
 			"Event-Received-At": time.Now().UTC().Format(time.RFC3339Nano), "Event-Signature-Verified": "true",
-			"Event-Body-SHA256": hex.EncodeToString(digest[:]), "Nats-Msg-Id": "github:" + delivery,
+			"Event-Body-SHA256": hex.EncodeToString(digest[:]), "Nats-Msg-Id": msgID,
 		},
 		Body: body,
 	})

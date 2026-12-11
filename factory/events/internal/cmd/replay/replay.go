@@ -42,12 +42,7 @@ const (
 var errMismatch = errors.New("replay mismatch")
 
 // Stored is a message as the store holds it.
-type Stored struct {
-	Header   map[string]string
-	Subject  string
-	Body     []byte
-	Sequence uint64
-}
+type Stored = jetstream.Message
 
 // Latest returns the newest stored message on subject, and false when the subject has none.
 type Latest func(ctx context.Context, subject string) (Stored, bool, error)
@@ -84,9 +79,7 @@ func Connect(url, jwt, seed string) (Latest, func(), error) {
 	}
 
 	latest := func(ctx context.Context, subject string) (Stored, bool, error) {
-		msg, found, newestErr := jetstream.Newest(ctx, bus, subject)
-
-		return Stored(msg), found, newestErr
+		return jetstream.Newest(ctx, bus, subject)
 	}
 
 	return latest, conn.Close, nil
@@ -118,29 +111,32 @@ func Run(ctx context.Context, writer output.Writer, opts Options) error {
 	// JetStream drops a message whose ID it saw within the deduplication window, so every run sends fresh delivery IDs.
 	run := strconv.FormatInt(time.Now().UnixNano(), 36)
 
+	send := func(event, delivery string, body []byte, want int) {
+		problems = append(problems, opts.replay(ctx, event, delivery+"-"+run, body, want)...)
+	}
+
 	for _, item := range entries {
 		body, readErr := fs.ReadFile(opts.Corpus, item.Path)
 		if readErr != nil {
 			return fmt.Errorf("read corpus body: %w", readErr)
 		}
 
-		problems = append(problems, opts.replay(ctx, item.Event, item.Delivery+"-"+run, body, http.StatusAccepted)...)
+		send(item.Event, item.Delivery, body, http.StatusAccepted)
 	}
 
-	problems = append(problems, opts.replay(ctx, largeEvent, "replay-large-"+run, padded(largeBody), http.StatusAccepted)...)
-	problems = append(
-		problems,
-		opts.replay(ctx, largeEvent, "replay-over-budget-"+run, padded(opts.Budget+1), http.StatusRequestEntityTooLarge)...,
-	)
+	send(largeEvent, "replay-large", padded(largeBody), http.StatusAccepted)
+	send(largeEvent, "replay-over-budget", padded(opts.Budget+1), http.StatusRequestEntityTooLarge)
 
 	if len(problems) > 0 {
 		return fmt.Errorf("replay found %d mismatches: %w", len(problems), errors.Join(problems...))
 	}
 
 	count := len(entries) + extraDeliveries
-	text := fmt.Sprintf("replayed %d deliveries: subjects, headers and bodies match", count)
 
-	err = writer.Result(text, map[string]int{"deliveries": count})
+	err = writer.Result(
+		fmt.Sprintf("replayed %d deliveries: subjects, headers and bodies match", count),
+		map[string]int{"deliveries": count},
+	)
 	if err != nil {
 		return fmt.Errorf("print replay result: %w", err)
 	}
