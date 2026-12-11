@@ -40,7 +40,7 @@ def _work_note_body(
     template = (_WORK_NOTE / "templates/work-note.txt").read_text(encoding="utf-8")
     text = template.replace("{{note}}", note.text.strip()).strip()
     draft = normalize(text, object="issue-comment", variant="work-note", metadata={})
-    schema = _WORK_NOTE / "schemas/issue-comment.work-note.cue"
+    schema = SCHEMAS / "issue-comment.work-note.cue"
     checked = vet(draft, SCHEMAS, variant_schema=schema, definition="#Variant")
     if checked.refusals:
         message = "\n".join(map(format_refusal, checked.refusals))
