@@ -63,18 +63,26 @@ type Rule struct {
 	Live             bool
 }
 
-// Input is the workflow input, encoded with the snake_case names workflows
-// read. It never holds the payload.
+// Input is the workflow input. It never holds the payload.
 type Input struct {
-	Provider      string            `json:"provider"`
-	Event         string            `json:"event"`
-	Delivery      string            `json:"delivery"`
-	Repository    string            `json:"repository"`
-	ReceivedAt    string            `json:"received_at"`
-	Rule          string            `json:"rule"`
-	Fields        map[string]string `json:"fields"`
-	FieldsDropped []string          `json:"fields_dropped"`
-	Seq           uint64            `json:"seq"`
+	Provider      string
+	Event         string
+	Delivery      string
+	Repository    string
+	ReceivedAt    string
+	Rule          string
+	Fields        map[string]string
+	FieldsDropped []string
+	Seq           uint64
+}
+
+// MarshalJSON encodes the input with the snake_case names workflows read.
+func (i Input) MarshalJSON() ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"seq": i.Seq, "provider": i.Provider, "event": i.Event, "delivery": i.Delivery,
+		"repository": i.Repository, "received_at": i.ReceivedAt, "rule": i.Rule,
+		"fields": i.Fields, "fields_dropped": i.FieldsDropped,
+	})
 }
 
 // Call is one request to Temporal.
@@ -125,8 +133,8 @@ func (d *Dispatcher) Handle(ctx context.Context, event Event, delivered int) Dec
 	settled := true
 
 	for _, rule := range d.Rules {
-		if rule.matches(event, body) && !d.settle(ctx, rule, event, body) {
-			settled = false
+		if rule.matches(event, body) {
+			settled = d.settle(ctx, rule, event, body) && settled
 		}
 	}
 
@@ -263,8 +271,7 @@ func decode(payload []byte) map[string]any {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.UseNumber()
 
-	err := decoder.Decode(&body)
-	if err != nil {
+	if decoder.Decode(&body) != nil {
 		return nil
 	}
 
@@ -272,7 +279,10 @@ func decode(payload []byte) map[string]any {
 }
 
 func child(body map[string]any, name string) map[string]any {
-	value, _ := body[name].(map[string]any)
+	value, ok := body[name].(map[string]any)
+	if !ok {
+		return nil
+	}
 
 	return value
 }
