@@ -85,7 +85,10 @@ func (c *clock) Sleep(_ context.Context, wait time.Duration) error {
 	return nil
 }
 
-const phaseBrief = "brief"
+const (
+	phaseBrief = "brief"
+	killed     = "kill"
+)
 
 func noFiles() agent.Files { return agent.Files{Request: nil, Prompt: nil, Schema: nil, Scan: nil} }
 
@@ -106,7 +109,7 @@ func newRig(hosts ...agent.Host) *rig {
 	run := &rig{
 		remote: &fakeHost{
 			sendErr: nil, startErr: nil, readErr: nil, ownedErr: nil, sent: nil, calls: nil,
-			readings: []agent.Reading{reading("check", false, 0, false)},
+			readings: []agent.Reading{reading("check", false, 0, false)}, stall: false,
 		},
 		probes: &probes{text: map[string]string{}, full: map[string]bool{}, calls: 0},
 		out:    new(bytes.Buffer),
@@ -132,6 +135,14 @@ func (r *rig) expect(t *testing.T, want int) {
 
 	if code := r.launch.Execute(t.Context(), noFiles()); code != want {
 		t.Errorf("code = %d, want %d; out %q, err %q", code, want, r.out.String(), r.err.String())
+	}
+}
+
+func (r *rig) expectKilledUnreachable(t *testing.T) {
+	t.Helper()
+
+	if !strings.Contains(r.out.String(), "phase=unreachable") || strings.Join(r.remote.calls, ",") != killed {
+		t.Errorf("out = %q, calls = %v", r.out.String(), r.remote.calls)
 	}
 }
 
@@ -246,7 +257,7 @@ func TestLaunchKillsARunNotStartedByTheDeadline(t *testing.T) {
 		t.Errorf("out = %q", run.out.String())
 	}
 
-	if strings.Join(run.remote.calls, ",") != "kill" {
+	if strings.Join(run.remote.calls, ",") != killed {
 		t.Errorf("calls = %v, want kill", run.remote.calls)
 	}
 }
@@ -299,9 +310,7 @@ func TestLaunchUnreadableRunIsKilled(t *testing.T) {
 
 	run.expect(t, 1)
 
-	if !strings.Contains(run.out.String(), "phase=unreachable") || strings.Join(run.remote.calls, ",") != "kill" {
-		t.Errorf("out = %q, calls = %v", run.out.String(), run.remote.calls)
-	}
+	run.expectKilledUnreachable(t)
 }
 
 // A status read that stalls is cut off at the deadline and the run is killed.
@@ -314,7 +323,5 @@ func TestLaunchStalledReadIsCutOffAndKilled(t *testing.T) {
 
 	run.expect(t, 1)
 
-	if !strings.Contains(run.out.String(), "phase=unreachable") || strings.Join(run.remote.calls, ",") != "kill" {
-		t.Errorf("out = %q, calls = %v", run.out.String(), run.remote.calls)
-	}
+	run.expectKilledUnreachable(t)
 }

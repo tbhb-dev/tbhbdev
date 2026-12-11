@@ -120,26 +120,21 @@ func (l Launch) Execute(ctx context.Context, files Files) int {
 		return ExitRefused
 	}
 
-	err = l.send(ctx, host, files, build)
+	// Both ssh calls stop at the startup deadline.
+	bound, cancel := l.within(ctx, l.Deadline)
+
+	err = l.Remote.Send(bound, host, l.Name, files, build)
+	if err == nil {
+		err = l.Remote.Start(bound, host, l.Name)
+	}
+
+	cancel()
 
 	if err != nil {
 		return l.startFailed(ctx, host, err)
 	}
 
 	return l.poll(ctx, host)
-}
-
-// send sends the run and starts it. Both ssh calls stop at the startup deadline.
-func (l Launch) send(ctx context.Context, host Host, files Files, build Asset) error {
-	bound, cancel := l.within(ctx, l.Deadline)
-	defer cancel()
-
-	err := l.Remote.Send(bound, host, l.Name, files, build)
-	if err != nil {
-		return err
-	}
-
-	return l.Remote.Start(bound, host, l.Name)
 }
 
 // within bounds an ssh call by the time left before limit. An overdue limit gives a
