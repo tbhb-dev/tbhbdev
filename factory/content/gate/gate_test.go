@@ -24,7 +24,6 @@ const (
 	valeName     = "vale"
 	cogName      = "cog"
 	gitleaksName = "gitleaks"
-	valeConfig   = ".vale.ini"
 )
 
 // noLint is a profile that names no linter.
@@ -70,7 +69,7 @@ func (execRunner) Run(_ context.Context, cmd gate.Cmd) ([]byte, int, error) {
 func check(t *testing.T, name string, runner gate.Runner, text string) ([]write.Finding, error) {
 	t.Helper()
 
-	profile := kind.LintProfile{ValePath: valeConfig, ValeSection: "a/draft.md", CSpell: false, Rumdl: false}
+	profile := kind.LintProfile{ValePath: ".vale.ini", ValeSection: "a/draft.md", CSpell: false, Rumdl: false}
 	body := []byte(text)
 
 	var (
@@ -98,7 +97,6 @@ func check(t *testing.T, name string, runner gate.Runner, text string) ([]write.
 func TestScriptedRunners(t *testing.T) {
 	t.Parallel()
 
-	two := `{"x": [{"Check": "S.Rule", "Line": 3}, {"Check": "S.Other", "Line": 5}]}`
 	both := []write.Finding{{Rule: "S.Rule", Line: 3}, {Rule: "S.Other", Line: 5}}
 	tests := []struct {
 		err               error
@@ -107,7 +105,7 @@ func TestScriptedRunners(t *testing.T) {
 		code              int
 		fail              bool
 	}{
-		{nil, "vale findings", valeName, two, both, 1, false},
+		{nil, "vale findings", valeName, `{"x": [{"Check": "S.Rule", "Line": 3}, {"Check": "S.Other", "Line": 5}]}`, both, 1, false},
 		{nil, "vale clean", valeName, "{}", nil, 0, false},
 		{errMissing, "vale missing", valeName, "", nil, 0, true},
 		{nil, "vale crash", valeName, "", nil, 2, true},
