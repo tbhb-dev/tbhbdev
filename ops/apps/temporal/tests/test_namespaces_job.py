@@ -44,9 +44,9 @@ def test_script_names_every_namespace_with_its_retention() -> None:
     text = NAMESPACES_JOB.read_text()
     assert text.splitlines()[0] == "#!/bin/sh"
     assert "set -eu" in text
-    assert "workflows 14d" in text
-    assert "sandbox 1d" in text
-    assert "host-health 1d" in text
+    assert "factory 72h" in text
+    assert "host-health 72h" in text
+    assert "workflows" not in text
 
 
 def test_creates_every_namespace_over_mutual_tls(tmp_path: Path) -> None:
@@ -54,32 +54,27 @@ def test_creates_every_namespace_over_mutual_tls(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert calls == [
-        f"operator namespace describe --namespace workflows {CONNECTION}",
-        f"operator namespace create --namespace workflows --retention 14d {CONNECTION}",
-        f"operator namespace describe --namespace sandbox {CONNECTION}",
-        f"operator namespace create --namespace sandbox --retention 1d {CONNECTION}",
+        f"operator namespace describe --namespace factory {CONNECTION}",
+        f"operator namespace create --namespace factory --retention 72h {CONNECTION}",
         f"operator namespace describe --namespace host-health {CONNECTION}",
-        f"operator namespace create --namespace host-health --retention 1d {CONNECTION}",
+        f"operator namespace create --namespace host-health --retention 72h {CONNECTION}",
     ]
 
 
 def test_rerun_with_every_namespace_existing_changes_nothing(tmp_path: Path) -> None:
-    result, calls = _run_with_fake_cli(
-        tmp_path, {"workflows", "sandbox", "host-health"}
-    )
+    result, calls = _run_with_fake_cli(tmp_path, {"factory", "host-health"})
 
     assert result.returncode == 0, result.stderr
     assert calls == [
-        f"operator namespace describe --namespace workflows {CONNECTION}",
-        f"operator namespace describe --namespace sandbox {CONNECTION}",
+        f"operator namespace describe --namespace factory {CONNECTION}",
         f"operator namespace describe --namespace host-health {CONNECTION}",
     ]
 
 
 def test_creates_only_the_missing_namespace(tmp_path: Path) -> None:
-    result, calls = _run_with_fake_cli(tmp_path, {"workflows", "sandbox"})
+    result, calls = _run_with_fake_cli(tmp_path, {"factory"})
 
     assert result.returncode == 0, result.stderr
     assert [call for call in calls if " create " in call] == [
-        f"operator namespace create --namespace host-health --retention 1d {CONNECTION}",
+        f"operator namespace create --namespace host-health --retention 72h {CONNECTION}",
     ]
