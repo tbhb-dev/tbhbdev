@@ -78,7 +78,7 @@ printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 """
 PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json"]
 BUILD_FILES = ["build.sh", "Dockerfile"]
-IMAGE = "shared-postgres:17"
+IMAGE = "shared-postgres:19"
 NETWORKS = ["backup", "temporal"]
 APP = ANSIBLE.parent / "apps" / "postgres"
 

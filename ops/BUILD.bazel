@@ -11,15 +11,6 @@ package(default_visibility = ["//ops/packages:__subpackages__"])
 repo_files(exclude_subpackages = ["tofu"])
 
 filegroup(
-    name = "postgres_image_files",
-    srcs = [
-        "apps/postgres/Dockerfile",
-        "apps/postgres/build.sh",
-    ],
-    visibility = ["//ops/apps/temporal:__pkg__"],
-)
-
-filegroup(
     name = "deployment_fixtures",
     srcs = glob([
         "apps/**",
@@ -111,6 +102,7 @@ sh_test(
     data = [
         "apps/postgres/Dockerfile",
         "apps/postgres/build.sh",
+        "apps/postgres/compose.yaml",
     ],
     env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"},
     env_inherit = ["DOCKER_HOST"],
