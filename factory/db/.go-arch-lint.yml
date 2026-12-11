@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 ---
-# Import contracts for the db Go module: one component, the schema.
+# Import contracts for the db Go module: wiring over the schema.
 version: 3
 
 allow:
@@ -11,11 +11,16 @@ allow:
 
 vendors:
   migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
+  cobra: {in: github.com/spf13/cobra}
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
   postgres: {in: [github.com/fergusstrange/embedded-postgres, github.com/lib/pq]}
 
 components:
+  # Wiring: main, the leaves and the process binding.
+  wiring: {in: [cmd/*, internal/cli]}
   # Schema: the embedded migrations and the version rules.
   schema: {in: internal/schema}
 
 deps:
+  wiring: {mayDependOn: [wiring, schema], canUse: [cobra, support]}
   schema: {mayDependOn: [schema], canUse: [migrate, postgres]}
