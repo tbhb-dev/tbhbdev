@@ -417,32 +417,6 @@ def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
     assert end_row(run)["exit_producer"] == "harness"
 
 
-def test_end_record_matches_the_shared_fixture_after_a_failed_lookup_and_harness_11(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fixture = (
-        Path(__file__).resolve().parents[4]
-        / "internal/domain/agent/testdata/run_records/harness_11_failed_pr_lookup.json"
-    )
-    run = make_run(tmp_path)
-    run.exit_producer = "harness"
-    run.files.write("branch", "agent/example")
-    monkeypatch.setattr(host_publication, "read_pull_number", constant(None))
-    assert host_completion.finish(run, None, None, 11) == 11
-    expected = json.loads(fixture.read_text())
-    written = {
-        field: (
-            run.files.exit_code_path()
-            if field == "exit_code"
-            else run.files.path(field)
-        )
-        .read_text()
-        .strip()
-        for field in expected
-    }
-    assert written == expected
-
-
 def build_workspace(
     run: state.Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

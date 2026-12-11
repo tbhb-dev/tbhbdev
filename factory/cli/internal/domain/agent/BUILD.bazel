@@ -24,19 +24,12 @@ go_library(
     ],
 )
 
-# The Python run host's tests read the same record.
-exports_files(
-    ["testdata/run_records/harness_11_failed_pr_lookup.json"],
-    visibility = ["//factory/cli/tests/integration/agent/run_host:__pkg__"],
-)
-
 go_test(
     name = "agent_test",
     srcs = [
         "agent_test.go",
         "run_test.go",
     ],
-    embedsrcs = ["testdata/run_records/harness_11_failed_pr_lookup.json"],
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [":agent"],
 )

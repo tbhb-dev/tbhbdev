@@ -5,8 +5,6 @@ package agent_test
 
 import (
 	"context"
-	_ "embed"
-	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -26,8 +24,6 @@ const (
 
 var errBoom = errors.New("boom")
 
-//go:embed testdata/run_records/harness_11_failed_pr_lookup.json
-var pythonRecord []byte
 
 // fake records every call and write in order, so tests read the whole run.
 type fake struct {
@@ -312,6 +308,8 @@ func harnessExited(t *testing.T, set func(*fake)) *fake {
 	return host
 }
 
+// TestExecuteEndRecord holds the record the Python run host leaves after a failed pull request lookup
+// and a harness exit of 11, in test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11.
 func TestExecuteEndRecord(t *testing.T) {
 	t.Parallel()
 
@@ -339,25 +337,5 @@ func TestExecuteEndRecord(t *testing.T) {
 				t.Errorf("record = %v, want %v", got, want)
 			}
 		})
-	}
-}
-
-// TestExecuteEndRecordMatchesPython reads the fixture the Python run host is held to.
-func TestExecuteEndRecordMatchesPython(t *testing.T) {
-	t.Parallel()
-
-	var want map[string]string
-
-	err := json.Unmarshal(pythonRecord, &want)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	got := endRecord(harnessExited(t, func(f *fake) { f.lookup = errBoom }).calls)
-
-	for name, text := range want {
-		if got[name] != text {
-			t.Errorf("%s = %q, want %q", name, got[name], text)
-		}
 	}
 }

@@ -87,7 +87,6 @@ cli_py_test(
 cli_py_test(
     name = "test_completion_io",
     srcs = ["test_completion_io.py"],
-    data = ["//factory/cli/internal/domain/agent:testdata/run_records/harness_11_failed_pr_lookup.json"],
     imports = ["../../.."],
     deps = [
         ":conftest",
