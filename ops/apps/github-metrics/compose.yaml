@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: github-metrics
+
+services:
+  github-metrics:
+    # The deploy receiver validates the interpolated image reference.
+    image: ${IMAGE:?Set IMAGE to the github-metrics image pinned by SHA-256 digest}
+    runtime: runsc
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    environment:
+      LISTEN_ADDR: ":8080"
+      STORE_FILE: /var/lib/github-metrics/store.db
+      WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      GITHUB_APP_KEY_FILE: /run/secrets/github_app_key
+      # The environment's private deploy configuration sets the scope.
+      TBHBDEV_GITHUB_METRICS_REPOSITORIES: ${TBHBDEV_GITHUB_METRICS_REPOSITORIES:?Set the repository scope}
+    env_file: ./.secrets/github-metrics.env
+    volumes:
+      - store:/var/lib/github-metrics
+    secrets:
+      - webhook_secret
+      - github_app_key
+    healthcheck:
+      test: [CMD, /github-metrics, -healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: journald
+      options:
+        tag: github-metrics
+
+secrets:
+  webhook_secret:
+    file: ./.secrets/webhook_secret
+  github_app_key:
+    file: ./.secrets/github_app_key
+
+volumes:
+  store: {}
