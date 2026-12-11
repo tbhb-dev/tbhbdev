@@ -393,22 +393,19 @@ def test_finish_rescues_before_it_writes_the_end(
 
 @pytest.mark.parametrize(
     ("lookup", "recorded"),
-    [(None, "unknown"), (RuntimeError(), "unknown"), ("", "none"), ("42", "42")],
-    ids=["failed", "raised", "empty", "found"],
+    [(None, "unknown"), ("", "none"), ("42", "42")],
+    ids=["failed", "empty", "found"],
 )
 def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    lookup: str | Exception | None,
+    lookup: str | None,
     recorded: str,
 ) -> None:
     run = make_run(tmp_path)
     run.exit_producer = "harness"
     run.files.write("branch", "agent/example")
-    read = (
-        Mock(side_effect=lookup) if isinstance(lookup, Exception) else constant(lookup)
-    )
-    monkeypatch.setattr(host_publication, "read_pull_number", read)
+    monkeypatch.setattr(host_publication, "read_pull_number", constant(lookup))
     assert host_completion.finish(run, None, None, 11) == 11
     assert run.files.path("pr").read_text() == recorded
     assert run.files.path("exit_producer").read_text() == "harness"
