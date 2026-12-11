@@ -1,23 +1,23 @@
 ---
-- name: build | Build the worker for this host on the controller
+# Fetches the released worker binary onto the controller and checks its SHA-256.
+# A wrong checksum fails here, before any task changes a host. Nothing is compiled.
+- name: build | Fetch the released worker binary on the controller
   delegate_to: localhost
   become: false
   check_mode: false
   block:
-    - name: build | Create a temporary build directory
-      ansible.builtin.tempfile:
+    - name: build | Create the cache folder
+      ansible.builtin.file:
+        path: "{{ host_health_worker_cache }}"
         state: directory
-        prefix: host-health-
-      register: host_health_worker_workdir
+        mode: "0700"
       changed_when: false
 
-    - name: build | Build a static worker binary
-      ansible.builtin.command:
-        argv: [go, build, -trimpath, -o, "{{ host_health_worker_workdir.path }}/host-health", ./cmd/host-health]
-        chdir: "{{ host_health_worker_repo }}/factory/host-health"
-      environment:
-        CGO_ENABLED: "0"
-        GOOS: "{{ {'Linux': 'linux', 'Darwin': 'darwin'}[ansible_facts.system] }}"
-        GOARCH: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64'}[ansible_facts.architecture] }}"
-        PATH: "{{ lookup('env', 'HOME') }}/.local/share/mise/shims:{{ lookup('env', 'PATH') }}"
+    # get_url publishes the file only after its checksum matches, and replaces a cached file that doesn't.
+    - name: build | Download the release binary
+      ansible.builtin.get_url:
+        url: "{{ host_health_worker_release_url }}"
+        dest: "{{ host_health_worker_cache }}/host-health"
+        checksum: "sha256:{{ host_health_worker_sha256[host_health_worker_platform] }}"
+        mode: "0755"
       changed_when: false

@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@npm_bff_client//:defs.bzl", "npm_link_all_packages")
+load("@npm_bff_client//factory/bff-clients/typescript:openapi-typescript/package_json.bzl", openapi_typescript = "bin")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load(
+    "@tbhb_rules_typescript//:defs.bzl",
+    "tsc_test",
+    "vitest_test",
+)
+
+package(default_visibility = ["//factory:__subpackages__"])
+
+repo_files(visibility = ["//factory/bff-clients:__pkg__"])
+
+# The package's own npm packages, which the TypeScript checks read.
+npm_link_all_packages(name = "node_modules")
+
+CLIENT = glob(["src/**"]) + [
+    "package.json",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "vitest.config.mjs",
+]
+
+# The types the pinned openapi-typescript renders from the web contract.
+openapi_typescript.openapi_typescript_binary(name = "openapi_typescript_tool")
+
+js_run_binary(
+    name = "rendered_schema",
+    srcs = ["//factory/bff:web_contract"],
+    outs = ["rendered_schema.d.ts"],
+    args = [
+        "$(rootpath //factory/bff:web_contract)",
+        "-o",
+        "$(rootpath rendered_schema.d.ts)",
+    ],
+    copy_srcs_to_bin = False,
+    tool = ":openapi_typescript_tool",
+)
+
+# Fails when src/schema.d.ts differs from the render; copy the render over it
+# to refresh.
+diff_test(
+    name = "schema_diff_test",
+    file1 = "src/schema.d.ts",
+    file2 = ":rendered_schema",
+)
+
+tsc_test(
+    name = "tsc_test",
+    srcs = CLIENT,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+vitest_test(
+    name = "vitest_test",
+    srcs = CLIENT,
+    node_modules = [":node_modules"],
+    strip_prefix = package_name(),
+)
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        "src/index.ts",
+        "src/schema.d.ts",
+    ],
+)

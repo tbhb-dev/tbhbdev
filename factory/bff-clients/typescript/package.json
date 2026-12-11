@@ -1,0 +1,16 @@
+{
+  "name": "@tbhb-dev/bff-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The typed client of the web frontend backend, generated from its contract. The tools (TypeScript, Vitest) come from tbhb_rules_typescript, not from here.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0"
+  }
+}

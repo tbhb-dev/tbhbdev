@@ -5,7 +5,7 @@
 name: release-components
 
 # Each merge to main releases the components it changed. A component is a path
-# listed in the RELEASE_COMPONENTS repository variable, separated by spaces.
+# listed in the RELEASE_COMPONENTS repository variable, plus factory/web and factory/bff.
 # The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` and a
 # GitHub release with the merged pull requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
@@ -32,7 +32,7 @@ concurrency:
 jobs:
   release:
     name: Release the changed components
-    if: github.ref == 'refs/heads/main' && vars.RELEASE_COMPONENTS != ''
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: component-release
@@ -60,6 +60,9 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
+          for component in factory/web factory/bff; do
+            if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
+          done
           for component in $COMPONENTS; do
             bash factory/go-vanity/release_component.sh "$component"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
@@ -76,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api, events]
+        service: [api, events, web, bff-web]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -86,9 +89,10 @@ jobs:
       id-token: write
       packages: write
     env:
-      COMPONENT: factory/${{ matrix.service }}
+      COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
       REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service }}
       COMPOSE: ops/apps/${{ matrix.service }}/compose.yaml
+      STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
     steps:
       - name: Checkout the triggering commit with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -135,7 +139,11 @@ jobs:
       - name: Build the image index
         if: steps.release.outputs.tag != ''
         shell: bash
-        run: bazelisk build --config=ci "//${COMPONENT}/container:image_multiarch"
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          bazelisk build --config=ci --remote_download_toplevel \
+            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
@@ -151,10 +159,16 @@ jobs:
         if: steps.release.outputs.tag != ''
         id: push
         shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
-          bazelisk run --config=ci "//${COMPONENT}/container:image_push"
-          layout="$(bazelisk cquery --config=ci --output=files "//${COMPONENT}/container:image_multiarch" 2>/dev/null)"
+          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_push"
+          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
+          if [[ ! -f "$layout/index.json" ]]; then
+            echo "::error::Image layout is missing $layout/index.json"
+            exit 1
+          fi
           digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
           {
             echo "layout=$layout"
@@ -194,6 +208,9 @@ jobs:
           attested=$(jq -r '.[0].verificationResult.statement.subject[0].digest.sha256 | "sha256:" + .' <<<"$verified")
           git show "$GITHUB_SHA:.github/release-image.sh" |
             bash -s -- "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" "$RUNNER_TEMP/release-image.json" "$COMPOSE"
+          if [[ $COMPONENT == factory/bff ]]; then
+            gh release upload "$TAG" "$COMPOSE" --clobber
+          fi
           gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
 
       - name: Pull the image anonymously

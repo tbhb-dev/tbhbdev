@@ -8,6 +8,7 @@
       - host_health_worker_uid | int > 0
       - host_health_worker_gid | int > 0
       - (host_health_worker_renew_url | length > 0) == (host_health_worker_renew_root | length > 0)
+      - host_health_worker_tls_ca | length > 0 or host_health_worker_renew_url | length == 0
       - >-
         [host_health_worker_enroll_ca_url, host_health_worker_enroll_root,
         host_health_worker_enroll_controller_root, host_health_worker_enroll_provisioner,
@@ -63,6 +64,10 @@
     fail_msg: The inventory UID or GID belongs to another account.
     quiet: true
 
+# The checksum is checked here, before the first task that changes the host.
+- name: Fetch the released worker on the controller
+  ansible.builtin.include_tasks: build.yml
+
 - name: Create the worker group
   ansible.builtin.group:
     name: "{{ host_health_worker_account }}"
@@ -91,14 +96,11 @@
     group: "{{ host_health_worker_gid }}"
     mode: "0700"
 
-- name: Build and install the worker and its launch files
+- name: Install the worker and its launch files
   block:
-    - name: Build the worker on the controller
-      ansible.builtin.include_tasks: build.yml
-
     - name: Install the worker binary
       ansible.builtin.copy:
-        src: "{{ host_health_worker_workdir.path }}/host-health"
+        src: "{{ host_health_worker_cache }}/host-health"
         dest: "{{ host_health_worker_binary }}"
         owner: root
         group: "{{ 'root' if ansible_facts.system == 'Linux' else 'wheel' }}"
@@ -152,13 +154,3 @@
         - ansible_facts.system == 'Darwin'
         - not host_health_worker_container
         - host_health_worker_run
-  always:
-    - name: Remove the controller build directory
-      ansible.builtin.file:
-        path: "{{ host_health_worker_workdir.path }}"
-        state: absent
-      delegate_to: localhost
-      become: false
-      check_mode: false
-      changed_when: false
-      when: host_health_worker_workdir is defined

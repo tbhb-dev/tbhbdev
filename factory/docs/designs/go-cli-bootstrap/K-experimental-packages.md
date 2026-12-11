@@ -20,7 +20,7 @@ parent: README.md
 
 | Home | Entry and import policy |
 | --- | --- |
-| `factory/cli/internal` | Keep code used only by the binary here, including Cobra, the Factory, leaf wiring, and domain policy. Go's internal rule limits outside consumers. The command-line tool arch check grants each leaf only its own domain and invocation services. |
+| `factory/cli/internal` | Keep code used only by the binary here, including Cobra, the Factory, leaf wiring, and domain policy. Go's internal rule limits outside consumers. The architecture check for the command-line tool limits each leaf to its own domain and invocation services. |
 | `factory/x` | Reusable support with no API promise. Each package has a doc comment that lists its operation and consumers. Its arch component has a separate allowlist. Deny imports of the command-line tool and config. Grant individual SDK or standard-library capabilities only to their owner. |
 | `factory/support` | One published module for all graduated packages, like Python's `tbhbdev.support`. Create it on first graduation. In that module, the import check rejects dependencies on the binary, config, and x modules. Allow an explicit support-to-support edge only where a package needs it. Consumers specify the exact package. |
 

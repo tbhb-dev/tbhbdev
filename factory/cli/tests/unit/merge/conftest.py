@@ -5,6 +5,7 @@
 
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -41,6 +42,9 @@ def tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Tools:
     bin_dir.mkdir()
     git_dir = tmp_path / "git"
     link_git(git_dir)
+    cue = shutil.which("cue")
+    assert cue is not None
+    (bin_dir / "cue").symlink_to(cue)
     version = "1.2.3"
     for name, body in (("gh", GH), ("cog", COG), ("gitleaks", GITLEAKS)):
         write_isolated_tool(bin_dir / name, body.format(version=version))

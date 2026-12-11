@@ -29,6 +29,13 @@ regexTarget = "line"
 # cspell:ignore Vkcm
 regexes = ["(?m)^regex = '''bedrock-api-key-(?:YmVkcm9jay5hbWF6b25hd3MuY29t)'''$"]
 
+# A go.sum line is a module path, a version and a public checksum. A module
+# path that holds "api" would otherwise match generic-api-key.
+[[allowlists]]
+description = "Public module checksums in go.sum"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)go\.sum$''']
+
 # Additional checks carried from the CLI repository, scoped to its files.
 [[rules]]
 id = "public-ipv4"

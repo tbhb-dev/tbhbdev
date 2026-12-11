@@ -11,6 +11,7 @@ exports_files([
     "test_content_model.py",
     "test_content_vet.py",
     "test_cue_runtime.py",
+    "test_dependency_allowance.py",
     "test_issue.py",
     "test_issue_check.py",
     "test_issue_edit.py",
@@ -96,6 +97,14 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_dependency_allowance",
+    srcs = ["test_dependency_allowance.py"],
+    data = ["//factory/cli:dependency_allowance.json"],
+    imports = [".."],
+    deps = ["//factory/cli/tests:conftest"],
+)
+
+cli_py_test(
     name = "test_issue",
     srcs = ["test_issue.py"],
     imports = [".."],
@@ -167,6 +176,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev:secrets_connect",
         "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//cryptography",

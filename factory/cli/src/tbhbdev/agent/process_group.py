@@ -14,11 +14,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.agent import host_tools, runfiles
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.run_state import Group, owns
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.worktree import errors as worktree_errors
-from tbhbdev.support import polling
+from tbhbdev.support import host_tools, polling
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

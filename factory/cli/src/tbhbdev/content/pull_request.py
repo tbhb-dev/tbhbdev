@@ -18,16 +18,29 @@ _ERROR = re.compile(r'^((?:"(?:[^"\\]|\\.)*"|[^\s":])+): (.+?):?$')
 _KEY = re.compile(r'"(?:[^"\\]|\\.)*"|[^.]+')
 
 
+def value_record(value: str) -> JSON:
+    """Record the kind, attribute token count and ordered pairs for CUE."""
+    tokens = value.split()
+    blobs = [token for token in tokens[1:] if "=" in token]
+    pairs = (pair.partition("=") for pair in (blobs[0] if blobs else "").split(";"))
+    return {
+        "kind": tokens[0] if tokens else "",
+        "blob_count": len(blobs),
+        "attributes": [{"key": key, "value": text} for key, _, text in pairs],
+    }
+
+
 def _path(text: str) -> tuple[str, ...]:
     return tuple(
         json.loads(key) if key.startswith('"') else key for key in _KEY.findall(text)
     )
 
 
-def vet(record: JSON, cue: Path) -> list[Refusal]:
+def vet(record: JSON, cue: Path, definition: str = "#PRDraft") -> list[Refusal]:
     """Return the field path and message of each refusal of a record.
 
-    ``cue`` is the pinned evaluator the caller resolved.
+    ``cue`` is the pinned evaluator the caller resolved. ``definition`` names the
+    schema definition the record must satisfy.
 
     Raises:
         SystemExit: The evaluator or the schema is unavailable, or cue timed out.
@@ -42,7 +55,7 @@ def vet(record: JSON, cue: Path) -> list[Refusal]:
                     "--all-errors",
                     "-c",
                     "-d",
-                    "#PRDraft",
+                    definition,
                     "pull-request.cue",
                     "json:",
                     "-",
