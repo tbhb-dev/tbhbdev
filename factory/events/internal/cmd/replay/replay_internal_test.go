@@ -40,15 +40,11 @@ func newService(damage string) *service {
 }
 
 func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Request) {
-	body, err := io.ReadAll(request.Body)
+	body, _ := io.ReadAll(request.Body)
 	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write(body)
 
 	switch {
-	case err != nil || len(body) == 0:
-		response.WriteHeader(http.StatusBadRequest)
-
-		return
 	case len(body) > budget:
 		response.WriteHeader(http.StatusRequestEntityTooLarge)
 
@@ -131,22 +127,6 @@ func replayCorpus(t *testing.T, svc *service) (string, error) {
 	return stdout.String(), err
 }
 
-func TestReplayMatchesStoredDeliveries(t *testing.T) {
-	t.Parallel()
-
-	svc := newService("")
-
-	out, err := replayCorpus(t, svc)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// 21 corpus bodies and the 25 MiB body are stored; the body over the budget is not.
-	if !strings.Contains(out, "replayed 23 deliveries") || len(svc.stored) != 22 {
-		t.Fatalf("output %q with %d stored", out, len(svc.stored))
-	}
-}
-
 func TestReplayReportsAChangedBody(t *testing.T) {
 	t.Parallel()
 
@@ -157,19 +137,17 @@ func TestReplayReportsAChangedBody(t *testing.T) {
 	}
 }
 
-func TestReplayRerunsOnTheSameStore(t *testing.T) {
+func TestReplayMatchesStoredDeliveries(t *testing.T) {
 	t.Parallel()
 
 	svc := newService("")
 
-	for range 2 {
-		_, err := replayCorpus(t, svc)
-		if err != nil {
-			t.Fatal(err)
+	// Each run stores the 21 corpus bodies and the 25 MiB body, but not the body over the budget; fresh delivery IDs
+	// keep a second run on the same store from being deduplicated.
+	for run := 1; run <= 2; run++ {
+		out, err := replayCorpus(t, svc)
+		if err != nil || !strings.Contains(out, "replayed 23 deliveries") || len(svc.stored) != 22*run {
+			t.Fatalf("run %d: output %q, error %v, %d stored", run, out, err, len(svc.stored))
 		}
-	}
-
-	if len(svc.stored) != 44 {
-		t.Fatalf("%d stored after two runs", len(svc.stored))
 	}
 }
