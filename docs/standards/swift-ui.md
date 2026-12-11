@@ -54,7 +54,7 @@ None.
 
 ## How it's checked
 
-Swift 6 mode makes the compiler verify isolation to the main actor.
+Swift 6 mode enforces isolation to the main actor.
 SwiftLint checks `private_swiftui_state` once the project's `.swiftlint.yml` enables its opt-in rules, as `swift-027` requires.
 For the accessibility rules, UI tests are to call `performAccessibilityAudit()` on each screen they open, and an audit issue fails the test.
 That check waits for a spike on the hosted macOS image. Until it passes, reviewers check those rules along with the rest against the changed views and models.
