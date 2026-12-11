@@ -38,6 +38,8 @@ func (e *RefusalError) Error() string { return e.message }
 type Host struct {
 	Name                      string
 	OS                        OS
+	Arch                      string
+	Account                   string
 	LoadLimit                 int
 	MinMemoryAvailablePercent int
 	MaxSwapUsedPercent        int
