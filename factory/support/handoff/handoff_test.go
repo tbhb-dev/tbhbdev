@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -26,8 +25,6 @@ type box struct{ name, arch, account string }
 func (b box) Target() handoff.Target {
 	return handoff.Target{Name: b.name, Account: b.account, OS: "linux", Arch: b.arch}
 }
-
-var errFull = errors.New("no free slot")
 
 const (
 	slotFull      = 200
@@ -78,11 +75,7 @@ func (f *fakeHost) Read(ctx context.Context, _ box, _ string) (handoff.Reading, 
 	return reading, nil
 }
 
-func (f *fakeHost) Owned(context.Context, box, string) error {
-	f.calls = append(f.calls, "owned")
-
-	return f.ownedErr
-}
+func (f *fakeHost) Owned(context.Context, box, string) error { return f.ownedErr }
 
 func (f *fakeHost) End(_ context.Context, _ box, _ string, clean bool) error {
 	f.calls = append(f.calls, map[bool]string{true: "clean", false: "kill"}[clean])
@@ -115,7 +108,7 @@ type rig struct {
 
 func (r *rig) admit(_ context.Context, host box) (string, error) {
 	if r.full[host.name] {
-		return "", fmt.Errorf("%s: %w", host.name, errFull)
+		return "", errors.New(host.name + ": no free slot")
 	}
 
 	return "", nil
