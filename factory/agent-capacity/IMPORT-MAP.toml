@@ -368,7 +368,8 @@ dest = "factory/agent-capacity/go.mod"
 replace = [
   ["module go.tbhb.dev/agent-capacity\n", "module github.com/tbhb-dev/tbhbdev/factory/agent-capacity\n"],
   ["go 1.26.0\n", "go 1.27\n"],
-  ["toolchain go1.26.11\n", "toolchain go1.27.4\n"],
+  ["toolchain go1.26.11\n", "toolchain go1.27.5\n"],
+  ["\tgolang.org/x/net v0.63.0 // indirect\n", "\tgolang.org/x/net v0.64.0 // indirect\n"],
   ["\tgolang.org/x/sys v0.50.0\n", "\tgolang.org/x/sys v0.49.0\n"],
   ["\tgithub.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect\n", "\tgithub.com/grpc-ecosystem/grpc-gateway/v2 v2.31.0 // indirect\n"],
   ["\tgo.opentelemetry.io/proto/otlp v1.11.0 // indirect\n", "\tgo.opentelemetry.io/proto/otlp v1.11.1 // indirect\n"],
@@ -378,6 +379,7 @@ replace = [
 [rewrite."go.sum"]
 dest = "factory/agent-capacity/go.sum"
 replace = [
+  ["golang.org/x/net v0.63.0 h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=\ngolang.org/x/net v0.63.0/go.mod h1:15JLg3IX1bLjHK264EZQEbIpTiR/KVLuo9CTRWd0pig=\n", "golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=\ngolang.org/x/net v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc=\n"],
   ["github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 h1:/Tnpcb2E0Pz/tN9s3bfEY2Q8ePCEX9iuS+cneUwncnw=\ngithub.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0/go.mod h1:zOBXOsUaBSjKgmH4OGzV1esUpR3oUSCPYVd2cUBjKYY=\n", "github.com/grpc-ecosystem/grpc-gateway/v2 v2.31.0 h1:Bd7KaOxzULLxtZ/K5s1aLbWhR0+5RToO65TXHsf3bqQ=\ngithub.com/grpc-ecosystem/grpc-gateway/v2 v2.31.0/go.mod h1:nN7ts3dFXKtCZWc//yfkpcQNKJABg16/uDVAZpLDalo=\n"],
   ["go.opentelemetry.io/proto/otlp v1.11.0 h1:5rrYs0Ykyj50sdU/JU0x8etU+LubXWb+gED6TbEdMIk=\ngo.opentelemetry.io/proto/otlp v1.11.0/go.mod h1:SmVizdCOAm3XBtG1g1NnOdhW6jtddT72hLMhv8VwA8E=\n", "go.opentelemetry.io/proto/otlp v1.11.1 h1:SCrPqH9NE5CmBrOqpjNCiT0X5mGwMyGERXdogfR7Yjw=\ngo.opentelemetry.io/proto/otlp v1.11.1/go.mod h1:wq8W4aSf6bOy8RZyESOeQFr9Pu7wydWX/TY4sgvrTPg=\n"],
   ["golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=\ngolang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=\n", "golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=\ngolang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=\n"],

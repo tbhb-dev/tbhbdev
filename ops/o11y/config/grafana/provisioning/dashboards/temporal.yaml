@@ -1,0 +1,12 @@
+---
+apiVersion: 1
+
+providers:
+  - name: temporal
+    type: file
+    folder: Temporal
+    folderUid: o11y-temporal-folder
+    disableDeletion: true
+    allowUiUpdates: true
+    options:
+      path: /etc/o11y-grafana/dashboards/temporal
