@@ -143,16 +143,19 @@ func TestAppliedRoute(t *testing.T) {
 func TestHzlLock(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	image := "test/image@sha256:" + strings.Repeat("a", 64)
-	lock := "hzl"
+	locks := map[string]signedLock{}
+	for _, environment := range []string{"hzl", "dqt", "prd"} {
+		payload := []byte(`{"environment":"` + environment + `","images":{"observability":"` + image + `","github-metrics":"` + image + `"}}`)
+		locks["/lock/"+environment] = signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)}
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/lock" {
-			payload := []byte(`{"environment":"` + lock + `","images":{"observability":"` + image + `","github-metrics":"` + image + `"}}`)
-			_ = json.NewEncoder(w).Encode(signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)})
+		if signed, ok := locks[r.URL.Path]; ok {
+			_ = json.NewEncoder(w).Encode(signed)
 		}
 	}))
 	defer server.Close()
 	var calls []string
-	a := agent{config: config{Environment: "hzl", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock",
+	a := agent{config: config{Environment: "hzl", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock/hzl",
 		Compose: map[string]string{"observability": "observability.yaml", "github-metrics": "github-metrics.yaml"},
 		Checks:  map[string]string{"observability": server.URL + "/version", "github-metrics": server.URL + "/version"}},
 		rejectedDir: t.TempDir(),
@@ -164,12 +167,12 @@ func TestHzlLock(t *testing.T) {
 		},
 	}
 	for _, environment := range []string{"dqt", "prd"} {
-		lock = environment
+		a.LockURL = server.URL + "/lock/" + environment
 		if err := a.reconcile(); err == nil || len(calls) != 0 {
 			t.Fatalf("reconcile() with a %s lock = %v, applies = %v, want an environment mismatch and no applies", environment, err, calls)
 		}
 	}
-	lock = "hzl"
+	a.LockURL = server.URL + "/lock/hzl"
 	want := []string{"github-metrics:" + image, "observability:" + image}
 	if err := a.reconcile(); err != nil || !slices.Equal(calls, want) {
 		t.Fatalf("reconcile() with an hzl lock = %v, applies = %v, want %v", err, calls, want)
