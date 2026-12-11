@@ -123,8 +123,10 @@ func (l Launch) within(ctx context.Context, limit time.Time) (context.Context, c
 	return context.WithTimeout(ctx, max(limit.Sub(l.Now()), 0))
 }
 
-func (l Launch) admit(ctx context.Context) (chosen Host, ok bool) {
+func (l Launch) admit(ctx context.Context) (Host, bool) {
 	var last error
+
+	var none Host
 
 	for _, host := range l.Candidates {
 		warning, err := Admit(ctx, host, l.Request, l.Probes)
@@ -141,7 +143,7 @@ func (l Launch) admit(ctx context.Context) (chosen Host, ok bool) {
 
 	l.Say(l.Err, "%v", last)
 
-	return chosen, false
+	return none, false
 }
 
 func isCode(err error, code int) bool {
@@ -153,15 +155,13 @@ func isCode(err error, code int) bool {
 // startFailed reports a failed send or start. A refused or taken name is the caller's 1;
 // a lost link leaves the run possibly live, so its owner claim stays and the code is 75.
 func (l Launch) startFailed(ctx context.Context, host Host, err error) int {
-	_, remote := errors.AsType[*RemoteError](err)
-
 	if !isCode(err, remoteCollision) && isCode(l.Remote.Owned(ctx, host, l.Name), remoteCollision) {
 		l.Say(l.Err, "%s: not the owner of this run", l.Name)
 
 		return ExitRefused
 	}
 
-	if remote {
+	if _, remote := errors.AsType[*RemoteError](err); remote {
 		l.Say(l.Out, "%s: launch failed host=%s phase=remote-failed\n%v", l.Name, host.Name, err)
 
 		return ExitRefused
