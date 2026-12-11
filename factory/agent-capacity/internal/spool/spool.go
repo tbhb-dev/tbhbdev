@@ -34,10 +34,13 @@ func ValidAlias(account string) bool {
 
 // Snapshot stores one account's captured usage subtree.
 type Snapshot struct {
-	ObservedAt time.Time       `json:"observed_at"` //nolint:tagliatelle // The input format uses snake_case field names.
-	Vendor     string          `json:"vendor"`
-	Account    string          `json:"account"`
-	Data       json.RawMessage `json:"data"`
+	ObservedAt time.Time `json:"observed_at"` //nolint:tagliatelle // The input format uses snake_case field names.
+	// WindowObservedAt holds the capture time of windows kept from an earlier capture.
+	//exhaustruct:optional
+	WindowObservedAt map[string]time.Time `json:"retained,omitempty"`
+	Vendor           string               `json:"vendor"`
+	Account          string               `json:"account"`
+	Data             json.RawMessage      `json:"data"`
 }
 
 // ValidIdentity rejects private identifiers and unsupported vendors.
@@ -67,9 +70,11 @@ func Write(dir string, snapshot Snapshot) error {
 		return fmt.Errorf("create spool: %w", err)
 	}
 
-	err = files.WriteAtomic(filepath.Join(dir, snapshot.Vendor+"-"+snapshot.Account+".json"), data, snapshotMode)
+	name := snapshot.Vendor + "-" + snapshot.Account + ".json"
+
+	err = files.WriteAtomic(filepath.Join(dir, name), data, snapshotMode)
 	if err != nil {
-		return fmt.Errorf("replace spool file: %w", err)
+		return fmt.Errorf("replace snapshot: %w", err)
 	}
 
 	return nil

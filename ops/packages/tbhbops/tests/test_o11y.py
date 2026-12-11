@@ -574,6 +574,17 @@ def test_temporal_dashboard_has_server_panels() -> None:
     assert not any("container_memory" in expr or "cadvisor" in expr for expr in exprs)
 
 
+def test_temporal_provider_fills_the_temporal_folder_from_its_directory() -> None:
+    path = ANSIBLE.parent / "o11y/config/grafana/provisioning/dashboards/temporal.yaml"
+    (provider,) = yaml.safe_load(path.read_text())["providers"]
+    assert provider["folder"] == "Temporal"
+    assert provider["folderUid"] == "o11y-temporal-folder"
+    assert provider["type"] == "file"
+    assert provider["options"]["path"] == "/etc/o11y-grafana/dashboards/temporal"
+    source = ANSIBLE.parent / "o11y/config/grafana/dashboards/temporal"
+    assert source.is_dir()
+
+
 def _rule_proof_line(stdout: str, rc: int = 0) -> str:
     """Render the proof play's debug message against a fake Grafana answer."""
     (play,) = yaml.safe_load((ANSIBLE / "playbooks" / "o11y-proof.yml").read_text())

@@ -25,6 +25,8 @@ def test_file_names() -> None:
         ".cli",
         ".branch",
         ".pr",
+        ".publication",
+        ".exit_producer",
         ".review",
         ".base",
         ".fetched_bases",

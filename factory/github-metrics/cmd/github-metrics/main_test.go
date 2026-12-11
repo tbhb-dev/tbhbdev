@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -191,7 +192,7 @@ func TestRunWithoutReconciler(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
 	done := make(chan error, 1)
 
-	go func() { done <- run(ctx, addr, log) }()
+	go func() { done <- run(ctx, addr, "*/*", log) }()
 
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
@@ -323,7 +324,7 @@ func runQueuedJob(t *testing.T) int {
 
 	log := slog.New(slog.NewJSONHandler(stopAfterRecord{stop: cancel}, nil))
 
-	err = run(ctx, "127.0.0.1:0", log)
+	err = run(ctx, "127.0.0.1:0", "*/*", log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,6 +452,17 @@ func TestCIBackfillConfig(t *testing.T) {
 		if err == nil ||
 			err.Error() != "GITHUB_CI_BACKFILL must name a repository and days from 1 to 7" {
 			t.Fatalf("expected redacted variable error, got %v", err)
+		}
+	}
+}
+
+func TestRunRefusesUnusableRepositoryList(t *testing.T) {
+	t.Parallel()
+
+	for _, list := range []string{"", "example", "example/a,", "example/?"} {
+		err := run(t.Context(), "127.0.0.1:0", list, slog.New(slog.DiscardHandler))
+		if err == nil || !strings.Contains(err.Error(), "TBHBDEV_GITHUB_METRICS_REPOSITORIES") {
+			t.Errorf("run with list %q: error = %v, want a refusal naming the setting", list, err)
 		}
 	}
 }

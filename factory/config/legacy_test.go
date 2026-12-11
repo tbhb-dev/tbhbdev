@@ -23,8 +23,8 @@ func TestDefaultsMatchPython(t *testing.T) {
 	want := map[string]any{
 		"gh_budget.hourly_limit":        300,
 		"gh_budget.core_floor":          1000,
-		"agent.run_memory_mib":          6144,
-		"agent.review_memory_mib":       6144,
+		"agent.run_memory_mib":          4096,
+		"agent.review_memory_mib":       4096,
 		"agent.agy_build_timeout":       3600,
 		"agent.bazel_base_min_age_days": 2,
 		"agent.codex.web_search.build":  "live",

@@ -76,9 +76,15 @@ func parse(snapshot spool.Snapshot) ([]capacity.Reading, error) {
 	for _, entry := range []struct {
 		value *window
 		name  string
+		key   string
 	}{
-		{payload.FiveHour, "5h"}, {payload.SevenDay, "7d"},
+		{payload.FiveHour, "5h", "five_hour"}, {payload.SevenDay, "7d", "seven_day"},
 	} {
+		observedAt := snapshot.ObservedAt
+		if retained, ok := snapshot.WindowObservedAt[entry.key]; ok {
+			observedAt = retained
+		}
+
 		if entry.value == nil {
 			continue
 		}
@@ -90,7 +96,7 @@ func parse(snapshot spool.Snapshot) ([]capacity.Reading, error) {
 		reading := capacity.Reading{
 			Bucket: "", Vendor: vendorAnthropic, Window: entry.name, Account: snapshot.Account,
 			Source: capacity.ClaudeStatusline, UsedRatio: *entry.value.UsedPercentage / percentageScale,
-			ResetAt: time.Unix(*entry.value.ResetsAt, 0).UTC(), ObservedAt: snapshot.ObservedAt,
+			ResetAt: time.Unix(*entry.value.ResetsAt, 0).UTC(), ObservedAt: observedAt,
 		}
 
 		err := reading.Validate()

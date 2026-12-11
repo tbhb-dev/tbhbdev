@@ -12,11 +12,11 @@ from tbhbdev.agent import (
     admission,
     bazel_servers,
     credentials,
-    host_tools,
     push,
     runfiles,
 )
 from tbhbdev.agent.run_host import sweep_first
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     constant,
     isolate_host_git,

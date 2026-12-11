@@ -31,7 +31,12 @@ from tbhbdev.agent.run_host import (
     trace,
     workspace,
 )
-from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
+from tbhbdev.agent.run_host.state import (
+    TIMEOUT_EXIT,
+    Prepared,
+    Run,
+    RunInterruptedError,
+)
 from tbhbdev.support.touches import parse_touches
 
 INVALID_EXIT = 202
@@ -72,6 +77,7 @@ def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
                     try:
                         run.files.write("log", f"run refused: {exc}\n")
                     finally:
+                        run.files.write("exit_producer", "gate")
                         run.files.write("exit_code", f"{rc}\n")
                 return rc
         return _execute(run, text, stack, preflight_only=preflight_only)
@@ -114,7 +120,7 @@ def _execute(
         else:
             rc = run_and_check(run, prepared, stack)
     except TimeoutError, subprocess.TimeoutExpired:
-        rc = 124
+        rc = TIMEOUT_EXIT
     except RunInterruptedError, EOFError:
         rc = 143
     except (Invalid, OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -131,13 +137,33 @@ def _execute(
 
 def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
     try:
-        rc = push.run(run, prepared, stack, harness.run_harness)
-        if rc == 0 and run.request.profile is Profile.REVIEW:
-            return publication.post_review(run, prepared)
-        return publication.require_commit(run, prepared, rc)
+        exits: list[int] = []
+
+        def launch(run: Run, prepared: Prepared, stack: ExitStack) -> int:
+            exits.append(harness.run_harness(run, prepared, stack))
+            return exits[0]
+
+        rc = push.run(run, prepared, stack, launch)
+        result = _check(run, prepared, rc)
+        # The harness set the status when it exited with it and the checks left
+        # it as it was. Exit 124 is the wrapper's own conversion of the harness
+        # wait timeout, and the commit check can return a code of its own.
+        kept = bool(exits) and exits[0] == rc == result and rc != TIMEOUT_EXIT
+        run.exit_producer = "harness" if kept else "wrapper"
+        return result
     finally:
         if run.waited is not None:
             run.publication_seconds = time.monotonic() - run.waited
+
+
+def _check(run: Run, prepared: Prepared, rc: int) -> int:
+    if rc == 0 and run.request.profile is Profile.REVIEW:
+        return publication.post_review(run, prepared)
+    if rc == TIMEOUT_EXIT and run.request.profile is Profile.BUILD:
+        return publication.report_push_failure(
+            run, prepared, rc, "build cutoff reached"
+        )
+    return publication.require_commit(run, prepared, rc)
 
 
 def prepare_brief(

@@ -56,7 +56,7 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
         run = metadata.load(settings, args.name)
     except FileNotFoundError as missing:
         return dispatch_without_record(settings, args, missing)
-    verbs = {"wait": life.wait, "status": life.status, "kill": life.kill, "keep": keep}
+    verbs = {"wait": life.wait, "kill": life.kill, "keep": keep}
     try:
         if args.verb == "diff" and args.patch:
             result = export_patch(run)
@@ -68,6 +68,8 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
             result = 0
         elif args.verb == "send":
             result = send(settings, run, args.message)
+        elif args.verb == "status":
+            result = life.status(settings, run, as_json=args.json)
         else:
             result = verbs[args.verb](settings, run)
     except transport.CollisionError:
@@ -86,7 +88,7 @@ def dispatch_without_record(
             files = runfiles.RunFiles(metadata.directory(), args.name)
             if args.verb == "kill":
                 return life.kill_local(files, settings.launch_wait_seconds)
-            return life.status_local(files)
+            return life.status_local(files, as_json=args.json)
         case "send":
             message = f"{args.name}: unknown run"
             raise Invalid(message) from None

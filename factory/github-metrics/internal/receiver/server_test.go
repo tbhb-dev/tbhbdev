@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
+
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver"
 )
 
@@ -39,7 +41,7 @@ func serve(t *testing.T, network, addr string) string {
 
 	srv := receiver.NewServer(
 		addr,
-		receiver.Handler([]byte(testSecret), openStore(t), slog.New(slog.DiscardHandler)),
+		receiver.Handler([]byte(testSecret), openStore(t), repofilter.Filter{}, slog.New(slog.DiscardHandler)),
 	)
 
 	go func() {

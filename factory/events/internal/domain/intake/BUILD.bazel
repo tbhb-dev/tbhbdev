@@ -11,5 +11,8 @@ go_library(
     srcs = ["github.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/events/internal/domain/intake",
     visibility = ["//factory/events:__subpackages__"],
-    deps = ["//factory/events/envelope"],
+    deps = [
+        "//factory/events/envelope",
+        "//factory/support/repofilter",
+    ],
 )

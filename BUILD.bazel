@@ -33,6 +33,9 @@ exports_files([
     ".pre-commit-config.yaml",
 ])
 
+# //factory/cli/tests/integration/ci:test_go_vanity_deploy_workflow_io
+exports_files([".github/workflows/go-vanity-deploy.yml"])
+
 # //factory/cli/tests/integration/ci:test_issue_checks_workflow_io
 exports_files([".github/workflows/issue-checks.yml"])
 
@@ -61,6 +64,9 @@ exports_files([".github/actions/setup-bazel-ci/cpu_quota.sh"])
 
 # @tbhb_rules//repo/tests:mutation_nightly_test
 exports_files([".github/workflows/mutation-nightly.yml"])
+
+# @tbhb_rules//repo/tests:release_components_test
+exports_files([".github/workflows/release-components.yml"])
 
 # @tbhb_rules//repo/tests:root_bazelrc_ci_test
 exports_files([".bazelrc"])
@@ -303,6 +309,16 @@ sh_test(
     data = [
         ".github/release-image.sh",
         ".github/workflows/release-components.yml",
+    ],
+)
+
+sh_test(
+    name = "attest_test",
+    size = "small",
+    srcs = [".github/attest-test.sh"],
+    data = [
+        ".github/attest-only-failed.sh",
+        ".github/attest-retry.sh",
     ],
 )
 

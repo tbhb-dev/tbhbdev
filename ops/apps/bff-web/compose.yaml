@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: frontend
+
+services:
+  frontend:
+    image: ${IMAGE:?Set IMAGE to the web BFF image pinned by SHA-256 digest}
+    environment:
+      API_URL: http://api:8080
+    networks:
+      api: {}
+      traefik:
+        # Traefik's bff route names the upstream bff-web.
+        aliases: [bff-web]
+    runtime: runsc
+    mem_limit: 64m
+    cpus: 0.5
+    pids_limit: 32
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: journald
+      options:
+        tag: frontend
+
+networks:
+  api:
+    name: api_default
+    external: true
+  traefik:
+    name: traefik_default
+    external: true

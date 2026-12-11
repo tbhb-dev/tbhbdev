@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev.agent import credentials, host_tools, push, runfiles
+from tbhbdev.agent import credentials, push, runfiles
+from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES, PR
 from tbhbdev.agent.run_host.publication_plan import branch_name
@@ -21,7 +22,7 @@ from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.pull_request.description import trailer_lines
 from tbhbdev.pull_request.draft import Checked
 from tbhbdev.pull_request.metadata import remote_head
-from tbhbdev.support import pr_title
+from tbhbdev.support import host_tools, pr_title
 from tbhbdev.support.github import tls as github_tls
 
 if TYPE_CHECKING:
@@ -137,6 +138,8 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
         if not isinstance(pulls, list) or (not pulls and not token):
             return f"not opened: cannot check {branch}"
         if pulls:
+            found: object = pulls[0]
+            _keep_found(run, found)
             return ""
         url = f"https://github.com/{target}.git"
         remote = partial(push.remote_git, directory, token=token)
@@ -209,6 +212,13 @@ def _draft_content(
     return subject, checks, SAVE in subjects
 
 
+def _keep_found(run: Run, pull: object) -> None:
+    """Record the number of the pull request found, replacing a failed lookup."""
+    number = pull.get("number") if isinstance(pull, dict) else None
+    if isinstance(number, int) and not isinstance(number, bool):
+        run.files.write(PR.removeprefix("."), f"{number}\n")
+
+
 def _record(run: Run, reply: httpx2.Response, target: str, root: str | None) -> str:
     number = reply.raise_for_status().json().get("number")
     if type(number) is not int or number < 1:
@@ -239,7 +249,7 @@ def _history(workspace: Path, records: str) -> tuple[list[str], list[str]]:
 def _scan(directory: Path, base: str, subject: str, text: str) -> None:
     """Use the starting tree's policy and the full scan for unknown visibility."""
     _copy_policy(directory, base, secret_scan.GITLEAKS_EXTENDS)
-    gitleaks = host_tools.account_tool("gitleaks")
+    gitleaks = agent_host_tools.account_tool("gitleaks")
     scanner = partial(secret_scan.scan, root=directory, gitleaks=gitleaks)
     publish.post_text(subject, text, "", scan=scanner)
 

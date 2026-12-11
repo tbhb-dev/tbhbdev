@@ -94,18 +94,19 @@
       POSTGRES_DATA_SOURCE=postgres-data
       POSTGRES_LOG_SOURCE=postgres-logs
       {% endif %}
-      POSTGRES_OTLP_ENDPOINT={{ postgres_otlp_endpoint }}
       COMPOSE_PROFILES={{ 'tailscale' if postgres_tailscale_enabled | default(true) | bool else '' }}
       {% if postgres_tailscale_enabled | default(true) | bool %}
       POSTGRES_OVERLAY_HOST={{ postgres_overlay_host }}
       {% endif %}
-      POSTGRES_ENVIRONMENT={{ postgres_environment | default('production') }}
       {% for service, limit in postgres_limits | default({}) | dictsort %}
       {% if limit.mem_limit is defined %}
       POSTGRES_{{ service | upper | replace('-', '_') }}_MEM_LIMIT={{ limit.mem_limit }}
       {% endif %}
       {% if limit.cpus is defined %}
       POSTGRES_{{ service | upper | replace('-', '_') }}_CPUS={{ limit.cpus }}
+      {% endif %}
+      {% if limit.oom_score_adj is defined %}
+      POSTGRES_{{ service | upper | replace('-', '_') }}_OOM_SCORE_ADJ={{ limit.oom_score_adj }}
       {% endif %}
       {% endfor %}
     dest: "{{ postgres_root }}/.env"
@@ -125,7 +126,6 @@
     - compose.yaml
     - provision.sql
     - serve.json
-    - config.alloy
 
 # Declares the named volumes that the .env file points compose.yaml at.
 - name: render | Deliver the Docker volume declaration

@@ -15,7 +15,10 @@ go_library(
     ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver",
     visibility = ["//factory/github-metrics:__subpackages__"],
-    deps = ["//factory/github-metrics/internal/store"],
+    deps = [
+        "//factory/github-metrics/internal/store",
+        "//factory/support/repofilter",
+    ],
 )
 
 go_test(
@@ -28,5 +31,8 @@ go_test(
     ],
     embed = [":receiver"],
     visibility = ["//factory/github-metrics:__pkg__"],
-    deps = ["//factory/github-metrics/internal/store"],
+    deps = [
+        "//factory/github-metrics/internal/store",
+        "//factory/support/repofilter",
+    ],
 )

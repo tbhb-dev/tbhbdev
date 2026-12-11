@@ -19,7 +19,7 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev import userconfig
+from tbhbdev import run_log, userconfig
 from tbhbdev.config import host_names, loader
 from tbhbdev.gh_app.shim import RUN_NAME_ENV, agent_operation, session_root
 from tbhbdev.guard import push_rules as rules
@@ -463,7 +463,9 @@ def main(argv: list[str], prog: str) -> int:
         return 1
     for variable in ("SKIP", "PREK_SKIP"):
         if os.environ.get(variable):
-            print(f"pre-push-guard: {variable} is set; push refused", file=sys.stderr)
+            message = f"pre-push-guard: {variable} is set; push refused"
+            print(message, file=sys.stderr)
+            run_log.record_refusal("pre-push", message)
             return 1
     try:
         problems = inspect_push(argv[0], argv[1], sys.stdin.read().splitlines())
@@ -475,4 +477,5 @@ def main(argv: list[str], prog: str) -> int:
     for problem in problems:
         send_refusal(problem.rule, TOOL, HOOK)
         print(problem, file=sys.stderr)
+        run_log.record_refusal("pre-push", problem)
     return int(bool(problems))

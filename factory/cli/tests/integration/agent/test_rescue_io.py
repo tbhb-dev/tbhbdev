@@ -21,6 +21,7 @@ from tbhbdev.agent import process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Profile
 from tbhbdev.agent.run_host import completion, draft_pr, harness, state
 from tbhbdev.guard import pre_push_guard
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     constant,
@@ -88,14 +89,13 @@ def checkout(
 
     remote = Mock(wraps=local)
     monkeypatch.setattr(rescue.push, "remote_git", remote)
-    msg = rescue.credentials.FRESH_REFUSAL
     tok = (
-        Mock(side_effect=rescue.credentials.Invalid(msg))
+        Mock(side_effect=rescue.credentials.Invalid(rescue.credentials.FRESH_REFUSAL))
         if change == "credential refused"
         else Mock(return_value="fresh-token")
     )
     monkeypatch.setattr(rescue.credentials, "github_token", tok)
-    monkeypatch.setattr(rescue.host_tools, "search", lambda: os.environ["PATH"])
+    monkeypatch.setattr(host_tools, "search", lambda: os.environ["PATH"])
     monkeypatch.setattr(pre_push_guard, "agent_fingerprint", Mock(return_value=""))
     monkeypatch.setattr(pre_push_guard, "public_keys", Mock(side_effect=OSError))
     mock_scan_failure(monkeypatch, change)
@@ -479,8 +479,8 @@ def test_fault_draft(
             run.files.write("fetched_bases", stacked_base)
     tip, subject = prepare_fault_draft_checkout(workspace, change, monkeypatch)
     pulls.configure_mock(side_effect=replies(change))
-    tokens, header = {"without token": ([None, None], None)}.get(
-        change, (["rescue", "fresh"], "Bearer fresh")
+    tokens, header = {"without token": ([None, None, None], None)}.get(
+        change, (["rescue", "fresh", None], "Bearer fresh")
     )
     monkeypatch.setattr(rescue.credentials, "github_token", Mock(side_effect=tokens))
     assert completion.finish(run, ready, None, rc) == rc
@@ -492,12 +492,14 @@ def test_fault_draft(
     assert {request.headers.get("Authorization") for request in requests} == {header}
     assert requests[0].url.params["state"] == "all"
     log = run.files.path("log").read_text()
+    # Published or already pushed, the end record names the branch.
+    assert run.files.path("branch").read_text() == BRANCH
     if refusal:
-        assert not run.files.path("pr").exists()
+        # A refused draft still records its PR lookup.
+        assert run.files.path("pr").exists()
         assert f"draft pull request: not opened: {refusal}" in log
         if change == "large":
             assert git(workspace.parent / "origin", "rev-parse", REF) == tip
-            assert run.files.path("branch").read_text() == BRANCH
     else:
         assert str(requests[1].url) == PULLS
         payload = json.loads(requests[1].content)

@@ -34,7 +34,7 @@
             "uid": "tempo"
           },
           "refId": "A",
-          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" } | count_over_time() by (span.tbhb.agent.outcome)",
+          "query": "{ name =~ \"tbhbdev agent launch\" } | count_over_time() by (span.tbhb.agent.outcome)",
           "queryType": "traceql",
           "metricsQueryType": "range"
         }
@@ -61,7 +61,7 @@
             "uid": "tempo"
           },
           "refId": "A",
-          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" } | count_over_time() by (span.tbhb.agent.host)",
+          "query": "{ name =~ \"tbhbdev agent launch\" } | count_over_time() by (span.tbhb.agent.host)",
           "queryType": "traceql",
           "metricsQueryType": "range"
         }
@@ -88,7 +88,7 @@
             "uid": "tempo"
           },
           "refId": "A",
-          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" } | count_over_time() by (span.tbhb.agent.harness)",
+          "query": "{ name =~ \"tbhbdev agent launch\" } | count_over_time() by (span.tbhb.agent.harness)",
           "queryType": "traceql",
           "metricsQueryType": "range"
         }
@@ -115,7 +115,7 @@
             "uid": "tempo"
           },
           "refId": "A",
-          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" } | count_over_time() by (span.tbhb.agent.model)",
+          "query": "{ name =~ \"tbhbdev agent launch\" } | count_over_time() by (span.tbhb.agent.model)",
           "queryType": "traceql",
           "metricsQueryType": "range"
         }
@@ -142,7 +142,7 @@
             "uid": "tempo"
           },
           "refId": "A",
-          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" } | count_over_time() by (span.tbhb.agent.profile)",
+          "query": "{ name =~ \"tbhbdev agent launch\" } | count_over_time() by (span.tbhb.agent.profile)",
           "queryType": "traceql",
           "metricsQueryType": "range"
         }
@@ -169,7 +169,7 @@
             "uid": "tempo"
           },
           "refId": "A",
-          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" } | quantile_over_time(duration, .95) by (span.tbhb.agent.host)",
+          "query": "{ name =~ \"tbhbdev agent launch\" } | quantile_over_time(duration, .95) by (span.tbhb.agent.host)",
           "queryType": "traceql",
           "metricsQueryType": "range"
         }
@@ -196,7 +196,7 @@
             "uid": "tempo"
           },
           "refId": "A",
-          "query": "{ name =~ \"tbhbdev agent (exec|launch)\" } | select(duration, span.tbhb.agent.host, span.tbhb.agent.harness, span.tbhb.agent.model, span.tbhb.agent.profile, span.tbhb.agent.outcome, span.tbhb.run.id)",
+          "query": "{ name =~ \"tbhbdev agent launch\" } | select(duration, span.tbhb.agent.host, span.tbhb.agent.harness, span.tbhb.agent.model, span.tbhb.agent.profile, span.tbhb.agent.outcome, span.tbhb.run.id)",
           "queryType": "traceql",
           "tableType": "spans",
           "limit": 100,

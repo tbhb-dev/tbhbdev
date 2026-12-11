@@ -1,63 +1,26 @@
 """Remote agent claims, sessions, status, and logs."""
 
 import shlex
-from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.decisions.remote.remote_shell import (
-    ENSURE_RUN_DIR,
     FILE_HELPERS,
     owned,
     socket_root,
 )
-from tbhbdev.agent.decisions.remote_host import program
-
-if TYPE_CHECKING:
-    from tbhbdev.agent.model import Host
 
 
 def session(name: str, command: str, sockets_dir: str) -> str:
     return owned(name) + socket_root(sockets_dir) + f"tmux_state {command} ag-{name}\n"
 
 
-def transfer(name: str, sockets_dir: str) -> str:
-    return (
-        socket_root(sockets_dir)
-        + f"""tmux_state has-session ag-{name}
-test "$present" -eq 0 || exit 73
-"""
-        + ENSURE_RUN_DIR
-        + f"""# Read the owner from stdin and claim the name before extraction.
-IFS= read -r given || exit 73
-test -n "$given" || exit 73
-set -C
-for p in "$d/{name}."*; do
-    if test -e "$p" || test -L "$p"; then exit 73; fi
-done
-( printf '%s\\n' "$given" > "$d/{name}{files.OWNER}" ) || exit 73
-tar -xf - -C "$d"
-"""
-    )
-
-
-def start(
-    name: str, sockets_dir: str, host: Host, *, steer: bool = False
-) -> tuple[str, ...]:
-    command = shlex.join(("agent", "run-host", name, "--host", host.name, "--owned"))
-    if steer:
-        command += " --steer"
-    return (
-        "/bin/sh",
-        "-c",
-        owned(name)
-        + socket_root(sockets_dir)
-        + f'tmux -S "$s/agents" -f /dev/null new-session -d -s ag-{name} '
-        + f"{program(host)} {command}",
-    )
-
-
 def read(
-    name: str, sockets_dir: str, *, answer: bool = False, reason: bool = False
+    name: str,
+    sockets_dir: str,
+    *,
+    answer: bool = False,
+    reason: bool = False,
+    end_fields: bool = False,
 ) -> str:
     header = (
         owned(name)
@@ -72,6 +35,12 @@ printf '%s\\n' "$present"
 """
     )
     log = f'"$d/{name}{files.LOG}"'
+    if end_fields:
+        # A missing file reads as "-", the hex of nothing the run could write.
+        return header + "".join(
+            f'field "$d/{name}.{field}" 2d {files.END_FIELD_BYTES}\n'
+            for field in files.END_FIELDS
+        )
     if answer:
         return header + answer_text(name)
     if reason:
@@ -152,10 +121,23 @@ def run_log(name: str) -> str:
     return owned(name) + FILE_HELPERS + failed_log(name) + answer_text(name)
 
 
+# The supervisor holds the run lock until rescue has published and it has
+# written the return code, so a held lock means the return code is not the
+# fallback's to write.
+LOCK_HELD = (
+    'open(my $fh, "<", $ARGV[0]) or exit 65; flock($fh, LOCK_EX | LOCK_NB) or exit 1;'
+)
+
+
 def fallback(name: str, sockets_dir: str) -> str:
-    rc, pending, marker = (
+    rc, pending, marker, lock = (
         f'"$d/{name}{suffix}"'
-        for suffix in (files.EXIT_CODE, files.EXIT_CODE_PENDING, files.FALLBACK)
+        for suffix in (
+            files.EXIT_CODE,
+            files.EXIT_CODE_PENDING,
+            files.FALLBACK,
+            files.RUN_LOCK,
+        )
     )
     return (
         owned(name)
@@ -164,8 +146,12 @@ def fallback(name: str, sockets_dir: str) -> str:
         + _exit_code_path(name)
         + f"""safe_file {pending}
 safe_file {marker}
+safe_file {lock}
 set -C
 if test ! -f "$exit_code_path"; then
+    if test -f {lock}; then
+        perl -MFcntl=:flock -e {shlex.quote(LOCK_HELD)} {lock} || exit "$?"
+    fi
     if test ! -f {marker}; then ( : > {marker} ) || exit "$?"; fi
     if test -f {pending}; then
         test ! -L "$d/trash" || exit 65

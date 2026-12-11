@@ -2,7 +2,8 @@
 # One Traefik per environment, on the host's private-network address. The
 # routes come from a file, so the project never mounts the Docker socket.
 # `render.py` writes traefik.yaml, routes.yaml, and compose.env, which holds
-# the validated listen address, into TRAEFIK_CONFIG_DIR.
+# the validated listen address and the optional memory limit and OOM score
+# adjustment, into TRAEFIK_CONFIG_DIR.
 name: traefik
 
 services:
@@ -32,20 +33,30 @@ services:
     image: traefik:v3.6.7@sha256:a9890c898f379c1905ee5b28342f6b408dc863f08db2dab20e46c267d1ff463a
     user: "65532:65532"
     restart: unless-stopped
+    # Compose replaces the container when the rendered configuration changes.
+    labels:
+      dev.tbhb.traefik.config-checksum: "${TRAEFIK_CONFIG_CHECKSUM:-}"
     depends_on:
       acme-permissions:
         condition: service_completed_successfully
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: 256m
+    mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
+    oom_score_adj: ${TRAEFIK_OOM_SCORE_ADJ:-0}
     cpus: 1.0
-    pids_limit: 256
+    pids_limit: 128
+    runtime: runc
+    # `api` is the API project's own network: its deploy receiver refuses external
+    # networks, so Traefik joins the API's network to reach `api:8080`.
+    networks: [default, web-ingress, api]
     # The entrypoint listens on 8443 so the container needs no capability.
     ports:
       - "${TRAEFIK_LISTEN_ADDR:?Run render.py first}:443:8443/tcp"
     environment:
       CF_DNS_API_TOKEN_FILE: /run/secrets/dns-token
+      # Lego adds this root to its trust pool, for a private ACME server.
+      LEGO_CA_CERTIFICATES: /etc/traefik/root_ca.crt
     secrets:
       - source: dns-token
         target: dns-token
@@ -60,7 +71,16 @@ services:
 
 secrets:
   dns-token:
+    # The Cloudflare zones the token item covers: the public and internal ones.
+    x-zones: [tbhb.dev, tbhb.cloud]
     file: ${TRAEFIK_DNS_TOKEN_FILE:-./secrets/dns-token}
 
 volumes:
   acme: {}
+
+networks:
+  web-ingress:
+    external: true
+  api:
+    name: api_default
+    external: true
