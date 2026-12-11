@@ -2,7 +2,7 @@ module go.tbhb.dev/tbhbdev/factory/events
 
 go 1.27
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/nats-io/nats-server/v2 v2.15.3
