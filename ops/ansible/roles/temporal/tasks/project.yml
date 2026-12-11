@@ -1,0 +1,24 @@
+---
+# Compose reads these from temporal_root, so they land before up.yml.
+- name: project | Create the dynamic configuration directory
+  ansible.builtin.file:
+    path: "{{ temporal_root }}/dynamicconfig"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: project | Deliver the Compose project files
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/temporal/{{ item }}"
+    dest: "{{ temporal_root }}/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - compose.yaml
+    - dynamicconfig/docker.yaml
+    - namespaces-job.sh
+    - schema-job.sh
+    - serve.json
+    - ui-tls.conf
