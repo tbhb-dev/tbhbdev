@@ -76,7 +76,7 @@ func (n *node) start(tb testing.TB) {
 func cluster(t *testing.T) ([]*node, Credentials) {
 	t.Helper()
 
-	auth := newOperator(t)
+	settings, creds := newOperator()
 	routes := make([]string, servers)
 
 	client, route := make([]int, servers), make([]int, servers)
@@ -92,14 +92,11 @@ func cluster(t *testing.T) ([]*node, Credentials) {
 		conf := fmt.Sprintf(`server_name: s%[1]d
 host: 127.0.0.1
 port: %[2]d
-operator: %[6]q
-system_account: %[7]q
-resolver: MEMORY
-resolver_preload: {%[8]s}
+%[6]s
 jetstream { store_dir: %[3]q, max_file_store: 100GB }
 cluster { name: test, no_advertise: true, host: 127.0.0.1, port: %[4]d, routes: [%[5]s] }
 `, index, client[index], t.TempDir(), route[index], strings.Join(routes, ", "),
-			auth.jwt, auth.system, auth.preload)
+			settings)
 		path := filepath.Join(t.TempDir(), "nats.conf")
 
 		err := os.WriteFile(path, []byte(conf), 0o600)
@@ -117,7 +114,7 @@ cluster { name: test, no_advertise: true, host: 127.0.0.1, port: %[4]d, routes: 
 		}
 	})
 
-	return nodes, auth.creds
+	return nodes, creds
 }
 
 func (n *node) url() string {

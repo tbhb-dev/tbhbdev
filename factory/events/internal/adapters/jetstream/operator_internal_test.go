@@ -5,21 +5,10 @@ package jetstream
 
 import (
 	"fmt"
-	"testing"
 
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nkeys"
 )
-
-// operator is a generated operator, SYS and EVENTS accounts, and one EVENTS
-// user, in the shape of the deployed servers: no connection without the
-// user's JWT and a signature of the server's nonce.
-type operator struct {
-	jwt     string
-	system  string
-	preload string
-	creds   Credentials
-}
 
 // check panics on an error, which fails the test.
 func check(err error) {
@@ -37,9 +26,11 @@ func claims[T any](value *T) *T {
 	return value
 }
 
-func newOperator(tb testing.TB) operator {
-	tb.Helper()
-
+// newOperator returns the server settings of a generated operator, SYS and
+// EVENTS accounts, and the credentials of one EVENTS user, in the shape of the
+// deployed servers: no connection without the user's JWT and a signature of
+// the server's nonce.
+func newOperator() (string, Credentials) {
 	pair := func(create func() (nkeys.KeyPair, error)) (nkeys.KeyPair, string) {
 		key, err := create()
 		check(err)
@@ -65,18 +56,13 @@ func newOperator(tb testing.TB) operator {
 	operatorClaims.SystemAccount = sysKey
 	eventsClaims := claims(jwt.NewAccountClaims(eventsKey))
 	eventsClaims.Limits.DiskStorage = accountLimit
-	eventsClaims.Limits.Streams, eventsClaims.Limits.Consumer = -1, -1
 
 	seed, err := user.Seed()
 	check(err)
 
-	return operator{
-		jwt:    encode(operatorClaims, signer),
-		system: sysKey,
-		preload: fmt.Sprintf("%q: %q, %q: %q", sysKey, encode(jwt.NewAccountClaims(sysKey), signer),
-			eventsKey, encode(eventsClaims, signer)),
-		creds: Credentials{
-			JWT: Secret(encode(jwt.NewUserClaims(userKey), events)), Seed: Secret(seed),
-		},
-	}
+	settings := fmt.Sprintf("operator: %q\nsystem_account: %q\nresolver: MEMORY\nresolver_preload: {%q: %q, %q: %q}",
+		encode(operatorClaims, signer), sysKey, sysKey, encode(jwt.NewAccountClaims(sysKey), signer),
+		eventsKey, encode(eventsClaims, signer))
+
+	return settings, Credentials{JWT: Secret(encode(jwt.NewUserClaims(userKey), events)), Seed: Secret(seed)}
 }
