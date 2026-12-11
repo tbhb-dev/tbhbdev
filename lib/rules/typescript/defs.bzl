@@ -25,11 +25,19 @@ stryker_test = _stryker_test
 tsc_test = _tsc_test
 vitest_test = _vitest_test
 
-def vite_build(name, srcs, tool, **kwargs):
-    """Builds project sources with the consumer's Vite into a directory artifact."""
+def vite_build(name, srcs, node_modules, tool, **kwargs):
+    """Builds a static app with the consumer's Vite.
+
+    Args:
+        name: Target name and output directory.
+        srcs: App sources, assets, package manifest and build configs.
+        node_modules: The app's linked npm dependencies from its lockfile.
+        tool: The consumer's Vite executable.
+        **kwargs: Passed to js_run_binary.
+    """
     js_run_binary(
         name = name,
-        srcs = srcs,
+        srcs = srcs + [node_modules],
         args = ["build", "--outDir", name],
         chdir = native.package_name(),
         out_dirs = [name],
