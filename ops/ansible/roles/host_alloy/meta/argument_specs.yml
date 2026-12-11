@@ -5,7 +5,8 @@ argument_specs:
     description:
       - >-
           Writes the Compose project and the Alloy configuration, then starts the project on the
-          existing temporal Docker network without publishing a port. The role holds no value of
+          existing temporal and postgres_default Docker networks without publishing a port. The postgres play
+          creates postgres_default, so it runs first. The role holds no value of
           any host, so the caller sets the endpoints.
     options:
       host_alloy_root:
@@ -20,6 +21,12 @@ argument_specs:
         type: str
         default: temporal-prd
         description: Instance label of the Temporal metrics that Alloy scrapes from temporal:8000.
+      host_alloy_postgres_instance:
+        type: str
+        default: postgres-prd
+        description: >-
+          Instance label of the Postgres and PgBouncer metrics that Alloy scrapes from
+          pg-exporter:9187 and pgbouncer-exporter:9127.
       host_alloy_mimir_otlp_endpoint:
         type: str
         required: true
