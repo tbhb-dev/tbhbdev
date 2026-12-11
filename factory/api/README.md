@@ -8,7 +8,7 @@ Run `healthcheck` to probe `/healthz` and exit with the probe status. Both `serv
 
 ## Database
 
-`serve` reads `DATABASE_URL` from the file named by `TBHBDEV_API_DATABASE_URL_FILE` and refuses to start when the variable is unset or the file is missing or invalid. The URL names the `factory_app` role and PgBouncer. The pool connects on first use, so the API starts while the database is down. It sends no named prepared statements, which PgBouncer's transaction mode doesn't keep. `/readyz` answers 503 while the database doesn't answer a ping. `GET /v1/schema` returns the migration version from `schema_migrations`, the table the `db` module's migrations keep, and answers 503 when the database fails or the schema is dirty.
+`serve` reads `DATABASE_URL` from the file named by `TBHBDEV_API_DATABASE_URL_FILE` and refuses to start when the variable is unset or the file is missing or invalid. The URL uses the `factory_app` role and PgBouncer's port. The pool connects on first use, and the API starts while the database is down. It doesn't send named prepared statements, which PgBouncer's transaction mode doesn't keep. `/readyz` answers 503 while the database doesn't answer a ping. `GET /v1/schema` returns the migration version from `schema_migrations`, the table the `db` module's migrations keep, and answers 503 when the database fails or the schema is dirty.
 
 ## Caller authentication
 

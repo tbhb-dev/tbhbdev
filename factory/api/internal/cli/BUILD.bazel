@@ -26,19 +26,15 @@ go_library(
     ],
 )
 
+# serve_test serves against an embedded Postgres, which downloads its binaries.
 go_test(
     name = "cli_test",
-    srcs = ["cli_test.go"],
-    embed = [":cli"],
-    visibility = ["//factory/api:__pkg__"],
-)
-
-# Serves against an embedded Postgres, which downloads its binaries.
-go_test(
-    name = "serve_test",
     size = "large",
     timeout = "long",
-    srcs = ["serve_test.go"],
+    srcs = [
+        "cli_test.go",
+        "serve_test.go",
+    ],
     embed = [":cli"],
     tags = ["requires-network"],
     visibility = ["//factory/api:__pkg__"],
