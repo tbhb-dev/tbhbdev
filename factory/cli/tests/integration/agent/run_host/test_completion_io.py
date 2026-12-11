@@ -393,17 +393,6 @@ def test_finish_rescues_before_it_writes_the_end(
     assert run.files.exit_code_path().exists()
 
 
-def test_rescue_replaces_an_unknown_pr_with_the_number_it_finds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = make_run(tmp_path)
-    run.files.write("branch", "agent/example")
-    run.files.write("pr", "unknown")
-    monkeypatch.setattr(host_publication, "read_pull_number", constant("42"))
-    host_completion.publish_fault(run, None, 1)
-    assert run.files.path("pr").read_text() == "42"
-
-
 @pytest.mark.parametrize(
     ("lookup", "recorded"),
     [(None, "unknown"), ("", "none"), ("42", "42")],

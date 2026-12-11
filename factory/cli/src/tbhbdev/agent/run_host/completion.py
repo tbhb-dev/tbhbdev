@@ -122,9 +122,7 @@ def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
     ):
         draft_pr.open_draft(run, workspace, rc, result)
     branch = run.files.path("branch")
-    pr = run.files.path("pr")
-    # Look again when the earlier lookup failed: rescue may have found the PR.
-    if branch.is_file() and (not pr.exists() or pr.read_text().strip() == "unknown"):
+    if branch.is_file() and not run.files.path("pr").exists():
         publication.record_pull_request(run, branch.read_text().strip())
 
 

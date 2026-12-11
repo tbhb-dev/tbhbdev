@@ -138,6 +138,10 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
         if not isinstance(pulls, list) or (not pulls and not token):
             return f"not opened: cannot check {branch}"
         if pulls:
+            # An earlier failed lookup left `unknown`; keep the number found now.
+            number = pulls[0].get("number") if isinstance(pulls[0], dict) else None
+            if isinstance(number, int) and not isinstance(number, bool):
+                run.files.write(PR.removeprefix("."), f"{number}\n")
             return ""
         url = f"https://github.com/{target}.git"
         remote = partial(push.remote_git, directory, token=token)

@@ -153,7 +153,7 @@ def test_open_draft_logs_an_unsupported_repository(
     ]
 
 
-def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
+def test_open_draft_records_the_pull_request_the_branch_already_has(
     tmp_path: Path, mocker: MockerFixture
 ) -> None:
     run, written = draft_run(mocker, tmp_path, "tbhb-dev/tbhbdev", "bbb")
@@ -173,4 +173,4 @@ def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
     draft_pr.open_draft(run, tmp_path, 1, "published")
 
     client.get.assert_called_once()
-    assert written == []
+    assert written == [("pr", "1\n")]
