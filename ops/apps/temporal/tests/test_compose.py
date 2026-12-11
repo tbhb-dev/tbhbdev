@@ -118,6 +118,7 @@ def test_ui_is_read_only_and_verifies_the_server(compose: dict[str, Any]) -> Non
     environment = ui["environment"]
     assert environment["TEMPORAL_ADDRESS"] == "temporal:7233"
     assert environment["TEMPORAL_DISABLE_WRITE_ACTIONS"] == "true"
+    assert environment["TEMPORAL_DEFAULT_NAMESPACE"] == "factory"
     assert environment["TEMPORAL_TLS_SERVER_NAME"] == "temporal"
     assert environment["TEMPORAL_TLS_ENABLE_HOST_VERIFICATION"] == "true"
     assert environment["TEMPORAL_TLS_CA"] == "/certs/ca.pem"
