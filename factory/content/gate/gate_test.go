@@ -27,8 +27,6 @@ const (
 	valeConfig   = ".vale.ini"
 )
 
-var _ error = (*exec.ExitError)(nil)
-
 // noLint is a profile that names no linter.
 func noLint() kind.LintProfile {
 	var profile kind.LintProfile
@@ -101,7 +99,6 @@ func TestScriptedRunners(t *testing.T) {
 	t.Parallel()
 
 	two := `{"x": [{"Check": "S.Rule", "Line": 3}, {"Check": "S.Other", "Line": 5}]}`
-	leak := `[{"RuleID": "github-pat", "StartLine": 2}]`
 	both := []write.Finding{{Rule: "S.Rule", Line: 3}, {Rule: "S.Other", Line: 5}}
 	tests := []struct {
 		err               error
@@ -114,7 +111,7 @@ func TestScriptedRunners(t *testing.T) {
 		{nil, "vale clean", valeName, "{}", nil, 0, false},
 		{errMissing, "vale missing", valeName, "", nil, 0, true},
 		{nil, "vale crash", valeName, "", nil, 2, true},
-		{nil, "gitleaks leak", gitleaksName, leak, []write.Finding{{Rule: "github-pat", Line: 2}}, 1, false},
+		{nil, "gitleaks leak", gitleaksName, `[{"RuleID": "github-pat", "StartLine": 2}]`, []write.Finding{{Rule: "github-pat", Line: 2}}, 1, false},
 		{nil, "gitleaks clean", gitleaksName, "[]", []write.Finding{}, 0, false},
 		{nil, "gitleaks bad config", gitleaksName, "", nil, 1, true},
 		{errMissing, "gitleaks missing", gitleaksName, "", nil, 0, true},
