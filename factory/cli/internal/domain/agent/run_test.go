@@ -199,7 +199,7 @@ func TestExecute(t *testing.T) {
 			}
 			test.set(host)
 
-			run := agent.Run{Records: host, Host: host, Harness: nil}
+			run := agent.Run{Records: host, Host: host, Setup: host, Harness: nil}
 			if host.harness != nil {
 				run.Harness = host
 			}

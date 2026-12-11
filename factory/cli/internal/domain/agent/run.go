@@ -48,12 +48,16 @@ type Records interface {
 	Write(name, text string) error
 }
 
-// Machine holds the steps that touch the machine the run is on.
-type Machine interface {
+// Admission holds the steps that let a run on to the machine it is on.
+type Admission interface {
 	Claim() error
 	Lock() (func(), error)
 	Sweep(ctx context.Context) error
 	Reserve() (func(), error)
+}
+
+// Machine holds the setup steps that touch the machine the run is on.
+type Machine interface {
 	Check(ctx context.Context) error
 	Workspace(ctx context.Context) error
 	NeedsShims() bool
@@ -68,7 +72,8 @@ type Harness interface {
 // Run carries one run. A nil Harness means no runner is attached.
 type Run struct {
 	Records Records
-	Host    Machine
+	Host    Admission
+	Setup   Machine
 	Harness Harness
 }
 
@@ -165,8 +170,8 @@ func (r Run) setup(ctx context.Context) (int, error) {
 		do    func(context.Context) error
 		phase string
 	}{
-		{r.Host.Check, PhaseCheck},
-		{r.Host.Workspace, PhaseWorkspace},
+		{r.Setup.Check, PhaseCheck},
+		{r.Setup.Workspace, PhaseWorkspace},
 	}
 
 	for _, step := range steps {
@@ -181,10 +186,10 @@ func (r Run) setup(ctx context.Context) (int, error) {
 	}
 
 	// The shims phase stays until launch, so brief is written only without it.
-	if r.Host.NeedsShims() {
+	if r.Setup.NeedsShims() {
 		err := r.phase(PhaseShims)
 		if err == nil {
-			err = r.Host.BuildShims(ctx)
+			err = r.Setup.BuildShims(ctx)
 		}
 
 		if err != nil {
