@@ -15,6 +15,9 @@ components:
   hosthealth: {in: internal/hosthealth}
 
 vendors:
+  cobra: {in: github.com/spf13/cobra}
+  command: {in: go.tbhb.dev/tbhbdev/factory/support/command}
+  errs: {in: go.tbhb.dev/tbhbdev/factory/support/errs}
   files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
@@ -30,4 +33,4 @@ deps:
     canUse: [support, testscript]
   hosthealth:
     mayDependOn: [hosthealth]
-    canUse: [files, otel, output, temporal, testify]
+    canUse: [cobra, command, errs, files, otel, output, temporal, testify]

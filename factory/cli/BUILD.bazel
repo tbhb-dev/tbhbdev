@@ -72,6 +72,7 @@ filegroup(
 
 exports_files([
     "combine_coverage.sh",
+    "dependency_allowance.json",
     "org-issue-descriptions.json",
     "pyproject.toml",
 ])

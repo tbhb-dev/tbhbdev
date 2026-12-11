@@ -1,0 +1,7 @@
+{
+  "files": {
+    "includes": ["**/*.json", "**/*.mjs", "**/*.tsx", "**/*.css"]
+  },
+  "formatter": { "indentStyle": "space" },
+  "linter": { "rules": { "preset": "recommended" } }
+}

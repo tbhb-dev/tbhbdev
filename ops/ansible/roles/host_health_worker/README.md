@@ -6,7 +6,13 @@ tags: [ansible, host-health, certificates]
 status: draft
 ---
 
-The `host_health_worker` role runs the host-health worker under its own account. It builds the binary on the controller and installs a systemd unit on Linux or a LaunchDaemon on macOS.
+The `host_health_worker` role runs the host-health worker under its own account. The role installs a systemd unit on Linux or a LaunchDaemon on macOS, and it takes the released binary by version and checksum instead of compiling one.
+
+## Release binary
+
+Set `host_health_worker_version`, `host_health_worker_release_url` and `host_health_worker_sha256`, a map of platform to checksum.
+The controller downloads the binary into `~/.cache/host-health-worker/<version>/<platform>`. The play compiles nothing.
+`get_url` checks the checksum before it keeps the file, and that check runs before the first task that changes a host. A wrong checksum stops the play with the hosts untouched.
 
 ## Container mode
 
@@ -28,7 +34,7 @@ On a second apply, the role keeps the key and the leaf while `host-health certif
 A different word starts an enrollment.
 
 1. On the controller, `step ca token` runs for the host's one URI. The token is good for one use.
-2. Next, the role writes the token to `enroll.token` in the state folder, mode 0600, and runs `host-health enroll -token-file` on it.
+2. Next, the role writes the token to `enroll.token` in the state folder, mode 0600, and runs `host-health enroll --token-file` on it.
 3. Last, it deletes the token file after a success and after a failure, then restarts the worker.
 
 Tasks that handle the token set `no_log`, which keeps the token out of logs and task output.

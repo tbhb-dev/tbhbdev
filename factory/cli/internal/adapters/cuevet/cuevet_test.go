@@ -23,7 +23,7 @@ func TestPinnedCUE(t *testing.T) {
 		SchemaDir: filepath.Dir(filepath.Join(runfiles, os.Getenv("CONTENT_CORE"))),
 	}
 
-	data, err := os.ReadFile("factory/content/testdata/python/normalize/issue.output.json")
+	data, err := os.ReadFile("factory/content/testdata/record-compatibility/normalize/issue.output.json")
 	if err != nil {
 		t.Fatal(err)
 	}

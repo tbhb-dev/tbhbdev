@@ -12,8 +12,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from re import Pattern
 
-DEFAULT_MERGE_TITLES = ("Merge pull request", "Merge branch")
-
 
 @dataclass(frozen=True)
 class Message:
@@ -39,7 +37,7 @@ def drop_opened[T: MarkdownLine](
 
     The paragraph is the trailing run of LLM trailer and ``Opened-by`` lines
     after a blank line. Anywhere else, ``Opened-by`` stays for
-    ``check_trailers`` to refuse.
+    the body scan to report.
     """
     end = len(lines)
     while end and is_blank(lines[end - 1]):
@@ -60,7 +58,7 @@ def drop_opened[T: MarkdownLine](
 
 def split_trailers[T: MarkdownLine](
     lines: Sequence[T], trailer: Pattern[str]
-) -> tuple[list[T], list[str]]:
+) -> tuple[list[T], list[T]]:
     """Split off the body's final paragraph when it is all LLM trailers."""
     end = len(lines)
     while end and is_blank(lines[end - 1]):
@@ -70,24 +68,7 @@ def split_trailers[T: MarkdownLine](
         start -= 1
     if start == end or (start and not is_blank(lines[start - 1])):
         return list(lines), []
-    return list(lines[:start]), [line.raw.rstrip() for line in lines[start:end]]
-
-
-def check_trailers(
-    trailers: Sequence[str],
-    stray: Sequence[str],
-    invalid: Sequence[str],
-    *,
-    agent: bool,
-) -> None:
-    """Refuse stray or invalid trailers and an agent PR's missing final block."""
-    problems = [*stray, *(f"invalid trailer block: {why}" for why in invalid)]
-    if agent and not trailers:
-        problems.append("agent PR is missing final trailer paragraph")
-    if problems:
-        message = "the PR body cannot be merged as is: " + "; ".join(problems)
-        error = message + "; add a valid trailer paragraph with tbhbdev pr edit"
-        raise SystemExit(error)
+    return list(lines[:start]), list(lines[start:end])
 
 
 def check_subject(subject: str, problems: Sequence[str]) -> None:
@@ -109,13 +90,3 @@ def assemble(subject: str, parts: Sequence[str], trailers: Sequence[str]) -> Mes
     """Join the rendered sections and add the trailers as the final block."""
     blocks = [*parts, "\n".join(trailers)] if trailers else parts
     return Message(subject, "\n\n".join(blocks) + "\n" if blocks else "")
-
-
-def require_clean_message(message: Message, number: int) -> None:
-    """Refuse a merge that would get GitHub's default message."""
-    if not message.body or message.subject.startswith(DEFAULT_MERGE_TITLES):
-        error = (
-            f"not merging PR #{number}: the merge commit would get "
-            "GitHub's default message, not the cleaned PR body"
-        )
-        raise SystemExit(error)

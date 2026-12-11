@@ -16,15 +16,15 @@
           - "{{ host_health_worker_binary | default('/usr/local/bin/host-health') }}"
           - schedule
           - apply
-          - -hosts
+          - --hosts
           - "{{ host_health_hosts | join(',') }}"
-          - -address
+          - --address
           - "{{ host_health_worker_address }}"
-          - -tls-ca
+          - --tls-ca
           - "{{ host_health_worker_tls_ca }}"
-          - -tls-cert
+          - --tls-cert
           - "{{ host_health_state_dir }}/client.crt"
-          - -tls-key
+          - --tls-key
           - "{{ host_health_state_dir }}/client.key"
       register: host_health_schedule_applied
       changed_when: host_health_schedule_applied.stdout | length > 0

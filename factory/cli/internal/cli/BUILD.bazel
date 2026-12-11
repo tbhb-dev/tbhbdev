@@ -22,6 +22,7 @@ go_library(
         "//factory/cli/internal/adapters/worktree",
         "//factory/cli/internal/contentports",
         "//factory/support/command",
+        "//factory/support/files/digest",
         "//factory/support/output",
         "@com_github_spf13_cobra//:cobra",
     ],

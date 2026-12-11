@@ -88,7 +88,10 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["//private:checks"],
+    deps = [
+        "//private:checks",
+        "@aspect_rules_js//js:defs",
+    ],
 )
 
 # This module is released on its own (strip_prefix typescript/), so it carries its

@@ -26,6 +26,7 @@ cli_py_library(
     pyi_deps = [":draft"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":attribution_schema",
         ":description",
         ":github",
         ":opened",
@@ -35,6 +36,18 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:sessions",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
+    ],
+)
+
+cli_py_library(
+    name = "attribution_schema",
+    srcs = ["attribution_schema.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":schema_vet",
+        "//factory/cli/src/tbhbdev/content:pull_request",
     ],
 )
 
@@ -165,12 +178,28 @@ cli_py_library(
     name = "draft",
     srcs = ["draft.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/content:pull_request",
+    ],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":body",
         ":frontmatter",
+        ":schema_vet",
         "@cli_pip//jsonschema",
+    ],
+)
+
+cli_py_library(
+    name = "schema_vet",
+    srcs = ["schema_vet.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev:cue_runtime",
+        "//factory/cli/src/tbhbdev/content:pull_request",
     ],
 )
 

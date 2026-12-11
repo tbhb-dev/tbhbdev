@@ -9,8 +9,15 @@ from typing import TYPE_CHECKING, cast
 from tbhbdev.identity import attribution, models
 from tbhbdev.identity.commit import grammar
 from tbhbdev.identity.sessions import load_record
-from tbhbdev.identity.trailers import PARTS, format_value, identity_key, trailer_agent
+from tbhbdev.identity.trailers import (
+    PARTS,
+    format_value,
+    identity_key,
+    llm_trailers,
+    trailer_agent,
+)
 from tbhbdev.pull_request import opened
+from tbhbdev.pull_request.attribution_schema import vet_inputs, vet_rendered
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -197,4 +204,8 @@ def description(
     posting = posting_value(env)
     values = [value for _, value in found] + ([posting] if posting else [])
     runs = recorded_runs(values)
-    return format_description(checked, posting, found, opened_by, runs)
+    text = format_description(checked, posting, found, opened_by, runs)
+    vet_inputs(found, posting)
+    resolvable = {identity_key(value) for _, value in found} | runs.keys()
+    vet_rendered(llm_trailers(text), PARTS, resolvable)
+    return text

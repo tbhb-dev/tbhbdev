@@ -91,6 +91,7 @@ def test_routes_send_each_name_and_path_to_its_service(
     rules = {name: router["rule"] for name, router in http["routers"].items()}
     assert rules == {
         "web": f"Host(`{domain}`)",
+        "frontend": f"Host(`{domain}`) && PathPrefix(`/api/v1/`)",
         "api": f"Host(`{domain}`) && PathPrefix(`/api`)",
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
         "auth": f"Host(`{domain}`) && PathPrefix(`/auth`)",
@@ -102,6 +103,7 @@ def test_routes_send_each_name_and_path_to_its_service(
     }
     assert urls == {
         "web": "http://web:3000",
+        "frontend": "http://frontend:8080",
         "api": "http://api:8000",
         "events": "http://events:8000",
         "auth": "http://auth:8000",
@@ -110,8 +112,13 @@ def test_routes_send_each_name_and_path_to_its_service(
     for name, router in http["routers"].items():
         assert router["service"] == name
         assert router["entryPoints"] == ["websecure"]
-    # The more specific path rules win over the web catch-all.
-    assert http["routers"]["api"]["priority"] > http["routers"]["web"]["priority"]
+    # The web API prefix is nested inside the general API prefix.
+    routers = http["routers"]
+    assert (
+        routers["frontend"]["priority"]
+        > routers["api"]["priority"]
+        > routers["web"]["priority"]
+    )
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)

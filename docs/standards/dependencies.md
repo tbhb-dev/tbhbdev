@@ -39,7 +39,7 @@ Language standards add rules for their own ecosystem, such as the [Go standard](
 ## How it's checked
 
 Reviewers check each dependency change against this page.
-Bazel tests catch two failures: `go_mod_tidy_test` fails on a stale Go lock file, and `go_mod_scan_test`, `govulncheck_test`, and `pip_audit_test` fail on a known vulnerability. The Renovate preset tests fail when the cooldown or the security bypass changes.
+Bazel tests catch two failures: `go_mod_tidy_test` fails when the Go lock file is stale, and `go_mod_scan_test`, `govulncheck_test`, and `pip_audit_test` fail on a known vulnerability. The Renovate preset tests fail when the cooldown or the security bypass changes.
 Review alone covers the other rules. Record the evidence in the pull request. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
 
 ## Exceptions

@@ -96,7 +96,7 @@ type: Reference
 | `LANG` | `runtime.locale` | `runtime` | locale | omit from inherited allowlist when absent | agent worktree | `environment` | No | active |
 | `MAIN_TIP` | `runtime.main_tip` | `runtime` | Git object ID | no main-tip exemption | pr size helper | `environment` | No | planned |
 | `MISE_DATA_DIR` | `paths.mise_data` | `path` | directory | data root/mise | agent, pinned tools | `environment` | No | active |
-| `PATH` | `runtime.search_path` | `runtime` | search path | OS default search path or run tool path | agent, `gh` shim | `environment` | No | active |
+| `PATH` | `runtime.search_path` | `runtime` | search path | Default path from the OS or path for run tools | agent, `gh` shim | `environment` | No | active |
 | `PREK_SKIP` | `runtime.prek_skip` | `runtime` | nonempty hook skip list | absent | pre-push guard | `environment` | No | active |
 | `PR_AUTHOR` | `runtime.pr_author` | `runtime` | account identifier | no author exemption | pr size helper | `environment` | No | planned |
 | `PYTEST_DEBUG_TEMPROOT` | `runtime.pytest_temp_root` | `runtime` | directory | run temp dir | agent run handoff | `environment` | No | active |
