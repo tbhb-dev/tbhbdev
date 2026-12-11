@@ -41,10 +41,12 @@ def test_every_service_takes_oom_score_adj_from_a_variable(
         assert service["oom_score_adj"] == f"${{{prefix}_OOM_SCORE_ADJ:-0}}", name
 
 
-def test_services_share_one_network(compose: dict[str, Any]) -> None:
-    (network,) = compose["networks"]
-    for service in compose["services"].values():
-        assert set(service.get("networks", ["default"])) == {network}
+def test_services_share_the_external_temporal_network(
+    compose: dict[str, Any],
+) -> None:
+    assert compose["networks"] == {"temporal": {"external": True}}
+    for name, service in compose["services"].items():
+        assert service["networks"] == ["temporal"], name
 
 
 def test_the_project_runs_no_postgres_and_mounts_no_data_volume(
@@ -115,6 +117,7 @@ def test_ui_is_read_only_and_verifies_the_server(compose: dict[str, Any]) -> Non
     environment = ui["environment"]
     assert environment["TEMPORAL_ADDRESS"] == "temporal:7233"
     assert environment["TEMPORAL_DISABLE_WRITE_ACTIONS"] == "true"
+    assert environment["TEMPORAL_DEFAULT_NAMESPACE"] == "factory"
     assert environment["TEMPORAL_TLS_SERVER_NAME"] == "temporal"
     assert environment["TEMPORAL_TLS_ENABLE_HOST_VERIFICATION"] == "true"
     assert environment["TEMPORAL_TLS_CA"] == "/certs/ca.pem"
@@ -147,16 +150,17 @@ def test_sidecar_forwards_the_two_services(compose: dict[str, Any]) -> None:
     assert forwards == {"7233": "temporal:7233", "443": "ui-tls:8443"}
 
 
-def test_server_serves_metrics_and_sends_traces_to_host_alloy(
+def test_server_serves_metrics_and_sends_traces_to_alloy_over_grpc(
     compose: dict[str, Any],
 ) -> None:
     server = compose["services"]["temporal"]
     environment = server["environment"]
     assert environment["PROMETHEUS_ENDPOINT"] == "0.0.0.0:8000"
     assert server["expose"] == ["8000"]
-    assert server["extra_hosts"] == {"host.docker.internal": "host-gateway"}
     assert environment["OTEL_TRACES_EXPORTER"] == "otlp"
-    assert (
-        environment["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://host.docker.internal:4318"
-    )
-    assert environment["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+    assert environment["OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"] == "grpc"
+    assert environment["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"] == "http://alloy:4317"
+    assert "OTEL_EXPORTER_OTLP_ENDPOINT" not in environment
+    assert "OTEL_EXPORTER_OTLP_PROTOCOL" not in environment
+    assert "extra_hosts" not in server
+    assert "alloy" not in compose["services"]
