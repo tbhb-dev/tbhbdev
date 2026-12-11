@@ -8,6 +8,9 @@ services:
     # The deploy receiver validates the interpolated image reference.
     image: ${IMAGE:?Set IMAGE to the API image pinned by SHA-256 digest}
     command: [serve]
+    environment:
+      - TBHBDEV_API_ENVIRONMENT
+      - TBHBDEV_API_CALLERS
     runtime: runsc
     mem_limit: 256m
     cpus: 1.0

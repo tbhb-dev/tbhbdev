@@ -5,6 +5,8 @@ package httpin
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -18,7 +20,7 @@ func TestRoutesWithoutDatabase(t *testing.T) {
 	t.Parallel()
 
 	const version = "1.2.3+test"
-	server := httptest.NewServer(newServer(t.Context(), version).Handler)
+	server := httptest.NewServer(newServer(t.Context(), version, callerTokens{}).Handler)
 	t.Cleanup(server.Close)
 
 	for _, test := range []struct {
@@ -60,13 +62,69 @@ func TestRoutesWithoutDatabase(t *testing.T) {
 	}
 }
 
+func TestVersionedPathsRequireCaller(t *testing.T) {
+	t.Parallel()
+
+	server := newServer(t.Context(), "dev", callerTokens{})
+	for _, path := range []string{"/v1", "/v1/", "/v1/tasks", "/v1/version/"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		response := httptest.NewRecorder()
+		server.Handler.ServeHTTP(response, request)
+		if response.Code != http.StatusUnauthorized {
+			t.Errorf("%s: status = %d, want %d", path, response.Code, http.StatusUnauthorized)
+		}
+	}
+}
+
+func TestCallerTokenGuardsVersionedRoute(t *testing.T) {
+	t.Parallel()
+
+	const local = "test.cli.local-credential"
+	const other = "other.worker.other-credential"
+	digests := fmt.Sprintf(`{"cli":"%x","worker":"%x"}`, sha256.Sum256([]byte(local)), sha256.Sum256([]byte(other)))
+	callers, err := parseCallerTokens("test", digests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := callers.guard(mux)
+
+	for _, test := range []struct {
+		name   string
+		header []string
+		want   int
+	}{
+		{"missing", nil, http.StatusUnauthorized},
+		{"valid", []string{"Bearer " + local}, http.StatusOK},
+		{"other environment", []string{"Bearer " + other}, http.StatusUnauthorized},
+		{"wrong credential", []string{"Bearer test.cli.other-credential"}, http.StatusUnauthorized},
+		{"wrong scheme", []string{"Basic " + local}, http.StatusUnauthorized},
+		{"duplicate", []string{"Bearer " + local, "Bearer " + local}, http.StatusUnauthorized},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/v1/tasks", nil)
+			for _, header := range test.header {
+				request.Header.Add("Authorization", header)
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != test.want {
+				t.Errorf("status = %d, want %d", response.Code, test.want)
+			}
+		})
+	}
+}
+
 func TestServeStopsOnCancellation(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if err := Serve(ctx, "127.0.0.1:0", "dev"); err != nil {
+	if err := Serve(ctx, "127.0.0.1:0", "dev", "", ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -82,7 +140,7 @@ func TestServeDrainsAnActiveRequest(t *testing.T) {
 		t.Fatal(err)
 		return
 	}
-	server := newServer(ctx, "dev")
+	server := newServer(ctx, "dev", callerTokens{})
 	draining := make(chan struct{})
 	server.RegisterOnShutdown(func() { close(draining) })
 	handler := server.Handler
