@@ -99,7 +99,7 @@ func newRigAt(
 	}
 
 	fake.base = server.URL
-	fake.lister = reconcile.NewLister(client, fake.etags, base)
+	fake.lister = reconcile.NewLister(ghclient.NewReader(client), fake.etags, base)
 
 	return fake
 }
@@ -219,7 +219,7 @@ func TestUpdatedUncleanWalkClearsTag(t *testing.T) {
 			if (err != nil) == test.truncated || got.Truncated != test.truncated ||
 				!got.Newest.IsZero() ||
 				got.Pages != test.pages ||
-				(test.status == http.StatusForbidden && !errors.Is(err, ghclient.ErrGaveUp)) {
+				(test.status == http.StatusForbidden && !errors.Is(err, reconcile.ErrGaveUp)) {
 				t.Fatalf("got = %+v, err = %v", got, err)
 			}
 

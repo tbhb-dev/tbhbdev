@@ -20,7 +20,6 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 )
@@ -280,13 +279,13 @@ func checkWatermark(t *testing.T, fake *runFake, repo string, now time.Time) {
 	}
 }
 
-type getFunc func(ctx context.Context, priority budget.Priority, target string) (*ghclient.Response, error)
+type getFunc func(ctx context.Context, priority budget.Priority, target string) (*reconcile.Response, error)
 
 func (get getFunc) Get(
 	ctx context.Context,
 	priority budget.Priority,
 	target string,
-) (*ghclient.Response, error) {
+) (*reconcile.Response, error) {
 	return get(ctx, priority, target)
 }
 
@@ -393,8 +392,8 @@ func sweepGetter(
 	t.Helper()
 
 	return getFunc(
-		func(_ context.Context, priority budget.Priority, target string) (*ghclient.Response, error) {
-			resp := ghclient.Response{ETag: "", Next: "", Body: nil, Status: http.StatusOK}
+		func(_ context.Context, priority budget.Priority, target string) (*reconcile.Response, error) {
+			resp := reconcile.Response{ETag: "", Next: "", Body: nil, Status: http.StatusOK}
 
 			switch target {
 			case repoPage[1:]:
@@ -427,6 +426,9 @@ func sweepGetter(
 	)
 }
 
+// errBodyTooLarge stands for a read failure that reconcile doesn't tell apart.
+var errBodyTooLarge = errors.New("body too large")
+
 type failure struct {
 	err    error
 	result reconcile.RunStatus
@@ -438,21 +440,21 @@ func failures() []failure {
 	decodeErr := json.Unmarshal([]byte("["), new([]reconcile.ClosedPR))
 
 	return []failure{
-		{ghclient.ErrTokenSource, reconcile.RunAuthFailed, true},
+		{reconcile.ErrTokenSource, reconcile.RunAuthFailed, true},
 		{
-			&ghclient.StatusError{Path: "", Status: http.StatusUnauthorized},
+			&reconcile.StatusError{Path: "", Status: http.StatusUnauthorized},
 			reconcile.RunAuthFailed,
 			true,
 		},
 		{
-			&ghclient.StatusError{Path: "", Status: http.StatusForbidden},
+			&reconcile.StatusError{Path: "", Status: http.StatusForbidden},
 			reconcile.RunPartial,
 			false,
 		},
-		{&ghclient.StatusError{Path: "", Status: http.StatusNotFound}, reconcile.RunPartial, false},
-		{ghclient.ErrGaveUp, reconcile.RunPartial, true},
+		{&reconcile.StatusError{Path: "", Status: http.StatusNotFound}, reconcile.RunPartial, false},
+		{reconcile.ErrGaveUp, reconcile.RunPartial, true},
 		{context.DeadlineExceeded, reconcile.RunPartial, true},
-		{ghclient.ErrBodyTooLarge, reconcile.RunPartial, false},
+		{errBodyTooLarge, reconcile.RunPartial, false},
 		{decodeErr, reconcile.RunPartial, false},
 	}
 }
@@ -818,7 +820,7 @@ func TestRunRepositoryList(t *testing.T) {
 		truncated bool
 	}{
 		{io.ErrUnexpectedEOF, "failed list", reconcile.RunPartial, 0, false},
-		{ghclient.ErrTokenSource, "failed authentication", reconcile.RunAuthFailed, 0, false},
+		{reconcile.ErrTokenSource, "failed authentication", reconcile.RunAuthFailed, 0, false},
 		{nil, "truncated list", reconcile.RunPartial, 1, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

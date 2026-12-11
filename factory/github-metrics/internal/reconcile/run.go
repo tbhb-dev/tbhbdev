@@ -14,7 +14,6 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 )
 
@@ -243,8 +242,8 @@ const (
 
 // handleReadError sets the result and reports whether the pass can continue.
 func handleReadError(result *RunResult, err error) readOutcome {
-	status, ok := errors.AsType[*ghclient.StatusError](err)
-	if errors.Is(err, ghclient.ErrTokenSource) || ok && status.Status == http.StatusUnauthorized {
+	status, ok := errors.AsType[*StatusError](err)
+	if errors.Is(err, ErrTokenSource) || ok && status.Status == http.StatusUnauthorized {
 		result.Result = RunAuthFailed
 
 		return stopPass
@@ -252,7 +251,7 @@ func handleReadError(result *RunResult, err error) readOutcome {
 
 	result.Result = RunPartial
 
-	if errors.Is(err, ghclient.ErrGaveUp) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, ErrGaveUp) || errors.Is(err, context.DeadlineExceeded) {
 		return stopPass
 	}
 

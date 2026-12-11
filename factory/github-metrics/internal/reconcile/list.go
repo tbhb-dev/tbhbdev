@@ -15,8 +15,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
-
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 )
 
 const (
@@ -30,12 +28,12 @@ const (
 	repositoriesPath = "installation/repositories?per_page=100"
 )
 
-// Getter is the part of ghclient.Client the lister uses.
+// Getter is the reader the lister uses.
 type Getter interface {
-	Get(ctx context.Context, priority budget.Priority, target string) (*ghclient.Response, error)
+	Get(ctx context.Context, priority budget.Priority, target string) (*Response, error)
 }
 
-// Tags is the part of ghclient.ETags the lister uses. Set with an empty tag
+// Tags is the tag store the lister uses. Set with an empty tag
 // clears one, because the client sends no tag for an empty one.
 type Tags interface {
 	Set(target, etag string)
@@ -200,7 +198,7 @@ func (l *Lister) clear(target string) {
 // fetch reads one page. A later page clears its tag first, so it can't answer
 // 304. If one did, the empty body would fail to decode.
 func (l *Lister) fetch(ctx context.Context, priority budget.Priority, target string, page int) (
-	*ghclient.Response, error,
+	*Response, error,
 ) {
 	if page > 1 {
 		l.clear(target)

@@ -139,7 +139,7 @@ func newConsumers(
 	meter metric.Meter,
 	repo *store.Bolt,
 	log *slog.Logger,
-) (worker.Recorder, *reconcile.Loop, *ghclient.Client, error) {
+) (worker.Recorder, *reconcile.Loop, *ghclient.Reader, error) {
 	// cspell:ignore contextcheck
 	consumer, err := newRecorder( //nolint:contextcheck // Recorder setup seeds its counters.
 		exporting,
@@ -173,7 +173,7 @@ func newReconciler(
 	record *recorder.Recorder,
 	repo reconcile.Watermarks,
 	log *slog.Logger,
-) (*reconcile.Loop, *ghclient.Client, error) {
+) (*reconcile.Loop, *ghclient.Reader, error) {
 	// Relative request paths must resolve inside the API base path.
 	base, err := url.Parse(strings.TrimRight(cfg.apiURL, "/") + "/")
 	if err != nil || base.Scheme != "https" {
@@ -202,7 +202,8 @@ func newReconciler(
 		return nil, nil, errInvalidBaseURL
 	}
 
-	lister := reconcile.NewLister(client, tags, base)
+	reader := ghclient.NewReader(client)
+	lister := reconcile.NewLister(reader, tags, base)
 	pass := func(ctx context.Context) (reconcile.RunResult, error) {
 		return reconcile.Run(ctx, reconcile.NewScopedLister(lister, scope), lister, record, repo, reconcileClock{})
 	}
@@ -212,7 +213,7 @@ func newReconciler(
 		return nil, nil, fmt.Errorf("create reconciler loop: %w", err)
 	}
 
-	return loop, client, nil
+	return loop, reader, nil
 }
 
 func startReconciler(

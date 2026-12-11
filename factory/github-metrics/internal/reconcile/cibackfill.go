@@ -16,7 +16,6 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
 )
 
@@ -40,7 +39,7 @@ type Ledger interface {
 }
 
 type ciPass struct {
-	client                       *ghclient.Client
+	client                       Getter
 	ledger                       Ledger
 	log                          *slog.Logger
 	start, end                   time.Time
@@ -51,7 +50,7 @@ type ciPass struct {
 // BackfillCI logs exactly one terminal summary, including on cancellation or a claim error.
 func BackfillCI(
 	ctx context.Context,
-	client *ghclient.Client,
+	client Getter,
 	ledger Ledger,
 	log *slog.Logger,
 	cfg CIConfig,
@@ -85,7 +84,7 @@ func BackfillCI(
 	if err != nil {
 		status := 0
 
-		if response, ok := errors.AsType[*ghclient.StatusError](err); ok {
+		if response, ok := errors.AsType[*StatusError](err); ok {
 			status = response.Status
 		}
 

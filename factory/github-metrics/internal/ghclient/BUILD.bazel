@@ -9,10 +9,14 @@ repo_files(visibility = ["//factory/github-metrics:__subpackages__"])
 
 go_library(
     name = "ghclient",
-    srcs = ["ghclient.go"],
+    srcs = [
+        "ghclient.go",
+        "reader.go",
+    ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient",
     visibility = ["//factory/github-metrics:__subpackages__"],
     deps = [
+        "//factory/github-metrics/internal/reconcile",
         "//factory/support/github",
         "//factory/support/githubapp/budget",
     ],
@@ -24,11 +28,13 @@ go_test(
         "fuzz_internal_test.go",
         "ghclient_test.go",
         "limit_test.go",
+        "reader_test.go",
         "synctest_test.go",
     ],
     embed = [":ghclient"],
     visibility = ["//factory/github-metrics:__pkg__"],
     deps = [
+        "//factory/github-metrics/internal/reconcile",
         "//factory/support/githubapp/budget",
     ],
 )

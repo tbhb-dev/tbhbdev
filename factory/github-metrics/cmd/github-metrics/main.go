@@ -271,7 +271,7 @@ func startWorker(ctx context.Context, stop context.CancelFunc, w *worker.Worker)
 
 func startBackfill(
 	ctx context.Context,
-	client *ghclient.Client,
+	client *ghclient.Reader,
 	repo reconcile.Ledger,
 	log *slog.Logger,
 	cfg reconcile.CIConfig,

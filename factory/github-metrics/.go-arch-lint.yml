@@ -48,13 +48,13 @@ deps:
     mayDependOn: [backfill, ghclient]
     canUse: [githubapp]
   ghclient:
-    mayDependOn: [ghclient]
+    mayDependOn: [ghclient, reconcile]
     canUse: [ghsupport, githubapp]
   receiver:
     mayDependOn: [receiver, store]
     canUse: [repofilter]
   reconcile:
-    mayDependOn: [ghclient, reconcile, recorder]
+    mayDependOn: [reconcile, recorder]
     canUse: [otel, githubapp, repofilter]
   recorder:
     mayDependOn: [recorder, review, store]

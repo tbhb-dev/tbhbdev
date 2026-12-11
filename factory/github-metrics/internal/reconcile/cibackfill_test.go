@@ -93,7 +93,7 @@ func TestCIBackfill(t *testing.T) {
 
 			ci.BackfillCI(
 				ctx,
-				client,
+				ghclient.NewReader(client),
 				claims,
 				slog.New(slog.NewJSONHandler(&logs, nil)),
 				ci.CIConfig{
@@ -276,7 +276,7 @@ func TestCIBackfillKeepsBasePath(t *testing.T) {
 
 	ci.BackfillCI(
 		t.Context(),
-		client,
+		ghclient.NewReader(client),
 		claims,
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 		ci.CIConfig{Scope: scope(t, "o/*"), Repository: listedRepo, Days: 7},
