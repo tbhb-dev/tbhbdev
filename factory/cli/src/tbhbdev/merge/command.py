@@ -14,7 +14,7 @@ from tbhbdev.gh_app.api import detail, github_client, json_object, mint_token
 from tbhbdev.gh_app.runtime import GitHubAppError, default_env
 from tbhbdev.install.git.hooks import require_git_hooks
 from tbhbdev.merge import write
-from tbhbdev.merge.compose import build_message, require_final_body
+from tbhbdev.merge.compose import build_message
 from tbhbdev.merge.evidence import commit_messages, rollup_entries
 from tbhbdev.merge.github import (
     ATTRIBUTION,
@@ -25,7 +25,6 @@ from tbhbdev.merge.github import (
     queue_state,
     verify_head,
 )
-from tbhbdev.merge.message import require_clean_message
 from tbhbdev.merge.options import build_parser, edit_args, merge_args, preview
 from tbhbdev.merge.queue import queue_removal, queue_result
 from tbhbdev.merge.renovate import renovate_body
@@ -178,13 +177,8 @@ def write_merge(
 def compose_message(request: PullRequest, number: int) -> tuple[str, Message]:
     """The body to merge with and its checked message; a Renovate PR gets a list."""
     body = renovate_body(request.body) if request.renovate else request.body
-    message = build_message(
-        request.title, number, body, agent=request.agent and not request.renovate
-    )
-    require_clean_message(message, number)
-    if not request.renovate:
-        require_final_body(request.body)
-    return body, message
+    kind = "renovate" if request.renovate else "agent" if request.agent else "human"
+    return body, build_message(request.title, number, body, kind=kind)
 
 
 def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:

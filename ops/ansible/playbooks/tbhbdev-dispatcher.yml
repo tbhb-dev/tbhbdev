@@ -1,0 +1,7 @@
+---
+# tbhbdev_dispatcher is a placeholder group: the deployment inventory names the host.
+- name: Deploy the dispatcher
+  hosts: tbhbdev_dispatcher
+  become: true
+  roles:
+    - tbhbdev_dispatcher

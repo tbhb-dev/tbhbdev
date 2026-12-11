@@ -7,12 +7,12 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import host_tools, runfiles
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES
 from tbhbdev.agent.model import Profile
 from tbhbdev.agent.worktree import mirror as worktree_mirror
 from tbhbdev.support import git as git_repo
-from tbhbdev.support import process
+from tbhbdev.support import host_tools, process
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

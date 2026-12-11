@@ -10,6 +10,12 @@ package(default_visibility = ["//ops/packages:__subpackages__"])
 # ops/tofu is in .bazelignore until its OpenTofu pin exists, so the chain skips it.
 repo_files(exclude_subpackages = ["tofu"])
 
+# The db module's migration test starts Postgres from the image this file pins.
+exports_files(
+    ["apps/postgres/Dockerfile"],
+    visibility = ["//factory/db/internal/schema:__pkg__"],
+)
+
 filegroup(
     name = "postgres_image_files",
     srcs = [
@@ -74,6 +80,20 @@ py_test(
 )
 
 py_test(
+    name = "alloy_tests",
+    srcs = ["apps/alloy/tests/test_config.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/alloy/tests",
+    ],
+    data = ["apps/alloy/config.alloy"],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = ["@cli_pip//pytest"],
+)
+
+py_test(
     name = "postgres_tests",
     srcs = glob(["apps/postgres/tests/test_*.py"]),
     args = [
@@ -97,6 +117,9 @@ sh_test(
     data = [
         "apps/postgres/Dockerfile",
         "apps/postgres/build.sh",
+        "apps/postgres/compose.yaml",
+        "apps/postgres/provision.sh",
+        "apps/postgres/provision.sql",
     ],
     env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"},
     env_inherit = ["DOCKER_HOST"],

@@ -14,9 +14,23 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+# The consumers' module checks read the config sources through module_files.
+filegroup(
+    name = "module_files",
+    srcs = [
+        ":repo_files",
+        "//factory/config/configtest:repo_files",
+        "//factory/config/load:repo_files",
+    ],
+    visibility = ["//factory/agent-capacity:__pkg__"],
+)
+
 exports_files(
     ["go.mod"],
-    visibility = ["//factory/api:__pkg__"],
+    visibility = [
+        "//factory/agent-capacity:__pkg__",
+        "//factory/api:__pkg__",
+    ],
 )
 
 go_library(

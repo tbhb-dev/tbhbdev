@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -82,7 +83,13 @@ func (a *agent) save(state rollout) error {
 	return os.Rename(path+".tmp", path)
 }
 
-func (a *agent) serveStatus(w http.ResponseWriter, _ *http.Request) {
+func (a *agent) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/applied", a.serveApplied)
+	return mux
+}
+
+func (a *agent) serveApplied(w http.ResponseWriter, _ *http.Request) {
 	state, err := a.load()
 	if err != nil {
 		http.Error(w, "read rollout status", http.StatusInternalServerError)
@@ -134,14 +141,13 @@ func (a *agent) reconcile() error {
 		return err
 	}
 	var plan []deployment
-	for _, name := range []string{"db", "api", "workflows", "events", "frontend", "web"} {
-		if image, ok := lock.Images[name]; ok {
-			ref, err := a.currentImage(name, image)
-			if err != nil {
-				return fmt.Errorf("discover %s: %w", name, err)
-			}
-			plan = append(plan, deployment{Name: name, Image: image, Previous: ref, Rejection: rejection, Failure: "rollout interrupted"})
+	for _, name := range rolloutOrder(lock.Images) {
+		image := lock.Images[name]
+		ref, err := a.currentImage(name, image)
+		if err != nil {
+			return fmt.Errorf("discover %s: %w", name, err)
 		}
+		plan = append(plan, deployment{Name: name, Image: image, Previous: ref, Rejection: rejection, Failure: "rollout interrupted"})
 	}
 	for _, step := range plan {
 		// Save the rollback target before Compose can replace the running image.
@@ -160,6 +166,24 @@ func (a *agent) reconcile() error {
 	}
 	a.last = string(signed.Payload)
 	return a.save(state)
+}
+
+// rolloutOrder lists every component of the lock: the dqt and prd components in
+// dependency order, then any other component, such as an hzl service, by name.
+func rolloutOrder(images map[string]string) []string {
+	var order, others []string
+	for _, name := range []string{"db", "api", "workflows", "events", "frontend", "web"} {
+		if _, ok := images[name]; ok {
+			order = append(order, name)
+		}
+	}
+	for name := range images {
+		if !slices.Contains(order, name) {
+			others = append(others, name)
+		}
+	}
+	slices.Sort(others)
+	return append(order, others...)
 }
 
 func (a *agent) compose(name, image string, args ...string) ([]byte, error) {

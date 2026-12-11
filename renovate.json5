@@ -14,6 +14,17 @@
   ],
 
   packageRules: [
+    {
+      description: "Refresh the offline proxy for the Go API client generator",
+      matchManagers: ["gomod"],
+      matchDepTypes: ["require", "indirect"],
+      matchFileNames: ["factory/api-clients/go-tools/go.mod"],
+      postUpgradeTasks: {
+        commands: ["node factory/api-clients/go-tools/update_proxy.mjs"],
+        fileFilters: ["MODULE.bazel"],
+        executionMode: "branch",
+      },
+    },
     // Held: @storybook-astro/framework 2.0.0 fails the Storybook 11.0.2 build
     // with `ERR_UNSUPPORTED_ESM_URL_SCHEME` for the `virtual:` scheme. Drop
     // this rule once a release supports Storybook 11.

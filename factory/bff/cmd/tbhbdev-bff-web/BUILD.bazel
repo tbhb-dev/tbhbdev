@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/bff:__pkg__"])
+
+go_library(
+    name = "tbhbdev-bff-web_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/bff/cmd/tbhbdev-bff-web",
+    visibility = ["//visibility:private"],
+    deps = ["//factory/bff/internal/cli"],
+)
+
+go_binary(
+    name = "tbhbdev-bff-web",
+    embed = [":tbhbdev-bff-web_lib"],
+    pure = "on",
+    visibility = ["//factory/bff:__subpackages__"],
+    x_defs = {"go.tbhb.dev/tbhbdev/factory/bff/internal/adapters/httpin.version": "{BUILD_EMBED_LABEL}"},
+)

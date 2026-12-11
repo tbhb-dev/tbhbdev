@@ -1,0 +1,7 @@
+{
+  "extends": "@tbhb/tsconfig/browser.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src"]
+}

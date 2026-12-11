@@ -20,8 +20,8 @@ Back to [the design](README.md).
 | The `temporalio/auto-setup` image | Docker Hub marks it unmaintained, and it doesn't get updates |
 | The development server of Temporal, `temporal server start-dev` | It targets local development, not a long-lived service |
 | Separate frontend, history, matching, and worker containers | It adds four containers and their membership ports for a load one process serves. The same database supports a split later |
-| A second Postgres instance for Temporal on its own volume | A second instance doubles the backups and monitoring. Keep dedicated Postgres 16 as the fallback if the shared Postgres 17 gate fails ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned)) |
-| A Postgres major after 17 for the shared instance | The CI gate covers Postgres 17. A later major needs its own compatibility check |
+| A second Postgres instance for Temporal on its own volume | A second instance doubles the backups and monitoring. Dedicated Postgres 16 remains an explicit deployment option after a gate failure ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned)) |
+| A Postgres major after 19 for the shared instance | The CI gate covers Postgres 19. A later major needs its own compatibility check |
 | Elasticsearch or OpenSearch for visibility | Postgres 12 and later serves advanced visibility, and a search cluster adds a service to run and back up |
 | Base backups with write-ahead log archiving | Point-in-time recovery adds a write-ahead log archive to run and test. ops can add it later without changing the dumps |
 | A snapshot of the shared volume before each Temporal upgrade | It covers the gateway data too, and it stays on the same disk. A dump of the two Temporal databases is smaller and restores anywhere |

@@ -30,6 +30,8 @@ exports_files(
 )
 
 GO_TARGETS = [
+    "//factory/auth/githubapp",
+    "//factory/auth/githubapp:githubapp_test",
     "//factory/auth/session",
     "//factory/auth/session:session_test",
 ]

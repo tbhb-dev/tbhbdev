@@ -1,0 +1,105 @@
+---
+# Set traefik_listen_addr, traefik_domain, traefik_cert_mode and
+# traefik_dns_token per environment, and set traefik_ca_root to the CA root
+# certificate in the private companion checkout; the public checkout does not
+# hold it. traefik_ca_server and traefik_temporal_host are optional; set them in
+# inventory, because play vars here would override it.
+# The inventory's traefik group holds one host per environment.
+# Apply caddy.yml first: it creates the web-ingress route network, and this play
+# creates it too when it is missing.
+- name: Run Traefik for the environment
+  hosts: traefik
+  gather_facts: false
+  become: true
+  vars:
+    traefik_app_dir: "{{ playbook_dir }}/../../apps/traefik"
+    traefik_project_dir: /opt/traefik
+    traefik_render_dir: "/tmp/traefik-{{ inventory_hostname }}"
+    traefik_render_argv: >-
+      {{ [ansible_playbook_python, traefik_app_dir ~ '/render.py',
+      '--listen-addr', traefik_listen_addr, '--domain', traefik_domain,
+      '--cert-mode', traefik_cert_mode, '--out', traefik_render_dir]
+      + (['--ca-server', traefik_ca_server] if traefik_ca_server | default('') else [])
+      + (['--temporal-host', traefik_temporal_host] if traefik_temporal_host | default('') else []) }}
+  tasks:
+    - name: Require the environment settings
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - traefik_listen_addr is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
+          - traefik_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+          - traefik_cert_mode in ['per-name', 'wildcard']
+          - traefik_dns_token | length > 0
+          - traefik_ca_root | default('') | length > 0
+
+    - name: Create or retain the route network shared with Caddy and the apps
+      community.docker.docker_network:
+        name: web-ingress
+        appends: true
+
+    - name: Render the configuration on the controller
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      ansible.builtin.command:
+        argv: "{{ traefik_render_argv }}"
+
+    - name: Read the checksums of the rendered configuration on the controller
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        checksum_algorithm: sha256
+      loop:
+        - "{{ traefik_render_dir }}/traefik.yaml"
+        - "{{ traefik_render_dir }}/routes.yaml"
+        - "{{ traefik_ca_root }}"
+      register: traefik_checksums
+
+    - name: Create the project directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: "{{ traefik_project_dir }}", mode: "0755"}
+        - {path: "{{ traefik_project_dir }}/config", mode: "0755"}
+        - {path: "{{ traefik_project_dir }}/secrets", mode: "0700"}
+
+    - name: Install the Compose file and rendered configuration
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ traefik_project_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - {src: "{{ traefik_app_dir }}/compose.yaml", dest: compose.yaml}
+        - {src: "{{ traefik_render_dir }}/compose.env", dest: compose.env}
+        - {src: "{{ traefik_render_dir }}/traefik.yaml", dest: config/traefik.yaml}
+        - {src: "{{ traefik_render_dir }}/routes.yaml", dest: config/routes.yaml}
+        # Lego trusts this root, so Traefik can reach a private ACME server.
+        - {src: "{{ traefik_ca_root }}", dest: config/root_ca.crt}
+
+    - name: Write the DNS token file for the Traefik user
+      ansible.builtin.copy:
+        content: "{{ traefik_dns_token }}"
+        dest: "{{ traefik_project_dir }}/secrets/dns-token"
+        owner: "65532"
+        group: "65532"
+        mode: "0400"
+      no_log: true
+
+    - name: Apply the Traefik Compose project
+      community.docker.docker_compose_v2:
+        project_src: "{{ traefik_project_dir }}"
+        env_files: [compose.env]
+        wait: true
+      environment:
+        TRAEFIK_CONFIG_DIR: "{{ traefik_project_dir }}/config"
+        TRAEFIK_DNS_TOKEN_FILE: "{{ traefik_project_dir }}/secrets/dns-token"
+        TRAEFIK_CONFIG_CHECKSUM: "{{ traefik_checksums.results | map(attribute='stat.checksum') | join }}"

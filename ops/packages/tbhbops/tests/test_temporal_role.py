@@ -26,9 +26,7 @@ case "$*" in
 *"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
 esac
 """
-SERVICES = ["temporal", "ui", "ui-tls", "ts", "alloy"]
-# The Alloy image defines no health check, so Compose reports a blank Health.
-BLANK_HEALTH = {"alloy"}
+SERVICES = ["temporal", "ui", "ui-tls", "ts"]
 
 
 def _container(service: str, state: str = "running", health: str = "healthy") -> dict:
@@ -40,7 +38,7 @@ def _lines(containers: list[dict]) -> str:
 
 
 def _healthy(service: str) -> dict:
-    return _container(service, health="" if service in BLANK_HEALTH else "healthy")
+    return _container(service, health="" if service == "ui" else "healthy")
 
 
 HEALTHY = _lines([_healthy(service) for service in SERVICES])
@@ -180,23 +178,9 @@ def test_a_missing_long_running_container_fails_the_gate(tmp_path: Path) -> None
     assert run.commands[-1] == PS
 
 
-def test_running_alloy_with_blank_health_passes_the_gate(tmp_path: Path) -> None:
-    assert _run_up(tmp_path).commands[-2] == HEALTH.format(root=tmp_path)
-
-
-@pytest.mark.parametrize("state", ["exited", "restarting", "created"])
-def test_a_stopped_alloy_fails_before_the_health_command(
-    tmp_path: Path, state: str
-) -> None:
-    containers = [_healthy(s) for s in SERVICES if s != "alloy"]
-    run = _run_up(tmp_path, ps=_lines([*containers, _container("alloy", state, "")]))
-    assert run.failed
-    assert run.commands[-1] == PS
-
-
-def test_a_missing_alloy_fails_before_the_health_command(tmp_path: Path) -> None:
-    containers = [_healthy(s) for s in SERVICES if s != "alloy"]
-    run = _run_up(tmp_path, ps=_lines(containers))
+def test_a_leftover_alloy_fails_before_the_health_command(tmp_path: Path) -> None:
+    containers = [_healthy(service) for service in SERVICES]
+    run = _run_up(tmp_path, ps=_lines([*containers, _container("alloy", health="")]))
     assert run.failed
     assert run.commands[-1] == PS
 
@@ -278,20 +262,20 @@ def _render_temporal_env(postgres_host: object) -> str:
     )
 
 
-def test_shared_postgres17_apply_accepts_passed_run_without_failure_id() -> None:
+def test_shared_postgres19_apply_accepts_passed_run_without_failure_id() -> None:
     variables = _run_playbook_pre_tasks(
-        temporal_postgres_host="shared-pg17.internal",
-        temporal_postgres17_passed_run="12345",
+        temporal_postgres_host="shared-postgres",
+        temporal_postgres19_passed_run="12345",
     )
     rendered = _render_temporal_env(variables["temporal_postgres_host"])
-    assert "POSTGRES_SEEDS=shared-pg17.internal\n" in rendered
+    assert "POSTGRES_SEEDS=shared-postgres\n" in rendered
 
 
 def test_default_path_rejects_failure_evidence_alone() -> None:
     with pytest.raises(AssertionError):
         _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal",
-            temporal_postgres17_failed_run="12345",
+            temporal_postgres_host="shared-postgres",
+            temporal_postgres19_failed_run="12345",
         )
 
 
@@ -299,19 +283,20 @@ def test_default_path_rejects_failure_evidence_alone() -> None:
     "evidence",
     [
         {},
-        {"temporal_postgres17_passed_run": "0"},
-        {"temporal_postgres17_passed_run": 0},
-        {"temporal_postgres17_passed_run": "-1"},
-        {"temporal_postgres17_passed_run": ""},
-        {"temporal_postgres17_passed_run": None},
-        {"temporal_postgres17_passed_run": "pending"},
-        {"temporal_postgres17_passed_run": "skipped"},
-        {"temporal_postgres17_passed_run": "cancelled"},
-        {"temporal_postgres17_passed_run": True},
-        {"temporal_postgres17_passed_run": "123abc"},
+        {"temporal_postgres17_passed_run": "12345"},
+        {"temporal_postgres19_passed_run": "0"},
+        {"temporal_postgres19_passed_run": 0},
+        {"temporal_postgres19_passed_run": "-1"},
+        {"temporal_postgres19_passed_run": ""},
+        {"temporal_postgres19_passed_run": None},
+        {"temporal_postgres19_passed_run": "pending"},
+        {"temporal_postgres19_passed_run": "skipped"},
+        {"temporal_postgres19_passed_run": "cancelled"},
+        {"temporal_postgres19_passed_run": True},
+        {"temporal_postgres19_passed_run": "123abc"},
         {
             "temporal_postgres_backend": "postgres15",
-            "temporal_postgres17_passed_run": "12345",
+            "temporal_postgres19_passed_run": "12345",
         },
     ],
 )
@@ -319,59 +304,55 @@ def test_default_path_rejects_missing_or_invalid_evidence(
     evidence: dict[str, object],
 ) -> None:
     with pytest.raises(AssertionError):
-        _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal", **evidence
-        )
+        _run_playbook_pre_tasks(temporal_postgres_host="shared-postgres", **evidence)
 
 
 @pytest.mark.parametrize(
     "evidence",
     [
         {
-            "temporal_postgres17_passed_run": "12345",
-            "temporal_postgres17_failed_run": "67890",
+            "temporal_postgres19_passed_run": "12345",
+            "temporal_postgres19_failed_run": "67890",
         },
         {
             "temporal_postgres_backend": "postgres16",
-            "temporal_postgres17_passed_run": "12345",
-            "temporal_postgres17_failed_run": "67890",
+            "temporal_postgres19_passed_run": "12345",
+            "temporal_postgres19_failed_run": "67890",
             "temporal_dedicated_postgres_host": "dedicated-pg16.internal",
         },
         {
             "temporal_postgres_backend": "postgres16",
-            "temporal_postgres17_passed_run": "12345",
+            "temporal_postgres19_passed_run": "12345",
             "temporal_dedicated_postgres_host": "dedicated-pg16.internal",
         },
     ],
 )
 def test_playbook_rejects_contradictory_evidence(evidence: dict[str, object]) -> None:
     with pytest.raises(AssertionError):
-        _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal", **evidence
-        )
+        _run_playbook_pre_tasks(temporal_postgres_host="shared-postgres", **evidence)
 
 
 def test_explicit_fallback_requires_failed_run_and_dedicated_endpoint() -> None:
     variables = _run_playbook_pre_tasks(
-        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_host="shared-postgres",
         temporal_postgres_backend="postgres16",
-        temporal_postgres17_failed_run="67890",
+        temporal_postgres19_failed_run="67890",
         temporal_dedicated_postgres_host="dedicated-pg16.internal",
     )
     rendered = _render_temporal_env(variables["temporal_postgres_host"])
     assert "POSTGRES_SEEDS=dedicated-pg16.internal\n" in rendered
-    assert "POSTGRES_SEEDS=shared-pg17.internal\n" not in rendered
+    assert "POSTGRES_SEEDS=shared-postgres\n" not in rendered
 
     with pytest.raises(AssertionError):
         _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal",
+            temporal_postgres_host="shared-postgres",
             temporal_postgres_backend="postgres16",
-            temporal_postgres17_failed_run="67890",
+            temporal_postgres19_failed_run="67890",
         )
 
     with pytest.raises(AssertionError):
         _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal",
+            temporal_postgres_host="shared-postgres",
             temporal_postgres_backend="postgres16",
             temporal_dedicated_postgres_host="dedicated-pg16.internal",
         )
@@ -380,15 +361,15 @@ def test_explicit_fallback_requires_failed_run_and_dedicated_endpoint() -> None:
 def test_check_mode_preserves_selected_endpoint_without_gate_evidence() -> None:
     shared = _run_playbook_pre_tasks(
         check_mode=True,
-        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_host="shared-postgres",
     )
-    assert "POSTGRES_SEEDS=shared-pg17.internal\n" in _render_temporal_env(
+    assert "POSTGRES_SEEDS=shared-postgres\n" in _render_temporal_env(
         shared["temporal_postgres_host"]
     )
 
     dedicated = _run_playbook_pre_tasks(
         check_mode=True,
-        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_host="shared-postgres",
         temporal_postgres_backend="postgres16",
         temporal_dedicated_postgres_host="dedicated-pg16.internal",
     )
@@ -410,13 +391,11 @@ DEFAULT_LIMITS = {
     "namespaces": "256m",
     "ui": "256m",
     "ui-tls": "128m",
-    "alloy": "256m",
     "ts": "256m",
 }
 INPUTS = {
     "temporal_root": "/opt/temporal",
     "temporal_overlay_host": "temporal-prod",
-    "temporal_otlp_endpoint": "https://o11y.internal/otlp",
     "temporal_postgres_host": "postgres",
     "temporal_secrets_vault": "fake-vault",
     "temporal_app_ref": "op://fake-vault/app/password",
@@ -431,9 +410,7 @@ def _env_lines(**inputs: object) -> list[str]:
         and task["ansible.builtin.copy"]["dest"].endswith("/.env")
     )
     environment = _playbook_environment().overlay(trim_blocks=True)
-    rendered = environment.from_string(copy["content"]).render(
-        temporal_docker_socket={"stat": {"gid": 999}}, **inputs
-    )
+    rendered = environment.from_string(copy["content"]).render(**inputs)
     return rendered.splitlines()
 
 
@@ -486,14 +463,6 @@ def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
     assert {s["cpus"] for s in services.values()} == {0}
 
 
-def test_the_environment_label_defaults_to_production_and_reaches_alloy() -> None:
-    assert "TEMPORAL_ENVIRONMENT=production" in _env_lines(**INPUTS)
-    lines = _env_lines(**INPUTS, temporal_environment="dev")
-    assert _services(lines)["alloy"]["environment"]["TEMPORAL_ENVIRONMENT"] == "dev"
-    config = (ANSIBLE.parent / "apps" / "temporal" / "alloy.alloy").read_text()
-    assert 'sys.env("TEMPORAL_ENVIRONMENT")' in config
-
-
 def test_the_checks_refuse_bad_limits() -> None:
     assert _passes(INPUTS)
     assert _passes(
@@ -504,7 +473,6 @@ def test_the_checks_refuse_bad_limits() -> None:
         INPUTS | {"temporal_limits": {"temporal": {"mem_limit": "lots"}}}
     )
     assert not _passes(INPUTS | {"temporal_limits": {"temporal": {"cpus": "all"}}})
-    assert not _passes(INPUTS | {"temporal_environment": "a b"})
 
 
 @pytest.mark.parametrize("enabled", [True, False])

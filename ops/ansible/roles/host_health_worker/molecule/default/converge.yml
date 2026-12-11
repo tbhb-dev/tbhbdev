@@ -7,8 +7,10 @@
     - role: host_health_worker
       vars:
         host_health_worker_run: false
-        host_health_worker_uid: 24401
-        host_health_worker_gid: 24401
-        host_health_worker_host: host-a
         host_health_worker_address: temporal.example.invalid:7233
         host_health_worker_tls_ca: /etc/ssl/certs/ca-certificates.crt
+        host_health_worker_version: fake
+        host_health_worker_release_url: "file://{{ role_path }}/molecule/default/fake-host-health"
+        host_health_worker_sha256:
+          linux-amd64: 03e2b160c7791998f7937e1e223dbcb9050f82062aa2fb404184a310e3797ad1
+          linux-arm64: 03e2b160c7791998f7937e1e223dbcb9050f82062aa2fb404184a310e3797ad1

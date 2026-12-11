@@ -32,6 +32,9 @@ services:
     image: traefik:v3.6.7@sha256:a9890c898f379c1905ee5b28342f6b408dc863f08db2dab20e46c267d1ff463a
     user: "65532:65532"
     restart: unless-stopped
+    # Compose replaces the container when the rendered configuration changes.
+    labels:
+      dev.tbhb.traefik.config-checksum: "${TRAEFIK_CONFIG_CHECKSUM:-}"
     depends_on:
       acme-permissions:
         condition: service_completed_successfully
@@ -40,12 +43,16 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
     cpus: 1.0
-    pids_limit: 256
+    pids_limit: 128
+    runtime: runc
+    networks: [default, web-ingress]
     # The entrypoint listens on 8443 so the container needs no capability.
     ports:
       - "${TRAEFIK_LISTEN_ADDR:?Run render.py first}:443:8443/tcp"
     environment:
       CF_DNS_API_TOKEN_FILE: /run/secrets/dns-token
+      # Lego adds this root to its trust pool, for a private ACME server.
+      LEGO_CA_CERTIFICATES: /etc/traefik/root_ca.crt
     secrets:
       - source: dns-token
         target: dns-token
@@ -64,3 +71,7 @@ secrets:
 
 volumes:
   acme: {}
+
+networks:
+  web-ingress:
+    external: true
