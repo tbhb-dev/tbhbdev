@@ -13,6 +13,12 @@ packages:
 
 allowBuilds: {}
 
+# svgo 4.1.0 and css-select 6.0.0, the latest releases, still depend on
+# css-what 7.0.0, which has three advisories (GHSA-4x64-245j-54h4,
+# GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). Drop this once they move to 8.1.0.
+overrides:
+  css-what: ">=8.1.0"
+
 # Lock refreshes skip versions younger than 5 days (7200 minutes), the
 # same cooldown Renovate applies to version bumps.
 minimumReleaseAge: 7200
