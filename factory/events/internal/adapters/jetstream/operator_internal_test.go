@@ -21,15 +21,11 @@ type operator struct {
 	creds   Credentials
 }
 
-// must returns the value and panics on an error, which fails the test.
-//
-//nolint:ireturn // A generic helper returns its type parameter.
-func must[T any](value T, err error) T {
+// check panics on an error, which fails the test.
+func check(err error) {
 	if err != nil {
 		panic(err)
 	}
-
-	return value
 }
 
 // claims panics on the nil that a constructor returns for an invalid key.
@@ -45,11 +41,20 @@ func newOperator(tb testing.TB) operator {
 	tb.Helper()
 
 	pair := func(create func() (nkeys.KeyPair, error)) (nkeys.KeyPair, string) {
-		key := must(create())
+		key, err := create()
+		check(err)
 
-		return key, must(key.PublicKey())
+		public, err := key.PublicKey()
+		check(err)
+
+		return key, public
 	}
-	encode := func(claim jwt.Claims, key nkeys.KeyPair) string { return must(claim.Encode(key)) }
+	encode := func(claim jwt.Claims, key nkeys.KeyPair) string {
+		token, err := claim.Encode(key)
+		check(err)
+
+		return token
+	}
 
 	signer, signerKey := pair(nkeys.CreateOperator)
 	_, sysKey := pair(nkeys.CreateAccount)
@@ -62,13 +67,16 @@ func newOperator(tb testing.TB) operator {
 	eventsClaims.Limits.DiskStorage = accountLimit
 	eventsClaims.Limits.Streams, eventsClaims.Limits.Consumer = -1, -1
 
+	seed, err := user.Seed()
+	check(err)
+
 	return operator{
 		jwt:    encode(operatorClaims, signer),
 		system: sysKey,
 		preload: fmt.Sprintf("%q: %q, %q: %q", sysKey, encode(jwt.NewAccountClaims(sysKey), signer),
 			eventsKey, encode(eventsClaims, signer)),
 		creds: Credentials{
-			JWT: Secret(encode(jwt.NewUserClaims(userKey), events)), Seed: Secret(must(user.Seed())),
+			JWT: Secret(encode(jwt.NewUserClaims(userKey), events)), Seed: Secret(seed),
 		},
 	}
 }

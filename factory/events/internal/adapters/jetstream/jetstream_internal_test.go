@@ -41,7 +41,10 @@ func freePort(tb testing.TB) int {
 
 	var lc net.ListenConfig
 
-	listener := must(lc.Listen(tb.Context(), "tcp", "127.0.0.1:0"))
+	listener, err := lc.Listen(tb.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		tb.Fatal(err)
+	}
 
 	defer func() { _ = listener.Close() }()
 
@@ -56,7 +59,11 @@ func freePort(tb testing.TB) int {
 func (n *node) start(tb testing.TB) {
 	tb.Helper()
 
-	n.srv = must(server.NewServer(must(server.ProcessConfigFile(n.conf))))
+	opts, err := server.ProcessConfigFile(n.conf)
+	check(err)
+
+	n.srv, err = server.NewServer(opts)
+	check(err)
 
 	go n.srv.Start()
 
@@ -132,11 +139,13 @@ func provisioned(t *testing.T, run func([]*node, *health.State, natsjs.JetStream
 	nodes, creds := cluster(t)
 	state := new(health.State)
 
-	conn := must(Connect(nodes[0].url(), creds, state))
+	conn, err := Connect(nodes[0].url(), creds, state)
+	check(err)
 
 	t.Cleanup(conn.Close)
 
-	bus := must(natsjs.New(conn))
+	bus, err := natsjs.New(conn)
+	check(err)
 
 	waitFor(t, "cluster provisioning", func() bool {
 		return Provision(t.Context(), bus) == nil
@@ -246,9 +255,12 @@ func TestSecretMasks(t *testing.T) {
 
 	creds := Credentials{JWT: value, Seed: value}
 
+	text, err := creds.Seed.MarshalText()
+	check(err)
+
 	for _, got := range []string{
 		fmt.Sprintf("%v %+v %#v %s", creds, creds, creds, creds.Seed),
-		string(must(creds.Seed.MarshalText())),
+		string(text),
 		creds.Seed.LogValue().String(),
 	} {
 		if strings.Contains(got, value) {
