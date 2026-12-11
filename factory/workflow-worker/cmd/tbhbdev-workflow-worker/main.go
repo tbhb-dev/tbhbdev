@@ -94,7 +94,7 @@ func run(ctx context.Context, logger *slog.Logger, args []string) error {
 	flags.SetOutput(io.Discard)
 
 	address := flags.String("address", "localhost:7233", "Temporal frontend address")
-	namespace := flags.String("namespace", "workflows", "Temporal namespace")
+	namespace := flags.String("namespace", "factory", "Temporal namespace")
 	taskQueue := flags.String("task-queue", "coordination", "task queue to poll")
 
 	tlsCA := flags.String("tls-ca", "", "CA certificate file that signs the Temporal server certificate")
