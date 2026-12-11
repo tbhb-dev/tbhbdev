@@ -81,6 +81,52 @@ func TestCapture(t *testing.T) {
 	}
 }
 
+func TestCaptureRetainsFiveHour(t *testing.T) {
+	t.Parallel()
+
+	const (
+		both = `{"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":30000},` +
+			`"seven_day":{"used_percentage":10,"resets_at":900000}}}`
+		partial = `{"rate_limits":{"seven_day":{"used_percentage":12,"resets_at":900000},"five_hour":null}}`
+	)
+
+	dir := filepath.Join(t.TempDir(), "spool")
+	args := []string{claudeFlag, workFlag, "--spool-dir=" + dir}
+	first := time.Unix(10000, 0)
+
+	require.NoError(t, capture(args, strings.NewReader(both), first))
+	require.NoError(t, capture(args, strings.NewReader(partial), first.Add(time.Hour)))
+
+	got, failures, err := spool.Read(dir, claudeVendor)
+	require.NoError(t, err)
+	assert.Empty(t, failures)
+	require.Len(t, got, 1)
+	assert.JSONEq(
+		t,
+		`{"five_hour":{"used_percentage":20,"resets_at":30000},"seven_day":{"used_percentage":12,"resets_at":900000}}`,
+		string(got[0].Data),
+	)
+	assert.Equal(t, first.Add(time.Hour).UTC(), got[0].ObservedAt)
+	assert.Equal(t, map[string]time.Time{"five_hour": first.UTC()}, got[0].WindowObservedAt)
+
+	// Another partial capture keeps the original observation time.
+	require.NoError(t, capture(args, strings.NewReader(partial), first.Add(2*time.Hour)))
+
+	got, _, err = spool.Read(dir, claudeVendor)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, map[string]time.Time{"five_hour": first.UTC()}, got[0].WindowObservedAt)
+
+	// Past the window length the retained reading expires.
+	require.NoError(t, capture(args, strings.NewReader(partial), first.Add(5*time.Hour+time.Second)))
+
+	got, _, err = spool.Read(dir, claudeVendor)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.JSONEq(t, `{"five_hour":null,"seven_day":{"used_percentage":12,"resets_at":900000}}`, string(got[0].Data))
+	assert.Empty(t, got[0].WindowObservedAt)
+}
+
 type failedInput struct{}
 
 func (failedInput) Read([]byte) (int, error) { return 0, errors.ErrUnsupported }

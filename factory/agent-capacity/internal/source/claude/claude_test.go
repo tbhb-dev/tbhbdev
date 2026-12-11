@@ -88,6 +88,24 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseRetainedWindow(t *testing.T) {
+	t.Parallel()
+
+	kept := time.Unix(50000, 0).UTC()
+	got, err := parse(spool.Snapshot{
+		Vendor:           claudeVendor,
+		Account:          "work",
+		ObservedAt:       time.Unix(100000, 0).UTC(),
+		WindowObservedAt: map[string]time.Time{"five_hour": kept},
+		Data: json.RawMessage(`{"five_hour":{"used_percentage":25,"resets_at":200000},` +
+			`"seven_day":{"used_percentage":75,"resets_at":200000}}`),
+	})
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, kept, got[0].ObservedAt)
+	assert.Equal(t, time.Unix(100000, 0).UTC(), got[1].ObservedAt)
+}
+
 func TestSource(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

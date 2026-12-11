@@ -38,6 +38,9 @@ type Snapshot struct {
 	Vendor     string          `json:"vendor"`
 	Account    string          `json:"account"`
 	Data       json.RawMessage `json:"data"`
+	// WindowObservedAt holds the capture time of windows kept from an earlier capture.
+	//exhaustruct:optional
+	WindowObservedAt map[string]time.Time `json:"window_observed_at,omitempty"` //nolint:tagliatelle // The input format uses snake_case field names.
 }
 
 // ValidIdentity rejects private identifiers and unsupported vendors.
