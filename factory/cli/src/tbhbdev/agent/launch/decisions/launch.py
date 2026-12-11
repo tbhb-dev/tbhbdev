@@ -23,13 +23,7 @@ if TYPE_CHECKING:
 
 
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
-DEFAULT_READ_REF = "main"
 CLAUDE_MODEL = "claude-"
-
-
-def ref_for(profile: Profile, ref: str | None) -> str:
-    """The ref to resolve: REF, else main for a read run, else HEAD."""
-    return ref or (DEFAULT_READ_REF if profile is Profile.READ else "HEAD")
 
 
 def check(

@@ -22,17 +22,17 @@ const githubLimit = 6 << 20
 var _ error = (*http.MaxBytesError)(nil)
 
 type githubWebhook struct {
-	store  intake.Store
+	github intake.GitHub
 	secret []byte
 }
 
 // Public returns the GitHub handler for the public listener.
-func Public(store intake.Store, secret []byte) http.Handler {
+func Public(github intake.GitHub, secret []byte) http.Handler {
 	if len(bytes.TrimSpace(secret)) == 0 {
 		return http.NotFoundHandler()
 	}
 
-	return githubWebhook{store: store, secret: bytes.Clone(secret)}
+	return githubWebhook{github: github, secret: bytes.Clone(secret)}
 }
 
 func (h githubWebhook) ServeHTTP(response http.ResponseWriter, request *http.Request) {
@@ -82,9 +82,8 @@ func (h githubWebhook) ingest(response http.ResponseWriter, request *http.Reques
 		return http.StatusUnauthorized
 	}
 
-	err = intake.GitHub(
+	err = h.github.Ingest(
 		request.Context(),
-		h.store,
 		request.Header.Get("X-Github-Event"),
 		request.Header.Get("X-Github-Delivery"),
 		body,

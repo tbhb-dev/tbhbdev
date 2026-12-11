@@ -138,8 +138,6 @@ def test_scripts_have_fixed_path_socket_and_git_environment() -> None:
     config = settings()
     scripts = [
         remote_run.session("sample", "kill-session", config.sockets_dir),
-        remote_run.transfer("sample", config.sockets_dir),
-        remote_run.start("sample", config.sockets_dir, LINUX)[2],
         remote_run.read("sample", config.sockets_dir),
         remote_run.read("sample", config.sockets_dir, answer=True),
         remote_run.fallback("sample", config.sockets_dir),
@@ -161,7 +159,6 @@ def test_scripts_have_fixed_path_socket_and_git_environment() -> None:
     assert " git " not in scripts[-1]
     assert "agent-mirror.lock" not in scripts[-1]
     assert remote_host.installed(LINUX).endswith('"$HOME/.local/bin/tbhbdev" --version')
-    assert "-lc" not in remote_run.start("sample", config.sockets_dir, LINUX)[2]
 
 
 @pytest.mark.parametrize("path", [".private/sockets", "~/.private/sockets"])
@@ -198,7 +195,6 @@ def test_run_directory_symlinks_are_not_followed(host: Path, component: str) -> 
         "clean",
         "log",
         "diff",
-        "start",
     ],
 )
 @pytest.mark.parametrize("owner_kind", ["other", "missing", "symlink"])
@@ -228,7 +224,6 @@ def test_owner_check_precedes_every_effect(
         "diff": remote_inspection.inspect(
             "example-org/example-repo", "sample", limit=None
         ),
-        "start": remote_run.start("sample", settings().sockets_dir, LINUX)[2],
     }
     result = execute(scripts[script])
     if script == "clean" and owner_kind == "missing":

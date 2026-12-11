@@ -261,7 +261,7 @@ def _no_host(
     return NoHostError(message)
 
 
-def select_exec_host(
+def select_launch_host(
     settings: Settings,
     args: argparse.Namespace,
     deadline: float,
@@ -357,7 +357,7 @@ def launch_host(
     """Judge the launch host; `heal=False` leaves a named host's version alone."""
     try:
         if run is None:
-            return select_exec_host(settings, args, deadline, heal=heal)
+            return select_launch_host(settings, args, deadline, heal=heal)
         reading = check_named_host(settings, args, run, deadline, heal=heal)
     except RefusalError as exc:
         telemetry.attributes(

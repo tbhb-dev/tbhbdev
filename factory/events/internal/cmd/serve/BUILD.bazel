@@ -11,5 +11,8 @@ go_library(
     srcs = ["serve.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/events/internal/cmd/serve",
     visibility = ["//factory/events:__subpackages__"],
-    deps = ["//factory/events/internal/adapters/httpserver"],
+    deps = [
+        "//factory/events/internal/adapters/httpserver",
+        "//factory/events/internal/domain/intake",
+    ],
 )
