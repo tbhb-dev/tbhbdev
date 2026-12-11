@@ -1,37 +1,63 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-import { resolve } from "node:path";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
 const { browsersPath } = await import(
-  pathToFileURL(resolve(root, process.env.BROWSERS_HELPER)).href
+  pathToFileURL(join(root, process.env.BROWSERS_HELPER)).href
 );
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.BROWSERS);
 const { chromium } = await import("playwright-core");
 
-const origin = "http://localhost:8080";
-const dist = resolve(root, process.env.WEB_DIST);
-const browser = await chromium.launch();
-try {
-  const page = await browser.newPage();
-  await page.route(`${origin}/**`, (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/api/v1/version") {
-      return route.fulfill({
-        json: { version: "bff-build", apiVersion: "api-build" },
-      });
-    }
-    return route.fulfill({
-      path: resolve(dist, pathname.slice(1) || "index.html"),
+const dist = join(root, process.env.WEB_DIST);
+const types = {
+  ".css": "text/css",
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".json": "application/json",
+};
+const server = createServer(async (request, response) => {
+  const { pathname } = new URL(request.url, "http://localhost");
+  const file = join(dist, pathname === "/" ? "index.html" : pathname);
+  try {
+    const body = await readFile(file);
+    response.writeHead(200, {
+      "Content-Type": types[extname(file)] ?? "application/octet-stream",
     });
-  });
-  await page.goto(origin);
-  for (const version of ["dev", "bff-build", "api-build"]) {
-    await page.getByText(version, { exact: true }).waitFor();
+    response.end(body);
+  } catch (error) {
+    response.writeHead(error.code === "ENOENT" ? 404 : 500).end();
   }
-  await page.getByRole("button", { name: "Refresh" }).click();
+});
+
+try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.route(`${origin}/api/v1/version`, (route) =>
+      route.fulfill({
+        json: { version: "bff-build", apiVersion: "api-build" },
+      }),
+    );
+    const response = await page.goto(`${origin}/`);
+    assert.equal(response.status(), 200);
+    await page.getByRole("heading", { name: "Versions" }).waitFor();
+    for (const version of ["dev", "bff-build", "api-build"]) {
+      await page.getByText(version, { exact: true }).waitFor();
+    }
+    await page.getByRole("button", { name: "Refresh" }).click();
+  } finally {
+    await browser.close();
+  }
 } finally {
-  await browser.close();
+  server.close();
 }
