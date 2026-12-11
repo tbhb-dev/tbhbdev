@@ -14,7 +14,7 @@ services:
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
     # The project publishes no port; containers on the network reach Alloy by name.
-    networks: [temporal]
+    networks: [temporal, postgres_default]
     environment:
       ALLOY_CONFIG_SHA256: "{{ lookup('ansible.builtin.template', 'config.alloy.j2') | hash('sha256') }}"
       ALLOY_ENVIRONMENT: "{{ host_alloy_environment }}"
@@ -31,4 +31,6 @@ volumes:
 
 networks:
   temporal:
+    external: true
+  postgres_default:
     external: true
