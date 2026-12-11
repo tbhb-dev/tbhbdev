@@ -15,7 +15,7 @@ func TestOpenFileRefusesMissingOrInvalidURL(t *testing.T) {
 	t.Parallel()
 
 	invalid := filepath.Join(t.TempDir(), "database_url")
-	if err := os.WriteFile(invalid, []byte("not a url\n"), 0o600); err != nil {
+	if err := os.WriteFile(invalid, []byte("postgres://localhost:port/db\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -26,7 +26,7 @@ func TestOpenFileRefusesMissingOrInvalidURL(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			db, err := database.OpenFile(t.Context(), path)
+			db, err := database.OpenFile(path)
 			if err == nil {
 				db.Close()
 				t.Fatal("OpenFile succeeded, want an error")

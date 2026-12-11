@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"io"
 	"net"
@@ -18,7 +19,7 @@ import (
 	"time"
 
 	"github.com/fergusstrange/embedded-postgres/v2/eptest"
-	"github.com/jackc/pgx/v5"
+	_ "github.com/lib/pq"
 )
 
 const (
@@ -32,12 +33,12 @@ func TestServeUsesTheFactoryDatabase(t *testing.T) {
 	t.Setenv("XDG_CONFIG_DIRS", configDir)
 
 	postgres := eptest.Start(t)
-	conn, err := pgx.Connect(t.Context(), postgres.ConnectionURL())
+	conn, err := sql.Open("postgres", postgres.ConnectionURL())
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The table is the one golang-migrate keeps, which the db module's migrations fill.
-	if _, err := conn.Exec(t.Context(),
+	if _, err := conn.ExecContext(t.Context(),
 		"CREATE TABLE schema_migrations (version bigint PRIMARY KEY, dirty boolean NOT NULL);"+
 			"INSERT INTO schema_migrations VALUES (3, false)"); err != nil {
 		t.Fatal(err)
@@ -69,14 +70,14 @@ func TestServeUsesTheFactoryDatabase(t *testing.T) {
 		t.Errorf("/v1/schema = %d %q, want 200 with version 3", status, body)
 	}
 
-	if _, err := conn.Exec(t.Context(), "UPDATE schema_migrations SET dirty = true"); err != nil {
+	if _, err := conn.ExecContext(t.Context(), "UPDATE schema_migrations SET dirty = true"); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := get(t, base+"/v1/schema"); status != http.StatusServiceUnavailable {
 		t.Errorf("/v1/schema with a dirty schema = %d, want %d", status, http.StatusServiceUnavailable)
 	}
 
-	if err := conn.Close(t.Context()); err != nil {
+	if err := conn.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if err := postgres.Close(); err != nil {

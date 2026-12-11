@@ -10,7 +10,7 @@ allow:
 
 vendors:
   cobra: {in: github.com/spf13/cobra}
-  pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/pgxpool]}
+  pq: {in: github.com/lib/pq}
   config: {in: [go.tbhb.dev/tbhbdev/factory/config, go.tbhb.dev/tbhbdev/factory/config/load]}
   eptest: {in: github.com/fergusstrange/embedded-postgres/v2/eptest}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
@@ -25,8 +25,8 @@ components:
 
 deps:
   entry: {mayDependOn: [wiring], canUse: [support]}
-  wiring: {mayDependOn: [httpin, healthprobe, database], canUse: [cobra, config, support, pgx, eptest]}
+  wiring: {mayDependOn: [httpin, healthprobe, database], canUse: [cobra, config, support, pq, eptest]}
   httpin: {mayDependOn: [generated]}
   healthprobe: {mayDependOn: [healthprobe]}
-  database: {mayDependOn: [database], canUse: [pgx]}
+  database: {mayDependOn: [database], canUse: [pq]}
   generated: {mayDependOn: [generated]}

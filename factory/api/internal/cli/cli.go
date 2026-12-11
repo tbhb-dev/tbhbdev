@@ -119,7 +119,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 					Hint:    "Set " + databaseEnv + " to the file that holds DATABASE_URL.",
 				}
 			}
-			db, err := database.OpenFile(cmd.Context(), path)
+			db, err := database.OpenFile(path)
 			if err != nil {
 				return &errs.Error{Code: "config", Cause: err, Hint: "Check the file named by " + databaseEnv + "."}
 			}
