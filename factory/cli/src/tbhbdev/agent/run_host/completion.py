@@ -76,8 +76,6 @@ def finish(
                 # Nothing from the Bazel cleanup may block the rc and completion record.
                 with suppress(Exception):
                     run.files.write("log", "bazel cleanup failed\n")
-            # Rescue runs first, so a reader that sees the end sees the work.
-            _rescue(run, prepared, rc)
             try:
                 run.files.write("phase", "unknown" if run.files.uncertain else "ended")
             except OSError:
@@ -85,6 +83,9 @@ def finish(
             finally:
                 run.files.write("exit_producer", run.exit_producer)
                 run.files.write("exit_code", f"{rc}\n")
+    # The exit record comes first: a kill that outlasts its grace period writes a
+    # fallback exit status while the run's exit record is still missing.
+    _rescue(run, prepared, rc)
     try:
         audit_summary(run, prepared, rc)
     except OSError, ValueError:

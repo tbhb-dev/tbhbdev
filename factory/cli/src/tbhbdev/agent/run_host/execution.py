@@ -137,11 +137,18 @@ def _execute(
 
 def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
     try:
-        rc = push.run(run, prepared, stack, harness.run_harness)
+        exits: list[int] = []
+
+        def launch(run: Run, prepared: Prepared, stack: ExitStack) -> int:
+            exits.append(harness.run_harness(run, prepared, stack))
+            return exits[0]
+
+        rc = push.run(run, prepared, stack, launch)
         result = _check(run, prepared, rc)
-        # The harness set the status when the checks left its code as it was.
-        # Exit 124 is the wrapper's own conversion of the harness wait timeout.
-        kept = result == rc and rc != TIMEOUT_EXIT
+        # The harness set the status when it exited with it and the checks left
+        # it as it was. Exit 124 is the wrapper's own conversion of the harness
+        # wait timeout, and the commit check can return a code of its own.
+        kept = bool(exits) and exits[0] == rc == result and rc != TIMEOUT_EXIT
         run.exit_producer = "harness" if kept else "wrapper"
         return result
     finally:

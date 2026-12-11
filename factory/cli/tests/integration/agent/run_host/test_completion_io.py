@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
 lazy import subprocess
+lazy from collections.abc import Callable
 
 import pytest
 from run_host_fixtures import (
@@ -374,7 +375,7 @@ def test_end_record_of_a_run_without_bazel_counts_has_zeros(tmp_path: Path) -> N
     }
 
 
-def test_finish_rescues_before_it_writes_the_end(
+def test_finish_writes_the_end_before_it_rescues(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
@@ -383,12 +384,12 @@ def test_finish_rescues_before_it_writes_the_end(
 
     def on_fault(*_args: object) -> None:
         seen.append(
-            run.files.path("phase").exists() or run.files.exit_code_path().exists()
+            run.files.path("phase").exists() and run.files.exit_code_path().exists()
         )
 
     monkeypatch.setattr(rescue, "on_fault", on_fault)
     assert host_completion.finish(run, prepared, None, 7) == 7
-    assert seen == [False]
+    assert seen == [True]
 
 
 @pytest.mark.parametrize(
@@ -438,6 +439,28 @@ def test_the_wait_timeout_124_is_produced_by_the_wrapper(
     harness = Mock(side_effect=TimeoutError) if raises else constant(124)
     monkeypatch.setattr(host_harness, "run_harness", harness)
     assert host_execution.execute(run, "example") == 124
+    assert run.files.path("exit_producer").read_text() == "wrapper"
+    assert end_row(run)["exit_producer"] == "wrapper"
+
+
+def test_the_commit_check_exit_4_is_produced_by_the_wrapper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    build_workspace(run, tmp_path, monkeypatch)
+    monkeypatch.setattr(host_harness, "run_harness", constant(0))
+
+    def commit_check(
+        run: state.Run,
+        prepared: state.Prepared,
+        stack: ExitStack,
+        harness: Callable[[state.Run, state.Prepared, ExitStack], int],
+    ) -> int:
+        harness(run, prepared, stack)
+        return 4
+
+    monkeypatch.setattr(push, "run", commit_check)
+    assert host_execution.execute(run, "example") == 4
     assert run.files.path("exit_producer").read_text() == "wrapper"
     assert end_row(run)["exit_producer"] == "wrapper"
 
