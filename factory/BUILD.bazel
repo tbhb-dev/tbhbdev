@@ -66,6 +66,7 @@ filegroup(
         "//factory/support/process/processtest:repo_files",
         "//factory/web:repo_files",
         "//factory/workflow-worker:repo_files",
+        "//factory/workflows:repo_files",
         "//factory/x:repo_files",
     ],
     visibility = ["//:__pkg__"],

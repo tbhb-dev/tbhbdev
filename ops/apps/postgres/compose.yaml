@@ -18,6 +18,7 @@ services:
     # The deployment creates and owns the data and log directories for 999:999.
     user: "999:999"
     mem_limit: ${POSTGRES_POSTGRES_MEM_LIMIT:-4g}
+    oom_score_adj: ${POSTGRES_POSTGRES_OOM_SCORE_ADJ:-0}
     cpus: ${POSTGRES_POSTGRES_CPUS:-0}
     restart: unless-stopped
     networks:
@@ -64,6 +65,7 @@ services:
     # edoburu/pgbouncer runs as postgres (70:70); .secrets/pgbouncer_userlist is 0640 for deploy:70.
     user: "70:70"
     mem_limit: ${POSTGRES_PGBOUNCER_MEM_LIMIT:-256m}
+    oom_score_adj: ${POSTGRES_PGBOUNCER_OOM_SCORE_ADJ:-0}
     cpus: ${POSTGRES_PGBOUNCER_CPUS:-0}
     restart: unless-stopped
     depends_on:
@@ -97,6 +99,7 @@ services:
     # yamllint disable-line rule:line-length
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
     mem_limit: ${POSTGRES_POSTGRES_EXPORTER_MEM_LIMIT:-128m}
+    oom_score_adj: ${POSTGRES_POSTGRES_EXPORTER_OOM_SCORE_ADJ:-0}
     cpus: ${POSTGRES_POSTGRES_EXPORTER_CPUS:-0}
     restart: unless-stopped
     depends_on:
@@ -115,6 +118,7 @@ services:
     # yamllint disable-line rule:line-length
     image: prometheuscommunity/pgbouncer-exporter:v0.12.1@sha256:30f31b6c2efdad3647f8182cc7c1a3a19e42bae5d17387694989f969371c230d
     mem_limit: ${POSTGRES_PGBOUNCER_EXPORTER_MEM_LIMIT:-128m}
+    oom_score_adj: ${POSTGRES_PGBOUNCER_EXPORTER_OOM_SCORE_ADJ:-0}
     cpus: ${POSTGRES_PGBOUNCER_EXPORTER_CPUS:-0}
     restart: unless-stopped
     depends_on:
@@ -129,6 +133,7 @@ services:
     # yamllint disable-line rule:line-length
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
     mem_limit: ${POSTGRES_TS_MEM_LIMIT:-256m}
+    oom_score_adj: ${POSTGRES_TS_OOM_SCORE_ADJ:-0}
     cpus: ${POSTGRES_TS_CPUS:-0}
     restart: unless-stopped
     depends_on:

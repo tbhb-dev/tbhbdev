@@ -127,6 +127,7 @@ ansible_syntax_check_test(
         "playbooks/tbhbdev-dispatcher.yml",
         "playbooks/tbhbdev-events.yml",
         "playbooks/temporal.yml",
+        "playbooks/traefik.yml",
         "playbooks/ssh-keys.yml",
         "playbooks/ssh-keys-proof.yml",
         "playbooks/windows-accounts.yml",

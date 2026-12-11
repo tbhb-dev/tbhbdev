@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/events/envelope"
@@ -83,9 +84,16 @@ type githubLabel struct {
 	Name *string `json:"name,omitempty"`
 }
 
-// GitHub normalizes authenticated bytes and sends the envelope to the store.
+// GitHub holds the policy and dependencies for authenticated GitHub deliveries.
+type GitHub struct {
+	Store        Store
+	Logger       *slog.Logger
+	Repositories Repositories
+}
+
+// Ingest normalizes authenticated bytes and sends accepted envelopes to the store.
 // A ping is validated without producing an event.
-func GitHub(ctx context.Context, store Store, event, delivery string, body []byte, receivedAt time.Time) error {
+func (g GitHub) Ingest(ctx context.Context, event, delivery string, body []byte, receivedAt time.Time) error {
 	if !envelope.ValidGitHubEvent(event) || !envelope.ValidGitHubDelivery(delivery) {
 		return ErrPayload
 	}
@@ -97,22 +105,34 @@ func GitHub(ctx context.Context, store Store, event, delivery string, body []byt
 		return fmt.Errorf("%w: decode GitHub payload: %w", ErrPayload, err)
 	}
 
-	var repository *string
+	var scope map[string]json.RawMessage
 
 	if raw, found := fields["repository"]; found {
-		var scope map[string]json.RawMessage
-
 		err = json.Unmarshal(raw, &scope)
-		if err != nil {
-			return fmt.Errorf("%w: decode GitHub repository: %w", ErrPayload, err)
-		}
+	}
 
-		if name, hasName := scope["full_name"]; hasName {
-			err = json.Unmarshal(name, &repository)
-			if err != nil {
-				return fmt.Errorf("%w: decode GitHub repository name: %w", ErrPayload, err)
-			}
+	if err != nil {
+		return fmt.Errorf("%w: decode GitHub repository: %w", ErrPayload, err)
+	}
+
+	var repository *string
+
+	if scope != nil {
+		repository = new(string)
+	}
+
+	if name, found := scope["full_name"]; found {
+		err = json.Unmarshal(name, repository)
+		if err != nil {
+			return fmt.Errorf("%w: decode GitHub repository name: %w", ErrPayload, err)
 		}
+	}
+
+	if repository != nil && !g.Repositories.allows(*repository) {
+		g.Logger.InfoContext(ctx, "dropped GitHub delivery outside configured repositories",
+			"repository", *repository, "delivery", delivery)
+
+		return nil
 	}
 
 	var projected []byte
@@ -128,7 +148,7 @@ func GitHub(ctx context.Context, store Store, event, delivery string, body []byt
 		return nil
 	}
 
-	return store(ctx, envelope.Envelope{
+	return g.Store(ctx, envelope.Envelope{
 		Type:       envelope.Type,
 		Provider:   "github",
 		Event:      event,

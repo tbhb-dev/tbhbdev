@@ -7,6 +7,13 @@ load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/db:__subpackages__"])
 
+# Every migration, for the Squawk lint test.
+filegroup(
+    name = "migrations",
+    srcs = glob(["migrations/*.sql"]),
+    visibility = ["//factory/db:__pkg__"],
+)
+
 exports_files(
     ["migrations/0001_schema_info.up.sql"],
     visibility = ["//factory/db:__pkg__"],
@@ -31,11 +38,12 @@ go_test(
     size = "large",
     timeout = "long",
     srcs = ["schema_test.go"],
+    data = ["//ops:apps/postgres/Dockerfile"],
     tags = ["requires-network"],
     visibility = ["//factory/db:__pkg__"],
     deps = [
         ":schema",
-        "@com_github_fergusstrange_embedded_postgres//:embedded-postgres",
+        "@com_github_fergusstrange_embedded_postgres_v2//:embedded-postgres",
         "@com_github_lib_pq//:pq",
     ],
 )

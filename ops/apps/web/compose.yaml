@@ -6,6 +6,8 @@ name: web
 services:
   web:
     image: ${IMAGE:?Set IMAGE to the web image pinned by SHA-256 digest}
+    # The shared network Traefik joins, so its web route reaches this service.
+    networks: [web-ingress]
     runtime: runsc
     mem_limit: 32m
     cpus: 0.5
@@ -22,3 +24,7 @@ services:
       driver: journald
       options:
         tag: web
+
+networks:
+  web-ingress:
+    external: true

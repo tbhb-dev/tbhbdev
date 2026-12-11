@@ -25,8 +25,9 @@ const (
 	exitFailure = 1
 	exitUsage   = 2
 
-	listenEnv     = "TBHBDEV_EVENTS_LISTEN"
-	defaultListen = ":8080"
+	listenEnv       = "TBHBDEV_EVENTS_LISTEN"
+	defaultListen   = ":8080"
+	repositoriesEnv = "TBHBDEV_EVENTS_REPOSITORIES"
 )
 
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
@@ -77,8 +78,17 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+
+	var repositories string
+
+	serveLeaf := listenCommand(ctx, "serve", "Answer health until a signal drains the service", listen,
+		func(ctx context.Context, address string) error {
+			return serve.Run(ctx, address, repositories)
+		})
+	serveLeaf.Flags().StringVar(&repositories, "repositories", getenv(repositoriesEnv),
+		"comma-separated owner/name patterns with * globs and ! exclusions (env: "+repositoriesEnv+")")
 	root.AddCommand(
-		listenCommand(ctx, "serve", "Answer health until a signal drains the service", listen, serve.Run),
+		serveLeaf,
 		listenCommand(ctx, "healthcheck", "Request /healthz of a running serve", listen, healthcheck.Run),
 		versionCommand(&writer),
 	)

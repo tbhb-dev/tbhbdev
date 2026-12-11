@@ -8,7 +8,10 @@ repo_files(visibility = ["//factory/events:__subpackages__"])
 
 go_library(
     name = "intake",
-    srcs = ["github.go"],
+    srcs = [
+        "github.go",
+        "repositories.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/events/internal/domain/intake",
     visibility = ["//factory/events:__subpackages__"],
     deps = ["//factory/events/envelope"],

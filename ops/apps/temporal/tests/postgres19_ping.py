@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Complete a workflow against the server started by the Postgres 17 CI gate."""
+"""Complete a workflow against the server started by the Postgres 19 CI gate."""
 
 import asyncio
 import os
@@ -22,13 +22,13 @@ class Ping:
 async def main() -> None:
     async with asyncio.timeout(60):
         client = await Client.connect(
-            os.environ["TEMPORAL_ADDRESS"], namespace="postgres17-gate"
+            os.environ["TEMPORAL_ADDRESS"], namespace="postgres19-gate"
         )
         async with Worker(client, task_queue="ping", workflows=[Ping]):
             result = await client.execute_workflow(
                 Ping.run,
                 "ping",
-                id="postgres17-ping",
+                id="postgres19-ping",
                 task_queue="ping",
                 execution_timeout=timedelta(seconds=45),
             )
