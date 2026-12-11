@@ -137,10 +137,8 @@ func noRunner() []string {
 }
 
 // ended is a run that fails at admission, after the sweep and before any phase.
-func ended(reason, code string) []string {
-	number, _ := strconv.Atoi(code)
-
-	return ran(admitted(), steps("write log=run refused: "+reason+"\n"), endRecord(number, "gate"), steps(stepUnlock))
+func ended(reason string, code int) []string {
+	return ran(admitted(), steps("write log=run refused: "+reason+"\n"), endRecord(code, "gate"), steps(stepUnlock))
 }
 
 // refusedAtIntake is a run that fails after the lock and before the sweep.
@@ -162,7 +160,7 @@ func completedCases() []executeCase {
 		},
 		{
 			name: "harness exit is the end record", raw: reqBuild, code: 0,
-			set:  func(f *fake) { f.harness = new(int) },
+			set: func(f *fake) { f.harness = new(int) },
 			want: ran(
 				admitted(), setup(), steps("write phase=brief", "harness", "rescue 0", "write pr=none"),
 				endRecord(0, "harness"), released(),
@@ -207,7 +205,10 @@ func completedCases() []executeCase {
 			},
 			want: ran(
 				admitted(), setup(),
-				steps("write phase=brief", "harness", "rescue 0", "write log=fault publication failed\n", "write pr=unknown"),
+				steps(
+					"write phase=brief", "harness", "rescue 0", "write log=fault publication failed\n",
+					"write pr=unknown",
+				),
 				endRecord(0, "harness"), released(),
 			),
 		},
@@ -224,7 +225,7 @@ func completedCases() []executeCase {
 
 func reserveCase(name string, err error, code int) executeCase {
 	return executeCase{
-		name: name, raw: reqBuild, code: code, want: ended(err.Error(), strconv.Itoa(code)),
+		name: name, raw: reqBuild, code: code, want: ended(err.Error(), code),
 		set: func(f *fake) { f.reserve = err },
 	}
 }
@@ -273,7 +274,8 @@ func TestExecute(t *testing.T) {
 
 			host := &fake{
 				lockErr: nil, claim: nil, reserve: nil, harness: nil,
-				files: nil, late: "", calls: nil, shims: false, rescued: agent.Published{}, rescue: nil,
+				files: nil, late: "", calls: nil, shims: false, rescue: nil,
+				rescued: agent.Published{Branch: "", Publication: "", PR: agent.PRNone},
 			}
 			test.set(host)
 

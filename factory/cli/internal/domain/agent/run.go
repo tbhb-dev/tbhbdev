@@ -188,16 +188,18 @@ func intake(raw []byte) (string, error) {
 		return "", errStartRef
 	}
 
-	mode, _ := req["mode"].(string)
+	mode := ModeACP
 
-	switch mode {
-	case "", ModeACP:
-		return ModeACP, nil
-	case ModeHeadless:
-		return ModeHeadless, nil
-	default:
-		return "", errMode
+	if value, present := req["mode"]; present {
+		named, isString := value.(string)
+		if !isString || (named != ModeACP && named != ModeHeadless) {
+			return "", errMode
+		}
+
+		mode = named
 	}
+
+	return mode, nil
 }
 
 func refusal(err error) error { return fmt.Errorf("run refused: %w", err) }
@@ -302,8 +304,8 @@ func (r Run) phase(name string) error {
 // conclude ends a run that got a slot. Rescue runs first, so a reader that sees the end sees the work.
 func (r Run) conclude(ctx context.Context, code int, producer string, cause error) (int, error) {
 	logErr := r.log(cause)
-	published, rescueErr := r.Rescue.Rescue(ctx, code)
 
+	published, rescueErr := r.Rescue.Rescue(ctx, code)
 	if rescueErr != nil {
 		logErr = errors.Join(logErr, r.log(errFaultPublication))
 		published = Published{Branch: "", Publication: "", PR: PRUnknown}
@@ -331,7 +333,12 @@ func (r Run) log(cause error) error {
 		return nil
 	}
 
-	return r.Records.Write("log", cause.Error()+"\n")
+	err := r.Records.Write("log", cause.Error()+"\n")
+	if err != nil {
+		return fmt.Errorf("write log: %w", err)
+	}
+
+	return nil
 }
 
 // finish writes the phase, the producer, then the exit code, so a reader of the code finds the rest.
