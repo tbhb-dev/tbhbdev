@@ -25,6 +25,7 @@ vendors:
   support:
     in:
       - go.tbhb.dev/tbhbdev/factory/support/command
+      - go.tbhb.dev/tbhbdev/factory/support/handoff
       - go.tbhb.dev/tbhbdev/factory/support/output
       - go.tbhb.dev/tbhbdev/factory/support/process
   support_digest: {in: go.tbhb.dev/tbhbdev/factory/support/files/digest}
@@ -50,7 +51,7 @@ components:
   worktree: {in: internal/adapters/worktree}
 
 deps:
-  agent: {mayDependOn: [agent]}
+  agent: {mayDependOn: [agent], canUse: [support]}
   cli: {mayDependOn: [cli, contentports, worktree], canUse: [cobra, support, support_digest]}
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}

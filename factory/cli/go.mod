@@ -24,3 +24,5 @@ require (
 )
 
 replace go.tbhb.dev/tbhbdev/factory/content => ../content
+
+replace go.tbhb.dev/tbhbdev/factory/support => ../support

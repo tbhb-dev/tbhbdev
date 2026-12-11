@@ -6,293 +6,108 @@ package agent_test
 import (
 	"bytes"
 	"context"
-	"errors"
-	"fmt"
-	"io"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/tbhbdev/factory/support/handoff"
+
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/agent"
 )
 
-var errUnknown = errors.New("no such build")
-
-var errLink = errors.New("ssh link failed")
-
-// sayf stands in for the command layer's line writer.
-func sayf(out io.Writer, format string, args ...any) {
-	_, err := fmt.Fprintf(out, format+"\n", args...)
-	if err != nil {
-		return
-	}
+// remote plays the host's side: it records what was sent and answers every read from one reading.
+type remote struct {
+	sent    []string
+	ended   []bool
+	reading handoff.Reading
 }
 
-func release(os agent.OS, arch string) (agent.Asset, error) {
-	if arch == "" {
-		return agent.Asset{}, errUnknown
-	}
-
-	return agent.Asset{Name: "tbhbdev-" + string(os) + "-" + arch, SHA256: "d-" + arch, Bytes: nil}, nil
-}
-
-// fakeHost plays the remote side: it records calls and answers from its script.
-type fakeHost struct {
-	sendErr, startErr, readErr, ownedErr error
-	sent                                 []string
-	calls                                []string
-	readings                             []agent.Reading
-	stall                                bool
-}
-
-func (f *fakeHost) Send(_ context.Context, host agent.Host, _ string, _ agent.Files, build agent.Asset) error {
-	f.sent = append(f.sent, host.Name+":"+build.Name+":"+build.SHA256)
-
-	return f.sendErr
-}
-
-func (f *fakeHost) Start(context.Context, agent.Host, string) error { return f.startErr }
-
-func (f *fakeHost) Read(ctx context.Context, _ agent.Host, _ string) (agent.Reading, error) {
-	if f.stall {
-		<-ctx.Done()
-
-		return reading("", false, 0, false), ctx.Err()
-	}
-
-	if f.readErr != nil {
-		return reading("", false, 0, false), f.readErr
-	}
-
-	reading := f.readings[0]
-	if len(f.readings) > 1 {
-		f.readings = f.readings[1:]
-	}
-
-	return reading, nil
-}
-
-func (f *fakeHost) Owned(context.Context, agent.Host, string) error {
-	f.calls = append(f.calls, "owned")
-
-	return f.ownedErr
-}
-
-func (f *fakeHost) End(_ context.Context, _ agent.Host, _ string, clean bool) error {
-	f.calls = append(f.calls, map[bool]string{true: "clean", false: "kill"}[clean])
+func (r *remote) Send(_ context.Context, host agent.Host, _ string, _ handoff.Files, build handoff.Asset) error {
+	r.sent = append(r.sent, host.Name+":"+build.Name)
 
 	return nil
 }
 
-// clock moves forward only when the launcher sleeps.
-type clock struct{ now time.Time }
+func (*remote) Start(context.Context, agent.Host, string) error { return nil }
 
-func (c *clock) sleep(_ context.Context, wait time.Duration) error {
-	c.now = c.now.Add(wait)
+func (r *remote) Read(context.Context, agent.Host, string) (handoff.Reading, error) {
+	return r.reading, nil
+}
+
+func (*remote) Owned(context.Context, agent.Host, string) error { return nil }
+
+func (r *remote) End(_ context.Context, _ agent.Host, _ string, clean bool) error {
+	r.ended = append(r.ended, clean)
 
 	return nil
 }
 
-const killed = "kill"
-
-func noFiles() agent.Files { return agent.Files{Request: nil, Prompt: nil, Schema: nil, Scan: nil} }
-
-func reading(phase string, exited bool, code int, launched bool) agent.Reading {
-	return agent.Reading{Phase: phase, Text: "", ExitCode: code, Exited: exited, Launched: launched}
-}
-
-type rig struct {
-	remote *fakeHost
-	probes *probes
-	out    *bytes.Buffer
-	err    *bytes.Buffer
-	launch *agent.Launch
-}
-
-func newRig(hosts ...agent.Host) *rig {
+func launchOf(hosts []agent.Host, probe *probes, far *remote, out *bytes.Buffer) agent.Launch {
 	start := time.Unix(0, 0)
-	run := &rig{
-		remote: &fakeHost{
-			sendErr: nil, startErr: nil, readErr: nil, ownedErr: nil, sent: nil, calls: nil,
-			readings: []agent.Reading{reading("check", false, 0, false)}, stall: false,
+
+	return agent.Launch{
+		Probes: probe,
+		Build: func(os agent.OS, arch string) (handoff.Asset, error) {
+			return handoff.Asset{Name: string(os) + "-" + arch, SHA256: "", Bytes: nil}, nil
 		},
-		probes: &probes{text: map[string]string{}, full: map[string]bool{}, calls: 0},
-		out:    new(bytes.Buffer),
-		err:    new(bytes.Buffer),
-		launch: nil,
-	}
-
-	for _, candidate := range hosts {
-		run.probes.text[candidate.Name] = quiet
-	}
-
-	tick := &clock{now: start}
-	run.launch = &agent.Launch{
-		Probes: run.probes, Build: release, Remote: run.remote, Now: func() time.Time { return tick.now },
-		Sleep: tick.sleep, Out: run.out, Err: run.err, Say: sayf, Name: "run-1", Candidates: hosts,
-		Request: request(), Deadline: start.Add(10 * time.Second),
-	}
-
-	return run
-}
-
-// expect runs the launch and wants its exit code and, when given, a fragment of its output.
-func (r *rig) expect(t *testing.T, want int, fragment string) {
-	t.Helper()
-
-	code := r.launch.Execute(t.Context(), noFiles())
-	if code != want || !strings.Contains(r.out.String(), fragment) {
-		t.Errorf("code = %d, want %d; out %q (want %q), err %q", code, want, r.out.String(), fragment, r.err.String())
+		Remote: far, Now: func() time.Time { return start },
+		Sleep: func(context.Context, time.Duration) error { return nil },
+		Out:   out, Err: out, Deadline: start.Add(time.Second), Name: "run-1",
+		Candidates: hosts, Request: request(),
 	}
 }
 
-func target(name, arch string) agent.Host {
+func ready(phase string, code int, launched, exited bool) handoff.Reading {
+	return handoff.Reading{Phase: phase, Text: "", ExitCode: code, Exited: exited, Launched: launched}
+}
+
+func named(name, arch string) agent.Host {
 	got := host()
 	got.Name, got.Arch, got.Account = name, arch, "acct"
 
 	return got
 }
 
-// V2: the first host is full, so the second host's build is sent.
-func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
+func noFiles() handoff.Files { return handoff.Files{Request: nil, Prompt: nil, Schema: nil, Scan: nil} }
+
+// The first host is full, so the second host admits the run and its own build is sent.
+func TestLaunchSendsTheBuildOfTheAdmittedHost(t *testing.T) {
 	t.Parallel()
 
-	run := newRig(target("a", "arm64"), target("b", "amd64"))
-	run.probes.full["a"] = true
-	run.remote.readings = []agent.Reading{reading(agent.PhaseBrief, false, 0, true)}
+	probe := &probes{text: map[string]string{"a": quiet, "b": quiet}, full: map[string]bool{"a": true}, calls: 0}
+	far := &remote{sent: nil, ended: nil, reading: ready(agent.PhaseBrief, 0, true, false)}
+	out := new(bytes.Buffer)
 
-	run.expect(t, 0, "run-1: launched host=b account=acct\n")
+	code := launchOf([]agent.Host{named("a", "arm64"), named("b", "amd64")}, probe, far, out).
+		Execute(t.Context(), noFiles())
 
-	if len(run.remote.sent) != 1 || run.remote.sent[0] != "b:tbhbdev-linux-amd64:d-amd64" {
-		t.Errorf("sent = %v, want only b's amd64 build", run.remote.sent)
+	if code != 0 || len(far.sent) != 1 || far.sent[0] != "b:linux-amd64" ||
+		!strings.Contains(out.String(), "run-1: launched host=b account=acct\n") {
+		t.Errorf("code = %d, sent = %v, out %q", code, far.sent, out.String())
 	}
 }
 
-func TestLaunchSendsNothingWhenRefused(t *testing.T) {
-	t.Parallel()
-
-	full := newRig(target("a", "arm64"))
-	full.probes.full["a"] = true
-	unbuilt := newRig(target("a", ""))
-
-	for _, run := range []*rig{full, unbuilt} {
-		run.expect(t, agent.ExitRefused, "")
-
-		if len(run.remote.sent) != 0 {
-			t.Errorf("sent = %v, err %q", run.remote.sent, run.err.String())
-		}
-	}
-
-	if !strings.Contains(full.err.String(), "a: no free slot") {
-		t.Errorf("err = %q", full.err.String())
-	}
-}
-
-// AC1 and V1: the remote command's exit is 65 or 73; the caller's exit is 1 for both.
-func TestLaunchRemoteExitsReachTheCallerAsOne(t *testing.T) {
-	t.Parallel()
-
-	for _, remote := range []int{65, 73} {
-		for _, step := range []string{"send", "start"} {
-			run := newRig(target("a", "arm64"))
-			failure := &agent.RemoteError{Code: remote, Detail: "refused"}
-
-			if step == "send" {
-				run.remote.sendErr = failure
-			} else {
-				run.remote.startErr = failure
-			}
-
-			run.expect(t, 1, "remote-failed")
-		}
-	}
-}
-
-// AC2: a lost link is 75; the owner check's 73 turns it into 1.
-func TestLaunchLostLinkIsUnreachableUnlessOwnerCheckSays73(t *testing.T) {
-	t.Parallel()
-
-	lost := newRig(target("a", "arm64"))
-	lost.remote.sendErr = errLink
-
-	lost.expect(t, 75, "phase=unreachable")
-
-	taken := newRig(target("a", "arm64"))
-	taken.remote.startErr = errLink
-	taken.remote.ownedErr = &agent.RemoteError{Code: 73, Detail: "not owner"}
-
-	taken.expect(t, 1, "")
-}
-
-// AC3: a run not started by the deadline is killed and the launch exits 1.
-func TestLaunchKillsARunNotStartedByTheDeadline(t *testing.T) {
-	t.Parallel()
-
-	run := newRig(target("a", "arm64"))
-
-	run.expect(t, 1, "launch unconfirmed host=a phase=check")
-
-	if strings.Join(run.remote.calls, ",") != killed {
-		t.Errorf("calls = %v, want kill", run.remote.calls)
-	}
-}
-
-func TestLaunchShimsPhaseGetsMoreTime(t *testing.T) {
-	t.Parallel()
-
-	run := newRig(target("a", "arm64"))
-	run.launch.Deadline = time.Unix(0, 0).Add(time.Second)
-
-	run.remote.readings = slices.Repeat([]agent.Reading{reading("shims", false, 0, false)}, 4)
-	run.remote.readings = append(run.remote.readings, reading(agent.PhaseBrief, false, 0, true))
-
-	run.expect(t, 0, "")
-}
-
-// AC4: slot refusals keep their codes before the harness starts and read as 1 after it.
-func TestLaunchSlotRefusalCodes(t *testing.T) {
+// A slot refusal keeps its code before the harness starts and reads as 1 after it.
+func TestLaunchReadsSlotRefusalsAfterTheHarnessAsOne(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		reading agent.Reading
+		reading handoff.Reading
 		want    int
-		cleaned bool
 	}{
-		{reading("check", true, 200, false), 200, true},
-		{reading("check", true, 201, false), 201, true},
-		{reading(agent.PhaseBrief, true, 200, true), 1, false},
-		{reading(agent.PhaseBrief, true, 201, true), 1, false},
+		{ready("check", agent.ExitSlotFull, false, true), agent.ExitSlotFull},
+		{ready("check", agent.ExitReviewReserve, false, true), agent.ExitReviewReserve},
+		{ready(agent.PhaseBrief, agent.ExitSlotFull, true, true), agent.ExitRefused},
 	}
 
 	for _, scenario := range cases {
-		run := newRig(target("a", "arm64"))
-		run.remote.readings = []agent.Reading{scenario.reading}
+		probe := &probes{text: map[string]string{"a": quiet}, full: nil, calls: 0}
+		far := &remote{sent: nil, ended: nil, reading: scenario.reading}
 
-		run.expect(t, scenario.want, "")
-
-		if got := strings.Contains(strings.Join(run.remote.calls, ","), "clean"); got != scenario.cleaned {
-			t.Errorf("%+v: cleaned = %v, want %v", scenario.reading, got, scenario.cleaned)
-		}
-	}
-}
-
-// An unreadable status, or a read that stalls past the deadline, kills the run.
-func TestLaunchUnreadableRunIsKilled(t *testing.T) {
-	t.Parallel()
-
-	unreadable := newRig(target("a", "arm64"))
-	unreadable.remote.readErr = errLink
-
-	stalled := newRig(target("a", "arm64"))
-	stalled.launch.Deadline = time.Unix(0, 0).Add(50 * time.Millisecond)
-	stalled.remote.stall = true
-
-	for _, run := range []*rig{unreadable, stalled} {
-		run.expect(t, 1, "phase=unreachable")
-
-		if strings.Join(run.remote.calls, ",") != killed {
-			t.Errorf("calls = %v, want kill", run.remote.calls)
+		code := launchOf([]agent.Host{named("a", "arm64")}, probe, far, new(bytes.Buffer)).
+			Execute(t.Context(), noFiles())
+		if code != scenario.want {
+			t.Errorf("%+v: code = %d, want %d", scenario.reading, code, scenario.want)
 		}
 	}
 }

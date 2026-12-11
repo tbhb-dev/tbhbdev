@@ -85,11 +85,15 @@ go_mod_scan_test(
     srcs = [
         "//factory/cli:go_files",
         "//factory/content:module_files",
+        "//factory/support:module_files",
     ],
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
-    siblings = ["//factory/content:go.mod"],
+    siblings = [
+        "//factory/content:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_mod_tidy_test(
@@ -97,11 +101,15 @@ go_mod_tidy_test(
     srcs = [
         "//factory/cli:go_files",
         "//factory/content:module_files",
+        "//factory/support:module_files",
     ],
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
-    siblings = ["//factory/content:go.mod"],
+    siblings = [
+        "//factory/content:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 # Every outcome of every condition in the repository name parser.
