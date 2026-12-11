@@ -6,21 +6,39 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/workflows/internal/cli"
 )
 
-const versionLeaf = "version"
+const (
+	versionLeaf = "version"
+	bogusLeaf   = "bogus"
+)
 
 func noEnv(string) string { return "" }
 
+func jsonEnv(key string) string {
+	if key == "TBHBDEV_OUTPUT" {
+		return "json"
+	}
+
+	return ""
+}
+
 func run(ctx context.Context, args ...string) (int, string) {
+	code, stdout, stderr := runWithEnv(ctx, noEnv, args...)
+
+	return code, stdout + stderr
+}
+
+func runWithEnv(ctx context.Context, getenv func(string) string, args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
 
-	code := cli.Run(ctx, args, &stdout, &stderr, noEnv)
+	code := cli.Run(ctx, args, &stdout, &stderr, getenv)
 
-	return code, stdout.String() + stderr.String()
+	return code, stdout.String(), stderr.String()
 }
 
 // TestLeafExitCodes runs each leaf and checks its exit code.
@@ -34,9 +52,9 @@ func TestLeafExitCodes(t *testing.T) {
 	}{
 		{versionLeaf, []string{versionLeaf}, 0},
 		{"version with a bad flag", []string{versionLeaf, "--nope"}, 2},
-		{"root with a bad flag", []string{"--nope"}, 2},
-		{"no leaf", nil, 2},
-		{"unknown leaf", []string{"bogus"}, 2},
+		{"root with a bad flag", []string{"--bogus"}, 2},
+		{"no leaf", []string{}, 2},
+		{"unknown leaf", []string{bogusLeaf}, 2},
 	}
 
 	for _, leaf := range tests {
@@ -48,6 +66,26 @@ func TestLeafExitCodes(t *testing.T) {
 				t.Fatalf("exit %d, want %d: %s", code, leaf.want, out)
 			}
 		})
+	}
+}
+
+// TestBareRunReportsUsage checks that a bare run exits 2 with the usage diagnostic and writes no result.
+func TestBareRunReportsUsage(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(t.Context(), []string{}, &stdout, &stderr, noEnv)
+	if code != 2 {
+		t.Fatalf("exit %d, want 2: %s", code, stderr.String())
+	}
+
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout %q, want empty", stdout.String())
+	}
+
+	if !strings.Contains(stderr.String(), "usage: tbhbdev-workflows version") {
+		t.Fatalf("stderr %q lacks the usage diagnostic", stderr.String())
 	}
 }
 
@@ -93,5 +131,52 @@ func TestVersionModes(t *testing.T) {
 				t.Fatalf("exit %d, output %q, want exit 0 and %q", code, out, mode.want)
 			}
 		})
+	}
+}
+
+// TestEnvironmentOutputMode checks that TBHBDEV_OUTPUT selects the mode of results and failure diagnostics.
+func TestEnvironmentOutputMode(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		wantStdout string
+		wantStderr string
+		args       []string
+		wantCode   int
+	}{
+		{"result", "{\"version\":\"dev\"}\n", "", []string{versionLeaf}, 0},
+		{
+			"diagnostic",
+			"",
+			"{\"code\":\"failure\",\"exit_class\":1,\"hint\":\"\",\"message\":" +
+				"\"tbhbdev-workflows: unknown leaf \\\"bogus\\\": usage: tbhbdev-workflows version\"}\n",
+			[]string{bogusLeaf},
+			2,
+		},
+	}
+
+	for _, mode := range tests {
+		t.Run(mode.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, stdout, stderr := runWithEnv(t.Context(), jsonEnv, mode.args...)
+			if code != mode.wantCode || stdout != mode.wantStdout || stderr != mode.wantStderr {
+				t.Fatalf("exit %d, stdout %q, stderr %q, want exit %d, %q and %q",
+					code, stdout, stderr, mode.wantCode, mode.wantStdout, mode.wantStderr)
+			}
+		})
+	}
+}
+
+// TestPlainDiagnostic checks that a terminal failure is one plain line on stderr and nothing on stdout.
+func TestPlainDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	code, stdout, stderr := runWithEnv(t.Context(), noEnv, bogusLeaf)
+	want := "tbhbdev-workflows: unknown leaf \"bogus\": usage: tbhbdev-workflows version\n"
+
+	if code != 2 || stdout != "" || stderr != want {
+		t.Fatalf("exit %d, stdout %q, stderr %q, want exit 2, empty stdout and %q", code, stdout, stderr, want)
 	}
 }

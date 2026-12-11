@@ -10,6 +10,7 @@ from agent_cli_example import launch, run_agent
 
 from tbhbdev.agent import metadata, transport
 from tbhbdev.agent.driver import reviews
+from tbhbdev.agent.launch import ship
 from tbhbdev.agent.model import Invalid, Profile, RunRequest
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
@@ -162,8 +163,8 @@ def test_a_fifth_live_review_of_the_same_commit_is_refused(
         metadata.save(review)
 
     stream = mocker.patch.object(
-        transport,
-        "stream",
+        ship,
+        "send",
         autospec=True,
         side_effect=AssertionError("started a fifth review"),
     )

@@ -105,6 +105,9 @@
       {% if limit.cpus is defined %}
       POSTGRES_{{ service | upper | replace('-', '_') }}_CPUS={{ limit.cpus }}
       {% endif %}
+      {% if limit.oom_score_adj is defined %}
+      POSTGRES_{{ service | upper | replace('-', '_') }}_OOM_SCORE_ADJ={{ limit.oom_score_adj }}
+      {% endif %}
       {% endfor %}
     dest: "{{ postgres_root }}/.env"
     owner: root

@@ -782,6 +782,14 @@ def test_limits_from_the_input_cap_every_service() -> None:
         assert services[name]["cpus"] == float(limit["cpus"])
 
 
+def test_oom_score_adj_from_the_input_reaches_the_compose_config() -> None:
+    limits = {name: {"oom_score_adj": n * 100 - 500} for n, name in enumerate(SERVICES)}
+    services = _services(_env_lines(postgres_limits=limits))
+    assert {n: s["oom_score_adj"] for n, s in services.items()} == {
+        name: limit["oom_score_adj"] for name, limit in limits.items()
+    }
+
+
 def test_a_partial_limit_input_leaves_the_other_values_at_their_defaults() -> None:
     services = _services(_env_lines(postgres_limits={"postgres": {"cpus": 2}}))
     assert services["postgres"]["cpus"] == 2
@@ -791,16 +799,21 @@ def test_a_partial_limit_input_leaves_the_other_values_at_their_defaults() -> No
 
 def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
     lines = _env_lines()
-    assert not [line for line in lines if "LIMIT" in line or "CPUS" in line]
+    assert not [
+        line for line in lines if "LIMIT" in line or "CPUS" in line or "OOM" in line
+    ]
     services = _services(lines)
     assert {n: s["mem_limit"] for n, s in services.items()} == DEFAULT_LIMITS
     assert {s["cpus"] for s in services.values()} == {0}
+    assert {s["oom_score_adj"] for s in services.values()} == {0}
 
 
 @pytest.mark.parametrize(
     "bad",
     [
         {"unknown": {"mem_limit": "1g"}},
+        {"postgres": {"oom_score_adj": 1001}},
+        {"postgres": {"oom_score_adj": "low"}},
         {"postgres": {"mem_limit": "lots"}},
         {"postgres": {"cpus": "all"}},
     ],

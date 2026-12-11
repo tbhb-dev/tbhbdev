@@ -240,7 +240,7 @@ def call_line(argv: Sequence[str]) -> None:
             connection.close()
 
 
-def command(main: Callable[[], int]) -> int:
+def command(verb: str, main: Callable[[], int]) -> int:
     try:
         config = userconfig.load_telemetry()
     except ConfigError as exc:
@@ -271,7 +271,7 @@ def command(main: Callable[[], int]) -> int:
 
         def resolved() -> int:
             with suppress(Exception):
-                for key in ("agent", "exec"):
+                for key in ("agent", verb):
                     instrumentation.resolve(key)
                 instrumentation.materialize()
             return launch()

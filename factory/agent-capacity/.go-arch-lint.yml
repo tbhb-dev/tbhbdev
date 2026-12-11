@@ -13,7 +13,9 @@ allow:
 
 components:
   cmd: {in: cmd/agent-capacity}
+  cli: {in: internal/cli}
   capacity: {in: internal/capacity}
+  probe: {in: internal/domain/probe}
   spool: {in: internal/spool}
   session: {in: internal/session}
   claude: {in: internal/source/claude}
@@ -37,10 +39,16 @@ vendors:
 # go-arch-lint requires a non-empty dependency list for each component.
 deps:
   cmd:
-    mayDependOn: [cmd, capacity, export, codex, spool, claude, agy, session]
+    mayDependOn: [cmd, cli]
+    canUse: [testify]
+  cli:
+    mayDependOn: [cli, capacity, probe, export, codex, spool, claude, agy, session]
     canUse: [files, otel, otel-root, otel-contrib, testify, support, config]
   capacity:
     mayDependOn: [capacity]
+    canUse: [testify]
+  probe:
+    mayDependOn: [capacity, probe]
     canUse: [testify]
   export:
     mayDependOn: [capacity, export]

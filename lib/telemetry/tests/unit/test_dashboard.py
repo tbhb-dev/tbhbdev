@@ -44,7 +44,8 @@ class DashboardTest(unittest.TestCase):
                 self.fail(f"missing span name selector in query: {target['query']!r}")
             pattern = f"^(?:{match.group(1)})$"
             self.assertRegex("tbhbdev agent launch", pattern)
-            self.assertRegex("tbhbdev agent exec", pattern)
+            self.assertNotRegex("tbhbdev agent exec", pattern)
+            self.assertNotIn("exec", target["query"])
 
     def test_launch_queries_cover_every_dimension(self):
         path = Path(__file__).parents[2] / "dashboards/agents-live.json"

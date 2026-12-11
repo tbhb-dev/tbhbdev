@@ -10,8 +10,8 @@ import (
 )
 
 // OpenAt opens the store with a test clock.
-func OpenAt(path string, now func() time.Time) (*Bolt, error) {
-	return open(path, now)
+func OpenAt(path string, now func() time.Time, opts ...Option) (*Bolt, error) {
+	return open(path, now, opts...)
 }
 
 // Initialize creates the store records in a test transaction.

@@ -23,8 +23,17 @@ go_library(
 
 go_test(
     name = "jetstream_test",
-    srcs = ["jetstream_internal_test.go"],
+    srcs = [
+        "jetstream_internal_test.go",
+        "operator_internal_test.go",
+    ],
+    data = glob(["testdata/**"]),
     embed = [":jetstream"],
+    embedsrcs = [
+        "testdata/operator.conf",
+        "testdata/user.jwt",
+        "testdata/user.seed",
+    ],
     visibility = ["//factory/events:__pkg__"],
     deps = [
         "//factory/events/envelope",
@@ -33,4 +42,13 @@ go_test(
         "@com_github_nats_io_nats_go//jetstream",
         "@com_github_nats_io_nats_server_v2//server",
     ],
+)
+
+exports_files(
+    [
+        "testdata/operator.conf",
+        "testdata/user.jwt",
+        "testdata/user.seed",
+    ],
+    visibility = ["//factory/events:__pkg__"],
 )

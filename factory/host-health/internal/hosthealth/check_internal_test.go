@@ -163,6 +163,17 @@ func hasStamp(values map[string]float64, key string) bool {
 	return found
 }
 
+func TestDiskChecksEachConfiguredMount(t *testing.T) {
+	t.Parallel()
+
+	notMounted := t.TempDir()
+	for _, paths := range []systemDisk{{notMounted, "/"}, {"/", notMounted}} {
+		usage, err := paths.Usage("/")
+		require.NoError(t, err)
+		require.False(t, usage.MountPoint)
+	}
+}
+
 func TestGaugesFollowTheNewestInput(t *testing.T) {
 	t.Parallel()
 
