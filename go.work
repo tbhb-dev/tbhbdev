@@ -7,6 +7,7 @@ use (
 	./factory/api
 	./factory/api-clients/go
 	./factory/auth
+	./factory/bff
 	./factory/cli
 	./factory/config
 	./factory/content

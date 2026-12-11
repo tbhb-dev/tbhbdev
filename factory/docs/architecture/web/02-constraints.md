@@ -21,10 +21,12 @@ Traefik routes by host and path prefix. The router named `web` has no prefix and
 | Router | Prefix | Backend port |
 | --- | --- | --- |
 | `web` | none | 3000 |
-| `frontend` | `/bff/web/v1/` | 8080 |
+| `frontend` | `/api/v1/` | 8080 |
 | `api` | `/api` | 8000 |
 | `events` | `/events` | 8000 |
 | `auth` | `/auth` | 8000 |
+
+The `frontend` router has higher priority than the broader `/api` route.
 
 ## Sessions
 
