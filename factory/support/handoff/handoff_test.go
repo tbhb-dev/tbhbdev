@@ -149,9 +149,7 @@ func (r *rig) expect(t *testing.T, want int, fragment string) {
 	}
 }
 
-func target(name, arch string) box {
-	return box{name: name, arch: arch, account: "acct"}
-}
+func target(name, arch string) box { return box{name: name, arch: arch, account: "acct"} }
 
 // V2: the first host is full, so the second host's build is sent.
 func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
