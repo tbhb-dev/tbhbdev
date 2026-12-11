@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 )
 
 // Exit codes of a run that ends before or without its harness.
@@ -29,6 +30,46 @@ const (
 
 const reviewProfile = "review"
 
+// Modes a run drives its harness in. The request names one; ACP is the default.
+const (
+	ModeACP      = "acp"
+	ModeHeadless = "headless"
+)
+
+// Producers say who set a run's exit code.
+const (
+	producerHarness = "harness"
+	producerWrapper = "wrapper"
+	producerGate    = "gate"
+)
+
+// PR is the pull request a run's branch has: a number above zero, or one of the two words below.
+type PR int
+
+// PRNone means the branch has no pull request. PRUnknown means the lookup failed.
+const (
+	PRNone    PR = 0
+	PRUnknown PR = -1
+)
+
+func (p PR) String() string {
+	switch {
+	case p > 0:
+		return strconv.Itoa(int(p))
+	case p == PRUnknown:
+		return "unknown"
+	default:
+		return "none"
+	}
+}
+
+// Published says where a run's work is. An empty Branch or Publication is left out of the record.
+type Published struct {
+	Branch      string
+	Publication string
+	PR          PR
+}
+
 var (
 	// ErrSlotFull means no slot is free on the host.
 	ErrSlotFull = errors.New("no agent slot available")
@@ -40,6 +81,9 @@ var (
 	errNoHarness   = errors.New("no harness runner is attached")
 	errReviewShape = errors.New("review profile is not supported")
 	errStartRef    = errors.New("start_ref is not supported")
+	errMode        = errors.New("mode is not supported")
+
+	errFaultPublication = errors.New("fault publication failed")
 )
 
 // Records is a run's own record files, keyed by suffix.
@@ -69,12 +113,19 @@ type Harness interface {
 	Run(ctx context.Context) (int, error)
 }
 
+// Rescuer publishes the work a run left and reports where it is.
+// A failed lookup of the PR is reported as PRUnknown, not as an error.
+type Rescuer interface {
+	Rescue(ctx context.Context, code int) (Published, error)
+}
+
 // Run carries one run. A nil Harness means no runner is attached.
 type Run struct {
 	Records Records
 	Host    Admission
 	Setup   Machine
 	Harness Harness
+	Rescue  Rescuer
 }
 
 // Execute takes a run from intake to its end record and returns the exit code.
@@ -102,9 +153,14 @@ func (r Run) Execute(ctx context.Context, raw []byte) (int, error) {
 		return ExitRefused, errStarted
 	}
 
-	err = intake(raw)
+	mode, err := intake(raw)
 	if err != nil {
-		return r.end(ExitRefused, refusal(err))
+		return r.end(ExitRefused, producerWrapper, refusal(err))
+	}
+
+	err = r.Records.Write("mode", mode)
+	if err != nil {
+		return r.end(ExitSetup, producerWrapper, fmt.Errorf("write mode: %w", err))
 	}
 
 	return r.admitted(ctx)
@@ -114,24 +170,36 @@ func (r Run) started() bool {
 	return r.Records.Exists("exit_code") || r.Records.Exists("pgid")
 }
 
-// intake refuses the requests that need wrapper writes this port does not make.
-func intake(raw []byte) error {
+// intake refuses the requests that need wrapper writes this port does not make
+// and returns the mode the request names.
+func intake(raw []byte) (string, error) {
 	var req map[string]any
 
 	err := json.Unmarshal(raw, &req)
 	if err != nil {
-		return fmt.Errorf("read request: %w", err)
+		return "", fmt.Errorf("read request: %w", err)
 	}
 
 	if req["profile"] == reviewProfile {
-		return errReviewShape
+		return "", errReviewShape
 	}
 
 	if ref, ok := req["start_ref"].(string); ok && ref != "" {
-		return errStartRef
+		return "", errStartRef
 	}
 
-	return nil
+	mode := ModeACP
+
+	if value, present := req["mode"]; present {
+		named, isString := value.(string)
+		if !isString || (named != ModeACP && named != ModeHeadless) {
+			return "", errMode
+		}
+
+		mode = named
+	}
+
+	return mode, nil
 }
 
 func refusal(err error) error { return fmt.Errorf("run refused: %w", err) }
@@ -141,7 +209,7 @@ func (r Run) admitted(ctx context.Context) (int, error) {
 	if r.Host.Sweep(ctx) != nil {
 		err := r.Records.Write("log", "sweep: failed; the launch goes on\n")
 		if err != nil {
-			return r.end(ExitSetup, fmt.Errorf("write log: %w", err))
+			return r.end(ExitSetup, producerWrapper, fmt.Errorf("write log: %w", err))
 		}
 	}
 
@@ -152,14 +220,14 @@ func (r Run) admitted(ctx context.Context) (int, error) {
 			code = ExitReviewReserve
 		}
 
-		return r.end(code, refusal(err))
+		return r.end(code, producerGate, refusal(err))
 	}
 
 	defer release()
 
 	code, err := r.setup(ctx)
 	if err != nil {
-		return r.end(code, err)
+		return r.conclude(ctx, code, producerWrapper, err)
 	}
 
 	return r.harness(ctx)
@@ -209,19 +277,19 @@ func (r Run) setup(ctx context.Context) (int, error) {
 
 func (r Run) harness(ctx context.Context) (int, error) {
 	if r.Harness == nil {
-		return r.end(ExitNoHarness, errNoHarness)
+		return r.conclude(ctx, ExitNoHarness, producerWrapper, errNoHarness)
 	}
 
 	code, err := r.Harness.Run(ctx)
 	if err != nil {
-		return r.end(ExitSetup, err)
+		return r.conclude(ctx, ExitSetup, producerWrapper, err)
 	}
 
 	if code != 0 {
-		return r.end(code, fmt.Errorf("%w: %d", errHarness, code))
+		return r.conclude(ctx, code, producerHarness, fmt.Errorf("%w: %d", errHarness, code))
 	}
 
-	return r.end(0, nil)
+	return r.conclude(ctx, 0, producerHarness, nil)
 }
 
 func (r Run) phase(name string) error {
@@ -233,14 +301,54 @@ func (r Run) phase(name string) error {
 	return nil
 }
 
-// end writes the log line, then the exit code, so a reader of the code finds the reason.
-func (r Run) end(code int, cause error) (int, error) {
-	var logErr error
-	if cause != nil {
-		logErr = r.Records.Write("log", cause.Error()+"\n")
+// conclude ends a run that got a slot. Rescue runs first, so a reader that sees the end sees the work.
+func (r Run) conclude(ctx context.Context, code int, producer string, cause error) (int, error) {
+	logErr := r.log(cause)
+
+	published, rescueErr := r.Rescue.Rescue(ctx, code)
+	if rescueErr != nil {
+		logErr = errors.Join(logErr, r.log(errFaultPublication))
+		published = Published{Branch: "", Publication: "", PR: PRUnknown}
 	}
 
-	err := errors.Join(logErr, r.Records.Write("exit_code", fmt.Sprintf("%d\n", code)))
+	files := []struct{ name, text string }{
+		{"branch", published.Branch}, {"pr", published.PR.String()}, {"publication", published.Publication},
+	}
+	for _, file := range files {
+		if file.text != "" {
+			logErr = errors.Join(logErr, r.Records.Write(file.name, file.text))
+		}
+	}
+
+	return r.finish(code, producer, cause, logErr)
+}
+
+// end writes the log line, then the end record.
+func (r Run) end(code int, producer string, cause error) (int, error) {
+	return r.finish(code, producer, cause, r.log(cause))
+}
+
+func (r Run) log(cause error) error {
+	if cause == nil {
+		return nil
+	}
+
+	err := r.Records.Write("log", cause.Error()+"\n")
+	if err != nil {
+		return fmt.Errorf("write log: %w", err)
+	}
+
+	return nil
+}
+
+// finish writes the phase, the producer, then the exit code, so a reader of the code finds the rest.
+func (r Run) finish(code int, producer string, cause, written error) (int, error) {
+	err := errors.Join(
+		written,
+		r.Records.Write("phase", "ended"),
+		r.Records.Write("exit_producer", producer),
+		r.Records.Write("exit_code", fmt.Sprintf("%d\n", code)),
+	)
 	if err != nil {
 		return ExitSetup, fmt.Errorf("write end record: %w", err)
 	}
