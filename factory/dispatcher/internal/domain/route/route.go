@@ -230,7 +230,7 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 // name listed. That keeps the input under 8 KiB.
 func routingFields(body map[string]any) (map[string]string, []string) {
 	all := map[string]string{
-		"action": text(body["action"]), "branch": branch(body),
+		"action": text(body["action"]), "branch": strings.TrimPrefix(text(body["ref"]), "refs/heads/"),
 		"sender":   text(child(body, "sender")["login"]),
 		"head_sha": text(child(child(body, "pull_request"), "head")["sha"]),
 		"number":   number(body), "workflowid": text(body["workflowid"]),
@@ -272,10 +272,7 @@ func decode(payload []byte) map[string]any {
 }
 
 func child(body map[string]any, name string) map[string]any {
-	value, ok := body[name].(map[string]any)
-	if !ok {
-		return nil
-	}
+	value, _ := body[name].(map[string]any)
 
 	return value
 }
@@ -288,10 +285,6 @@ func number(body map[string]any) string {
 	}
 
 	return text(child(body, "pull_request")["number"])
-}
-
-func branch(body map[string]any) string {
-	return strings.TrimPrefix(text(body["ref"]), "refs/heads/")
 }
 
 func scalars(body map[string]any) map[string]string {
