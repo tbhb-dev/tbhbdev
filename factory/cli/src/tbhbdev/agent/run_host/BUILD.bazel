@@ -151,13 +151,13 @@ cli_py_library(
     deps = [
         ":publication_plan",
         "//factory/cli/src/tbhbdev/agent:credentials",
-        "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:push",
         "//factory/cli/src/tbhbdev/agent:rescue",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/gh_app:runtime",
         "//factory/cli/src/tbhbdev/guard:pre_push_guard",
+        "//factory/cli/src/tbhbdev/support:host_tools",
     ],
 )
 
@@ -239,6 +239,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:publish",
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/pull_request:sizing",
+        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:pr_title",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",
@@ -392,6 +393,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/bundle:home",
         "//factory/cli/src/tbhbdev/bazel:bazel_launchers",
+        "//factory/cli/src/tbhbdev/support:host_tools",
     ],
 )
 
