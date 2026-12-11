@@ -40,12 +40,12 @@ func newService(damage string) *service {
 }
 
 func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Request) {
-	body, _ := io.ReadAll(request.Body)
+	body, err := io.ReadAll(request.Body)
 	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write(body)
 
 	switch {
-	case len(body) > budget:
+	case err != nil || len(body) > budget:
 		response.WriteHeader(http.StatusRequestEntityTooLarge)
 
 		return
