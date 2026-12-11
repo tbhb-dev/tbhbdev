@@ -4,8 +4,10 @@
 package githubcontent_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +16,15 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/content/attribute"
+	"go.tbhb.dev/tbhbdev/factory/content/contenttest"
+	"go.tbhb.dev/tbhbdev/factory/content/doc"
+	"go.tbhb.dev/tbhbdev/factory/content/edit"
+	"go.tbhb.dev/tbhbdev/factory/content/kind"
+	"go.tbhb.dev/tbhbdev/factory/content/ref"
+	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/githubcontent"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
@@ -277,3 +288,114 @@ func (fakeTransport) Write(context.Context, contentports.Payload) (contentports.
 }
 
 var _ contentports.Transport = fakeTransport{Transport: nil}
+
+// live reads the writer's target from the same local server the issue is sent to.
+type live struct{ client *githubcontent.Client }
+
+func (l live) Target(ctx context.Context, reference ref.Ref) (write.Target, error) {
+	found, err := l.client.Target(ctx, contentports.Ref{
+		Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number,
+	})
+	if err != nil {
+		return write.Target{}, fmt.Errorf("target: %w", err)
+	}
+
+	return write.Target{
+		Current: doc.Parse([]byte("# old\n\nb\n"), doc.Markdown), Version: found.Version, Snapshot: found.Snapshot,
+		Visibility: ref.Public, Exists: found.Exists,
+	}, nil
+}
+
+func newSender(t *testing.T, srv *rig, audit io.Writer) write.Sender {
+	t.Helper()
+
+	var registry kind.Registry
+
+	err := registry.Register(kind.Kind{
+		Name: string(ref.Issue), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
+		Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pass := contenttest.Pass{}
+
+	return write.Sender{
+		Writer: write.Writer{
+			Kinds: &registry, Transport: live{client: srv.client}, Schema: pass, Linter: pass, Scanner: pass,
+			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
+		},
+		Transport: githubcontent.Courier{Client: srv.client},
+		Audit:     write.LineSink{Out: audit, Now: time.Now},
+		DryRun:    false,
+	}
+}
+
+func sendIssue(t *testing.T, sender write.Sender, number int) {
+	t.Helper()
+
+	sendBody(t, sender, number, "# New title\n\nnew text\n")
+}
+
+func sendBody(t *testing.T, sender write.Sender, number int, body string) {
+	t.Helper()
+
+	reference := ref.Ref{
+		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: number,
+	}
+	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
+
+	_, err := sender.Send(t.Context(), reference, patch, write.ApplyOptions{
+		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSendSealedIssueThroughTheAdapter(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+
+	sendIssue(t, newSender(t, srv, io.Discard), 7)
+
+	if sent := srv.sentSnapshot()["PATCH "+issuePath]; sent != "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n" {
+		t.Fatalf("sent = %q", sent)
+	}
+}
+
+func TestSendAuditsTheNumberGitHubAssigned(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+
+	var audit bytes.Buffer
+
+	sendIssue(t, newSender(t, srv, &audit), 0)
+
+	var entry write.Entry
+
+	err := json.Unmarshal(audit.Bytes(), &entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if entry.Verb != "create" || entry.Number != 7 {
+		t.Fatalf("audit entry = %+v, want a create of issue 7", entry)
+	}
+}
+
+func TestSendIssueKeepsFrontMatterAndDropsOnlyTheTitle(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+
+	sendBody(t, newSender(t, srv, io.Discard), 7, "---\nrelates_to:\n  - o/n#1\n---\n# New title\n\nnew text\n")
+
+	want := "{\"title\":\"New title\",\"body\":\"---\\nrelates_to:\\n  - o/n#1\\n---\\nnew text\\n\"}\n"
+	if sent := srv.sentSnapshot()["PATCH "+issuePath]; sent != want {
+		t.Fatalf("sent = %q, want %q", sent, want)
+	}
+}

@@ -4,15 +4,20 @@
 // Package write runs the prepare step and the stages of a content write:
 // schema, rules, attribute, lint, scan, and seal. Only this package builds a
 // Sealed payload, so a transport sends nothing that did not pass the stages
-// first. Sending the payload and the audit line come in a later change.
+// first. A Sender then sends the payload and appends the audit line.
 package write
 
 import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"strings"
+	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/content/attribute"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
@@ -60,6 +65,7 @@ const (
 	StageLint      = "lint"
 	StageScan      = "scan"
 	StageWrite     = "write"
+	StageAudit     = "audit"
 )
 
 // ErrMoved is the cause of a CodeStale refusal.
@@ -110,7 +116,22 @@ type Sealed struct {
 	body   []byte
 	ref    ref.Ref
 	digest [32]byte
+	seen   [32]byte
 	op     Op
+}
+
+// Seen returns the snapshot of the live target that the payload was built against.
+func (s Sealed) Seen() [32]byte { return s.seen }
+
+// Title returns the text of the body's first level-1 heading, or "" when it has none.
+func (s Sealed) Title() string {
+	for _, section := range doc.Parse(s.body, doc.Markdown).Sections() {
+		if section.Level() == 1 {
+			return section.Title()
+		}
+	}
+
+	return ""
 }
 
 // Ref returns the target the payload is for.
@@ -190,7 +211,99 @@ func (w Writer) Apply(ctx context.Context, target ref.Ref, patch edit.Patch, opt
 	}
 
 	body := final.Render()
-	sealed := Sealed{ref: target, op: operation, body: body, digest: sha256.Sum256(body)}
+	sealed := Sealed{ref: target, op: operation, body: body, digest: sha256.Sum256(body), seen: live.Snapshot}
+
+	return sealed, nil
+}
+
+// Courier sends a sealed payload to its target and returns the number the
+// target has after the write: the number GitHub assigned to a created issue, or
+// the number of the updated one.
+type Courier interface {
+	Write(ctx context.Context, s Sealed, o ApplyOptions) (int, error)
+}
+
+// Audit records one sent write.
+type Audit interface {
+	Append(ctx context.Context, e Entry) error
+}
+
+// Entry is one audit line. It names the write and its digest, never the body.
+type Entry struct {
+	Time   time.Time `json:"time"`
+	Verb   string    `json:"verb"`
+	Repo   string    `json:"repo"`
+	Kind   string    `json:"kind"`
+	Digest string    `json:"digest"`
+	Number int       `json:"number"`
+}
+
+// LineSink appends each entry to Out as one JSON line, stamped by Now.
+type LineSink struct {
+	Out io.Writer
+	Now func() time.Time
+}
+
+// Append writes e with the time Now reports.
+func (l LineSink) Append(_ context.Context, e Entry) error {
+	e.Time = l.Now()
+
+	line, err := json.Marshal(e)
+	if err != nil {
+		return fmt.Errorf("write: encode the audit line: %w", err)
+	}
+
+	_, err = l.Out.Write(append(line, '\n'))
+	if err != nil {
+		return fmt.Errorf("write: append the audit line: %w", err)
+	}
+
+	return nil
+}
+
+// Sender runs the stages, sends the sealed payload, and audits the send. A
+// dry run stops after the seal.
+type Sender struct {
+	Writer    Writer
+	Transport Courier
+	Audit     Audit
+	DryRun    bool
+}
+
+// Send applies the patch and, unless DryRun is set, sends the sealed payload
+// and appends one audit line. It returns the sealed payload either way. A
+// failed send appends nothing.
+func (s Sender) Send(ctx context.Context, target ref.Ref, patch edit.Patch, options ApplyOptions) (Sealed, error) {
+	sealed, err := s.Writer.Apply(ctx, target, patch, options)
+	if err != nil || s.DryRun {
+		return sealed, err
+	}
+
+	number, err := s.Transport.Write(ctx, sealed, options)
+	if err != nil {
+		return sealed, toolError(StageWrite, err)
+	}
+
+	if number == 0 {
+		number = target.Number
+	}
+
+	verb := "update"
+	if sealed.op == Create {
+		verb = "create"
+	}
+
+	err = s.Audit.Append(ctx, Entry{
+		Time:   time.Time{},
+		Verb:   verb,
+		Repo:   strings.Join([]string{target.Repo.Owner, target.Repo.Name}, "/"),
+		Kind:   string(target.Kind),
+		Digest: hex.EncodeToString(sealed.digest[:]),
+		Number: number,
+	})
+	if err != nil {
+		return sealed, toolError(StageAudit, err)
+	}
 
 	return sealed, nil
 }
