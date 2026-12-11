@@ -96,7 +96,7 @@ func run(t *testing.T, live *world, stdin string, args ...string) (string, error
 func fixture(t *testing.T, name string) string {
 	t.Helper()
 
-	data, err := os.ReadFile(filepath.Join("testdata", name)) //nolint:gosec // the names are literals in this file
+	data, err := os.ReadFile(filepath.Clean(filepath.Join("testdata", name)))
 	if err != nil {
 		t.Fatal(err)
 	}
