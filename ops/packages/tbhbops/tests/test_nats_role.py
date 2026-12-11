@@ -152,7 +152,7 @@ def test_the_shared_host_slice_covers_the_server_and_the_backup() -> None:
     }
     for unit, task in places.items():
         assert task["vars"]["nats_slice_unit"] == unit
-        assert task["when"] == "nats_slice | length > 0"
+        assert "when" not in task
     slice_tasks = _tasks("slice.yml")
     directory = slice_tasks["slice | Create the drop-in directory"]
     path = _render(
@@ -164,6 +164,15 @@ def test_the_shared_host_slice_covers_the_server_and_the_backup() -> None:
     assert str(_render(content, nats_slice="prod.slice")).endswith(
         "[Service]\nSlice=prod.slice\n"
     )
+    assert slice_tasks["slice | Write the drop-in"]["when"] == (
+        "nats_slice | length > 0"
+    )
+    removal = slice_tasks["slice | Remove the drop-in"]
+    assert removal["ansible.builtin.file"]["state"] == "absent"
+    assert _render(
+        removal["ansible.builtin.file"]["path"], nats_slice_unit="nats-backup.service"
+    ) == ("/etc/systemd/system/nats-backup.service.d/slice.conf")
+    assert removal["notify"] == "Restart NATS"
     assert ROLE_DEFAULTS["nats_slice"] == ""
 
 
