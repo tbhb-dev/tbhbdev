@@ -51,6 +51,7 @@ This standard has no exceptions.
 
 - [Bazel standard](bazel.md)
 - [Data formats standard](data-formats.md)
+- [Database schema standard](database.md)
 - [Errors and exit codes standard](errors-and-exit-codes.md)
 - [Go command-line tool standard](go-cli.md)
 - [Go layout standard](go-layout.md)
@@ -79,3 +80,10 @@ This standard has no exceptions.
 - [TypeScript security standard](typescript-security.md)
 - [TypeScript service standard](typescript-service.md)
 - [Backend for frontend pattern](web-bff.md)
+- [Swift standard](swift.md)
+- [Swift layout and build standard](swift-layout.md)
+- [Swift testing standard](swift-testing.md)
+- [Swift UI standard](swift-ui.md)
+- [Swift security standard](swift-security.md)
+- [Swift observability standard](swift-observability.md)
+- [Swift performance standard](swift-performance.md)

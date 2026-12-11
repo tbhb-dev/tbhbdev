@@ -1610,6 +1610,36 @@ def test_stage_that_times_out_twice_records_stage_and_limit(
     assert "affected-tests timed out twice: bazelisk timed out after 580 seconds" in log
 
 
+def test_build_affected_tests_stops_at_its_stage_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    async def slow_check(*_args: object, **_kwargs: object) -> None:
+        await asyncio.Future()
+
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    monkeypatch.setenv(RUN_ENV, "example")
+    mocker.patch.object(
+        preflight, "AGENT_STAGE_SECONDS", {"affected-tests": 0}, create=True
+    )
+    check = mocker.patch.object(
+        preflight, "check", autospec=True, side_effect=slow_check
+    )
+    revisions = preflight.Revisions("base", "merge", "head", "origin/main")
+
+    async def run_stage() -> preflight.Outcome:
+        return await asyncio.wait_for(
+            preflight.stage(
+                "affected-tests", revisions, tmp_path, "affected-tests", []
+            ),
+            timeout=1,
+        )
+
+    assert asyncio.run(run_stage()) is False
+    check.assert_awaited_once()
+    assert "preflight: affected-tests timed out" in log.read_text()
+
+
 def _fake_clone(target: Path) -> None:
     """Behave like git clone: refuse a non-empty destination."""
     if target.exists() and any(target.iterdir()):

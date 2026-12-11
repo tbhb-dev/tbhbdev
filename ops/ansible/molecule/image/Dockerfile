@@ -184,3 +184,6 @@ FROM base AS nats
 
 FROM base AS tbhbdev_events
 # The tests put a Docker fixture in /usr/local/bin; the base needs nothing more.
+
+FROM base AS tbhbdev_dispatcher
+# The tests put a Docker fixture in /usr/local/bin; the base needs nothing more.

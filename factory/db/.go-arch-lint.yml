@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Import contracts for the db Go module: one component, the schema.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+vendors:
+  migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
+  postgres: {in: [github.com/fergusstrange/embedded-postgres/v2, github.com/lib/pq]}
+
+components:
+  # Schema: the embedded migrations and the version rules.
+  schema: {in: internal/schema}
+
+deps:
+  schema: {mayDependOn: [schema], canUse: [migrate, postgres]}

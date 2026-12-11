@@ -4,33 +4,64 @@
 package schema_test
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net"
+	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	// The test opens the database through the postgres driver.
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 
-	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	embeddedpostgres "github.com/fergusstrange/embedded-postgres/v2"
 
 	"go.tbhb.dev/tbhbdev/factory/db/internal/schema"
 )
 
 const (
-	startTimeout = 3 * time.Minute
+	startTimeout = 5 * time.Minute
 	portEnv      = "TBHBDEV_DB_TEST_PORT"
-	databaseURL  = "postgres://postgres:postgres@127.0.0.1:%s/%s?sslmode=disable"
+	dockerfile   = "ops/apps/postgres/Dockerfile"
+	registry     = "https://registry-1.docker.io/v2/library/postgres/"
+	ownerRole    = "factory_owner"
+	ownerURL     = "postgres://" + ownerRole + ":owner@127.0.0.1:%s/%s?sslmode=disable"
+	adminURL     = "postgres://postgres:postgres@127.0.0.1:%s/postgres?sslmode=disable"
+	supervisor   = "https://github.com/fergusstrange/embedded-postgres/releases/download/v2.0.1/"
+	// Pinned by the digest of the release's checksums.txt, for linux on amd64 and arm64.
+	supervisorSums = "amd64=7053a004dc24ba58b053253f2dd9b5bf760e250f15c8258d746d1ac9ec910c73 " +
+		"arm64=7102b41f10d0d84d6f3dab0c2153f8335d358e5592e774e43d10505279a1ef05"
 )
 
-// TestMain starts the embedded Postgres. It needs no Docker.
+// authURL asks the registry for an anonymous pull grant.
+const authURL = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/postgres:pull"
+
+var (
+	errNoPin  = errors.New("no postgres:19 digest pin")
+	errStatus = errors.New("unexpected status")
+	errDigest = errors.New("digest mismatch")
+
+	imagePin = regexp.MustCompile(`(?m)^FROM postgres:19@(sha256:[0-9a-f]{64}) AS builder$`)
+	// The image's own C library and loader stay out: the host supplies them.
+	hostLibs = regexp.MustCompile(`^(ld-linux|lib(c|m|dl|pthread|rt|resolv|util|nsl|nss_[a-z]+))[.-]`)
+)
+
+// TestMain starts Postgres 19 from the binaries of the image that ops/apps/postgres builds on. It needs no Docker.
 func TestMain(m *testing.M) {
 	os.Exit(runWithPostgres(m))
 }
@@ -71,21 +102,42 @@ func runWithPostgres(m *testing.M) int {
 	warn("release the port", listener.Close())
 	warn("share the port", os.Setenv(portEnv, text))
 
-	server := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
-		Version(embeddedpostgres.V16).
-		Port(uint32(port)).
-		RuntimePath(filepath.Join(dir, "run")).
-		CachePath(filepath.Join(dir, "cache")).
-		StartTimeout(startTimeout))
+	ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
+	defer cancel()
 
-	err = server.Start()
+	helper, err := fetchSupervisor(ctx, filepath.Join(dir, "supervisor"))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "start embedded postgres:", err)
+		fmt.Fprintln(os.Stderr, "fetch the supervisor:", err)
 
 		return 1
 	}
 
-	defer func() { warn("stop embedded postgres", server.Stop()) }()
+	config := embeddedpostgres.DefaultConfig().
+		Version("19.0.0").
+		Port(uint32(port)).
+		Supervisor(helper).
+		Provider(embeddedpostgres.ProviderFunc(image(filepath.Join(dir, "image")))).
+		Storage(embeddedpostgres.Storage{CacheDir: "", WorkDir: filepath.Join(dir, "run"), DataDir: ""}).
+		Environment("LD_LIBRARY_PATH=" + filepath.Join(dir, "image/usr/lib", triplet())).
+		StartTimeout(startTimeout)
+
+	server := embeddedpostgres.NewDatabase(config)
+
+	err = server.StartContext(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "start postgres 19:", err)
+
+		return 1
+	}
+
+	defer func() { warn("stop postgres 19", server.Stop()) }()
+
+	err = createOwner(ctx, text)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create the owner role:", err)
+
+		return 1
+	}
 
 	return m.Run()
 }
@@ -97,11 +149,325 @@ func warn(what string, err error) {
 	}
 }
 
-// newDatabase creates an empty database and returns its address and a connection to it.
+// image makes the provider that unpacks the image into root.
+func image(root string) func(context.Context, embeddedpostgres.BinaryRequest) (*embeddedpostgres.Installation, error) {
+	return func(ctx context.Context, _ embeddedpostgres.BinaryRequest) (*embeddedpostgres.Installation, error) {
+		return unpackImage(ctx, root)
+	}
+}
+
+// triplet names the image's library folder for this architecture.
+func triplet() string {
+	if runtime.GOARCH == "arm64" {
+		return "aarch64-linux-gnu"
+	}
+
+	return "x86_64-linux-gnu"
+}
+
+// fetchSupervisor downloads the embedded-postgres supervisor and checks it against the pinned digest.
+func fetchSupervisor(ctx context.Context, dest string) (string, error) {
+	var want string
+
+	for pair := range strings.FieldsSeq(supervisorSums) {
+		if arch, sum, ok := strings.Cut(pair, "="); ok && arch == runtime.GOARCH {
+			want = sum
+		}
+	}
+
+	name := "embedded-postgres_linux_" + runtime.GOARCH
+
+	data, err := get(ctx, supervisor+name, "", "sha256:"+want)
+	if err != nil {
+		return "", err
+	}
+
+	err = writeExecutable(dest, data)
+	if err != nil {
+		return "", fmt.Errorf("write the supervisor: %w", err)
+	}
+
+	return dest, nil
+}
+
+// writeExecutable writes data to the file at dest, which only its owner can run.
+func writeExecutable(dest string, data []byte) error {
+	root, err := os.OpenRoot(filepath.Dir(dest))
+	if err != nil {
+		return fmt.Errorf("open the folder: %w", err)
+	}
+
+	err = root.WriteFile(filepath.Base(dest), data, 0o700)
+
+	return errors.Join(err, root.Close())
+}
+
+// unpackImage fetches the digest-pinned postgres:19 image of ops/apps/postgres and unpacks the Postgres
+// binaries, libraries and share files into root, as an embedded-postgres installation.
+func unpackImage(ctx context.Context, root string) (*embeddedpostgres.Installation, error) {
+	pin, err := imageDigest()
+	if err != nil {
+		return nil, err
+	}
+
+	var reply struct{ Token string }
+
+	err = getJSON(ctx, authURL, "", "", &reply)
+	if err != nil {
+		return nil, err
+	}
+
+	var index struct {
+		Manifests []struct {
+			Digest   string
+			Platform struct{ OS, Architecture string }
+		}
+	}
+
+	err = getJSON(ctx, registry+"manifests/"+pin, reply.Token, pin, &index)
+	if err != nil {
+		return nil, err
+	}
+
+	var manifest struct{ Layers []struct{ Digest string } }
+
+	for _, entry := range index.Manifests {
+		if entry.Platform.OS == "linux" && entry.Platform.Architecture == runtime.GOARCH {
+			err = getJSON(ctx, registry+"manifests/"+entry.Digest, reply.Token, entry.Digest, &manifest)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	err = os.MkdirAll(root, 0o700)
+	if err != nil {
+		return nil, fmt.Errorf("make the image folder: %w", err)
+	}
+
+	files, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("open the image folder: %w", err)
+	}
+
+	defer func() { warn("close the image folder", files.Close()) }()
+
+	for _, layer := range manifest.Layers {
+		err = extractLayer(ctx, files, layer.Digest, reply.Token)
+		if err != nil {
+			return nil, fmt.Errorf("layer %s: %w", layer.Digest, err)
+		}
+	}
+
+	return &embeddedpostgres.Installation{Dir: filepath.Join(root, "usr/lib/postgresql/19"), Release: nil}, nil
+}
+
+// imageDigest reads the postgres image digest from the Dockerfile that builds the shared image.
+func imageDigest() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("find the test folder: %w", err)
+	}
+
+	for {
+		text, readErr := fs.ReadFile(os.DirFS(dir), dockerfile)
+		if readErr == nil {
+			match := imagePin.FindSubmatch(text)
+			if match == nil {
+				return "", fmt.Errorf("%w in %s", errNoPin, dockerfile)
+			}
+
+			return string(match[1]), nil
+		}
+
+		if parent := filepath.Dir(dir); parent != dir {
+			dir = parent
+
+			continue
+		}
+
+		return "", fmt.Errorf("find %s: %w", dockerfile, readErr)
+	}
+}
+
+// open starts a GET of url, with a bearer token when there is one.
+func open(ctx context.Context, url, token string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build the request: %w", err)
+	}
+
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	req.Header.Set("Accept", "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json")
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("get %s: %w", url, err)
+	}
+
+	if res.StatusCode != http.StatusOK {
+		warn("close the response", res.Body.Close())
+
+		return nil, fmt.Errorf("get %s: %w: %s", url, errStatus, res.Status)
+	}
+
+	return res.Body, nil
+}
+
+// get reads url in full. When digest is set the bytes must hash to it.
+func get(ctx context.Context, url, token, digest string) ([]byte, error) {
+	body, err := open(ctx, url, token)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { warn("close the response", body.Close()) }()
+
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", url, err)
+	}
+
+	sum := sha256.Sum256(data)
+	if got := "sha256:" + hex.EncodeToString(sum[:]); digest != "" && got != digest {
+		return nil, fmt.Errorf("%s: %w: %s, want %s", url, errDigest, got, digest)
+	}
+
+	return data, nil
+}
+
+// getJSON decodes the JSON document at url, which must hash to digest when it is set.
+func getJSON(ctx context.Context, url, token, digest string, out any) error {
+	data, err := get(ctx, url, token, digest)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(data, out)
+	if err != nil {
+		return fmt.Errorf("decode %s: %w", url, err)
+	}
+
+	return nil
+}
+
+// extractLayer downloads one image layer, verifies it, and unpacks what Postgres needs into root.
+func extractLayer(ctx context.Context, root *os.Root, digest, token string) error {
+	body, err := open(ctx, registry+"blobs/"+digest, token)
+	if err != nil {
+		return err
+	}
+
+	defer func() { warn("close the layer", body.Close()) }()
+
+	hash := sha256.New()
+	tee := io.TeeReader(body, hash)
+
+	zipped, err := gzip.NewReader(tee)
+	if err != nil {
+		return fmt.Errorf("unzip: %w", err)
+	}
+
+	reader := tar.NewReader(zipped)
+
+	for {
+		header, nextErr := reader.Next()
+		if errors.Is(nextErr, io.EOF) {
+			break
+		}
+
+		if nextErr != nil {
+			return fmt.Errorf("read the layer: %w", nextErr)
+		}
+
+		err = extractEntry(root, header, reader)
+		if err != nil {
+			return fmt.Errorf("%s: %w", header.Name, err)
+		}
+	}
+
+	_, err = io.Copy(io.Discard, tee)
+	if err != nil {
+		return fmt.Errorf("finish the layer: %w", err)
+	}
+
+	if got := "sha256:" + hex.EncodeToString(hash.Sum(nil)); got != digest {
+		return fmt.Errorf("%w: %s, want %s", errDigest, got, digest)
+	}
+
+	return nil
+}
+
+// extractEntry writes one tar entry under usr/lib or usr/share/postgresql, skipping the image's C library.
+func extractEntry(root *os.Root, header *tar.Header, reader io.Reader) error {
+	name := path.Clean(header.Name)
+	if !strings.HasPrefix(name, "usr/lib/") && !strings.HasPrefix(name, "usr/share/postgresql/") ||
+		hostLibs.MatchString(path.Base(name)) {
+		return nil
+	}
+
+	err := root.MkdirAll(path.Dir(name), 0o755)
+	if err != nil {
+		return fmt.Errorf("make the folder: %w", err)
+	}
+
+	switch header.Typeflag {
+	case tar.TypeReg:
+		file, openErr := root.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(header.Mode&0o777)|0o200)
+		if openErr != nil {
+			return fmt.Errorf("create the file: %w", openErr)
+		}
+
+		_, err = io.CopyN(file, reader, header.Size)
+
+		return errors.Join(err, file.Close())
+	case tar.TypeSymlink:
+		warn("replace the symlink", root.RemoveAll(name))
+
+		err = root.Symlink(header.Linkname, name)
+	case tar.TypeLink:
+		warn("replace the link", root.RemoveAll(name))
+
+		err = root.Link(path.Clean(header.Linkname), name)
+	default:
+	}
+
+	if err != nil {
+		return fmt.Errorf("link: %w", err)
+	}
+
+	return nil
+}
+
+// createOwner creates the login that owns each test database: it cannot be a superuser or create roles or databases.
+func createOwner(ctx context.Context, port string) error {
+	admin, err := sql.Open("postgres", fmt.Sprintf(adminURL, port))
+	if err != nil {
+		return fmt.Errorf("open admin connection: %w", err)
+	}
+
+	defer func() { warn("close admin connection", admin.Close()) }()
+
+	_, err = admin.ExecContext(
+		ctx,
+		"CREATE ROLE "+ownerRole+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'owner'",
+	)
+	if err != nil {
+		return fmt.Errorf("create the role: %w", err)
+	}
+
+	return nil
+}
+
+// newDatabase creates an empty database owned by the owner role and returns its address as that role
+// and a connection to it.
 func newDatabase(t *testing.T) (string, *sql.DB) {
 	t.Helper()
 
-	admin, err := sql.Open("postgres", fmt.Sprintf(databaseURL, os.Getenv(portEnv), "postgres"))
+	admin, err := sql.Open("postgres", fmt.Sprintf(adminURL, os.Getenv(portEnv)))
 	if err != nil {
 		t.Fatalf("open admin connection: %v", err)
 	}
@@ -110,12 +476,12 @@ func newDatabase(t *testing.T) (string, *sql.DB) {
 
 	name := strings.ToLower(t.Name())
 
-	_, err = admin.ExecContext(t.Context(), "CREATE DATABASE "+name)
+	_, err = admin.ExecContext(t.Context(), "CREATE DATABASE "+name+" OWNER "+ownerRole)
 	if err != nil {
 		t.Fatalf("create database: %v", err)
 	}
 
-	url := fmt.Sprintf(databaseURL, os.Getenv(portEnv), name)
+	url := fmt.Sprintf(ownerURL, os.Getenv(portEnv), name)
 
 	conn, err := sql.Open("postgres", url)
 	if err != nil {
@@ -147,8 +513,15 @@ func TestUpThenCheck(t *testing.T) {
 	}
 
 	state, err = schema.Status(url)
-	if want := (schema.State{Version: 1, Latest: 1, Dirty: false}); err != nil || state != want || state.Check() != nil {
-		t.Fatalf("after up: state %+v, error %v, check %v, want %+v and a passing check", state, err, state.Check(), want)
+	if want := (schema.State{Version: 1, Latest: 1, Dirty: false}); err != nil || state != want ||
+		state.Check() != nil {
+		t.Fatalf(
+			"after up: state %+v, error %v, check %v, want %+v and a passing check",
+			state,
+			err,
+			state.Check(),
+			want,
+		)
 	}
 
 	var rows int
@@ -178,5 +551,42 @@ func TestCheckFailsWhenDirty(t *testing.T) {
 	state, err := schema.Status(url)
 	if err != nil || !state.Dirty || !errors.Is(state.Check(), schema.ErrDirty) {
 		t.Fatalf("dirty schema: state %+v, error %v, want a dirty state that fails the check", state, err)
+	}
+}
+
+// TestOwnerIsNotPrivileged expects the migration login to own its database without any superuser right, and a
+// migration that runs CREATE EXTENSION to fail as that login.
+func TestOwnerIsNotPrivileged(t *testing.T) {
+	t.Parallel()
+
+	_, conn := newDatabase(t)
+
+	var version, user string
+
+	var super, createDB, createRole bool
+
+	err := conn.QueryRowContext(
+		t.Context(),
+		`SELECT current_setting('server_version_num'), current_user, rolsuper, rolcreatedb, rolcreaterole
+		FROM pg_roles WHERE rolname = current_user`,
+	).Scan(&version, &user, &super, &createDB, &createRole)
+	if err != nil || !strings.HasPrefix(version, "19") || user != ownerRole || super || createDB || createRole {
+		t.Fatalf(
+			"version %s, user %s, super %t, createdb %t, createrole %t, error %v, want postgres 19 and %s with no right",
+			version,
+			user,
+			super,
+			createDB,
+			createRole,
+			err,
+			ownerRole,
+		)
+	}
+
+	_, err = conn.ExecContext(t.Context(), "CREATE EXTENSION file_fdw")
+
+	var pqErr *pq.Error
+	if !errors.As(err, &pqErr) || pqErr.Code != "42501" {
+		t.Fatalf("create extension: error %v, want permission denied (42501)", err)
 	}
 }
