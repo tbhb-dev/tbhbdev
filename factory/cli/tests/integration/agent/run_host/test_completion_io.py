@@ -422,7 +422,7 @@ def test_end_record_matches_the_shared_fixture_after_a_failed_lookup_and_harness
 ) -> None:
     fixture = (
         Path(__file__).resolve().parents[4]
-        / "testdata/run_records/harness_11_failed_pr_lookup.json"
+        / "internal/domain/agent/testdata/run_records/harness_11_failed_pr_lookup.json"
     )
     run = make_run(tmp_path)
     run.exit_producer = "harness"

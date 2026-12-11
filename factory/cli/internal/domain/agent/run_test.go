@@ -5,10 +5,10 @@ package agent_test
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,11 +20,14 @@ import (
 const (
 	reqBuild    = `{"profile":"build"}`
 	harnessExit = 11
-	stepClaim  = "claim"
-	stepUnlock = "unlock"
+	stepClaim   = "claim"
+	stepUnlock  = "unlock"
 )
 
 var errBoom = errors.New("boom")
+
+//go:embed testdata/run_records/harness_11_failed_pr_lookup.json
+var pythonRecord []byte
 
 // fake records every call and write in order, so tests read the whole run.
 type fake struct {
@@ -152,14 +155,16 @@ func noRunner() []string {
 // ended is a run that fails at admission, after the sweep and before any phase.
 func ended(reason, code string) []string {
 	return ran(
-		admitted(), steps("write log=run refused: "+reason+"\n"), finish(agent.ProducerGate, code), steps(stepUnlock),
+		admitted(), steps("write log=run refused: "+reason+"\n"),
+		finish(agent.ProducerGate, code), steps(stepUnlock),
 	)
 }
 
 // refusedAtIntake is a run that fails after the lock and before the sweep.
 func refusedAtIntake(reason string) []string {
 	return ran(
-		steps(stepClaim, "lock", "write log=run refused: "+reason+"\n"), finish(agent.ProducerGate, "1"), steps(stepUnlock),
+		steps(stepClaim, "lock", "write log=run refused: "+reason+"\n"),
+		finish(agent.ProducerGate, "1"), steps(stepUnlock),
 	)
 }
 
@@ -180,7 +185,8 @@ func completedCases() []executeCase {
 			name: "harness exit is the end record", raw: reqBuild, code: 0,
 			set:  func(f *fake) { published(f); f.harness = new(int) },
 			want: ran(
-				admitted(), setup(), steps("write phase=brief", "harness", "publish 0", "write publication=nothing to publish"),
+				admitted(), setup(),
+				steps("write phase=brief", "harness", "publish 0", "write publication=nothing to publish"),
 				finish(agent.ProducerHarness, "0"), released(),
 			),
 		},
@@ -238,11 +244,12 @@ func TestExecute(t *testing.T) {
 
 			host := &fake{
 				lockErr: nil, claim: nil, reserve: nil, publish: nil, lookup: nil, harness: nil,
-				files: nil, late: "", published: agent.Published{Branch: "", Result: ""}, pull: "", calls: nil, shims: false,
+				files: nil, late: "", published: agent.Published{Branch: "", Result: ""},
+				pull: "", calls: nil, shims: false,
 			}
 			test.set(host)
 
-			run := agent.Run{Records: host, Host: host, Setup: host, Harness: nil, Rescue: host}
+			run := agent.Run{Records: host, Host: host, Setup: host, Harness: nil, Rescue: host, Pulls: host}
 			if host.harness != nil {
 				run.Harness = host
 			}
@@ -264,9 +271,13 @@ func endRecord(calls []string) map[string]string {
 	record := map[string]string{}
 
 	for _, call := range calls {
-		if name, text, ok := strings.Cut(strings.TrimPrefix(call, "write "), "="); ok && strings.HasPrefix(call, "write ") {
-			record[name] = strings.TrimSuffix(text, "\n")
+		write, found := strings.CutPrefix(call, "write ")
+		if !found {
+			continue
 		}
+
+		name, text, _ := strings.Cut(write, "=")
+		record[name] = strings.TrimSuffix(text, "\n")
 	}
 
 	return record
@@ -284,11 +295,11 @@ func harnessExited(t *testing.T, set func(*fake)) *fake {
 	*host.harness = harnessExit
 	set(host)
 
-	run := agent.Run{Records: host, Host: host, Setup: host, Harness: host, Rescue: host}
+	run := agent.Run{Records: host, Host: host, Setup: host, Harness: host, Rescue: host, Pulls: host}
 
-	code, _ := run.Execute(t.Context(), []byte(reqBuild))
-	if code != harnessExit {
-		t.Fatalf("code = %d, want %d", code, harnessExit)
+	code, err := run.Execute(t.Context(), []byte(reqBuild))
+	if code != harnessExit || err == nil {
+		t.Fatalf("Execute = %d, %v; want %d and an error", code, err, harnessExit)
 	}
 
 	publish := slices.Index(host.calls, "publish 11")
@@ -309,7 +320,7 @@ func TestExecuteEndRecord(t *testing.T) {
 		name string
 		pr   string
 	}{
-		{name: "failed pull request lookup is unknown", pr: agent.PRUnknown, set: func(f *fake) { f.lookup = errBoom }},
+		{name: "failed lookup is unknown", pr: agent.PRUnknown, set: func(f *fake) { f.lookup = errBoom }},
 		{name: "no pull request is none", pr: agent.PRNone, set: func(*fake) {}},
 		{name: "a pull request is its number", pr: "42", set: func(f *fake) { f.pull = "42" }},
 	}
@@ -335,14 +346,9 @@ func TestExecuteEndRecord(t *testing.T) {
 func TestExecuteEndRecordMatchesPython(t *testing.T) {
 	t.Parallel()
 
-	data, err := os.ReadFile("../../../testdata/run_records/harness_11_failed_pr_lookup.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	var want map[string]string
 
-	err = json.Unmarshal(data, &want)
+	err := json.Unmarshal(pythonRecord, &want)
 	if err != nil {
 		t.Fatal(err)
 	}

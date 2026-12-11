@@ -99,11 +99,13 @@ type Published struct {
 	Result string
 }
 
-// Rescue publishes a run's work after its harness ends, and looks up the pull
-// request for the branch it published. PullRequest returns an empty number when
-// the branch has no pull request.
+// Rescue publishes a run's work after its harness ends.
 type Rescue interface {
 	Publish(ctx context.Context, code int) (Published, error)
+}
+
+// PullRequests finds the pull request for a branch. The number is empty when the branch has none.
+type PullRequests interface {
 	PullRequest(ctx context.Context, branch string) (string, error)
 }
 
@@ -114,6 +116,7 @@ type Run struct {
 	Setup   Machine
 	Harness Harness
 	Rescue  Rescue
+	Pulls   PullRequests
 }
 
 // Execute takes a run from intake to its end record and returns the exit code.
@@ -312,7 +315,7 @@ func (r Run) recordPublished(ctx context.Context, published Published) error {
 		return err
 	}
 
-	number, lookupErr := r.Rescue.PullRequest(ctx, published.Branch)
+	number, lookupErr := r.Pulls.PullRequest(ctx, published.Branch)
 
 	switch {
 	case lookupErr != nil:

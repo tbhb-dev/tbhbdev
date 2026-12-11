@@ -12,14 +12,3 @@ filegroup(
     srcs = glob(["artifacts/**"]),
     visibility = ["//factory/cli/internal/artifacts:__pkg__"],
 )
-
-# Run records both `agent run` tools must leave for the same run.
-filegroup(
-    name = "run_records",
-    testonly = True,
-    srcs = glob(["run_records/**"]),
-    visibility = [
-        "//factory/cli/internal/domain/agent:__pkg__",
-        "//factory/cli/tests/integration/agent/run_host:__pkg__",
-    ],
-)
