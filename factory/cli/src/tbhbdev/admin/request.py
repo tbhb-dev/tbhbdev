@@ -414,12 +414,8 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     )
     # fold=None survives: None is as falsy as False.
     wire = rules.normalize(path, fold=False)  # pragma: no mutate
-    if (
-        method == "GET"
-        and decision.allowed
-        and re.fullmatch(rf"{rules.ORG}/packages", decision.path)
-    ):
-        # GitHub requires a package type on the listing; only containers are readable.
+    # GitHub requires a package type on the listing; only containers are readable.
+    if method == "GET" and re.fullmatch(rf"{rules.ORG}/packages", decision.path):
         wire += "?package_type=container"
     decisions: tuple[str, ...] = ()
     if not dry_run and method == "POST" and decision.code == "protection_weakening":
