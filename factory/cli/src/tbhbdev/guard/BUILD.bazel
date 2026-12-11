@@ -176,6 +176,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:preflight_gate",
         "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/src/tbhbdev/support:run_log",
     ],
 )
 

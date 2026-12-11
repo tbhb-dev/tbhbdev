@@ -15,6 +15,7 @@ from tbhbdev.pull_request.publication import (
     existing_pr_problem,
 )
 from tbhbdev.pull_request.tools import GH, GITLEAKS
+from tbhbdev.support import run_log
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,6 +58,7 @@ def create_pr(argv: list[str], body: str, root: str | None, *, dry_run: bool) ->
     problem = existing_pr_problem(data, done.returncode, done.stdout, done.stderr)
     if problem is not None:
         print(problem, file=sys.stderr)
+        run_log.record_refusal("pr create", problem)
         return 1
     if dry_run:
         return pr_github.invoke_gh(argv, body, dry_run=True)[0]
@@ -65,6 +67,7 @@ def create_pr(argv: list[str], body: str, root: str | None, *, dry_run: bool) ->
     errors = creation_errors(done.returncode, done.stdout, done.stderr)
     if errors:
         print("\n".join(errors), file=sys.stderr)
+        run_log.record_refusal("pr create", errors[0])
         return 1
     print(done.stdout, end="")
     print(done.stderr, end="", file=sys.stderr)

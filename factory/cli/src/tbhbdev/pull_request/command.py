@@ -44,7 +44,7 @@ from tbhbdev.pull_request.tools import (
     GITLEAKS,
     SCC,
 )
-from tbhbdev.support import preflight_gate
+from tbhbdev.support import preflight_gate, run_log
 
 
 def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
@@ -61,17 +61,25 @@ def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         return _run_command(args, env)
 
 
+def _refuse_create(message: str) -> bool:
+    """Print the refusal, append it to the run log, and answer False."""
+    print(f"tbhbdev pr: {message}", file=sys.stderr)
+    run_log.record_refusal("pr create", message)
+    return False
+
+
 def _can_create(env: Mapping[str, str]) -> bool:
     code, branch = pr_tools.git("branch", "--show-current")
     if code or not branch:
-        print("tbhbdev pr: cannot read the current branch", file=sys.stderr)
-        return False
+        return _refuse_create("cannot read the current branch")
     if host_names.contains_host_name(branch, loader.known_host_names()):
-        print("tbhbdev pr: branch name contains a host name", file=sys.stderr)
-        return False
+        return _refuse_create("branch name contains a host name")
     if agent_operation(env):
         _, sha = pr_tools.git("rev-parse", "HEAD")
-        return not preflight_gate.check(sha or "HEAD")
+        reason = preflight_gate.check(sha or "HEAD")
+        if reason:
+            run_log.record_refusal("pr create", reason)
+        return not reason
     return True
 
 
@@ -83,6 +91,9 @@ def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     if args.command in ("check", "create"):
         pr_sizing.check_size(args, checked)
     if checked.problems:
+        if args.command == "create":
+            line, why = checked.problems[0]
+            run_log.record_refusal("pr create", f"{args.draft}:{line}: {why}")
         return 1
     if args.command == "check":
         print("OK: the draft conforms")

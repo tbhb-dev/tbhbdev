@@ -131,6 +131,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/install/git:hooks",
         "//factory/cli/src/tbhbdev/support:preflight_gate",
+        "//factory/cli/src/tbhbdev/support:run_log",
     ],
 )
 
@@ -314,6 +315,7 @@ cli_py_library(
         ":publication",
         ":tools",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
+        "//factory/cli/src/tbhbdev/support:run_log",
     ],
 )
 

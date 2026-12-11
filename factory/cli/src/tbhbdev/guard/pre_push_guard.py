@@ -27,7 +27,7 @@ from tbhbdev.guard.payload import Refusal
 from tbhbdev.guard.signing_keys import public_keys
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.run_telemetry.refusals import send_refusal
-from tbhbdev.support import preflight_gate
+from tbhbdev.support import preflight_gate, run_log
 from tbhbdev.support.git import git, is_tbhb_dev_url
 from tbhbdev.support.process import run
 
@@ -463,7 +463,9 @@ def main(argv: list[str], prog: str) -> int:
         return 1
     for variable in ("SKIP", "PREK_SKIP"):
         if os.environ.get(variable):
-            print(f"pre-push-guard: {variable} is set; push refused", file=sys.stderr)
+            message = f"pre-push-guard: {variable} is set; push refused"
+            print(message, file=sys.stderr)
+            run_log.record_refusal("pre-push", message)
             return 1
     try:
         problems = inspect_push(argv[0], argv[1], sys.stdin.read().splitlines())
@@ -475,4 +477,5 @@ def main(argv: list[str], prog: str) -> int:
     for problem in problems:
         send_refusal(problem.rule, TOOL, HOOK)
         print(problem, file=sys.stderr)
+        run_log.record_refusal("pre-push", problem)
     return int(bool(problems))
