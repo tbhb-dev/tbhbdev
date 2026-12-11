@@ -186,8 +186,9 @@ func TestLaunchSendsNothingWhenRefused(t *testing.T) {
 	}
 }
 
-// The remote command's exit is 65 or 73; the caller's exit is 1 for both.
-func TestLaunchRemoteExitsReachTheCallerAsOne(t *testing.T) {
+// The remote command's exit is 65 or 73 and the caller's exit is 1 for both. A lost link is 75;
+// the owner check's 73 turns it into 1.
+func TestLaunchFailedSendOrStartExits(t *testing.T) {
 	t.Parallel()
 
 	for _, code := range []int{65, 73} {
@@ -198,11 +199,6 @@ func TestLaunchRemoteExitsReachTheCallerAsOne(t *testing.T) {
 		send.expect(t, 1, "remote-failed")
 		start.expect(t, 1, "remote-failed")
 	}
-}
-
-// A lost link is 75; the owner check's 73 turns it into 1.
-func TestLaunchLostLinkIsUnreachableUnlessOwnerCheckSays73(t *testing.T) {
-	t.Parallel()
 
 	lost, taken := newRig(target("a", "arm64")), newRig(target("a", "arm64"))
 	lost.remote.sendErr = errLink
