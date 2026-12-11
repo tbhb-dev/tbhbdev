@@ -92,6 +92,7 @@ type: Reference
 | `DOCKER_CONFIG` | `runtime.docker_config` | `runtime` | credential directory | run temp dir/docker | agent run handoff | `environment` | Yes | active |
 | `GIT_COMMITTER_EMAIL` | `runtime.committer_email` | `runtime` | email | consult Git identity | `gh` shim, pre-push guard | `environment` | No | active |
 | `GIT_SSL_CAINFO` | `runtime.git_ssl_cainfo` | `runtime` | CA bundle path | Git trust defaults | agent launch, version heal | `environment` | No | active |
+| `GIT_TRACE2_EVENT` | `runtime.git_trace2_event` | `runtime` | path | Git event tracing off | agent build run handoff | `environment` | No | active |
 | `HTTPS_PROXY` | `runtime.https_proxy` | `runtime` | sensitive proxy URL | omit override | agent launch, version heal | `environment` | No (raw) | active |
 | `LANG` | `runtime.locale` | `runtime` | locale | omit from inherited allowlist when absent | agent worktree | `environment` | No | active |
 | `MAIN_TIP` | `runtime.main_tip` | `runtime` | Git object ID | no main-tip exemption | pr size helper | `environment` | No | planned |

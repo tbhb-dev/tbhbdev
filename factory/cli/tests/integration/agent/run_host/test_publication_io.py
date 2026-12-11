@@ -694,6 +694,7 @@ def test_require_commit_reports_the_failed_push(
     trace.append({"event": "exit", "code": 1})
     (run.tmpdir / "git.trace").write_text(
         "".join(json.dumps({"sid": "example", **row}) + "\n" for row in trace)
+        + '{"event":'
     )
     monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
 
@@ -701,21 +702,28 @@ def test_require_commit_reports_the_failed_push(
     assert f"push failed: {expected}" in run.files.path("log").read_text()
 
 
-@pytest.mark.parametrize("rc", [0, 124])
-def test_execute_reports_a_timed_out_affected_tests_stage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
+@pytest.mark.parametrize(
+    ("rc", "status", "timed_out"),
+    [(0, "timed out", True), (124, "started", True), (124, "finished", False)],
+)
+def test_execute_reports_affected_test_timeout_from_stage_status(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rc: int,
+    status: str,
+    *,
+    timed_out: bool,
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     run.files.write("head", "a" * 40)
     monkeypatch.setattr(push, "run", Mock(return_value=rc))
-    status = "started" if rc else "timed out"
     run.files.write("log", f"preflight: affected-tests {status}\n")
     monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
 
     expected = rc or host_publication.NO_PUSH
     with ExitStack() as stack:
         assert host_execution.run_and_check(run, preparation(run), stack) == expected
-    assert "affected-tests timed out" in str(run.end_reason)
+    assert ("affected-tests timed out" in str(run.end_reason)) is timed_out
 
 
 @pytest.mark.parametrize("landed", [True, False])

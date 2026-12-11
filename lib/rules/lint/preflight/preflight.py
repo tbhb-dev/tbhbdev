@@ -14,8 +14,12 @@ import sys
 import tempfile
 import time
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
-from typing import Final, Literal, NamedTuple
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 DEFAULT_BASE = "origin/main"
 SELECTION = "selection"
@@ -659,6 +663,58 @@ def say(text: str) -> None:
     sys.stderr.flush()
 
 
+async def check_with_timeout(
+    name: str, check_stage: Callable[[], Awaitable[None]], limit: int | None
+) -> None:
+    if limit is not None:
+        async with asyncio.timeout(limit):
+            await check_stage()
+        return
+    try:
+        await check_stage()
+    except TimeoutError as error:
+        say(str(error) or f"{name} timed out")
+        say(f"Retrying {name} once")
+        await check_stage()
+
+
+async def run_stage_check(
+    name: str,
+    revisions: Revisions,
+    scratch: Path,
+    explicit: str | None,
+    paths: list[str],
+) -> Outcome:
+    limit = AGENT_STAGE_SECONDS.get(name) if os.environ.get(RUN_ENV) else None
+    if limit is not None:
+        record_stage_status(name, "started")
+    check_stage = partial(
+        check,
+        name,
+        revisions,
+        scratch,
+        coverage_paths=paths if explicit is None else None,
+        type_check_paths=paths if explicit is not None else None,
+    )
+    outcome: Outcome = True
+    try:
+        await check_with_timeout(name, check_stage, limit)
+    except TimeoutError as error:
+        say(str(error) or f"{name} timed out")
+        detail = "timed out" if limit is not None else f"timed out twice: {error}"
+        record_stage_status(name, detail)
+        return False
+    except SelectionTooLargeError as error:
+        say(str(error))
+        outcome = PENDING
+    except (OSError, CheckError) as error:
+        say(str(error) or f"{name} failed")
+        outcome = False
+    if limit is not None:
+        record_stage_status(name, "finished")
+    return outcome
+
+
 async def stage(
     name: str,
     revisions: Revisions,
@@ -675,39 +731,7 @@ async def stage(
         return None
     say(f"Running {name}")
     began = clock()
-    outcome: Outcome = True
-    limit = AGENT_STAGE_SECONDS.get(name) if os.environ.get(RUN_ENV) else None
-    if limit is not None:
-        record_stage_status(name, "started")
-    attempts = 1 if limit is not None else 2
-    for attempt in range(attempts):
-        try:
-            async with asyncio.timeout(limit):
-                await check(
-                    name,
-                    revisions,
-                    scratch,
-                    coverage_paths=paths if explicit is None else None,
-                    type_check_paths=paths if explicit is not None else None,
-                )
-        except TimeoutError as error:
-            say(str(error) or f"{name} timed out")
-            if attempt + 1 < attempts:
-                say(f"Retrying {name} once")
-                continue
-            detail = "timed out" if limit is not None else f"timed out twice: {error}"
-            record_stage_status(name, detail)
-            outcome = False
-            break
-        except SelectionTooLargeError as error:
-            say(str(error))
-            outcome = PENDING
-        except (OSError, CheckError) as error:
-            say(str(error) or f"{name} failed")
-            outcome = False
-        if limit is not None:
-            record_stage_status(name, "finished")
-        break
+    outcome = await run_stage_check(name, revisions, scratch, explicit, paths)
     say(f"Finished {name} in {clock() - began:.0f} s ({STATUS[outcome]})")
     return outcome
 
