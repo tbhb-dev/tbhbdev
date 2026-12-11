@@ -1,6 +1,6 @@
 # Static sites
 
-The deployment inventory puts one host per environment in the `caddy` group and sets `caddy_sites_file` to that environment's controller-side `sites.yaml`. The file lists the host, directory name, and whether to fall back to `index.html`.
+Set `caddy_sites_file` to the absolute controller path of the environment's `sites.yaml`. The web entry uses the same domain as the Traefik renderer.
 
 ```yaml
 sites:
@@ -9,4 +9,6 @@ sites:
     spa: true
 ```
 
-Set the web site's host to the domain passed to the Traefik renderer. Apply `ops/ansible/playbooks/caddy.yml` with the environment's inventory before bringing up Traefik. The play creates the shared `web-ingress` network and `caddy-sites` volume. A publisher must make each site's files readable by UID 65532 under `<name>/current` in the volume. Name content-hashed assets with a period or hyphen followed by at least eight hexadecimal digits before the extension, as in `app-deadbeef.js`.
+Apply `ops/ansible/playbooks/caddy.yml` before starting Traefik. The inventory's `caddy` group contains one host per environment. During the apply, Ansible creates the `web-ingress` network and the `caddy-sites` volume.
+
+Publish each site to `<name>/current` in the volume. User `65532` needs read access. Name content-hashed assets with a hyphen or period followed by at least eight hexadecimal digits before the extension, as in `app-deadbeef.js`.
