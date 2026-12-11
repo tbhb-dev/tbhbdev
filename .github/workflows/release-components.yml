@@ -135,7 +135,9 @@ jobs:
       - name: Build the image index
         if: steps.release.outputs.tag != ''
         shell: bash
-        run: bazelisk build --config=ci "//${COMPONENT}/container:image_multiarch"
+        # The push step reads the layout from disk, and --config=ci downloads only
+        # the minimum, so fetch the top-level outputs here.
+        run: bazelisk build --config=ci --remote_download_toplevel "//${COMPONENT}/container:image_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
