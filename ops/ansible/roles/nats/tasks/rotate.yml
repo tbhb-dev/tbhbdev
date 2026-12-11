@@ -1,0 +1,50 @@
+---
+- name: rotate | Compare the desired server config
+  ansible.builtin.include_tasks:
+    file: render_{{ nats_host_class }}.yml
+    apply:
+      check_mode: true
+      notify: Mark the NATS route restart pending
+  vars:
+    nats_route_password: "{{ nats_route_rotation_password }}"
+
+# Record the restart before writing the config so retries can finish it.
+- name: rotate | Record the pending restart
+  ansible.builtin.meta: flush_handlers
+
+- name: rotate | Apply pending changes
+  when: not ansible_check_mode
+  block:
+    - name: rotate | Look for a pending restart
+      ansible.builtin.stat:
+        path: "{{ nats_config }}.restart-pending"
+        get_checksum: false
+      register: nats_pending_restart
+
+    - name: rotate | Write the config and restart the server
+      when: nats_pending_restart.stat.exists
+      block:
+        - name: rotate | Write the new config
+          ansible.builtin.include_tasks: render_{{ nats_host_class }}.yml
+          vars:
+            nats_route_password: "{{ nats_route_rotation_password }}"
+
+        - name: rotate | Restart only the message bus server
+          ansible.builtin.include_tasks:
+            file: "{{ 'restart_storage.yml' if nats_host_class == 'storage' else 'restart.yml' }}"
+
+        - name: rotate | Clear the pending restart
+          ansible.builtin.file:
+            path: "{{ nats_config }}.restart-pending"
+            state: absent
+
+    # The first voter can only check whether JetStream is enabled until the second rejoins.
+    - name: rotate | Wait for full voter health
+      ansible.builtin.uri:
+        url: http://{{ nats_bind_addr }}:{{ nats_monitor_port }}/healthz
+        status_code: 200
+      register: nats_voter_health
+      until: nats_voter_health.status == 200
+      retries: 30
+      delay: 2
+      when: nats_host_class == 'voter' and inventory_hostname != ansible_play_hosts_all[0]
