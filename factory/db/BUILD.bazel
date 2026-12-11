@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
@@ -23,6 +24,7 @@ repo_files(visibility = ["//factory:__pkg__"])
 
 exports_files(
     [
+        ".squawk.toml",
         "go.mod",
         "go.sum",
     ],
@@ -95,4 +97,27 @@ format_test(
     srcs = [":repo_files"],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/db",
+)
+
+# Squawk must pass the migrations and fail the fixture of breaches.
+sh_test(
+    name = "squawk_test",
+    srcs = ["squawk_test.sh"],
+    args = select({
+        "@platforms//cpu:aarch64": ["$(rlocationpath @squawk_linux_arm64//file)"],
+        "//conditions:default": ["$(rlocationpath @squawk_linux_amd64//file)"],
+    }) + [
+        "$(rootpath .squawk.toml)",
+        "$(rootpath testdata/squawk/0002_breaches.up.sql)",
+        "$(rootpaths //factory/db/internal/schema:migrations)",
+    ],
+    data = [
+        ".squawk.toml",
+        "testdata/squawk/0002_breaches.up.sql",
+        "//factory/db/internal/schema:migrations",
+    ] + select({
+        "@platforms//cpu:aarch64": ["@squawk_linux_arm64//file"],
+        "//conditions:default": ["@squawk_linux_amd64//file"],
+    }),
+    target_compatible_with = ["@platforms//os:linux"],
 )
