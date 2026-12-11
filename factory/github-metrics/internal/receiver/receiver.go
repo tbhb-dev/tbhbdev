@@ -129,7 +129,7 @@ func webhook(
 	}
 
 	// A delivery with no repository, such as an organization event, passes.
-	name := repositoryName(body)
+	name := RepositoryName(body)
 	if name != "" && !scope.Allows(name) {
 		log.InfoContext(ctx, "ignored delivery outside configured repositories",
 			deliveryKey, oneLine(delivery),
@@ -166,7 +166,7 @@ func enqueueWebhook(
 	log.InfoContext(ctx, "accepted delivery",
 		deliveryKey, oneLine(delivery),
 		eventKey, oneLine(event),
-		"repository", cmp.Or(repositoryName(body), "unknown"),
+		"repository", cmp.Or(RepositoryName(body), "unknown"),
 		"bytes", size,
 		"outcome", result)
 	resp.WriteHeader(http.StatusAccepted)
@@ -226,7 +226,9 @@ func readWebhookBody(
 	return body.Bytes(), size, true
 }
 
-func repositoryName(body []byte) string {
+// RepositoryName returns the full name of the repository that a delivery body names,
+// or an empty string when it names none.
+func RepositoryName(body []byte) string {
 	var delivery struct {
 		Repository struct {
 			FullName string `json:"full_name"` //nolint:tagliatelle // GitHub uses this field name.

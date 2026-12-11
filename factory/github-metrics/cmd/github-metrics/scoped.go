@@ -5,10 +5,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 
 	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/worker"
 )
 
@@ -22,14 +22,8 @@ type scopedRecorder struct {
 }
 
 func (s scopedRecorder) Record(ctx context.Context, event string, body []byte) error {
-	var delivery struct {
-		Repository struct {
-			FullName string `json:"full_name"` //nolint:tagliatelle // GitHub uses this field name.
-		} `json:"repository"`
-	}
-
-	err := json.Unmarshal(body, &delivery)
-	if err == nil && delivery.Repository.FullName != "" && !s.scope.Allows(delivery.Repository.FullName) {
+	name := receiver.RepositoryName(body)
+	if name != "" && !s.scope.Allows(name) {
 		return nil
 	}
 
