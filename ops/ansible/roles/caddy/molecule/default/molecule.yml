@@ -1,0 +1,42 @@
+---
+# Privileged mode lets systemd run as PID 1 so the Docker daemon starts. The
+# data root is a volume because the daemon's overlay2 driver can't stack on
+# the image's overlayfs root.
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: docker
+platforms:
+  - name: caddy-${MOLECULE_RUN_ID:-local}
+    image: ${MOLECULE_IMAGE}
+    pre_build_image: true
+    privileged: true
+    command: /sbin/init
+    cgroupns_mode: private
+    volumes:
+      - /var/lib/docker
+    keep_volumes: false
+    tmpfs:
+      - /run
+      - /tmp
+prerun: false
+provisioner:
+  name: ansible
+  connection_options:
+    ansible_connection: community.docker.docker_api
+  inventory:
+    group_vars:
+      all:
+        caddy_sites_file: "{{ playbook_dir }}/sites.json"
+verifier:
+  name: ansible
+scenario:
+  # Only the check run: the host has no Caddy project, so nothing is converged.
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - check
+    - verify
+    - destroy

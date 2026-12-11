@@ -1,0 +1,15 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the Caddy project directory
+      ansible.builtin.stat:
+        path: /opt/caddy
+      register: caddy_verified_project
+
+    - name: Require that the check run left no project
+      ansible.builtin.assert:
+        that: not caddy_verified_project.stat.exists
+        quiet: true
