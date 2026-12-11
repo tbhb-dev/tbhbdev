@@ -16,10 +16,7 @@ py_test(
         "no:cacheprovider",
         "factory/web/container/tests",
     ],
-    data = [
-        "check.sh",
-        "publish.sh",
-    ],
+    data = ["publish.sh"],
     legacy_create_init = False,
     main_module = "pytest",
     target_compatible_with = ["@platforms//os:linux"],
@@ -34,10 +31,7 @@ pkg_tar(
 
 pkg_tar(
     name = "publisher",
-    srcs = [
-        "check.sh",
-        "publish.sh",
-    ],
+    srcs = ["publish.sh"],
     mode = "0755",
     package_dir = "/opt/publisher",
 )
