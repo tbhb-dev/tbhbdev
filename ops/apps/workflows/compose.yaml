@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: workflows
+
+services:
+  workflows:
+    # The deploy receiver validates the interpolated image reference.
+    image: ${IMAGE:?Set IMAGE to the workflows image pinned by SHA-256 digest}
+    # The skeleton has no serve leaf yet, so the service prints its version.
+    command: [version]
+    runtime: runsc
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+    logging:
+      driver: journald
+      options:
+        tag: workflows

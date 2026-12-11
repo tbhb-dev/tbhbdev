@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: db
+
+x-hardening: &hardening
+  # The deploy receiver validates the interpolated image reference.
+  image: ${IMAGE:?Set IMAGE to the db image pinned by SHA-256 digest}
+  runtime: runsc
+  mem_limit: 256m
+  cpus: 1.0
+  pids_limit: 128
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: "no"
+  # The file sets DATABASE_URL to the factory_owner user on the Postgres port.
+  env_file: ./.secrets/db.env
+
+services:
+  db:
+    <<: *hardening
+    command: [migrate, up]
+    logging:
+      driver: journald
+      options:
+        tag: db
+
+  # The deploy receiver runs this service after the db service completes.
+  check:
+    <<: *hardening
+    command: [check]
+    depends_on:
+      db:
+        condition: service_completed_successfully
+    logging:
+      driver: journald
+      options:
+        tag: db-check
