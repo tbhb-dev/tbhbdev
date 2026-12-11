@@ -27,6 +27,9 @@ components:
   # Command leaves: one package per leaf.
   leaf: {in: [internal/cmd/healthcheck, internal/cmd/version]}
   serve: {in: internal/cmd/serve}
+  replay: {in: internal/cmd/replay}
+  # The replay against the real intake handler.
+  replaye2e: {in: internal/cmd/replay/e2e}
   # Adapters: transport implementations.
   adapter: {in: internal/adapters/httpserver}
   httpin: {in: internal/adapters/httpin}
@@ -40,6 +43,8 @@ deps:
   wiring: {mayDependOn: [wiring, leaf, serve], canUse: [cobra, support]}
   leaf: {mayDependOn: [adapter], canUse: [support]}
   serve: {mayDependOn: [adapter, intake]}
+  replay: {mayDependOn: [replay, public]}
+  replaye2e: {mayDependOn: [replay, httpin, intake, public]}
   adapter: {mayDependOn: [adapter, domain]}
   httpin: {mayDependOn: [intake, public]}
   jetstream: {mayDependOn: [domain, intake, public], canUse: [nats]}
