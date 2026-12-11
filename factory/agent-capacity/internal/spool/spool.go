@@ -40,7 +40,7 @@ type Snapshot struct {
 	Data       json.RawMessage `json:"data"`
 	// WindowObservedAt holds the capture time of windows kept from an earlier capture.
 	//exhaustruct:optional
-	WindowObservedAt map[string]time.Time `json:"window_observed_at,omitempty"` //nolint:tagliatelle // The input format uses snake_case field names.
+	WindowObservedAt map[string]time.Time `json:"retained,omitempty"`
 }
 
 // ValidIdentity rejects private identifiers and unsupported vendors.
