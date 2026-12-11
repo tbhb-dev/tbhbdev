@@ -1,0 +1,27 @@
+---
+# The units stay unstarted: the fixture has no running systemd.
+- name: Converge
+  hosts: all
+  gather_facts: false
+  vars:
+    deploy_agent_environment: dqt
+    deploy_agent_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    deploy_agent_lock_url: http://locks.example/dqt.json
+    deploy_agent_run: false
+    deploy_agent_components:
+      db:
+        app: postgres
+      api:
+        app: api
+        check: http://api.dqt.example/v1/version
+      events:
+        app: events
+        check: http://events.dqt.example/version
+      frontend:
+        app: bff-web
+        check: http://factory.dqt.example/api/v1/version
+      web:
+        app: web
+        check: http://factory.dqt.example/version.json
+  roles:
+    - deploy_agent

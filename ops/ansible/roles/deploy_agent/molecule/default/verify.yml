@@ -1,0 +1,37 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the rendered configuration
+      ansible.builtin.slurp:
+        src: /var/lib/tbhbdev-deploy/config.json
+      register: deploy_agent_config
+
+    - name: Parse the configuration
+      ansible.builtin.set_fact:
+        deploy_agent_parsed: "{{ deploy_agent_config.content | b64decode | from_json }}"
+
+    - name: Check every component has a Compose file and all but the database a check
+      ansible.builtin.assert:
+        that:
+          - deploy_agent_parsed.compose.keys() | sort == ['api', 'db', 'events', 'frontend', 'web']
+          - deploy_agent_parsed.checks.keys() | sort == ['api', 'events', 'frontend', 'web']
+          - deploy_agent_parsed.environment == 'dqt'
+
+    - name: Check each Compose file exists
+      ansible.builtin.stat:
+        path: "/var/lib/tbhbdev-deploy/compose/{{ item }}.yaml"
+      register: deploy_agent_compose
+      failed_when: not deploy_agent_compose.stat.exists
+      loop: "{{ deploy_agent_parsed.compose.keys() | list }}"
+
+    - name: Read the unit
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/tbhbdev-deploy.service
+      register: deploy_agent_unit
+
+    - name: Check the unit runs the agent on the configuration
+      ansible.builtin.assert:
+        that:
+          - "'agent /var/lib/tbhbdev-deploy/config.json' in deploy_agent_unit.content | b64decode"

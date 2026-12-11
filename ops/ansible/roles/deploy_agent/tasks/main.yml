@@ -1,0 +1,58 @@
+---
+- name: Require a Compose app for every component and a check for all but the database
+  ansible.builtin.assert:
+    that:
+      - deploy_agent_components | dict2items | selectattr('value.app', 'undefined') | list | length == 0
+      - >-
+        deploy_agent_components | dict2items | rejectattr('key', 'eq', 'db')
+        | selectattr('value.check', 'undefined') | list | length == 0
+    fail_msg: Each component needs an app, and each component except db needs a check URL.
+    quiet: true
+
+- name: Create the agent directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ deploy_agent_dir }}"
+    - "{{ deploy_agent_dir }}/compose"
+
+- name: Copy each component's Compose file from ops/apps
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../apps/{{ item.value.app }}/compose.yaml"
+    dest: "{{ deploy_agent_dir }}/compose/{{ item.key }}.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ deploy_agent_components | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Render the agent configuration
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: "{{ deploy_agent_dir }}/config.json"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the deploy agent
+
+- name: Render the agent unit
+  ansible.builtin.template:
+    src: tbhbdev-deploy.service.j2
+    dest: "/etc/systemd/system/{{ deploy_agent_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the deploy agent
+
+- name: Enable and start the agent
+  ansible.builtin.systemd_service:
+    name: "{{ deploy_agent_unit }}"
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: deploy_agent_run and not ansible_check_mode

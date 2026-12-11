@@ -1,0 +1,4 @@
+---
+deploy_agent_dir: /var/lib/tbhbdev-deploy
+deploy_agent_binary: /usr/local/bin/tbhbdev-deploy
+deploy_agent_unit: tbhbdev-deploy.service
