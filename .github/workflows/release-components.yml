@@ -18,15 +18,26 @@ name: release-components
 # to the release. The last step pulls the image without credentials and fails
 # if the package is private, except on the first release of the component. An
 # administrator sets a new image package public after its first push.
+#
+# A pull request that changes this workflow, its scripts or the image targets
+# rehearses the flow without publishing: the tag script runs against a
+# temporary repository, and every image index is built and its layout resolved.
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/release-components.yml'
+      - '.github/release-image.sh'
+      - '.github/release-layout.sh'
+      - 'factory/go-vanity/release_component.sh'
+      - 'factory/*/container/**'
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}${{ github.event_name == 'pull_request' && github.ref || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -164,16 +175,9 @@ jobs:
         run: |
           set -euo pipefail
           bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_push"
-          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
-          if [[ ! -f "$layout/index.json" ]]; then
-            echo "::error::Image layout is missing $layout/index.json"
-            exit 1
-          fi
-          digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
-          {
-            echo "layout=$layout"
-            echo "digest=$digest"
-          } >>"$GITHUB_OUTPUT"
+          # The layout script is read from the triggering commit: an older tag
+          # may predate it.
+          git show "$GITHUB_SHA:.github/release-layout.sh" | bash -s -- "$COMPONENT" >>"$GITHUB_OUTPUT"
 
       - name: Attest the pushed digest
         if: steps.release.outputs.tag != ''
@@ -230,3 +234,58 @@ jobs:
             echo "::error::The image package is private. Set it public."
             exit 1
           fi
+
+  scripts:
+    name: Rehearse the tag script
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+
+      - name: Tag a component in a temporary repository
+        shell: bash
+        run: |
+          bazelisk test --config=ci //factory/go-vanity:release_component_test \
+            @tbhb_rules//repo/tests:release_components_test
+
+  rehearse:
+    name: Rehearse the ${{ matrix.service }} image
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api, events, web, bff-web]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
+      STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
+    steps:
+      - name: Checkout the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+
+      - name: Build the image index
+        shell: bash
+        run: |
+          bazelisk build --config=ci --remote_download_toplevel \
+            "$STAMP" --embed_label=0.0.0 "//${COMPONENT}/container:image_multiarch"
+
+      - name: Resolve the image layout
+        shell: bash
+        run: bash .github/release-layout.sh "$COMPONENT"

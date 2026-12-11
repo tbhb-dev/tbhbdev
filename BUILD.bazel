@@ -63,7 +63,10 @@ exports_files([".github/actions/setup-bazel-ci/cpu_quota.sh"])
 exports_files([".github/workflows/mutation-nightly.yml"])
 
 # @tbhb_rules//repo/tests:release_components_test
-exports_files([".github/workflows/release-components.yml"])
+exports_files([
+    ".github/release-layout.sh",
+    ".github/workflows/release-components.yml",
+])
 
 # @tbhb_rules//repo/tests:root_bazelrc_ci_test
 exports_files([".bazelrc"])
