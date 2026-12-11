@@ -12,8 +12,8 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/store"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/recorder"
 )
 
 const jobBody = `{"action":"completed","repository":{"full_name":"example/widgets"},` +

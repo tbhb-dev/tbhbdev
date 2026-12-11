@@ -1,20 +1,17 @@
-"""Check packaged review prompts and their schema 2 draft skeletons."""
+"""Check packaged review prompts."""
 
 import re
 import zipfile
 from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from cue_fixtures import review_cue as review_cue  # noqa: PLC0414
 
-from tbhbdev.content.review import check_review
-from tbhbdev.review import review_doc, review_prompt
+from tbhbdev.review import review_prompt
 from tbhbdev.review.review_doc import ReviewError
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pytest_mock import MockerFixture
 
     from tbhbdev.review.review_doc import Tier, Variant
@@ -37,6 +34,12 @@ LENSES = {
     "docs": "D",
     "scope": "P",
 }
+WORKSPACE = next(
+    parent.parent
+    for parent in Path(__file__).resolve().parents
+    if parent.name == "factory"
+)
+CITED_PATH = re.compile(r"(?<![\w/.-])(?:docs|factory)/[\w./-]+")
 
 
 def _resource(name: str) -> str:
@@ -47,7 +50,6 @@ def _resource(name: str) -> str:
     )
 
 
-@pytest.mark.usefixtures("review_cue")
 @pytest.mark.parametrize(
     ("tier", "delta", "variant", "depth"),
     [
@@ -59,14 +61,12 @@ def _resource(name: str) -> str:
         (1, True, "b", "tier-1"),
     ],
 )
-@pytest.mark.parametrize("blocked", [False, True], ids=["go", "no-go"])
-def test_render_and_validate(
-    tier: Tier, delta: bool, variant: Variant, depth: str, *, blocked: bool
-) -> None:
+def test_render(tier: Tier, delta: bool, variant: Variant, depth: str) -> None:
     fields = FIELDS | {"base_reviewed": BASE_REVIEWED} if delta else FIELDS
     prompt = review_prompt.render(tier, delta, variant, fields)
-    skeleton = review_prompt.skeleton(tier, delta, variant, fields)
     assert "schema: 2" not in prompt
+    assert "head_sha" not in prompt
+    assert "verdict:" not in prompt
     assert "run header lines" not in prompt
     assert "Omit Findings and Suggestions when empty." in prompt
     assert _resource(depth) in prompt
@@ -86,23 +86,6 @@ def test_render_and_validate(
         assert prompt.startswith(_resource(depth))
         assert "Base-reviewed:" not in prompt
     assert not re.search(r"[{}$]", prompt)
-
-    verdict = "NO-GO" if blocked else "GO"
-    header = skeleton.split("---\n", 2)[1].replace(
-        "verdict:\n", f"verdict: {verdict}\n"
-    )
-    findings = (
-        "## Findings\n\n- F1: P1 correctness The last saved record disappears. "
-        "Occurs when: a caller retries a write.\n\n"
-    )
-    draft = (
-        f"---\n{header}---\n## Summary\n\nThe migration can lose records.\n\n"
-        + (findings if blocked else "")
-        + "## Verification\n\n- Traced the failed migration.\n"
-    )
-    doc = review_doc.parse(draft)
-    assert doc.head_sha == HEAD
-    assert check_review(doc.body, metadata=doc.metadata) == []
 
 
 @pytest.mark.parametrize(
@@ -133,10 +116,7 @@ def test_final_message_verdict(tier: Tier, delta: bool, variant: Variant) -> Non
     prompt_lines = prompt.splitlines()
     assert f"VERDICT: GO {HEAD}" in prompt_lines
     assert f"VERDICT: BLOCK {HEAD}" in prompt_lines
-    skeleton = review_prompt.skeleton(tier, delta, variant, fields)
-    assert "## Summary" in skeleton
-    assert "## Verdict" not in skeleton
-    assert "VERDICT:" not in skeleton
+    assert "as the draft's `event`" in prompt
 
 
 def test_installed_lens_ids() -> None:
@@ -272,18 +252,17 @@ def test_missing_packaged_lens(mocker: MockerFixture, tmp_path: Path) -> None:
         review_prompt.render(1, delta=False, variant="a", fields=FIELDS)
 
 
-@pytest.mark.parametrize("name", FIELDS)
+@pytest.mark.parametrize("name", ["repo", "pr"])
 def test_missing_field(name: str) -> None:
     fields = FIELDS.copy()
     del fields[name]
     with pytest.raises(ReviewError, match=rf"^Missing review placeholder: {name}$"):
-        review_prompt.skeleton(1, delta=False, variant="a", fields=fields)
+        review_prompt.render(1, delta=False, variant="a", fields=fields)
 
 
 def test_delta_requires_base_reviewed() -> None:
-    for renderer in (review_prompt.render, review_prompt.skeleton):
-        with pytest.raises(ReviewError, match=r"^Missing review field: base_reviewed$"):
-            renderer(2, delta=True, variant="b", fields=FIELDS)
+    with pytest.raises(ReviewError, match=r"^Missing review field: base_reviewed$"):
+        review_prompt.render(2, delta=True, variant="b", fields=FIELDS)
 
 
 def test_unknown_fields() -> None:
@@ -296,7 +275,7 @@ def test_unknown_fields() -> None:
 def test_unsupported_selection(tier: Tier, variant: Variant) -> None:
     message = rf"^Unsupported review tier or variant: {tier}, {variant}$"
     with pytest.raises(ReviewError, match=message):
-        review_prompt.skeleton(tier, delta=False, variant=variant, fields=FIELDS)
+        review_prompt.render(tier, delta=False, variant=variant, fields=FIELDS)
 
 
 @pytest.mark.parametrize(
@@ -311,14 +290,14 @@ def test_unsupported_selection(tier: Tier, variant: Variant) -> None:
 def test_invalid_template_placeholder(
     mocker: MockerFixture, placeholder: str, message: str
 ) -> None:
-    common = _resource("common").replace("${provider}", placeholder)
+    common = _resource("common").replace("${head}", placeholder)
 
     def load(_name: str) -> str:
         return common
 
     mocker.patch.object(review_prompt, "_load", autospec=True, side_effect=load)
     with pytest.raises(ReviewError, match=rf"^{message}$"):
-        review_prompt.skeleton(1, delta=False, variant="a", fields=FIELDS)
+        review_prompt.render(1, delta=False, variant="a", fields=FIELDS)
 
 
 @pytest.mark.parametrize("value", ["{provider}", "$provider"])
@@ -327,3 +306,13 @@ def test_field_cannot_leave_placeholder(value: str) -> None:
         review_prompt.render(
             1, delta=False, variant="a", fields=FIELDS | {"repo": value}
         )
+
+
+def test_cited_paths_exist() -> None:
+    cited = {
+        match
+        for name in files("tbhbdev.review").joinpath("prompt_data").iterdir()
+        for match in CITED_PATH.findall(name.read_text(encoding="utf-8"))
+    }
+    assert "factory/cli/docs/reference/agent-tools/commands/" in cited
+    assert [path for path in cited if not (WORKSPACE / path).exists()] == []

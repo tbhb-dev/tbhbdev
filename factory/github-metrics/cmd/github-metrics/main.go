@@ -35,6 +35,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -46,17 +47,18 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
+	"go.tbhb.dev/tbhbdev/factory/support/output"
 	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
 	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/telemetry"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/worker"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/ghclient"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/receiver"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/store"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/telemetry"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/reconcile"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/recorder"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/worker"
 )
 
 const (
@@ -72,6 +74,7 @@ var (
 	errEmptySecret  = errors.New("webhook secret file is empty")
 	errNoStoreFile  = errors.New("STORE_FILE is not set")
 	errNoRecorder   = errors.New("no recorder is configured")
+	errUnhealthy    = errors.New("unexpected status")
 )
 
 func main() {
@@ -87,7 +90,7 @@ func main() {
 	}
 
 	if *healthcheck {
-		os.Exit(probe(addr))
+		os.Exit(runHealthcheck(addr, os.Stderr))
 	}
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -271,7 +274,7 @@ func startWorker(ctx context.Context, stop context.CancelFunc, w *worker.Worker)
 
 func startBackfill(
 	ctx context.Context,
-	client *ghclient.Client,
+	client *ghclient.Reader,
 	repo reconcile.Ledger,
 	log *slog.Logger,
 	cfg reconcile.CIConfig,
@@ -376,11 +379,34 @@ type noopRecorder struct{}
 
 func (noopRecorder) Record(_ context.Context, _ string, _ []byte) error { return errNoRecorder }
 
-// probe asks the local health endpoint and returns the exit code.
-func probe(addr string) int {
+// runHealthcheck probes the local health endpoint, writes a diagnostic on failure
+// and returns the exit code.
+func runHealthcheck(addr string, stderr io.Writer) int {
+	err := probe(addr)
+	if err == nil {
+		return 0
+	}
+
+	streams := output.Streams{Stdout: io.Discard, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
+
+	writer, resolveErr := output.Resolve(nil, output.Plain, nil, streams)
+	if resolveErr != nil {
+		return 1
+	}
+
+	diagErr := writer.Diagnostic(err)
+	if diagErr != nil {
+		return 1
+	}
+
+	return 1
+}
+
+// probe asks the local health endpoint.
+func probe(addr string) error {
 	url, err := receiver.HealthURL(addr)
 	if err != nil {
-		return 1
+		return fmt.Errorf("health check: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
@@ -393,19 +419,19 @@ func probe(addr string) int {
 		nil,
 	)
 	if err != nil {
-		return 1
+		return fmt.Errorf("health check request: %w", err)
 	}
 
 	resp, err := http.DefaultClient.Do(req) //nolint:gosec // own address
 	if err != nil {
-		return 1
+		return fmt.Errorf("health check: %w", err)
 	}
 
 	_ = resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return 1
+		return fmt.Errorf("health check: %w: %d", errUnhealthy, resp.StatusCode)
 	}
 
-	return 0
+	return nil
 }
