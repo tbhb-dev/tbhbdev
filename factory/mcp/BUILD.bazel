@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@rules_go//go:def.bzl", "go_cross_binary")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
@@ -30,6 +31,8 @@ exports_files(
 )
 
 GO_TARGETS = [
+    "//factory/mcp/cmd/tbhbdev-mcp:tbhbdev-mcp_lib",
+    "//factory/mcp/cmd/tbhbdev-mcp:tbhbdev-mcp_test",
     "//factory/mcp/internal/channel",
     "//factory/mcp/internal/channel:channel_test",
     "//factory/mcp/internal/escalations",
@@ -97,4 +100,13 @@ format_test(
     srcs = [":repo_files"],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/mcp",
+)
+
+# The release asset of the component: the stamped binary for Apple silicon.
+# `bazel build --stamp --workspace_status_command=factory/release_status.sh //factory/mcp:tbhbdev-mcp_darwin_arm64`.
+go_cross_binary(
+    name = "tbhbdev-mcp_darwin_arm64",
+    platform = "@rules_go//go/toolchain:darwin_arm64",
+    tags = ["manual"],
+    target = "//factory/mcp/cmd/tbhbdev-mcp:tbhbdev-mcp-release",
 )

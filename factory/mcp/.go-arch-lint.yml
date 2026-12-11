@@ -10,6 +10,7 @@ allow:
   deepScan: false  # deep scanning runs the go command; the test has none
 
 components:
+  command: {in: cmd/tbhbdev-mcp}
   channel: {in: internal/channel}
   escalations: {in: internal/escalations}
 
@@ -19,6 +20,9 @@ vendors:
   support_files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
 
 deps:
+  command:
+    mayDependOn: [channel, escalations]
+    canUse: [mcp]
   channel:
     mayDependOn: [channel]
     canUse: [mcp]
