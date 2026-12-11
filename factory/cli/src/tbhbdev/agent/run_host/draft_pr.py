@@ -138,7 +138,8 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
         if not isinstance(pulls, list) or (not pulls and not token):
             return f"not opened: cannot check {branch}"
         if pulls:
-            _keep_found(run, pulls[0])
+            found: object = pulls[0]
+            _keep_found(run, found)
             return ""
         url = f"https://github.com/{target}.git"
         remote = partial(push.remote_git, directory, token=token)
