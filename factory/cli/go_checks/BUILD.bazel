@@ -19,12 +19,14 @@ GO_TARGETS = [
     "//factory/cli/internal/adapters/cuevet",
     "//factory/cli/internal/adapters/githubcontent",
     "//factory/cli/internal/adapters/githubrepo",
+    "//factory/cli/internal/cmd/guard",
     "//factory/cli/internal/cmd/review",
     "//factory/cli/internal/contentports",
     "//factory/cli/internal/contentschemas",
     "//factory/cli/internal/domain/agent",
     "//factory/cli/internal/domain/memory",
     "//factory/cli/internal/domain/repo",
+    "//factory/cli/internal/hookio",
 ]
 
 GO_TEST_TARGETS = [
@@ -38,7 +40,9 @@ GO_TEST_TARGETS = [
     "//factory/cli/internal/domain/repo:repo_test",
     "//factory/cli/internal/adapters/worktree:worktree_test",
     "//factory/cli/internal/cli:cli_test",
+    "//factory/cli/internal/cmd/guard:guard_test",
     "//factory/cli/internal/cmd/review:review_test",
+    "//factory/cli/internal/hookio:hookio_test",
     "//factory/cli/internal/contentschemas:contentschemas_test",
     "//factory/cli/internal/e2e:e2e_test",
 ]

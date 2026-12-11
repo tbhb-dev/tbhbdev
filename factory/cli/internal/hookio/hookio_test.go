@@ -31,6 +31,8 @@ func TestDecode(t *testing.T) {
 		{"codex", hookio.Codex, claudePayload, hookio.Event{Tool: "Bash", Command: "ls", Cwd: "/work"}},
 		{"antigravity", hookio.Antigravity, agyPayload, hookio.Event{Tool: "run_command", Command: "ls", Cwd: "/work"}},
 		{"antigravity top-level tool", hookio.Antigravity, `{"toolName":"x","cwd":"/c"}`, hookio.Event{Tool: "x", Cwd: "/c"}},
+		{"claude file tool", hookio.Claude, `{"tool_name":"Write","tool_input":{"file_path":"/a/b.md"}}`, hookio.Event{Tool: "Write", Path: "/a/b.md"}},
+		{"antigravity edit", hookio.Antigravity, `{"toolCall":{"name":"write_to_file","args":{"TargetFile":"/a/b.md"}}}`, hookio.Event{Tool: "write_to_file", Path: "/a/b.md"}},
 		{"empty object", hookio.Claude, `{}`, hookio.Event{}},
 		{"wrong field types", hookio.Claude, `{"tool_name":1,"tool_input":[],"cwd":{}}`, hookio.Event{}},
 		{"empty workspaces", hookio.Antigravity, `{"workspacePaths":[]}`, hookio.Event{}},

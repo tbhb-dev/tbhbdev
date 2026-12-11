@@ -41,8 +41,17 @@ var (
 type Event struct {
 	Tool    string
 	Command string
+	Path    string
 	Cwd     string
 }
+
+// claudePathKeys and antigravityPathKeys list the tool input fields that name the edited file.
+var (
+	claudePathKeys = []string{"file_path", "notebook_path", "path"}
+	antigravityPathKeys = []string{
+		"Path", "TargetFile", "AbsolutePath", "target_file", "file_path", "filePath", "path",
+	}
+)
 
 // Decode reads one payload for harness from r. It returns an Event or an
 // error; no input makes it panic.
@@ -71,7 +80,10 @@ func Decode(harness Harness, r io.Reader) (Event, error) {
 
 	input, _ := fields["tool_input"].(map[string]any)
 
-	return Event{Tool: str(fields["tool_name"]), Command: str(input["command"]), Cwd: str(fields["cwd"])}, nil
+	return Event{
+		Tool: str(fields["tool_name"]), Command: str(input["command"]),
+		Path: firstString(input, claudePathKeys), Cwd: str(fields["cwd"]),
+	}, nil
 }
 
 // Read decodes a payload and, when it fails in a failClosed hook, writes the
@@ -79,17 +91,26 @@ func Decode(harness Harness, r io.Reader) (Event, error) {
 func Read(harness Harness, r io.Reader, w io.Writer, failClosed bool) (Event, error) {
 	event, err := Decode(harness, r)
 	if err != nil && failClosed {
-		reply := []byte(`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"` + blockReason + `"}}` + "\n")
-		if harness == Antigravity {
-			reply = []byte(`{"decision":"deny","reason":"` + blockReason + `"}` + "\n")
-		}
-
-		if _, werr := w.Write(reply); werr != nil {
-			err = errors.Join(err, werr)
-		}
+		err = errors.Join(err, Deny(harness, w, blockReason))
 	}
 
 	return event, err
+}
+
+// Deny writes the reply that blocks the tool call with reason, in the harness's own protocol.
+func Deny(harness Harness, w io.Writer, reason string) error {
+	reply := map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
+	}}
+	if harness == Antigravity {
+		reply = map[string]any{"decision": "deny", "reason": reason}
+	}
+
+	if err := json.NewEncoder(w).Encode(reply); err != nil {
+		return fmt.Errorf("write block reply: %w", err)
+	}
+
+	return nil
 }
 
 func antigravityEvent(fields map[string]any) Event {
@@ -110,7 +131,18 @@ func antigravityEvent(fields map[string]any) Event {
 		cwd = str(workspaces[0])
 	}
 
-	return Event{Tool: tool, Command: str(args["CommandLine"]), Cwd: cwd}
+	return Event{Tool: tool, Command: str(args["CommandLine"]), Path: firstString(args, antigravityPathKeys), Cwd: cwd}
+}
+
+// firstString returns the first non-empty string among the keys of fields.
+func firstString(fields map[string]any, keys []string) string {
+	for _, key := range keys {
+		if value := str(fields[key]); value != "" {
+			return value
+		}
+	}
+
+	return ""
 }
 
 func str(v any) string {
