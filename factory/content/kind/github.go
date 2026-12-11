@@ -5,6 +5,7 @@ package kind
 
 import (
 	"bytes"
+	"strings"
 
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
 )
@@ -34,6 +35,41 @@ func ReviewComment() Kind {
 // IssueComment describes a comment on an issue.
 func IssueComment() Kind {
 	return commentDraft("issue-comment")
+}
+
+// Release describes the draft of a release of tag: the first heading is the tag and the notes
+// beneath it name the version, which is the tag without its leading "v".
+func Release(tag string) Kind {
+	entry := titledDraft(ref.Release)
+
+	validateTitled := entry.Validate
+	entry.Validate = func(subject Subject) []Finding {
+		if findings := validateTitled(subject); len(findings) != 0 {
+			return findings
+		}
+
+		var notes []byte
+
+		for _, section := range subject.Document.Sections() {
+			switch {
+			case section.Level() == 1 && section.Title() != tag:
+				return []Finding{{Section: section.Title(), Message: "the title must be " + tag, Severity: Error}}
+			case section.Level() == 1:
+				_, rest, _ := bytes.Cut(section.Raw(), []byte("\n"))
+				notes = append(notes, rest...)
+			default:
+				notes = append(notes, section.Raw()...)
+			}
+		}
+
+		if !bytes.Contains(notes, []byte(strings.TrimPrefix(tag, "v"))) {
+			return []Finding{{Section: "", Message: "the notes must name the version", Severity: Error}}
+		}
+
+		return nil
+	}
+
+	return entry
 }
 
 func titledDraft(name ref.KindName) Kind {

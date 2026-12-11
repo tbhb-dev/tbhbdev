@@ -97,3 +97,30 @@ func TestGitHubBodyFindings(t *testing.T) {
 		})
 	}
 }
+
+func TestReleaseTitleAndNotes(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		name, body  string
+		wantFinding bool
+	}{
+		{"title and notes", "# v1.2.3\n\nSkeleton release 1.2.3.\n", false},
+		{"another version", "# v1.2.4\n\nSkeleton release 1.2.4.\n", true},
+		{"no notes", "# v1.2.3\n", true},
+		{"no title", "Skeleton release 1.2.3.\n", true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			var subject kind.Subject
+
+			subject.Document = doc.Parse([]byte(testCase.body), doc.Markdown)
+			findings := kind.Release("v1.2.3").Validate(subject)
+
+			if (len(findings) != 0) != testCase.wantFinding {
+				t.Errorf("Validate() = %v, want finding: %t", findings, testCase.wantFinding)
+			}
+		})
+	}
+}
