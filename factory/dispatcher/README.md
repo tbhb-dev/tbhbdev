@@ -12,12 +12,12 @@ Build the binary with `bazelisk build //factory/dispatcher/cmd/tbhbdev-dispatche
 
 ## Routing
 
-`internal/domain/route` applies a routing table to one stored event. Each matching rule ends done, parked, or pending.
+`internal/domain/route` applies a routing table to one stored event. Each matching rule finishes, parks, or stays pending.
 
-- The dispatcher acknowledges an event when every rule is done or parked.
-- A pending rule makes the dispatcher redeliver the whole event, with a backoff that doubles from 1 second to 5 minutes.
-- The `Parks` port records a parked rule, and redelivery skips it.
-- A rule with `Live` unset, or any rule while the dispatcher is off, logs its decision and makes no Temporal call.
-- The workflow input carries routing fields, stays under 8 KiB, and never holds the payload.
+- The dispatcher acknowledges an event once every rule has finished or parked.
+- A pending rule makes the dispatcher redeliver the whole event. The delay doubles from 1 second to 5 minutes.
+- The `Parks` port records a parked rule, and redelivery skips that rule.
+- A rule without `Live`, and every rule while the dispatcher is off, logs its decision and doesn't call Temporal.
+- The workflow input holds routing fields only, stays under 8 KiB, and never includes the payload.
 
 The package takes its Temporal client and park store as ports. The `serve` command doesn't consume `EVENTS` yet.
