@@ -19,10 +19,8 @@ import (
 	versioncmd "go.tbhb.dev/tbhbdev/factory/workflows/internal/cmd/version"
 )
 
-const (
-	exitFailure = 1
-	exitUsage   = 2
-)
+// exitUsage is the status for a usage error. The shared exit classes use 2 for interruption, so usage maps here.
+const exitUsage = 2
 
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
@@ -37,7 +35,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 
 	writer, err := output.Resolve(nil, output.Plain, env, streams)
 	if err != nil {
-		return report(writer, err, exitFailure)
+		return report(writer, err, errs.ExitCode(err).Int())
 	}
 
 	root := command.NewRoot(command.Options{
@@ -57,12 +55,12 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	})
 	root.Args = func(_ *cobra.Command, args []string) error {
 		if len(args) > 0 {
-			return fmt.Errorf("unknown leaf %q: %w", args[0], errUsage)
+			return &errs.FlagError{Err: fmt.Errorf("unknown leaf %q: %w", args[0], errUsage)}
 		}
 
 		return nil
 	}
-	root.RunE = func(*cobra.Command, []string) error { return errUsage }
+	root.RunE = func(*cobra.Command, []string) error { return &errs.FlagError{Err: errUsage} }
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &errs.FlagError{Err: err} })
 	root.SetArgs(args)
 	root.SetOut(stdout)
@@ -77,7 +75,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	}
 
 	code := errs.ExitCode(err).Int()
-	if errors.Is(err, errUsage) {
+	if _, usage := errors.AsType[*errs.FlagError](err); usage {
 		code = exitUsage
 	}
 
@@ -88,7 +86,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 func report(writer output.Writer, err error, code int) int {
 	diagnosticErr := writer.Diagnostic(fmt.Errorf("tbhbdev-workflows: %w", err))
 	if diagnosticErr != nil {
-		return exitFailure
+		return errs.ExitFailure.Int()
 	}
 
 	return code

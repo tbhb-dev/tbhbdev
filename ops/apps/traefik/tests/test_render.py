@@ -92,10 +92,11 @@ def test_routes_send_each_name_and_path_to_its_service(
     rules = {name: router["rule"] for name, router in http["routers"].items()}
     assert rules == {
         "web": f"Host(`{domain}`)",
-        "frontend": f"Host(`{domain}`) && PathPrefix(`/api/v1/`)",
-        "api": f"Host(`{domain}`) && PathPrefix(`/api`)",
+        "bff": (
+            f"Host(`{domain}`) && (PathPrefix(`/api/v1/`) || Path(`/api/v1`)"
+            " || PathPrefix(`/auth/`))"
+        ),
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
-        "auth": f"Host(`{domain}`) && PathPrefix(`/auth`)",
         "temporal-ui": f"Host(`temporal.{domain}`)",
     }
     urls = {
@@ -104,22 +105,17 @@ def test_routes_send_each_name_and_path_to_its_service(
     }
     assert urls == {
         "web": "http://caddy:8080",
-        "frontend": "http://frontend:8080",
-        "api": "http://api:8000",
+        "bff": "http://bff-web:8080",
         "events": "http://events:8000",
-        "auth": "http://auth:8000",
         "temporal-ui": "http://temporal-ui:8080",
     }
     for name, router in http["routers"].items():
         assert router["service"] == name
         assert router["entryPoints"] == ["websecure"]
-    # The web API prefix is nested inside the general API prefix.
+    # The BFF paths are nested inside the catch-all, so they must win.
     routers = http["routers"]
-    assert (
-        routers["frontend"]["priority"]
-        > routers["api"]["priority"]
-        > routers["web"]["priority"]
-    )
+    assert routers["bff"]["priority"] == 10
+    assert routers["web"]["priority"] == 1
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
