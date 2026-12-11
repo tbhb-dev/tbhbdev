@@ -200,6 +200,7 @@ ops_py_test(
     data = TEST_DATA + [
         "//:mise.lock",
         "//:mise.toml",
+        "//ops/apps/nats:nats.conf.j2",
         "//ops/apps/temporal:compose.yaml",
     ],
     paths = HOST_AND_SERVICES_TESTS,
