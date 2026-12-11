@@ -68,9 +68,6 @@ func githubIntake(tb testing.TB, patterns string, store intake.Store, logs io.Wr
 func TestGitHubIntake(t *testing.T) {
 	t.Parallel()
 
-	const raw = `{ "repository":{"full_name":"org/repo"}, "action":"opened",` +
-		`"pull_request":{"number":7,"head":{"sha":"abc"}} }`
-
 	var stored envelope.Envelope
 
 	github := githubIntake(t, "org/repo", func(_ context.Context, event envelope.Envelope) error {
@@ -79,47 +76,39 @@ func TestGitHubIntake(t *testing.T) {
 		return nil
 	}, io.Discard)
 	handler := Public(github, []byte(key))
+
+	// Spacing and key order are kept.
+	const raw = `{ "repository":{"full_name":"org/repo"}, "action":"opened" }`
+
 	status(t, handler, signed(t, raw), http.StatusAccepted)
 
-	if string(stored.Payload) != raw || stored.Projected != nil || stored.Repository == nil ||
-		*stored.Repository != "org/repo" || stored.Subject() != "events.github.pull_request" {
+	if string(stored.Payload) != raw || stored.Subject() != "events.github.pull_request" {
 		t.Fatalf("unexpected GitHub envelope: %+v", stored)
 	}
 
-	const prefix = `{"action":"labeled","after":"abc",` +
-		`"check_run":{"name":"test","conclusion":"success","head_sha":"abc","extra":true},` +
-		`"check_suite":{"conclusion":"failure","head_sha":"abc"},"workflow_job":{"name":"test","head_sha":"abc"},` +
-		`"workflow_run":{"path":"workflow.yml","head_sha":"abc"},"sender":{"login":"sam"},` +
-		`"issue":{"number":7,"labels":[{"name":"fix"}]},"label":{"name":"fix"},` +
-		`"pull_request":{"number":7,"head":{"sha":"abc"}},"padding":"`
+	// A ping and a future event name publish too.
+	for _, name := range []string{"ping", "future_event"} {
+		req := signed(t, "{}")
+		req.Header.Set(eventHeader, name)
+		status(t, handler, req, http.StatusAccepted)
 
-	const suffix = `"}`
-
-	const bodyCap = 960 << 10
-
-	boundary := prefix + strings.Repeat("x", bodyCap-len(prefix)-len(suffix)) + suffix
-	status(t, handler, signed(t, boundary), http.StatusAccepted)
-
-	if stored.Projected != nil || string(stored.Payload) != boundary {
-		t.Fatal("body at the projection threshold changed")
+		if stored.Subject() != "events.github."+name {
+			t.Fatalf("subject %q for %s", stored.Subject(), name)
+		}
 	}
 
-	large := boundary + " "
+	// A 25 MB body publishes byte for byte; one past the budget does not.
+	const (
+		prefix = `{"repository":{"full_name":"org/repo"},"padding":"`
+		suffix = `"}`
+	)
+
+	large := prefix + strings.Repeat("x", 25_000_000-len(prefix)-len(suffix)) + suffix
 	status(t, handler, signed(t, large), http.StatusAccepted)
 
-	const want = `{"action":"labeled","after":"abc",` +
-		`"check_run":{"conclusion":"success","head_sha":"abc","name":"test"},` +
-		`"check_suite":{"conclusion":"failure","head_sha":"abc"},"issue":{"number":7,"labels":[{"name":"fix"}]},` +
-		`"label":{"name":"fix"},"pull_request":{"head":{"sha":"abc"},"number":7},"sender":{"login":"sam"},` +
-		`"truncated":true,"workflow_job":{"head_sha":"abc","name":"test"},` +
-		`"workflow_run":{"head_sha":"abc","path":"workflow.yml"}}`
-
-	if string(stored.Projected) != want || string(stored.Payload) != large {
-		t.Fatalf("unexpected projection or modified signed bytes: %s", stored.Projected)
+	if string(stored.Payload) != large {
+		t.Fatal("25 MB body changed")
 	}
-
-	invalid := strings.Replace(large, `"number":7`, `"number":"7"`, 1)
-	status(t, handler, signed(t, invalid), http.StatusBadRequest)
 }
 
 func TestGitHubRepositoryFiltering(t *testing.T) {
@@ -198,7 +187,6 @@ func TestGitHubRejections(t *testing.T) {
 		{"{}", deliveryHeader, "", http.StatusBadRequest},
 		{"", "", "", http.StatusBadRequest},
 		{"{", "", "", http.StatusBadRequest},
-		{"{}", eventHeader, "ping", http.StatusAccepted},
 		{`{"repository":{}}`, "", "", http.StatusAccepted},
 	} {
 		req := signed(t, test.body)
@@ -214,11 +202,11 @@ func TestGitHubRejections(t *testing.T) {
 	status(t, handler, broken, http.StatusBadRequest)
 
 	oversize := httptest.NewRequestWithContext(t.Context(), http.MethodPost, githubPath, nil)
-	oversize.ContentLength = (6 << 20) + 1
+	oversize.ContentLength = envelope.MaxBody + 1
 	status(t, handler, oversize, http.StatusRequestEntityTooLarge)
 
 	oversize.ContentLength = -1
-	oversize.Body = io.NopCloser(strings.NewReader(strings.Repeat("x", (6<<20)+1)))
+	oversize.Body = io.NopCloser(strings.NewReader(strings.Repeat("x", envelope.MaxBody+1)))
 	status(t, handler, oversize, http.StatusRequestEntityTooLarge)
 
 	get := httptest.NewRequestWithContext(t.Context(), http.MethodGet, githubPath, nil)

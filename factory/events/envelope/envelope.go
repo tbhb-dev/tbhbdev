@@ -1,32 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package envelope defines the event envelope, its subject, the event and
-// delivery patterns, and the body hash.
+// Package envelope defines the event envelope, its headers and subject, the
+// size limits, the event and delivery patterns, and the body hash.
 package envelope
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
 )
 
 const (
-	// Type is the value of the envelope's type field.
-	Type = "event"
 	// GrafanaProvider names the provider whose events are dotted.
 	GrafanaProvider = "grafana"
 	// BodyHashHeader is the message header that carries the body hash.
 	BodyHashHeader = "Event-Body-SHA256"
 
-	subjectPrefix   = "events."
-	encodedFields   = 6
-	repositoryField = 4
+	// MaxMessage is the largest message the stream and the server accept.
+	MaxMessage = 26 << 20
+	// HeaderReserve is the part of MaxMessage kept for headers.
+	HeaderReserve = 64 << 10
+	// MaxBody is the largest body that can be published with its headers.
+	MaxBody = MaxMessage - HeaderReserve
+
+	subjectPrefix = "events."
 )
 
 var (
@@ -39,51 +40,28 @@ var (
 	githubDelivery = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 )
 
-// Envelope is one event as stored and delivered.
+// Envelope is one verified delivery: its metadata and the exact request bytes.
 type Envelope struct {
-	Type       string
 	Provider   string
 	Event      string
 	Delivery   string
-	Repository *string
 	ReceivedAt string
 	// Payload is the provider body, kept as the bytes that were signed.
 	Payload []byte
-	// Projected replaces Payload in the encoding when it is not nil.
-	Projected []byte
 }
 
-// Encode returns the envelope as JSON with the payload appended as it is, so
-// a full payload keeps its signed bytes.
-func (e Envelope) Encode() ([]byte, error) {
-	var repository string
-	if e.Repository != nil {
-		repository = *e.Repository
+// Headers returns the message headers that carry the delivery metadata, so
+// the body stays the request bytes. The envelope exists only for a request
+// whose signature was verified.
+func (e Envelope) Headers() map[string]string {
+	return map[string]string{
+		"Event-Provider":           e.Provider,
+		"Event-Name":               e.Event,
+		"Event-Delivery":           e.Delivery,
+		"Event-Received-At":        e.ReceivedAt,
+		"Event-Signature-Verified": "true",
+		BodyHashHeader:             BodyHash(e.Payload),
 	}
-
-	fields := make([]string, 0, encodedFields)
-
-	for _, value := range []string{e.Type, e.Provider, e.Event, e.Delivery, repository, e.ReceivedAt} {
-		quoted, err := json.Marshal(value)
-		if err != nil {
-			return nil, fmt.Errorf("encode envelope field: %w", err)
-		}
-
-		fields = append(fields, string(quoted))
-	}
-
-	if e.Repository == nil {
-		fields[repositoryField] = "null"
-	}
-
-	payload := e.Payload
-	if e.Projected != nil {
-		payload = e.Projected
-	}
-
-	return []byte(`{"type":` + fields[0] + `,"provider":` + fields[1] + `,"event":` + fields[2] +
-		`,"delivery":` + fields[3] + `,"repository":` + fields[repositoryField] +
-		`,"received_at":` + fields[5] + `,"payload":` + string(payload) + "}"), nil
 }
 
 // Subject returns the subject the envelope is published on.
