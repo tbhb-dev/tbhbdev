@@ -47,7 +47,16 @@ const (
 		"arm64=7102b41f10d0d84d6f3dab0c2153f8335d358e5592e774e43d10505279a1ef05"
 )
 
+// tokenURL asks the registry for an anonymous pull token; it holds no credential.
+//
+//nolint:gosec // The URL names the registry scope, not a secret.
+const tokenURL = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/postgres:pull"
+
 var (
+	errNoPin  = errors.New("no postgres:19 digest pin")
+	errStatus = errors.New("unexpected status")
+	errDigest = errors.New("digest mismatch")
+
 	imagePin = regexp.MustCompile(`(?m)^FROM postgres:19@(sha256:[0-9a-f]{64}) AS builder$`)
 	// The image's own C library and loader stay out: the host supplies them.
 	hostLibs = regexp.MustCompile(`^(ld-linux|lib(c|m|dl|pthread|rt|resolv|util|nsl|nss_[a-z]+))[.-]`)
@@ -108,10 +117,8 @@ func runWithPostgres(m *testing.M) int {
 		Version("19.0.0").
 		Port(uint32(port)).
 		Supervisor(helper).
-		Provider(embeddedpostgres.ProviderFunc(func(ctx context.Context, _ embeddedpostgres.BinaryRequest) (*embeddedpostgres.Installation, error) {
-			return unpackImage(ctx, filepath.Join(dir, "image"))
-		})).
-		Storage(embeddedpostgres.Storage{WorkDir: filepath.Join(dir, "run")}).
+		Provider(embeddedpostgres.ProviderFunc(image(filepath.Join(dir, "image")))).
+		Storage(embeddedpostgres.Storage{CacheDir: "", WorkDir: filepath.Join(dir, "run"), DataDir: ""}).
 		Environment("LD_LIBRARY_PATH=" + filepath.Join(dir, "image/usr/lib", triplet())).
 		StartTimeout(startTimeout)
 
@@ -143,6 +150,13 @@ func warn(what string, err error) {
 	}
 }
 
+// image makes the provider that unpacks the image into root.
+func image(root string) func(context.Context, embeddedpostgres.BinaryRequest) (*embeddedpostgres.Installation, error) {
+	return func(ctx context.Context, _ embeddedpostgres.BinaryRequest) (*embeddedpostgres.Installation, error) {
+		return unpackImage(ctx, root)
+	}
+}
+
 // triplet names the image's library folder for this architecture.
 func triplet() string {
 	if runtime.GOARCH == "arm64" {
@@ -156,7 +170,7 @@ func triplet() string {
 func fetchSupervisor(ctx context.Context, dest string) (string, error) {
 	var want string
 
-	for _, pair := range strings.Fields(supervisorSums) {
+	for pair := range strings.FieldsSeq(supervisorSums) {
 		if arch, sum, ok := strings.Cut(pair, "="); ok && arch == runtime.GOARCH {
 			want = sum
 		}
@@ -164,19 +178,18 @@ func fetchSupervisor(ctx context.Context, dest string) (string, error) {
 
 	name := "embedded-postgres_linux_" + runtime.GOARCH
 
-	body, err := get(ctx, supervisor+name, "", "")
+	data, err := get(ctx, supervisor+name, "", "sha256:"+want)
 	if err != nil {
 		return "", err
 	}
 
-	defer func() { warn("close the supervisor download", body.Close()) }()
-
-	data, err := readVerified(body, "sha256:"+want)
+	//nolint:gosec // The supervisor is an executable the test starts.
+	err = os.WriteFile(dest, data, 0o700)
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", name, err)
+		return "", fmt.Errorf("write the supervisor: %w", err)
 	}
 
-	return dest, os.WriteFile(dest, data, 0o700)
+	return dest, nil
 }
 
 // unpackImage fetches the digest-pinned postgres:19 image of ops/apps/postgres and unpacks the Postgres
@@ -187,19 +200,21 @@ func unpackImage(ctx context.Context, root string) (*embeddedpostgres.Installati
 		return nil, err
 	}
 
-	token, err := registryToken(ctx)
+	var reply struct{ Token string }
+
+	err = getJSON(ctx, tokenURL, "", "", &reply)
 	if err != nil {
 		return nil, err
 	}
 
 	var index struct {
 		Manifests []struct {
-			Digest   string `json:"digest"`
+			Digest   string
 			Platform struct{ OS, Architecture string }
 		}
 	}
 
-	err = getJSON(ctx, "manifests/"+pin, token, pin, &index)
+	err = getJSON(ctx, registry+"manifests/"+pin, reply.Token, pin, &index)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +223,7 @@ func unpackImage(ctx context.Context, root string) (*embeddedpostgres.Installati
 
 	for _, entry := range index.Manifests {
 		if entry.Platform.OS == "linux" && entry.Platform.Architecture == runtime.GOARCH {
-			err = getJSON(ctx, "manifests/"+entry.Digest, token, entry.Digest, &manifest)
+			err = getJSON(ctx, registry+"manifests/"+entry.Digest, reply.Token, entry.Digest, &manifest)
 			if err != nil {
 				return nil, err
 			}
@@ -217,39 +232,40 @@ func unpackImage(ctx context.Context, root string) (*embeddedpostgres.Installati
 
 	err = os.MkdirAll(root, 0o700)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("make the image folder: %w", err)
 	}
 
 	files, err := os.OpenRoot(root)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open the image folder: %w", err)
 	}
 
-	defer func() { warn("close the image root", files.Close()) }()
+	defer func() { warn("close the image folder", files.Close()) }()
 
 	for _, layer := range manifest.Layers {
-		err = extractLayer(ctx, files, layer.Digest, token)
+		err = extractLayer(ctx, files, layer.Digest, reply.Token)
 		if err != nil {
 			return nil, fmt.Errorf("layer %s: %w", layer.Digest, err)
 		}
 	}
 
-	return &embeddedpostgres.Installation{Dir: filepath.Join(root, "usr/lib/postgresql/19")}, nil
+	return &embeddedpostgres.Installation{Dir: filepath.Join(root, "usr/lib/postgresql/19"), Release: nil}, nil
 }
 
 // imageDigest reads the postgres image digest from the Dockerfile that builds the shared image.
 func imageDigest() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("find the test folder: %w", err)
 	}
 
 	for {
+		//nolint:gosec // The path is the repository Dockerfile under a parent of the test folder.
 		text, readErr := os.ReadFile(filepath.Join(dir, dockerfile))
 		if readErr == nil {
 			match := imagePin.FindSubmatch(text)
 			if match == nil {
-				return "", fmt.Errorf("%s has no postgres:19 digest pin", dockerfile)
+				return "", fmt.Errorf("%w in %s", errNoPin, dockerfile)
 			}
 
 			return string(match[1]), nil
@@ -265,94 +281,73 @@ func imageDigest() (string, error) {
 	}
 }
 
-func registryToken(ctx context.Context) (string, error) {
-	var reply struct{ Token string }
-
-	err := getJSON(
-		ctx,
-		"https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/postgres:pull",
-		"",
-		"",
-		&reply,
-	)
-
-	return reply.Token, err
-}
-
-// get opens url, with a bearer token when there is one.
-func get(ctx context.Context, url, token, accept string) (io.ReadCloser, error) {
+// open starts a GET of url, with a bearer token when there is one.
+func open(ctx context.Context, url, token string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the request: %w", err)
 	}
 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
-	req.Header.Set("Accept", accept)
+	req.Header.Set("Accept", "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json")
 
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get %s: %w", url, err)
 	}
 
 	if res.StatusCode != http.StatusOK {
 		warn("close the response", res.Body.Close())
 
-		return nil, fmt.Errorf("get %s: %s", url, res.Status)
+		return nil, fmt.Errorf("get %s: %w: %s", url, errStatus, res.Status)
 	}
 
 	return res.Body, nil
 }
 
-// getJSON decodes a registry document. A relative path is read from the postgres repository and its bytes
-// must hash to digest.
-func getJSON(ctx context.Context, url, token, digest string, out any) error {
-	if digest != "" {
-		url = registry + url
-	}
-
-	body, err := get(ctx, url, token, "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json")
-	if err != nil {
-		return err
-	}
-
-	defer func() { warn("close the response", body.Close()) }()
-
-	data := []byte(nil)
-
-	if digest == "" {
-		data, err = io.ReadAll(body)
-	} else {
-		data, err = readVerified(body, digest)
-	}
-
-	if err != nil {
-		return err
-	}
-
-	return json.Unmarshal(data, out)
-}
-
-// readVerified reads all of r and fails unless its bytes hash to the sha256 digest.
-func readVerified(r io.Reader, digest string) ([]byte, error) {
-	data, err := io.ReadAll(r)
+// get reads url in full. When digest is set the bytes must hash to it.
+func get(ctx context.Context, url, token, digest string) ([]byte, error) {
+	body, err := open(ctx, url, token)
 	if err != nil {
 		return nil, err
 	}
 
+	defer func() { warn("close the response", body.Close()) }()
+
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", url, err)
+	}
+
 	sum := sha256.Sum256(data)
-	if got := "sha256:" + hex.EncodeToString(sum[:]); got != digest {
-		return nil, fmt.Errorf("digest %s, want %s", got, digest)
+	if got := "sha256:" + hex.EncodeToString(sum[:]); digest != "" && got != digest {
+		return nil, fmt.Errorf("%s: %w: %s, want %s", url, errDigest, got, digest)
 	}
 
 	return data, nil
 }
 
+// getJSON decodes the JSON document at url, which must hash to digest when it is set.
+func getJSON(ctx context.Context, url, token, digest string, out any) error {
+	data, err := get(ctx, url, token, digest)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(data, out)
+	if err != nil {
+		return fmt.Errorf("decode %s: %w", url, err)
+	}
+
+	return nil
+}
+
 // extractLayer downloads one image layer, verifies it, and unpacks what Postgres needs into root.
 func extractLayer(ctx context.Context, root *os.Root, digest, token string) error {
-	body, err := get(ctx, registry+"blobs/"+digest, token, "")
+	body, err := open(ctx, registry+"blobs/"+digest, token)
 	if err != nil {
 		return err
 	}
@@ -360,10 +355,11 @@ func extractLayer(ctx context.Context, root *os.Root, digest, token string) erro
 	defer func() { warn("close the layer", body.Close()) }()
 
 	hash := sha256.New()
+	tee := io.TeeReader(body, hash)
 
-	zipped, err := gzip.NewReader(io.TeeReader(body, hash))
+	zipped, err := gzip.NewReader(tee)
 	if err != nil {
-		return err
+		return fmt.Errorf("unzip: %w", err)
 	}
 
 	reader := tar.NewReader(zipped)
@@ -375,7 +371,7 @@ func extractLayer(ctx context.Context, root *os.Root, digest, token string) erro
 		}
 
 		if nextErr != nil {
-			return nextErr
+			return fmt.Errorf("read the layer: %w", nextErr)
 		}
 
 		err = extractEntry(root, header, reader)
@@ -384,13 +380,13 @@ func extractLayer(ctx context.Context, root *os.Root, digest, token string) erro
 		}
 	}
 
-	_, err = io.Copy(io.Discard, zipped)
+	_, err = io.Copy(io.Discard, tee)
 	if err != nil {
-		return err
+		return fmt.Errorf("finish the layer: %w", err)
 	}
 
 	if got := "sha256:" + hex.EncodeToString(hash.Sum(nil)); got != digest {
-		return fmt.Errorf("digest %s, want %s", got, digest)
+		return fmt.Errorf("%w: %s, want %s", errDigest, got, digest)
 	}
 
 	return nil
@@ -406,39 +402,42 @@ func extractEntry(root *os.Root, header *tar.Header, reader io.Reader) error {
 
 	err := root.MkdirAll(path.Dir(name), 0o755)
 	if err != nil {
-		return err
+		return fmt.Errorf("make the folder: %w", err)
 	}
 
 	switch header.Typeflag {
-	case tar.TypeDir:
-		return root.MkdirAll(name, 0o755)
 	case tar.TypeReg:
 		file, openErr := root.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(header.Mode&0o777)|0o200)
 		if openErr != nil {
-			return openErr
+			return fmt.Errorf("create the file: %w", openErr)
 		}
 
-		_, err = io.Copy(file, reader)
+		_, err = io.CopyN(file, reader, header.Size)
 
 		return errors.Join(err, file.Close())
 	case tar.TypeSymlink:
 		warn("replace the symlink", root.RemoveAll(name))
 
-		return root.Symlink(header.Linkname, name)
+		err = root.Symlink(header.Linkname, name)
 	case tar.TypeLink:
 		warn("replace the link", root.RemoveAll(name))
 
-		return root.Link(path.Clean(header.Linkname), name)
+		err = root.Link(path.Clean(header.Linkname), name)
 	default:
-		return nil
 	}
+
+	if err != nil {
+		return fmt.Errorf("link: %w", err)
+	}
+
+	return nil
 }
 
 // createOwner creates the login that owns each test database: it cannot be a superuser or create roles or databases.
 func createOwner(ctx context.Context, port string) error {
 	admin, err := sql.Open("postgres", fmt.Sprintf(adminURL, port))
 	if err != nil {
-		return err
+		return fmt.Errorf("open admin connection: %w", err)
 	}
 
 	defer func() { warn("close admin connection", admin.Close()) }()
@@ -447,8 +446,11 @@ func createOwner(ctx context.Context, port string) error {
 		ctx,
 		"CREATE ROLE "+ownerRole+" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD 'owner'",
 	)
+	if err != nil {
+		return fmt.Errorf("create the role: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 // newDatabase creates an empty database owned by the owner role and returns its address as that role
@@ -562,7 +564,13 @@ func TestOwnerIsNotPrivileged(t *testing.T) {
 	if err != nil || !strings.HasPrefix(version, "19") || user != ownerRole || super || createDB || createRole {
 		t.Fatalf(
 			"version %s, user %s, super %t, createdb %t, createrole %t, error %v, want postgres 19 and %s with no right",
-			version, user, super, createDB, createRole, err, ownerRole,
+			version,
+			user,
+			super,
+			createDB,
+			createRole,
+			err,
+			ownerRole,
 		)
 	}
 
