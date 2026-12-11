@@ -127,9 +127,14 @@ func (a *agent) reconcile() error {
 	if lock.Environment != a.Environment {
 		return fmt.Errorf("lock environment %q does not match %q", lock.Environment, a.Environment)
 	}
-	for component, image := range lock.Images {
-		if !pinnedImage.MatchString(image) || a.Compose[component] == "" || (component != "db" && a.Checks[component] == "") {
-			return fmt.Errorf("invalid image or missing configuration for %q", component)
+	for _, component := range rolloutOrder(lock.Images) {
+		switch {
+		case !pinnedImage.MatchString(lock.Images[component]):
+			return fmt.Errorf("component %q has an image not pinned by digest", component)
+		case a.Compose[component] == "":
+			return fmt.Errorf("component %q has no compose file in the agent configuration", component)
+		case component != "db" && a.Checks[component] == "":
+			return fmt.Errorf("component %q has no check URL in the agent configuration", component)
 		}
 	}
 	rejection := fmt.Sprintf("%x", sha256.Sum256(signed.Payload))

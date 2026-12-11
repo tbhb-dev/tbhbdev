@@ -17,6 +17,8 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
+
 	"go.tbhb.dev/tbhbdev/factory/events/envelope"
 	"go.tbhb.dev/tbhbdev/factory/events/internal/domain/intake"
 )
@@ -57,7 +59,7 @@ func status(t *testing.T, handler http.Handler, req *http.Request, want int) {
 func githubIntake(tb testing.TB, patterns string, store intake.Store, logs io.Writer) intake.GitHub {
 	tb.Helper()
 
-	repositories, err := intake.ParseRepositories(patterns)
+	repositories, err := repofilter.Parse(patterns)
 	if err != nil {
 		tb.Fatalf("parse repository patterns: %v", err)
 	}

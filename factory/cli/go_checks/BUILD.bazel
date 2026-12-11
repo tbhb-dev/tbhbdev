@@ -19,6 +19,7 @@ GO_TARGETS = [
     "//factory/cli/internal/adapters/cuevet",
     "//factory/cli/internal/adapters/githubcontent",
     "//factory/cli/internal/adapters/githubrepo",
+    "//factory/cli/internal/cmd/review",
     "//factory/cli/internal/contentports",
     "//factory/cli/internal/contentschemas",
     "//factory/cli/internal/domain/agent",
@@ -35,6 +36,7 @@ GO_TEST_TARGETS = [
     "//factory/cli/internal/domain/repo:repo_test",
     "//factory/cli/internal/adapters/worktree:worktree_test",
     "//factory/cli/internal/cli:cli_test",
+    "//factory/cli/internal/cmd/review:review_test",
     "//factory/cli/internal/contentschemas:contentschemas_test",
     "//factory/cli/internal/e2e:e2e_test",
 ]
@@ -45,7 +47,10 @@ go_arch_lint_test(
     srcs = GO_TARGETS + GO_TEST_TARGETS,
     config = "//factory/cli:.go-arch-lint.yml",
     go_mod = "//factory/cli:go.mod",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/content:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_fix_test(
@@ -54,7 +59,10 @@ go_fix_test(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/content:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 golangci_lint_test(
@@ -72,18 +80,26 @@ go_deadcode_test(
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = ["//factory/cli:go_files"],
+    srcs = [
+        "//factory/cli:go_files",
+        "//factory/content:module_files",
+    ],
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
+    siblings = ["//factory/content:go.mod"],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = ["//factory/cli:go_files"],
+    srcs = [
+        "//factory/cli:go_files",
+        "//factory/content:module_files",
+    ],
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
+    siblings = ["//factory/content:go.mod"],
 )
 
 # Every outcome of every condition in the repository name parser.
@@ -101,7 +117,10 @@ govulncheck(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/content:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 govulncheck_test(
@@ -111,7 +130,10 @@ govulncheck_test(
     go_mod = "//factory/cli:go.mod",
     go_sum = "//factory/cli:go.sum",
     proxy = "@cli_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/content:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 format_test(
@@ -150,7 +172,10 @@ go_arch_lint_test(
     srcs = GO_TARGETS + GO_TEST_TARGETS + ["//factory/cli/go_checks/fixtures/unclassified"],
     config = "//factory/cli:.go-arch-lint.yml",
     go_mod = "//factory/cli:go.mod",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/content:go.mod",
+        "//factory/support:go.mod",
+    ],
     tags = PROOF_TAGS,
 )
 
