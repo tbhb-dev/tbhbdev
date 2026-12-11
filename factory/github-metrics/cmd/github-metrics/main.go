@@ -43,6 +43,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -155,7 +156,9 @@ func run(ctx context.Context, addr, repositories string, log *slog.Logger) error
 		return errors.Join(err, repo.Close())
 	}
 
-	defer flushLogs(ctx, stdout, shutdownLogs)
+	clock := newShutdownClock(shutdownTimeout)
+
+	defer flushLogs(ctx, clock, stdout, shutdownLogs)
 
 	err = logRepairFloor(log, repo)
 	if err != nil {
@@ -164,11 +167,12 @@ func run(ctx context.Context, addr, repositories string, log *slog.Logger) error
 
 	srv := receiver.NewServer(addr, receiver.Handler(secret, repo, scope, log))
 
-	return errors.Join(serve(ctx, srv, repo, log, cfg, scope, backfillCfg, metrics), repo.Close())
+	return errors.Join(serve(ctx, clock, srv, repo, log, cfg, scope, backfillCfg, metrics), repo.Close())
 }
 
 func serve(
 	ctx context.Context,
+	clock *shutdownClock,
 	srv *http.Server,
 	repo *store.Bolt,
 	log *slog.Logger,
@@ -189,7 +193,7 @@ func serve(
 
 	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, cfg, scope, meter, repo, log)
 	if err != nil {
-		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		shutdownCtx, cancel := clock.context(ctx)
 		defer cancel()
 
 		return errors.Join(err, shutdownTelemetry(shutdownCtx))
@@ -216,7 +220,7 @@ func serve(
 
 	stop()
 
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	shutdownCtx, cancel := clock.context(ctx)
 	defer cancel()
 
 	<-backfillDone
@@ -230,11 +234,32 @@ func serve(
 	)
 }
 
-// flushLogs exports the records still batched, within the shutdown deadline. A
+// shutdownClock gives every shutdown step one shared deadline, fixed when the
+// first step asks for it, so the steps together stay within the timeout.
+type shutdownClock struct {
+	deadline time.Time
+	once     sync.Once
+	timeout  time.Duration
+}
+
+func newShutdownClock(timeout time.Duration) *shutdownClock {
+	return &shutdownClock{deadline: time.Time{}, once: sync.Once{}, timeout: timeout}
+}
+
+// context returns a context, detached from ctx's cancellation, that ends at the
+// shared deadline. A step that starts after the deadline gets a context that is
+// already done, so it returns at once.
+func (c *shutdownClock) context(ctx context.Context) (context.Context, context.CancelFunc) {
+	c.once.Do(func() { c.deadline = time.Now().Add(c.timeout) })
+
+	return context.WithDeadline(context.WithoutCancel(ctx), c.deadline)
+}
+
+// flushLogs exports the records still batched, within the shared shutdown deadline. A
 // failed export never changes the exit status: standard output has the records
 // and reports the failure without its text, which can name the collector.
-func flushLogs(ctx context.Context, stdout *slog.Logger, shutdown func(context.Context) error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+func flushLogs(ctx context.Context, clock *shutdownClock, stdout *slog.Logger, shutdown func(context.Context) error) {
+	ctx, cancel := clock.context(ctx)
 	defer cancel()
 
 	if shutdown(ctx) != nil {
