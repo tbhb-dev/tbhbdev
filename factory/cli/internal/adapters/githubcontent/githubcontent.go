@@ -152,8 +152,11 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 	return contentports.Payload{
 		Title: sealed.Title(),
 		Body:  string(body),
+		Head:  "",
+		Base:  "",
 		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
 		Seen:  sealed.Seen(),
+		Op:    contentports.OpIssue,
 	}
 }
 

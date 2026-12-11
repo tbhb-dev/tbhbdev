@@ -306,10 +306,8 @@ func (l live) Target(ctx context.Context, reference ref.Ref) (write.Target, erro
 	}, nil
 }
 
-func TestSendSealedIssueThroughTheAdapter(t *testing.T) {
-	t.Parallel()
-
-	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+func newSender(t *testing.T, srv *rig, audit io.Writer) write.Sender {
+	t.Helper()
 
 	var registry kind.Registry
 
@@ -322,27 +320,41 @@ func TestSendSealedIssueThroughTheAdapter(t *testing.T) {
 	}
 
 	pass := contenttest.Pass{}
-	sender := write.Sender{
+
+	return write.Sender{
 		Writer: write.Writer{
 			Kinds: &registry, Transport: live{client: srv.client}, Schema: pass, Linter: pass, Scanner: pass,
 			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
 		},
 		Transport: githubcontent.Courier{Client: srv.client},
-		Audit:     write.LineSink{Out: io.Discard, Now: time.Now},
+		Audit:     write.LineSink{Out: audit, Now: time.Now},
 		DryRun:    false,
 	}
+}
+
+func sendIssue(t *testing.T, sender write.Sender, number int) {
+	t.Helper()
+
 	reference := ref.Ref{
-		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
+		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: number,
 	}
 	body := "# New title\n\nnew text\n"
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
-	_, err = sender.Send(t.Context(), reference, patch, write.ApplyOptions{
+	_, err := sender.Send(t.Context(), reference, patch, write.ApplyOptions{
 		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestSendSealedIssueThroughTheAdapter(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+
+	sendIssue(t, newSender(t, srv, io.Discard), 7)
 
 	if sent := srv.sent["PATCH "+issuePath]; sent != "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n" {
 		t.Fatalf("sent = %q", sent)
@@ -354,44 +366,13 @@ func TestSendAuditsTheNumberGitHubAssigned(t *testing.T) {
 
 	srv := newRig(t, http.StatusOK)
 
-	var registry kind.Registry
-
-	err := registry.Register(kind.Kind{
-		Name: string(ref.Issue), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
-		Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	var audit bytes.Buffer
 
-	pass := contenttest.Pass{}
-	sender := write.Sender{
-		Writer: write.Writer{
-			Kinds: &registry, Transport: live{client: srv.client}, Schema: pass, Linter: pass, Scanner: pass,
-			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
-		},
-		Transport: githubcontent.Courier{Client: srv.client},
-		Audit:     write.LineSink{Out: &audit, Now: time.Now},
-		DryRun:    false,
-	}
-	reference := ref.Ref{
-		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 0,
-	}
-	body := "# New title\n\nnew text\n"
-	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
-
-	_, err = sender.Send(t.Context(), reference, patch, write.ApplyOptions{
-		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sendIssue(t, newSender(t, srv, &audit), 0)
 
 	var entry write.Entry
 
-	err = json.Unmarshal(audit.Bytes(), &entry)
+	err := json.Unmarshal(audit.Bytes(), &entry)
 	if err != nil {
 		t.Fatal(err)
 	}
