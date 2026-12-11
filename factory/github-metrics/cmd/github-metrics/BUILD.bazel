@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "main.go",
         "reconciler.go",
+        "scoped.go",
     ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/github-metrics/cmd/github-metrics",
     visibility = ["//factory/github-metrics:__pkg__"],
@@ -42,12 +43,14 @@ go_test(
     srcs = [
         "main_test.go",
         "replay_test.go",
+        "scoped_test.go",
     ],
     embed = [":github-metrics_lib"],
     visibility = ["//factory/github-metrics:__pkg__"],
     deps = [
         "//factory/github-metrics/internal/recorder",
         "//factory/github-metrics/internal/store",
+        "//factory/support/repofilter",
         "@io_opentelemetry_go_otel_sdk_metric//:metric",
         "@io_opentelemetry_go_otel_sdk_metric//metricdata",
     ],

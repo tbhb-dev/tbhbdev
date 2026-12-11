@@ -182,7 +182,7 @@ func serve(
 		return errors.Join(err, shutdownTelemetry(shutdownCtx))
 	}
 
-	queueWorker := newWorker(repo, consumer, log, relay, metrics.Enabled)
+	queueWorker := newWorker(repo, scopedRecorder{next: consumer, scope: scope}, log, relay, metrics.Enabled)
 
 	workerErr := startWorker(ctx, stop, queueWorker)
 	reconcileErr := startReconciler(ctx, loop, stop)
