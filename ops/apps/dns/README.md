@@ -76,6 +76,16 @@ From `/srv/example-storage/docker/dns`, check with `/usr/local/bin/docker-compos
 
 ## Checks
 
+From a client on the private network, fetch the factory and Temporal web UIs through DNS and verify their HTTPS certificates.
+
+```sh
+zone=tbhb.cloud
+curl --disable --noproxy '*' --fail --silent --show-error --max-time 15 \
+  --output /dev/null "https://factory.${zone}/"
+curl --disable --noproxy '*' --fail --silent --show-error --max-time 15 \
+  --output /dev/null "https://temporal.${zone}/"
+```
+
 The CI `dns-smoke` job runs on `apps/dns` changes and calls `uv run --locked tbhbops dns smoke --source apps/dns --artifacts <artifact-directory>`. [`dns_smoke.py`](../../packages/tbhbops/src/tbhbops/dns_smoke.py) uses isolated Docker bridge clients to check the source views and refusals. `test_dns_project.py` in the companion checks the Compose settings, `Corefile`, and zone shapes offline.
 
 Query each of `ca.example.invalid`, `otlp.example.invalid` and `grafana.example.invalid` and its `ns` name through both resolvers over `UDP` and TCP. Clients on the private network should get `192.0.2.44` for `ca.example.invalid` and the host-c-o11y node address for `otlp.example.invalid` and `grafana.example.invalid`. LAN clients and other sources should get REFUSED for all three zones. The isolated Docker smoke checks these answers and refusals with fixture node addresses.

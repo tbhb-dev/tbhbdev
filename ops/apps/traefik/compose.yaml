@@ -4,6 +4,7 @@
 # `render.py` writes traefik.yaml, routes.yaml, and compose.env, which holds
 # the validated listen address and the optional memory limit and OOM score
 # adjustment, into TRAEFIK_CONFIG_DIR.
+# Pass --internal-domain tbhb.cloud when rendering production routes.
 name: traefik
 
 services:

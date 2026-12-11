@@ -8,7 +8,7 @@ status: draft
 
 # 7. Deployment view
 
-The web server runs as one container named `web` on the same Compose network as Traefik, the API, the auth service, and the events service. Traefik listens on port 8443 over HTTPS and sends the web server plain HTTP on port 3000.
+The web server runs as one container named `web` on the same Compose network as Traefik, the API, the auth service, and the events service. In production, browsers use the `factory` name in `tbhb.cloud`. Traefik listens on port 8443 over HTTPS and sends the web server plain HTTP on port 3000.
 
 | Node | Runs | Port |
 | --- | --- | --- |
