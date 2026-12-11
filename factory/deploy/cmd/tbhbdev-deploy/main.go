@@ -50,7 +50,7 @@ func main() {
 	log.Fatal(server.ListenAndServe())
 }
 
-// runPromote serves the signed locks in the configured directory and refreshes them every 30 seconds.
+// runPromote serves the signed locks in the configured directory, checks them every 30 seconds and requests the releases list every two minutes.
 func runPromote(data []byte) {
 	var c promoteConfig
 	if err := json.Unmarshal(data, &c); err != nil {

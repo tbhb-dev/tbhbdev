@@ -21,9 +21,9 @@ Encode the lock's `payload` and `signature` as Base64 strings in a JSON object. 
 
 ## Promote
 
-Run `tbhbdev-deploy promote CONFIG.json` on the machine that serves locks. Every 30 seconds it reads the newest release of each component, signs a `dqt` lock and writes it as `dqt.json` in `dir`. Point the `dqt` agent's `lock_url` at `http://LISTEN/dqt.json` and the `prd` agent's at `prd.json`. If a newest release has no `release-image.json` asset, promote refuses the release and doesn't write a lock until every release has one.
+Run `tbhbdev-deploy promote CONFIG.json` on the machine that serves locks. Every two minutes it reads the newest release of each component, which keeps the releases-list requests under GitHub's limit of 60 unauthenticated requests per hour. It signs a `dqt` lock and writes it as `dqt.json` in `dir`. Point the `dqt` agent's `lock_url` at `http://LISTEN/dqt.json` and the `prd` agent's at `prd.json`. If a newest release has no `release-image.json` asset, promote refuses the release and doesn't write a lock until every release has one.
 
-Promote writes `prd.json` after `applied_url`, the `dqt` agent's `GET /v1/applied`, shows a `passed` check for every image in `dqt.json`. A `hold-prd` file in `dir` freezes `prd.json`. Delete the file to continue promoting.
+Every 30 seconds it writes `prd.json` after `applied_url`, the `dqt` agent's `GET /v1/applied`, shows a `passed` check for every image in `dqt.json`. A `hold-prd` file in `dir` freezes `prd.json`. Delete the file to continue promoting.
 
 | Field | Value |
 | --- | --- |

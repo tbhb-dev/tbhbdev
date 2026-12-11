@@ -14,12 +14,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type promoteFixture struct {
 	p       *promoter
 	server  *httptest.Server
 	applied map[string]result
+	// releaseRequests counts requests to the releases list.
+	releaseRequests int
 }
 
 // newFixture serves a release list for the api and web components. A component
@@ -38,7 +41,7 @@ func newFixture(t *testing.T, image string, bare ...string) *promoteFixture {
 		}
 		releases = append(releases, map[string]any{"tag_name": "apps/" + name + "/v1.0.0", "assets": assets})
 	}
-	mux.HandleFunc("/releases", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(releases) })
+	mux.HandleFunc("/releases", func(w http.ResponseWriter, _ *http.Request) { f.releaseRequests++; _ = json.NewEncoder(w).Encode(releases) })
 	mux.HandleFunc("/asset/", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintf(w, `{"image":%q}`, image) })
 	mux.HandleFunc("/applied", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(f.applied) })
 	dir := t.TempDir()
@@ -138,5 +141,26 @@ func TestPromotePrdWaitsForPassedDqtAndNoHold(t *testing.T) {
 	if err := json.Unmarshal(data, &signed); err != nil || !ed25519.Verify(f.p.key.Public().(ed25519.PublicKey), signed.Payload, signed.Signature) ||
 		!strings.Contains(string(signed.Payload), `"environment":"prd"`) {
 		t.Errorf("prd lock = %s, %v", signed.Payload, err)
+	}
+}
+
+func TestPromoteRequestsReleasesOncePerInterval(t *testing.T) {
+	f := newFixture(t, "test/image@sha256:"+strings.Repeat("a", 64))
+	now := time.Now()
+	f.p.now = func() time.Time { return now }
+	for range 4 { // 30-second polls
+		if err := f.p.promote(); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(30 * time.Second)
+	}
+	if f.releaseRequests != 1 {
+		t.Errorf("releases requests in two minutes minus a poll = %d, want 1", f.releaseRequests)
+	}
+	if err := f.p.promote(); err != nil {
+		t.Fatal(err)
+	}
+	if f.releaseRequests != 2 {
+		t.Errorf("releases requests after the interval = %d, want 2", f.releaseRequests)
 	}
 }

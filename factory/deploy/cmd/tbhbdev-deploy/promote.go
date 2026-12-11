@@ -12,7 +12,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+// releasesInterval spaces the releases-list requests. GitHub allows 60
+// unauthenticated requests per hour, so one request every two minutes stays
+// at half of that quota.
+const releasesInterval = 2 * time.Minute
 
 type promoteConfig struct {
 	KeyFile     string            `json:"key_file"`
@@ -26,6 +32,9 @@ type promoteConfig struct {
 type promoter struct {
 	promoteConfig
 	key ed25519.PrivateKey
+	now func() time.Time
+	// lastReleases is when promoteDqt last requested the releases list.
+	lastReleases time.Time
 }
 
 type release struct {
@@ -46,16 +55,21 @@ func newPromoter(c promoteConfig) (*promoter, error) {
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return nil, fmt.Errorf("key file %s must hold a Base64 Ed25519 seed", c.KeyFile)
 	}
-	return &promoter{promoteConfig: c, key: ed25519.NewKeyFromSeed(seed)}, nil
+	return &promoter{promoteConfig: c, key: ed25519.NewKeyFromSeed(seed), now: time.Now}, nil
 }
 
-// promote writes the dqt lock from the newest releases, then the prd lock when
+// promote writes the dqt lock from the newest releases, at most once per
+// releasesInterval, then the prd lock when
 // dqt applied every image of its lock and nobody holds prd.
 func (p *promoter) promote() error {
 	return errors.Join(p.promoteDqt(), p.promotePrd())
 }
 
 func (p *promoter) promoteDqt() error {
+	if now := p.now(); !p.lastReleases.IsZero() && now.Sub(p.lastReleases) < releasesInterval {
+		return nil
+	}
+	p.lastReleases = p.now()
 	var releases []release // newest first
 	if err := get(p.ReleasesURL, &releases); err != nil {
 		return err
