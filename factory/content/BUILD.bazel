@@ -13,6 +13,28 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+# The CLI module requires this module and replaces it with ../content.
+# Its module checks read the content sources through module_files and declare go.mod as a sibling.
+exports_files(
+    ["go.mod"],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
+
+filegroup(
+    name = "module_files",
+    srcs = [
+        ":repo_files",
+        "//factory/content/attribute:repo_files",
+        "//factory/content/doc:repo_files",
+        "//factory/content/edit:repo_files",
+        "//factory/content/kind:repo_files",
+        "//factory/content/ref:repo_files",
+        "//factory/content/schema:repo_files",
+        "//factory/content/write:repo_files",
+    ],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
+
 filegroup(
     name = "testdata",
     srcs = glob(["testdata/**"]),
