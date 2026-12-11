@@ -234,7 +234,8 @@ def test_push_preflight_gate(
     if label:
         assert rev_parse.call_args.args[-1] == f"{pushed}^{{tree}}"
         assert err.startswith(f"push-gate: {label} {pushed}")
-        assert log.read_text(encoding="utf-8") == err.splitlines()[0] + "\n"
+        refused = f"refusal: pre-push: {err.splitlines()[1]}\n" if refuse else ""
+        assert log.read_text(encoding="utf-8") == err.splitlines()[0] + "\n" + refused
         assert ("CI is the full check" in err) is not recorded
     else:
         rev_parse.assert_not_called()
@@ -369,3 +370,31 @@ def test_main_names_a_failed_inspection(
     assert pg.main(["origin", "url"], "guard") == 1
     assert capsys.readouterr().err == "pre-push-guard: bad; push refused\n"
     assert sent == [(rule_names.INSPECTION, pg.TOOL, "pre-push-guard")]
+
+
+@pytest.mark.usefixtures("sent")
+@pytest.mark.parametrize("skipped", [False, True])
+def test_main_appends_each_refusal_to_the_run_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, skipped: bool
+) -> None:
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    refusals = [
+        pg.Refusal(rule_names.PROTECTED, "first\nmore"),
+        pg.Refusal(rule_names.TIP_CHANGED, "second"),
+    ]
+    monkeypatch.setattr(pg, "inspect_push", Mock(return_value=refusals))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    monkeypatch.delenv("PREK_SKIP", raising=False)
+    if skipped:
+        monkeypatch.setenv("SKIP", "1")
+    else:
+        monkeypatch.delenv("SKIP", raising=False)
+
+    assert pg.main(["origin", "url"], "guard") == 1
+    expected = (
+        ["refusal: pre-push: pre-push-guard: SKIP is set; push refused"]
+        if skipped
+        else ["refusal: pre-push: first", "refusal: pre-push: second"]
+    )
+    assert log.read_text(encoding="utf-8").splitlines() == expected

@@ -222,6 +222,7 @@ filegroup(
         "//factory/cli/tests/unit:test_dependency_allowance.py",
         "//factory/cli/tests/unit:test_issue.py",
         "//factory/cli/tests/unit:test_plugins.py",
+        "//factory/cli/tests/unit:test_run_log.py",
         "//factory/cli/tests/unit:test_runner.py",
         "//factory/cli/tests/unit:test_secret.py",
         "//factory/cli/tests/unit:test_secrets.py",
