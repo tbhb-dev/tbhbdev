@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 
 from tbhbdev.agent.decisions import limits
-from tbhbdev.agent.model import OS, Host
+from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Host
 
 LINUX = Host("example-linux", OS.LINUX, "bash", "agent", ("agent", "ops"))
 FINE = limits.Reading(1.0, 8, 1000, 500, 100, 10, None)
@@ -236,6 +236,15 @@ def test_decide_charges_only_recent_runs_in_the_memory_reservation() -> None:
     assert short[0]
     assert f"< reservation {mib} MiB;" in short[1]
     assert "recently admitted" not in short[1]
+
+
+def test_the_default_reservation_admits_a_fourth_run_at_22_gib_available() -> None:
+    roomy = dataclasses.replace(LINUX, min_memory_available_percent=0)
+    found = limits.Reading(1.0, 8, 64 * 1024 * 1024, 22093120, 0, 0, None)
+    admitted = limits.judge(
+        roomy, found, DEFAULT_RUN_MEMORY_MIB, recent=4, ignore=False
+    )
+    assert (admitted.refuse, admitted.reason) == (False, None)
 
 
 @pytest.mark.parametrize(

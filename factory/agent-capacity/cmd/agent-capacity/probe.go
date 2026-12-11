@@ -99,7 +99,7 @@ type probeOptions struct {
 func parseProbe(args []string) (probeOptions, error) {
 	flags := flag.NewFlagSet("probe", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
+	flags.String(flagSpoolDir, "", "snapshot directory")
 	vendor := flags.String("vendor", "agy", "probe vendor")
 	eventsFile := flags.String("events-file", "", "Claude rate limit events file")
 	account := flags.String("account", "", "account alias")
@@ -109,12 +109,17 @@ func parseProbe(args []string) (probeOptions, error) {
 		return probeOptions{}, capacity.ErrInvalidReading
 	}
 
-	if *vendor != vendorClaude && *dir == "" {
+	values, err := readSettings(os.LookupEnv, flags)
+	if err != nil {
+		return probeOptions{}, capacity.ErrInvalidReading
+	}
+
+	if *vendor != vendorClaude && values.spoolDir == "" {
 		return probeOptions{}, spool.ErrDirectory
 	}
 
 	return probeOptions{
-		dir:        *dir,
+		dir:        values.spoolDir,
 		vendor:     *vendor,
 		eventsFile: *eventsFile,
 		account:    *account,

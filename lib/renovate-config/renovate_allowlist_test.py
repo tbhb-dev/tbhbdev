@@ -59,14 +59,18 @@ class RenovateAllowlistTest(unittest.TestCase):
 
     def test_repository(self):
         root_config = parse_preset((ROOT / "renovate.json5").read_text())
-        commands = []
+        rules = root_config.get("packageRules", [])
         for preset in root_config["extends"]:
             if not preset.startswith(PRESET_PREFIX):
                 continue
             preset_path = PRESETS / preset.removeprefix(PRESET_PREFIX)
             config = parse_preset(preset_path.read_text())
-            for rule in config.get("packageRules", []):
-                commands.extend(rule.get("postUpgradeTasks", {}).get("commands", []))
+            rules.extend(config.get("packageRules", []))
+        commands = [
+            command
+            for rule in rules
+            for command in rule.get("postUpgradeTasks", {}).get("commands", [])
+        ]
         patterns = allowed_patterns(
             (ROOT / ".github/workflows/renovate.yaml").read_text()
         )

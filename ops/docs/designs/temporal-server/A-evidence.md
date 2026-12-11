@@ -71,7 +71,7 @@ These come from the template embedded in the v1.32.2 binary ([config_template_em
 - **Existing.** In ops' own repository, the host telemetry role runs Alloy on each host and reads the journal with relabel rules that set `service_name`. It sends logs over the OpenTelemetry Protocol with a queue on disk. Each scrape that the observability stack defines sets sample, label, and body limits, and its validation refuses a scrape without them. ops read these on 2026-11-24.
 - **Unverified.** The `up` series that a Prometheus scrape writes is still present after the conversion to the OpenTelemetry Protocol and arrives in Mimir under that name.
 - **Existing.** The template logs to standard output at level `info`, set by `LOG_LEVEL`. The log format isn't in the template, and no source confirms it.
-- **Existing.** The Temporal server exports OpenTelemetry spans when `OTEL_TRACES_EXPORTER=otlp` is set, and reads the standard `OTEL_EXPORTER_OTLP_*` variables ([tracing](https://github.com/temporalio/temporal/blob/v1.32.2/docs/development/tracing.md)).
+- **Existing.** The Temporal server exports OpenTelemetry spans with `OTEL_TRACES_EXPORTER=otlp`, and reads the standard `OTEL_EXPORTER_OTLP_*` variables ([tracing](https://github.com/temporalio/temporal/blob/v1.32.2/docs/development/tracing.md)).
 - **Unverified.** Which server operations produce spans, and whether the UI exports any.
 - **Unverified.** Alloy in the project reads `cAdvisor` metrics without extra privileges.
 - **New.** The Alloy container, the job names, the dashboard, and the alert rules.

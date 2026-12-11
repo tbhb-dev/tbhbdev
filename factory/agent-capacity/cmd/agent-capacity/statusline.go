@@ -37,7 +37,7 @@ func statusline(ctx context.Context, args []string, input io.Reader, logger *slo
 func capture(args []string, input io.Reader, now time.Time) error {
 	flags := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
+	flags.String(flagSpoolDir, "", "snapshot directory")
 	vendor := flags.String("vendor", "", "snapshot vendor")
 
 	account := flags.String("account", "", "account alias")
@@ -46,7 +46,12 @@ func capture(args []string, input io.Reader, now time.Time) error {
 		return capacity.ErrInvalidReading
 	}
 
-	if *dir == "" {
+	values, err := readSettings(os.LookupEnv, flags)
+	if err != nil {
+		return capacity.ErrInvalidReading
+	}
+
+	if values.spoolDir == "" {
 		return spool.ErrDirectory
 	}
 
@@ -70,7 +75,7 @@ func capture(args []string, input io.Reader, now time.Time) error {
 	}
 
 	err = spool.Write(
-		*dir,
+		values.spoolDir,
 		spool.Snapshot{Vendor: *vendor, Account: *account, ObservedAt: now, Data: subtree},
 	)
 	if err != nil {

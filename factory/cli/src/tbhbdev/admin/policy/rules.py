@@ -89,8 +89,9 @@ FAMILIES = (
     ),
     (rf"{_REPO}/actions/variables(?:/{_PART})?", "actions_variables"),
     (rf"{_REPO}/environments(?:/{_PART})?", "administration"),
-    (rf"{_REPO}/environments/{_PART}/secrets(?:/{_PART})?", "secrets"),
-    (rf"{_REPO}/environments/{_PART}/variables(?:/{_PART})?", "actions_variables"),
+    # GitHub refuses ``secrets`` and ``actions_variables`` on environment paths.
+    (rf"{_REPO}/environments/{_PART}/secrets(?:/{_PART})?", "environments"),
+    (rf"{_REPO}/environments/{_PART}/variables(?:/{_PART})?", "environments"),
     (
         rf"{_REPO}/actions/runners(?:/[0-9]+)?",
         "administration",

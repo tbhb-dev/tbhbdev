@@ -7,17 +7,19 @@ import json
 
 import pytest
 from unit.merge.fake_github import Tools, read_back
+lazy from pytest_mock import MockerFixture
 
+from tbhbdev import cue_runtime
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.merge.body import WIDTH
-from tbhbdev.merge.compose import build_message, require_final_body
+from tbhbdev.merge.compose import build_message
 from tbhbdev.merge.github import fetch
 from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.testing.builders.merge_examples import ASSIST, GEN, OPENED, SECTIONS
 
 
 def message_of(body: str, title: str = "fix: x", number: int = 7) -> str:
-    return build_message(title, number, body).text()
+    return build_message(title, number, body, kind="renovate").text()
 
 
 @pytest.mark.usefixtures("tools")
@@ -59,7 +61,10 @@ def test_human_trailers_in_the_body_are_refused(key: str) -> None:
 
 @pytest.mark.usefixtures("tools")
 def test_subject_gets_the_pr_number() -> None:
-    assert build_message("feat(cli): add x", 12, "").subject == "feat(cli): add x (#12)"
+    assert (
+        build_message("feat(cli): add x", 12, SECTIONS, kind="human").subject
+        == "feat(cli): add x (#12)"
+    )
 
 
 @pytest.mark.usefixtures("tools")
@@ -67,19 +72,19 @@ def test_subject_over_72_with_the_suffix_fails() -> None:
     title = "feat: " + "a" * (72 - len("feat: ") - len(" (#5)") + 1)
     assert len(title) + len(" (#5)") == WIDTH + 1
     with pytest.raises(SystemExit, match="characters; the limit is 72"):
-        build_message(title, 5, "")
+        build_message(title, 5, SECTIONS, kind="human")
 
 
 @pytest.mark.usefixtures("tools")
 def test_subject_of_exactly_72_passes() -> None:
     title = "feat: " + "a" * (72 - len("feat: ") - len(" (#5)"))
-    assert len(build_message(title, 5, "").subject) == WIDTH
+    assert len(build_message(title, 5, SECTIONS, kind="human").subject) == WIDTH
 
 
 @pytest.mark.usefixtures("tools")
 def test_subject_that_fails_cog_fails() -> None:
     with pytest.raises(SystemExit, match="cog verify"):
-        build_message("BAD title", 5, "")
+        build_message("BAD title", 5, SECTIONS, kind="human")
 
 
 @pytest.mark.usefixtures("tools")
@@ -92,7 +97,7 @@ def test_the_passing_draft_becomes_a_clean_message(tools: Tools) -> None:
     body = json.loads((tools.bin / "gh.spec").read_text())["view_out"]
     request = fetch(1)
     assert json.loads(body)["body"] == request.body
-    message = build_message(request.title, 12, request.body).text()
+    message = build_message(request.title, 12, request.body, kind="human").text()
     assert message == (
         "feat(cli): add the stamp subcommand (#12)\n\n"
         "Why\n"
@@ -177,7 +182,7 @@ def test_an_opened_by_line_outside_the_trailer_paragraph_is_refused(
 def test_every_subject_problem_is_listed() -> None:
     title = "BAD " + "a" * 72
     with pytest.raises(SystemExit) as info:
-        build_message(title, 5, "")
+        build_message(title, 5, SECTIONS, kind="human")
     assert str(info.value) == (
         f"the commit subject '{title} (#5)' fails: title is 81 characters; "
         "the limit is 72; title is not a Conventional Commit header (cog verify): "
@@ -202,6 +207,7 @@ def test_final_trailer_block_is_kept_verbatim_and_last() -> None:
     assert read_back(message) == f"{GEN}\n{ASSIST}\n"
 
 
+@pytest.mark.usefixtures("tools")
 def test_the_rescue_placeholder_is_refused() -> None:
     rescue = (
         f"{UNFINISHED_MARK}\n\nThe run ended (exit_code=9).\n\n"
@@ -209,39 +215,43 @@ def test_the_rescue_placeholder_is_refused() -> None:
         "The branch has not passed review."
     )
     with pytest.raises(SystemExit, match="still the rescue placeholder"):
-        require_final_body(rescue)
+        build_message("fix: x", 7, rescue, kind="human")
     with pytest.raises(SystemExit, match="still the rescue placeholder"):
-        require_final_body(rescue + SECTIONS)
+        build_message("fix: x", 7, rescue + SECTIONS, kind="human")
 
 
 @pytest.mark.parametrize("gap", ["Why", "Behavior change", "Verification"])
+@pytest.mark.usefixtures("tools")
 def test_a_body_missing_a_section_is_refused_by_name(gap: str) -> None:
     sections = ["Why", "Behavior change", "Verification"]
     body = "".join(f"## {name}\n\ntext\n\n" for name in sections if name != gap)
     with pytest.raises(SystemExit, match=f"lacks {gap}; "):
-        require_final_body(body)
+        build_message("fix: x", 7, body, kind="human")
     with pytest.raises(SystemExit, match=f"lacks {gap}; "):
-        require_final_body(body + f"## {gap}\n\n")
+        build_message("fix: x", 7, body + f"## {gap}\n\n", kind="human")
 
 
+@pytest.mark.usefixtures("tools")
 def test_a_body_with_the_three_sections_is_accepted() -> None:
-    require_final_body(SECTIONS)
+    build_message("fix: x", 7, SECTIONS, kind="human")
 
 
+@pytest.mark.usefixtures("tools")
 def test_a_body_quoting_the_marker_is_accepted() -> None:
     inline = f"Rescue starts with `{UNFINISHED_MARK}`\n\n"
     fenced = f"```\n{UNFINISHED_MARK}\n```\n\n"
-    require_final_body(SECTIONS + inline)
-    require_final_body(inline + SECTIONS)
-    require_final_body(fenced + SECTIONS)
-    require_final_body(SECTIONS + fenced)
+    build_message("fix: x", 7, SECTIONS + inline, kind="human")
+    build_message("fix: x", 7, inline + SECTIONS, kind="human")
+    build_message("fix: x", 7, fenced + SECTIONS, kind="human")
+    build_message("fix: x", 7, SECTIONS + fenced, kind="human")
 
 
 @pytest.mark.parametrize("pad", ["\n\n", "", "  "])
+@pytest.mark.usefixtures("tools")
 def test_a_marker_first_line_is_refused_despite_padding(pad: str) -> None:
     body = f"{pad}{UNFINISHED_MARK}{pad.strip(chr(10))}\n\n{SECTIONS}"
     with pytest.raises(SystemExit, match="still the rescue placeholder"):
-        require_final_body(body)
+        build_message("fix: x", 7, body, kind="human")
 
 
 PART_GEN = GEN.replace(";session=", ";part=build;session=")
@@ -254,3 +264,34 @@ def test_part_attributes_survive_composition_and_the_trailer_round_trip() -> Non
     assert message.endswith(f"\n\n{PART_GEN}\n{PART_ASSIST}\n")
     assert read_back(message) == f"{PART_GEN}\n{PART_ASSIST}\n"
     assert check_message(message) == []
+
+
+@pytest.mark.parametrize(
+    ("title", "body"), [("fix: x", ""), ("Merge branch", SECTIONS)]
+)
+@pytest.mark.usefixtures("tools")
+def test_default_merge_message_is_refused(title: str, body: str) -> None:
+    with pytest.raises(SystemExit, match="GitHub's default message"):
+        build_message(title, 7, body, kind="human")
+
+
+@pytest.mark.parametrize("kind", ["human", "agent"])
+@pytest.mark.usefixtures("tools")
+def test_valid_final_trailers_do_not_excuse_a_stray_trailer(kind: str) -> None:
+    body = f"{GEN}\n\n{SECTIONS}\n{GEN}\n"
+    with pytest.raises(SystemExit, match=r"line 1: .*remove this line; .*pr edit"):
+        build_message("fix: x", 7, body, kind=kind)
+
+
+@pytest.mark.usefixtures("tools")
+def test_malformed_final_block_names_its_line_and_repair_command() -> None:
+    with pytest.raises(SystemExit, match=r"invalid trailer block: line 3: .*pr edit"):
+        message_of(f"Why.\n\nAssisted-by:\n{GEN}\n")
+
+
+@pytest.mark.usefixtures("tools")
+def test_a_missing_cue_stops_the_merge(mocker: MockerFixture) -> None:
+    error = cue_runtime.CUEError("no cue")
+    mocker.patch.object(cue_runtime, "resolve", autospec=True, side_effect=error)
+    with pytest.raises(SystemExit, match="merge validation could not run: no cue"):
+        message_of("## Why\n\nw\n")

@@ -1,0 +1,33 @@
+---
+- name: Require the image pinned by digest and the Temporal pair whole
+  ansible.builtin.assert:
+    that:
+      - tbhbdev_dispatcher_image is regex('@sha256:[0-9a-f]{64}$')
+      - (tbhbdev_dispatcher_temporal_cert_file == '') == (tbhbdev_dispatcher_temporal_key_file == '')
+    fail_msg: The image must end in @sha256:DIGEST, and the Temporal certificate and key come together.
+    quiet: true
+
+# The definition goes in on stdin, so no Compose file is read from disk.
+- name: Pull the image by digest and create the container
+  ansible.builtin.command:
+    argv: [docker, compose, --file, "-", up, --detach, --pull, missing]
+    stdin: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
+  register: tbhbdev_dispatcher_up
+  changed_when: tbhbdev_dispatcher_up.stderr is search('Created|Recreated|Started')
+  when: not ansible_check_mode
+
+- name: Require the container to report healthy
+  ansible.builtin.command:
+    argv:
+      - docker
+      - container
+      - inspect
+      - --format
+      - "{{ '{{.State.Running}} {{with .State.Health}}{{.Status}}{{end}}' }}"
+      - "{{ tbhbdev_dispatcher_container_name }}"
+  register: tbhbdev_dispatcher_health
+  until: tbhbdev_dispatcher_health.rc == 0 and tbhbdev_dispatcher_health.stdout == 'true healthy'
+  retries: "{{ tbhbdev_dispatcher_health_retries }}"
+  delay: "{{ tbhbdev_dispatcher_health_delay }}"
+  changed_when: false
+  when: not ansible_check_mode

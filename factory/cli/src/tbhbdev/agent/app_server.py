@@ -13,9 +13,10 @@ from itertools import batched
 from pathlib import Path
 from typing import cast
 
-from tbhbdev.agent import host_tools, runfiles
+from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions import runfiles_names
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import host_tools
 lazy from tbhbdev.support.json import JSON
 
 UNLOADED = "Codex thread is unknown or unloaded"

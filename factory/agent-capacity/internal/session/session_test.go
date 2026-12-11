@@ -221,7 +221,7 @@ func setup(t *testing.T, vendor string) fixture {
 	options := Options{
 		Vendor: vendor, Account: fixtureAlias, Root: dir, AliasFile: filepath.Join(dir, "approved"),
 		Binary: filepath.Join(dir, "fake-vendor"), Exporter: filepath.Join(dir, "agent-capacity"),
-		SpoolDir: filepath.Join(dir, "spool"), Prompt: "ping",
+		SpoolDir: filepath.Join(dir, "spool"), Prompt: "ping", Path: "/fixture/bin",
 	}
 	for _, sub := range []string{
 		options.directory(), filepath.Join(options.directory(), "work"), filepath.Join(options.directory(), directoryHome),
@@ -658,8 +658,8 @@ func TestEnvironmentContents(t *testing.T) {
 		fixtureValue := setup(t, vendor)
 		env := fixtureValue.options.environment()
 
-		if len(env) == 0 || !strings.HasPrefix(env[0], "PATH=") {
-			t.Fatal(vendor, "first entry is not PATH:", env)
+		if len(env) == 0 || env[0] != "PATH=/fixture/bin" {
+			t.Fatal(vendor, "first entry is not the PATH setting:", env)
 		}
 
 		for index, entry := range want {

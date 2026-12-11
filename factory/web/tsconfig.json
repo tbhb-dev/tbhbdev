@@ -1,0 +1,9 @@
+{
+  "extends": "@tbhb/tsconfig/browser.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "tests"]
+}

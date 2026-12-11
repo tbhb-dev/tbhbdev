@@ -196,6 +196,7 @@ fakeop
 fakeoperator
 favail
 fchmod
+fergusstrange
 fieldsets
 fifos
 filegroup
@@ -282,6 +283,7 @@ heapdump
 heredocs
 hermeticity
 HKLM
+hnsw
 hookspath
 hostnames
 hostvars
@@ -487,13 +489,16 @@ percentunit
 perfsprint
 permitrootlogin
 pflag
+pgbackrest
 pgbouncer
 pgdata
 PGDATABASE
+pgdg
 PGHOST
 pgid
 PGPORT
 pgrep
+pgvector
 PGUSER
 pidfd
 pidfds
@@ -702,6 +707,7 @@ testifylint
 testonly
 testpaths
 textconv
+textsearch
 tfbackend
 tfrc
 tfstate

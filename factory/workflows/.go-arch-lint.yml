@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Import contracts for the workflows Go module: wiring imports command
+# leaves, and leaves import nothing in the module.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # deep scanning runs the go command; the test has none
+
+vendors:
+  cobra: {in: github.com/spf13/cobra}
+  support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+
+components:
+  # Wiring: main and the process binding.
+  wiring: {in: [cmd/*, internal/cli]}
+  # Command leaves: one package per leaf.
+  leaf: {in: internal/cmd/*}
+
+deps:
+  wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support]}
+  leaf: {canUse: [support]}

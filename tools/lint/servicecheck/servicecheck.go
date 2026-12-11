@@ -23,6 +23,7 @@ import (
 var serviceModules = []string{
 	"factory/agent-capacity",
 	"factory/api",
+	"factory/dispatcher",
 	"factory/events",
 	"factory/github-metrics",
 	"factory/workflow-worker",

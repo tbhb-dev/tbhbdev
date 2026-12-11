@@ -16,14 +16,17 @@ status: draft
 
 ## Routing
 
-Traefik routes by host and path prefix. The router named `web` has no prefix and the lowest priority, so it takes every path that `/api`, `/events`, or `/auth` doesn't claim. The web server must never serve those three prefixes. Traefik forwards to port 3000.
+Traefik routes by host and path prefix. The router named `web` has no prefix and the lowest priority. It sends every unclaimed path to the web server on port 3000. The web server must never serve the prefixes assigned to other routers.
 
 | Router | Prefix | Backend port |
 | --- | --- | --- |
 | `web` | none | 3000 |
+| `frontend` | `/api/v1/` | 8080 |
 | `api` | `/api` | 8000 |
 | `events` | `/events` | 8000 |
 | `auth` | `/auth` | 8000 |
+
+The `frontend` router has higher priority than the broader `/api` route.
 
 ## Sessions
 

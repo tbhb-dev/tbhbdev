@@ -1,0 +1,54 @@
+---
+- name: Check the route rotation inputs
+  hosts: nats:nats_storage
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require the three voters and two storage servers
+      ansible.builtin.assert:
+        that:
+          - groups.get('nats', []) | length == 3
+          - groups.get('nats_storage', []) | length == 2
+          - ansible_play_hosts_all | length == 5
+        fail_msg: The limit and inventory must cover all five servers.
+        quiet: true
+      run_once: true
+
+    - name: Require a shared route password and configured routes
+      ansible.builtin.assert:
+        that:
+          - nats_route_rotation_password is defined
+          - nats_route_rotation_password is string
+          - nats_route_rotation_password | length > 0
+          - nats_route_rotation_password == hostvars[ansible_play_hosts_all[0]].nats_route_rotation_password
+          - nats_routes | default([]) | length > 0
+        quiet: true
+      no_log: true
+
+- name: Rotate the route password on the storage servers
+  hosts: nats_storage
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Rotate the storage server
+      ansible.builtin.include_role:
+        name: nats
+        tasks_from: rotate
+      vars:
+        nats_host_class: storage
+
+- name: Rotate the route password on the voters
+  hosts: nats
+  gather_facts: false
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Rotate the voter
+      ansible.builtin.include_role:
+        name: nats
+        tasks_from: rotate
+      vars:
+        nats_host_class: voter
