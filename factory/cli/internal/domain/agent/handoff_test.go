@@ -146,19 +146,6 @@ func target(name, arch string) agent.Host {
 	return got
 }
 
-func TestLaunchStartsAndPrintsLaunched(t *testing.T) {
-	t.Parallel()
-
-	run := newRig(target("a", "arm64"))
-	run.remote.readings = []agent.Reading{reading("check", false, 0, false), reading(phaseBrief, false, 0, true)}
-
-	run.expect(t, 0)
-
-	if got := run.out.String(); got != "run-1: launched host=a account=acct\n" {
-		t.Errorf("out = %q", got)
-	}
-}
-
 // V2: the first host is full, so the second host's build is sent.
 func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
 	t.Parallel()
@@ -171,6 +158,10 @@ func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
 
 	if len(run.remote.sent) != 1 || run.remote.sent[0] != "b:tbhbdev-linux-amd64:d-amd64" {
 		t.Errorf("sent = %v, want only b's amd64 build", run.remote.sent)
+	}
+
+	if got := run.out.String(); got != "run-1: launched host=b account=acct\n" {
+		t.Errorf("out = %q", got)
 	}
 }
 
