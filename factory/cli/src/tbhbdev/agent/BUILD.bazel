@@ -273,6 +273,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":credentials",
+        ":host_tools",
         ":model",
         ":runfiles",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
@@ -288,7 +289,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/pull_request:size_gate",
         "//factory/cli/src/tbhbdev/review",
         "//factory/cli/src/tbhbdev/review:review_doc",
-        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support/github:tls",
         "@cli_pip//httpx2",

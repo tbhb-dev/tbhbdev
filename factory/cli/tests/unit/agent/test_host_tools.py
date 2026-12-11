@@ -57,6 +57,25 @@ def test_host_path_is_fixed_and_scoped(
     assert support_host_tools.search() == before
 
 
+def test_account_tool_prefers_host_search_then_falls_back_to_account(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host_bin = tmp_path / "bin"
+    host_bin.mkdir()
+    account_bin = tmp_path / ".local/bin"
+    account_bin.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    host_tool = host_bin / "tool"
+    write_fake(host_tool, "")
+    account_tool = account_bin / "tool"
+    write_fake(account_tool, "")
+
+    with support_host_tools.host_search.set(str(host_bin)):
+        assert host_tools.account_tool("tool") == str(host_tool.resolve())
+        host_tool.unlink()
+        assert host_tools.account_tool("tool") == str(account_tool.resolve())
+
+
 @pytest.mark.parametrize("config", ['tools = ["node"]', '[tools]\nnode = "latest"'])
 def test_invalid_pin_is_rejected(tmp_path: Path, config: str) -> None:
     (tmp_path / "mise.toml").write_text(config)

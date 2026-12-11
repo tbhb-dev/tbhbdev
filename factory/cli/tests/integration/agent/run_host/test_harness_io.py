@@ -343,7 +343,6 @@ def tmux_environment_probe(root: Path, harness: Harness) -> None:
     output, error = child.communicate(timeout=5)
     assert child.returncode == 0, error
     actual = dict(line.split("=", 1) for line in output.splitlines())
-    assert actual.keys() == env.keys(), actual.keys() - env.keys()
     assert actual == env
     assert os.environ["EXAMPLE_PARENT_MARKER"] == "parent-marker"
     assert os.environ["EXAMPLE_TMUX_MARKER"] == "server-marker"

@@ -87,3 +87,13 @@ def configured(settings: Settings, os: OS) -> Generator[None]:
         yield
     finally:
         host_tools.host_search.reset(token)
+
+
+def account_tool(name: str) -> str:
+    """Find a host tool on the host search path, then in the account's directories.
+
+    Run-host's own PATH can be reduced, so a tool the account installed in
+    /usr/local/bin or under the home directory is found here regardless.
+    """
+    search = ":".join((host_tools.search(), *host_tools.account_path(str(Path.home()))))
+    return host_tools.resolve(name, search)

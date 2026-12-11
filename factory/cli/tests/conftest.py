@@ -544,6 +544,6 @@ def stub_gitleaks(mocker: MockerFixture) -> MockType:
     """Clear every review post's secret scan; the mock is the scan itself."""
     mocker.patch("tbhbdev.pull_request.tools.find_tool", return_value="gitleaks")
     # Run-host finds its scanner through host_tools, in the targets that have it.
-    if (host_tools := sys.modules.get("tbhbdev.support.host_tools")) is not None:
+    if (host_tools := sys.modules.get("tbhbdev.agent.host_tools")) is not None:
         mocker.patch.object(host_tools, "account_tool", return_value="gitleaks")
     return mocker.patch("tbhbdev.pull_request.publish.secret_scan.scan")

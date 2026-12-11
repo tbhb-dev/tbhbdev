@@ -89,9 +89,8 @@ def checkout(
 
     remote = Mock(wraps=local)
     monkeypatch.setattr(rescue.push, "remote_git", remote)
-    msg = rescue.credentials.FRESH_REFUSAL
     tok = (
-        Mock(side_effect=rescue.credentials.Invalid(msg))
+        Mock(side_effect=rescue.credentials.Invalid(rescue.credentials.FRESH_REFUSAL))
         if change == "credential refused"
         else Mock(return_value="fresh-token")
     )

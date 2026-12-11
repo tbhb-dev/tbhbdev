@@ -94,22 +94,3 @@ def test_account_path_uses_the_run_home() -> None:
     )
     assert paths[4:6] == ("/usr/local/bin", "/opt/homebrew/bin")
     assert paths[6:] == ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
-
-
-def test_account_tool_prefers_host_search_then_falls_back_to_account(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    host_bin = tmp_path / "bin"
-    host_bin.mkdir()
-    account_bin = tmp_path / ".local/bin"
-    account_bin.mkdir(parents=True)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    host_tool = host_bin / "tool"
-    script(host_tool, "binary")
-    account_tool = account_bin / "tool"
-    script(account_tool, "binary")
-
-    with host_tools.host_search.set(str(host_bin)):
-        assert host_tools.account_tool("tool") == str(host_tool.resolve())
-        host_tool.unlink()
-        assert host_tools.account_tool("tool") == str(account_tool.resolve())

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 
 import httpx2
 
-from tbhbdev.agent import credentials, runfiles
+from tbhbdev.agent import credentials, host_tools, runfiles
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions import request as requests
 from tbhbdev.agent.model import Harness, Invalid
@@ -26,7 +26,6 @@ from tbhbdev.identity.commit import grammar as identity_commit_grammar
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
 from tbhbdev.pull_request.size_gate import SIZE_REVIEW, size_verdict
 from tbhbdev.review import review, review_doc
-from tbhbdev.support import host_tools
 from tbhbdev.support.github import tls as github_tls
 lazy from tbhbdev.support.json import JSON
 
