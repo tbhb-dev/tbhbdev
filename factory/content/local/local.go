@@ -34,6 +34,9 @@ var ErrLocked = errors.New("local: the store is locked by another writer")
 // ErrPath is the cause of a refusal because a path leaves the store root.
 var ErrPath = errors.New("local: the path is not inside the store root")
 
+// The lock's refusal wraps the system error for a held lock.
+var _ error = syscall.Errno(0)
+
 // Transport reads and writes files under Root.
 type Transport struct {
 	Root string
