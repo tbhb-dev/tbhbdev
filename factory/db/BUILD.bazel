@@ -55,7 +55,10 @@ go_deadcode_test(
 go_fix_test(
     name = "go_fix_test",
     srcs = GO_TARGETS,
-    data = ["//factory/db/internal/schema:migrations/0001_schema_info.up.sql"],
+    data = [
+        "//factory/db/internal/schema:migrations/0001_schema_info.up.sql",
+        "//factory/db/internal/schema:migrations/0002_users_and_sessions.up.sql",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
@@ -99,7 +102,10 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = GO_TARGETS,
     cacheable = True,
-    data = ["//factory/db/internal/schema:migrations/0001_schema_info.up.sql"],
+    data = [
+        "//factory/db/internal/schema:migrations/0001_schema_info.up.sql",
+        "//factory/db/internal/schema:migrations/0002_users_and_sessions.up.sql",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",

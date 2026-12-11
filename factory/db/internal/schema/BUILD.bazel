@@ -15,14 +15,20 @@ filegroup(
 )
 
 exports_files(
-    ["migrations/0001_schema_info.up.sql"],
+    [
+        "migrations/0001_schema_info.up.sql",
+        "migrations/0002_users_and_sessions.up.sql",
+    ],
     visibility = ["//factory/db:__pkg__"],
 )
 
 go_library(
     name = "schema",
     srcs = ["schema.go"],
-    embedsrcs = ["migrations/0001_schema_info.up.sql"],
+    embedsrcs = [
+        "migrations/0001_schema_info.up.sql",
+        "migrations/0002_users_and_sessions.up.sql",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/db/internal/schema",
     visibility = ["//factory/db:__subpackages__"],
     deps = [
