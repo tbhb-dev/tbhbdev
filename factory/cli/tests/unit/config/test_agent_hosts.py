@@ -252,9 +252,9 @@ def test_host_limits_refuse_bad_values(key: str, value: object, why: str) -> Non
 @pytest.mark.parametrize(
     ("overrides", "expected"),
     [
-        (dict[str, object](), (6144, 6144)),
+        (dict[str, object](), (4096, 4096)),
         ({"run_memory_mib": 3072}, (3072, 3072)),
-        ({"review_memory_mib": 1024}, (6144, 1024)),
+        ({"review_memory_mib": 1024}, (4096, 1024)),
         ({"run_memory_mib": 3072, "review_memory_mib": 1024}, (3072, 1024)),
     ],
 )

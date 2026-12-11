@@ -486,6 +486,7 @@ def test_render_opt_in_network(tmp_path: Path, hostname: str, fixed: str) -> Non
             "TS_OUTBOUND_HTTP_PROXY_LISTEN": (
                 {"true": "203.0.113.2:1055"}.get(fixed, "0.0.0.0:1055")
             ),
+            **({"TS_SERVE_CONFIG": "/config/serve.json"} if fixed == "true" else {}),
         }
         assert (
             sidecar["image"] == "tailscale/tailscale:v1.106.4@sha256:"
@@ -496,6 +497,11 @@ def test_render_opt_in_network(tmp_path: Path, hostname: str, fixed: str) -> Non
         assert sidecar["volumes"] == [
             "${O11Y_DATA_DIR:?}/ts:/var/lib/tailscale",
             "${O11Y_CONFIG_TS:?}/resolv.conf:/etc/resolv.conf:ro",
+            *(
+                ["${O11Y_CONFIG_TS:?}/serve.json:/config/serve.json:ro"]
+                if fixed == "true"
+                else []
+            ),
         ]
         env = dict(
             line.split("=", 1)
@@ -505,6 +511,10 @@ def test_render_opt_in_network(tmp_path: Path, hostname: str, fixed: str) -> Non
         assert (
             Path(env["O11Y_CONFIG_TS"]) / "resolv.conf"
         ).read_text() == "nameserver 198.51.100.41\nnameserver 198.51.100.106\n"
+        # Tailnet clients reach Alloy's OTLP/HTTP receiver through the sidecar.
+        assert json.loads((Path(env["O11Y_CONFIG_TS"]) / "serve.json").read_text()) == {
+            "TCP": {"4318": {"TCPForward": "alloy:4318"}}
+        }
     baseline = yaml.safe_load(
         model.substitute(
             source.joinpath("compose.yaml").read_text(),
@@ -548,7 +558,7 @@ def test_default_release_bytes(tmp_path: Path) -> None:
     }
     # Snapshot of all rendered bytes and filenames.
     assert hashlib.sha256(model.manifest(files).encode()).hexdigest() == (
-        "08e860dfff3b4b610e0b81ceecbf2eae6dcfddbaaa0081857f37772ad786c48e"
+        "cd710d88722975e2faccbf49c73f3aeef41ee9ee02527b4a426cf2143d0f7d11"
     )
 
 

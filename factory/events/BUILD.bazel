@@ -26,7 +26,21 @@ exports_files(
         "go.mod",
         "go.sum",
     ],
-    visibility = ["//factory/events:__subpackages__"],
+    visibility = [
+        "//factory/dispatcher:__pkg__",
+        "//factory/events:__subpackages__",
+    ],
+)
+
+# The dispatcher requires this module's envelope package and replaces the
+# module with ../events. Its module checks read the sources through here.
+filegroup(
+    name = "module_files",
+    srcs = [
+        ":repo_files",
+        "//factory/events/envelope:repo_files",
+    ],
+    visibility = ["//factory/dispatcher:__pkg__"],
 )
 
 GO_TARGETS = [
@@ -36,6 +50,8 @@ GO_TARGETS = [
     "//factory/events/internal/adapters/httpin",
     "//factory/events/internal/adapters/httpin:httpin_test",
     "//factory/events/internal/adapters/httpserver",
+    "//factory/events/internal/adapters/jetstream",
+    "//factory/events/internal/adapters/jetstream:jetstream_test",
     "//factory/events/internal/cli",
     "//factory/events/internal/cli:cli_test",
     "//factory/events/internal/cmd/healthcheck",
@@ -43,6 +59,8 @@ GO_TARGETS = [
     "//factory/events/internal/cmd/version",
     "//factory/events/internal/domain/health",
     "//factory/events/internal/domain/intake",
+    "//factory/events/internal/domain/redelivery",
+    "//factory/events/internal/domain/redelivery:redelivery_test",
 ]
 
 golangci_lint_test(
@@ -61,6 +79,11 @@ go_deadcode_test(
 go_fix_test(
     name = "go_fix_test",
     srcs = GO_TARGETS,
+    data = [
+        "//factory/events/internal/adapters/jetstream:testdata/operator.conf",
+        "//factory/events/internal/adapters/jetstream:testdata/user.jwt",
+        "//factory/events/internal/adapters/jetstream:testdata/user.seed",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@events_go_mod_proxy//:proxy",

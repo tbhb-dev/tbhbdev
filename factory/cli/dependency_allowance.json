@@ -1,4 +1,9 @@
 {
+  "github.com/golang-migrate/migrate/v4": {
+    "direct": 3,
+    "transitive": 107,
+    "reason": "The db module applies versioned schema migrations with golang-migrate, runs the tests on embedded-postgres, and connects through lib/pq; the three modules bring 3 direct and 107 transitive dependencies over the base, measured with gometrics."
+  },
   "github.com/nats-io/nats-server/v2": {
     "direct": 1,
     "transitive": 7,

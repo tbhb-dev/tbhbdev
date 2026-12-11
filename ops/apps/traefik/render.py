@@ -6,17 +6,30 @@
 import argparse
 import ipaddress
 import json
+import re
 from pathlib import Path
 
-# Each router: its path prefix (none for the web catch-all), its service URL,
-# and whether its name is the Temporal UI name.
+# Each router: its host (the public domain, `factory.<internal>`,
+# `factory-api.<internal>`, or `temporal.<internal>`), path rule, service URL, and priority.
+# The BFF paths take precedence over the catch-all web router, which Caddy serves.
 ROUTERS = {
-    "web": ("", "http://web:3000", False),
-    "api": ("/api", "http://api:8000", False),
-    "events": ("/events", "http://events:8000", False),
-    "auth": ("/auth", "http://auth:8000", False),
-    "temporal-ui": ("", "http://temporal-ui:8080", True),
+    "web": ("factory", "", "http://caddy:8080", 1),
+    "bff": (
+        "factory",
+        "(PathPrefix(`/api/v1/`) || Path(`/api/v1`) || PathPrefix(`/auth/`))",
+        "http://bff-web:8080",
+        10,
+    ),
+    "events": ("public", "PathPrefix(`/events`)", "http://events:8000", 10),
+    # The API answers on its own name, so its paths carry no prefix.
+    "factory-api": ("factory-api", "", "http://api:8080", 1),
+    "temporal-ui": ("temporal", "", "http://temporal-ui:8080", 1),
 }
+# The internal wildcard certificate is requested by this one router.
+WILDCARD_ROUTER = "web"
+# The internal names resolve in private DNS only, so the DNS-01 propagation
+# check asks public resolvers.
+PUBLIC_RESOLVERS = ["1.1.1.1:53", "8.8.8.8:53"]
 
 
 def listen_address(value: str) -> str:
@@ -34,47 +47,74 @@ def listen_address(value: str) -> str:
     return str(address)
 
 
-def static_config(domain: str, cert_mode: str) -> dict[str, object]:
+def mem_limit(value: str) -> str:
+    """Accept a Compose memory size such as 128m."""
+    if not re.fullmatch(r"[1-9][0-9]*[bkmg]", value):
+        raise argparse.ArgumentTypeError(
+            f"memory limit {value!r} is not a size such as 128m"
+        )
+    return value
+
+
+def oom_score_adj(value: str) -> int:
+    """Accept an OOM score adjustment from -1000 to 1000."""
+    try:
+        score = int(value)
+    except ValueError:
+        score = 1001
+    if not -1000 <= score <= 1000:
+        raise argparse.ArgumentTypeError(
+            f"oom score adjustment {value!r} is not an integer from -1000 to 1000"
+        )
+    return score
+
+
+def static_config(ca_server: str | None) -> dict[str, object]:
     """The static config: one TLS entrypoint, a DNS resolver, file routes."""
-    entry: dict[str, object] = {"address": ":8443"}
-    if cert_mode == "wildcard":
-        entry["http"] = {
-            "tls": {
-                "certResolver": "dns",
-                "domains": [{"main": domain, "sans": [f"*.{domain}"]}],
-            }
-        }
-    return {
-        "entryPoints": {"websecure": entry},
-        "certificatesResolvers": {
-            "dns": {
-                "acme": {
-                    "storage": "/acme/acme.json",
-                    "dnsChallenge": {"provider": "cloudflare"},
-                }
-            }
+    acme: dict[str, object] = {
+        "storage": "/acme/acme.json",
+        "dnsChallenge": {
+            "provider": "cloudflare",
+            "resolvers": PUBLIC_RESOLVERS,
         },
+    }
+    if ca_server:
+        acme["caServer"] = ca_server
+    return {
+        "entryPoints": {"websecure": {"address": ":8443"}},
+        "certificatesResolvers": {"dns": {"acme": acme}},
         "providers": {"file": {"filename": "/etc/traefik/routes.yaml", "watch": False}},
     }
 
 
-def routes(domain: str, cert_mode: str) -> dict[str, object]:
+def routes(
+    domain: str, internal: str, cert_mode: str, temporal_host: str
+) -> dict[str, object]:
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (prefix, url, is_ui) in ROUTERS.items():
-        host = f"temporal.{domain}" if is_ui else domain
+    for name, (kind, path_rule, url, priority) in ROUTERS.items():
+        if kind == "temporal":
+            host = temporal_host
+        else:
+            host = domain if kind == "public" else f"{kind}.{internal}"
         tls: dict[str, object] = {}
-        if cert_mode == "per-name":
-            tls = {"certResolver": "dns", "domains": [{"main": host}]}
+        if name == WILDCARD_ROUTER:
+            tls = {"certResolver": "dns", "domains": [{"main": f"*.{internal}"}]}
+        elif kind == "public":
+            # A public router names its certificate, so the route owns it.
+            domains = (
+                [{"main": domain, "sans": [f"*.{domain}"]}]
+                if cert_mode == "wildcard"
+                else [{"main": host}]
+            )
+            tls = {"certResolver": "dns", "domains": domains}
         routers[name] = {
-            "rule": f"Host(`{host}`)"
-            + (f" && PathPrefix(`{prefix}`)" if prefix else ""),
+            "rule": f"Host(`{host}`)" + (f" && {path_rule}" if path_rule else ""),
             "entryPoints": ["websecure"],
             "service": name,
             "tls": tls,
-            # A path rule outranks the web catch-all on the same host.
-            "priority": 10 if prefix else 1,
+            "priority": priority,
         }
         services[name] = {"loadBalancer": {"servers": [{"url": url}]}}
     return {"http": {"routers": routers, "services": services}}
@@ -84,18 +124,43 @@ def main() -> None:
     """Write the three files into the output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--listen-addr", type=listen_address, required=True)
-    parser.add_argument("--domain", required=True)
+    parser.add_argument("--domain", required=True, help="the public domain")
+    parser.add_argument("--internal-domain", required=True)
     parser.add_argument("--cert-mode", choices=["per-name", "wildcard"], required=True)
+    parser.add_argument("--ca-server", help="ACME directory URL of a private CA")
+    parser.add_argument(
+        "--temporal-host",
+        help="Temporal route name, default temporal.<internal-domain>",
+    )
+    parser.add_argument(
+        "--mem-limit", type=mem_limit, help="memory limit, for example 128m"
+    )
+    parser.add_argument(
+        "--oom-score-adj", type=oom_score_adj, help="OOM score adjustment"
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     # JSON is YAML, and Traefik reads these files as YAML.
     for name, document in (
-        ("traefik.yaml", static_config(args.domain, args.cert_mode)),
-        ("routes.yaml", routes(args.domain, args.cert_mode)),
+        ("traefik.yaml", static_config(args.ca_server)),
+        (
+            "routes.yaml",
+            routes(
+                args.domain,
+                args.internal_domain,
+                args.cert_mode,
+                args.temporal_host or f"temporal.{args.internal_domain}",
+            ),
+        ),
     ):
         (args.out / name).write_text(json.dumps(document, indent=2) + "\n")
-    (args.out / "compose.env").write_text(f"TRAEFIK_LISTEN_ADDR={args.listen_addr}\n")
+    env = [f"TRAEFIK_LISTEN_ADDR={args.listen_addr}"]
+    if args.mem_limit:
+        env.append(f"TRAEFIK_MEM_LIMIT={args.mem_limit}")
+    if args.oom_score_adj is not None:
+        env.append(f"TRAEFIK_OOM_SCORE_ADJ={args.oom_score_adj}")
+    (args.out / "compose.env").write_text("\n".join(env) + "\n")
 
 
 if __name__ == "__main__":

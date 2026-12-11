@@ -29,6 +29,7 @@ from tbhbdev.agent.run_host import (
     telemetry,
     trace,
 )
+from tbhbdev.agent.run_host.state import TIMEOUT_EXIT
 from tbhbdev.bazel import build_events
 from tbhbdev.identity import storage
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
@@ -244,7 +245,7 @@ def wait_harness(run: Run, child: subprocess.Popen[str]) -> int:
     try:
         rc = run_state.exit_status(child.wait(timeout=limit))
     except subprocess.TimeoutExpired:
-        rc = 124
+        rc = TIMEOUT_EXIT
     if rc:
         with suppress(OSError):
             run.files.write("log", f"harness exited {rc}\n")

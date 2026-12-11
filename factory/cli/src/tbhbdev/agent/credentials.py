@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING
 import yaml
 
 from tbhbdev import secrets, userconfig
-from tbhbdev.agent import host_tools, process_group, runfiles
+from tbhbdev.agent import process_group, runfiles
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import auth, repo
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.config import agent as config
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
-from tbhbdev.support import polling, process
+from tbhbdev.support import host_tools, polling, process
 from tbhbdev.support.github.refresh import FRESH_REFUSAL
 lazy from tbhbdev.support.json import JSONValue
 

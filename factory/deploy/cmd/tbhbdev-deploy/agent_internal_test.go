@@ -113,7 +113,7 @@ func TestRollout(t *testing.T) {
 			}
 			check(&restarted, want, false)
 			response := httptest.NewRecorder()
-			restarted.serveStatus(response, nil)
+			restarted.serveApplied(response, nil)
 			var status map[string]result
 			wantStatus := map[string]result{
 				"db":  {Image: image, Check: "passed"},
@@ -126,5 +126,93 @@ func TestRollout(t *testing.T) {
 			want = append(want, "db:"+old, "check:"+old)
 			check(&restarted, want, false)
 		})
+	}
+}
+
+func TestIncompleteConfig(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	payload := []byte(`{"environment":"dqt","images":{"web":"` + image + `","api":"` + image + `","frontend":"` + image + `"}}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)})
+	}))
+	defer server.Close()
+	check := server.URL + "/version"
+	for _, tc := range []struct {
+		name    string
+		compose map[string]string
+		checks  map[string]string
+		want    string
+	}{
+		{"frontend compose", map[string]string{"api": "a.yaml", "web": "w.yaml"}, map[string]string{"api": check, "frontend": check, "web": check}, `component "frontend" has no compose file`},
+		{"web check", map[string]string{"api": "a.yaml", "frontend": "f.yaml", "web": "w.yaml"}, map[string]string{"api": check, "frontend": check}, `component "web" has no check URL`},
+		{"api only", map[string]string{"api": "a.yaml"}, map[string]string{"api": check}, `component "frontend" has no compose file`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			applied := 0
+			a := agent{config: config{Environment: "dqt", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL, Compose: tc.compose, Checks: tc.checks},
+				rejectedDir: t.TempDir(),
+				docker:      func(string, ...string) ([]byte, error) { applied++; return nil, nil },
+			}
+			if err := a.reconcile(); err == nil || !strings.Contains(err.Error(), tc.want) || applied != 0 {
+				t.Fatalf("reconcile() = %v, docker calls = %d, want %q and no docker calls", err, applied, tc.want)
+			}
+		})
+	}
+}
+
+func TestAppliedRoute(t *testing.T) {
+	a := agent{rejectedDir: t.TempDir()}
+	for path, want := range map[string]int{"/v1/applied": http.StatusOK, "/status": http.StatusNotFound} {
+		response := httptest.NewRecorder()
+		a.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, response.Code, want)
+		}
+	}
+}
+
+func TestHzlLock(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	locks := map[string]signedLock{}
+	for _, environment := range []string{"hzl", "dqt", "prd"} {
+		payload := []byte(`{"environment":"` + environment + `","images":{"observability":"` + image + `","github-metrics":"` + image + `"}}`)
+		locks["/lock/"+environment] = signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if signed, ok := locks[r.URL.Path]; ok {
+			_ = json.NewEncoder(w).Encode(signed)
+		}
+	}))
+	defer server.Close()
+	var calls []string
+	a := agent{config: config{Environment: "hzl", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL + "/lock/hzl",
+		Compose: map[string]string{"observability": "observability.yaml", "github-metrics": "github-metrics.yaml"},
+		Checks:  map[string]string{"observability": server.URL + "/version", "github-metrics": server.URL + "/version"}},
+		rejectedDir: t.TempDir(),
+		docker: func(image string, args ...string) ([]byte, error) {
+			if args[0] != "inspect" && args[3] == "up" {
+				calls = append(calls, args[len(args)-1]+":"+image)
+			}
+			return nil, nil
+		},
+	}
+	for _, environment := range []string{"dqt", "prd"} {
+		a.LockURL = server.URL + "/lock/" + environment
+		if err := a.reconcile(); err == nil || len(calls) != 0 {
+			t.Fatalf("reconcile() with a %s lock = %v, applies = %v, want an environment mismatch and no applies", environment, err, calls)
+		}
+	}
+	a.LockURL = server.URL + "/lock/hzl"
+	want := []string{"github-metrics:" + image, "observability:" + image}
+	if err := a.reconcile(); err != nil || !slices.Equal(calls, want) {
+		t.Fatalf("reconcile() with an hzl lock = %v, applies = %v, want %v", err, calls, want)
+	}
+	response := httptest.NewRecorder()
+	a.serveApplied(response, nil)
+	var status map[string]result
+	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil || len(status) != 2 || status["observability"].Image != image || status["github-metrics"].Check != "passed" {
+		t.Fatalf("applied status = %s, want every lock digest passed", response.Body)
 	}
 }

@@ -1,5 +1,6 @@
 """Wait for, check, and stop remote runs."""
 
+import json
 import time
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -8,6 +9,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import process_group, runfiles, transport
 from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.remote import remote_run
+from tbhbdev.agent.decisions.runfiles_names import END_FIELD_BYTES, END_FIELDS
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.driver.decisions.lifecycle import LOST_EXIT_CODE, answer_state, state
@@ -21,13 +23,24 @@ if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings
 
 
+def _read_field(files: runfiles.RunFiles, field: str) -> str | None:
+    with suppress(FileNotFoundError):
+        path = files.path(field)
+        return runfiles.read_owned(path, END_FIELD_BYTES, field).strip() or None
+    return None
+
+
 def _phase(files: runfiles.RunFiles) -> str | None:
     with suppress(FileNotFoundError):
         return runfiles.read_owned(files.path("phase"), 64, "run phase").strip()
     return None
 
 
-def status_local(files: runfiles.RunFiles) -> int:
+def _print_json(name: str, phase: str, rc: str, fields: dict[str, str | None]) -> None:
+    print(json.dumps({"run": name, "phase": phase, "exit_code": rc, **fields}))
+
+
+def status_local(files: runfiles.RunFiles, *, as_json: bool = False) -> int:
     rc = "unknown"
     with suppress(FileNotFoundError):
         rc = str(int(runfiles.read_owned(files.exit_code_path(), 64, "return code")))
@@ -44,6 +57,10 @@ def status_local(files: runfiles.RunFiles) -> int:
     elif phase is None:
         message = f"{files.name}: unknown run; local record absent"
         raise Invalid(message)
+    if as_json:
+        written = {field: _read_field(files, field) for field in END_FIELDS}
+        _print_json(files.name, phase, rc, written)
+        return 0
     print(f"{files.name}: phase={phase} exit_code={rc} (local record absent)")
     return 0
 
@@ -161,16 +178,20 @@ def process_lost(settings: Settings, run: Run, reading: transport.Reading) -> bo
     ) and transport.log_idle(settings, run.host, (run.name, run.owner))
 
 
-def status(settings: Settings, run: Run) -> int:
+def status(settings: Settings, run: Run, *, as_json: bool = False) -> int:
     try:
         reading = transport.read(
             settings,
             run.host,
             (run.name, run.owner),
-            reason=True,
+            reason=not as_json,
+            end_fields=as_json,
         )
         dead = process_lost(settings, run, reading)
     except ssh.TransportError:
+        if as_json:
+            _print_json(run.name, "unknown", "unknown", dict.fromkeys(END_FIELDS))
+            return 1
         # The host can't answer, so the run may still be live. Print the
         # local record and say the state is unknown instead of failing bare.
         print(
@@ -192,7 +213,11 @@ def status(settings: Settings, run: Run) -> int:
     rc = state(reading.exit_code, session=reading.session)
     if dead:
         rc = str(LOST_EXIT_CODE)
-    elif reading.exit_code and reading.text:
+    if as_json:
+        phase = "dead" if dead else reading.phase
+        _print_json(run.name, phase, rc, transport.end_fields(reading))
+        return 0
+    if not dead and reading.exit_code and reading.text:
         rc += f" ({reading.text.rstrip()})"
     print(
         output.status(

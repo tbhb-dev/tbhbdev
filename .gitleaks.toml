@@ -29,6 +29,20 @@ regexTarget = "line"
 # cspell:ignore Vkcm
 regexes = ["(?m)^regex = '''bedrock-api-key-(?:YmVkcm9jay5hbWF6b25hd3MuY29t)'''$"]
 
+# The JetStream adapter tests need an operator-mode NATS fixture. Its keys and
+# tokens are generated once, sign nothing but the in-process test cluster, and
+# stay fixed so the tests need no JWT or NKeys modules as direct dependencies.
+[[allowlists]]
+description = "Throwaway operator fixture of the JetStream adapter tests"
+paths = ['''^factory/events/internal/adapters/jetstream/testdata/''']
+
+# A go.sum line is a module path, a version and a public checksum. A module
+# path that holds "api" would otherwise match generic-api-key.
+[[allowlists]]
+description = "Public module checksums in go.sum"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)go\.sum$''']
+
 # Additional checks carried from the CLI repository, scoped to its files.
 [[rules]]
 id = "public-ipv4"

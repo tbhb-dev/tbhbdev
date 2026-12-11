@@ -11,13 +11,30 @@ Use a JSON object with these configuration fields.
 | `environment` | Environment name from the lock. |
 | `key` | Public Ed25519 key in Base64. |
 | `lock_url` | Endpoint serving the signed lock. |
-| `listen` | Address and port for `GET /status`. |
+| `listen` | Address and port for `GET /v1/applied`. |
 | `compose` | Component names and their local Compose files. Define a service with the component's name in each file and use `IMAGE` for its image reference. |
 | `checks` | Component names and their HTTP version check URLs. An HTTP `2xx` response passes the check. For `db`, define a Compose service named `check`. |
 
+The agent rejects a lock that has a component with no `compose` entry, or, except for `db`, no `checks` entry, and the error says which component is missing it. Each environment's configuration lists every component that its lock contains. For the web components, point `frontend` at `ops/apps/bff-web/compose.yaml` and its check at `/api/v1/version` on the environment's `factory` name, and point `web` at `ops/apps/web/compose.yaml` and its check at `/version.json` on the same name. One `key` verifies the whole lock, so the web components don't take a key of their own.
+
 Encode the lock's `payload` and `signature` as Base64 strings in a JSON object. Sign the exact bytes of the JSON payload. Inside the payload, `environment` names the environment and `images` maps component names to image references pinned with `@sha256:`. During a rollout, the agent skips components absent from the lock.
 
-`GET /status` returns each deployed component's `image` and `check` outcome. When rollback succeeds, the image reference contains the previous digest.
+`GET /v1/applied` returns each deployed component's `image` and `check` outcome. When rollback succeeds, the image reference contains the previous digest.
+
+## Promote
+
+Run `tbhbdev-deploy promote CONFIG.json` on the machine that serves locks. It reads the newest release of each component once per two minutes, which keeps the releases-list requests under GitHub's limit of 60 unauthenticated requests per hour. It signs a `dqt` lock and writes it as `dqt.json` in `dir`. Point the `dqt` agent's `lock_url` at `http://LISTEN/dqt.json` and the `prd` agent's at `prd.json`. If a newest release has no `release-image.json` asset, promote refuses the release and doesn't write a lock until every release has one.
+
+Each 30-second pass writes `prd.json` after `applied_url`, the `dqt` agent's `GET /v1/applied`, shows a `passed` check for every image in `dqt.json`. A `hold-prd` file in `dir` freezes `prd.json`. Delete the file to continue promoting.
+
+| Field | Value |
+| --- | --- |
+| `key_file` | File holding the Base64 Ed25519 seed that signs locks. |
+| `dir` | Directory for the lock files and `hold-prd`. |
+| `listen` | Address and port serving `dir`. |
+| `releases_url` | GitHub releases list of the repository, newest first, such as `.../releases?per_page=100`. |
+| `applied_url` | `GET /v1/applied` of the `dqt` agent. |
+| `components` | Component names and the release tag prefix of each, so `apps/api` matches `apps/api/v1.2.3`. |
 
 ```sh
 bazelisk test //factory/deploy/cmd/tbhbdev-deploy:tbhbdev-deploy_test

@@ -22,7 +22,6 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         "namespaces",
         "ui",
         "ui-tls",
-        "alloy",
         "ts",
     }
     for name, service in compose["services"].items():
@@ -32,6 +31,14 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
             assert service["cap_drop"] == ["ALL"]
             assert "no-new-privileges:true" in service["security_opt"]
         assert re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", service["image"])
+
+
+def test_every_service_takes_oom_score_adj_from_a_variable(
+    compose: dict[str, Any],
+) -> None:
+    for name, service in compose["services"].items():
+        prefix = "TEMPORAL_" + name.upper().replace("-", "_")
+        assert service["oom_score_adj"] == f"${{{prefix}_OOM_SCORE_ADJ:-0}}", name
 
 
 def test_services_share_one_network(compose: dict[str, Any]) -> None:
@@ -140,38 +147,16 @@ def test_sidecar_forwards_the_two_services(compose: dict[str, Any]) -> None:
     assert forwards == {"7233": "temporal:7233", "443": "ui-tls:8443"}
 
 
-def test_server_serves_metrics_and_sends_traces_to_alloy(
+def test_server_serves_metrics_and_sends_traces_to_host_alloy(
     compose: dict[str, Any],
 ) -> None:
-    environment = compose["services"]["temporal"]["environment"]
+    server = compose["services"]["temporal"]
+    environment = server["environment"]
     assert environment["PROMETHEUS_ENDPOINT"] == "0.0.0.0:8000"
-    assert environment["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://alloy:4318"
-
-
-def test_alloy_collects_the_project_telemetry(compose: dict[str, Any]) -> None:
-    alloy = compose["services"]["alloy"]
-    assert alloy["image"].startswith("grafana/alloy:")
-    assert alloy["mem_limit"] == "${TEMPORAL_ALLOY_MEM_LIMIT:-256m}"
-    assert alloy["cap_drop"] == ["ALL"]
-    assert "./alloy.alloy:/etc/alloy/alloy.alloy:ro" in alloy["volumes"]
-    assert "/var/run/docker.sock:/var/run/docker.sock:ro" in alloy["volumes"]
-    assert alloy["command"][:2] == ["run", "/etc/alloy/alloy.alloy"]
-    assert alloy["environment"]["TEMPORAL_OTLP_ENDPOINT"]
-    config = (APP / "alloy.alloy").read_text()
-    assert '"temporal:8000"' in config
-    assert "loki.source.docker" in config
-    assert "com.docker.compose.project=temporal" in config
-    assert "otelcol.receiver.otlp" in config
-    assert "otelcol.exporter.otlphttp" in config
-    assert "otelcol.storage.file" in config
-    queue = config.split('otelcol.storage.file "queue" {', 1)[1].split("}", 1)[0]
-    assert "create_directory = true" in queue
-    assert "sending_queue" in config
-    assert "storage = otelcol.storage.file" in config
-    processor = config.split('otelcol.processor.attributes "environment" {', 1)[1]
-    assert 'sys.env("TEMPORAL_ENVIRONMENT")' in processor
-    for signal in ("metrics", "logs", "traces"):
-        assert f"{signal} = [otelcol.processor.attributes.environment.input]" in config
-        assert re.search(
-            rf"{signal}\s*= \[otelcol.exporter.otlphttp.stack.input\]", processor
-        )
+    assert server["expose"] == ["8000"]
+    assert server["extra_hosts"] == {"host.docker.internal": "host-gateway"}
+    assert environment["OTEL_TRACES_EXPORTER"] == "otlp"
+    assert (
+        environment["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://host.docker.internal:4318"
+    )
+    assert environment["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"

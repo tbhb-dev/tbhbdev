@@ -137,6 +137,11 @@ linters:
     dupl:
       threshold: 30
 
+    gomoddirectives:
+      # The module requires factory/content and replaces it with ../content,
+      # which the Go module rules take as a sibling module.
+      replace-local: true
+
     funlen:
       lines: 100
       statements: 60

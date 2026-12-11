@@ -13,6 +13,30 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+# The CLI module requires this module and replaces it with ../content.
+# Its module checks read the content sources through module_files and declare go.mod as a sibling.
+exports_files(
+    ["go.mod"],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
+
+filegroup(
+    name = "module_files",
+    srcs = [
+        ":repo_files",
+        "//factory/content/attribute:repo_files",
+        "//factory/content/contenttest:repo_files",
+        "//factory/content/doc:repo_files",
+        "//factory/content/edit:repo_files",
+        "//factory/content/kind:repo_files",
+        "//factory/content/local:repo_files",
+        "//factory/content/ref:repo_files",
+        "//factory/content/schema:repo_files",
+        "//factory/content/write:repo_files",
+    ],
+    visibility = ["//factory/cli/go_checks:__pkg__"],
+)
+
 filegroup(
     name = "testdata",
     srcs = glob(["testdata/**"]),
@@ -42,8 +66,10 @@ go_arch_lint_test(
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
+        "//factory/content/local:local_test",
         "//factory/content/ref:ref_test",
         "//factory/content/schema:schema_test",
+        "//factory/content/write:write_test",
     ],
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
@@ -57,8 +83,10 @@ go_fix_test(
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
+        "//factory/content/local:local_test",
         "//factory/content/ref:ref_test",
         "//factory/content/schema:schema_test",
+        "//factory/content/write:write_test",
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
@@ -73,8 +101,10 @@ golangci_lint_test(
         "//factory/content/doc:doc_test",
         "//factory/content/edit:edit_test",
         "//factory/content/kind:kind_test",
+        "//factory/content/local:local_test",
         "//factory/content/ref:ref_test",
         "//factory/content/schema:schema_test",
+        "//factory/content/write:write_test",
     ],
     expect_linted = [":repo_files"],
 )
@@ -100,11 +130,14 @@ govulncheck(
     srcs = [
         ":content",
         "//factory/content/attribute",
+        "//factory/content/contenttest",
         "//factory/content/doc",
         "//factory/content/edit",
         "//factory/content/kind",
+        "//factory/content/local",
         "//factory/content/ref",
         "//factory/content/schema",
+        "//factory/content/write",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
@@ -116,11 +149,14 @@ govulncheck_test(
     srcs = [
         ":content",
         "//factory/content/attribute",
+        "//factory/content/contenttest",
         "//factory/content/doc",
         "//factory/content/edit",
         "//factory/content/kind",
+        "//factory/content/local",
         "//factory/content/ref",
         "//factory/content/schema",
+        "//factory/content/write",
     ],
     cacheable = True,
     go_mod = ":go.mod",

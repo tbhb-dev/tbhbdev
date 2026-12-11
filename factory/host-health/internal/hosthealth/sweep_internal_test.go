@@ -6,9 +6,13 @@ package hosthealth
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
@@ -16,7 +20,9 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
+	"google.golang.org/protobuf/proto"
 
+	collectorpb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
@@ -61,6 +67,104 @@ func devServer(t *testing.T) *testsuite.DevServer {
 	t.Cleanup(func() { require.NoError(t, server.Stop(), "stop dev server") })
 
 	return server
+}
+
+func TestServeRunsChecksAndExportsStamps(t *testing.T) {
+	t.Parallel()
+
+	requests := make(chan []byte, 2)
+	receiver := httptest.NewServer(http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil || req.Method != http.MethodPost || req.URL.Path != "/v1/metrics" {
+			resp.WriteHeader(http.StatusBadRequest)
+
+			return
+		}
+
+		select {
+		case requests <- body:
+		default:
+		}
+	}))
+	t.Cleanup(receiver.Close)
+
+	server := devServer(t)
+
+	const host = "127.0.0.1"
+
+	health := freeAddress(t)
+	args := []string{
+		hostFlag, host, addressFlag, server.FrontendHostPort(), "--health-address", health,
+		"--disk-mount", "/", "--disk-mount", "/", "--otel-endpoint", receiver.URL, "--otel-interval", "1h",
+	}
+	ctx, stop := context.WithCancel(t.Context())
+
+	done := make(chan error, 1)
+	go func() {
+		defer close(done)
+
+		done <- Run(ctx, args, t.Output(), t.Output())
+	}()
+
+	t.Cleanup(func() {
+		stop()
+		require.NoError(t, <-done)
+	})
+	require.Eventually(t, func() bool {
+		return status(ctx, "http://"+health+"/readyz") == http.StatusOK
+	}, pollTimeout, pollWait, "worker did not start polling")
+
+	before := time.Now()
+	start := new(sdk.StartWorkflowOptions)
+	start.TaskQueue = taskQueue
+	start.WorkflowExecutionTimeout = pollTimeout
+	run, err := server.Client().ExecuteWorkflow(t.Context(), *start, sweepName, Input{Path: "/", Hosts: []string{host}})
+	require.NoError(t, err)
+
+	var result SweepResult
+
+	require.NoError(t, run.Get(t.Context(), &result))
+	require.Equal(t, []Outcome{{Host: host, Failure: "", Result: allOK()}}, result.Outcomes)
+
+	stop()
+	require.NoError(t, <-done)
+	require.Len(t, requests, 1, "expected a metrics export after the sweep")
+	assertStamps(t, <-requests, host, before)
+}
+
+func assertStamps(t *testing.T, body []byte, host string, before time.Time) {
+	t.Helper()
+
+	payload := new(collectorpb.ExportMetricsServiceRequest)
+	require.NoError(t, proto.Unmarshal(body, payload))
+	resource := payload.GetResourceMetrics()
+	require.Len(t, resource, 1)
+	scopes := resource[0].GetScopeMetrics()
+	require.Len(t, scopes, 1)
+
+	var checks []string
+
+	for _, gauge := range scopes[0].GetMetrics() {
+		if gauge.GetName() != lastOKName {
+			continue
+		}
+
+		require.Equal(t, "s", gauge.GetUnit())
+
+		for _, point := range gauge.GetGauge().GetDataPoints() {
+			require.InDelta(t, seconds(before), point.GetAsDouble(), pollTimeout.Seconds())
+
+			labels := map[string]string{}
+			for _, label := range point.GetAttributes() {
+				labels[label.GetKey()] = label.GetValue().GetStringValue()
+			}
+
+			require.Equal(t, host, labels[hostAttribute])
+			checks = append(checks, labels[checkAttribute])
+		}
+	}
+
+	require.ElementsMatch(t, []string{checkReachable, checkDisk, checkMemory}, checks)
 }
 
 func TestSweepReturnsEachHostOutcome(t *testing.T) {

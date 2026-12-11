@@ -1,8 +1,6 @@
 """Bounded ssh calls and one private input stream; no lifecycle decisions."""
 
-import io
 import re
-import tarfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -107,34 +105,6 @@ class Inputs:
     designs: str | None = None
 
 
-def stream(
-    settings: Settings,
-    host: Host,
-    name: str,
-    *,
-    inputs: Inputs,
-    timeout: float,
-) -> None:
-    entries = {files.REQUEST: inputs.request, files.PROMPT: inputs.prompt}
-    if inputs.schema is not None:
-        entries[files.SCHEMA] = inputs.schema
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w") as archive:
-        for suffix, text in entries.items():
-            content = text.encode()
-            info = tarfile.TarInfo(name + suffix)
-            info.mode = 0o600
-            info.size = len(content)
-            archive.addfile(info, io.BytesIO(content))
-    shell(
-        settings,
-        host,
-        remote_run.transfer(name, settings.sockets_dir),
-        Stdin(inputs.owner, buffer.getvalue()),
-        timeout=timeout,
-    )
-
-
 def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
     settings: Settings,
     host: Host,
@@ -142,13 +112,20 @@ def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
     *,
     answer: bool = False,
     reason: bool = False,
+    end_fields: bool = False,
     timeout: float = 30,
 ) -> Reading:
     name, owner = target
     text = shell(
         settings,
         host,
-        remote_run.read(name, settings.sockets_dir, answer=answer, reason=reason),
+        remote_run.read(
+            name,
+            settings.sockets_dir,
+            answer=answer,
+            reason=reason,
+            end_fields=end_fields,
+        ),
         Stdin(owner),
         timeout=timeout,
     )
@@ -165,6 +142,18 @@ def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
             raise Invalid(message)
         value = int(rc)
     return Reading(phase, value, launched == "1", session == "1", terminal_text(tail))
+
+
+def end_fields(reading: Reading) -> dict[str, str | None]:
+    """The end fields of a reading made with `end_fields`; None when unwritten."""
+    values = (
+        bytes.fromhex(line).decode(errors="replace").strip()
+        for line in reading.text.splitlines()
+    )
+    return {
+        field: None if value in {"", "-"} else value
+        for field, value in zip(files.END_FIELDS, values, strict=True)
+    }
 
 
 def log_idle(settings: Settings, host: Host, target: tuple[str, str]) -> bool:

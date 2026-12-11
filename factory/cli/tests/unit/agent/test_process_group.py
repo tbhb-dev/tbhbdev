@@ -21,6 +21,7 @@ from tbhbdev.agent import runfiles
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.worktree import errors as worktree_errors
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import constant
 
 if TYPE_CHECKING:
@@ -177,7 +178,7 @@ def test_mac_identity(
 
 def test_mac_boot_id(monkeypatch: pytest.MonkeyPatch) -> None:
     def output(command: list[str], *, text: bool, timeout: int) -> str:
-        assert command == [groups.host_tools.resolve("sysctl"), "-n", "kern.boottime"]
+        assert command == [host_tools.resolve("sysctl"), "-n", "kern.boottime"]
         assert text is True
         assert timeout == 5
         return " boot-example \n"

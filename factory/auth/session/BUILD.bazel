@@ -9,7 +9,10 @@ repo_files(visibility = ["//factory/auth:__subpackages__"])
 
 go_library(
     name = "session",
-    srcs = ["session.go"],
+    srcs = [
+        "flow.go",
+        "session.go",
+    ],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/auth/session",
     visibility = ["//factory:__subpackages__"],
 )

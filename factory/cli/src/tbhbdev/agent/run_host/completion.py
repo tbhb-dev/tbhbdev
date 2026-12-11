@@ -17,6 +17,7 @@ from tbhbdev.agent.run_host import (
     bazel_cache,
     bazel_shutdown,
     draft_pr,
+    publication,
     record_export,
     run_usage,
     trace,
@@ -50,9 +51,11 @@ def finish(
             reason = auth.finish_auth(run, prepared)
             if reason is not None:
                 rc = 1
+                run.exit_producer = "wrapper"
                 run.files.write("log", reason)
         except OSError, ValueError:
             rc = 1
+            run.exit_producer = "wrapper"
             run.files.write("log", "codex auth write-back failed\n")
     finally:
         try:
@@ -71,16 +74,15 @@ def finish(
                 # Nothing from the Bazel cleanup may block the rc and completion record.
                 with suppress(Exception):
                     run.files.write("log", "bazel cleanup failed\n")
+            # Rescue runs first, so a reader that sees the end sees the work.
+            _rescue(run, prepared, rc)
             try:
                 run.files.write("phase", "unknown" if run.files.uncertain else "ended")
             except OSError:
                 process_group.unknown(run.files)
             finally:
+                run.files.write("exit_producer", run.exit_producer)
                 run.files.write("exit_code", f"{rc}\n")
-    with suppress(Exception), ExitStack() as publication:
-        publication.callback(run.files.write, "log", "fault publication failed\n")
-        publish_fault(run, prepared, rc)
-        publication.pop_all()
     try:
         audit_summary(run, prepared, rc)
     except OSError, ValueError:
@@ -100,6 +102,13 @@ def finish(
     return rc
 
 
+def _rescue(run: Run, prepared: Prepared | None, rc: int) -> None:
+    with suppress(Exception), ExitStack() as failure:
+        failure.callback(run.files.write, "log", "fault publication failed\n")
+        publish_fault(run, prepared, rc)
+        failure.pop_all()
+
+
 def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
     """Publish the run's work, then try a draft pull request for the result."""
     workspace = Path(prepared.paths.worktree) if prepared is not None else None
@@ -110,6 +119,9 @@ def publish_fault(run: Run, prepared: Prepared | None, rc: int) -> None:
         and run.request.job_kind != "mech-fix"
     ):
         draft_pr.open_draft(run, workspace, rc, result)
+    branch = run.files.path("branch")
+    if branch.is_file() and not run.files.path("pr").exists():
+        publication.record_pull_request(run, branch.read_text().strip())
 
 
 def audit_summary(run: Run, prepared: Prepared | None, rc: int) -> None:
@@ -190,11 +202,13 @@ def run_outcome(run: Run, rc: int) -> JSON:
                 for line in log.splitlines()
                 if line.strip() and not line.startswith(_BAZEL_LOG_PREFIXES)
             ][-_ERROR_TAIL_LINES:]
-    published: JSON = {"branch": None, "pr": None}
+    published: JSON = {"branch": None, "pr": None, "publication": None}
     with suppress(Exception):
         published = {
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
             "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
+            "publication": _read_tail(run.files.path("publication"), 256).strip()
+            or None,
         }
     bazel = dict.fromkeys(build_events.COUNT_KEYS, 0)
     first_bazel = None
@@ -207,6 +221,7 @@ def run_outcome(run: Run, rc: int) -> JSON:
         "first_bazel": first_bazel,
         "phase_seconds": phases,
         "published": published,
+        "exit_producer": run.exit_producer,
         "end_reason": _end_reason(run.end_reason, rc, tail, notice),
     }
     if notice is not None:
