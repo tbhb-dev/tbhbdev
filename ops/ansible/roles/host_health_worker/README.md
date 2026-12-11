@@ -10,9 +10,9 @@ The `host_health_worker` role runs the host-health worker under its own account.
 
 ## Inventory
 
-The playbooks `host-health.yml` and `host-health-schedule.yml` target the group `host_health`.
+The host-health playbooks target the group `host_health`.
 Each host in it sets the required `host_health_worker_uid`, `_gid`, `_host`, `_address` and `_tls_ca`. The file `meta/argument_specs.yml` lists every other setting.
-The Schedule play reads only those settings. It joins the `host_health_worker_host` of every host in the group.
+The playbooks read only those settings.
 
 ## Container mode
 
