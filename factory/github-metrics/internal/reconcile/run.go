@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
@@ -29,6 +31,29 @@ type RepositoryLister interface {
 	// ClearUpdated drops the repository's first-page tag after a failure the
 	// walk couldn't see.
 	ClearUpdated(repo string)
+}
+
+// ScopedLister is a lister limited to the repositories in a scope.
+type ScopedLister struct {
+	RepositoryLister
+
+	scope repofilter.Filter
+}
+
+// NewScopedLister returns lister with the repositories outside scope removed,
+// so a pass never walks them.
+func NewScopedLister(lister RepositoryLister, scope repofilter.Filter) ScopedLister {
+	return ScopedLister{RepositoryLister: lister, scope: scope}
+}
+
+// Repositories lists the repositories of the wrapped lister that are in scope.
+func (s ScopedLister) Repositories(ctx context.Context) ([]Repository, bool, error) {
+	repos, truncated, err := s.RepositoryLister.Repositories(ctx)
+
+	// The lister may return its cached list, so copy rather than edit it.
+	return slices.DeleteFunc(slices.Clone(repos), func(repo Repository) bool {
+		return !s.scope.Allows(repo.FullName)
+	}), truncated, err
 }
 
 // EndReader reads the first end of a pull request from its issue events.

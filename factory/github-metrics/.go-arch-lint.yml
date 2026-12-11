@@ -27,6 +27,7 @@ vendors:
   ghsupport: {in: go.tbhb.dev/tbhbdev/factory/support/github}
   githubapp: {in: go.tbhb.dev/tbhbdev/factory/support/githubapp/**}
   support-telemetry: {in: go.tbhb.dev/tbhbdev/factory/support/telemetry}
+  repofilter: {in: go.tbhb.dev/tbhbdev/factory/support/repofilter}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
   otel: {in: go.opentelemetry.io/otel/**}
   otlp: {in: go.opentelemetry.io/proto/otlp/**}
@@ -42,7 +43,7 @@ deps:
       - store
       - telemetry
       - worker
-    canUse: [otel, githubapp, support-telemetry]
+    canUse: [otel, githubapp, support-telemetry, repofilter]
   backfill:
     mayDependOn: [backfill, ghclient]
     canUse: [githubapp]
@@ -51,9 +52,10 @@ deps:
     canUse: [ghsupport, githubapp]
   receiver:
     mayDependOn: [receiver, store]
+    canUse: [repofilter]
   reconcile:
     mayDependOn: [ghclient, reconcile, recorder]
-    canUse: [otel, githubapp]
+    canUse: [otel, githubapp, repofilter]
   recorder:
     mayDependOn: [recorder, review, store]
     canUse: [otel]
