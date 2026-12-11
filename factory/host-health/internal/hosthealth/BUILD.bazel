@@ -27,7 +27,6 @@ go_library(
     visibility = ["//factory/host-health:__subpackages__"],
     deps = [
         "//factory/support/command",
-        "//factory/support/errs",
         "//factory/support/files",
         "//factory/support/output",
         "@com_github_spf13_cobra//:cobra",
@@ -75,6 +74,7 @@ go_test(
     env = {"TEMPORAL_CLI": "$(rlocationpath :temporal_cli)"},
     visibility = ["//factory/host-health:__pkg__"],
     deps = [
+        "//factory/support/errs",
         "@com_github_stretchr_testify//require",
         "@io_opentelemetry_go_otel_sdk_metric//:metric",
         "@io_opentelemetry_go_otel_sdk_metric//metricdata",
