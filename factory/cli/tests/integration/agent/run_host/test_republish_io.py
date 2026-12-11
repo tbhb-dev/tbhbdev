@@ -29,7 +29,7 @@ __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
 
 BRANCH, START_REF = "agent/example", "refs/heads/topic"
-MISSING = "push failed: build commit missing from topic on origin\n"
+MISSING = "push failed: run never pushed"
 CONFLICT_LOG = f"republish: conflict, published to {BRANCH}\n"
 KEPT_LOG = "publication: kept local: secret scan found a secret in commit "
 FOUND_LOG = "republish: kept local: secret scan found a secret in commit "

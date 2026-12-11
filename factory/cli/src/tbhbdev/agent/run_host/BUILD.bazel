@@ -315,7 +315,6 @@ cli_py_library(
     name = "harness",
     srcs = ["harness.py"],
     imports = ["../../.."],
-    pyi_deps = [":state"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":agy",
@@ -324,6 +323,7 @@ cli_py_library(
         ":environment",
         ":preflight",
         ":run_usage",
+        ":state",
         ":telemetry",
         ":trace",
         "//factory/cli/src/tbhbdev/agent:app_server",
