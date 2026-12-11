@@ -14,10 +14,14 @@ import (
 
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
+	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/domain/derive"
 	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/domain/route"
 )
 
 const startTimeout = 10 * time.Second
+
+const notification = `{"receiver":"dispatcher",
+"alerts":[{"fingerprint":"aa11"},{"fingerprint":"bb22"},{"fingerprint":"cc33"}]}`
 
 // parkedConn starts a JetStream server and connects to it.
 func parkedConn(t *testing.T) *nats.Conn {
@@ -102,5 +106,54 @@ func TestListFiltersByRuleAndReadsTheRedactedError(t *testing.T) {
 
 	if len(all) != len(want)+1 || all[2].Rule != "pr-activity" || all[2].Seq != 12 {
 		t.Fatalf("list all = %v, want three records in sequence order", all)
+	}
+}
+
+func TestPublisherStoresEachAlertOnce(t *testing.T) {
+	t.Parallel()
+
+	bus, err := natsjs.New(parkedConn(t))
+	if err != nil {
+		panic(err)
+	}
+
+	events, err := bus.CreateStream(t.Context(), natsjs.StreamConfig{Name: "EVENTS", Subjects: []string{"events.>"}})
+	if err != nil {
+		panic(err)
+	}
+
+	parent := derive.Parent{
+		Provider:    "grafana",
+		Name:        "alert",
+		Delivery:    "gf-1",
+		Traceparent: "",
+		Payload:     []byte(notification),
+		Seq:         7,
+	}
+
+	// The second run is a repeat after a crash: every message is a duplicate.
+	for range 2 {
+		err = derive.Publish(t.Context(), parent, Publisher(bus))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	info, err := events.Info(t.Context())
+	if err != nil {
+		panic(err)
+	}
+
+	if info.State.Msgs != 3 {
+		t.Fatalf("stream holds %d messages", info.State.Msgs)
+	}
+
+	stored, err := events.GetLastMsgForSubject(t.Context(), "events.derived.grafana_alert")
+	if err != nil {
+		panic(err)
+	}
+
+	if got := stored.Header.Get("Event-Delivery"); got != "gf-1.cc33" {
+		t.Fatalf("last message %q", got)
 	}
 }

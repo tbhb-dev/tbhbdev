@@ -13,6 +13,7 @@ go_library(
     importpath = "go.tbhb.dev/tbhbdev/factory/dispatcher/internal/adapters/jetstream",
     visibility = ["//factory/dispatcher:__subpackages__"],
     deps = [
+        "//factory/dispatcher/internal/domain/derive",
         "//factory/dispatcher/internal/domain/route",
         "@com_github_nats_io_nats_go//:nats_go",
         "@com_github_nats_io_nats_go//jetstream",
@@ -25,6 +26,7 @@ go_test(
     embed = [":jetstream"],
     visibility = ["//factory/dispatcher:__pkg__"],
     deps = [
+        "//factory/dispatcher/internal/domain/derive",
         "//factory/dispatcher/internal/domain/route",
         "@com_github_nats_io_nats_go//:nats_go",
         "@com_github_nats_io_nats_go//jetstream",

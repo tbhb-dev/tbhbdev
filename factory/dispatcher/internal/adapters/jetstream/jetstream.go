@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package jetstream reads the dispatcher's park records from the PARKED stream.
+// Package jetstream publishes the dispatcher's derived events on the EVENTS
+// stream of JetStream and reads its park records from the PARKED stream.
 package jetstream
 
 import (
@@ -13,11 +14,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nats-io/nats.go"
 
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
+	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/domain/derive"
 	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/domain/route"
 )
 
@@ -27,7 +30,32 @@ const (
 	stream = "PARKED"
 	// subjectParts is the token count of parked.<consumer>.<seq>.<rule>.
 	subjectParts = 4
+
+	publishTimeout = 5 * time.Second
 )
+
+// Publisher returns the derive port that publishes each message with its ID
+// as the message ID. It returns nil once JetStream acknowledged the message,
+// including a duplicate, and an error if no acknowledgment arrives within
+// five seconds.
+func Publisher(bus natsjs.JetStream) derive.Publisher {
+	return func(ctx context.Context, msg derive.Message) error {
+		out := &nats.Msg{Subject: msg.Subject, Data: msg.Body, Header: nats.Header{}}
+		for name, value := range msg.Header {
+			out.Header.Set(name, value)
+		}
+
+		ctx, cancel := context.WithTimeout(ctx, publishTimeout)
+		defer cancel()
+
+		_, err := bus.PublishMsg(ctx, out, natsjs.WithMsgID(msg.ID))
+		if err != nil {
+			return fmt.Errorf("publish derived event: %w", err)
+		}
+
+		return nil
+	}
+}
 
 // List connects to NATS with the credentials file and returns the park
 // records of the dispatcher consumer, for one rule or for every rule when the
