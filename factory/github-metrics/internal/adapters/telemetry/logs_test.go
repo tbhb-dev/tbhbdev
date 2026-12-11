@@ -24,17 +24,17 @@ func TestNewLoggerExportsAndKeepsStandardOutput(t *testing.T) {
 	t.Parallel()
 
 	bodies := make(chan []byte, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(resp http.ResponseWriter, r *http.Request) {
 		body, readErr := io.ReadAll(r.Body)
 		if readErr != nil || r.URL.Path != "/v1/logs" {
-			w.WriteHeader(http.StatusBadRequest)
+			resp.WriteHeader(http.StatusBadRequest)
 
 			return
 		}
 
 		bodies <- body
 
-		w.WriteHeader(http.StatusOK)
+		resp.WriteHeader(http.StatusOK)
 	}))
 
 	defer server.Close()
