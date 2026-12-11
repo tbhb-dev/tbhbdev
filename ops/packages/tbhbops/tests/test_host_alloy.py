@@ -16,7 +16,10 @@ TEMPORAL_COMPOSE = ANSIBLE.parent / "apps" / "temporal" / "compose.yaml"
 ROLE = ANSIBLE / "roles" / "host_alloy"
 INPUTS = {
     "ansible_managed": "Ansible managed",
+    "host_alloy_docker_socket": {"stat": {"gid": 989}},
     "host_alloy_environment": "prd",
+    "host_alloy_container_id": 473,
+    "host_alloy_memory": "256m",
     "host_alloy_temporal_instance": "temporal-prd",
     "host_alloy_postgres_instance": "postgres-prd",
     "host_alloy_mimir_otlp_endpoint": "https://mimir.example.invalid/otlp",
@@ -42,6 +45,20 @@ def test_project_joins_the_data_networks_without_publishing_a_port() -> None:
     assert project["networks"]["postgres_default"] == {"external": True}
     assert "ports" not in service
     assert "ALLOY_CONFIG_SHA256" in service["environment"]
+
+
+def test_container_is_hardened() -> None:
+    service = yaml.safe_load(_render("compose.yaml.j2"))["services"]["alloy"]
+    assert service["cap_drop"] == ["ALL"]
+    assert service["user"] == "473:473"
+    assert service["mem_limit"] == "256m"
+    assert service["security_opt"] == ["no-new-privileges:true"]
+
+
+def test_container_joins_the_group_of_the_docker_socket() -> None:
+    service = yaml.safe_load(_render("compose.yaml.j2"))["services"]["alloy"]
+    assert service["group_add"] == ["989"]
+    assert "/var/run/docker.sock:/var/run/docker.sock:ro" in service["volumes"]
 
 
 def test_temporal_is_scraped_with_the_production_instance() -> None:

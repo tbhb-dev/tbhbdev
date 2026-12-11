@@ -27,6 +27,14 @@ argument_specs:
         description: >-
           Instance label of the Postgres and PgBouncer metrics that Alloy scrapes from
           pg-exporter:9187 and pgbouncer-exporter:9127.
+      host_alloy_container_id:
+        type: int
+        default: 473
+        description: User and group ID that the Alloy container runs as.
+      host_alloy_memory:
+        type: str
+        default: 256m
+        description: Memory limit of the Alloy container.
       host_alloy_mimir_otlp_endpoint:
         type: str
         required: true
