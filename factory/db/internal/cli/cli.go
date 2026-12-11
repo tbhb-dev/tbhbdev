@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
@@ -27,6 +28,7 @@ const (
 	databaseURLEnv = "DATABASE_URL"
 	owner          = "factory_owner"
 	pgBouncerPort  = "6432"
+	tailnetSuffix  = ".ts.net"
 )
 
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
@@ -132,7 +134,9 @@ func databaseURL(getenv func(string) string) (string, error) {
 		return "", errNotOwner
 	}
 
-	if parsed.Port() == pgBouncerPort {
+	// The private Postgres service on the tailnet forwards its port 5432 to PgBouncer, so a tailnet name is pooled
+	// whatever its port.
+	if parsed.Port() == pgBouncerPort || strings.HasSuffix(strings.ToLower(parsed.Hostname()), tailnetSuffix) {
 		return "", errViaBouncer
 	}
 

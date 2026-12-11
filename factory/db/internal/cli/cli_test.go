@@ -36,6 +36,7 @@ func TestDatabaseURLIsRequiredAndDirect(t *testing.T) {
 		"not postgres": {"http://factory_owner@host/db", "not a Postgres URL"},
 		"other user":   {"postgres://factory_app@postgres.example:5432/factory", "factory_owner"},
 		"pgbouncer":    {"postgres://factory_owner@pgbouncer.example:6432/factory", "not PgBouncer"},
+		"tailnet":      {"postgres://factory_owner@postgres.example.ts.net:5432/factory", "not PgBouncer"},
 	}
 
 	for name, want := range cases {
