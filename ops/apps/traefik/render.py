@@ -8,19 +8,25 @@ import ipaddress
 import json
 from pathlib import Path
 
-# Each router: its path rule, service URL, priority, and Temporal UI flag.
+# Each router: its host (the public domain, `factory.<internal>`, or
+# `temporal.<internal>`), path rule, service URL, and priority.
 # The BFF paths take precedence over the catch-all web router, which Caddy serves.
 ROUTERS = {
-    "web": ("", "http://caddy:8080", 1, False),
+    "web": ("factory", "", "http://caddy:8080", 1),
     "bff": (
+        "factory",
         "(PathPrefix(`/api/v1/`) || Path(`/api/v1`) || PathPrefix(`/auth/`))",
         "http://bff-web:8080",
         10,
-        False,
     ),
-    "events": ("PathPrefix(`/events`)", "http://events:8000", 10, False),
-    "temporal-ui": ("", "http://temporal-ui:8080", 1, True),
+    "events": ("public", "PathPrefix(`/events`)", "http://events:8000", 10),
+    "temporal-ui": ("temporal", "", "http://temporal-ui:8080", 1),
 }
+# The internal wildcard certificate is requested by this one router.
+WILDCARD_ROUTER = "web"
+# The internal names resolve in private DNS only, so the DNS-01 propagation
+# check asks public resolvers.
+PUBLIC_RESOLVERS = ["1.1.1.1:53", "8.8.8.8:53"]
 
 
 def listen_address(value: str) -> str:
@@ -42,7 +48,10 @@ def static_config(ca_server: str | None) -> dict[str, object]:
     """The static config: one TLS entrypoint, a DNS resolver, file routes."""
     acme: dict[str, object] = {
         "storage": "/acme/acme.json",
-        "dnsChallenge": {"provider": "cloudflare"},
+        "dnsChallenge": {
+            "provider": "cloudflare",
+            "resolvers": PUBLIC_RESOLVERS,
+        },
     }
     if ca_server:
         acme["caServer"] = ca_server
@@ -53,19 +62,28 @@ def static_config(ca_server: str | None) -> dict[str, object]:
     }
 
 
-def routes(domain: str, cert_mode: str, temporal_host: str) -> dict[str, object]:
+def routes(
+    domain: str, internal: str, cert_mode: str, temporal_host: str
+) -> dict[str, object]:
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (path_rule, url, priority, is_ui) in ROUTERS.items():
-        host = temporal_host if is_ui else domain
-        # A wildcard router names the wildcard, so each route owns its certificate.
-        domains = (
-            [{"main": domain, "sans": [f"*.{domain}"]}]
-            if cert_mode == "wildcard"
-            else [{"main": host}]
-        )
-        tls = {"certResolver": "dns", "domains": domains}
+    for name, (kind, path_rule, url, priority) in ROUTERS.items():
+        if kind == "temporal":
+            host = temporal_host
+        else:
+            host = domain if kind == "public" else f"{kind}.{internal}"
+        tls: dict[str, object] = {}
+        if name == WILDCARD_ROUTER:
+            tls = {"certResolver": "dns", "domains": [{"main": f"*.{internal}"}]}
+        elif kind == "public":
+            # A public router names its certificate, so the route owns it.
+            domains = (
+                [{"main": domain, "sans": [f"*.{domain}"]}]
+                if cert_mode == "wildcard"
+                else [{"main": host}]
+            )
+            tls = {"certResolver": "dns", "domains": domains}
         routers[name] = {
             "rule": f"Host(`{host}`)" + (f" && {path_rule}" if path_rule else ""),
             "entryPoints": ["websecure"],
@@ -81,11 +99,13 @@ def main() -> None:
     """Write the three files into the output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--listen-addr", type=listen_address, required=True)
-    parser.add_argument("--domain", required=True)
+    parser.add_argument("--domain", required=True, help="the public domain")
+    parser.add_argument("--internal-domain", required=True)
     parser.add_argument("--cert-mode", choices=["per-name", "wildcard"], required=True)
     parser.add_argument("--ca-server", help="ACME directory URL of a private CA")
     parser.add_argument(
-        "--temporal-host", help="Temporal route name, default temporal.<domain>"
+        "--temporal-host",
+        help="Temporal route name, default temporal.<internal-domain>",
     )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -97,8 +117,9 @@ def main() -> None:
             "routes.yaml",
             routes(
                 args.domain,
+                args.internal_domain,
                 args.cert_mode,
-                args.temporal_host or f"temporal.{args.domain}",
+                args.temporal_host or f"temporal.{args.internal_domain}",
             ),
         ),
     ):
