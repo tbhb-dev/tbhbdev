@@ -18,7 +18,7 @@ Stable rule IDs (`python-observability-NNN`) let reviews and build briefs cite t
 
 ## Scope
 
-This standard covers traces and attributes that any first-party Python project emits. No Python code here configures `logging`, so this set sets no logging rules.
+This standard covers traces and attributes that any first-party Python project emit. No Python code here configures `logging`, so this set has no logging rules.
 The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
@@ -31,10 +31,10 @@ The [Python standard](python.md) sets the language version, typing, and lint rul
 | `python-observability-004` | `must` | Bound each exported value by length and each export by size and time. | A slow or full collector can't stall the command. | Pull request review |
 | `python-observability-005` | `must` | Keep an export failure from changing the output or the exit code of the command. | Telemetry is best effort. | Pull request review |
 | `python-observability-006` | `must` | Load the telemetry code only when export is on. | A command that doesn't export doesn't pay for the import. | Pull request review |
-| `python-observability-007` | `must` | Record an error on the span with its exit code and type, and not its message. | A message may hold a secret. | Pull request review |
-| `python-observability-008` | `must` | Test the attributes a command sets with an in-memory exporter. | A test shows the allowlist holds. | Pull request review |
+| `python-observability-007` | `must` | Record an error on the span with its exit code and type, and not its message. | A message can include a secret. | Pull request review |
+| `python-observability-008` | `must` | Test the attributes a command sets with an in-memory exporter. | A test confirms that the allowlist works. | Pull request review |
 | `python-observability-009` | `should` | Take the settings for export from the user configuration, and not from an environment variable that the command reads on its own. | One place turns export on and off. | Pull request review |
-| `python-observability-010` | `must` | Follow the [observability standard](observability.md) for names, units, and resource attributes. | One standard covers every language. | Pull request review |
+| `python-observability-010` | `must` | Follow the [observability standard](observability.md) for names, units, and resource attributes. | One standard sets the names for the Go and Python code. | Pull request review |
 
 ## How it's checked
 
