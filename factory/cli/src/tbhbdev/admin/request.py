@@ -289,7 +289,9 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
     wanted = rules.requested_reviewers(
         cast("JSON", body)  # pragma: no mutate
     )
-    release = rules.normalize(path) == rules.RELEASE_ENVIRONMENT and not wanted
+    normalized = rules.normalize(path)
+    release = normalized == rules.RELEASE_ENVIRONMENT and not wanted
+    main_only = bool(rules.MAIN_ONLY_ENVIRONMENT.fullmatch(normalized)) and not wanted
     current = existing_environment(runtime, path, reason)
     if current is None:
         return release
@@ -297,7 +299,7 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
         (current.reviewers and current.reviewers != wanted)
         or (
             (release or current.branches is not None)
-            and not rules.safe_branch_policy(current.branches, custom=release)
+            and not rules.safe_branch_policy(current.branches, custom=main_only)
         )
         or current.wait_timer > 0
     ):

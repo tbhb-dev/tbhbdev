@@ -133,3 +133,15 @@ def test_release_environment_put_refuses_other_branch_policies(
         req.url.path != RELEASE_BRANCH_POLICIES or req.method == "GET"
         for req in fake.requests
     )
+
+
+@pytest.mark.parametrize("stage", ["staging", "production"])
+@pytest.mark.parametrize("existing", [None, CUSTOM_BRANCHES])
+def test_vanity_environment_put_keeps_main_only_policy(
+    fake: Fake, stage: str, existing: object
+) -> None:
+    path = f"/repos/tbhb-dev/tbhbdev/environments/go-vanity-{stage}"
+    fake.by_path["GET", path] = environment_with(branches=existing)
+    result = request.call(fake.runtime, "PUT", path, RELEASE_ENVIRONMENT_BODY, "test")
+    assert result[0] == 200
+    assert ("PUT", path) in [(req.method, req.url.path) for req in fake.requests]
