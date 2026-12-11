@@ -9,14 +9,17 @@ import json
 from pathlib import Path
 
 # Each router: its host (the public domain, `factory.<internal>`, or
-# `temporal.<internal>`), path prefix, service URL, and priority.
-# The web API prefix takes precedence over the general API and web routes.
+# `temporal.<internal>`), path rule, service URL, and priority.
+# The BFF paths take precedence over the catch-all web router.
 ROUTERS = {
-    "web": ("factory", "", "http://caddy:8080", 1),
-    "frontend": ("factory", "/api/v1/", "http://frontend:8080", 20),
-    "api": ("factory", "/api", "http://api:8000", 10),
-    "events": ("public", "/events", "http://events:8000", 10),
-    "auth": ("factory", "/auth", "http://auth:8000", 10),
+    "web": ("factory", "", "http://web:3000", 1),
+    "bff": (
+        "factory",
+        "(PathPrefix(`/api/v1/`) || Path(`/api/v1`) || PathPrefix(`/auth/`))",
+        "http://bff-web:8080",
+        10,
+    ),
+    "events": ("public", "PathPrefix(`/events`)", "http://events:8000", 10),
     "temporal-ui": ("temporal", "", "http://temporal-ui:8080", 1),
 }
 # The internal wildcard certificate is requested by this one router.
@@ -65,7 +68,7 @@ def routes(
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (kind, prefix, url, priority) in ROUTERS.items():
+    for name, (kind, path_rule, url, priority) in ROUTERS.items():
         if kind == "temporal":
             host = temporal_host
         else:
@@ -82,8 +85,7 @@ def routes(
             )
             tls = {"certResolver": "dns", "domains": domains}
         routers[name] = {
-            "rule": f"Host(`{host}`)"
-            + (f" && PathPrefix(`{prefix}`)" if prefix else ""),
+            "rule": f"Host(`{host}`)" + (f" && {path_rule}" if path_rule else ""),
             "entryPoints": ["websecure"],
             "service": name,
             "tls": tls,

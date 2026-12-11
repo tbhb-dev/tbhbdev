@@ -30,6 +30,9 @@ exports_files(
 )
 
 GO_TARGETS = [
+    "//factory/db/cmd/tbhbdev-db",
+    "//factory/db/internal/cli",
+    "//factory/db/internal/cli:cli_test",
     "//factory/db/internal/schema",
     "//factory/db/internal/schema:schema_test",
 ]
@@ -54,6 +57,7 @@ go_fix_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_arch_lint_test(
@@ -62,22 +66,31 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 govulncheck_test(
@@ -88,6 +101,7 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 format_test(
