@@ -283,6 +283,23 @@ def verified_release_app_id(
     return app_id if matches else None
 
 
+def weakens_environment(
+    current: Environment,
+    wanted: frozenset[tuple[str, int]],
+    *,
+    check_branches: bool,
+    custom: bool,
+) -> bool:
+    """Whether the update would drop a reviewer, branch guard or wait timer."""
+    if current.reviewers and current.reviewers != wanted:
+        return True
+    if (check_branches or current.branches is not None) and not (
+        rules.safe_branch_policy(current.branches, custom=custom)
+    ):
+        return True
+    return current.wait_timer > 0
+
+
 def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
     """Preserve existing guards and report whether to add the release branch."""
     # The cast string has no runtime effect, so mutating it changes nothing.
@@ -295,14 +312,7 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
     current = existing_environment(runtime, path, reason)
     if current is None:
         return release
-    if (
-        (current.reviewers and current.reviewers != wanted)
-        or (
-            (release or current.branches is not None)
-            and not rules.safe_branch_policy(current.branches, custom=main_only)
-        )
-        or current.wait_timer > 0
-    ):
+    if weakens_environment(current, wanted, check_branches=release, custom=main_only):
         msg = "protection_weakening"
         raise RefusedError(msg)
     if not release:
