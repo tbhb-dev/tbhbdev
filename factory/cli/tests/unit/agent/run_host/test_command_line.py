@@ -34,6 +34,9 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         files, worktree="/example/repo.with.dots", signing_socket="/example/sign.sock"
     )
     policy = environment.build(settings(), LINUX, value, files, "/example/bin")
+    trace = f"{files.tmpdir}/git.trace" if profile is Profile.BUILD else None
+    if trace is not None:
+        policy.env["GIT_TRACE2_EVENT"] = trace
     command = command_line.harness(
         value,
         policy,
@@ -70,10 +73,9 @@ def test_full_access_arguments(harness: Harness, profile: Profile) -> None:
         )
         assert config["shell_environment_policy"]["exclude"] == ["GIT_*"]
         # Bazel's Go fetch rule rejects a count of 0, so no count is set at all.
-        assert not any(
-            name.startswith("GIT_")
-            for name in config["shell_environment_policy"]["set"]
-        )
+        shell_env = config["shell_environment_policy"]["set"]
+        assert shell_env.get("GIT_TRACE2_EVENT") == trace
+        assert "GIT_CONFIG_COUNT" not in shell_env
         assert (
             config["shell_environment_policy"]["set"]["SSH_AUTH_SOCK"]
             == files.signing_socket
