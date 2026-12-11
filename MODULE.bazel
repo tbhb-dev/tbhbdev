@@ -187,7 +187,10 @@ use_repo(
     go_deps,
     "com_fillmore_labs_errortype",
     "com_github_creack_pty",
+    "com_github_fergusstrange_embedded_postgres",
+    "com_github_golang_migrate_migrate_v4",
     "com_github_google_go_github_v93",
+    "com_github_lib_pq",
     "com_github_modelcontextprotocol_go_sdk",
     "com_github_pelletier_go_toml_v2",
     "com_github_rogpeppe_go_internal",
@@ -228,6 +231,10 @@ go_mod_proxy.from_file(
 go_mod_proxy.from_file(
     name = "agent_capacity_go_mod_proxy",
     go_sum = "//factory/agent-capacity:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "db_go_mod_proxy",
+    go_sum = "//factory/db:go.sum",
 )
 go_mod_proxy.from_file(
     name = "events_go_mod_proxy",
@@ -276,6 +283,7 @@ use_repo(
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
     "content_go_mod_proxy",
+    "db_go_mod_proxy",
     "events_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
