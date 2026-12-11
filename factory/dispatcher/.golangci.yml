@@ -109,6 +109,7 @@ linters:
     exhaustruct_v5:
       ignore-patterns:
         - 'github\.com/spf13/cobra\.Command$'
+        - 'github\.com/nats-io/nats\.go/jetstream\.StreamConfig$'
 
     funlen:
       lines: 100

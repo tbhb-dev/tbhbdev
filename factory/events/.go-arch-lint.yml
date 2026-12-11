@@ -12,6 +12,11 @@ allow:
 
 vendors:
   cobra: {in: github.com/spf13/cobra}
+  nats:
+    in:
+      - github.com/nats-io/nats.go
+      - github.com/nats-io/nats.go/**
+      - github.com/nats-io/nats-server/v2/server
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
 
 components:
@@ -25,6 +30,7 @@ components:
   # Adapters: transport implementations.
   adapter: {in: internal/adapters/httpserver}
   httpin: {in: internal/adapters/httpin}
+  jetstream: {in: internal/adapters/jetstream}
   # Domain: state and policy with no transport.
   domain: {in: internal/domain/health}
   intake: {in: internal/domain/intake}
@@ -35,6 +41,7 @@ deps:
   serve: {mayDependOn: [adapter, intake]}
   adapter: {mayDependOn: [adapter, domain]}
   httpin: {mayDependOn: [intake, public]}
+  jetstream: {mayDependOn: [domain, intake, public], canUse: [nats]}
   domain: {mayDependOn: [domain]}
   intake: {mayDependOn: [public]}
   public: {mayDependOn: [public]}

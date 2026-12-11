@@ -15,7 +15,9 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/adapters/httpserver"
+	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/adapters/jetstream"
 	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/cmd"
+	"go.tbhb.dev/tbhbdev/factory/dispatcher/internal/cmd/parked"
 )
 
 // version is replaced by the release build's embed label.
@@ -50,7 +52,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.AddCommand(cmd.NewCmdServe(ctx, httpserver.Serve), cmd.NewCmdHealthcheck(ctx, httpserver.Probe),
-		cmd.NewCmdVersion(version, &writer))
+		cmd.NewCmdVersion(version, &writer), parked.NewCmd(ctx, jetstream.List, &writer))
 
 	err = root.ExecuteContext(ctx)
 	if err != nil {

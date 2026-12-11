@@ -213,6 +213,8 @@ use_repo(
     "com_github_google_go_github_v93",
     "com_github_lib_pq",
     "com_github_modelcontextprotocol_go_sdk",
+    "com_github_nats_io_nats_go",
+    "com_github_nats_io_nats_server_v2",
     "com_github_pelletier_go_toml_v2",
     "com_github_rogpeppe_go_internal",
     "com_github_spf13_cobra",
@@ -256,6 +258,10 @@ go_mod_proxy.from_file(
 go_mod_proxy.from_file(
     name = "db_go_mod_proxy",
     go_sum = "//factory/db:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "dispatcher_go_mod_proxy",
+    go_sum = "//factory/dispatcher:go.sum",
 )
 go_mod_proxy.from_file(
     name = "events_go_mod_proxy",
@@ -309,6 +315,7 @@ use_repo(
     "config_go_mod_proxy",
     "content_go_mod_proxy",
     "db_go_mod_proxy",
+    "dispatcher_go_mod_proxy",
     "events_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
