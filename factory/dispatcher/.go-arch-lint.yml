@@ -12,6 +12,11 @@ vendors:
   cobra: {in: github.com/spf13/cobra}
   command: {in: go.tbhb.dev/tbhbdev/factory/support/command}
   errs: {in: go.tbhb.dev/tbhbdev/factory/support/errs}
+  nats:
+    in:
+      - github.com/nats-io/nats.go
+      - github.com/nats-io/nats.go/**
+      - github.com/nats-io/nats-server/v2/server
   output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
   testkit: {in: go.tbhb.dev/tbhbdev/factory/support/testkit}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
@@ -21,13 +26,17 @@ components:
   cli: {in: internal/cli}
   leaf: {in: internal/cmd}
   httpserver: {in: internal/adapters/httpserver}
+  jetstream: {in: internal/adapters/jetstream}
+  parked: {in: internal/cmd/parked}
   route: {in: internal/domain/route}
   e2e: {in: internal/e2e}
 
 deps:
   main: {mayDependOn: [cli]}
-  cli: {mayDependOn: [leaf, httpserver], canUse: [cobra, command, errs, output]}
+  cli: {mayDependOn: [leaf, parked, httpserver, jetstream], canUse: [cobra, command, errs, output]}
   leaf: {canUse: [cobra, output]}
+  parked: {mayDependOn: [parked, route], canUse: [cobra, output]}
   httpserver: {mayDependOn: [httpserver]}
+  jetstream: {mayDependOn: [route], canUse: [nats]}
   route: {mayDependOn: [route]}
   e2e: {canUse: [testkit, testscript]}

@@ -111,6 +111,14 @@ type Parks interface {
 	Park(ctx context.Context, seq uint64, rule, reason string) error
 }
 
+// ParkRecord is one parked outcome as an operator reads it: the event by
+// sequence, the rule, and the redacted error.
+type ParkRecord struct {
+	Rule  string `json:"rule"`
+	Error string `json:"error"`
+	Seq   uint64 `json:"seq"`
+}
+
 // Decision tells the consumer to acknowledge, or to redeliver after Delay.
 type Decision struct {
 	Ack   bool
