@@ -105,6 +105,7 @@ func TestRefreshRejectsIncompleteTokensAndBadRefreshToken(t *testing.T) {
 		{invalid, "missing refresh_token_expires_in", `{"access_token":"a","expires_in":1,"refresh_token":"r"}`},
 		{githubapp.ErrBadRefreshToken, "bad_refresh_token", `{"error":"bad_refresh_token"}`},
 	}
+
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
