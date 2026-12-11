@@ -70,9 +70,18 @@ type Remote interface {
 	Start(ctx context.Context, host Host, name string) error
 	Read(ctx context.Context, host Host, name string) (Reading, error)
 	Owned(ctx context.Context, host Host, name string) error
-	Kill(ctx context.Context, host Host, name string) error
-	Clean(ctx context.Context, host Host, name string) error
+	End(ctx context.Context, host Host, name string, ending Ending) error
 }
+
+// Ending is how a launch gives up a run: kill one that may be live, or clean the
+// leftovers of one that a refusal ended before the harness started.
+type Ending string
+
+// The endings a launch asks of the host.
+const (
+	EndKill  Ending = "kill"
+	EndClean Ending = "clean"
+)
 
 // Clock tells the time and waits.
 type Clock interface {
@@ -221,7 +230,7 @@ func (l Launch) finish(ctx context.Context, host Host, reading Reading) int {
 	l.sayf(l.Out, "%s: exit_code=%d\n%s", l.Name, reading.ExitCode, reading.Text)
 
 	if reading.ExitCode != 0 && !reading.Launched {
-		err := l.Remote.Clean(ctx, host, l.Name)
+		err := l.Remote.End(ctx, host, l.Name, EndClean)
 		if err != nil {
 			l.sayf(l.Err, "%s: clean failed: %v", l.Name, err)
 		}
@@ -238,7 +247,7 @@ func (l Launch) finish(ctx context.Context, host Host, reading Reading) int {
 func (l Launch) unconfirmed(ctx context.Context, host Host, phase string) int {
 	l.sayf(l.Out, "%s: launch unconfirmed host=%s phase=%s", l.Name, host.Name, phase)
 
-	err := l.Remote.Kill(ctx, host, l.Name)
+	err := l.Remote.End(ctx, host, l.Name, EndKill)
 	if err != nil {
 		l.sayf(l.Err, "%s: kill failed: %v", l.Name, err)
 	}

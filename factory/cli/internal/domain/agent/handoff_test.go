@@ -61,18 +61,8 @@ func (f *fakeHost) Owned(context.Context, agent.Host, string) error {
 	return f.ownedErr
 }
 
-func (f *fakeHost) Kill(context.Context, agent.Host, string) error {
-	return f.note("kill")
-}
-
-func (f *fakeHost) Clean(context.Context, agent.Host, string) error {
-	f.calls = append(f.calls, "clean")
-
-	return nil
-}
-
-func (f *fakeHost) note(call string) error {
-	f.calls = append(f.calls, call)
+func (f *fakeHost) End(_ context.Context, _ agent.Host, _ string, ending agent.Ending) error {
+	f.calls = append(f.calls, string(ending))
 
 	return nil
 }
