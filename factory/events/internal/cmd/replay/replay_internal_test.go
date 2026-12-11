@@ -18,8 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/tbhbdev/factory/events/internal/adapters/jetstream"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
+
+	"go.tbhb.dev/tbhbdev/factory/events/internal/adapters/jetstream"
 )
 
 const (
