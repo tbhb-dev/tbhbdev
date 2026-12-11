@@ -8,7 +8,7 @@ work_dir=$(mktemp -d)
 project="temporal-pg17-$(basename "$work_dir" | tr '[:upper:]' '[:lower:]' | tr -d '.')"
 postgres="$project-postgres"
 server="$project-server"
-postgres_image="$project:postgres"
+postgres_image=postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
 ping_image="$project:ping"
 
 cleanup() {
@@ -19,7 +19,7 @@ cleanup() {
   fi
   docker rm -fv "$server" "$postgres" >/dev/null 2>&1 || true
   docker network rm "$project" >/dev/null 2>&1 || true
-  docker image rm "$postgres_image" "$ping_image" >/dev/null 2>&1 || true
+  docker image rm "$ping_image" >/dev/null 2>&1 || true
   rm -rf "$work_dir"
 }
 trap cleanup EXIT
@@ -88,7 +88,6 @@ admin_image=$(jq -er '.services.schema.image' <<<"$config")
 server_image=$(jq -er '.services.temporal.image' <<<"$config")
 install -m 644 "$app_dir/dynamicconfig/docker.yaml" "$work_dir/dynamicconfig.yaml"
 
-SOURCE_COMMIT=temporal-postgres17-gate "$app_dir/../postgres/build.sh" "$postgres_image"
 docker network create --internal "$project"
 start_postgres
 docker exec -i "$postgres" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'

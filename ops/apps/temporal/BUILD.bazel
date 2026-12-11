@@ -20,7 +20,6 @@ sh_test(
         "schema-job.sh",
         "tests/postgres17-ping.Dockerfile",
         "tests/postgres17_ping.py",
-        "//ops:postgres_image_files",
     ],
     tags = [
         "ci-only",
