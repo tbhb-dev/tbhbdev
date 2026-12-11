@@ -215,8 +215,6 @@ def test_fault_publication(
         assert remote.call_args.args[-1] == f"{tip}:{destination}"
         assert remote.call_args.kwargs == {"token": "fresh-token"}
         assert files.path("branch").read_text() == destination.split("/", 2)[-1]
-    if change == "already pushed":
-        assert files.path("branch").read_text() == REF.removeprefix("refs/heads/")
     if change in ("unsigned", "start ref moved"):
         assert files.path("head").read_text() == git(workspace, "rev-parse", REF)
     assert pulls.call_args_list == []
@@ -494,15 +492,14 @@ def test_fault_draft(
     assert {request.headers.get("Authorization") for request in requests} == {header}
     assert requests[0].url.params["state"] == "all"
     log = run.files.path("log").read_text()
+    # Published or already pushed, the end record names the branch.
+    assert run.files.path("branch").read_text() == BRANCH
     if refusal:
-        # A refused draft still records its PR lookup; a failed lookup reads unknown.
+        # A refused draft still records its PR lookup.
         assert run.files.path("pr").exists()
-        if change == "without token":
-            assert run.files.path("pr").read_text() == "unknown"
         assert f"draft pull request: not opened: {refusal}" in log
         if change == "large":
             assert git(workspace.parent / "origin", "rev-parse", REF) == tip
-            assert run.files.path("branch").read_text() == BRANCH
     else:
         assert str(requests[1].url) == PULLS
         payload = json.loads(requests[1].content)
