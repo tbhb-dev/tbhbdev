@@ -44,6 +44,8 @@ class Run:
     model_seconds: float | None = None
     publication_seconds: float | None = None
     end_reason: tuple[int, str] | None = None
+    # Which step set the exit status: "harness", "wrapper" or "gate".
+    exit_producer: str = "wrapper"
 
     @contextmanager
     def measure_setup(self, step: str) -> Generator[None]:

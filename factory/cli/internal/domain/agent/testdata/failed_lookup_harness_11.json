@@ -1,0 +1,8 @@
+{
+  "phase": "ended",
+  "exit_code": "11",
+  "exit_producer": "harness",
+  "branch": "agent/example",
+  "pr": "unknown",
+  "publication": "published"
+}

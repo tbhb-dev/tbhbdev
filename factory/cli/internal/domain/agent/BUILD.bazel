@@ -10,6 +10,11 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files(visibility = ["//factory/cli:__pkg__"])
 
+exports_files(
+    ["testdata/failed_lookup_harness_11.json"],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+)
+
 go_library(
     name = "agent",
     srcs = [
@@ -30,6 +35,7 @@ go_test(
         "agent_test.go",
         "run_test.go",
     ],
+    data = ["testdata/failed_lookup_harness_11.json"],
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [":agent"],
 )

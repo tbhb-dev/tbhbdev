@@ -9,6 +9,10 @@ def parser(prog: str) -> argparse.ArgumentParser:
     for verb in ("wait", "status", "kill", "clean", "keep", "log", "diff"):
         sub = verbs.add_parser(verb)
         sub.add_argument("name")
+        if verb == "status":
+            sub.add_argument(
+                "--json", action="store_true", help="print the run's state as JSON"
+            )
         if verb == "log":
             sub.add_argument("-n", type=int, default=10)
         if verb == "diff":
