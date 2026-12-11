@@ -1,7 +1,9 @@
 ---
 # Set traefik_listen_addr, traefik_domain, traefik_cert_mode and
-# traefik_dns_token per environment. traefik_ca_server and traefik_temporal_host
-# are optional; set them in inventory, because play vars here would override it.
+# traefik_dns_token per environment, and set traefik_ca_root to the CA root
+# certificate in the private companion checkout; the public checkout does not
+# hold it. traefik_ca_server and traefik_temporal_host are optional; set them in
+# inventory, because play vars here would override it.
 # The inventory's traefik group holds one host per environment.
 # Apply caddy.yml first: it creates the web-ingress route network, and this play
 # creates it too when it is missing.
@@ -13,7 +15,6 @@
     traefik_app_dir: "{{ playbook_dir }}/../../apps/traefik"
     traefik_project_dir: /opt/traefik
     traefik_render_dir: "/tmp/traefik-{{ inventory_hostname }}"
-    traefik_ca_root: "{{ traefik_app_dir }}/../ca/roots/root_ca.crt"
     traefik_render_argv: >-
       {{ [ansible_playbook_python, traefik_app_dir ~ '/render.py',
       '--listen-addr', traefik_listen_addr, '--domain', traefik_domain,
@@ -29,6 +30,7 @@
           - traefik_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
           - traefik_cert_mode in ['per-name', 'wildcard']
           - traefik_dns_token | length > 0
+          - traefik_ca_root | default('') | length > 0
 
     - name: Create or retain the route network shared with Caddy and the apps
       community.docker.docker_network:
