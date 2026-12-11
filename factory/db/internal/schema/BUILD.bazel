@@ -31,11 +31,12 @@ go_test(
     size = "large",
     timeout = "long",
     srcs = ["schema_test.go"],
+    data = ["//ops:apps/postgres/Dockerfile"],
     tags = ["requires-network"],
     visibility = ["//factory/db:__pkg__"],
     deps = [
         ":schema",
-        "@com_github_fergusstrange_embedded_postgres//:embedded-postgres",
+        "@com_github_fergusstrange_embedded_postgres_v2//:embedded-postgres",
         "@com_github_lib_pq//:pq",
     ],
 )

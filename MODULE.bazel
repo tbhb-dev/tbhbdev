@@ -208,7 +208,7 @@ use_repo(
     go_deps,
     "com_fillmore_labs_errortype",
     "com_github_creack_pty",
-    "com_github_fergusstrange_embedded_postgres",
+    "com_github_fergusstrange_embedded_postgres_v2",
     "com_github_golang_migrate_migrate_v4",
     "com_github_google_go_github_v93",
     "com_github_lib_pq",
