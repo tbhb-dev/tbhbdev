@@ -11,10 +11,43 @@ from tbhbdev.merge.evidence import (
     EvidenceError,
     PullRequest,
     failing_checks,
+    newest_checks,
     parse_pull_request,
     rollup_total,
 )
 from tbhbdev.testing.builders.merge_examples import RENOVATE_AUTHOR
+
+
+def run_entry(name: str, conclusion: str, started: str) -> dict[str, str]:
+    return {
+        "name": name,
+        "status": "COMPLETED",
+        "conclusion": conclusion,
+        "startedAt": started,
+    }
+
+
+def test_a_cancelled_earlier_run_is_dropped_beside_a_newer_run() -> None:
+    cancelled = run_entry("conclusion", "CANCELLED", "2026-01-01T10:00:00Z")
+    green = run_entry("conclusion", "SUCCESS", "2026-01-01T10:05:00Z")
+    lint = run_entry("lint", "FAILURE", "2026-01-01T10:01:00Z")
+
+    assert newest_checks([green, lint, cancelled]) == [green, lint]
+    assert newest_checks([cancelled, green]) == [green]
+
+
+def test_entries_without_a_start_time_or_name_are_kept() -> None:
+    status = {"context": "ci", "state": "SUCCESS"}
+    first = {"name": "build", "status": "COMPLETED", "conclusion": "FAILURE"}
+    second = {"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}
+
+    assert newest_checks(["odd", status, first, second, 7]) == [
+        "odd",
+        status,
+        second,
+        7,
+    ]
+
 
 AGENT_EMAIL = "agent@example.com"
 TARGET = "owner/repository"
