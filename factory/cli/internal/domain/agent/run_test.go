@@ -173,7 +173,7 @@ func completedCases() []executeCase {
 		},
 		{
 			name: "shims built means no brief", raw: reqBuild, code: 202,
-			set: func(f *fake) { published(f); f.shims = true },
+			set:  func(f *fake) { published(f); f.shims = true },
 			want: ran(admitted(), setup(), steps("write phase=shims", "shims"), noRunner()),
 		},
 		{
