@@ -66,10 +66,17 @@ services:
       # Mutually exclusive marker ranges leave one proxy binding after render.
       # yamllint disable-line rule:key-duplicates
       TS_OUTBOUND_HTTP_PROXY_LISTEN: 203.0.113.2:1055
+      # Forwards tailnet port 4318 to Alloy's OTLP/HTTP receiver. The hosts
+      # entries resolve alloy, so this needs fixed addresses. Which tailnet
+      # sources may connect is the tailnet policy's grant, for tag:ci only.
+      TS_SERVE_CONFIG: /config/serve.json
       # @O11Y_FIXED_ADDRESSES@ end
     volumes:
       - ${O11Y_DATA_DIR:?}/ts:/var/lib/tailscale
       - ${O11Y_CONFIG_TS:?}/resolv.conf:/etc/resolv.conf:ro
+      # @O11Y_FIXED_ADDRESSES@ begin
+      - ${O11Y_CONFIG_TS:?}/serve.json:/config/serve.json:ro
+      # @O11Y_FIXED_ADDRESSES@ end
     mem_limit: 256m
 
     # @O11Y_TS_HOSTNAME@ end

@@ -7,6 +7,7 @@ package jetstream
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -23,7 +24,7 @@ const (
 	replicas       = 3
 	maxAge         = 30 * 24 * time.Hour
 	dedupeWindow   = 7 * 24 * time.Hour
-	maxMsgSize     = 1 << 20
+	parkedMsgSize  = 1 << 20
 	// The server charges each cap once per replica against the account limit
 	// of 28 GiB: 3 * (8 + 1 GiB) + 3 * 256 MiB is 27.75 GiB.
 	eventsBytes = 8 << 30
@@ -31,9 +32,36 @@ const (
 	stateBytes  = 256 << 20
 )
 
-// Connect connects to the server and keeps state ready while the connection is up.
-func Connect(url string, state *health.State) (*nats.Conn, error) {
+// mask is what a Secret prints in place of its value.
+const mask = "[redacted]"
+
+// Secret is a credential value that every formatting path masks.
+type Secret string
+
+// String returns the mask.
+func (Secret) String() string { return mask }
+
+// GoString returns the mask.
+func (Secret) GoString() string { return mask }
+
+// LogValue returns the mask for log/slog.
+func (Secret) LogValue() slog.Value { return slog.StringValue(mask) }
+
+// MarshalText returns the mask.
+func (Secret) MarshalText() ([]byte, error) { return []byte(mask), nil }
+
+// Credentials is the user JWT and the NKey seed that sign the server's nonce.
+// The caller resolves both from their references, and they stay in memory.
+type Credentials struct {
+	JWT  Secret
+	Seed Secret
+}
+
+// Connect connects to the server as the user that the credentials name and
+// keeps state ready while the connection is up.
+func Connect(url string, creds Credentials, state *health.State) (*nats.Conn, error) {
 	conn, err := nats.Connect(url,
+		nats.UserJWTAndSeed(string(creds.JWT), string(creds.Seed)),
 		nats.MaxReconnects(-1),
 		nats.DisconnectErrHandler(func(*nats.Conn, error) { state.SetReady(false) }),
 		nats.ReconnectHandler(func(*nats.Conn) { state.SetReady(true) }),
@@ -52,10 +80,10 @@ func Connect(url string, state *health.State) (*nats.Conn, error) {
 func Provision(ctx context.Context, bus natsjs.JetStream) error {
 	streams := []natsjs.StreamConfig{
 		{
-			Name: "EVENTS", Subjects: []string{"events.>"}, MaxBytes: eventsBytes, MaxMsgSize: maxMsgSize,
+			Name: "EVENTS", Subjects: []string{"events.>"}, MaxBytes: eventsBytes, MaxMsgSize: envelope.MaxMessage,
 			Duplicates: dedupeWindow, AllowDirect: true, DenyDelete: true, DenyPurge: true,
 		},
-		{Name: "PARKED", Subjects: []string{"parked.>"}, MaxBytes: parkedBytes, MaxMsgSize: maxMsgSize},
+		{Name: "PARKED", Subjects: []string{"parked.>"}, MaxBytes: parkedBytes, MaxMsgSize: parkedMsgSize},
 	}
 
 	for _, config := range streams {
@@ -80,24 +108,23 @@ func Provision(ctx context.Context, bus natsjs.JetStream) error {
 	return nil
 }
 
-// Store returns the intake store that publishes each event with its delivery
-// key as the message ID and its body hash as a header. A repeat of a delivery
-// with the same body succeeds, and another body fails with ErrBodyConflict.
-// A publish that JetStream does not acknowledge within five seconds fails.
+// Store returns the intake store that publishes each request body unchanged
+// on the event's subject, with the delivery metadata and the body hash in
+// headers and the delivery key as the message ID. A repeat of a delivery with
+// the same body succeeds, and another body fails with ErrBodyConflict. A
+// publish that JetStream does not acknowledge within five seconds fails.
 func Store(bus natsjs.JetStream) intake.Store {
 	return func(ctx context.Context, event envelope.Envelope) error {
-		data, err := event.Encode()
-		if err != nil {
-			return fmt.Errorf("encode event: %w", err)
-		}
-
-		if len(data) > maxMsgSize {
+		if len(event.Payload) > envelope.MaxBody {
 			return intake.ErrStoreLimit
 		}
 
-		hash := envelope.BodyHash(event.Payload)
-		msg := &nats.Msg{Subject: event.Subject(), Data: data, Header: nats.Header{}}
-		msg.Header.Set(envelope.BodyHashHeader, hash)
+		msg := &nats.Msg{Subject: event.Subject(), Data: event.Payload, Header: nats.Header{}}
+		for name, value := range event.Headers() {
+			msg.Header.Set(name, value)
+		}
+
+		hash := msg.Header.Get(envelope.BodyHashHeader)
 
 		ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 		defer cancel()

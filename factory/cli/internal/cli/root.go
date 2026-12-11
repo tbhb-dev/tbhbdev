@@ -194,5 +194,5 @@ func writeResult(stderr io.Writer, err error) int {
 		return exitInterrupted
 	}
 
-	return exitFailure
+	return exitCode(err)
 }
