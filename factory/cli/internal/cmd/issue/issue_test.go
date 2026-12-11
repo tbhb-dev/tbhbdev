@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package issue_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/content/attribute"
+	"go.tbhb.dev/tbhbdev/factory/content/contenttest"
+	"go.tbhb.dev/tbhbdev/factory/content/doc"
+	"go.tbhb.dev/tbhbdev/factory/content/kind"
+	"go.tbhb.dev/tbhbdev/factory/content/ref"
+	"go.tbhb.dev/tbhbdev/factory/content/write"
+
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/issue"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
+)
+
+// world is the live issue, the courier, and the checks. It records what the courier received.
+const (
+	flagRepo   = "--repo"
+	flagNumber = "--number"
+	cmdCreate  = "create"
+	cmdEdit    = "edit"
+	cmdComment = "comment"
+	testRepo   = "o/r"
+)
+
+type world struct {
+	contenttest.Pass
+
+	sent    []string
+	audit   bytes.Buffer
+	version int64
+	leak    bool
+}
+
+func newWorld(version int64, leak bool) *world {
+	return &world{Pass: contenttest.Pass{}, sent: nil, audit: bytes.Buffer{}, version: version, leak: leak}
+}
+
+func (w *world) Target(context.Context, ref.Ref) (write.Target, error) {
+	return write.Target{
+		Current: doc.Parse([]byte{}, doc.Markdown), Version: w.version, Snapshot: [32]byte{1},
+		Visibility: ref.Public, Exists: w.version != 0,
+	}, nil
+}
+
+func (w *world) Scan(_ context.Context, text []byte, _ ref.Visibility) ([]write.Finding, error) {
+	if w.leak && strings.Contains(string(text), "ghp_") {
+		return []write.Finding{{Rule: "github-pat", Line: 3}}, nil
+	}
+
+	return nil, nil
+}
+
+func (w *world) Write(_ context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
+	w.sent = append(w.sent, string(sealed.Body()))
+
+	return 42, nil
+}
+
+func run(t *testing.T, live *world, stdin string, args ...string) (string, error) {
+	t.Helper()
+
+	registry, err := kind.NewRegistry()
+	if err != nil {
+		t.Fatalf("NewRegistry() error = %v", err)
+	}
+
+	var out bytes.Buffer
+
+	deps := issue.Deps{
+		Writer: write.Writer{
+			Kinds: &registry, Transport: live, Schema: live, Linter: live, Scanner: live,
+			Attribute: attribute.Ports{Identity: live, Trailers: live},
+		},
+		Courier: live,
+		Audit:   write.LineSink{Out: &live.audit, Now: time.Now},
+		Stdin:   strings.NewReader(stdin),
+		Stdout:  &out,
+	}
+
+	err = issue.Run(t.Context(), deps, args)
+
+	return out.String(), err
+}
+
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Clean(filepath.Join("testdata", name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(data)
+}
+
+// TestGolden checks that the body the courier receives is the golden fixture, byte for byte, and
+// that a dry run prints the body without the title heading, as the courier sends it, and sends nothing.
+func TestGolden(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		name   string
+		stdout string
+		args   []string
+	}{
+		{cmdCreate, testRepo + "#42\n", []string{cmdCreate, flagRepo, testRepo}},
+		{cmdEdit, testRepo + "#42\n", []string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"}},
+		{cmdComment, testRepo + "#42\n", []string{cmdComment, flagRepo, testRepo, flagNumber, "7"}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			want := fixture(t, row.name+".golden.md")
+			live := newWorld(3, false)
+
+			stdout, err := run(t, live, fixture(t, row.name+".draft.md"), row.args...)
+			if err != nil || stdout != row.stdout || len(live.sent) != 1 || live.sent[0] != want {
+				t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, row.stdout, want)
+			}
+
+			if !strings.Contains(live.audit.String(), `"verb":"`) {
+				t.Errorf("audit = %q, want one line", live.audit.String())
+			}
+
+			dry := newWorld(3, false)
+
+			stdout, err = run(t, dry, fixture(t, row.name+".draft.md"), append(row.args, "--dry-run")...)
+			wantBody := want
+
+			if row.name != cmdComment {
+				_, wantBody, _ = strings.Cut(want, "\n")
+				wantBody = strings.TrimLeft(wantBody, "\r\n")
+			}
+
+			if err != nil || stdout != wantBody || len(dry.sent) != 0 {
+				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), wantBody)
+			}
+		})
+	}
+}
+
+// TestExitClasses checks that a stale target and a secret in the body carry the codes the command
+// line maps to the stale and refused exit classes, and that nothing is sent.
+func TestExitClasses(t *testing.T) {
+	t.Parallel()
+
+	secret := "# Title\n\nthe key is ghp_" + strings.Repeat("a", 36) + "\n"
+	commentArgs := []string{cmdComment, flagRepo, testRepo, flagNumber, "7"}
+
+	for _, row := range []struct {
+		name  string
+		world *world
+		stdin string
+		code  string
+		args  []string
+	}{
+		{
+			"stale", newWorld(5, false), "# T\n\nb\n", contentports.CodeStale,
+			[]string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"},
+		},
+		{"secret", newWorld(0, true), secret, contentports.CodeSecret, []string{cmdCreate, flagRepo, testRepo}},
+		{"comment secret", newWorld(3, true), secret, contentports.CodeSecret, commentArgs},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := run(t, row.world, row.stdin, row.args...)
+
+			failure, ok := errors.AsType[*contentports.Error](err)
+			if !ok || failure.Code != row.code || len(row.world.sent) != 0 {
+				t.Errorf("run() error = %v, sent %d, want code %s and nothing sent", err, len(row.world.sent), row.code)
+			}
+		})
+	}
+}
+
+func TestBadFlags(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range [][]string{
+		{cmdCreate, flagRepo, "nope"},
+		{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-snapshot", "zz"},
+		{cmdEdit, flagRepo, testRepo},
+		{cmdComment, flagRepo, testRepo},
+	} {
+		_, err := run(t, newWorld(0, false), "# T\n", args...)
+		if !errors.Is(err, issue.ErrRepo) && !errors.Is(err, issue.ErrSnapshot) && !errors.Is(err, issue.ErrNumber) {
+			t.Errorf("run(%v) error = %v, want a flag refusal", args, err)
+		}
+	}
+}
