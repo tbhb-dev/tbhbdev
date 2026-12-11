@@ -2,3 +2,5 @@
 deploy_agent_listen: 127.0.0.1:8090
 # Stage the files without enabling or starting the unit.
 deploy_agent_run: true
+# File name under compose/.secrets to its content, owner, group and mode. The api component needs database_url.
+deploy_agent_secrets: {}

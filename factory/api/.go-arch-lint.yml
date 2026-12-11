@@ -17,7 +17,7 @@ vendors:
 
 components:
   entry: {in: cmd/tbhbdev-api}
-  wiring: {in: internal/cli}
+  wiring: {in: internal/cli/**}
   httpin: {in: internal/adapters/httpin}
   healthprobe: {in: internal/adapters/healthprobe}
   database: {in: internal/adapters/database}
@@ -25,7 +25,7 @@ components:
 
 deps:
   entry: {mayDependOn: [wiring], canUse: [support]}
-  wiring: {mayDependOn: [httpin, healthprobe, database], canUse: [cobra, config, support, pq, eptest]}
+  wiring: {mayDependOn: [wiring, httpin, healthprobe, database], canUse: [cobra, config, support, pq, eptest]}
   httpin: {mayDependOn: [generated]}
   healthprobe: {mayDependOn: [healthprobe]}
   database: {mayDependOn: [database], canUse: [pq]}

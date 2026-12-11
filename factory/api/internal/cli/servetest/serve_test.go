@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package cli
+package servetest
 
 import (
 	"bytes"
@@ -20,6 +20,8 @@ import (
 
 	"github.com/fergusstrange/embedded-postgres/v2/eptest"
 	_ "github.com/lib/pq"
+
+	"go.tbhb.dev/tbhbdev/factory/api/internal/cli"
 )
 
 const (
@@ -57,7 +59,7 @@ func TestServeUsesTheFactoryDatabase(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	var stdout, stderr bytes.Buffer
 	done := make(chan int, 1)
-	go func() { done <- Run(ctx, []string{"serve", "--listen", address}, &stdout, &stderr).Int() }()
+	go func() { done <- cli.Run(ctx, []string{"serve", "--listen", address}, &stdout, &stderr).Int() }()
 	t.Cleanup(func() {
 		cancel()
 		if code := <-done; code != 0 {

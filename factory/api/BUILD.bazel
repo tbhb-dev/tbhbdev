@@ -15,6 +15,7 @@ GO_TARGETS = [
     "//factory/api/internal/adapters/database:database_test",
     "//factory/api/internal/adapters/httpin:httpin_test",
     "//factory/api/internal/cli:cli_test",
+    "//factory/api/internal/cli/servetest:servetest_test",
     "//factory/api/internal/gen",
     "//factory/api/internal/gen:gen_test",
 ]
