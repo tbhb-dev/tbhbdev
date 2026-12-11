@@ -27,6 +27,7 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
         assert "ports" not in service
         assert service["mem_limit"]
+        assert service["runtime"] == "runc"
         if name != "ts":
             assert service["cap_drop"] == ["ALL"]
             assert "no-new-privileges:true" in service["security_opt"]
