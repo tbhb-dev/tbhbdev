@@ -92,11 +92,12 @@ func cluster(t *testing.T) ([]*node, Credentials) {
 		conf := fmt.Sprintf(`server_name: s%[1]d
 host: 127.0.0.1
 port: %[2]d
+max_payload: %[7]d
 %[6]s
 jetstream { store_dir: %[3]q, max_file_store: 100GB }
 cluster { name: test, no_advertise: true, host: 127.0.0.1, port: %[4]d, routes: [%[5]s] }
 `, index, client[index], t.TempDir(), route[index], strings.Join(routes, ", "),
-			settings)
+			settings, envelope.MaxMessage)
 		path := filepath.Join(t.TempDir(), "nats.conf")
 
 		err := os.WriteFile(path, []byte(conf), 0o600)
@@ -123,8 +124,11 @@ func (n *node) url() string {
 
 func event(delivery, body string) envelope.Envelope {
 	return envelope.Envelope{
-		Type: envelope.Type, Provider: "github", Event: "push", Delivery: delivery, Repository: nil,
-		ReceivedAt: "2026-12-10T00:00:00Z", Payload: []byte(body), Projected: nil,
+		Provider:   "github",
+		Event:      "push",
+		Delivery:   delivery,
+		ReceivedAt: "2026-12-10T00:00:00Z",
+		Payload:    []byte(body),
 	}
 }
 
@@ -188,6 +192,60 @@ func TestStoreRepeats(t *testing.T) {
 		err = store(t.Context(), event("d1", `{"a":2}`))
 		if !errors.Is(err, intake.ErrBodyConflict) {
 			t.Fatalf("other body: %v", err)
+		}
+	})
+}
+
+func TestStorePublishesBodyUnchanged(t *testing.T) {
+	t.Parallel()
+
+	provisioned(t, func(_ []*node, _ *health.State, bus natsjs.JetStream) {
+		store := Store(bus)
+
+		// A signed 25 MB request, whose bytes no JSON encoder would keep.
+		body := `{ "z" : 1 }` + strings.Repeat(" ", 25_000_000)
+
+		err := store(t.Context(), event("big", body))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		stream, err := bus.Stream(t.Context(), "EVENTS")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Reading 25 MB takes longer than the client's default request timeout.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+
+		var stored *natsjs.RawStreamMsg
+
+		// A direct get may reach a replica that has not applied the message yet.
+		waitFor(t, "the stored message", func() bool {
+			stored, err = stream.GetLastMsgForSubject(ctx, "events.github.push")
+
+			return err == nil
+		})
+
+		want := map[string]string{
+			"Event-Provider": "github", "Event-Name": "push", "Event-Delivery": "big",
+			"Event-Received-At": "2026-12-10T00:00:00Z", "Event-Signature-Verified": "true",
+			envelope.BodyHashHeader: envelope.BodyHash([]byte(body)), "Nats-Msg-Id": "github:big",
+		}
+		for name, value := range want {
+			if got := stored.Header.Get(name); got != value {
+				t.Errorf("header %s = %q, want %q", name, got, value)
+			}
+		}
+
+		if string(stored.Data) != body {
+			t.Error("stored body differs from the request bytes")
+		}
+
+		err = store(t.Context(), event("huge", strings.Repeat("x", envelope.MaxBody+1)))
+		if !errors.Is(err, intake.ErrStoreLimit) {
+			t.Fatalf("oversize body: %v", err)
 		}
 	})
 }
