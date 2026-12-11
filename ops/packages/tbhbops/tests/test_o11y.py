@@ -581,6 +581,8 @@ def test_temporal_provider_fills_the_temporal_folder_from_its_directory() -> Non
     assert provider["folderUid"] == "o11y-temporal-folder"
     assert provider["type"] == "file"
     assert provider["options"]["path"] == "/etc/o11y-grafana/dashboards/temporal"
+    source = ANSIBLE.parent / "o11y/config/grafana/dashboards/temporal"
+    assert source.is_dir()
 
 
 def _rule_proof_line(stdout: str, rc: int = 0) -> str:
