@@ -8,6 +8,11 @@
     deploy_agent_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     deploy_agent_lock_url: http://locks.example/dqt.json
     deploy_agent_run: false
+    deploy_agent_secrets:
+      database_url:
+        content: postgres://factory_app:example@127.0.0.1:6432/factory
+        owner: "65532"
+        group: "65532"
     deploy_agent_components:
       api:
         app: api

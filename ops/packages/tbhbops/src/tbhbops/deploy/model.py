@@ -93,7 +93,10 @@ def _references(value: Json, top: Json) -> None:
         mapping(entry, {"source", "target", "uid", "gid", "mode"})
         require(text(entry.get("source")) in names, "unknown file reference")
         for key, item in entry.items():
-            if key == "mode":
+            if key == "mode" and isinstance(item, str):
+                # Compose renders the mode as an octal string such as "0400".
+                require(re.fullmatch("[0-7]{3,4}", item) is not None, "bad mode")
+            elif key == "mode":
                 integer(item)
             else:
                 text(item)

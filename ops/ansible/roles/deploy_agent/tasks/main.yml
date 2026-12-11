@@ -9,6 +9,17 @@
     fail_msg: Each component needs an app, and each component except db needs a check URL.
     quiet: true
 
+- name: Require the database URL secret for the api component
+  ansible.builtin.assert:
+    that:
+      - >-
+        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length == 0
+        or 'database_url' in deploy_agent_secrets
+    fail_msg: >-
+      An api component reads its database URL from the database_url secret. Set
+      deploy_agent_secrets.database_url before the first start.
+    quiet: true
+
 - name: Create the agent directory
   ansible.builtin.file:
     path: "{{ item }}"
@@ -19,6 +30,27 @@
   loop:
     - "{{ deploy_agent_dir }}"
     - "{{ deploy_agent_dir }}/compose"
+
+# The Compose files read their secrets from ./.secrets, next to the files.
+- name: Create the secrets directory
+  ansible.builtin.file:
+    path: "{{ deploy_agent_dir }}/compose/.secrets"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write each secret before any component starts
+  ansible.builtin.copy:
+    content: "{{ item.value.content }}\n"
+    dest: "{{ deploy_agent_dir }}/compose/.secrets/{{ item.key }}"
+    owner: "{{ item.value.owner | default('root') }}"
+    group: "{{ item.value.group | default('root') }}"
+    mode: "{{ item.value.mode | default('0400') }}"
+  loop: "{{ deploy_agent_secrets | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
 
 - name: Copy each component's Compose file from ops/apps
   ansible.builtin.copy:

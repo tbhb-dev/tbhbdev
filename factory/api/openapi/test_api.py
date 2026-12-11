@@ -15,6 +15,7 @@ class OpenAPIContractTest(unittest.TestCase):
 
         endpoints = (
             ("/v1/version", "getVersion", {"200"}),
+            ("/v1/schema", "getSchema", {"200", "503"}),
             ("/healthz", "getHealth", {"200"}),
             ("/readyz", "getReadiness", {"200", "503"}),
         )
