@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Squawk lints the db migrations for the lock and type rules of docs/standards/database.md.
+pg_version = "17.0"
+
+# These rules are not in the standard: prefer-bigint-over-smallint contradicts the schema_info exception in
+# database-012, and the other two ask for statements that migrations need not repeat.
+excluded_rules = [
+  "prefer-bigint-over-smallint",
+  "prefer-robust-stmts",
+  "require-statement-timeout",
+]

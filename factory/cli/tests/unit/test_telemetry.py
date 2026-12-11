@@ -118,7 +118,7 @@ def test_settings_precedence(  # noqa: PLR0913, PLR0917 -- precedence matrix and
     open_file = Mock(wraps=os.open)
     monkeypatch.setattr(os, "open", open_file)
 
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
 
     expected_files = []
     if expected != ("environment", "environment"):
@@ -156,12 +156,12 @@ def test_only_allowlisted_keys_apply_from_default_user_settings(
 
     monkeypatch.setattr(telemetry, "_REPORTED", SimpleNamespace(acquire=acquire))
 
-    assert telemetry.command(lambda: 0) == 0
+    assert telemetry.command("launch", lambda: 0) == 0
     assert local_export == {ENDPOINT: URL, ALLOW_HOSTS: None}
     assert decoy not in os.environ
     assert "OTEL_SDK_DISABLED" not in os.environ
     assert capsys.readouterr() == ("", diagnostic("user", "none"))
-    assert telemetry.command(lambda: 0) == 0
+    assert telemetry.command("launch", lambda: 0) == 0
     assert capsys.readouterr() == ("", "")
 
 
@@ -197,7 +197,7 @@ def test_unreadable_or_invalid_settings_fall_back(  # noqa: PLR0913 -- settings 
 
     if not user_available:
         monkeypatch.setattr(os, "open", open_file)
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
     source, endpoint = ("user", URL) if user_available else ("none", None)
     assert local_export == {ENDPOINT: endpoint, ALLOW_HOSTS: None}
     assert capsys.readouterr() == ("", diagnostic(source, "none"))
@@ -234,7 +234,7 @@ def test_unavailable_home_and_nonregular_settings_fall_back(
     monkeypatch.setattr(json, "loads", pytest.fail)
     monkeypatch.delenv("CLAUDE_CONFIG_DIR")
     monkeypatch.setattr("pathlib.Path.home", broken)
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
     assert local_export == {ENDPOINT: None, ALLOW_HOSTS: None}
     assert capsys.readouterr() == ("", diagnostic("none", "none"))
 
@@ -256,7 +256,7 @@ def test_settings_read_is_bounded(
     managed.write_bytes(settings_json.encode().ljust(size))
     user.write_text(json.dumps({"env": {ENDPOINT: "fallback"}}), encoding="utf-8")
 
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
     assert local_export == {
         ENDPOINT: URL if source == "managed" else "fallback",
         ALLOW_HOSTS: None,
@@ -300,9 +300,9 @@ def test_diagnostic_skips_unavailable_stderr(
         stderr.close()
     with monkeypatch.context() as patch:
         patch.setattr(sys, "stderr", stderr)
-        assert telemetry.command(lambda: 7) == 7
+        assert telemetry.command("launch", lambda: 7) == 7
     assert capsys.readouterr() == ("", "")
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
     assert capsys.readouterr() == ("", diagnostic("none", "none"))
     assert local_export == {ENDPOINT: None, ALLOW_HOSTS: None}
 
@@ -317,7 +317,7 @@ def test_diagnostic_preserves_process_exit_and_stdout(target: str) -> None:
         "telemetry._MANAGED_SETTINGS.clear(); "
         "sys.modules['tbhb_telemetry'] = None; "
         + ("os.close(2); " if target == "closed" else "")
-        + "raise SystemExit(telemetry.command(lambda: print('launch') or 7))"
+        + "raise SystemExit(telemetry.command('launch', lambda: print('launch') or 7))"
     )
     with (device if target == "full" else Path(os.devnull)).open("wb") as sink:
         result = subprocess.run(
@@ -344,7 +344,7 @@ def test_disabled_skips_lookup_and_reporting(
 ) -> None:
     monkeypatch.setenv("OTEL_SDK_DISABLED", disabled)
     monkeypatch.setattr(telemetry, "_apply_settings", pytest.fail)
-    assert telemetry.command(lambda: 0) == 0
+    assert telemetry.command("launch", lambda: 0) == 0
     assert local_export == {ENDPOINT: None, ALLOW_HOSTS: None}
     assert capsys.readouterr() == ("", "")
 
@@ -412,7 +412,7 @@ def test_endpoint_default(
         return main()
 
     monkeypatch.setattr(instrumentation, "command", command)
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
     assert captured_environment == expected_environment
     assert dict(os.environ) == expected_environment
 
@@ -426,7 +426,7 @@ def test_invalid_endpoint_reports_once_and_preserves_launch(
 ) -> None:
     monkeypatch.setenv("TBHB_TELEMETRY_ENDPOINT", endpoint)
 
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
     assert local_export == {}
     assert capsys.readouterr() == (
         "",
@@ -558,7 +558,7 @@ def test_broken_setup_does_not_change_result(
     monkeypatch.delenv("TBHB_TELEMETRY_ENDPOINT", raising=False)
     monkeypatch.setattr(instrumentation, "command", command)
     monkeypatch.setattr(instrumentation, method, broken)
-    assert telemetry.command(lambda: 7) == 7
+    assert telemetry.command("launch", lambda: 7) == 7
     assert results == [7]
 
 
@@ -583,12 +583,31 @@ def test_broken_command_never_retries_or_replaces_launch(
 
     monkeypatch.setattr(instrumentation, "command", command)
     if exception is None:
-        assert telemetry.command(launch) == 7
+        assert telemetry.command("launch", launch) == 7
     else:
         with pytest.raises(type(exception)) as caught:
-            telemetry.command(launch)
+            telemetry.command("launch", launch)
         assert caught.value is exception
     assert calls == ["launch"]
+
+
+@pytest.mark.parametrize("verb", ["launch", "run"])
+def test_root_span_takes_the_command_verb(
+    monkeypatch: pytest.MonkeyPatch, verb: str
+) -> None:
+    spans: list[ReadableSpan] = []
+
+    def export(batch: list[ReadableSpan], _endpoint: str) -> None:
+        spans.extend(batch)
+
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    monkeypatch.setenv(ENDPOINT, URL)
+    monkeypatch.setenv(ALLOW_HOSTS, COLLECTOR)
+    monkeypatch.setattr(exporter, "export", export)
+
+    assert telemetry.command(verb, lambda: 0) == 0
+    assert spans[0].name == f"tbhbdev agent {verb}"
+    assert dict(spans[0].attributes or {})["tbhb.cli.command"] == spans[0].name
 
 
 @pytest.mark.parametrize(

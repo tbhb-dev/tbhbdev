@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	"go.tbhb.dev/tbhbdev/factory/workflows/internal/cli"
+)
+
+const versionLeaf = "version"
+
+func noEnv(string) string { return "" }
+
+func run(ctx context.Context, args ...string) (int, string) {
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(ctx, args, &stdout, &stderr, noEnv)
+
+	return code, stdout.String() + stderr.String()
+}
+
+// TestLeafExitCodes runs each leaf and checks its exit code.
+func TestLeafExitCodes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+		want int
+	}{
+		{versionLeaf, []string{versionLeaf}, 0},
+		{"version with a bad flag", []string{versionLeaf, "--nope"}, 2},
+		{"root with a bad flag", []string{"--bogus"}, 2},
+		{"no leaf", []string{}, 2},
+		{"unknown leaf", []string{"bogus"}, 2},
+	}
+
+	for _, leaf := range tests {
+		t.Run(leaf.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, out := run(t.Context(), leaf.args...)
+			if code != leaf.want {
+				t.Fatalf("exit %d, want %d: %s", code, leaf.want, out)
+			}
+		})
+	}
+}
+
+// TestBareRunReportsUsage checks that a bare run exits 2 with the usage diagnostic and writes no result.
+func TestBareRunReportsUsage(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(t.Context(), []string{}, &stdout, &stderr, noEnv)
+	if code != 2 {
+		t.Fatalf("exit %d, want 2: %s", code, stderr.String())
+	}
+
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout %q, want empty", stdout.String())
+	}
+
+	if !strings.Contains(stderr.String(), "usage: tbhbdev-workflows version") {
+		t.Fatalf("stderr %q lacks the usage diagnostic", stderr.String())
+	}
+}
+
+// TestOrdinaryFailureExitsOne checks that a failure that is not a usage error exits 1.
+func TestOrdinaryFailureExitsOne(t *testing.T) {
+	t.Parallel()
+
+	getenv := func(key string) string {
+		if key == "TBHBDEV_OUTPUT" {
+			return "bogus"
+		}
+
+		return ""
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(t.Context(), []string{versionLeaf}, &stdout, &stderr, getenv)
+	if code != 1 {
+		t.Fatalf("exit %d, want 1: %s%s", code, stdout.String(), stderr.String())
+	}
+}
+
+// TestVersionModes checks that the version leaf writes plain text by default and JSON on request.
+func TestVersionModes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		want string
+		args []string
+	}{
+		{"plain", "dev\n", []string{versionLeaf}},
+		{"json", "{\"version\":\"dev\"}\n", []string{versionLeaf, "--json"}},
+	}
+
+	for _, mode := range tests {
+		t.Run(mode.name, func(t *testing.T) {
+			t.Parallel()
+
+			code, out := run(t.Context(), mode.args...)
+			if code != 0 || out != mode.want {
+				t.Fatalf("exit %d, output %q, want exit 0 and %q", code, out, mode.want)
+			}
+		})
+	}
+}

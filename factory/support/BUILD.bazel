@@ -24,11 +24,13 @@ exports_files(
         "//factory/agent-capacity:__pkg__",
         "//factory/api:__pkg__",
         "//factory/cli/go_checks:__pkg__",
+        "//factory/db:__pkg__",
         "//factory/dispatcher:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
         "//factory/mcp:__pkg__",
+        "//factory/workflows:__pkg__",
     ],
 )
 
@@ -57,9 +59,11 @@ filegroup(
     ],
     visibility = [
         "//factory/agent-capacity:__pkg__",
+        "//factory/db:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
+        "//factory/workflows:__pkg__",
     ],
 )
 

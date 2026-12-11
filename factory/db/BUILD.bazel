@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
@@ -23,6 +24,7 @@ repo_files(visibility = ["//factory:__pkg__"])
 
 exports_files(
     [
+        ".squawk.toml",
         "go.mod",
         "go.sum",
     ],
@@ -30,6 +32,9 @@ exports_files(
 )
 
 GO_TARGETS = [
+    "//factory/db/cmd/tbhbdev-db",
+    "//factory/db/internal/cli",
+    "//factory/db/internal/cli:cli_test",
     "//factory/db/internal/schema",
     "//factory/db/internal/schema:schema_test",
 ]
@@ -54,6 +59,7 @@ go_fix_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_arch_lint_test(
@@ -62,22 +68,31 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        "//factory/support:module_files",
+    ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 govulncheck_test(
@@ -88,6 +103,7 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@db_go_mod_proxy//:proxy",
+    siblings = ["//factory/support:go.mod"],
 )
 
 format_test(
@@ -95,4 +111,27 @@ format_test(
     srcs = [":repo_files"],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/db",
+)
+
+# Squawk must pass the migrations and fail the fixture of breaches.
+sh_test(
+    name = "squawk_test",
+    srcs = ["squawk_test.sh"],
+    args = select({
+        "@platforms//cpu:aarch64": ["$(rlocationpath @squawk_linux_arm64//file)"],
+        "//conditions:default": ["$(rlocationpath @squawk_linux_amd64//file)"],
+    }) + [
+        "$(rootpath .squawk.toml)",
+        "$(rootpath testdata/squawk/0002_breaches.up.sql)",
+        "$(rootpaths //factory/db/internal/schema:migrations)",
+    ],
+    data = [
+        ".squawk.toml",
+        "testdata/squawk/0002_breaches.up.sql",
+        "//factory/db/internal/schema:migrations",
+    ] + select({
+        "@platforms//cpu:aarch64": ["@squawk_linux_arm64//file"],
+        "//conditions:default": ["@squawk_linux_amd64//file"],
+    }),
+    target_compatible_with = ["@platforms//os:linux"],
 )
