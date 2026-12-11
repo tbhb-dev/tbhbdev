@@ -54,6 +54,11 @@ def test_dockerfile_pins_pgvectorscale_commit_and_cargo_pgrx() -> None:
     text = DOCKERFILE.read_text(encoding="utf-8")
     assert "cargo install --locked cargo-pgrx --version 0.19.5" in text
     assert "--features pg19,build_parallel" in text
+    rust_images = re.findall(r"^COPY --from=(rust:\S+) ", text, re.MULTILINE)
+    assert rust_images == [
+        "rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376",
+        "rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376",
+    ]
     assert "clang" in text
     assert "libclang-dev" in text
     assert "https://github.com/timescale/pgvectorscale.git" in text

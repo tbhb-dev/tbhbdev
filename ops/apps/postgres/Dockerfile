@@ -26,8 +26,8 @@ RUN git clone --depth 1 --branch v1.6.1 https://github.com/timescale/pg_textsear
 
 FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS vectorscale-builder
 
-COPY --from=rust:1.91-trixie /usr/local/rustup /usr/local/rustup
-COPY --from=rust:1.91-trixie /usr/local/cargo /usr/local/cargo
+COPY --from=rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376 /usr/local/rustup /usr/local/rustup
+COPY --from=rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376 /usr/local/cargo /usr/local/cargo
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:${PATH}
@@ -43,6 +43,7 @@ RUN apt-get update \
         postgresql-server-dev-19 \
     && rm -rf /var/lib/apt/lists/*
 
+# cargo-pgrx 0.19.5 requires rustc 1.96 or newer.
 RUN cargo install --locked cargo-pgrx --version 0.19.5
 
 # No release supports Postgres 19 yet: build the head of PR 287 at a pinned
