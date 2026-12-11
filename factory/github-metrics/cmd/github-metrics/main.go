@@ -391,7 +391,7 @@ func runHealthcheck(addr string, stderr io.Writer) int {
 
 	writer, resolveErr := output.Resolve(nil, output.Plain, nil, streams)
 	if resolveErr == nil {
-		_ = writer.Diagnostic(err)
+		_ = writer.Diagnostic(err) //nolint:errcheck // A failed diagnostic write cannot change the exit code.
 	}
 
 	return 1

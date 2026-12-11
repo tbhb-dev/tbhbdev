@@ -52,6 +52,8 @@ go_deadcode_test(
     name = "go_deadcode_test",
     # Include the entry points for the shared command exporters.
     srcs = GO_TARGETS + ["//factory/support/telemetry:telemetry_test"],
+    # Report only this module: support exports functions that other modules call.
+    filter = "^github\\.com/tbhb-dev/tbhbdev/factory/github-metrics(/|$)",
 )
 
 go_fix_test(

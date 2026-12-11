@@ -485,8 +485,8 @@ func TestHealthcheckDiagnostics(t *testing.T) {
 	tests := []struct {
 		name     string
 		addr     string
-		wantCode int
 		wantDiag string
+		wantCode int
 	}{
 		{name: "healthy", addr: healthy.Listener.Addr().String(), wantCode: 0, wantDiag: ""},
 		{name: "unreachable", addr: closedAddr, wantCode: 1, wantDiag: "health check"},
@@ -494,24 +494,24 @@ func TestHealthcheckDiagnostics(t *testing.T) {
 		{name: "bad address", addr: "not an address", wantCode: 1, wantDiag: "listen address"},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
 			var stderr bytes.Buffer
 
-			code := runHealthcheck(tt.addr, &stderr)
-			if code != tt.wantCode {
-				t.Errorf("runHealthcheck(%q) = %d, want %d", tt.addr, code, tt.wantCode)
+			code := runHealthcheck(test.addr, &stderr)
+			if code != test.wantCode {
+				t.Errorf("runHealthcheck(%q) = %d, want %d", test.addr, code, test.wantCode)
 			}
 
 			got := stderr.String()
-			if tt.wantDiag == "" && got != "" {
+			if test.wantDiag == "" && got != "" {
 				t.Errorf("diagnostic = %q, want none", got)
 			}
 
-			if !strings.Contains(got, tt.wantDiag) {
-				t.Errorf("diagnostic = %q, want it to contain %q", got, tt.wantDiag)
+			if !strings.Contains(got, test.wantDiag) {
+				t.Errorf("diagnostic = %q, want it to contain %q", got, test.wantDiag)
 			}
 		})
 	}
