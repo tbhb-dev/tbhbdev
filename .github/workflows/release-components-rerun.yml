@@ -8,7 +8,7 @@ name: release-components-rerun
 # step in it is "Attest the pushed digest": a transparency-log outage that
 # outlasted the step's own retries. Any other failure waits for a person.
 on:
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] -- default-branch code, reruns only; never runs PR code
     workflows: [release-components]
     types: [completed]
 
