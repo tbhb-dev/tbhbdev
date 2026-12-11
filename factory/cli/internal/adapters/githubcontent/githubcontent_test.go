@@ -151,6 +151,91 @@ func TestUpdateRefusesAStaleTarget(t *testing.T) {
 	}
 }
 
+func TestCreatePullRequestSendsTheBranches(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+
+	payload := contentports.Payload{
+		Title: "t", Body: "body", Head: "topic", Base: "main", Op: contentports.OpPRCreate,
+		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
+	}
+
+	got, err := srv.client.Write(t.Context(), payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "{\"title\":\"t\",\"head\":\"topic\",\"base\":\"main\",\"body\":\"body\"}\n"
+	if sent := srv.sent["POST /repos/o/n/pulls"]; got.Number != 7 || sent != want {
+		t.Fatalf("sent = %q, result = %+v", sent, got)
+	}
+}
+
+func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		key  string
+		want string
+		op   contentports.Op
+	}{
+		{"comment", "POST /repos/o/n/issues/7/comments", "{\"body\":\"b2\"}\n", contentports.OpComment},
+		{"edit", "PATCH /repos/o/n/pulls/7", "{\"title\":\"t2\",\"body\":\"b2\"}\n", contentports.OpPREdit},
+		{"title", "PATCH /repos/o/n/pulls/7", "{\"title\":\"t2\"}\n", contentports.OpPRTitle},
+		{"close", "PATCH /repos/o/n/pulls/7", "{\"state\":\"closed\"}\n", contentports.OpPRClose},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"))
+			ref := contentports.Ref{Owner: "o", Repo: "n", Number: 7}
+
+			target, err := srv.client.Target(t.Context(), ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			payload := contentports.Payload{
+				Title: "t2", Body: "b2", Head: "", Base: "", Op: tc.op, Ref: ref, Seen: target.Snapshot,
+			}
+
+			got, err := srv.client.Write(t.Context(), payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if sent := srv.sent[tc.key]; got.Number != 7 || sent != tc.want {
+				t.Fatalf("sent = %v, result = %+v, want %q at %s", srv.sent, got, tc.want, tc.key)
+			}
+		})
+	}
+}
+
+func TestNumberedWritesRefuseAMovedTarget(t *testing.T) {
+	t.Parallel()
+
+	for _, op := range []contentports.Op{
+		contentports.OpComment, contentports.OpPREdit, contentports.OpPRTitle, contentports.OpPRClose,
+	} {
+		srv := newRig(t, http.StatusOK, issue("moved", "4"))
+
+		var payload contentports.Payload
+
+		payload.Op, payload.Ref = op, contentports.Ref{Owner: "o", Repo: "n", Number: 7}
+
+		_, err := srv.client.Write(t.Context(), payload)
+
+		var failure *contentports.Error
+		if !errors.As(err, &failure) || failure.Code != contentports.CodeStale || len(srv.sent) != 0 {
+			t.Fatalf("op %d: err = %v, sent = %v, want a content.stale refusal and no write", op, err, srv.sent)
+		}
+	}
+}
+
 func TestAuthFailureCarriesTheAuthCode(t *testing.T) {
 	t.Parallel()
 
