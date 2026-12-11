@@ -52,16 +52,6 @@ func code(err error) string {
 	return ""
 }
 
-// mustFail writes sealed and fails the test when the write succeeds.
-func mustFail(t *testing.T, transport local.Transport, sealed write.Sealed) {
-	t.Helper()
-
-	err := transport.Write(t.Context(), sealed, options([32]byte{}, true))
-	if err == nil {
-		t.Fatal("Write() = nil, want an error")
-	}
-}
-
 func read(t *testing.T, path string) string {
 	t.Helper()
 
@@ -90,17 +80,17 @@ func mode(t *testing.T, path string) fs.FileMode {
 func count(t *testing.T, root string) int {
 	t.Helper()
 
-	matches, err := filepath.Glob(filepath.Join(root, "*"))
+	dir, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// The lock file stays after a write, so it is not an entry.
-	entries := 0
+	entries := len(dir)
 
-	for _, match := range matches {
-		if filepath.Base(match) != local.LockName {
-			entries++
+	for _, entry := range dir {
+		if entry.Name() == local.LockName {
+			entries--
 		}
 	}
 
@@ -156,12 +146,12 @@ func TestWriteRefusesAHeldLockUnlessTheCallerHoldsIt(t *testing.T) {
 	sealed := contenttest.Seal(t, transport, name, newBody)
 	lock := filepath.Join(transport.Root, local.LockName)
 
-	holder, err := os.OpenFile(lock, os.O_CREATE|os.O_RDWR, 0o600)
+	holder, err := os.OpenFile(filepath.Clean(lock), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = holder.Close() })
+	t.Cleanup(func() { t.Log(holder.Close()) })
 
 	err = syscall.Flock(int(holder.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if err != nil {
@@ -220,7 +210,10 @@ func TestFailedWriteLeavesTheOldContentAndNoTemporaryFile(t *testing.T) {
 	}
 
 	// A rename cannot replace a directory that holds entries.
-	mustFail(t, transport, sealed)
+	err = transport.Write(t.Context(), sealed, options([32]byte{}, true))
+	if err == nil {
+		t.Fatal("Write() = nil, want an error")
+	}
 
 	if entries := count(t, transport.Root); entries != 2 {
 		t.Errorf("%d entries, want note.md and dir only", entries)

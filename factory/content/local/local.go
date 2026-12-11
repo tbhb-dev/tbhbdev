@@ -34,9 +34,6 @@ var ErrLocked = errors.New("local: the store is locked by another writer")
 // ErrPath is the cause of a refusal because a path leaves the store root.
 var ErrPath = errors.New("local: the path is not inside the store root")
 
-// The lock's refusal wraps the system error for a held lock.
-var _ error = syscall.Errno(0)
-
 // Transport reads and writes files under Root.
 type Transport struct {
 	Root string
@@ -105,13 +102,10 @@ func lock(path string) (func() error, error) {
 	err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if err != nil {
 		closeErr := file.Close()
+
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			err = &write.Error{
-				Stage:    write.StageWrite,
-				Code:     write.CodeTool,
-				Cause:    fmt.Errorf("%w: %w", ErrLocked, err),
-				Findings: nil,
-			}
+			cause := fmt.Errorf("%w: %w", ErrLocked, err)
+			err = &write.Error{Stage: write.StageWrite, Code: write.CodeTool, Cause: cause, Findings: nil}
 		} else {
 			err = fmt.Errorf("local: lock %s: %w", path, err)
 		}
@@ -119,25 +113,15 @@ func lock(path string) (func() error, error) {
 		return nil, errors.Join(err, closeErr)
 	}
 
-	return func() error {
-		closeErr := file.Close()
-		if closeErr != nil {
-			return fmt.Errorf("local: release the lock: %w", closeErr)
-		}
-
-		return nil
-	}, nil
+	return file.Close, nil
 }
 
 // path returns the file for reference, refusing a path that leaves the root.
 func (t Transport) path(reference ref.Ref) (string, error) {
 	if !filepath.IsLocal(reference.Path) {
-		return "", &write.Error{
-			Stage:    write.StagePrepare,
-			Code:     write.CodeInvalid,
-			Cause:    fmt.Errorf("%w: %q", ErrPath, reference.Path),
-			Findings: nil,
-		}
+		cause := fmt.Errorf("%w: %q", ErrPath, reference.Path)
+
+		return "", &write.Error{Stage: write.StagePrepare, Code: write.CodeInvalid, Cause: cause, Findings: nil}
 	}
 
 	return filepath.Join(t.Root, reference.Path), nil
@@ -200,11 +184,7 @@ func replace(path string, body []byte, mode fs.FileMode) (err error) {
 		err = tmp.Sync()
 	}
 
-	closeErr := tmp.Close()
-	if err == nil {
-		err = closeErr
-	}
-
+	err = errors.Join(err, tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}

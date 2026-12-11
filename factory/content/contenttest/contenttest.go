@@ -26,14 +26,10 @@ type Pass struct{}
 func (Pass) Check(context.Context, kind.Kind, *doc.Document) error { return nil }
 
 // Lint reports no finding.
-func (Pass) Lint(context.Context, kind.LintProfile, []byte) ([]write.Finding, error) {
-	return nil, nil
-}
+func (Pass) Lint(context.Context, kind.LintProfile, []byte) ([]write.Finding, error) { return nil, nil }
 
 // Scan reports no finding.
-func (Pass) Scan(context.Context, []byte, ref.Visibility) ([]write.Finding, error) {
-	return nil, nil
-}
+func (Pass) Scan(context.Context, []byte, ref.Visibility) ([]write.Finding, error) { return nil, nil }
 
 // Posting reports no posting agent.
 func (Pass) Posting(context.Context) (attribute.Trailer, bool, error) {
