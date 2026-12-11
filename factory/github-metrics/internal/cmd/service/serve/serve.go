@@ -179,7 +179,6 @@ func serve(
 	reconcileErr := startReconciler(ctx, loop, stop)
 
 	serveErr := make(chan error, 1)
-
 	go func() { serveErr <- srv.ListenAndServe() }()
 
 	log.InfoContext(ctx, "listening")
