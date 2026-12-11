@@ -15,7 +15,7 @@ The role passes `community.docker.docker_compose_v2` an inline definition, and e
 The role stops with `host_health_worker: docker compose is missing` when `docker compose version` fails.
 
 - The container joins one bridge network of its own, and `host_health_worker_extra_hosts` maps the names that the bridge doesn't resolve.
-- Its entrypoint is the mounted binary. The binary is read-only, and so is each disk in `host_health_worker_disks`, which the worker also gets as `--disk-mount`. The state folder is read-write. The CA file is a read-only mount, but only with a CA; without one, the worker runs over plaintext.
+- Its entrypoint is the mounted binary. The binary is read-only, and so is each disk in `host_health_worker_disks`, which the worker also gets as `--disk-mount`. The state folder is read-write. The CA file is a read-only mount, and exists only when you set a CA. Without a CA the worker runs over plaintext.
 - It runs as 65532:65532 with all capabilities dropped and a read-only root, so both account IDs must be 65532.
 - `enroll` and `certificate status` run as `docker compose run` one-shot containers from the same definition. The roots have to be files inside the state folder, because no other mount holds them.
 
