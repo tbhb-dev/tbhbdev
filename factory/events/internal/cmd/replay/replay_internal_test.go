@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/tbhbdev/factory/events/internal/adapters/jetstream"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
@@ -31,7 +32,7 @@ const (
 type service struct {
 	// damage changes the stored body of one delivery.
 	damage string
-	stored []Stored
+	stored []jetstream.Message
 	mu     sync.Mutex
 }
 
@@ -67,13 +68,13 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 	defer svc.mu.Unlock()
 
 	// Like JetStream, accept a repeated message ID without storing it again.
-	if slices.ContainsFunc(svc.stored, func(msg Stored) bool { return msg.Header["Nats-Msg-Id"] == msgID }) {
+	if slices.ContainsFunc(svc.stored, func(msg jetstream.Message) bool { return msg.Header["Nats-Msg-Id"] == msgID }) {
 		response.WriteHeader(http.StatusAccepted)
 
 		return
 	}
 
-	svc.stored = append(svc.stored, Stored{
+	svc.stored = append(svc.stored, jetstream.Message{
 		Sequence: uint64(len(svc.stored) + 1),
 		Subject:  "events.github." + event,
 		Header: map[string]string{
@@ -87,7 +88,7 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 	response.WriteHeader(http.StatusAccepted)
 }
 
-func (svc *service) latest(_ context.Context, subject string) (Stored, bool, error) {
+func (svc *service) latest(_ context.Context, subject string) (jetstream.Message, bool, error) {
 	svc.mu.Lock()
 	defer svc.mu.Unlock()
 
@@ -97,7 +98,7 @@ func (svc *service) latest(_ context.Context, subject string) (Stored, bool, err
 		}
 	}
 
-	var none Stored
+	var none jetstream.Message
 
 	return none, false, nil
 }

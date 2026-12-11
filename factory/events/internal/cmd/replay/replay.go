@@ -41,11 +41,8 @@ const (
 // errMismatch reports a difference between what was sent and what the service answered or stored.
 var errMismatch = errors.New("replay mismatch")
 
-// Stored is a message as the store holds it.
-type Stored = jetstream.Message
-
 // Latest returns the newest stored message on subject, and false when the subject has none.
-type Latest func(ctx context.Context, subject string) (Stored, bool, error)
+type Latest func(ctx context.Context, subject string) (jetstream.Message, bool, error)
 
 // Options names the service under test and the deliveries to replay.
 type Options struct {
@@ -78,7 +75,7 @@ func Connect(url, jwt, seed string) (Latest, func(), error) {
 		return nil, nil, fmt.Errorf("open JetStream: %w", err)
 	}
 
-	latest := func(ctx context.Context, subject string) (Stored, bool, error) {
+	latest := func(ctx context.Context, subject string) (jetstream.Message, bool, error) {
 		return jetstream.Newest(ctx, bus, subject)
 	}
 
@@ -198,7 +195,7 @@ func (o Options) replay(ctx context.Context, event, delivery string, body []byte
 }
 
 // compare checks the subject, the headers and the body of the stored message separately.
-func compare(stored Stored, subject, event, delivery string, body []byte) []string {
+func compare(stored jetstream.Message, subject, event, delivery string, body []byte) []string {
 	var problems []string
 
 	if stored.Subject != subject {
