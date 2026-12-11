@@ -12,7 +12,7 @@ status: draft
 
 `files/package.json` names the version, and `files/package-lock.json` holds the integrity digest of the package and of each dependency. Both go into `/opt/tbhbdev/sandbox-runtime/<version>/` by the role, which runs `npm ci --omit=dev --ignore-scripts` there. Any package whose digest differs from the lock makes `npm ci` stop with an integrity error, and the run fails. Everything installed belongs to the root user and lies outside every write root, so the agent account can run `srt` but can't change it.
 
-Versions stay beside each other. `/opt/tbhbdev/sandbox-runtime/current` links to the active one, and `/usr/local/bin/srt` links through it. Rolling back means pointing `current` at an older directory. No version is ever deleted.
+Versions stay beside each other. `/opt/tbhbdev/sandbox-runtime/current` links to the active one, and `/usr/local/bin/srt` links through it. Rolling back means pointing `current` at an older directory. The role leaves old versions in place.
 
 Last, `srt --help` runs as the agent account.
 
