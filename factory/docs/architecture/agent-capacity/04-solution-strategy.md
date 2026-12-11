@@ -13,14 +13,14 @@ generated:
 
 # 4. Solution strategy
 
-The code has four layers, and an edge may only point from wiring toward adapters or domain, and from adapters toward domain.
+Wiring, domain, and adapters make up the code today, and a fourth layer for command leaves (`internal/cmd`) arrives with the command table. Edges run from wiring to adapters and domain, and from adapters to domain. A reverse edge fails the check.
 
 | Layer | Packages | Holds |
 | --- | --- | --- |
 | Wiring | `cmd/agent-capacity`, `internal/cli` | The process entry point, the commands, and the settings they read. |
 | Domain | `internal/capacity`, `internal/domain/probe`, `internal/spool` | The window model and its aging rules, the probe policy, and the spool snapshot format. |
-| Adapters | `internal/source/claude`, `internal/source/agy`, `internal/source/codex`, `internal/session`, `internal/export` | The readers of each vendor's files, the session runner, and the OTLP exporter. |
+| Adapters | `internal/source/claude`, `internal/source/agy`, `internal/source/codex`, `internal/session`, `internal/export` | The readers of each vendor's files, the session runner, and the metrics exporter. |
 
-The contract lists each allowed edge and refuses the rest. A new edge needs a change to `.go-arch-lint.yml`, and a reviewer sees that change beside the code that needs it.
+Adding an edge means changing `.go-arch-lint.yml`, so a reviewer sees that change beside the code that needs it.
 
-The module has not yet split into the layer folders that the Go boundaries standard names (`internal/cmd`, `internal/domain`, `internal/adapters`). `internal/capacity`, `internal/spool`, `internal/session`, `internal/export`, and `internal/source/*` keep their directories until later moves, and the contract treats each as its own component, so it needs no change when they move except the `in:` path.
+Packages haven't yet moved into the layer folders that the Go boundaries standard names (`internal/cmd`, `internal/domain`, `internal/adapters`). `internal/capacity`, `internal/spool`, `internal/session`, `internal/export`, and `internal/source/*` keep their directories until later moves, and the contract treats each as its own component. When one moves, only the `in:` path of its component changes.

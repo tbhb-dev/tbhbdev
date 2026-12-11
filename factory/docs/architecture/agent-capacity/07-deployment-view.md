@@ -21,4 +21,4 @@ Bazel builds one static binary with `cgo` off, and the image is a distroless sta
 | `/codex/sessions`, read-only | The Codex rollout files. |
 | `OTEL_EXPORTER_OTLP_*` | The collector destination, protocol, and headers. |
 
-The repository records no host that runs the image. The operator of each host chooses the runtime user, which must own the spool, and the timers that run `probe`.
+The repository doesn't record which host runs the image. Each host's operator chooses the runtime user, which must own the spool, and the timers that run `probe`.

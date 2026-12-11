@@ -13,7 +13,7 @@ generated:
 
 # 10. Quality requirements
 
-| Scenario | Requirement | Check |
+| Scenario | Expected result | Check |
 | --- | --- | --- |
 | A package imports an adapter from the domain layer. | The build fails. | `//factory/agent-capacity:go_arch_lint_test` |
 | `cmd/agent-capacity` imports anything but `internal/cli`. | The build fails. | `//factory/agent-capacity:go_arch_lint_test` |

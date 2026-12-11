@@ -5,7 +5,7 @@ The architecture of `agent-capacity`, which reads plan usage windows for agent t
 * [Introduction and goals](01-introduction-and-goals.md) - What the service does, who runs it, and the goals its import contract protects.
 * [Constraints](02-constraints.md) - The module layout, the import contract, and the Bazel checks.
 * [Context and scope](03-context-and-scope.md) - The agent tools, host files, and collector around the service.
-* [Solution strategy](04-solution-strategy.md) - The four layers and why the contract is deny by default.
+* [Solution strategy](04-solution-strategy.md) - The wiring, domain, and adapter layers, and a contract that denies each edge it doesn't list.
 * [Building block view](05-building-block-view.md) - Every package and the edges the architecture check allows.
 * [Runtime view](06-runtime-view.md) - How a hook, a probe, and `serve` move a reading to a metric.
 * [Deployment view](07-deployment-view.md) - The container image and its mounts.

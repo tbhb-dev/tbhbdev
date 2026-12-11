@@ -13,7 +13,9 @@ generated:
 
 # 5. Building block view
 
-Each row is one component in `.go-arch-lint.yml`. A package may import itself, the components in its row, and the listed vendors.
+<!-- cspell:words creack -->
+
+Each row is one component in `.go-arch-lint.yml`. A package may import the components and vendors in its row, and itself.
 
 | Component | Directory | Layer | May import | May use |
 | --- | --- | --- | --- | --- |

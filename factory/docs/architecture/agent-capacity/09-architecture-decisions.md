@@ -1,7 +1,7 @@
 ---
 type: Architecture Overview
 title: Architecture decisions
-description: Why the import contract names every edge and keeps vendors out of domain and entry code.
+description: Why the import contract lists each edge and limits vendors to the wiring and adapter layers.
 tags: [architecture, go, agent-capacity]
 status: draft
 generated:

@@ -15,10 +15,10 @@ generated:
 
 | Term | Meaning |
 | --- | --- |
-| Window | A plan usage period of one vendor account, such as `5h` or `7d`, with a used fraction and a reset time. |
+| Window | A plan usage period of one vendor account, such as `5h` or `7d`. It has a used fraction and a reset time. |
 | Snapshot | One JSON file in the spool for a vendor and account alias, with the capture time and the vendor's data. |
-| Spool | The folder that holds the snapshots, set by `--spool-dir`. |
+| Spool | The folder of snapshots, set by `--spool-dir`. |
 | Source | An adapter that reads one kind of input and returns windows, such as the Claude status line or the Codex rollout files. |
 | Probe | A command that runs a vendor tool and stores the quota data it reports in the spool. |
-| Freshness | How a reading is aged: `fresh`, `carried`, or `reset`. |
+| Freshness | The state of a reading: `fresh`, `carried`, or `reset`. |
 | Component | A package or entry point that `.go-arch-lint.yml` names and gives an explicit list of allowed imports. |
