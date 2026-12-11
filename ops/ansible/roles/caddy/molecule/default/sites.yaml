@@ -1,0 +1,3 @@
+---
+sites:
+  - {name: web, host: web.example.invalid, spa: true}

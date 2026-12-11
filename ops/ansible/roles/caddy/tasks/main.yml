@@ -73,4 +73,4 @@
         project_src: "{{ caddy_project_dir }}"
         wait: true
       environment:
-        CADDY_CONFIG_CHECKSUM: "{{ caddy_config.checksum }}"
+        CADDY_CONFIG_CHECKSUM: "{{ caddy_config.checksum | default('') }}"
