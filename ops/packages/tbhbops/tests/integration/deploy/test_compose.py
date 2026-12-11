@@ -85,3 +85,87 @@ def test_compose_requires_image(rollout_service: Service, image: str | None) -> 
     result = _render(rollout_service, image)
     assert result.returncode != 0
     assert b"required variable IMAGE" in result.stderr
+
+
+DB_IMAGE = "ghcr.io/tbhb-dev/tbhbdev-db"
+DB_URL = "postgres://factory_owner@postgres.example:5432/factory"
+DB_DIGEST = f"{DB_IMAGE}@sha256:{'0123456789abcdef' * 4}"
+
+
+def _render_db(
+    service: Service, directory: Path, image: str, *, env_file: bool = True
+) -> subprocess.CompletedProcess[bytes]:
+    if env_file:
+        (directory / "rollout.env").write_text(f"DATABASE_URL={DB_URL}\n")
+    compose = Path(os.environ["TEST_SRCDIR"], os.environ["TBHB_COMPOSE"])
+    return subprocess.run(
+        [
+            compose,
+            "-p",
+            "db",
+            "-f",
+            "ops/apps/db/compose.yaml",
+            "--project-directory",
+            directory,
+            "--env-file",
+            "/dev/null",
+            "config",
+            "--format",
+            "json",
+        ],
+        env={"IMAGE": image},
+        capture_output=True,
+        check=False,
+        timeout=10,
+    )
+
+
+@pytest.fixture
+def db_service(deploy_service: Service) -> Service:
+    return replace(deploy_service, name="db", images=(DB_IMAGE,))
+
+
+def test_db_compose_migrates_before_it_checks(
+    db_service: Service, tmp_path: Path
+) -> None:
+    result = _render_db(db_service, tmp_path, DB_DIGEST)
+    assert result.returncode == 0, result.stderr.decode()
+    rendered = mapping(decode(result.stdout))
+    model.validate(rendered, db_service)
+    services = mapping(rendered["services"])
+    assert set(services) == {"migrate", "check"}
+    migrate, check = (mapping(services[name]) for name in ("migrate", "check"))
+    assert migrate["command"] == ["migrate", "up"]
+    assert check["command"] == ["check"]
+    assert "depends_on" not in migrate
+    assert check["depends_on"] == {
+        "migrate": {"condition": "service_completed_successfully", "required": True}
+    }
+    for service in (migrate, check):
+        assert service["image"] == DB_DIGEST
+        assert service["environment"] == {"DATABASE_URL": DB_URL}
+        assert service["mem_limit"] == str(256 * 1024**2)
+        assert service["cpus"] == 1
+        assert service["pids_limit"] == 128
+        assert service["read_only"] is True
+        assert service["cap_drop"] == ["ALL"]
+        assert service["security_opt"] == ["no-new-privileges:true"]
+        assert service["restart"] == "no"
+
+
+def test_db_compose_fails_without_the_environment_file(
+    db_service: Service, tmp_path: Path
+) -> None:
+    result = _render_db(db_service, tmp_path, DB_DIGEST, env_file=False)
+    assert result.returncode != 0
+    assert b"rollout.env" in result.stderr
+
+
+@pytest.mark.parametrize("suffix", [":latest", "@sha256:bad"])
+def test_db_compose_receiver_rejects_images_without_digests(
+    db_service: Service, tmp_path: Path, suffix: str
+) -> None:
+    result = _render_db(db_service, tmp_path, DB_IMAGE + suffix)
+    assert result.returncode == 0, result.stderr.decode()
+    with pytest.raises(RefusalError, match=r"^image digest$"):
+        model.validate(decode(result.stdout), db_service)

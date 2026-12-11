@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: db
+
+# The rollout writes rollout.env beside compose.env. Its DATABASE_URL names the
+# factory_owner role and the Postgres host directly, never PgBouncer: a
+# migration needs session-level locks that a transaction pool breaks.
+x-job: &job
+  # The deploy receiver validates the interpolated image reference.
+  image: ${IMAGE:?Set IMAGE to the db image pinned by SHA-256 digest}
+  runtime: runsc
+  mem_limit: 256m
+  cpus: 1.0
+  pids_limit: 128
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: "no"
+  env_file:
+    - path: ./rollout.env
+      required: true
+  logging:
+    driver: journald
+    options:
+      tag: db
+
+services:
+  migrate:
+    <<: *job
+    command: [migrate, up]
+
+  check:
+    <<: *job
+    command: [check]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
