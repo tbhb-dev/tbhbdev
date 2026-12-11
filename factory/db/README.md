@@ -1,7 +1,7 @@
 # Factory database
 
 The schema package applies the migrations embedded in this module, forward only, to Postgres, and reports whether the database is at the embedded latest version.
-Migration 0001 creates the `schema_info` table.
+Migration 0001 creates the `schema_info` table. Migration 0002 creates `users`, unique on (`provider`, `provider_user_id`), and `user_sessions`, whose `user_id` key cascades, for the API's GitHub sign-in sessions.
 A migration that fails midway leaves the schema dirty, and the check fails until someone repairs it.
 
 `tbhbdev-db` has three leaves: `migrate up`, `check` and `version`.

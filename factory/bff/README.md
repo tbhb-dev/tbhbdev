@@ -1,9 +1,9 @@
 # Frontend backends
 
-The web backend serves build versions at `/api/v1/version` and returns 401 at `/api/v1/me` until session handling is available. For iOS and macOS, the Apple contract defines the same version response under platform-specific prefixes.
+The web backend serves build versions at `/api/v1/version` and signs users in with GitHub at `/auth/login/github`, `/auth/callback/github` and `POST /auth/logout`, which set and clear the sealed `__Host-session` cookie. `/api/v1/me` returns 401 until the session check on `/api/v1` lands. For iOS and macOS, the Apple contract defines the same version response under platform-specific prefixes.
 
 ## Run and deploy
 
-Set `API_URL` to the factory API origin, then start `tbhbdev-bff-web` on port 8080. Use `/healthz` for liveness and `/readyz` to check upstream readiness.
+Set `API_URL` to the factory API origin, `WEB_ORIGIN` to the https origin of the web name, `GITHUB_CLIENT_ID` to the GitHub App client ID, `SESSION_KEYS_FILE` to a file of `id:hex` lines and `API_TOKEN_FILE` to the API service token file, then start `tbhbdev-bff-web` on port 8080. Use `/healthz` for liveness and `/readyz` to check upstream readiness.
 
 The release includes the image digest manifest and the Compose file. Set the promoter's `frontend` tag prefix to `factory/bff`, point the agent's `frontend` entry at that Compose file, and use the same-origin `/api/v1/version` endpoint for the agent's rollout check.
