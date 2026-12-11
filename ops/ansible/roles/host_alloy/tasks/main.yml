@@ -6,9 +6,30 @@
       - host_alloy_environment is match('^[A-Za-z0-9_-]+\Z')
       - host_alloy_temporal_instance is match('^[A-Za-z0-9_.-]+\Z')
       - host_alloy_postgres_instance is match('^[A-Za-z0-9_.-]+\Z')
+      - host_alloy_container_id is integer
+      - host_alloy_container_id > 0
+      - host_alloy_memory is match('^[1-9][0-9]*[bkmg]\Z')
       - host_alloy_mimir_otlp_endpoint is match('^https?://[^\s"]+\Z')
       - host_alloy_loki_otlp_endpoint is match('^https?://[^\s"]+\Z')
       - host_alloy_tempo_otlp_endpoint is match('^https?://[^\s"]+\Z')
+    quiet: true
+
+# Alloy needs the numeric group of the socket to read container logs. stat
+# follows a symlinked socket, so the gid is the one of the real socket.
+- name: Read the Docker socket group
+  ansible.builtin.stat:
+    path: /var/run/docker.sock
+    follow: true
+  register: host_alloy_docker_socket
+
+- name: Check that the Docker socket and its group exist
+  ansible.builtin.assert:
+    that:
+      - host_alloy_docker_socket.stat.exists
+      - host_alloy_docker_socket.stat.issock
+      - host_alloy_docker_socket.stat.gid is integer
+      - host_alloy_docker_socket.stat.gid >= 0
+    fail_msg: /var/run/docker.sock is missing or is not a socket with a numeric group.
     quiet: true
 
 - name: Create the project directory
