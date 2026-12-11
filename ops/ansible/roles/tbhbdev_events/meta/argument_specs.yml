@@ -6,8 +6,8 @@ argument_specs:
       - >-
         Pulls the image by digest and runs it with Compose as user 65532 with a read-only root,
         no capabilities, no data volume and the journal tag tbhbdev-events. The skeleton deploys
-        with its health check only. The NATS credentials, the tunnel route and the Tailscale
-        listener are off until the inventory sets their variables. The Tailscale listener speaks
+        with its health check only. The NATS address and credentials, the tunnel route and the
+        Tailscale listener are off until the inventory sets their variables. The Tailscale listener speaks
         plain HTTP, which the repository records as security debt.
     options:
       tbhbdev_events_image:
@@ -19,11 +19,25 @@ argument_specs:
         required: false
         default: tbhbdev-events
         description: Container name, also the Compose project.
-      tbhbdev_events_nats_creds_file:
-        type: path
+      tbhbdev_events_nats_url:
+        type: str
         required: false
         default: ""
-        description: Host path of the NATS credentials file, mounted read-only. Empty means no credentials.
+        description: >-
+          NATS server address that the service stores to. Empty means no NATS. It needs the token and
+          the seed.
+      tbhbdev_events_nats_jwt:
+        type: str
+        required: false
+        default: ""
+        no_log: true
+        description: The NATS user JWT, which the service reads as TBHBDEV_EVENTS_NATS_JWT.
+      tbhbdev_events_nats_seed:
+        type: str
+        required: false
+        default: ""
+        no_log: true
+        description: The NATS user NKey seed, which the service reads as TBHBDEV_EVENTS_NATS_SEED.
       tbhbdev_events_tunnel_image:
         type: str
         required: false

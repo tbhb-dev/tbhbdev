@@ -5,7 +5,11 @@
       - tbhbdev_events_image is regex('@sha256:[0-9a-f]{64}$')
       - tbhbdev_events_tunnel_image == '' or tbhbdev_events_tunnel_image is regex('@sha256:[0-9a-f]{64}$')
       - tbhbdev_events_tunnel_image == '' or tbhbdev_events_tunnel_token_file != ''
-    fail_msg: Each image must end in @sha256:DIGEST, and the tunnel needs its token file.
+      - (tbhbdev_events_nats_url != '') == (tbhbdev_events_nats_jwt != '')
+      - (tbhbdev_events_nats_url != '') == (tbhbdev_events_nats_seed != '')
+    fail_msg: >-
+      Each image must end in @sha256:DIGEST, the tunnel needs its token file, and the NATS address,
+      token and seed come together.
     quiet: true
 
 # The definition goes in on stdin, so no Compose file is read from disk.
@@ -15,6 +19,7 @@
     stdin: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
   register: tbhbdev_events_up
   changed_when: tbhbdev_events_up.stderr is search('Created|Recreated|Started')
+  no_log: "{{ tbhbdev_events_nats_jwt != '' }}"
   when: not ansible_check_mode
 
 - name: Require the container to report healthy

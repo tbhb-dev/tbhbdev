@@ -67,20 +67,68 @@ def test_the_listener_serves_only_the_grafana_and_tbhb_routes() -> None:
     assert events["environment"] == {"TBHBDEV_EVENTS_TAILSCALE_ROUTES": "grafana,tbhb"}
 
 
-def test_the_credentials_and_the_tunnel_token_are_read_only_file_secrets() -> None:
+def test_the_tunnel_token_is_a_read_only_file_secret() -> None:
     compose = _compose(
-        tbhbdev_events_nats_creds_file="/etc/events/nats.creds",
         tbhbdev_events_tunnel_image="tunnel.example/cloudflared" + DIGEST,
         tbhbdev_events_tunnel_token_file="/etc/events/tunnel_token",
     )
     assert compose["secrets"] == {
-        "nats_creds": {"file": "/etc/events/nats.creds"},
         "tunnel_token": {"file": "/etc/events/tunnel_token"},
     }
     tunnel = compose["services"]["tunnel"]
     assert tunnel["read_only"] is True
     assert tunnel["cap_drop"] == ["ALL"]
     assert tunnel["depends_on"] == {"events": {"condition": "service_healthy"}}
+
+
+def test_the_address_and_the_token_and_seed_reach_the_container_environment() -> None:
+    compose = _compose(
+        tbhbdev_events_nats_url="nats://nats.example:4222",
+        tbhbdev_events_nats_jwt="the-token",
+        tbhbdev_events_nats_seed="the-seed",
+    )
+    assert compose["services"]["events"]["environment"] == {
+        "TBHBDEV_EVENTS_NATS_URL": "nats://nats.example:4222",
+        "TBHBDEV_EVENTS_NATS_JWT": "the-token",
+        "TBHBDEV_EVENTS_NATS_SEED": "the-seed",
+    }
+    assert "secrets" not in compose
+
+
+def test_the_role_asks_for_the_forms_that_serve_reads() -> None:
+    options = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())[
+        "argument_specs"
+    ]["main"]["options"]
+    assert "tbhbdev_events_nats_creds_file" not in options
+    assert options["tbhbdev_events_nats_jwt"]["no_log"] is True
+    assert options["tbhbdev_events_nats_seed"]["no_log"] is True
+    assert options["tbhbdev_events_nats_url"]["default"] == ""
+
+
+@pytest.mark.parametrize(
+    ("url", "jwt", "seed", "accepted"),
+    [
+        ("", "", "", True),
+        ("nats://nats.example:4222", "t", "s", True),
+        ("nats://nats.example:4222", "", "s", False),
+        ("nats://nats.example:4222", "t", "", False),
+        ("", "t", "s", False),
+    ],
+)
+def test_the_address_needs_the_token_and_seed_and_they_need_it(
+    url: str, jwt: str, seed: str, accepted: bool
+) -> None:
+    variables = {
+        "tbhbdev_events_image": IMAGE,
+        "tbhbdev_events_tunnel_image": "",
+        "tbhbdev_events_tunnel_token_file": "",
+        "tbhbdev_events_nats_url": url,
+        "tbhbdev_events_nats_jwt": jwt,
+        "tbhbdev_events_nats_seed": seed,
+    }
+    templar = Templar(loader=LOADER, variables=variables)
+    checks = MAIN[0]["ansible.builtin.assert"]["that"]
+    assert all(templar.evaluate_expression(check) for check in checks) is accepted
 
 
 @pytest.mark.parametrize(
@@ -100,6 +148,9 @@ def test_images_need_a_digest_and_the_tunnel_needs_its_token(
         "tbhbdev_events_image": image,
         "tbhbdev_events_tunnel_image": tunnel,
         "tbhbdev_events_tunnel_token_file": token,
+        "tbhbdev_events_nats_url": "",
+        "tbhbdev_events_nats_jwt": "",
+        "tbhbdev_events_nats_seed": "",
     }
     templar = Templar(loader=LOADER, variables=variables)
     checks = MAIN[0]["ansible.builtin.assert"]["that"]
