@@ -19,8 +19,8 @@ import (
 
 const startTimeout = 10 * time.Second
 
-// parkedBus starts a JetStream server with an empty PARKED stream.
-func parkedBus(t *testing.T) natsjs.JetStream { //nolint:ireturn // the code under test takes the interface
+// parkedConn starts a JetStream server and connects to it.
+func parkedConn(t *testing.T) *nats.Conn {
 	t.Helper()
 
 	conf := filepath.Join(t.TempDir(), "server.conf")
@@ -55,7 +55,13 @@ func parkedBus(t *testing.T) natsjs.JetStream { //nolint:ireturn // the code und
 
 	t.Cleanup(conn.Close)
 
-	bus, err := natsjs.New(conn)
+	return conn
+}
+
+func TestListFiltersByRuleAndReadsTheRedactedError(t *testing.T) {
+	t.Parallel()
+
+	bus, err := natsjs.New(parkedConn(t))
 	if err != nil {
 		panic(err)
 	}
@@ -65,20 +71,12 @@ func parkedBus(t *testing.T) natsjs.JetStream { //nolint:ireturn // the code und
 		panic(err)
 	}
 
-	return bus
-}
-
-func TestListFiltersByRuleAndReadsTheRedactedError(t *testing.T) {
-	t.Parallel()
-
-	bus := parkedBus(t)
-
 	for subject, reason := range map[string]string{
 		"parked.dispatcher.12.pr-activity": `{"error":"temporal rejected the call"}`,
 		"parked.dispatcher.7.picker":       `{"error":"workflow ID could not be built"}`,
 		"parked.dispatcher.9.picker":       `{"error":"temporal rejected the call"}`,
 	} {
-		_, err := bus.Publish(t.Context(), subject, []byte(reason))
+		_, err = bus.Publish(t.Context(), subject, []byte(reason))
 		if err != nil {
 			t.Fatal(err)
 		}

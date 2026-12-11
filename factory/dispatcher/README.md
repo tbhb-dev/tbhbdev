@@ -24,6 +24,6 @@ The package takes its Temporal client and park store as ports. The `serve` comma
 
 ## Parked events
 
-`parked list --nats-url <url> --creds <file>` reads the park records that the dispatcher wrote to `PARKED` and prints each one's event sequence, rule, and redacted error, ordered by sequence. `--rule <name>` lists one rule's records. The command connects to NATS with the credentials file and opens no local socket.
+`parked list --nats-url <url> --creds <file>` reads the park records that the dispatcher wrote to `PARKED` and prints each one's event sequence, rule, and redacted error, ordered by sequence. `--rule <name>` lists one rule's records. The command connects to NATS with the credentials file and doesn't use a local socket.
 
-`parked retry` is not built yet: it needs the Temporal client and the routing table, and neither exists in the dispatcher.
+`parked retry` waits on the Temporal client and the routing table, which the dispatcher doesn't have yet.
