@@ -10,13 +10,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
 	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
+	"go.tbhb.dev/tbhbdev/factory/events/envelope"
 	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/healthcheck"
+	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/replay"
 	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/serve"
 	versioncmd "go.tbhb.dev/tbhbdev/factory/events/internal/cmd/version"
 )
@@ -33,7 +36,7 @@ const (
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
 
-var errUsage = errors.New("usage: tbhbdev-events serve|healthcheck|version")
+var errUsage = errors.New("usage: tbhbdev-events serve|healthcheck|replay|version")
 
 // Run runs the leaf named by args[0] and returns the process exit code.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -90,6 +93,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	root.AddCommand(
 		serveLeaf,
 		listenCommand(ctx, "healthcheck", "Request /healthz of a running serve", listen, healthcheck.Run),
+		replayCommand(ctx, &writer, getenv),
 		versionCommand(&writer),
 	)
 
@@ -154,6 +158,41 @@ func versionCommand(writer *output.Writer) *cobra.Command {
 	leaf.Args = cobra.NoArgs
 	leaf.RunE = func(*cobra.Command, []string) error {
 		return versioncmd.Run(*writer, version)
+	}
+
+	return leaf
+}
+
+// replayCommand returns the replay leaf. It writes through the writer the root selects before the leaf runs.
+func replayCommand(ctx context.Context, writer *output.Writer, getenv func(string) string) *cobra.Command {
+	var opts replay.Options
+
+	var corpus, natsURL string
+
+	leaf := new(cobra.Command)
+	leaf.Use = "replay"
+	leaf.Short = "Post the recorded corpus, signed, to an events service and compare what it stored"
+	leaf.Long = "The environment gives the NATS user JWT and NKey seed (TBHBDEV_EVENTS_NATS_JWT, " +
+		"TBHBDEV_EVENTS_NATS_SEED) and the signing key (TBHBDEV_EVENTS_REPLAY_KEY)."
+	leaf.Args = cobra.NoArgs
+	leaf.Flags().StringVar(&opts.Target, "target", "http://localhost"+defaultListen, "base URL of the events service")
+	leaf.Flags().IntVar(&opts.Budget, "budget", envelope.MaxBody, "body size above which the service answers 413")
+	leaf.Flags().StringVar(&corpus, "corpus", "", "directory of the recorded corpus with its manifest.json")
+	leaf.Flags().StringVar(&natsURL, "nats-url", "", "NATS server that the service stores to")
+
+	leaf.RunE = func(*cobra.Command, []string) error {
+		jwt, seed := getenv("TBHBDEV_EVENTS_NATS_JWT"), getenv("TBHBDEV_EVENTS_NATS_SEED")
+
+		latest, closeStore, err := replay.Connect(natsURL, jwt, seed)
+		if err != nil {
+			return fmt.Errorf("connect to the store: %w", err)
+		}
+
+		defer closeStore()
+
+		opts.Secret, opts.Corpus, opts.Latest = []byte(getenv("TBHBDEV_EVENTS_REPLAY_KEY")), os.DirFS(corpus), latest
+
+		return replay.Run(ctx, *writer, opts)
 	}
 
 	return leaf

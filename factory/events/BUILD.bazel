@@ -41,6 +41,8 @@ GO_TARGETS = [
     "//factory/events/internal/cli",
     "//factory/events/internal/cli:cli_test",
     "//factory/events/internal/cmd/healthcheck",
+    "//factory/events/internal/cmd/replay",
+    "//factory/events/internal/cmd/replay:replay_test",
     "//factory/events/internal/cmd/serve",
     "//factory/events/internal/cmd/version",
     "//factory/events/internal/domain/health",

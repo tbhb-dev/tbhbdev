@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/events:__subpackages__"])
+
+go_library(
+    name = "replay",
+    srcs = ["replay.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/events/internal/cmd/replay",
+    visibility = ["//factory/events:__subpackages__"],
+    deps = [
+        "//factory/events/envelope",
+        "//factory/events/internal/adapters/jetstream",
+        "//factory/events/internal/domain/health",
+        "//factory/support/output",
+        "@com_github_nats_io_nats_go//jetstream",
+    ],
+)
+
+go_test(
+    name = "replay_test",
+    srcs = ["replay_internal_test.go"],
+    data = ["//factory/events/testdata/corpus"],
+    embed = [":replay"],
+    visibility = ["//factory/events:__pkg__"],
+    deps = ["//factory/support/output"],
+)
