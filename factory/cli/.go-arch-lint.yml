@@ -15,6 +15,13 @@ vendors:
   github_support: {in: go.tbhb.dev/tbhbdev/factory/support/github}
   rapid: {in: pgregory.net/rapid}
   cobra: {in: github.com/spf13/cobra}
+  content:
+    in:
+      - go.tbhb.dev/tbhbdev/factory/content/attribute
+      - go.tbhb.dev/tbhbdev/factory/content/edit
+      - go.tbhb.dev/tbhbdev/factory/content/kind
+      - go.tbhb.dev/tbhbdev/factory/content/ref
+      - go.tbhb.dev/tbhbdev/factory/content/write
   support:
     in:
       - go.tbhb.dev/tbhbdev/factory/support/command
@@ -30,6 +37,7 @@ components:
   contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
   cuevet: {in: internal/adapters/cuevet}
+  cmdreview: {in: internal/cmd/review}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
   githubcontent: {in: internal/adapters/githubcontent}
@@ -45,6 +53,7 @@ deps:
   cli: {mayDependOn: [cli, contentports, worktree], canUse: [cobra, support, support_digest]}
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
+  cmdreview: {mayDependOn: [cmdreview], canUse: [content]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}

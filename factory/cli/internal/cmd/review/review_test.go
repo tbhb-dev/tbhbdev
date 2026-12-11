@@ -51,7 +51,7 @@ func (w *world) Posting(context.Context) (attribute.Trailer, bool, error) {
 
 func (w *world) Live(context.Context) ([]attribute.Trailer, error) { return nil, nil }
 
-func newWriter(t *testing.T, w *world) write.Writer {
+func newWriter(t *testing.T, fake *world) write.Writer {
 	t.Helper()
 
 	registry, err := kind.NewRegistry()
@@ -60,8 +60,8 @@ func newWriter(t *testing.T, w *world) write.Writer {
 	}
 
 	return write.Writer{
-		Kinds: &registry, Transport: w, Schema: nil, Linter: w, Scanner: w,
-		Attribute: attribute.Ports{Identity: w, Trailers: w},
+		Kinds: &registry, Transport: fake, Schema: nil, Linter: fake, Scanner: fake,
+		Attribute: attribute.Ports{Identity: fake, Trailers: fake},
 	}
 }
 
@@ -72,9 +72,9 @@ func target() review.Target {
 func TestReply(t *testing.T) {
 	t.Parallel()
 
-	w := new(world)
+	fake := new(world)
 
-	sealed, err := review.Reply(t.Context(), newWriter(t, w), target(), head, "Fixed the cache.")
+	sealed, err := review.Reply(t.Context(), newWriter(t, fake), target(), head, "Fixed the cache.")
 	if err != nil {
 		t.Fatalf("Reply() error = %v", err)
 	}
@@ -84,8 +84,8 @@ func TestReply(t *testing.T) {
 		t.Errorf("Reply() body = %q, want %q", got, want)
 	}
 
-	if len(w.linted) != 1 || len(w.scanned) != 1 {
-		t.Errorf("checks ran lint %d and scan %d times, want 1 and 1", len(w.linted), len(w.scanned))
+	if len(fake.linted) != 1 || len(fake.scanned) != 1 {
+		t.Errorf("checks ran lint %d and scan %d times, want 1 and 1", len(fake.linted), len(fake.scanned))
 	}
 }
 
@@ -101,15 +101,15 @@ func TestReplyRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			w := new(world)
+			fake := new(world)
 
-			_, err := review.Reply(t.Context(), newWriter(t, w), target(), test.head, test.text)
+			_, err := review.Reply(t.Context(), newWriter(t, fake), target(), test.head, test.text)
 			if err == nil {
 				t.Fatal("Reply() error = nil, want a refusal")
 			}
 
-			if len(w.scanned) != 0 {
-				t.Errorf("a refused reply reached the scan: %v", w.scanned)
+			if len(fake.scanned) != 0 {
+				t.Errorf("a refused reply reached the scan: %v", fake.scanned)
 			}
 		})
 	}
@@ -118,9 +118,9 @@ func TestReplyRefuses(t *testing.T) {
 func TestDismiss(t *testing.T) {
 	t.Parallel()
 
-	w := new(world)
+	fake := new(world)
 
-	sealed, err := review.Dismiss(t.Context(), newWriter(t, w), target(), "Superseded by a newer review.")
+	sealed, err := review.Dismiss(t.Context(), newWriter(t, fake), target(), "Superseded by a newer review.")
 	if err != nil {
 		t.Fatalf("Dismiss() error = %v", err)
 	}

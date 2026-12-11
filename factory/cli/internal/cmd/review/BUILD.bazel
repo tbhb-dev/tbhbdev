@@ -24,6 +24,7 @@ go_library(
 go_test(
     name = "review_test",
     srcs = ["review_test.go"],
+    visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":review",
         "//factory/content/attribute",
