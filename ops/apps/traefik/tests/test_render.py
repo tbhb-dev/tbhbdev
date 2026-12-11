@@ -15,16 +15,18 @@ APP = Path(__file__).parents[1]
 RENDER = APP / "render.py"
 COMPOSE = APP / "compose.yaml"
 ADDRESS = "100.64.0.7"
-# The two environments: production gets one certificate per name, and the
-# dev, QA, and test environment gets one wildcard.
+# The two environments, each with a public domain and an internal one:
+# production gets one certificate per public name, and dqt one public wildcard.
 ENVIRONMENTS = {
-    "production": ("app.example.invalid", "per-name"),
-    "dev": ("dev.example.invalid", "wildcard"),
+    "prd": ("tbhb.dev", "tbhb.cloud", "per-name"),
+    "dqt": ("dqt.tbhb.dev", "dqt.tbhb.cloud", "wildcard"),
 }
+# The Cloudflare zones the Traefik DNS token item must cover.
+TOKEN_ZONES = ["tbhb.dev", "tbhb.cloud"]
 
 
 def _render(
-    tmp_path: Path, listen: str, domain: str, certs: str
+    tmp_path: Path, listen: str, domain: str, internal: str, certs: str
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603: fixed script, test inputs
         [
@@ -34,6 +36,8 @@ def _render(
             listen,
             "--domain",
             domain,
+            "--internal-domain",
+            internal,
             "--cert-mode",
             certs,
             "--out",
@@ -46,8 +50,8 @@ def _render(
 
 
 def _routes(tmp_path: Path, environment: str) -> dict[str, Any]:
-    domain, certs = ENVIRONMENTS[environment]
-    result = _render(tmp_path, ADDRESS, domain, certs)
+    domain, internal, certs = ENVIRONMENTS[environment]
+    result = _render(tmp_path, ADDRESS, domain, internal, certs)
     assert result.returncode == 0, result.stderr
     return json.loads((tmp_path / "routes.yaml").read_text())["http"]
 
@@ -64,8 +68,8 @@ def _interpolate(text: str, env: dict[str, str]) -> str:
 
 
 def _compose(tmp_path: Path, environment: str) -> dict[str, Any]:
-    domain, certs = ENVIRONMENTS[environment]
-    assert _render(tmp_path, ADDRESS, domain, certs).returncode == 0
+    domain, internal, certs = ENVIRONMENTS[environment]
+    assert _render(tmp_path, ADDRESS, domain, internal, certs).returncode == 0
     env = dict(
         line.split("=", 1) for line in (tmp_path / "compose.env").read_text().split()
     )
@@ -76,7 +80,7 @@ def _compose(tmp_path: Path, environment: str) -> dict[str, Any]:
 def test_the_listener_refuses_anything_but_one_literal_address(
     tmp_path: Path, listen: str
 ) -> None:
-    result = _render(tmp_path, listen, "dev.example.invalid", "wildcard")
+    result = _render(tmp_path, listen, "dqt.tbhb.dev", "dqt.tbhb.cloud", "wildcard")
     assert result.returncode != 0
     assert "listen" in result.stderr
     assert list(tmp_path.iterdir()) == []
@@ -86,16 +90,17 @@ def test_the_listener_refuses_anything_but_one_literal_address(
 def test_routes_send_each_name_and_path_to_its_service(
     tmp_path: Path, environment: str
 ) -> None:
-    domain = ENVIRONMENTS[environment][0]
+    domain, internal, _ = ENVIRONMENTS[environment]
     http = _routes(tmp_path, environment)
     rules = {name: router["rule"] for name, router in http["routers"].items()}
+    factory = f"Host(`factory.{internal}`)"
     assert rules == {
-        "web": f"Host(`{domain}`)",
-        "frontend": f"Host(`{domain}`) && PathPrefix(`/api/v1/`)",
-        "api": f"Host(`{domain}`) && PathPrefix(`/api`)",
+        "web": factory,
+        "frontend": f"{factory} && PathPrefix(`/api/v1/`)",
+        "api": f"{factory} && PathPrefix(`/api`)",
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
-        "auth": f"Host(`{domain}`) && PathPrefix(`/auth`)",
-        "temporal-ui": f"Host(`temporal.{domain}`)",
+        "auth": f"{factory} && PathPrefix(`/auth`)",
+        "temporal-ui": f"Host(`temporal.{internal}`)",
     }
     urls = {
         name: service["loadBalancer"]["servers"][0]["url"]
@@ -123,27 +128,30 @@ def test_routes_send_each_name_and_path_to_its_service(
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
 def test_certificates_follow_the_cert_mode(tmp_path: Path, environment: str) -> None:
-    domain, certs = ENVIRONMENTS[environment]
+    domain, internal, certs = ENVIRONMENTS[environment]
     http = _routes(tmp_path, environment)
     static = json.loads((tmp_path / "traefik.yaml").read_text())
     entry = static["entryPoints"]["websecure"]
     assert entry["address"] == ":8443"
-    assert (
-        static["certificatesResolvers"]["dns"]["acme"]["dnsChallenge"]["provider"]
-        == "cloudflare"
-    )
+    acme = static["certificatesResolvers"]["dns"]["acme"]
+    assert acme["dnsChallenge"]["provider"] == "cloudflare"
+    # The internal names resolve in private DNS only, so the challenge check
+    # asks public resolvers.
+    assert acme["dnsChallenge"]["resolvers"] == ["1.1.1.1:53", "8.8.8.8:53"]
     tls = {name: r["tls"] for name, r in http["routers"].items()}
+    # One router asks for the internal wildcard; the rest reuse it.
+    wildcard = {"certResolver": "dns", "domains": [{"main": f"*.{internal}"}]}
+    assert [name for name, t in tls.items() if t == wildcard] == ["web"]
     if certs == "wildcard":
         assert entry["http"]["tls"]["domains"] == [
             {"main": domain, "sans": [f"*.{domain}"]}
         ]
         assert entry["http"]["tls"]["certResolver"] == "dns"
-        assert all(t == {} for t in tls.values())
+        assert all(t == {} for name, t in tls.items() if name != "web")
     else:
         assert "tls" not in entry.get("http", {})
-        for name in ("web", "temporal-ui"):
-            host = domain if name == "web" else f"temporal.{domain}"
-            assert tls[name] == {"certResolver": "dns", "domains": [{"main": host}]}
+        assert tls["events"] == {"certResolver": "dns", "domains": [{"main": domain}]}
+        assert all(t == {} for n, t in tls.items() if n not in {"web", "events"})
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
@@ -185,7 +193,18 @@ def test_the_dns_token_comes_from_a_0400_file_secret(
         f"/run/secrets/{secret['target']}"
     )
     assert list(compose["secrets"]) == [secret["source"]]
-    assert set(compose["secrets"][secret["source"]]) == {"file"}
+    assert set(compose["secrets"][secret["source"]]) == {"file", "x-zones"}
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_the_dns_token_item_covers_the_public_and_internal_zones(
+    tmp_path: Path, environment: str
+) -> None:
+    compose = _compose(tmp_path, environment)
+    assert compose["secrets"]["dns-token"]["x-zones"] == TOKEN_ZONES
+    domain, internal, _ = ENVIRONMENTS[environment]
+    for name in (domain, internal):
+        assert any(name == zone or name.endswith(f".{zone}") for zone in TOKEN_ZONES)
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)

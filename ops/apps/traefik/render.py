@@ -8,16 +8,22 @@ import ipaddress
 import json
 from pathlib import Path
 
-# Each router: its path prefix, service URL, priority, and Temporal UI flag.
+# Each router: its host (the public domain, `factory.<internal>`, or
+# `temporal.<internal>`), path prefix, service URL, and priority.
 # The web API prefix takes precedence over the general API and web routes.
 ROUTERS = {
-    "web": ("", "http://caddy:8080", 1, False),
-    "frontend": ("/api/v1/", "http://frontend:8080", 20, False),
-    "api": ("/api", "http://api:8000", 10, False),
-    "events": ("/events", "http://events:8000", 10, False),
-    "auth": ("/auth", "http://auth:8000", 10, False),
-    "temporal-ui": ("", "http://temporal-ui:8080", 1, True),
+    "web": ("factory", "", "http://caddy:8080", 1),
+    "frontend": ("factory", "/api/v1/", "http://frontend:8080", 20),
+    "api": ("factory", "/api", "http://api:8000", 10),
+    "events": ("public", "/events", "http://events:8000", 10),
+    "auth": ("factory", "/auth", "http://auth:8000", 10),
+    "temporal-ui": ("temporal", "", "http://temporal-ui:8080", 1),
 }
+# The internal wildcard certificate is requested by this one router.
+WILDCARD_ROUTER = "web"
+# The internal names resolve in private DNS only, so the DNS-01 propagation
+# check asks public resolvers.
+PUBLIC_RESOLVERS = ["1.1.1.1:53", "8.8.8.8:53"]
 
 
 def listen_address(value: str) -> str:
@@ -51,7 +57,10 @@ def static_config(domain: str, cert_mode: str) -> dict[str, object]:
             "dns": {
                 "acme": {
                     "storage": "/acme/acme.json",
-                    "dnsChallenge": {"provider": "cloudflare"},
+                    "dnsChallenge": {
+                        "provider": "cloudflare",
+                        "resolvers": PUBLIC_RESOLVERS,
+                    },
                 }
             }
         },
@@ -59,14 +68,16 @@ def static_config(domain: str, cert_mode: str) -> dict[str, object]:
     }
 
 
-def routes(domain: str, cert_mode: str) -> dict[str, object]:
+def routes(domain: str, internal: str, cert_mode: str) -> dict[str, object]:
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (prefix, url, priority, is_ui) in ROUTERS.items():
-        host = f"temporal.{domain}" if is_ui else domain
+    for name, (kind, prefix, url, priority) in ROUTERS.items():
+        host = domain if kind == "public" else f"{kind}.{internal}"
         tls: dict[str, object] = {}
-        if cert_mode == "per-name":
+        if name == WILDCARD_ROUTER:
+            tls = {"certResolver": "dns", "domains": [{"main": f"*.{internal}"}]}
+        elif kind == "public" and cert_mode == "per-name":
             tls = {"certResolver": "dns", "domains": [{"main": host}]}
         routers[name] = {
             "rule": f"Host(`{host}`)"
@@ -84,7 +95,8 @@ def main() -> None:
     """Write the three files into the output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--listen-addr", type=listen_address, required=True)
-    parser.add_argument("--domain", required=True)
+    parser.add_argument("--domain", required=True, help="the public domain")
+    parser.add_argument("--internal-domain", required=True)
     parser.add_argument("--cert-mode", choices=["per-name", "wildcard"], required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -92,7 +104,7 @@ def main() -> None:
     # JSON is YAML, and Traefik reads these files as YAML.
     for name, document in (
         ("traefik.yaml", static_config(args.domain, args.cert_mode)),
-        ("routes.yaml", routes(args.domain, args.cert_mode)),
+        ("routes.yaml", routes(args.domain, args.internal_domain, args.cert_mode)),
     ):
         (args.out / name).write_text(json.dumps(document, indent=2) + "\n")
     (args.out / "compose.env").write_text(f"TRAEFIK_LISTEN_ADDR={args.listen_addr}\n")
