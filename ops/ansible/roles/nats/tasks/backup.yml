@@ -72,7 +72,6 @@
   ansible.builtin.include_tasks: slice.yml
   vars:
     nats_slice_unit: nats-backup.service
-  when: nats_slice | length > 0
 
 - name: backup | Install the nightly timer
   ansible.builtin.copy:

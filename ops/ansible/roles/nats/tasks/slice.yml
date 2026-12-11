@@ -1,5 +1,6 @@
 ---
 # A voter that shares a host with other work runs in the slice the inventory names.
+# An empty nats_slice removes the drop-in so the unit returns to the default slice.
 - name: slice | Create the drop-in directory
   ansible.builtin.file:
     path: /etc/systemd/system/{{ nats_slice_unit }}.d
@@ -7,6 +8,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: nats_slice | length > 0
 
 - name: slice | Write the drop-in
   ansible.builtin.copy:
@@ -18,4 +20,12 @@
     owner: root
     group: root
     mode: "0644"
+  when: nats_slice | length > 0
+  notify: Restart NATS
+
+- name: slice | Remove the drop-in
+  ansible.builtin.file:
+    path: /etc/systemd/system/{{ nats_slice_unit }}.d/slice.conf
+    state: absent
+  when: nats_slice | length == 0 and not ansible_check_mode
   notify: Restart NATS

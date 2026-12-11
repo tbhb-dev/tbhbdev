@@ -73,7 +73,6 @@
   ansible.builtin.include_tasks: slice.yml
   vars:
     nats_slice_unit: nats.service
-  when: nats_slice | length > 0
 
 - name: Apply the pending restarts
   ansible.builtin.meta: flush_handlers
