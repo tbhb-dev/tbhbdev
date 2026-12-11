@@ -3,12 +3,14 @@
 # restart of each voter, then one backup and the stream's deletion. Run it with:
 #   tbhbops play nats-smoke --limit 'nats:nats_storage' --apply
 # It changes the servers, so a check run refuses. It needs the two operator
-# credentials as files in 1Password: one account user for the messages and one
-# for the backup. The controller reads them through its Connect token, with no
-# desktop app. Set nats_smoke_user_ref and nats_smoke_backup_ref in the inventory.
-# The play takes no credential as an argument, writes each to a private file on
-# the first voter, and removes the files on every exit path. The health port
-# listens on loopback, so each health check runs on its own server.
+# credentials as files in the controller's 1Password: one account user for the
+# messages and one for the backup. The operator vault holds them, and the apply
+# path's Connect token must not read that vault, so the operator's own session
+# reads them with op. Set nats_smoke_op_account, nats_smoke_user_ref and
+# nats_smoke_backup_ref in the inventory. The play takes no credential as an
+# argument, writes each to a private file on the first voter, and removes the files
+# on every exit path. The health port listens on loopback, so each health check
+# runs on its own server.
 - name: Require every server of the cluster to be healthy
   hosts: nats:nats_storage
   gather_facts: false
@@ -46,18 +48,19 @@
     - name: Require the credential references
       ansible.builtin.assert:
         that:
+          - nats_smoke_op_account is defined
           - nats_smoke_user_ref is defined
           - nats_smoke_backup_ref is defined
         quiet: true
 
-    - name: Read the credentials through Connect
+    - name: Read the credentials from 1Password
       ansible.builtin.set_fact:
         nats_smoke_user_creds_content: >-
-          {{ lookup('ansible.builtin.pipe', 'env -u SSH_AUTH_SOCK tbhbdev secret read '
-          ~ (nats_smoke_user_ref | quote)) }}
+          {{ lookup('ansible.builtin.pipe', 'op read --no-newline --account '
+          ~ (nats_smoke_op_account | quote) ~ ' ' ~ (nats_smoke_user_ref | quote)) }}
         nats_smoke_backup_creds_content: >-
-          {{ lookup('ansible.builtin.pipe', 'env -u SSH_AUTH_SOCK tbhbdev secret read '
-          ~ (nats_smoke_backup_ref | quote)) }}
+          {{ lookup('ansible.builtin.pipe', 'op read --no-newline --account '
+          ~ (nats_smoke_op_account | quote) ~ ' ' ~ (nats_smoke_backup_ref | quote)) }}
       no_log: true
 
     - name: Make a private directory
