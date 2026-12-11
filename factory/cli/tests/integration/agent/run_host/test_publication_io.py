@@ -6,7 +6,6 @@ import json
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
-from typing import cast
 from unittest.mock import ANY, Mock, call
 
 import httpx2
@@ -886,35 +885,3 @@ def test_a_review_post_without_gitleaks_is_refused(
     with pytest.raises(review_post.PostRefusedError, match="gitleaks was not found"):
         review_post.create(sub, "minted", Mock())
     request.assert_not_called()
-
-
-def test_republish_that_returns_zero_records_the_pull_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = make_run(tmp_path, expect_commit=True)
-    run.request = dataclasses.replace(run.request, start_ref="refs/heads/topic")
-    prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    HostRuntime(run, prepared, None).patch(monkeypatch)
-    monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
-    monkeypatch.setattr(credentials, "github_token", constant("example-fresh"))
-    url = "https://api.github.com/repos/tbhb-dev/example-repo/pulls"
-    pulls = httpx2.Response(
-        200, json=[{"number": 42}], request=httpx2.Request("GET", url)
-    )
-    monkeypatch.setattr(httpx2, "get", constant(pulls))
-
-    def replay(*_args: object) -> int:
-        run.files.write("branch", "topic")
-        return 0
-
-    def publish(*_args: object) -> int:
-        run.files.write("head", "a" * 40)
-        return 0
-
-    monkeypatch.setattr(host_republish, "republish", replay)
-    monkeypatch.setattr(push, "run", publish)
-    assert host_execution.execute(run, "example") == 0
-    assert run.files.path("pr").read_text() == "42"
-    end = runfiles.latest(run.files.root)["example"]
-    published = cast("dict[str, object]", end["published"])
-    assert published["pr"] == 42

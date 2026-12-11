@@ -412,13 +412,10 @@ def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
     assert end_row(run)["exit_producer"] == "harness"
 
 
-@pytest.mark.parametrize(
-    ("raises", "producer"), [(False, "harness"), (True, "wrapper")]
-)
-def test_the_harness_124_and_the_wait_timeout_124_differ_by_producer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raises: bool, producer: str
+def build_workspace(
+    run: state.Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = make_run(tmp_path, expect_commit=True)
+    """Point the run at a real checkout and skip the setup that needs a host."""
     _, workspace = repository(tmp_path / "repository")
     git(workspace, "switch", "-c", f"agent/{run.files.name}")
     prepared = preparation(run)
@@ -426,12 +423,47 @@ def test_the_harness_124_and_the_wait_timeout_124_differ_by_producer(
     prepared = dataclasses.replace(prepared, paths=paths)
     monkeypatch.setattr(host_preflight, "preflight", constant(None))
     monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    monkeypatch.setattr(push, "run", PUSH_RUN)
+
+
+@pytest.mark.parametrize(
+    ("raises", "producer"), [(False, "harness"), (True, "wrapper")]
+)
+def test_the_harness_124_and_the_wait_timeout_124_differ_by_producer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raises: bool, producer: str
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    build_workspace(run, tmp_path, monkeypatch)
     harness = Mock(side_effect=TimeoutError) if raises else constant(124)
     monkeypatch.setattr(host_harness, "run_harness", harness)
-    monkeypatch.setattr(push, "run", PUSH_RUN)
     assert host_execution.execute(run, "example") == 124
     assert run.files.path("exit_producer").read_text() == producer
     assert end_row(run)["exit_producer"] == producer
+
+
+def test_republish_that_returns_zero_records_the_pull_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    run.request = dataclasses.replace(run.request, start_ref="refs/heads/topic")
+    build_workspace(run, tmp_path, monkeypatch)
+
+    def harness(*_args: object) -> int:
+        run.files.write("head", "a" * 40)
+        return 0
+
+    def republish(*_args: object) -> int:
+        run.files.write("branch", "topic")
+        return 0
+
+    monkeypatch.setattr(host_harness, "run_harness", harness)
+    monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
+    monkeypatch.setattr(host_publication.republish, "republish", republish)
+    monkeypatch.setattr(host_publication, "read_pull_number", constant("42"))
+    assert host_execution.execute(run, "example") == 0
+    assert run.files.path("pr").read_text() == "42"
+    published = cast("dict[str, object]", end_row(run)["published"])
+    assert published["pr"] == 42
 
 
 def test_run_without_branch_or_pr_files_published_nothing(tmp_path: Path) -> None:
