@@ -72,6 +72,26 @@ func TestBareRunReportsUsage(t *testing.T) {
 	}
 }
 
+// TestOrdinaryFailureExitsOne checks that a failure that is not a usage error exits 1.
+func TestOrdinaryFailureExitsOne(t *testing.T) {
+	t.Parallel()
+
+	getenv := func(key string) string {
+		if key == "TBHBDEV_OUTPUT" {
+			return "bogus"
+		}
+
+		return ""
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(t.Context(), []string{versionLeaf}, &stdout, &stderr, getenv)
+	if code != 1 {
+		t.Fatalf("exit %d, want 1: %s%s", code, stdout.String(), stderr.String())
+	}
+}
+
 // TestVersionModes checks that the version leaf writes plain text by default and JSON on request.
 func TestVersionModes(t *testing.T) {
 	t.Parallel()
