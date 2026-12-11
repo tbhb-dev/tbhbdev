@@ -24,7 +24,6 @@ const (
 
 var errBoom = errors.New("boom")
 
-
 // fake records every call and write in order, so tests read the whole run.
 type fake struct {
 	lockErr   error
