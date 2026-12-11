@@ -298,6 +298,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "run_log",
+    srcs = ["run_log.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:files"],
+)
+
+cli_py_library(
     name = "telemetry",
     srcs = ["telemetry.py"],
     data = ["//factory/cli/src:distribution_metadata"],

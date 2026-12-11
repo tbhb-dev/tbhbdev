@@ -250,6 +250,25 @@ def test_create_scans_under_the_private_bundle_and_calls_gh(
     ]  # fmt: skip
 
 
+def test_create_logs_a_secret_scan_refusal(
+    world: World,
+    shipped_config: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    shipped_config.write_text('[extend]\npath = ".gitleaks.toml"\n')
+    write_draft(world)
+
+    with pytest.raises(SystemExit, match="canary"):
+        run_main("create")
+
+    (line,) = log.read_text(encoding="utf-8").splitlines()
+    assert line.startswith("refusal: pr create: ")
+    assert "sample.scan.toml has no rule" in line
+
+
 @pytest.mark.parametrize("context", ["session", "account"])
 def test_agent_create_refuses_when_hooks_are_disabled(
     world: World,
@@ -289,6 +308,34 @@ def test_agent_create_refuses_before_contacting_github(
         "stages without a pass: affected-tests gazelle prose lint-baselines; "
         "CI is the full check\n"
     )
+
+
+def test_create_refusals_go_to_the_run_log(
+    world: World,
+    agent: dict[str, str],
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    write_draft(world, "## Why\n\nw\n")
+    assert run_main("create", env=agent) == 1
+    source = world.root / "lib/rules/lint/preflight/preflight.py"
+    source.parent.mkdir(parents=True)
+    source.touch()
+    world.git("add", str(source))
+    world.git("commit", "-qm", "Add preflight")
+    sha = world.git("rev-parse", "HEAD").strip()
+    mocker.patch.object(pr_command.preflight_gate, "REFUSE", new=True, autospec=None)
+    write_draft(world)
+    assert run_main("create", env=agent) == 1
+
+    lines = log.read_text(encoding="utf-8").splitlines()
+    draft, gate = (line for line in lines if line.startswith("refusal: "))
+    assert draft.startswith("refusal: pr create: ")
+    assert ":1: the first line" in draft
+    assert gate.startswith(f"refusal: pr create: no preflight result for {sha}")
 
 
 @pytest.mark.parametrize("ending", ["", "\n", "\n\n"])

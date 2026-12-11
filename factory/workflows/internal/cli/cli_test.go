@@ -84,7 +84,7 @@ func TestBareRunReportsUsage(t *testing.T) {
 		t.Fatalf("stdout %q, want empty", stdout.String())
 	}
 
-	if !strings.Contains(stderr.String(), "usage: tbhbdev-workflows version") {
+	if !strings.Contains(stderr.String(), "usage: tbhbdev-workflows version|version-check") {
 		t.Fatalf("stderr %q lacks the usage diagnostic", stderr.String())
 	}
 }
@@ -150,7 +150,7 @@ func TestEnvironmentOutputMode(t *testing.T) {
 			"diagnostic",
 			"",
 			"{\"code\":\"failure\",\"exit_class\":1,\"hint\":\"\",\"message\":" +
-				"\"tbhbdev-workflows: unknown leaf \\\"bogus\\\": usage: tbhbdev-workflows version\"}\n",
+				"\"tbhbdev-workflows: unknown leaf \\\"bogus\\\": usage: tbhbdev-workflows version|version-check\"}\n",
 			[]string{bogusLeaf},
 			2,
 		},
@@ -174,7 +174,7 @@ func TestPlainDiagnostic(t *testing.T) {
 	t.Parallel()
 
 	code, stdout, stderr := runWithEnv(t.Context(), noEnv, bogusLeaf)
-	want := "tbhbdev-workflows: unknown leaf \"bogus\": usage: tbhbdev-workflows version\n"
+	want := "tbhbdev-workflows: unknown leaf \"bogus\": usage: tbhbdev-workflows version|version-check\n"
 
 	if code != 2 || stdout != "" || stderr != want {
 		t.Fatalf("exit %d, stdout %q, stderr %q, want exit 2, empty stdout and %q", code, stdout, stderr, want)
