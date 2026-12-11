@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/tbhb-dev/tbhbdev/factory/auth/session"
@@ -22,7 +23,7 @@ const (
 )
 
 // stubAPI answers the exchange and revoke calls; "member" signs in and "outsider" is refused.
-func stubAPI(t *testing.T, revoked *bool) *httptest.Server {
+func stubAPI(t *testing.T, revoked *atomic.Bool) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != serviceKey {
@@ -46,7 +47,7 @@ func stubAPI(t *testing.T, revoked *bool) *httptest.Server {
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"session_id":"s1","user":{"id":"u1","login":"octocat"},"expires_at":"2999-01-01T00:00:00Z"}`))
 		case "DELETE /v1/sessions/s1":
-			*revoked = true
+			revoked.Store(true)
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}))
@@ -113,7 +114,7 @@ func startFlow(t *testing.T, h http.Handler, returnTo string) (url.URL, *http.Co
 }
 
 func TestLoginRedirectsToGitHub(t *testing.T) {
-	var revoked bool
+	var revoked atomic.Bool
 	h := handler(t.Context(), testConfig(t, stubAPI(t, &revoked).URL))
 
 	location, flow := startFlow(t, h, "/runs")
@@ -135,7 +136,7 @@ func TestLoginRedirectsToGitHub(t *testing.T) {
 }
 
 func TestCallbackRefusesBadState(t *testing.T) {
-	var revoked bool
+	var revoked atomic.Bool
 	h := handler(t.Context(), testConfig(t, stubAPI(t, &revoked).URL))
 	location, flow := startFlow(t, h, "/")
 
@@ -153,7 +154,7 @@ func TestCallbackRefusesBadState(t *testing.T) {
 }
 
 func TestSignInAndLogout(t *testing.T) {
-	var revoked bool
+	var revoked atomic.Bool
 	h := handler(t.Context(), testConfig(t, stubAPI(t, &revoked).URL))
 
 	// A good callback sets the session cookie and returns to the start page.
@@ -174,20 +175,20 @@ func TestSignInAndLogout(t *testing.T) {
 	signedIn := cookieNamed(t, rec, session.CookieName)
 
 	// Logout takes only POST, revokes the session and clears the cookie.
-	if rec = do(h, http.MethodGet, "/auth/logout", "", signedIn); rec.Code != http.StatusMethodNotAllowed || revoked {
-		t.Errorf("GET /auth/logout = %d, revoked %v, want 405 and a live session", rec.Code, revoked)
+	if rec = do(h, http.MethodGet, "/auth/logout", "", signedIn); rec.Code != http.StatusMethodNotAllowed || revoked.Load() {
+		t.Errorf("GET /auth/logout = %d, revoked %v, want 405 and a live session", rec.Code, revoked.Load())
 	}
-	if rec = do(h, http.MethodPost, "/auth/logout", "https://evil.example", signedIn); rec.Code != http.StatusForbidden || revoked {
-		t.Errorf("cross-origin logout = %d, revoked %v, want 403 and a live session", rec.Code, revoked)
+	if rec = do(h, http.MethodPost, "/auth/logout", "https://evil.example", signedIn); rec.Code != http.StatusForbidden || revoked.Load() {
+		t.Errorf("cross-origin logout = %d, revoked %v, want 403 and a live session", rec.Code, revoked.Load())
 	}
 	rec = do(h, http.MethodPost, "/auth/logout", webOrigin, signedIn)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" || !revoked || cookieNamed(t, rec, session.CookieName).MaxAge >= 0 {
-		t.Errorf("logout = %d to %q, revoked %v, cookie %v", rec.Code, rec.Header().Get("Location"), revoked, rec.Header()["Set-Cookie"])
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" || !revoked.Load() || cookieNamed(t, rec, session.CookieName).MaxAge >= 0 {
+		t.Errorf("logout = %d to %q, revoked %v, cookie %v", rec.Code, rec.Header().Get("Location"), revoked.Load(), rec.Header()["Set-Cookie"])
 	}
 }
 
 func TestCallbackFilters(t *testing.T) {
-	var revoked bool
+	var revoked atomic.Bool
 	h := handler(t.Context(), testConfig(t, stubAPI(t, &revoked).URL))
 
 	// A non-member gets 403 and no session.
