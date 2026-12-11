@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
@@ -32,6 +33,9 @@ var ErrLocked = errors.New("local: the store is locked by another writer")
 
 // ErrPath is the cause of a refusal because a path leaves the store root.
 var ErrPath = errors.New("local: the path is not inside the store root")
+
+// The lock's refusal wraps the system error for a held lock.
+var _ error = syscall.Errno(0)
 
 // Transport reads and writes files under Root.
 type Transport struct {
@@ -88,43 +92,39 @@ func (t Transport) Write(_ context.Context, sealed write.Sealed, options write.A
 	return replace(path, sealed.Body(), mode)
 }
 
-// lock creates the lock file, which must not exist, and returns the function
-// that removes it.
+// lock takes a non-blocking exclusive advisory lock on the lock file, creating
+// the file if it is missing. Another writer's lock file may stay in place
+// after it releases, so only a held lock refuses. The returned function
+// releases the lock and leaves the file.
 func lock(path string) (func() error, error) {
-	file, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, &write.Error{
-			Stage:    write.StageWrite,
-			Code:     write.CodeTool,
-			Cause:    fmt.Errorf("%w: %w", ErrLocked, err),
-			Findings: nil,
-		}
+		return nil, fmt.Errorf("local: open the lock: %w", err)
 	}
 
-	err = file.Close()
+	err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if err != nil {
-		return nil, fmt.Errorf("local: close the lock: %w", err)
-	}
+		closeErr := file.Close()
 
-	return func() error {
-		removeErr := os.Remove(path)
-		if removeErr != nil {
-			return fmt.Errorf("local: remove the lock: %w", removeErr)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			cause := fmt.Errorf("%w: %w", ErrLocked, err)
+			err = &write.Error{Stage: write.StageWrite, Code: write.CodeTool, Cause: cause, Findings: nil}
+		} else {
+			err = fmt.Errorf("local: lock %s: %w", path, err)
 		}
 
-		return nil
-	}, nil
+		return nil, errors.Join(err, closeErr)
+	}
+
+	return file.Close, nil
 }
 
 // path returns the file for reference, refusing a path that leaves the root.
 func (t Transport) path(reference ref.Ref) (string, error) {
 	if !filepath.IsLocal(reference.Path) {
-		return "", &write.Error{
-			Stage:    write.StagePrepare,
-			Code:     write.CodeInvalid,
-			Cause:    fmt.Errorf("%w: %q", ErrPath, reference.Path),
-			Findings: nil,
-		}
+		cause := fmt.Errorf("%w: %q", ErrPath, reference.Path)
+
+		return "", &write.Error{Stage: write.StagePrepare, Code: write.CodeInvalid, Cause: cause, Findings: nil}
 	}
 
 	return filepath.Join(t.Root, reference.Path), nil
@@ -144,17 +144,15 @@ func checkOld(path string, want [32]byte) (fs.FileMode, error) {
 		return 0, fmt.Errorf("local: stat %s: %w", path, err)
 	}
 
-	if want == [32]byte{} {
-		return info.Mode().Perm(), nil
-	}
+	if want != [32]byte{} {
+		raw, readErr := os.ReadFile(filepath.Clean(path))
+		if readErr != nil {
+			return 0, fmt.Errorf("local: read %s: %w", path, readErr)
+		}
 
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return 0, fmt.Errorf("local: read %s: %w", path, err)
-	}
-
-	if sha256.Sum256(raw) != want {
-		return 0, staleError()
+		if sha256.Sum256(raw) != want {
+			return 0, staleError()
+		}
 	}
 
 	return info.Mode().Perm(), nil
@@ -166,17 +164,11 @@ func staleError() *write.Error {
 
 // replace writes body to a temporary file beside path and renames it over
 // path, removing the temporary file when any step fails.
-func replace(path string, body []byte, mode fs.FileMode) (err error) {
+func replace(path string, body []byte, mode fs.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".content-*")
 	if err != nil {
 		return fmt.Errorf("local: create a temporary file: %w", err)
 	}
-
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.Remove(tmp.Name()))
-		}
-	}()
 
 	_, err = tmp.Write(body)
 	if err == nil {
@@ -187,17 +179,13 @@ func replace(path string, body []byte, mode fs.FileMode) (err error) {
 		err = tmp.Sync()
 	}
 
-	closeErr := tmp.Close()
-	if err == nil {
-		err = closeErr
-	}
-
+	err = errors.Join(err, tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}
 
 	if err != nil {
-		return fmt.Errorf("local: replace %s: %w", path, err)
+		return errors.Join(fmt.Errorf("local: replace %s: %w", path, err), os.Remove(tmp.Name()))
 	}
 
 	return nil

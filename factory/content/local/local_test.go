@@ -6,9 +6,9 @@ package local_test
 import (
 	"crypto/sha256"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/content/contenttest"
@@ -51,16 +51,6 @@ func code(err error) string {
 	return ""
 }
 
-// mustFail writes sealed and fails the test when the write succeeds.
-func mustFail(t *testing.T, transport local.Transport, sealed write.Sealed) {
-	t.Helper()
-
-	err := transport.Write(t.Context(), sealed, options([32]byte{}, true))
-	if err == nil {
-		t.Fatal("Write() = nil, want an error")
-	}
-}
-
 func read(t *testing.T, path string) string {
 	t.Helper()
 
@@ -72,47 +62,62 @@ func read(t *testing.T, path string) string {
 	return string(raw)
 }
 
-func mode(t *testing.T, path string) fs.FileMode {
-	t.Helper()
-
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-
-		return 0
-	}
-
-	return info.Mode().Perm()
-}
-
 // count returns the number of entries in the store root.
 func count(t *testing.T, root string) int {
 	t.Helper()
 
-	matches, err := filepath.Glob(filepath.Join(root, "*"))
+	dir, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return len(matches)
+	// The lock file stays after a write, so it is not an entry.
+	entries := len(dir)
+
+	for _, entry := range dir {
+		if entry.Name() == local.LockName {
+			entries--
+		}
+	}
+
+	return entries
 }
 
-func TestWriteReplacesTheFileAndKeepsItsMode(t *testing.T) {
+func TestWriteReplacesTheFileKeepsItsModeAndReusesAnUnlockedLockFile(t *testing.T) {
 	t.Parallel()
 
 	transport, path := store(t)
 	sealed := contenttest.Seal(t, transport, name, newBody)
 
-	err := transport.Write(t.Context(), sealed, options(sha256.Sum256([]byte(oldBody)), false))
+	lock := filepath.Join(transport.Root, local.LockName)
+
+	err := os.WriteFile(lock, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = transport.Write(t.Context(), sealed, options(sha256.Sum256([]byte(oldBody)), false))
 	if err != nil {
 		t.Fatalf("Write() = %v", err)
+	}
+
+	_, statErr := os.Stat(lock)
+	if statErr != nil {
+		t.Errorf("the unlocked lock file was removed: %v", statErr)
 	}
 
 	if got := read(t, path); got != newBody {
 		t.Errorf("file = %q", got)
 	}
 
-	if got := mode(t, path); got != 0o400 {
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	if got := info.Mode().Perm(); got != 0o400 {
 		t.Errorf("mode = %v, want the old mode", got)
 	}
 
@@ -146,7 +151,14 @@ func TestWriteRefusesAHeldLockUnlessTheCallerHoldsIt(t *testing.T) {
 	sealed := contenttest.Seal(t, transport, name, newBody)
 	lock := filepath.Join(transport.Root, local.LockName)
 
-	err := os.WriteFile(lock, nil, 0o600)
+	holder, err := os.OpenFile(filepath.Clean(lock), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { t.Log(holder.Close()) })
+
+	err = syscall.Flock(int(holder.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +192,10 @@ func TestFailedWriteLeavesTheOldContentAndNoTemporaryFile(t *testing.T) {
 	}
 
 	// A rename cannot replace a directory that holds entries.
-	mustFail(t, transport, sealed)
+	err = transport.Write(t.Context(), sealed, options([32]byte{}, true))
+	if err == nil {
+		t.Fatal("Write() = nil, want an error")
+	}
 
 	if entries := count(t, transport.Root); entries != 2 {
 		t.Errorf("%d entries, want note.md and dir only", entries)
