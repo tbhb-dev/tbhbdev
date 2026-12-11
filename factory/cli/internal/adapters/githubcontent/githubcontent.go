@@ -145,14 +145,14 @@ func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOp
 func withoutTitle(body []byte) []byte {
 	parsed := doc.Parse(body, doc.Markdown)
 
-	for i, section := range parsed.Sections() {
+	for index, section := range parsed.Sections() {
 		if section.Level() != 1 {
 			continue
 		}
 
 		_, rest, _ := bytes.Cut(section.Raw(), []byte("\n"))
 
-		err := parsed.Patch(i, bytes.TrimLeft(rest, "\r\n"))
+		err := parsed.Patch(index, bytes.TrimLeft(rest, "\r\n"))
 		if err != nil {
 			return body
 		}
