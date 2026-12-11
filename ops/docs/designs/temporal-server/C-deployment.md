@@ -211,6 +211,8 @@ For Postgres downtime, volume fill, backup failure, and connection saturation, u
 
 The health gate of the deploy waits until every long-running container reports `running` and `healthy` in `docker compose ps`, as the observability role's health tasks do. For the server, the Compose check uses the image's Alpine `nc` for a TCP check of `temporal:7233`. Separately, the deploy runs `temporal operator cluster health` from the matching `temporalio/admin-tools:1.32.2` image on the Compose project network, mounting the UI client certificate directory read-only at `/certs` and passing `--address temporal:7233 --tls --tls-ca-path /certs/ca.pem --tls-cert-path /certs/client.pem --tls-key-path /certs/client-key.pem --tls-server-name temporal`. The server image lacks a Temporal command-line tool.
 
+For the production web UI, use the `temporal` name in `tbhb.cloud`. Verify DNS and HTTPS from a client on the private network. [Web UI checks](../../../apps/dns/README.md#checks)
+
 ## Backups
 
 Each night, the shared Postgres instance's dump job backs up `temporal` and `temporal_visibility` in custom format (`pg_dump -Fc`) along with the roles. It encrypts the files and writes checksums. Uploads go to the object store on another host, which keeps 7 daily and 4 weekly copies ([D8](D-decisions.md#d8-how-are-the-databases-backed-up)).
@@ -228,7 +230,7 @@ Each name in angle brackets below stands for a deployment value that this design
 | Placeholder | What it stands for | Used in |
 | --- | --- | --- |
 | `<shared-postgres-host>` | The host name that reaches port 5432 of the shared Postgres instance from the Temporal network | [C-deployment](C-deployment.md) |
-| `<ui-domain>` | The public DNS name that serves the Web UI over HTTPS, and the name on the proxy's certificate | [README](README.md), [C-deployment](C-deployment.md), [D-decisions](D-decisions.md) |
+| `<ui-domain>` | The DNS name that serves the web UI over HTTPS and appears on the proxy's certificate | [README](README.md), [C-deployment](C-deployment.md), [D-decisions](D-decisions.md) |
 | `<ui-service-name>` | The name of the UI Tailscale Service, which is also the UI's label on the tailnet | [README](README.md), [C-deployment](C-deployment.md), [D-decisions](D-decisions.md) |
 | `<frontend-service-name>` | The name of the frontend Tailscale Service that clients dial | [C-deployment](C-deployment.md) |
 | `<grafana-domain>` | The public DNS name that serves Grafana, the pattern the UI copies | [README](README.md), [A-evidence](A-evidence.md) |

@@ -3,6 +3,7 @@
 # routes come from a file, so the project never mounts the Docker socket.
 # `render.py` writes traefik.yaml, routes.yaml, and compose.env, which holds
 # the validated listen address, into TRAEFIK_CONFIG_DIR.
+# Pass --domain tbhb.cloud when rendering production routes.
 name: traefik
 
 services:

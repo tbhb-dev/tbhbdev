@@ -18,7 +18,7 @@ ADDRESS = "100.64.0.7"
 # The two environments: production gets one certificate per name, and the
 # dev, QA, and test environment gets one wildcard.
 ENVIRONMENTS = {
-    "production": ("app.example.invalid", "per-name"),
+    "production": ("tbhb.cloud", "per-name"),
     "dev": ("dev.example.invalid", "wildcard"),
 }
 
@@ -87,14 +87,15 @@ def test_routes_send_each_name_and_path_to_its_service(
     tmp_path: Path, environment: str
 ) -> None:
     domain = ENVIRONMENTS[environment][0]
+    factory = f"factory.{domain}"
     http = _routes(tmp_path, environment)
     rules = {name: router["rule"] for name, router in http["routers"].items()}
     assert rules == {
-        "web": f"Host(`{domain}`)",
-        "frontend": f"Host(`{domain}`) && PathPrefix(`/bff/web/v1/`)",
-        "api": f"Host(`{domain}`) && PathPrefix(`/api`)",
-        "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
-        "auth": f"Host(`{domain}`) && PathPrefix(`/auth`)",
+        "web": f"Host(`{factory}`)",
+        "frontend": f"Host(`{factory}`) && PathPrefix(`/bff/web/v1/`)",
+        "api": f"Host(`{factory}`) && PathPrefix(`/api`)",
+        "events": f"Host(`{factory}`) && PathPrefix(`/events`)",
+        "auth": f"Host(`{factory}`) && PathPrefix(`/auth`)",
         "temporal-ui": f"Host(`temporal.{domain}`)",
     }
     urls = {
@@ -137,9 +138,12 @@ def test_certificates_follow_the_cert_mode(tmp_path: Path, environment: str) -> 
         assert all(t == {} for t in tls.values())
     else:
         assert "tls" not in entry.get("http", {})
-        for name in ("web", "temporal-ui"):
-            host = domain if name == "web" else f"temporal.{domain}"
-            assert tls[name] == {"certResolver": "dns", "domains": [{"main": host}]}
+        for name, router_tls in tls.items():
+            label = "temporal" if name == "temporal-ui" else "factory"
+            assert router_tls == {
+                "certResolver": "dns",
+                "domains": [{"main": f"{label}.{domain}"}],
+            }
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)

@@ -8,15 +8,14 @@ import ipaddress
 import json
 from pathlib import Path
 
-# Each router: its path prefix (none for the web catch-all), its service URL,
-# and whether its name is the Temporal UI name.
+# Each router's DNS label, path prefix, and service URL.
 ROUTERS = {
-    "web": ("", "http://web:3000", False),
-    "frontend": ("/bff/web/v1/", "http://frontend:8080", False),
-    "api": ("/api", "http://api:8000", False),
-    "events": ("/events", "http://events:8000", False),
-    "auth": ("/auth", "http://auth:8000", False),
-    "temporal-ui": ("", "http://temporal-ui:8080", True),
+    "web": ("factory", "", "http://web:3000"),
+    "frontend": ("factory", "/bff/web/v1/", "http://frontend:8080"),
+    "api": ("factory", "/api", "http://api:8000"),
+    "events": ("factory", "/events", "http://events:8000"),
+    "auth": ("factory", "/auth", "http://auth:8000"),
+    "temporal-ui": ("temporal", "", "http://temporal-ui:8080"),
 }
 
 
@@ -63,8 +62,8 @@ def routes(domain: str, cert_mode: str) -> dict[str, object]:
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (prefix, url, is_ui) in ROUTERS.items():
-        host = f"temporal.{domain}" if is_ui else domain
+    for name, (label, prefix, url) in ROUTERS.items():
+        host = f"{label}.{domain}"
         tls: dict[str, object] = {}
         if cert_mode == "per-name":
             tls = {"certResolver": "dns", "domains": [{"main": host}]}
@@ -85,7 +84,11 @@ def main() -> None:
     """Write the three files into the output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--listen-addr", type=listen_address, required=True)
-    parser.add_argument("--domain", required=True)
+    parser.add_argument(
+        "--domain",
+        required=True,
+        help="DNS suffix shared by both UI names (tbhb.cloud for production)",
+    )
     parser.add_argument("--cert-mode", choices=["per-name", "wildcard"], required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
