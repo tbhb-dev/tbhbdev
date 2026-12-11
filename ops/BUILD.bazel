@@ -10,6 +10,12 @@ package(default_visibility = ["//ops/packages:__subpackages__"])
 # ops/tofu is in .bazelignore until its OpenTofu pin exists, so the chain skips it.
 repo_files(exclude_subpackages = ["tofu"])
 
+# The db module's migration test starts Postgres from the image this file pins.
+exports_files(
+    ["apps/postgres/Dockerfile"],
+    visibility = ["//factory/db/internal/schema:__pkg__"],
+)
+
 filegroup(
     name = "deployment_fixtures",
     srcs = glob([
