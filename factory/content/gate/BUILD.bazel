@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/content:__pkg__"])
+
+go_library(
+    name = "gate",
+    srcs = [
+        "cog.go",
+        "gate.go",
+        "gitleaks.go",
+        "vale.go",
+    ],
+    importpath = "go.tbhb.dev/tbhbdev/factory/content/gate",
+    visibility = ["//factory:__subpackages__"],
+    deps = [
+        "//factory/content/kind",
+        "//factory/content/ref",
+        "//factory/content/write",
+    ],
+)
+
+go_test(
+    name = "gate_test",
+    srcs = [
+        "gate_test.go",
+        "real_test.go",
+    ],
+    data = glob(["testdata/**"]) + [
+        "@tbhb_rules_cog//:cog",
+        "@tbhb_rules_gitleaks//:gitleaks",
+        "@tbhb_rules_vale//:vale",
+    ],
+    env = {
+        "COG": "$(rlocationpath @tbhb_rules_cog//:cog)",
+        "GITLEAKS": "$(rlocationpath @tbhb_rules_gitleaks//:gitleaks)",
+        "VALE": "$(rlocationpath @tbhb_rules_vale//:vale)",
+    },
+    visibility = ["//factory/content:__pkg__"],
+    deps = [
+        ":gate",
+        "//factory/content/attribute",
+        "//factory/content/doc",
+        "//factory/content/edit",
+        "//factory/content/kind",
+        "//factory/content/ref",
+        "//factory/content/write",
+    ],
+)

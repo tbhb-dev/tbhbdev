@@ -13,6 +13,7 @@ components:
   content: {in: "."}
   doc: {in: "doc"}
   edit: {in: "edit"}
+  gate: {in: "gate"}
   kind: {in: "kind"}
   ref: {in: "ref"}
   schema: {in: "schema"}
@@ -23,6 +24,8 @@ deps:
   content: {mayDependOn: [content]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
+  # The writer test composes the writer, so gate may import attribute, doc, and edit there.
+  gate: {mayDependOn: [gate, attribute, doc, edit, kind, ref, write]}
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
   schema: {mayDependOn: [schema]}
