@@ -357,7 +357,9 @@ ruff_test(
     name = "ops_ruff_test",
     srcs = [
         "//ops:python_files",
+        "//ops/apps/db:python_files",
         "//ops/apps/temporal:python_files",
+        "//ops/apps/workflows:python_files",
     ],
 )
 
@@ -510,7 +512,9 @@ format_test(
         "//factory/cli:cli_files",
         "//ops:python_files",
         "//ops/ansible:python_files",
+        "//ops/apps/db:python_files",
         "//ops/apps/temporal:python_files",
+        "//ops/apps/workflows:python_files",
         "//ops/packages/tbhbops-cli/src:python_files",
         "//ops/packages/tbhbops-cli/tests:python_files",
         "//ops/packages/tbhbops-cli/tests/unit:python_files",

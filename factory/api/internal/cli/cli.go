@@ -109,7 +109,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 				_ = writer.Progress("warning: telemetry endpoint is outside the allowlist")
 			}
 
-			return httpin.Serve(cmd.Context(), address, version)
+			return httpin.Serve(
+				cmd.Context(), address, version,
+				os.Getenv("TBHBDEV_API_ENVIRONMENT"), os.Getenv("TBHBDEV_API_CALLERS"),
+			)
 		},
 	}
 	healthcheck := &cobra.Command{

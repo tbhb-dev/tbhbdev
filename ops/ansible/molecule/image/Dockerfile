@@ -187,3 +187,6 @@ FROM base AS tbhbdev_events
 
 FROM base AS tbhbdev_dispatcher
 # The tests put a Docker fixture in /usr/local/bin; the base needs nothing more.
+
+FROM base AS deploy_agent
+# The role only writes files here: the unit stays unstarted.

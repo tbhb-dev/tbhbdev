@@ -1,0 +1,16 @@
+{% set compose = {} %}
+{% set checks = {} %}
+{% for name, component in deploy_agent_components.items() %}
+{% set _ = compose.update({name: deploy_agent_dir ~ '/compose/' ~ name ~ '.yaml'}) %}
+{% if component.check is defined %}
+{% set _ = checks.update({name: component.check}) %}
+{% endif %}
+{% endfor %}
+{{ {
+  'environment': deploy_agent_environment,
+  'key': deploy_agent_key,
+  'lock_url': deploy_agent_lock_url,
+  'listen': deploy_agent_listen,
+  'compose': compose,
+  'checks': checks,
+} | to_nice_json(sort_keys=True) }}

@@ -1,0 +1,7 @@
+---
+# deploy_agent is a placeholder group: the deployment inventory names the dqt and prd hosts.
+- name: Render the deploy agent configuration
+  hosts: deploy_agent
+  become: true
+  roles:
+    - deploy_agent

@@ -161,6 +161,7 @@ HOST_AND_SERVICES_TESTS = [
     "test_chrony_nts.py",
     "test_connect_endpoints.py",
     "test_cue_cli.py",
+    "test_deploy_agent_role.py",
     "test_deploy_runner_guard.py",
     "test_deploy_runner_shim.py",
     "test_dns.py",

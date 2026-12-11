@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: tbhb
+  description: Render the deploy agent configuration, Compose files and unit from the inventory
+  license: Apache-2.0
+  min_ansible_version: "2.22"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - resolute
+dependencies: []
