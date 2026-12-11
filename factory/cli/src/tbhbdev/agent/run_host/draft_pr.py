@@ -138,10 +138,7 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
         if not isinstance(pulls, list) or (not pulls and not token):
             return f"not opened: cannot check {branch}"
         if pulls:
-            # An earlier failed lookup left `unknown`; keep the number found now.
-            number = pulls[0].get("number") if isinstance(pulls[0], dict) else None
-            if isinstance(number, int) and not isinstance(number, bool):
-                run.files.write(PR.removeprefix("."), f"{number}\n")
+            _keep_found(run, pulls[0])
             return ""
         url = f"https://github.com/{target}.git"
         remote = partial(push.remote_git, directory, token=token)
@@ -212,6 +209,13 @@ def _draft_content(
     if (subject := title(subjects, directory)) is None:
         raise DraftTitleError(NO_TITLE)
     return subject, checks, SAVE in subjects
+
+
+def _keep_found(run: Run, pull: object) -> None:
+    """Record the number of the pull request found, replacing a failed lookup."""
+    number = pull.get("number") if isinstance(pull, dict) else None
+    if isinstance(number, int) and not isinstance(number, bool):
+        run.files.write(PR.removeprefix("."), f"{number}\n")
 
 
 def _record(run: Run, reply: httpx2.Response, target: str, root: str | None) -> str:
