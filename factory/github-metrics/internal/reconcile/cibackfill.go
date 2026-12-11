@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
@@ -25,9 +26,11 @@ const (
 	jobPageLimit = 3
 )
 
-// CIConfig selects one repository and a window of up to seven days.
+// CIConfig selects one repository and a window of up to seven days. The
+// backfill does nothing for a repository outside Scope.
 type CIConfig struct {
 	Repository string
+	Scope      repofilter.Filter
 	Days       int
 }
 
@@ -54,6 +57,12 @@ func BackfillCI(
 	cfg CIConfig,
 	now time.Time,
 ) {
+	if !cfg.Scope.Allows(cfg.Repository) {
+		log.InfoContext(ctx, "ci backfill skipped outside configured repositories", "repository", cfg.Repository)
+
+		return
+	}
+
 	state := ciPass{
 		client: client, ledger: ledger, log: log, repository: cfg.Repository,
 		defaultBranch: "", start: now.Add(-time.Duration(cfg.Days) * 24 * time.Hour), end: now,

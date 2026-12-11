@@ -14,6 +14,8 @@ import (
 	"log/slog"
 	"time"
 
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
+
 	"go.tbhb.dev/tbhbdev/factory/events/envelope"
 )
 
@@ -41,7 +43,7 @@ func CheckMAC(secret, body, digest []byte) bool {
 type GitHub struct {
 	Store        Store
 	Logger       *slog.Logger
-	Repositories Repositories
+	Repositories repofilter.Filter
 }
 
 // Ingest sends the unchanged bytes of accepted GitHub deliveries to the store.
@@ -80,7 +82,7 @@ func (g GitHub) Ingest(ctx context.Context, event, delivery string, body []byte,
 		}
 	}
 
-	if repository != nil && !g.Repositories.allows(*repository) {
+	if repository != nil && !g.Repositories.Allows(*repository) {
 		g.Logger.InfoContext(ctx, "dropped GitHub delivery outside configured repositories",
 			"repository", *repository, "delivery", delivery)
 

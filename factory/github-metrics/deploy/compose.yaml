@@ -25,6 +25,7 @@ services:
       STORE_FILE: /var/lib/github-metrics/store.db
       WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
       GITHUB_APP_KEY_FILE: /run/secrets/github_app_key
+      TBHBDEV_GITHUB_METRICS_REPOSITORIES: ${TBHBDEV_GITHUB_METRICS_REPOSITORIES:?set it in .env}
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
       GITHUB_INSTALLATION_ID: ${GITHUB_INSTALLATION_ID:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
