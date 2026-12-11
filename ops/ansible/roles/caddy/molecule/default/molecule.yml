@@ -28,7 +28,7 @@ provisioner:
   inventory:
     group_vars:
       all:
-        caddy_sites_file: "{{ playbook_dir }}/sites.yaml"
+        caddy_sites_file: "{{ playbook_dir }}/sites.json"
 verifier:
   name: ansible
 scenario:
