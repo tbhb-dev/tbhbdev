@@ -12,7 +12,6 @@ from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import (
     cli_bundle,
     design_context,
-    host_tools,
     metadata,
     settings,
     transport,
@@ -30,7 +29,7 @@ from tbhbdev.config import agent as config
 from tbhbdev.config import host_names
 from tbhbdev.identity import worker_identity
 from tbhbdev.scan_config import source
-from tbhbdev.support import arguments, ssh
+from tbhbdev.support import arguments, host_tools, ssh
 
 if TYPE_CHECKING:
     from tbhbdev.agent.launch.decisions.metadata import Run

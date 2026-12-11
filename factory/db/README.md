@@ -1,7 +1,6 @@
 # Factory database
 
-The schema package applies the migrations embedded in this module, forward only, to the Postgres database at a URL.
-It reports the schema version, the dirty flag, and whether the database is at the embedded latest version.
+The schema package applies the migrations embedded in this module, forward only, to Postgres, and reports whether the database is at the embedded latest version.
 Migration 0001 creates the `schema_info` table.
 A migration that fails midway leaves the schema dirty, and the check fails until someone repairs it.
 

@@ -14,6 +14,7 @@ from runfile_fixtures import agent_suffix_case as agent_suffix_case  # noqa: PLC
 from tbhbdev.agent import credentials, push, runfiles
 from tbhbdev.agent.model import RunPaths
 from tbhbdev.agent.run_host import state
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     constant,
     host_settings,
@@ -486,7 +487,7 @@ def test_history_lookup_has_a_deadline(
         assert directory.parent == run.files.root
         git_options = ["-c", "core.hooksPath=/dev/null", "-C", str(directory)]
         assert command == [
-            push.host_tools.resolve("git"),
+            host_tools.resolve("git"),
             *git_options,
             "rev-list",
             f"--ancestry-path={base}",
@@ -499,7 +500,7 @@ def test_history_lookup_has_a_deadline(
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_TERMINAL_PROMPT": "0",
             "HOME": str(directory),
-            "PATH": push.host_tools.search(),
+            "PATH": host_tools.search(),
             "XDG_CACHE_HOME": str(directory),
             "XDG_CONFIG_HOME": str(directory),
             "XDG_DATA_HOME": str(directory),

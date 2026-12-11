@@ -16,7 +16,7 @@ import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev import secrets
-from tbhbdev.agent import host_tools
+from tbhbdev.support import host_tools
 from tbhbdev.testing.files import read_jsonl
 
 type Json = dict[str, object]

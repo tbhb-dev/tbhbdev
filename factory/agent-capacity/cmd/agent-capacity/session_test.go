@@ -208,7 +208,8 @@ func TestAccountFlagsSetEveryOption(t *testing.T) {
 	}
 
 	want := session.Options{
-		Vendor: "v", Account: "a", AliasFile: "f", Root: "r", Binary: "b", Exporter: "", SpoolDir: "", Prompt: "",
+		Vendor: "v", Account: "a", AliasFile: "f", Root: "r", Binary: "b",
+		Exporter: "", SpoolDir: "", Prompt: "", Path: "",
 	}
 	if *options != want {
 		t.Fatalf("options %+v", *options)

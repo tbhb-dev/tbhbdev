@@ -19,7 +19,6 @@ from run_host_fixtures import (
 
 from tbhbdev.agent import (
     credentials,
-    host_tools,
     process_group,
     push,
     review_post,
@@ -39,6 +38,7 @@ from tbhbdev.agent.run_host import state
 from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.identity import records as identity_records
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     constant,
