@@ -8,11 +8,11 @@ A walking skeleton for the events service, built as `tbhbdev-events`. It runs wi
 
 Listen address: `--listen` or `TBHBDEV_EVENTS_LISTEN`, default `:8080`.
 
-`serve` requires repository patterns in `TBHBDEV_EVENTS_REPOSITORIES`, which `--repositories` overrides.
-Use a comma-separated list of `owner/name` patterns, such as `tbhb-dev/*,!tbhb-dev/*-spike`.
+`serve` can start without repository patterns while webhook wiring is pending.
+Use `TBHBDEV_EVENTS_REPOSITORIES` or `--repositories` to supply a comma-separated list of `owner/name` patterns, such as `tbhb-dev/*,!tbhb-dev/*-spike`.
+An explicit `--repositories` value overrides the environment, and `serve` checks any nonempty list at startup.
 The adapter acknowledges and logs deliveries from repositories that fall outside the list or match an exclusion.
 Organization events without a repository pass through.
-The running server serves health probes while webhook wiring is pending.
 
 The leaves run on the shared factory support packages: `command` builds the root, `errs` maps errors to exit codes, and `output` writes results and diagnostics.
 

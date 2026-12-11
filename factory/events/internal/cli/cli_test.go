@@ -67,15 +67,7 @@ func TestServeAnswersHealthThenDrains(t *testing.T) {
 	exited := make(chan int, 1)
 
 	go func() {
-		var stdout, stderr bytes.Buffer
-
-		code := cli.Run(ctx, []string{serveLeaf, listenFlag, addr}, &stdout, &stderr, func(key string) string {
-			if key == repositoriesEnv {
-				return "tbhb-dev/repo-a,tbhb-dev/repo-b"
-			}
-
-			return ""
-		})
+		code, _ := run(ctx, serveLeaf, listenFlag, addr)
 		exited <- code
 	}()
 
@@ -115,11 +107,10 @@ func TestServeRepositoryConfiguration(t *testing.T) {
 		want string
 		args []string
 	}{
-		{"missing", "", repositoriesEnv, nil},
 		{"invalid environment", "tbhb-dev", repositoriesEnv, nil},
 		{"empty entry", "tbhb-dev/repo-a,", repositoriesEnv, nil},
 		{"unsupported glob", "tbhb-dev/repo-?", repositoriesEnv, nil},
-		{"empty flag overrides environment", "tbhb-dev/repo-a", repositoriesEnv, []string{"--repositories="}},
+		{"empty flag overrides environment", "invalid", "listen on", []string{"--repositories="}},
 		{"valid flag overrides environment", "invalid", "listen on", []string{"--repositories=tbhb-dev/*,!tbhb-dev/*-spike"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

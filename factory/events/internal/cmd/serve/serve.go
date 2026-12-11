@@ -14,13 +14,14 @@ import (
 
 // Run serves on listen until ctx is canceled.
 func Run(ctx context.Context, listen, repositories string) error {
-	// Validate the webhook policy before opening the health listener.
-	_, err := intake.ParseRepositories(repositories)
-	if err != nil {
-		return fmt.Errorf("configure --repositories or TBHBDEV_EVENTS_REPOSITORIES: %w", err)
+	if repositories != "" {
+		_, err := intake.ParseRepositories(repositories)
+		if err != nil {
+			return fmt.Errorf("configure --repositories or TBHBDEV_EVENTS_REPOSITORIES: %w", err)
+		}
 	}
 
-	err = httpserver.Serve(ctx, listen)
+	err := httpserver.Serve(ctx, listen)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
