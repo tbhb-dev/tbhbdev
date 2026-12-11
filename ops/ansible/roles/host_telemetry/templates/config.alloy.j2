@@ -185,7 +185,7 @@ otelcol.processor.transform "default" {
     statements = [
       `set(resource.attributes["service.name"], attributes["service_name"]) where attributes["service_name"] != nil`,
       `delete_key(attributes, "service_name")`,
-{% if host_telemetry_log_files | selectattr('format', 'eq', 'otel-json') | list %}
+{% if 'otel-json' in (host_telemetry_log_files | map(attribute='format', default='') | list) %}
       `set(resource.attributes["service.namespace"], attributes["service_namespace"]) where attributes["service_namespace"] != nil`,
       `delete_key(attributes, "service_namespace")`,
       `set(severity_text, attributes["severity"]) where attributes["severity"] != nil`,

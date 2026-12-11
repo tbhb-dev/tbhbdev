@@ -4,7 +4,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from jinja2 import Template
+from jinja2 import StrictUndefined, Template, Undefined
 
 # Mutmut runs this test from a deeper copy under packages/tbhbops/mutants.
 TEMPLATE_PATH = Path("ansible/roles/host_telemetry/templates/config.alloy.j2")
@@ -35,12 +35,14 @@ DEFAULTS = {
 }
 
 
-def render(**variables: object) -> str:
+def render(*, strict: bool = False, **variables: object) -> str:
     # Ansible's template module trims block newlines and keeps the final one.
+    # Ansible also fails on an undefined variable, which strict mode copies.
     template = Template(
         TEMPLATE.read_text(encoding="utf-8"),
         trim_blocks=True,
         keep_trailing_newline=True,
+        undefined=StrictUndefined if strict else Undefined,
     )
     return template.render(
         ansible_managed="Ansible managed",
@@ -114,6 +116,18 @@ def test_two_listed_files_become_two_blocks_with_their_service_names() -> None:
     assert "forward_to = [otelcol.receiver.loki.default.receiver]" in first
     assert 'loki.process "listed_' not in config
     assert config.count('loki.source.file "listed_') == 2
+
+
+def test_a_plain_entry_without_a_format_renders_under_strict_undefined() -> None:
+    config = render(
+        strict=True,
+        host_telemetry_recorder_log=False,
+        host_telemetry_log_files=[
+            {"path": "/var/log/plain.log", "service_name": "plain-service"},
+        ],
+    )
+    assert config.count('loki.source.file "listed_') == 1
+    assert "service.namespace" not in config
 
 
 def test_the_default_list_renders_the_same_as_no_list() -> None:
