@@ -82,7 +82,7 @@ The roles:
 
 One process runs all four services. A small number of workflows an hour, the expected load, doesn't need a split ([D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services)). Its databases `temporal` and `temporal_visibility` live in the shared Postgres instance on the data host, each with its own role ([D9](D-decisions.md#d9-where-does-the-temporal-database-live)). An upgrade, crash, or full volume of that instance now stops Temporal too.
 
-Before the first apply, ops checks the Postgres 17 gate result in CI. If the gate fails, Temporal uses dedicated Postgres 16 ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned)).
+Before the first apply, check CI. When Postgres 19 fails, CI runs the workflow and restore checks again on 18.7. To apply the shared Postgres 19 configuration, record a passing run as described in [D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned).
 
 The volume, its sizes, and its paths belong to the shared instance and come from the deployment-specifics document.
 
@@ -137,7 +137,7 @@ The nightly encrypted dump job of the shared Postgres instance covers both Tempo
 | 5 | `<app-directory>`, built by a Codex build run. The run writes the Compose file, the proxy and sidecar configuration, the Alloy configuration, the runtime settings file of the server, the dashboard, and offline tests | The repository's gates pass and two reviews clear the exact head | ops |
 | 6 | Tailscale Services for the frontend and the UI, after step 1 merges | Both services list the sidecar as their host | Administrator role |
 | 7 | DNS record for `<ui-domain>` through the usual DNS path, with an internal DNS alias to the `svc:<ui-service-name>` service address | The name resolves on the tailnet to the UI service | DNS maintainer |
-| 8 | Deploy from merged main once the Postgres 17 gate has a result, following D12 | The deployment passes its health check, rerunning the schema job succeeds, and `temporal operator cluster health` succeeds through the frontend service | ops |
+| 8 | Deploy from merged main once the Postgres 19 gate has a result, following D12 | The deployment passes its health check, rerunning the schema job succeeds, and `temporal operator cluster health` succeeds through the frontend service | ops |
 | 9 | Certificate renewal timers, Temporal alert rules, and the first restore drill | The drill's scratch server lists the workflows of the restored dump | ops |
 | 10 | The gateway's Temporal target connects | Step 11b of the plan for the event gateway passes against this server | Gateway maintainer |
 

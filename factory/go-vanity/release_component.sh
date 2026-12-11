@@ -5,10 +5,11 @@
 # Tag the next version of one component, a path in this repository, from the
 # merges to main since its last tag that touched it. The change kinds in the
 # commit subjects set the bump: a breaking change bumps the major (the minor
-# while the major is 0), feat the minor, anything else the patch. The tag is
-# annotated, names the newest such commit, and carries the notes: one line per
-# merged pull request. A rerun continues from the last published tag. The push
-# is never forced, so a tag that exists is never replaced.
+# while the major is 0), feat the minor, anything else the patch. The annotated
+# tag carries one note per merged pull request. It targets the checked-out main
+# tip so the release App can reuse the workflow files already at that tip with
+# Contents write access. A rerun continues from the last published tag. The
+# push is never forced, so a tag that exists is never replaced.
 set -euo pipefail
 
 component=${1:?missing component path}
@@ -73,10 +74,9 @@ else
   patch=$((patch + 1))
 fi
 tag="$component/v$major.$minor.$patch"
-target=$(tail -n 1 <<<"$commits")
 
 git -c user.name='GitHub Actions' -c user.email=actions@github.com \
-  tag -a "$tag" -m "${component##*/} ${tag##*/}"$'\n\n'"$notes" "$target"
+  tag -a "$tag" -m "${component##*/} ${tag##*/}"$'\n\n'"$notes" "$head"
 if ! git push origin "refs/tags/$tag:refs/tags/$tag"; then
   git tag --delete "$tag"
   exit 1

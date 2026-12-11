@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+vendors:
+  cobra: {in: github.com/spf13/cobra}
+  command: {in: go.tbhb.dev/tbhbdev/factory/support/command}
+  errs: {in: go.tbhb.dev/tbhbdev/factory/support/errs}
+  output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
+  testkit: {in: go.tbhb.dev/tbhbdev/factory/support/testkit}
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
+
+components:
+  main: {in: cmd/tbhbdev-dispatcher}
+  cli: {in: internal/cli}
+  leaf: {in: internal/cmd}
+  httpserver: {in: internal/adapters/httpserver}
+  e2e: {in: internal/e2e}
+
+deps:
+  main: {mayDependOn: [cli]}
+  cli: {mayDependOn: [leaf, httpserver], canUse: [cobra, command, errs, output]}
+  leaf: {canUse: [cobra, output]}
+  httpserver: {mayDependOn: [httpserver]}
+  e2e: {canUse: [testkit, testscript]}

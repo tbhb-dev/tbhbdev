@@ -10,6 +10,7 @@ from tbhbdev.agent.bundle import home
 from tbhbdev.agent.model import Policy, Profile, RunPaths
 from tbhbdev.agent.run_host import environment
 from tbhbdev.agent.run_host.paths import planned_paths
+from tbhbdev.agent.run_host.state import GIT_TRACE_FILE
 from tbhbdev.bazel import bazel_launchers
 from tbhbdev.support import host_tools
 lazy from tbhbdev.agent.run_host.state import Run
@@ -59,5 +60,9 @@ def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
     executable = host_tools.resolve(
         run.request.harness.value, search_path, follow_symlinks=False
     )
-    value = dataclasses.replace(value, env=value.env | {"PATH": search_path})
+    env = value.env | {"PATH": search_path}
+    if run.request.profile is Profile.BUILD:
+        # Trace2 includes raw arguments, so keep it in the private run directory.
+        env["GIT_TRACE2_EVENT"] = str(run.tmpdir / GIT_TRACE_FILE)
+    value = dataclasses.replace(value, env=env)
     return value, executable

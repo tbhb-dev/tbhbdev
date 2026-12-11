@@ -6,38 +6,38 @@
   gather_facts: false
   become: true
   pre_tasks:
-    - name: Require verified Postgres 17 gate evidence for the selected backend
+    - name: Require verified Postgres 19 gate evidence for the selected backend
       ansible.builtin.assert:
         that:
-          - (temporal_postgres_backend | default('postgres17')) in ['postgres17', 'postgres16']
+          - (temporal_postgres_backend | default('postgres19')) in ['postgres19', 'postgres16']
           - >-
             not (
-              ((temporal_postgres17_passed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
-              and ((temporal_postgres17_failed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
+              ((temporal_postgres19_passed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
+              and ((temporal_postgres19_failed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
             )
           - >-
-            (temporal_postgres_backend | default('postgres17')) != 'postgres17'
+            (temporal_postgres_backend | default('postgres19')) != 'postgres19'
             or (
-              ((temporal_postgres17_passed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
-              and not ((temporal_postgres17_failed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
+              ((temporal_postgres19_passed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
+              and not ((temporal_postgres19_failed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
             )
           - >-
-            (temporal_postgres_backend | default('postgres17')) != 'postgres16'
+            (temporal_postgres_backend | default('postgres19')) != 'postgres16'
             or (
-              ((temporal_postgres17_failed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
-              and not ((temporal_postgres17_passed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
+              ((temporal_postgres19_failed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
+              and not ((temporal_postgres19_passed_run | default('', true) | string | trim) is match('^[1-9][0-9]*\\Z'))
               and (
                 (temporal_dedicated_postgres_host | default('', true) | string | trim)
                 is match('^[A-Za-z0-9.-]+\\Z')
               )
             )
         fail_msg: >-
-          Wait for //ops/apps/temporal:postgres17_gate_test in CI. For the default
-          shared Postgres 17 apply, record a positive passing run ID in
-          temporal_postgres17_passed_run without temporal_postgres17_failed_run.
+          Wait for //ops/apps/temporal:postgres19_gate_test in CI. For the default
+          shared Postgres 19 apply, record a positive passing run ID in
+          temporal_postgres19_passed_run without temporal_postgres19_failed_run.
           For the explicit dedicated Postgres 16 fallback, set
           temporal_postgres_backend=postgres16 with a positive
-          temporal_postgres17_failed_run, no temporal_postgres17_passed_run, and a
+          temporal_postgres19_failed_run, no temporal_postgres19_passed_run, and a
           dedicated endpoint in temporal_dedicated_postgres_host.
       when: not ansible_check_mode
 
@@ -45,7 +45,7 @@
       ansible.builtin.set_fact:
         temporal_postgres_host: "{{ temporal_dedicated_postgres_host }}"
       when:
-        - (temporal_postgres_backend | default('postgres17')) == 'postgres16'
+        - (temporal_postgres_backend | default('postgres19')) == 'postgres16'
         - (temporal_dedicated_postgres_host | default('', true) | string | trim) is match('^[A-Za-z0-9.-]+\\Z')
   roles:
     - temporal

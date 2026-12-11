@@ -21,6 +21,8 @@ path = [
   "factory/content/go.sum",
   "factory/db/go.mod",
   "factory/db/go.sum",
+  "factory/dispatcher/go.mod",
+  "factory/dispatcher/go.sum",
   "factory/events/go.mod",
   "factory/events/go.sum",
   "factory/go-vanity/pnpm-lock.yaml",

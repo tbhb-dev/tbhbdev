@@ -8,14 +8,17 @@ import ipaddress
 import json
 from pathlib import Path
 
-# Each router: its path prefix, service URL, priority, and Temporal UI flag.
-# The web API prefix takes precedence over the general API and web routes.
+# Each router: its path rule, service URL, priority, and Temporal UI flag.
+# The BFF paths take precedence over the catch-all web router, which Caddy serves.
 ROUTERS = {
-    "web": ("", "http://web:3000", 1, False),
-    "frontend": ("/api/v1/", "http://frontend:8080", 20, False),
-    "api": ("/api", "http://api:8000", 10, False),
-    "events": ("/events", "http://events:8000", 10, False),
-    "auth": ("/auth", "http://auth:8000", 10, False),
+    "web": ("", "http://caddy:8080", 1, False),
+    "bff": (
+        "(PathPrefix(`/api/v1/`) || Path(`/api/v1`) || PathPrefix(`/auth/`))",
+        "http://bff-web:8080",
+        10,
+        False,
+    ),
+    "events": ("PathPrefix(`/events`)", "http://events:8000", 10, False),
     "temporal-ui": ("", "http://temporal-ui:8080", 1, True),
 }
 
@@ -35,42 +38,36 @@ def listen_address(value: str) -> str:
     return str(address)
 
 
-def static_config(domain: str, cert_mode: str) -> dict[str, object]:
+def static_config(ca_server: str | None) -> dict[str, object]:
     """The static config: one TLS entrypoint, a DNS resolver, file routes."""
-    entry: dict[str, object] = {"address": ":8443"}
-    if cert_mode == "wildcard":
-        entry["http"] = {
-            "tls": {
-                "certResolver": "dns",
-                "domains": [{"main": domain, "sans": [f"*.{domain}"]}],
-            }
-        }
+    acme: dict[str, object] = {
+        "storage": "/acme/acme.json",
+        "dnsChallenge": {"provider": "cloudflare"},
+    }
+    if ca_server:
+        acme["caServer"] = ca_server
     return {
-        "entryPoints": {"websecure": entry},
-        "certificatesResolvers": {
-            "dns": {
-                "acme": {
-                    "storage": "/acme/acme.json",
-                    "dnsChallenge": {"provider": "cloudflare"},
-                }
-            }
-        },
+        "entryPoints": {"websecure": {"address": ":8443"}},
+        "certificatesResolvers": {"dns": {"acme": acme}},
         "providers": {"file": {"filename": "/etc/traefik/routes.yaml", "watch": False}},
     }
 
 
-def routes(domain: str, cert_mode: str) -> dict[str, object]:
+def routes(domain: str, cert_mode: str, temporal_host: str) -> dict[str, object]:
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (prefix, url, priority, is_ui) in ROUTERS.items():
-        host = f"temporal.{domain}" if is_ui else domain
-        tls: dict[str, object] = {}
-        if cert_mode == "per-name":
-            tls = {"certResolver": "dns", "domains": [{"main": host}]}
+    for name, (path_rule, url, priority, is_ui) in ROUTERS.items():
+        host = temporal_host if is_ui else domain
+        # A wildcard router names the wildcard, so each route owns its certificate.
+        domains = (
+            [{"main": domain, "sans": [f"*.{domain}"]}]
+            if cert_mode == "wildcard"
+            else [{"main": host}]
+        )
+        tls = {"certResolver": "dns", "domains": domains}
         routers[name] = {
-            "rule": f"Host(`{host}`)"
-            + (f" && PathPrefix(`{prefix}`)" if prefix else ""),
+            "rule": f"Host(`{host}`)" + (f" && {path_rule}" if path_rule else ""),
             "entryPoints": ["websecure"],
             "service": name,
             "tls": tls,
@@ -86,13 +83,24 @@ def main() -> None:
     parser.add_argument("--listen-addr", type=listen_address, required=True)
     parser.add_argument("--domain", required=True)
     parser.add_argument("--cert-mode", choices=["per-name", "wildcard"], required=True)
+    parser.add_argument("--ca-server", help="ACME directory URL of a private CA")
+    parser.add_argument(
+        "--temporal-host", help="Temporal route name, default temporal.<domain>"
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     # JSON is YAML, and Traefik reads these files as YAML.
     for name, document in (
-        ("traefik.yaml", static_config(args.domain, args.cert_mode)),
-        ("routes.yaml", routes(args.domain, args.cert_mode)),
+        ("traefik.yaml", static_config(args.ca_server)),
+        (
+            "routes.yaml",
+            routes(
+                args.domain,
+                args.cert_mode,
+                args.temporal_host or f"temporal.{args.domain}",
+            ),
+        ),
     ):
         (args.out / name).write_text(json.dumps(document, indent=2) + "\n")
     (args.out / "compose.env").write_text(f"TRAEFIK_LISTEN_ADDR={args.listen_addr}\n")

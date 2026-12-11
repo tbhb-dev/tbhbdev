@@ -4,7 +4,10 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
-DEFAULT_RUN_MEMORY_MIB = 6 * 1024
+# Measured 2026-12-11: peak resident memory per run ranges from 1.0 to 4.3 GiB
+# across the launch hosts. 4096 MiB keeps a fifth reservation within 22 GiB
+# available (5 * 4096 <= 22528 MiB).
+DEFAULT_RUN_MEMORY_MIB = 4096
 DEFAULT_MAX_CONCURRENT_RUNS = 3
 
 # The launcher sets this for hooks that lack a native harness version.

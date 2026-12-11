@@ -13,12 +13,14 @@ use (
 	./factory/content
 	./factory/db
 	./factory/deploy
+	./factory/dispatcher
 	./factory/events
 	./factory/github-metrics
 	./factory/host-health
 	./factory/mcp
 	./factory/support
 	./factory/workflow-worker
+	./factory/workflows
 	./factory/x
 	./ops/apps/temporal/claimmapper
 	./tools/lint

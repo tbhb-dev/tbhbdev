@@ -10,12 +10,22 @@ from pathlib import Path
 import pytest
 
 ISSUER = Path(__file__).parents[1] / "issue-certificates.py"
+DQT_PLAY = Path(__file__).parents[3] / "ansible/playbooks/dqt-temporal-certificates.yml"
 FRONTEND = "frontend.example.invalid"
 UI = "spiffe://tbhb.dev/test/ui"
 PROOF = "spiffe://tbhb.dev/test/proof"
 
 STEP = """#!/bin/sh
 set -eu
+if [ "$1 $2" = 'certificate verify' ]; then
+    test "$#" -eq 5
+    test "$4" = --roots
+    test "$5" = "$TEST_CA/root.pem"
+    leaf=${3##*/}
+    printf '%s\\n' "$leaf" >> "$TEST_VAULT/verified"
+    test "${VERIFY_FAULT:-}" != "$leaf"
+    exit
+fi
 test "$1 $2" = 'ca certificate'
 cert=$4
 key=$5
@@ -269,3 +279,78 @@ def test_unverified_leaf_stops_all_vault_writes(
     assert "verify Temporal proof client TLS" in result.stderr
     assert (tmp_path / "ca-called").exists()
     assert not list(tmp_path.glob("*.json"))
+
+
+def _play(
+    tmp_path: Path, environment: dict[str, str], *flags: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ansible.cli.playbook",
+            "-i",
+            "localhost,",
+            "--limit",
+            "localhost",
+            str(DQT_PLAY),
+            *flags,
+        ],
+        env=os.environ
+        | environment
+        | {"ANSIBLE_HOME": str(tmp_path / "ansible"), "ANSIBLE_NOCOLOR": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_dqt_play_check_needs_no_credentials_and_writes_no_items(
+    tmp_path: Path, environment: dict[str, str]
+) -> None:
+    result = _play(tmp_path, environment | {"VAULT_DENIED": "1"}, "--check", "--diff")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "skipping: [localhost]" in result.stdout
+    assert not (tmp_path / "ca-called").exists()
+    assert not list(tmp_path.glob("*.json"))
+
+
+@pytest.mark.parametrize(
+    "verify_fault",
+    ["", "Temporal server TLS dqt.pem", "Temporal UI client TLS dqt.pem"],
+)
+def test_dqt_play_verifies_both_leaves_and_writes_only_to_dqt(
+    tmp_path: Path, environment: dict[str, str], verify_fault: str
+) -> None:
+    result = _play(
+        tmp_path,
+        environment | {"EXPECT_VAULT": "dqt", "VERIFY_FAULT": verify_fault},
+        "--extra-vars",
+        json.dumps(
+            {
+                "dqt_temporal_ca_url": "https://ca.example.invalid",
+                "dqt_temporal_ca_root": str(tmp_path / "root.pem"),
+                "dqt_temporal_ca_provisioner": "test",
+                "dqt_temporal_ca_provisioner_password_file": "/dev/null",
+                "dqt_temporal_frontend_dns": FRONTEND,
+                "dqt_temporal_ui_identity": UI,
+            }
+        ),
+    )
+
+    if verify_fault:
+        assert result.returncode != 0
+        assert f"Could not verify {Path(verify_fault).stem}." in result.stdout
+        assert not list(tmp_path.glob("*.json"))
+    else:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (tmp_path / "verified").read_text().splitlines() == [
+            "Temporal server TLS dqt.pem",
+            "Temporal UI client TLS dqt.pem",
+        ]
+        assert {path.stem for path in tmp_path.glob("*.json")} == {
+            "Temporal server TLS dqt",
+            "Temporal UI client TLS dqt",
+        }
