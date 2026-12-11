@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/go-github/v93/github"
+	"go.tbhb.dev/tbhbdev/factory/content/doc"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
@@ -139,13 +140,31 @@ func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOp
 	return result.Number, nil
 }
 
-func payloadOf(sealed write.Sealed) contentports.Payload {
-	body := sealed.Body()
+// withoutTitle removes the first level-1 heading line, the one Sealed.Title reads, from body and
+// leaves the front matter and everything else as written.
+func withoutTitle(body []byte) []byte {
+	parsed := doc.Parse(body, doc.Markdown)
 
-	if sealed.Title() != "" {
-		_, rest, _ := bytes.Cut(body, []byte("\n"))
-		body = bytes.TrimLeft(rest, "\r\n")
+	for i, section := range parsed.Sections() {
+		if section.Level() != 1 {
+			continue
+		}
+
+		_, rest, _ := bytes.Cut(section.Raw(), []byte("\n"))
+
+		err := parsed.Patch(i, bytes.TrimLeft(rest, "\r\n"))
+		if err != nil {
+			return body
+		}
+
+		return parsed.Render()
 	}
+
+	return body
+}
+
+func payloadOf(sealed write.Sealed) contentports.Payload {
+	body := withoutTitle(sealed.Body())
 
 	reference := sealed.Ref()
 

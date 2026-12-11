@@ -335,10 +335,15 @@ func newSender(t *testing.T, srv *rig, audit io.Writer) write.Sender {
 func sendIssue(t *testing.T, sender write.Sender, number int) {
 	t.Helper()
 
+	sendBody(t, sender, number, "# New title\n\nnew text\n")
+}
+
+func sendBody(t *testing.T, sender write.Sender, number int, body string) {
+	t.Helper()
+
 	reference := ref.Ref{
 		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: number,
 	}
-	body := "# New title\n\nnew text\n"
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 	_, err := sender.Send(t.Context(), reference, patch, write.ApplyOptions{
@@ -356,7 +361,7 @@ func TestSendSealedIssueThroughTheAdapter(t *testing.T) {
 
 	sendIssue(t, newSender(t, srv, io.Discard), 7)
 
-	if sent := srv.sent["PATCH "+issuePath]; sent != "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n" {
+	if sent := srv.sentSnapshot()["PATCH "+issuePath]; sent != "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n" {
 		t.Fatalf("sent = %q", sent)
 	}
 }
@@ -379,5 +384,18 @@ func TestSendAuditsTheNumberGitHubAssigned(t *testing.T) {
 
 	if entry.Verb != "create" || entry.Number != 7 {
 		t.Fatalf("audit entry = %+v, want a create of issue 7", entry)
+	}
+}
+
+func TestSendIssueKeepsFrontMatterAndDropsOnlyTheTitle(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+
+	sendBody(t, newSender(t, srv, io.Discard), 7, "---\nrelates_to:\n  - o/n#1\n---\n# New title\n\nnew text\n")
+
+	want := "{\"title\":\"New title\",\"body\":\"---\\nrelates_to:\\n  - o/n#1\\n---\\nnew text\\n\"}\n"
+	if sent := srv.sentSnapshot()["PATCH "+issuePath]; sent != want {
+		t.Fatalf("sent = %q, want %q", sent, want)
 	}
 }
