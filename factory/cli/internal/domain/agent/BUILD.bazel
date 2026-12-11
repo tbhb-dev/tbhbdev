@@ -22,5 +22,6 @@ go_library(
 go_test(
     name = "agent_test",
     srcs = ["run_test.go"],
+    visibility = ["//factory/cli:__subpackages__"],
     deps = [":agent"],
 )
