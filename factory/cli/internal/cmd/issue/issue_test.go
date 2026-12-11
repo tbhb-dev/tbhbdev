@@ -25,6 +25,14 @@ import (
 )
 
 // world is the live issue, the courier, and the checks. It records what the courier received.
+const (
+	flagRepo   = "--repo"
+	flagNumber = "--number"
+	cmdCreate  = "create"
+	cmdEdit    = "edit"
+	testRepo   = "o/r"
+)
+
 type world struct {
 	contenttest.Pass
 
@@ -32,6 +40,10 @@ type world struct {
 	audit   bytes.Buffer
 	version int64
 	leak    bool
+}
+
+func newWorld(version int64, leak bool) *world {
+	return &world{Pass: contenttest.Pass{}, sent: nil, audit: bytes.Buffer{}, version: version, leak: leak}
 }
 
 func (w *world) Target(context.Context, ref.Ref) (write.Target, error) {
@@ -55,7 +67,7 @@ func (w *world) Write(_ context.Context, sealed write.Sealed, _ write.ApplyOptio
 	return 42, nil
 }
 
-func run(t *testing.T, w *world, stdin string, args ...string) (string, error) {
+func run(t *testing.T, live *world, stdin string, args ...string) (string, error) {
 	t.Helper()
 
 	registry, err := kind.NewRegistry()
@@ -67,11 +79,11 @@ func run(t *testing.T, w *world, stdin string, args ...string) (string, error) {
 
 	deps := issue.Deps{
 		Writer: write.Writer{
-			Kinds: &registry, Transport: w, Schema: w, Linter: w, Scanner: w,
-			Attribute: attribute.Ports{Identity: w, Trailers: w},
+			Kinds: &registry, Transport: live, Schema: live, Linter: live, Scanner: live,
+			Attribute: attribute.Ports{Identity: live, Trailers: live},
 		},
-		Courier: w,
-		Audit:   write.LineSink{Out: &w.audit, Now: time.Now},
+		Courier: live,
+		Audit:   write.LineSink{Out: &live.audit, Now: time.Now},
 		Stdin:   strings.NewReader(stdin),
 		Stdout:  &out,
 	}
@@ -84,7 +96,7 @@ func run(t *testing.T, w *world, stdin string, args ...string) (string, error) {
 func fixture(t *testing.T, name string) string {
 	t.Helper()
 
-	data, err := os.ReadFile(filepath.Join("testdata", name))
+	data, err := os.ReadFile(filepath.Join("testdata", name)) //nolint:gosec // the names are literals in this file
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,32 +109,32 @@ func fixture(t *testing.T, name string) string {
 func TestGolden(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, row := range []struct {
 		name   string
-		args   []string
 		stdout string
+		args   []string
 	}{
-		{"create", []string{"create", "--repo", "o/r"}, "o/r#42\n"},
-		{"edit", []string{"edit", "--repo", "o/r", "--number", "7", "--if-version", "3"}, "o/r#42\n"},
+		{cmdCreate, testRepo + "#42\n", []string{cmdCreate, flagRepo, testRepo}},
+		{cmdEdit, testRepo + "#42\n", []string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			want := fixture(t, tc.name+".golden.md")
-			w := &world{version: 3}
+			want := fixture(t, row.name+".golden.md")
+			live := newWorld(3, false)
 
-			stdout, err := run(t, w, fixture(t, tc.name+".draft.md"), tc.args...)
-			if err != nil || stdout != tc.stdout || len(w.sent) != 1 || w.sent[0] != want {
-				t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, w.sent, tc.stdout, want)
+			stdout, err := run(t, live, fixture(t, row.name+".draft.md"), row.args...)
+			if err != nil || stdout != row.stdout || len(live.sent) != 1 || live.sent[0] != want {
+				t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, row.stdout, want)
 			}
 
-			if !strings.Contains(w.audit.String(), `"verb":"`) {
-				t.Errorf("audit = %q, want one line", w.audit.String())
+			if !strings.Contains(live.audit.String(), `"verb":"`) {
+				t.Errorf("audit = %q, want one line", live.audit.String())
 			}
 
-			dry := &world{version: 3}
+			dry := newWorld(3, false)
 
-			stdout, err = run(t, dry, fixture(t, tc.name+".draft.md"), append(tc.args, "--dry-run")...)
+			stdout, err = run(t, dry, fixture(t, row.name+".draft.md"), append(row.args, "--dry-run")...)
 			if err != nil || stdout != want || len(dry.sent) != 0 {
 				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), want)
 			}
@@ -137,25 +149,27 @@ func TestExitClasses(t *testing.T) {
 
 	secret := "# Title\n\nthe key is ghp_" + strings.Repeat("a", 36) + "\n"
 
-	for _, tc := range []struct {
+	for _, row := range []struct {
 		name  string
 		world *world
 		stdin string
-		args  []string
 		code  string
+		args  []string
 	}{
-		{"stale", &world{version: 5}, "# T\n\nb\n",
-			[]string{"edit", "--repo", "o/r", "--number", "7", "--if-version", "3"}, contentports.CodeStale},
-		{"secret", &world{leak: true}, secret, []string{"create", "--repo", "o/r"}, contentports.CodeSecret},
+		{
+			"stale", newWorld(5, false), "# T\n\nb\n", contentports.CodeStale,
+			[]string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"},
+		},
+		{"secret", newWorld(0, true), secret, contentports.CodeSecret, []string{cmdCreate, flagRepo, testRepo}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := run(t, tc.world, tc.stdin, tc.args...)
+			_, err := run(t, row.world, row.stdin, row.args...)
 
 			failure, ok := errors.AsType[*contentports.Error](err)
-			if !ok || failure.Code != tc.code || len(tc.world.sent) != 0 {
-				t.Errorf("run() error = %v, sent %d, want code %s and nothing sent", err, len(tc.world.sent), tc.code)
+			if !ok || failure.Code != row.code || len(row.world.sent) != 0 {
+				t.Errorf("run() error = %v, sent %d, want code %s and nothing sent", err, len(row.world.sent), row.code)
 			}
 		})
 	}
@@ -165,11 +179,12 @@ func TestBadFlags(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{
-		{"create", "--repo", "nope"},
-		{"edit", "--repo", "o/r", "--number", "7", "--if-snapshot", "zz"},
+		{cmdCreate, flagRepo, "nope"},
+		{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-snapshot", "zz"},
+		{cmdEdit, flagRepo, testRepo},
 	} {
-		_, err := run(t, &world{}, "# T\n", args...)
-		if !errors.Is(err, issue.ErrRepo) && !errors.Is(err, issue.ErrSnapshot) {
+		_, err := run(t, newWorld(0, false), "# T\n", args...)
+		if !errors.Is(err, issue.ErrRepo) && !errors.Is(err, issue.ErrSnapshot) && !errors.Is(err, issue.ErrNumber) {
 			t.Errorf("run(%v) error = %v, want a flag refusal", args, err)
 		}
 	}

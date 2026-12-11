@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-
 	"go.tbhb.dev/tbhbdev/factory/content/edit"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
@@ -25,6 +24,9 @@ import (
 
 // ErrRepo reports a --repo value that is not owner/name.
 var ErrRepo = errors.New("--repo must be owner/name")
+
+// ErrNumber reports a missing or non-positive --number value.
+var ErrNumber = errors.New("--number must be a positive issue number")
 
 // ErrSnapshot reports an --if-snapshot value that is not a 64-digit hex digest.
 var ErrSnapshot = errors.New("--if-snapshot must be a 64-digit hex digest")
@@ -45,7 +47,7 @@ func Run(ctx context.Context, deps Deps, args []string) error {
 	group.Short = "Write GitHub issues through the checked path"
 	group.SilenceUsage = true
 	group.SilenceErrors = true
-	group.AddCommand(subcommand(deps, false), subcommand(deps, true))
+	group.AddCommand(subcommand(ctx, deps, false), subcommand(ctx, deps, true))
 	group.SetArgs(args)
 
 	err := group.ExecuteContext(ctx)
@@ -72,6 +74,7 @@ func failure(err error) error {
 // number remembers the issue number the courier reports, which the sender does not return.
 type number struct {
 	write.Courier
+
 	got int
 }
 
@@ -79,10 +82,14 @@ func (n *number) Write(ctx context.Context, sealed write.Sealed, options write.A
 	got, err := n.Courier.Write(ctx, sealed, options)
 	n.got = got
 
-	return got, err
+	if err != nil {
+		return got, fmt.Errorf("send the issue: %w", err)
+	}
+
+	return got, nil
 }
 
-func subcommand(deps Deps, existing bool) *cobra.Command {
+func subcommand(ctx context.Context, deps Deps, existing bool) *cobra.Command {
 	var (
 		repo, snapshot string
 		issueNumber    int
@@ -102,20 +109,20 @@ func subcommand(deps Deps, existing bool) *cobra.Command {
 	flags.StringVar(&repo, "repo", "", "repository as owner/name")
 	flags.BoolVar(&dryRun, "dry-run", false, "run every check and print the exact body without sending it")
 
-	_ = cmd.MarkFlagRequired("repo")
-
 	if existing {
 		flags.IntVar(&issueNumber, "number", 0, "issue number")
 		flags.Int64Var(&version, "if-version", 0, "refuse unless the issue is at this version")
 		flags.StringVar(&snapshot, "if-snapshot", "", "refuse unless the issue still matches this snapshot digest")
-
-		_ = cmd.MarkFlagRequired("number")
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		target, err := parseRepo(repo)
 		if err != nil {
 			return err
+		}
+
+		if existing && issueNumber <= 0 {
+			return fmt.Errorf("%w: %d", ErrNumber, issueNumber)
 		}
 
 		target.Number = issueNumber
@@ -133,7 +140,7 @@ func subcommand(deps Deps, existing bool) *cobra.Command {
 			}
 		}
 
-		return send(cmd.Context(), deps, target, write.ApplyOptions{Expect: expect, LockHeld: false}, dryRun)
+		return send(ctx, deps, target, write.ApplyOptions{Expect: expect, LockHeld: false}, dryRun)
 	}
 
 	return cmd
@@ -162,7 +169,13 @@ func send(ctx context.Context, deps Deps, target ref.Ref, options write.ApplyOpt
 	if dryRun {
 		_, err = deps.Stdout.Write(sealed.Body())
 	} else {
-		_, err = fmt.Fprintf(deps.Stdout, "%s/%s#%d\n", target.Repo.Owner, target.Repo.Name, max(courier.got, target.Number))
+		_, err = fmt.Fprintf(
+			deps.Stdout,
+			"%s/%s#%d\n",
+			target.Repo.Owner,
+			target.Repo.Name,
+			max(courier.got, target.Number),
+		)
 	}
 
 	if err != nil {
@@ -178,7 +191,14 @@ func parseRepo(value string) (ref.Ref, error) {
 		return ref.Ref{}, fmt.Errorf("%w: %q", ErrRepo, value)
 	}
 
-	return ref.Ref{Kind: ref.Issue, Repo: ref.Repo{Owner: owner, Name: name}, ID: "", Commit: "", Path: "", Number: 0}, nil
+	return ref.Ref{
+		Kind:   ref.Issue,
+		Repo:   ref.Repo{Owner: owner, Name: name},
+		ID:     "",
+		Commit: "",
+		Path:   "",
+		Number: 0,
+	}, nil
 }
 
 func parseDigest(value string) ([32]byte, error) {
