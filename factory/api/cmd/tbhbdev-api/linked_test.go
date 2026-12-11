@@ -148,7 +148,7 @@ func TestLinkedUsage(t *testing.T) {
 		{"unknown command", []string{"unknown"}, `unknown command "unknown"`, "Run tbhbdev-api --help."},
 		{"extra argument", []string{"version", "extra"}, `unknown command "extra"`, "Run tbhbdev-api version --help."},
 		{"unknown flag", []string{"serve", "--unknown"}, "unknown flag: --unknown", "Run tbhbdev-api serve --help."},
-		{"serve dispatch", []string{"serve", "--listen", "invalid"}, "listen for API:", ""},
+		{"serve without a database URL file", []string{"serve"}, "database URL file is required", "TBHBDEV_API_DATABASE_URL_FILE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stdout.Reset()

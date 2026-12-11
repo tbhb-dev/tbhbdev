@@ -16,6 +16,8 @@ func (startingServer) GetHealth(context.Context) {}
 
 func (startingServer) GetReadiness(context.Context) bool { return false }
 
+func (startingServer) GetSchema(context.Context) (Schema, bool) { return Schema{}, false }
+
 func (startingServer) GetVersion(context.Context) Version { return Version{Version: "dev"} }
 
 func TestReadinessBeforeServerAcceptsTraffic(t *testing.T) {

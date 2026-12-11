@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/api:__subpackages__"])
+
+# The test serves against an embedded Postgres, which downloads its binaries.
+go_test(
+    name = "servetest_test",
+    size = "large",
+    timeout = "long",
+    srcs = ["serve_test.go"],
+    tags = ["requires-network"],
+    visibility = ["//factory/api:__pkg__"],
+    deps = [
+        "//factory/api/internal/cli",
+        "@com_github_fergusstrange_embedded_postgres_v2//eptest",
+        "@com_github_lib_pq//:pq",
+    ],
+)

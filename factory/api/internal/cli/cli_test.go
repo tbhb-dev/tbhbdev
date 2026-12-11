@@ -14,6 +14,7 @@ func TestRunFailureStatus(t *testing.T) {
 	configDir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configDir)
 	t.Setenv("XDG_CONFIG_DIRS", configDir)
+	t.Setenv("TBHBDEV_API_DATABASE_URL_FILE", "")
 
 	cases := []struct {
 		name    string
@@ -24,6 +25,10 @@ func TestRunFailureStatus(t *testing.T) {
 		{
 			name: "missing command", args: []string{"--json"},
 			code: "usage", message: "a command is required",
+		},
+		{
+			name: "serve without a database URL file", args: []string{"serve", "--json"},
+			code: "config", message: "database URL file is required",
 		},
 		{
 			name: "healthcheck failure", args: []string{"healthcheck", "--listen", "invalid", "--json"},

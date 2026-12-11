@@ -16,9 +16,14 @@ type Version struct {
 	Version string `json:"version"`
 }
 
+type Schema struct {
+	Version string `json:"version"`
+}
+
 // StrictServer defines the typed operations behind the HTTP routes.
 type StrictServer interface {
 	GetVersion(context.Context) Version
+	GetSchema(context.Context) (Schema, bool)
 	GetHealth(context.Context)
 	GetReadiness(context.Context) bool
 }
@@ -29,6 +34,16 @@ func Handler(server StrictServer) http.Handler {
 	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(server.GetVersion(r.Context()))
+	})
+	mux.HandleFunc("GET /v1/schema", func(w http.ResponseWriter, r *http.Request) {
+		result, ok := server.GetSchema(r.Context())
+		if !ok {
+			w.WriteHeader(503)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		server.GetHealth(r.Context())

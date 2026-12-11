@@ -7,7 +7,7 @@ openapi: 3.0.3
 info:
   title: Factory API
   version: 1.0.0
-  description: The factory API reports its build version and its health.
+  description: The factory API reports its build version, its health and its database schema version.
 paths:
   /v1/version:
     get:
@@ -21,6 +21,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Version"
+  /v1/schema:
+    get:
+      operationId: getSchema
+      summary: Report the database migration version.
+      tags: [schema]
+      responses:
+        "200":
+          description: The migration version the database is at.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schema"
+        "503":
+          description: The database does not answer or its schema is dirty.
   /healthz:
     get:
       operationId: getHealth
@@ -49,3 +63,11 @@ components:
           type: string
           description: The build version.
           example: 1.2.3
+    Schema:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: string
+          description: The applied migration version, in decimal.
+          example: "1"

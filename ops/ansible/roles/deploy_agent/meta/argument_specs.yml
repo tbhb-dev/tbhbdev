@@ -35,3 +35,11 @@ argument_specs:
         description: >-
           Every component the lock contains, by name. Each has app, the directory under ops/apps
           whose compose.yaml it runs, and check, its HTTP version check URL. The db component has no check.
+      deploy_agent_secrets:
+        type: dict
+        required: false
+        default: {}
+        description: >-
+          Secret files under compose/.secrets, by file name. Each has content, and optionally owner,
+          group (both default root) and mode (default 0400). The api component needs database_url,
+          the factory_app database URL through PgBouncer, owned by 65532.
