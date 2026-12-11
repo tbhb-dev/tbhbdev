@@ -84,7 +84,6 @@ cli_py_test(
     deps = [
         ":conftest",
         "//factory/cli/src/tbhbdev/agent:transport",
-        "//factory/cli/src/tbhbdev/agent/decisions:remote_host",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/src/tbhbdev/testing/builders:agent",

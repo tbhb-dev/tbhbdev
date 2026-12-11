@@ -442,7 +442,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "pr-size",
         "release-assets",
         "release-run",
-    }
+    } | {"web-audit", "web-checks", "web-scope"}
     assert set(jobs) == required | {
         "conclusion",
         "publish-go-modules",

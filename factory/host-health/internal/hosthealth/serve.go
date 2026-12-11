@@ -14,19 +14,20 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/worker"
 
 	sdk "go.temporal.io/sdk/client"
 )
 
 const (
-	// stopTimeout bounds the drain of each worker. With healthStopTimeout it keeps
-	// the whole drain under 30 seconds.
-	stopTimeout       = 25 * time.Second
-	healthStopTimeout = 2 * time.Second
-	retryDelay        = 5 * time.Second
-	healthTimeout     = 5 * time.Second
-	maxBody           = 1 << 10
+	// The workers drain together, followed by the health server and exporter.
+	// Their timeouts keep the whole drain under 30 seconds.
+	stopTimeout     = 25 * time.Second
+	shutdownTimeout = 2 * time.Second
+	retryDelay      = 5 * time.Second
+	healthTimeout   = 5 * time.Second
+	maxBody         = 1 << 10
 )
 
 // serve polls the shared queue and the host queue until ctx ends. The SDK
@@ -44,6 +45,18 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	}
 	defer rpc.Close()
 
+	provider, err := meterProvider(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer drain(ctx, logger, "metrics", provider.Shutdown)
+
+	checker, err := NewChecker(cfg.host, new(systemNetwork), systemDisk(cfg.diskMounts), systemMemory{},
+		provider.Meter(taskQueue))
+	if err != nil {
+		return err
+	}
+
 	if cfg.renewURL != "" {
 		go renewLoop(ctx, logger, cfg)
 	}
@@ -58,6 +71,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	var ready atomic.Bool
 
 	server := healthServer(&ready)
+	defer drain(ctx, logger, "health server", server.Shutdown)
 
 	go func() {
 		serveErr := server.Serve(listener)
@@ -67,7 +81,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 	}()
 
 	for ctx.Err() == nil {
-		err = attempt(ctx, rpc, cfg.host, &ready)
+		err = attempt(ctx, rpc, checker, &ready)
 		if ctx.Err() != nil {
 			break
 		}
@@ -80,15 +94,17 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config) error {
 		}
 	}
 
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthStopTimeout)
+	return nil
+}
+
+func drain(ctx context.Context, logger *slog.Logger, component string, shutdown func(context.Context) error) {
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 
-	err = server.Shutdown(stopCtx)
+	err := shutdown(stopCtx)
 	if err != nil {
-		logger.WarnContext(ctx, "health server did not drain", "error", err)
+		logger.WarnContext(stopCtx, "shutdown did not drain", "component", component, "error", err)
 	}
-
-	return nil
 }
 
 // clientOptions builds the Temporal client options of cfg. The client they build is lazy: it dials on first use,
@@ -137,7 +153,7 @@ func healthServer(ready *atomic.Bool) *http.Server {
 
 // attempt builds the workers, starts them, and holds until ctx ends or a
 // worker fails. It clears readiness first and stops both workers before it returns.
-func attempt(ctx context.Context, rpc sdk.Client, host string, ready *atomic.Bool) error {
+func attempt(ctx context.Context, rpc sdk.Client, checker *Checker, ready *atomic.Bool) error {
 	failed := make(chan error, 1)
 	onFatal := func(err error) {
 		select {
@@ -156,7 +172,14 @@ func attempt(ctx context.Context, rpc sdk.Client, host string, ready *atomic.Boo
 	shared := worker.New(rpc, taskQueue, sharedOptions)
 	shared.RegisterWorkflowWithOptions(Sweep, sweepOptions())
 
-	workers := []worker.Worker{shared, worker.New(rpc, hostQueue+host, hostOptions)}
+	host := worker.New(rpc, hostQueue+checker.host, hostOptions)
+
+	var checkOptions activity.RegisterOptions
+
+	checkOptions.Name = checkActivity
+	host.RegisterActivityWithOptions(checker.CheckHost, checkOptions)
+
+	workers := []worker.Worker{shared, host}
 
 	var err error
 

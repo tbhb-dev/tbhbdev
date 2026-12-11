@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/files"
 
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
+	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/domain/probe"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/agy"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/source/claude"
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
@@ -148,81 +149,15 @@ func realTimer(d time.Duration) (<-chan time.Time, func()) {
 	return timer.C, func() { timer.Stop() }
 }
 
-func earliestReset(readings []capacity.Reading, now time.Time) (time.Time, bool) {
-	var earliest time.Time
-
-	for _, reading := range readings {
-		if !reading.ResetAt.After(now) {
-			continue
-		}
-
-		if earliest.IsZero() || reading.ResetAt.Before(earliest) {
-			earliest = reading.ResetAt
-		}
-	}
-
-	return earliest, !earliest.IsZero()
+// probeSource adapts the runtime's one-shot probe to the domain's source port.
+type probeSource struct {
+	runtime Runtime
+	logger  *slog.Logger
+	opts    probeOptions
 }
 
-func crossedReset(nextReset, started, current time.Time) bool {
-	return !nextReset.IsZero() && started.Before(nextReset) && !nextReset.After(current)
-}
-
-func (r Runtime) runProbeLoop(
-	ctx context.Context,
-	opts probeOptions,
-	logger *slog.Logger,
-	now func() time.Time,
-	newTimer func(time.Duration) (<-chan time.Time, func()),
-) {
-	var nextReset time.Time
-
-	for {
-		started := now()
-		readings, err := r.probeOnce(ctx, opts, started, logger)
-		current := now()
-
-		if err != nil {
-			logProbeFailure(ctx, opts, err, logger)
-		} else if reset, ok := earliestReset(readings, current); ok {
-			nextReset = reset
-		}
-
-		if ctx.Err() != nil {
-			return
-		}
-
-		if err != nil && crossedReset(nextReset, started, current) {
-			nextReset = time.Time{}
-
-			continue
-		}
-
-		if !nextReset.After(current) {
-			nextReset = time.Time{}
-		}
-
-		intervalCh, stopInterval := newTimer(opts.interval)
-
-		var resetCh <-chan time.Time
-
-		stopReset := func() {}
-		if !nextReset.IsZero() {
-			resetCh, stopReset = newTimer(nextReset.Sub(current))
-		}
-
-		select {
-		case <-ctx.Done():
-			stopInterval()
-			stopReset()
-
-			return
-		case <-intervalCh:
-			stopReset()
-		case <-resetCh:
-			stopInterval()
-		}
-	}
+func (p probeSource) Probe(ctx context.Context, now time.Time) ([]capacity.Reading, error) {
+	return p.runtime.probeOnce(ctx, p.opts, now, p.logger)
 }
 
 func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) int {
@@ -234,7 +169,13 @@ func (r Runtime) probe(ctx context.Context, args []string, logger *slog.Logger) 
 	}
 
 	if opts.interval > 0 {
-		r.runProbeLoop(ctx, opts, logger, time.Now, realTimer)
+		probe.Schedule{
+			Source:   probeSource{runtime: r, opts: opts, logger: logger},
+			Now:      time.Now,
+			NewTimer: realTimer,
+			Failed:   func(err error) { logProbeFailure(ctx, opts, err, logger) },
+			Interval: opts.interval,
+		}.Run(ctx)
 
 		return 0
 	}
