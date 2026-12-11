@@ -16,7 +16,7 @@ base=${TEST_SRCDIR:-$PWD}
 workflow=$base/${WORKFLOW_RLOCATIONPATH:-.github/workflows/release-components.yml}
 releaser=$base/${RELEASE_RLOCATIONPATH:-factory/go-vanity/release_component.sh}
 fixture=$base/${LAYOUT_RLOCATIONPATH:-lib/rules/repo/tests/testdata/image_layout}
-tmp=$(mktemp -d)
+tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/release-rehearsal.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEMPLATE_DIR=
@@ -85,7 +85,7 @@ STUB
 chmod +x "$tmp/bin/bazelisk"
 cd "$tmp/elsewhere"
 : >"$tmp/out"
-PATH=$tmp/bin:$PATH FIXTURE_BAZEL_BIN=$fixture COMPONENT=factory/web STAMP=--nostamp \
+PATH=$tmp/bin:$PATH FIXTURE_BAZEL_BIN=$fixture COMPONENT=factory/web STAMP=--stamp \
   VERSION=0.1.0 GITHUB_OUTPUT=$tmp/out bash -c "$step" >/dev/null
 layout=$(sed -n 's/^layout=//p' "$tmp/out")
 digest=$(sed -n 's/^digest=//p' "$tmp/out")
