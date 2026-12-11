@@ -15,7 +15,7 @@ export async function loadVersions() {
       if (!body || typeof body !== "object" || !("version" in body)) return;
       return typeof body.version === "string" ? body.version : undefined;
     }),
-    client.GET("/bff/web/v1/version"),
+    client.GET("/api/v1/version"),
   ]);
   return {
     web: web.status === "fulfilled" ? web.value : undefined,

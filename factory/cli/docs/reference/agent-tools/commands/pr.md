@@ -1,11 +1,5 @@
 ---
 description: Checking, creating, editing, readying, rerunning, closing and rebasing pull requests, and reading their checks.
-generated:
-  - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    session: sha-256-64:b92e3fe7d3cd5f25
-    at: "2026-11-27T15:32:52Z"
 status: stable
 tags: [agent-tools]
 title: Pull request commands
@@ -25,7 +19,9 @@ It applies the title rules of `pr create` (a Conventional Commit header of at mo
 Passing and unfinished runs are skipped.
 It reports an error when no failed run exists.
 It attempts every rerun even if one fails, and returns the first failure's exit code.
-`pr close N --reason TEXT` closes it after the agent-session, open-state and opened-ledger checks, in origin's repository.
+`pr close N --reason TEXT [--worker-workflow ID]` checks the caller's identity, the open state, and the opened ledger before closing the pull request in origin's repository.
+To close from a scheduled workflow, register the launcher executable under `[agent.worker] path` on the machine that runs it and pass `--worker-workflow ID`.
+The close comment ends with `Closed-by: worker/ID` for the registered worker or `Generated-by` for an agent session.
 `pr delete-branch N` deletes only the head branch of a closed or merged pull request in origin's GitHub repository.
 It refuses fork heads, `main`, protected branches, and unreadable metadata.
 `pr delete-orphan-branch BRANCH --expect SHA` deletes an origin branch that has no pull request.
