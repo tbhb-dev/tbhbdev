@@ -494,12 +494,7 @@ def test_fault_draft(
     assert requests[0].url.params["state"] == "all"
     log = run.files.path("log").read_text()
     if refusal:
-        # A refused draft leaves no PR number. Without a token nothing is published
-        # and no branch is recorded; otherwise the end record's lookup finds no token.
-        pr = run.files.path("pr")
-        assert (pr.read_text() if pr.exists() else None) == (
-            None if change == "without token" else "unknown"
-        )
+        assert_refused_pr(run, change)
         assert f"draft pull request: not opened: {refusal}" in log
         if change == "large":
             assert git(workspace.parent / "origin", "rev-parse", REF) == tip
@@ -513,6 +508,17 @@ def test_fault_draft(
         assert "draft pull request: opened 31" in log
         if change == "dirty with commit":
             assert "gazelle" in payload["body"]
+
+
+def assert_refused_pr(run: state.Run, change: str) -> None:
+    """A refused draft leaves no PR number.
+
+    Without a token nothing is published and no branch is recorded; otherwise the
+    end record's own lookup finds no token.
+    """
+    pr = run.files.path("pr")
+    expected = None if change == "without token" else "unknown"
+    assert (pr.read_text() if pr.exists() else None) == expected
 
 
 def prepare_fault_draft_checkout(
