@@ -516,3 +516,81 @@ func TestHealthcheckDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestShutdownSharesOneDeadline(t *testing.T) {
+	t.Parallel()
+
+	const timeout = 200 * time.Millisecond
+
+	clock := newShutdownClock(timeout)
+	start := time.Now()
+
+	// The server and metric shutdown stalls until the shared deadline.
+	serveCtx, cancel := clock.context(context.Background())
+	<-serveCtx.Done()
+	cancel()
+
+	var out bytes.Buffer
+
+	stalled := func(ctx context.Context) error {
+		<-ctx.Done()
+
+		return ctx.Err()
+	}
+
+	flushLogs(context.Background(), clock, slog.New(slog.NewTextHandler(&out, nil)), stalled)
+
+	if elapsed := time.Since(start); elapsed >= timeout+timeout/2 {
+		t.Fatalf("shutdown took %v, want about one %v window", elapsed, timeout)
+	}
+
+	if !strings.Contains(out.String(), "log export did not finish") {
+		t.Fatalf("missing warning in %q", out.String())
+	}
+}
+
+func TestFlushLogsFailureOnlyWarns(t *testing.T) {
+	t.Parallel()
+
+	var out bytes.Buffer
+
+	failing := func(context.Context) error { return errFloorRead }
+
+	flushLogs(context.Background(), newShutdownClock(time.Second), slog.New(slog.NewTextHandler(&out, nil)), failing)
+
+	if !strings.Contains(out.String(), "log export did not finish") {
+		t.Fatalf("missing warning in %q", out.String())
+	}
+
+	if strings.Contains(out.String(), errFloorRead.Error()) {
+		t.Fatalf("warning leaks the export error: %q", out.String())
+	}
+}
+
+func TestFlushLogsAfterDeadlineDoesNotBlock(t *testing.T) {
+	t.Parallel()
+
+	clock := newShutdownClock(time.Nanosecond)
+	_, cancel := clock.context(context.Background())
+
+	cancel()
+	time.Sleep(time.Millisecond)
+
+	done := make(chan struct{})
+
+	go func() {
+		flushLogs(context.Background(), clock, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+			func(ctx context.Context) error {
+				<-ctx.Done()
+
+				return ctx.Err()
+			})
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("flushLogs blocked past the deadline")
+	}
+}
