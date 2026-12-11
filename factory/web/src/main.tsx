@@ -9,13 +9,28 @@ import {
   RouterProvider,
   useLoaderData,
 } from "react-router";
+import { loadSession, SessionPanel } from "./session.tsx";
 import { loadVersions, VersionPage } from "./version.tsx";
 
 const router = createBrowserRouter([
   {
     path: "/",
-    loader: loadVersions,
-    Component: () => <VersionPage {...useLoaderData<typeof loadVersions>()} />,
+    loader: async () => ({
+      session: await loadSession(),
+      versions: await loadVersions(),
+    }),
+    Component: () => {
+      const { session, versions } = useLoaderData<{
+        session: Awaited<ReturnType<typeof loadSession>>;
+        versions: Awaited<ReturnType<typeof loadVersions>>;
+      }>();
+      return (
+        <>
+          <SessionPanel {...session} />
+          <VersionPage {...versions} />
+        </>
+      );
+    },
     HydrateFallback: () => <main role="status">Loading versions…</main>,
   },
 ]);

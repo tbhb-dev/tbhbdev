@@ -54,7 +54,10 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const visit = async (fulfill) => {
+    const visit = async (
+      fulfill,
+      me = (route) => route.fulfill({ status: 401 }),
+    ) => {
       const page = await browser.newPage();
       const problems = [];
       page.on("console", (message) => {
@@ -63,6 +66,7 @@ try {
       });
       page.on("pageerror", (error) => problems.push(error.message));
       await page.route(`${origin}/api/v1/version`, fulfill);
+      await page.route(`${origin}/api/v1/me`, me);
       const response = await page.goto(`${origin}/`);
       assert.equal(response.status(), 200);
       assert.equal(response.headers()["content-security-policy"], csp);
@@ -89,6 +93,36 @@ try {
       2,
     );
     assert.deepEqual(failed.problems, []);
+
+    // Without a session the page shows only the link to sign in.
+    const link = failed.page.getByRole("link", { name: "Log in" });
+    assert.equal(await link.getAttribute("href"), "/auth/login/github");
+    assert.equal(await failed.page.getByText("Log out").count(), 0);
+
+    // With a session the page shows the login, and Log out posts and ends it.
+    let signedIn = true;
+    const posts = [];
+    const user = await visit(
+      (route) => route.fulfill({ json: { version: "v", apiVersion: "v" } }),
+      (route) =>
+        signedIn
+          ? route.fulfill({ json: { user_id: "u1", login: "octocat" } })
+          : route.fulfill({ status: 401 }),
+    );
+    await user.page.route(`${origin}/auth/logout`, (route) => {
+      posts.push(route.request().method());
+      signedIn = false;
+      return route.fulfill({ status: 303, headers: { location: "/" } });
+    });
+    await user.page.getByText("octocat", { exact: true }).waitFor();
+    assert.equal(
+      await user.page.getByRole("link", { name: "Log in" }).count(),
+      0,
+    );
+    await user.page.getByRole("button", { name: "Log out" }).click();
+    await user.page.getByRole("link", { name: "Log in" }).waitFor();
+    assert.deepEqual(posts, ["POST"]);
+    assert.deepEqual(user.problems, []);
   } finally {
     await browser.close();
   }
