@@ -8,6 +8,12 @@ status: draft
 
 The `host_health_worker` role runs the host-health worker under its own account. It builds the binary on the controller and installs a systemd unit on Linux or a LaunchDaemon on macOS.
 
+## Inventory
+
+The playbooks `host-health.yml` and `host-health-schedule.yml` target the group `host_health`.
+Each host in it sets the required `host_health_worker_uid`, `_gid`, `_host`, `_address` and `_tls_ca`; `meta/argument_specs.yml` lists every other setting.
+The Schedule play reads no other variable: it joins the `host_health_worker_host` of every host in the group.
+
 ## Container mode
 
 On a storage host, set `host_health_worker_container: true` and `host_health_worker_image` to run the worker as the Compose project `host-health`, and the role doesn't install a unit or a LaunchDaemon.

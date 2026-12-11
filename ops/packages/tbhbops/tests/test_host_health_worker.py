@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -228,3 +229,35 @@ def test_stamp_proof_reads_in_check_mode_and_changes_nothing() -> None:
     assert read["changed_when"] is False
     assert read["failed_when"] is False
     assert "ansible.builtin.command" in read
+
+
+def _worker_plays() -> list[dict]:
+    plays = []
+    for name in ("host-health.yml", "host-health-schedule.yml"):
+        plays += yaml.safe_load((PLAYBOOKS / name).read_text(encoding="utf-8"))
+    return plays
+
+
+def _strings(node: object) -> list[str]:
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        node = list(node.values())
+    if isinstance(node, list):
+        return [s for item in node for s in _strings(item)]
+    return []
+
+
+def test_worker_plays_target_the_host_health_group() -> None:
+    assert {play["hosts"] for play in _worker_plays()} == {"host_health"}
+
+
+def test_worker_plays_read_only_variables_the_role_defines() -> None:
+    specs = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())
+    known = set(specs["argument_specs"]["main"]["options"])
+    for play in _worker_plays():
+        known |= set(play.get("vars", {}))
+        known |= {t["register"] for t in play.get("tasks", []) if "register" in t}
+        text = " ".join(_strings([play.get("tasks", []), play.get("become_user")]))
+        read = set(re.findall(r"host_health_\w+", text))
+        assert read <= known, sorted(read - known)
