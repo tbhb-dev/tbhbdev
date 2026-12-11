@@ -102,6 +102,7 @@ def test_routes_send_each_name_and_path_to_its_service(
             " || PathPrefix(`/auth/`))"
         ),
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
+        "factory-api": f"Host(`factory-api.{internal}`)",
         "temporal-ui": f"Host(`temporal.{internal}`)",
     }
     urls = {
@@ -112,6 +113,7 @@ def test_routes_send_each_name_and_path_to_its_service(
         "web": "http://caddy:8080",
         "bff": "http://bff-web:8080",
         "events": "http://events:8000",
+        "factory-api": "http://api:8080",
         "temporal-ui": "http://temporal-ui:8080",
     }
     for name, router in http["routers"].items():
@@ -148,6 +150,18 @@ def test_certificates_follow_the_cert_mode(tmp_path: Path, environment: str) -> 
     )
     assert tls["events"] == {"certResolver": "dns", "domains": domains}
     assert all(t == {} for n, t in tls.items() if n not in {"web", "events"})
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_a_second_render_is_byte_identical(tmp_path: Path, environment: str) -> None:
+    # The play compares checksums of the rendered files, so equal output means
+    # a second run reports changed=0.
+    _routes(tmp_path / "first", environment)
+    _routes(tmp_path / "second", environment)
+    for name in ("routes.yaml", "traefik.yaml", "compose.env"):
+        assert (tmp_path / "first" / name).read_bytes() == (
+            tmp_path / "second" / name
+        ).read_bytes()
 
 
 def test_the_ca_server_flag_points_the_resolver_at_a_private_ca(
