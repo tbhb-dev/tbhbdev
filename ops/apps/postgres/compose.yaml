@@ -103,6 +103,7 @@ services:
       postgres:
         condition: service_healthy
     env_file: ./.secrets/postgres-exporter.env
+    expose: ["9187"]
     # The proof dials this alias from the postgres container, so the name is
     # declared on the network the two share instead of left to the service name.
     networks:
@@ -120,39 +121,7 @@ services:
       pgbouncer:
         condition: service_healthy
     env_file: ./.secrets/pgbouncer-exporter.env
-
-  alloy:
-    <<: *hardening
-    # yamllint disable-line rule:line-length
-    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
-    # The image owns its storage directories as 473:473 with mode 0770; root
-    # cannot override that mode once every capability is dropped.
-    user: "473:473"
-    mem_limit: ${POSTGRES_ALLOY_MEM_LIMIT:-256m}
-    cpus: ${POSTGRES_ALLOY_CPUS:-0}
-    restart: unless-stopped
-    depends_on:
-      - postgres-exporter
-      - pgbouncer-exporter
-    command:
-      - run
-      - /etc/alloy/config.alloy
-      - --storage.path=/var/lib/alloy/data
-    environment:
-      POSTGRES_OTLP_ENDPOINT: ${POSTGRES_OTLP_ENDPOINT:?Set the OTLP endpoint}
-      POSTGRES_ENVIRONMENT: ${POSTGRES_ENVIRONMENT:-production}
-    volumes:
-      - ./config.alloy:/etc/alloy/config.alloy:ro
-      - type: ${POSTGRES_MOUNT_TYPE:-bind}
-        source: ${POSTGRES_LOG_SOURCE:-${POSTGRES_LOG_DIR:?Set the Postgres log directory}}
-        target: /var/log/postgresql
-        read_only: true
-        bind: {}
-      # Alloy's storage path: a named volume, so the container can create it
-      # without any capability.
-      - type: volume
-        source: alloy-data
-        target: /var/lib/alloy/data
+    expose: ["9127"]
 
   ts:
     profiles: [tailscale]
@@ -178,9 +147,6 @@ services:
         target: /var/lib/tailscale
       - ./serve.json:/config/serve.json:ro
       - ./.secrets/ts_authkey:/run/secrets/ts_authkey:ro
-
-volumes:
-  alloy-data:
 
 networks:
   default: {}

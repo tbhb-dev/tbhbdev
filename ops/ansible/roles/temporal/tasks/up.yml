@@ -34,7 +34,7 @@
 - name: up | Wait for every long-running container to be running and healthy
   vars:
     temporal_long_running: >-
-      {{ ['temporal', 'ui', 'ui-tls', 'alloy']
+      {{ ['temporal', 'ui', 'ui-tls']
         + (['ts'] if temporal_tailscale_enabled | default(true) | bool else []) }}
     temporal_containers: >-
       {{ temporal_ps.stdout | from_json

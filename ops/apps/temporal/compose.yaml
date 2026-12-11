@@ -30,6 +30,9 @@ services:
       - ./certs/server:/certs:ro
     # The deployment supplies the shared Postgres server and its credentials.
     env_file: ./.secrets/temporal.env
+    expose: ["8000"]
+    extra_hosts:
+      host.docker.internal: host-gateway
     environment:
       DB: postgres12
       # The history shard count is fixed after the first start.
@@ -47,7 +50,9 @@ services:
       TEMPORAL_TLS_REFRESH_INTERVAL: 1m
       TEMPORAL_ALLOW_NO_AUTH: "true"
       PROMETHEUS_ENDPOINT: 0.0.0.0:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     healthcheck:
       test: ["CMD-SHELL", 'nc -z -w 2 "$$HOSTNAME" 7233']
       interval: 10s
@@ -104,34 +109,6 @@ services:
       timeout: 5s
       retries: 12
 
-  alloy:
-    <<: *hardening
-    # yamllint disable-line rule:line-length
-    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
-    mem_limit: ${TEMPORAL_ALLOY_MEM_LIMIT:-256m}
-    cpus: ${TEMPORAL_ALLOY_CPUS:-0}
-    restart: unless-stopped
-    depends_on:
-      - temporal
-    group_add:
-      - ${DOCKER_GID:?Set the Docker group id}
-    command:
-      - run
-      - /etc/alloy/alloy.alloy
-      - --storage.path=/var/lib/alloy/data
-      # The queue's otelcol.storage.file is public-preview, which Alloy
-      # refuses to load below that stability level.
-      - --stability.level=public-preview
-    environment:
-      TEMPORAL_OTLP_ENDPOINT: ${TEMPORAL_OTLP_ENDPOINT:?Set the OTLP endpoint}
-      TEMPORAL_ENVIRONMENT: ${TEMPORAL_ENVIRONMENT:-production}
-    volumes:
-      - ./alloy.alloy:/etc/alloy/alloy.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - type: volume
-        source: alloy-data
-        target: /var/lib/alloy/data
-
   ts:
     profiles: [tailscale]
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
@@ -153,9 +130,6 @@ services:
         source: ${TEMPORAL_OVERLAY_STATE_DIR:-./ts-state}
         target: /var/lib/tailscale
       - ./serve.json:/config/serve.json:ro
-
-volumes:
-  alloy-data: {}
 
 networks:
   default: {}
