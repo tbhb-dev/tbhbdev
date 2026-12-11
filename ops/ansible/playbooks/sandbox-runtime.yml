@@ -1,0 +1,9 @@
+---
+# Run with --limit one node at a time, after previewing with --check --diff.
+# Linux hosts need bubblewrap, socat and ripgrep, and Node.js, first.
+- name: Install sandbox-runtime for the agent account
+  hosts: agent_hosts:!windows
+  gather_facts: true
+  become: true
+  roles:
+    - sandbox_runtime

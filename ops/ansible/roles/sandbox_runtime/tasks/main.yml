@@ -1,0 +1,149 @@
+---
+# Runs as root: the install is root-owned, outside every write root, and the
+# agent account only runs it. The role never changes the account itself.
+- name: Check the account name and platform
+  ansible.builtin.assert:
+    that:
+      - sandbox_runtime_account not in ['root', 'tony']
+      - sandbox_runtime_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - ansible_facts['system'] in ['Linux', 'Darwin']
+    fail_msg: >-
+      sandbox_runtime_account must be the agent account, never root or tony, the version a plain x.y.z,
+      and the host Linux or macOS
+    quiet: true
+
+- name: Look up the account
+  ansible.builtin.command:
+    argv: [id, -u, "{{ sandbox_runtime_account }}"]
+  register: sandbox_runtime_id
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+# agent_account creates the account earlier in the same play on a first run,
+# so a missing account here means a host that skipped it.
+- name: Require the account
+  ansible.builtin.assert:
+    that: sandbox_runtime_id.rc == 0
+    fail_msg: "{{ sandbox_runtime_account }} doesn't exist, so sandbox-runtime has nobody to run it"
+    quiet: true
+
+- name: Look for the host dependencies
+  ansible.builtin.stat:
+    path: "{{ item.value }}"
+  loop: "{{ sandbox_runtime_linux_dependencies | dict2items }}"
+  register: sandbox_runtime_dependency_stat
+  when: ansible_facts['system'] == 'Linux'
+
+- name: Require every host dependency
+  ansible.builtin.assert:
+    that: item.stat.exists and item.stat.executable
+    fail_msg: "{{ item.item.key }} is missing at {{ item.item.value }}; install it before sandbox-runtime"
+    quiet: true
+  loop: "{{ sandbox_runtime_dependency_stat.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: ansible_facts['system'] == 'Linux'
+
+- name: Look for npm
+  ansible.builtin.command:
+    argv: [npm, --version]
+  environment:
+    PATH: "{{ sandbox_runtime_path }}"
+  register: sandbox_runtime_npm
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Require npm
+  ansible.builtin.assert:
+    that: sandbox_runtime_npm.rc == 0
+    fail_msg: "npm is missing from {{ sandbox_runtime_path }}; install Node.js before sandbox-runtime"
+    quiet: true
+
+- name: Create the version directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    mode: "0755"
+  loop:
+    - /opt/tbhbdev
+    - "{{ sandbox_runtime_root }}"
+    - "{{ sandbox_runtime_dir }}"
+  register: sandbox_runtime_version_dir
+
+- name: Place the manifest and lock
+  ansible.builtin.copy:
+    src: "{{ sandbox_runtime_source_dir }}/{{ item }}"
+    dest: "{{ sandbox_runtime_dir }}/{{ item }}"
+    owner: root
+    mode: "0644"
+  loop:
+    - package.json
+    - package-lock.json
+  register: sandbox_runtime_pins
+
+- name: Look for the installed srt
+  ansible.builtin.stat:
+    path: "{{ sandbox_runtime_dir }}/node_modules/.bin/srt"
+  register: sandbox_runtime_installed
+
+# npm ci installs only what the lock names and fails with EINTEGRITY when a
+# tarball's digest differs from the lock's. Scripts stay off.
+- name: Install the locked package
+  ansible.builtin.command:
+    argv: [npm, ci, --omit=dev, --ignore-scripts, --no-audit, --no-fund]
+    chdir: "{{ sandbox_runtime_dir }}"
+  environment:
+    PATH: "{{ sandbox_runtime_path }}"
+  register: sandbox_runtime_ci
+  changed_when: true
+  when: >-
+    not ansible_check_mode and (sandbox_runtime_pins is changed or not sandbox_runtime_installed.stat.exists)
+
+- name: Read the installed package
+  ansible.builtin.slurp:
+    src: "{{ sandbox_runtime_dir }}/node_modules/@anthropic-ai/sandbox-runtime/package.json"
+  register: sandbox_runtime_package
+  when: not ansible_check_mode
+
+- name: Require the pinned version
+  ansible.builtin.assert:
+    that: (sandbox_runtime_package.content | b64decode | from_json).version == sandbox_runtime_version
+    fail_msg: "{{ sandbox_runtime_dir }} holds another version than {{ sandbox_runtime_version }}"
+    quiet: true
+  when: not ansible_check_mode
+
+# The switch is its own step. Pointing the link back at an older version
+# rolls it back.
+- name: Point the active link at this version
+  ansible.builtin.file:
+    src: "{{ sandbox_runtime_dir }}"
+    dest: "{{ sandbox_runtime_link }}"
+    state: link
+    force: "{{ ansible_check_mode }}"
+
+- name: Create the command directory
+  ansible.builtin.file:
+    path: "{{ sandbox_runtime_bin | dirname }}"
+    state: directory
+    owner: root
+    mode: "0755"
+
+- name: Link the command through the active link
+  ansible.builtin.file:
+    src: "{{ sandbox_runtime_link }}/node_modules/.bin/srt"
+    dest: "{{ sandbox_runtime_bin }}"
+    state: link
+    force: "{{ ansible_check_mode }}"
+
+- name: Run srt as the agent account
+  ansible.builtin.command:
+    argv: ["{{ sandbox_runtime_bin }}", --help]
+  environment:
+    PATH: "{{ sandbox_runtime_path }}"
+  become: true
+  become_user: "{{ sandbox_runtime_account }}"
+  changed_when: false
+  when: not ansible_check_mode

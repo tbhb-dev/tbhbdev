@@ -93,6 +93,11 @@ FROM base AS codex_cli
 
 FROM base AS cue_cli
 
+FROM base AS sandbox_runtime
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nodejs npm bubblewrap socat ripgrep \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM base AS claude_code
 
 FROM base AS agy_cli

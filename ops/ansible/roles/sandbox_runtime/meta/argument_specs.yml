@@ -1,0 +1,33 @@
+---
+argument_specs:
+  main:
+    short_description: Install a digest-pinned sandbox-runtime for the agent account to run
+    description:
+      - >-
+          Installs the npm package named in files/package.json with npm ci against files/package-lock.json,
+          so a tarball whose integrity digest differs from the lock fails the run. The version unpacks into
+          <root>/<version>/, owned by root and outside every write root, and the link <root>/current and the
+          command link point at it. A missing dependency on Linux (bwrap, socat or ripgrep, by absolute path)
+          or a missing npm fails the run before anything is installed.
+    options:
+      sandbox_runtime_account:
+        type: str
+        default: agent
+        description: The account that runs srt. The role refuses root and tony and requires it to exist.
+      sandbox_runtime_source_dir:
+        type: path
+        description: The directory holding package.json and package-lock.json. Defaults to the role's files/.
+      sandbox_runtime_root:
+        type: path
+        default: /opt/tbhbdev/sandbox-runtime
+        description: The root owned install directory, outside every write root.
+      sandbox_runtime_bin:
+        type: path
+        default: /usr/local/bin/srt
+        description: The command link.
+      sandbox_runtime_linux_dependencies:
+        type: dict
+        description: Each Linux host dependency by name and absolute path, bwrap, socat and ripgrep.
+      sandbox_runtime_path:
+        type: str
+        description: The PATH npm and srt run with.
