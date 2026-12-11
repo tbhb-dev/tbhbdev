@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -75,6 +76,14 @@ func newRig(t *testing.T, code int, reads ...string) *rig {
 	return srv
 }
 
+// sentSnapshot copies the recorded writes under the handler's lock.
+func (srv *rig) sentSnapshot() map[string]string {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+
+	return maps.Clone(srv.sent)
+}
+
 const pullKey = "PATCH /repos/o/n/pulls/7"
 
 func issue(title, version string) string {
@@ -97,7 +106,7 @@ func TestCreateSendsTheIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if sent := srv.sent["POST /repos/o/n/issues"]; got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
+	if sent := srv.sentSnapshot()["POST /repos/o/n/issues"]; got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
 		t.Fatalf("sent = %q, result = %+v", sent, got)
 	}
 }
@@ -135,8 +144,8 @@ func TestUpdateWritesWhenTheIssueIsUnchanged(t *testing.T) {
 		t.Fatalf("target = %+v, err = %v", target, err)
 	}
 
-	if srv.sent["PATCH "+issuePath] == "" {
-		t.Fatalf("sent = %v, want a PATCH", srv.sent)
+	if sent := srv.sentSnapshot(); sent["PATCH "+issuePath] == "" {
+		t.Fatalf("sent = %v, want a PATCH", sent)
 	}
 }
 
@@ -152,8 +161,8 @@ func TestUpdateRefusesAStaleTarget(t *testing.T) {
 		t.Fatalf("err = %v, want a content.stale refusal", err)
 	}
 
-	if len(srv.sent) != 0 {
-		t.Fatalf("a stale write sent %v", srv.sent)
+	if sent := srv.sentSnapshot(); len(sent) != 0 {
+		t.Fatalf("a stale write sent %v", sent)
 	}
 }
 
@@ -173,7 +182,7 @@ func TestCreatePullRequestSendsTheBranches(t *testing.T) {
 	}
 
 	want := "{\"title\":\"t\",\"head\":\"topic\",\"base\":\"main\",\"body\":\"body\"}\n"
-	if sent := srv.sent["POST /repos/o/n/pulls"]; got.Number != 7 || sent != want {
+	if sent := srv.sentSnapshot()["POST /repos/o/n/pulls"]; got.Number != 7 || sent != want {
 		t.Fatalf("sent = %q, result = %+v", sent, got)
 	}
 }
@@ -214,8 +223,9 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if sent := srv.sent[scenario.key]; got.Number != 7 || sent != scenario.want {
-				t.Fatalf("sent = %v, result = %+v, want %q at %s", srv.sent, got, scenario.want, scenario.key)
+			all := srv.sentSnapshot()
+			if sent := all[scenario.key]; got.Number != 7 || sent != scenario.want {
+				t.Fatalf("sent = %v, result = %+v, want %q at %s", all, got, scenario.want, scenario.key)
 			}
 		})
 	}
@@ -236,8 +246,9 @@ func TestNumberedWritesRefuseAMovedTarget(t *testing.T) {
 		_, err := srv.client.Write(t.Context(), payload)
 
 		var failure *contentports.Error
-		if !errors.As(err, &failure) || failure.Code != contentports.CodeStale || len(srv.sent) != 0 {
-			t.Fatalf("op %d: err = %v, sent = %v, want a content.stale refusal and no write", kind, err, srv.sent)
+		sent := srv.sentSnapshot()
+		if !errors.As(err, &failure) || failure.Code != contentports.CodeStale || len(sent) != 0 {
+			t.Fatalf("op %d: err = %v, sent = %v, want a content.stale refusal and no write", kind, err, sent)
 		}
 	}
 }
