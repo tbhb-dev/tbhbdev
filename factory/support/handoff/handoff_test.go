@@ -151,8 +151,8 @@ func (r *rig) expect(t *testing.T, want int, fragment string) {
 
 func target(name, arch string) box { return box{name: name, arch: arch, account: "acct"} }
 
-// V2: the first host is full, so the second host's build is sent.
-func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
+// The first host is full, so the second host's build is sent.
+func TestLaunchSendsOnlyTheAdmittedHostsBuild(t *testing.T) {
 	t.Parallel()
 
 	run := newRig(target("a", "arm64"), target("b", "amd64"))
@@ -164,11 +164,8 @@ func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
 	if len(run.remote.sent) != 1 || run.remote.sent[0] != "b:tbhbdev-linux-amd64:d-amd64" {
 		t.Errorf("sent = %v, want only b's amd64 build", run.remote.sent)
 	}
-}
 
-func TestLaunchSendsNothingWhenRefused(t *testing.T) {
-	t.Parallel()
-
+	// A full host or a missing build sends nothing.
 	full := newRig(target("a", "arm64"))
 	full.full["a"] = true
 	unbuilt := newRig(target("a", ""))
