@@ -6,9 +6,9 @@ tags: [architecture, go]
 status: draft
 generated:
   - role: generated
-    harness: claude-code
-    model: anthropic:claude-sonnet-5-5
-    at: "2026-12-07T00:00:00Z"
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    at: "2026-12-10T21:57:18Z"
 ---
 
 # 12. Glossary
@@ -24,7 +24,7 @@ Each term below matches the command dispatch tests in `internal/cli/root_test.go
 
 ## Command class
 
-The dispatcher removes the command name and passes the remaining arguments to the command without parsing them, along with the standard input, output, and error streams. The fixtures pass `--help` and `--unknown-flag` after `hook`, and the hook receives them as ordinary arguments. Flags such as `--help` and `--version` get parsed when the first argument starts with `-` or is absent.
+The dispatcher removes the command name and passes the remaining arguments to the command without parsing them, along with the standard input, output, and error streams. The fixtures pass `--help` and `--unknown-flag` after `hook`, and the hook receives them as ordinary arguments. The dispatcher parses flags such as `--help` and `--version` when the first argument starts with `-` or is absent.
 
 ## Result
 

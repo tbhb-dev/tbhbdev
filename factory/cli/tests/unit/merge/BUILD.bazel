@@ -92,6 +92,7 @@ cli_py_test(
     deps = [
         ":conftest",
         ":fake_github",
+        "//factory/cli/src/tbhbdev:cue_runtime",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/merge:body",
         "//factory/cli/src/tbhbdev/merge:compose",
@@ -100,6 +101,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
     ],
 )
 

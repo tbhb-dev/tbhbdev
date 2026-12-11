@@ -6,9 +6,9 @@ tags: [architecture, go, python, risk]
 status: draft
 generated:
   - role: generated
-    harness: claude-code
-    model: claude-sonnet-5-5
-    at: "2026-12-08T08:00:00Z"
+    harness: codex:0.171.0
+    model: openai:gpt-6.2-sol
+    at: "2026-12-10T21:57:18Z"
 ---
 
 # 11. Risks and technical debt
@@ -59,7 +59,7 @@ The refusal cases of `factory/cli/internal/adapters/githubrepo` and its fixtures
 | Reservation fails | The reservation error | 0 | 1 |
 | Token fetch fails | The token error | 0 | 1 |
 | Expired deadline | `context.DeadlineExceeded` | 0 | 0 |
-| Untrusted certificate | A Transport Layer Security error | 0 | 1 |
+| Untrusted certificate | An error from Transport Layer Security | 0 | 1 |
 
 The client sends to the origin given to `New` and accepts certificates from the pool the caller supplies. A redirect ends the call without a second request. `New` returns `ErrUnpinned` for a nil pool or an origin that isn't an `https` URL.
 
