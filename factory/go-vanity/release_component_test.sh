@@ -136,6 +136,36 @@ got=$(latest)
 got=$(tags)
 [[ $got == *$'\nfactory/b/v0.1.0' && $got != *factory/b/v0.1.1* ]]
 
+# A newer merge that also edits a workflow cannot be the tag target.
+change factory/a/f.txt 'fix(a): prepare the release (#13)'
+eligible=$(git rev-parse HEAD)
+git checkout -qb workflow-change
+mkdir -p .github/workflows
+printf 'name: fixture\n' >.github/workflows/release.yml
+printf 'x\n' >>factory/a/f.txt
+git add -A
+git commit -qm 'feat(a): update the component and its workflow'
+git checkout -q main
+git merge -q --no-ff -m 'feat(a): update the component and its workflow (#14)' workflow-change
+git push -q origin main
+release factory/a
+got=$(latest)
+[[ $got == factory/a/v2.2.0 ]]
+got=$(peeled factory/a/v2.2.0)
+[[ $got == "$eligible" ]]
+
+# Once the eligible commit is tagged, the remaining workflow change defers
+# the next tag. A later eligible commit includes the deferred change.
+out=$(release factory/a)
+[[ $out == *'Skipping factory/a: every releasable commit changes .github/workflows/'* ]]
+got=$(latest)
+[[ $got == factory/a/v2.2.0 ]]
+change factory/a/f.txt 'fix(a): complete the release (#15)'
+eligible=$(git rev-parse HEAD)
+release factory/a
+got=$(peeled factory/a/v2.3.0)
+[[ $got == "$eligible" ]]
+
 # A checkout that is not origin/main is refused.
 git checkout -q main
 git commit --allow-empty -qm 'Unreviewed'

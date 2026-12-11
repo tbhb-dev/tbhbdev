@@ -1,0 +1,6 @@
+---
+tbhbdev_dispatcher_container_name: tbhbdev-dispatcher
+# The NATS and Temporal credentials stay off until an inventory sets them.
+tbhbdev_dispatcher_nats_creds_file: ""
+tbhbdev_dispatcher_temporal_cert_file: ""
+tbhbdev_dispatcher_temporal_key_file: ""

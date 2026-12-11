@@ -23,10 +23,42 @@ def test_dockerfile_pins_postgres_19_and_extensions() -> None:
     assert re.fullmatch(r"postgres:19@sha256:[0-9a-f]{64}", builder)
     assert runtime == builder
     assert "postgresql-server-dev-19" in text
-    assert "--branch PG19/v1.8.0-rc0 https://github.com/apache/age.git" in text
-    assert "https://github.com/timescale/pg_textsearch.git" in text
+    assert "postgresql-server-dev-17" not in text
     assert "pgbackrest" in text
     assert "shared_preload_libraries = 'age,pg_textsearch'" in text
+
+
+def test_dockerfile_pins_each_extension_to_a_version_and_commit() -> None:
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert "postgresql-19-pgvector=1.0.0-1.pgdg13+1" in text
+    assert (
+        "--branch PG19/v1.8.0-rc0 https://github.com/apache/age.git /usr/src/age"
+        in text
+    )
+    assert (
+        'test "$(git -C /usr/src/age rev-parse HEAD)" = '
+        "d03d1cb07aab5919bb6b6019863143d0e46db024" in text
+    )
+    assert (
+        "--branch v1.6.1 https://github.com/timescale/pg_textsearch.git "
+        "/usr/src/pg_textsearch" in text
+    )
+    assert (
+        'test "$(git -C /usr/src/pg_textsearch rev-parse HEAD)" = '
+        "857aa8e74cee744a7893a19d67281517011c64f8" in text
+    )
+
+
+def test_no_file_in_the_app_names_the_17_image() -> None:
+    files = [
+        p
+        for p in APP.rglob("*")
+        if p.is_file() and "tests" not in p.relative_to(APP).parts
+    ]
+    assert files
+    assert [
+        p for p in files if "shared-postgres:17" in p.read_text(errors="replace")
+    ] == []
 
 
 def test_dockerfile_runs_as_999_and_records_source_commit() -> None:
@@ -103,3 +135,25 @@ def test_verify_script_checks_hardening_provisioning_and_pgbackrest() -> None:
     assert "--user 999:999" in text
     assert "provision.sh" in text
     assert "pgbackrest version" in text
+    assert "pg_up 1" in text
+
+
+def test_verify_script_proves_each_extension_with_a_query_and_no_load() -> None:
+    text = VERIFY_SCRIPT.read_text(encoding="utf-8")
+    assert not re.search(r"^\s*LOAD\b", text, re.MULTILINE)
+    assert "shared_preload_libraries=" in text
+    assert '"${image_tag}" postgres -c "${preload}"' in text
+    for statement in (
+        "CREATE EXTENSION vector VERSION '1.0.0';",
+        "CREATE EXTENSION pg_textsearch VERSION '1.6.1';",
+        "CREATE EXTENSION age VERSION '1.8.0';",
+        "USING hnsw (embedding vector_l2_ops)",
+        "ORDER BY embedding <-> '[0.5,0.5,0.5]' LIMIT 5",
+        "USING bm25 (content) WITH (text_config = 'english')",
+        "ORDER BY content <@> 'database system' LIMIT 1",
+        "SET search_path = ag_catalog",
+        "create_graph('scratch_graph')",
+        "MATCH (a:Person)-[:KNOWS]->(b) RETURN a.name, b.name",
+    ):
+        assert statement in text
+    assert "items_embedding_idx" in text

@@ -1,9 +1,9 @@
 ---
-# host_health_workers is a placeholder group: the deployment inventory names the
-# hosts and sets each host's account IDs, host name, and Temporal address.
+# The deployment inventory puts the hosts in the host_health group and sets each
+# host's host_health_worker_* variables, which the role documents.
 #   mise run playbook -- playbooks/host-health.yml --limit HOST --check --diff
 - name: Run the host-health worker
-  hosts: host_health_workers
+  hosts: host_health
   serial: 1
   gather_facts: true
   become: true

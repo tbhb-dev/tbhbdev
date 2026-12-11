@@ -1,1 +1,1 @@
-../lib/rules/diagrams/structurizr/fonts/OFL.txt
+../lib/rules/diagrams/structurizr/third_party/fonts/OFL.txt

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package spool //nolint:testpackage // Test snapshot read errors through readFile.
+package spool //nolint:testpackage // Exercise read errors through the private reader.
 
 import (
 	"encoding/json"
@@ -23,6 +23,8 @@ const (
 	claudeVendor = "claude"
 	invalidClass = "invalid"
 )
+
+var _ error = syscall.Errno(0)
 
 func sample() Snapshot {
 	return Snapshot{
@@ -52,28 +54,37 @@ func TestIdentity(t *testing.T) {
 	assert.False(t, ValidIdentity("unknown", "work"))
 }
 
+// runWriteTestInChild keeps the process-wide umask and file size limit local to each test.
+func runWriteTestInChild(t *testing.T) bool {
+	t.Helper()
+
+	const childEnv = "AGENT_CAPACITY_TEST_SPOOL_WRITE"
+	if os.Getenv(childEnv) == "1" {
+		return false
+	}
+
+	executable, err := os.Executable()
+	require.NoError(t, err)
+
+	child := exec.CommandContext(t.Context(), executable, "-test.run=^"+t.Name()+"$")
+
+	child.Env = append(os.Environ(), childEnv+"=1")
+	output, err := child.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+
+	return true
+}
+
 func TestWriteAtomic(t *testing.T) {
 	t.Parallel()
 
-	const (
-		spoolChildEnv = "AGENT_CAPACITY_TEST_SPOOL_CHILD"
-		replacement   = `{"seven_day":null}`
-	)
-
-	snapshot := sample()
-	snapshot.ObservedAt = snapshot.ObservedAt.In(time.FixedZone("offset", 3600))
-
-	if os.Getenv(spoolChildEnv) == "1" {
-		mask := syscall.Umask(0o200)
-		defer syscall.Umask(mask)
-
-		snapshot.Data = json.RawMessage(replacement)
-		require.NoError(t, Write(".", snapshot))
-
+	if runWriteTestInChild(t) {
 		return
 	}
 
 	dir := filepath.Join(t.TempDir(), "spool")
+	snapshot := sample()
+	snapshot.ObservedAt = snapshot.ObservedAt.In(time.FixedZone("offset", 3600))
 	require.NoError(t, Write(dir, snapshot))
 	path := filepath.Join(dir, "claude-work.json")
 	old, err := os.Open(path)
@@ -81,23 +92,21 @@ func TestWriteAtomic(t *testing.T) {
 
 	defer old.Close()
 
-	executable, err := os.Executable()
-	require.NoError(t, err)
+	mask := syscall.Umask(0o200)
 
-	// The child can change its umask without affecting parallel tests.
-	child := exec.CommandContext(t.Context(), executable, "-test.run=^TestWriteAtomic$")
-	child.Dir = dir
+	t.Cleanup(func() { syscall.Umask(mask) })
 
-	child.Env = append(child.Environ(), spoolChildEnv+"=1")
-
-	output, err := child.CombinedOutput()
-	require.NoError(t, err, "%s", output)
+	snapshot.Data = json.RawMessage(`{"seven_day":null}`)
+	require.NoError(t, Write(dir, snapshot))
 
 	stored, err := os.ReadFile(path)
 	require.NoError(t, err)
 
-	want := `{"observed_at":"1970-01-02T03:46:40Z","vendor":"claude","account":"work","data":{"seven_day":null}}`
-	assert.Equal(t, want, string(stored))
+	const expected = `{"observed_at":"1970-01-02T03:46:40Z","vendor":"claude","account":"work","data":{"seven_day":null}}`
+
+	if string(stored) != expected {
+		t.Fatalf("stored snapshot = %q, want %q", stored, expected)
+	}
 
 	var previous Snapshot
 	require.NoError(t, json.NewDecoder(old).Decode(&previous))
@@ -108,7 +117,6 @@ func TestWriteAtomic(t *testing.T) {
 	assert.Empty(t, failures)
 
 	snapshot.ObservedAt = snapshot.ObservedAt.UTC()
-	snapshot.Data = json.RawMessage(replacement)
 	assert.Equal(t, []Snapshot{snapshot}, got)
 
 	info, err := os.Stat(path)
@@ -125,6 +133,44 @@ func TestWriteAtomic(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "claude-work.json", entries[0].Name())
+}
+
+func TestWritePreservesSnapshotOnWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	if runWriteTestInChild(t) {
+		return
+	}
+
+	dir := t.TempDir()
+	snapshot := sample()
+	require.NoError(t, Write(dir, snapshot))
+	path := filepath.Join(dir, "claude-work.json")
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	var limit syscall.Rlimit
+	require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit))
+	t.Cleanup(func() { require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit)) })
+
+	small := limit
+	small.Cur = 1
+	require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &small))
+
+	snapshot.Data = json.RawMessage(`{"seven_day":null}`)
+	require.ErrorIs(t, Write(dir, snapshot), syscall.EFBIG)
+
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1)
 }
 
 func TestWriteFailures(t *testing.T) {
@@ -148,35 +194,6 @@ func TestWriteFailures(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Len(t, entries, 2)
-}
-
-func TestWriteFailurePreservesSnapshot(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	snapshot := sample()
-	require.NoError(t, Write(dir, snapshot))
-	path := filepath.Join(dir, "claude-work.json")
-	previous, err := os.ReadFile(path)
-	require.NoError(t, err)
-	info, err := os.Stat(dir)
-	require.NoError(t, err)
-
-	mode := info.Mode().Perm()
-
-	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, mode)) })
-	require.NoError(t, os.Chmod(dir, mode&^0o200))
-
-	snapshot.Data = json.RawMessage(`{"seven_day":null}`)
-	require.ErrorIs(t, Write(dir, snapshot), os.ErrPermission)
-
-	stored, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, previous, stored)
-
-	info, err = os.Stat(path)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 func TestRead(t *testing.T) {
