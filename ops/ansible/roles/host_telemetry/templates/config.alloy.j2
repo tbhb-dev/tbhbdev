@@ -121,6 +121,54 @@ loki.source.file "bypass_merge" {
     sync_period = "10s"
   }
 }
+{% for entry in host_telemetry_log_files %}
+
+// Listed log file {{ loop.index }}, sent as service {{ entry.service_name }}.
+loki.source.file "listed_{{ loop.index }}" {
+  targets = [{
+    __path__     = "{{ entry.path }}",
+    host         = constants.hostname,
+    service_name = "{{ entry.service_name }}",
+  }]
+  forward_to = [{{ 'loki.process.listed_%d.receiver' % loop.index if entry.format | default('') == 'otel-json' else 'otelcol.receiver.loki.default.receiver' }}]
+}
+{% if entry.format | default('') == 'otel-json' %}
+
+// Each line is one JSON record. The record's time becomes the entry time,
+// its body the line, and its severity, service name, and namespace labels
+// that the transform below moves to their OpenTelemetry fields.
+loki.process "listed_{{ loop.index }}" {
+  stage.json {
+    expressions = {
+      time         = "time",
+      severity     = "severity",
+      service_name = "service_name",
+      namespace    = "namespace",
+      body         = "body",
+    }
+  }
+
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+
+  stage.labels {
+    values = {
+      severity          = "",
+      service_name      = "",
+      service_namespace = "namespace",
+    }
+  }
+
+  stage.output {
+    source = "body"
+  }
+
+  forward_to = [otelcol.receiver.loki.default.receiver]
+}
+{% endif %}
+{% endfor %}
 
 otelcol.receiver.loki "default" {
   output {
@@ -137,6 +185,12 @@ otelcol.processor.transform "default" {
     statements = [
       `set(resource.attributes["service.name"], attributes["service_name"]) where attributes["service_name"] != nil`,
       `delete_key(attributes, "service_name")`,
+{% if host_telemetry_log_files | selectattr('format', 'eq', 'otel-json') | list %}
+      `set(resource.attributes["service.namespace"], attributes["service_namespace"]) where attributes["service_namespace"] != nil`,
+      `delete_key(attributes, "service_namespace")`,
+      `set(severity_text, attributes["severity"]) where attributes["severity"] != nil`,
+      `delete_key(attributes, "severity")`,
+{% endif %}
     ]
   }
 

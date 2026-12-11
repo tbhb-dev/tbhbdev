@@ -1,6 +1,7 @@
 """Check the system-call recorder's log stream in the host telemetry template."""
 
 import hashlib
+import re
 from pathlib import Path
 
 from jinja2 import Template
@@ -89,3 +90,93 @@ def test_bypass_merge_audit_file_is_shipped_with_its_own_job() -> None:
     assert (
         '  file_match {\n    enabled     = true\n    sync_period = "10s"\n  }'
     ) in block
+
+
+def listed_block(config: str, name: str) -> str:
+    return config.split(f'loki.source.file "{name}" {{', 1)[1].split("\n}", 1)[0]
+
+
+def test_two_listed_files_become_two_blocks_with_their_service_names() -> None:
+    config = render(
+        host_telemetry_recorder_log=False,
+        host_telemetry_log_files=[
+            {"path": "/var/log/first.log", "service_name": "first-service"},
+            {"path": "/var/log/second.log", "service_name": "second-service"},
+        ],
+    )
+    first, second = listed_block(config, "listed_1"), listed_block(config, "listed_2")
+    assert '__path__     = "/var/log/first.log",' in first
+    assert 'service_name = "first-service",' in first
+    assert "host         = constants.hostname," in first
+    assert '__path__     = "/var/log/second.log",' in second
+    assert 'service_name = "second-service",' in second
+    assert "host         = constants.hostname," in second
+    assert "forward_to = [otelcol.receiver.loki.default.receiver]" in first
+    assert 'loki.process "listed_' not in config
+    assert config.count('loki.source.file "listed_') == 2
+
+
+def test_the_default_list_renders_the_same_as_no_list() -> None:
+    assert render(host_telemetry_log_files=[]) == render()
+    assert "listed_" not in render(host_telemetry_log_files=[])
+    assert "service.namespace" not in render(host_telemetry_log_files=[])
+
+
+def test_an_otel_json_record_maps_to_time_severity_service_namespace_and_body() -> None:
+    config = render(
+        host_telemetry_log_files=[
+            {
+                "path": "/var/log/settings.jsonl",
+                "service_name": "fallback",
+                "format": "otel-json",
+            }
+        ],
+    )
+    assert "forward_to = [loki.process.listed_1.receiver]" in listed_block(
+        config, "listed_1"
+    )
+    process = config.split('loki.process "listed_1" {', 1)[1].split("\n}\n", 1)[0]
+
+    record = {
+        "time": "2026-12-11T10:20:30.123456789Z",
+        "severity": "ERROR",
+        "service_name": "settings-job",
+        "namespace": "agent-config",
+        "body": "fetch failed",
+        "extra": "ignored",
+    }
+    # Read the JSON stage's expressions the way Alloy does: each extracted
+    # name takes the record key its expression names.
+    expressions = re.findall(
+        r'^\s+(\w+)\s+= "(\w+)",$',
+        process.split("stage.json {", 1)[1].split("\n  }", 1)[0],
+        re.MULTILINE,
+    )
+    extracted = {name: record[key] for name, key in expressions}
+    assert set(extracted) == {"time", "severity", "service_name", "namespace", "body"}
+
+    timestamp = process.split("stage.timestamp {", 1)[1].split("}", 1)[0]
+    assert 'source = "time"' in timestamp
+    assert 'format = "RFC3339Nano"' in timestamp
+    assert extracted["time"] == record["time"]
+
+    labels = dict(
+        re.findall(
+            r'^\s+(\w+)\s+= "(\w*)",$',
+            process.split("stage.labels {", 1)[1].split("\n  }", 1)[0],
+            re.MULTILINE,
+        )
+    )
+    assert {name: extracted[source or name] for name, source in labels.items()} == {
+        "severity": "ERROR",
+        "service_name": "settings-job",
+        "service_namespace": "agent-config",
+    }
+    assert 'source = "body"' in process.split("stage.output {", 1)[1]
+    assert extracted["body"] == "fetch failed"
+
+    # The shared transform moves the labels to their OpenTelemetry fields.
+    assert (
+        'set(resource.attributes["service.namespace"], attributes["service_namespace"])'
+    ) in config
+    assert 'set(severity_text, attributes["severity"])' in config
