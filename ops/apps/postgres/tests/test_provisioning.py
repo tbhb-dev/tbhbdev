@@ -52,6 +52,26 @@ def test_provision_sql_databases_grants_and_revokes() -> None:
         )
 
 
+def test_provision_sql_grants_app_and_ro_roles_on_tables() -> None:
+    sql = PROVISION_SQL.read_text(encoding="utf-8")
+    for client in ("factory", "gateway", "graph"):
+        app, ro, owner = f"{client}_app", f"{client}_ro", f"{client}_owner"
+        crud = "SELECT, INSERT, UPDATE, DELETE"
+        assert f"GRANT {crud} ON ALL TABLES IN SCHEMA public TO {app};" in sql
+        assert f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {ro};" in sql
+        assert re.search(
+            rf"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA public\s+"
+            rf"GRANT {crud} ON TABLES TO {app};",
+            sql,
+        )
+        assert re.search(
+            rf"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA public\s+"
+            rf"GRANT SELECT ON TABLES TO {ro};",
+            sql,
+        )
+        assert not re.search(rf"GRANT [^;]*(INSERT|UPDATE|DELETE)[^;]* TO {ro}\b", sql)
+
+
 def test_provision_sql_logins_limits_timeouts_and_infra() -> None:
     sql = PROVISION_SQL.read_text(encoding="utf-8")
     assert "SET password_encryption = 'scram-sha-256';" in sql
@@ -206,3 +226,10 @@ def test_verify_sh_checks_idempotent_provisioning() -> None:
     assert "provision.sh" in text
     assert "pg_database" in text
     assert "pg_authid" in text
+
+
+def test_verify_sh_checks_table_grants() -> None:
+    text = VERIFY_SH.read_text(encoding="utf-8")
+    assert "public.legacy" in text
+    assert "_ro could insert" in text
+    assert "_app could create a table" in text

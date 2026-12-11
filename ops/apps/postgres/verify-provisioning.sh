@@ -67,8 +67,17 @@ run_provisioning() {
   POSTGRES_CONTAINER="${container_name}" "${script_dir}/provision.sh"
 }
 
+client_sql() {
+  local role=$1 db=$2
+  shift 2
+  docker exec -i "${container_name}" psql -U "${role}" -d "${db}" -At -v ON_ERROR_STOP=1 "$@"
+}
+
 run_provisioning
 first_snapshot=$(snapshot_state)
+# A table that exists before the next provisioning run, with its grants removed.
+client_sql factory_owner factory -c 'CREATE TABLE public.legacy (id int)'
+client_sql factory_owner factory -c 'REVOKE ALL ON public.legacy FROM factory_app, factory_ro'
 run_provisioning
 second_snapshot=$(snapshot_state)
 
@@ -77,3 +86,20 @@ if [[ "${first_snapshot}" != "${second_snapshot}" ]]; then
   echo "Second provisioning run changed server state." >&2
   exit 1
 fi
+
+for client in factory gateway graph; do
+  client_sql "${client}_owner" "${client}" -c 'CREATE TABLE public.items (id int)'
+  client_sql "${client}_app" "${client}" -c 'INSERT INTO public.items VALUES (1)'
+  client_sql "${client}_ro" "${client}" -c 'SELECT id FROM public.items' >/dev/null
+  if client_sql "${client}_ro" "${client}" -c 'INSERT INTO public.items VALUES (2)' 2>/dev/null; then
+    echo "${client}_ro could insert." >&2
+    exit 1
+  fi
+  if client_sql "${client}_app" "${client}" -c 'CREATE TABLE public.denied (id int)' 2>/dev/null; then
+    echo "${client}_app could create a table." >&2
+    exit 1
+  fi
+done
+
+client_sql factory_app factory -c 'INSERT INTO public.legacy VALUES (1)'
+client_sql factory_ro factory -c 'SELECT id FROM public.legacy' >/dev/null
