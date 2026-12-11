@@ -62,6 +62,8 @@ filegroup(
         "//factory/cli/internal/adapters/githubrepo:repo_files",
         "//factory/cli/internal/adapters/worktree:repo_files",
         "//factory/cli/internal/cli:repo_files",
+        "//factory/cli/internal/cmd/issue:repo_files",
+        "//factory/cli/internal/cmd/pr:repo_files",
         "//factory/cli/internal/cmd/review:repo_files",
         "//factory/cli/internal/contentports:repo_files",
         "//factory/cli/internal/contentschemas:repo_files",

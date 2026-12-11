@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
+	contentref "go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
@@ -128,9 +129,9 @@ type Courier struct {
 	Client *Client
 }
 
-// Write sends a sealed issue. The issue's title is the first level-1 heading of the sealed body,
-// and the rest of the body is the issue text. It returns the number of the created or updated
-// issue.
+// Write sends a sealed issue, or a pull request edit or title change. The title is the first
+// level-1 heading of the sealed body, and the rest of the body is the text. It returns the number
+// of the created or updated issue or pull request.
 func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
 	result, err := c.Client.Write(ctx, payloadOf(sealed))
 	if err != nil {
@@ -168,6 +169,15 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 
 	reference := sealed.Ref()
 
+	op := contentports.OpIssue
+
+	switch reference.Kind {
+	case contentref.Pull:
+		op = contentports.OpPREdit
+	case contentref.PullTitle:
+		op = contentports.OpPRTitle
+	}
+
 	return contentports.Payload{
 		Title: sealed.Title(),
 		Body:  string(body),
@@ -175,7 +185,7 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 		Base:  "",
 		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
 		Seen:  sealed.Seen(),
-		Op:    contentports.OpIssue,
+		Op:    op,
 	}
 }
 
