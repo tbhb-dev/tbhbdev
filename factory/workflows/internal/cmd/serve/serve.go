@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"time"
@@ -32,7 +33,11 @@ func Handler(version string) http.Handler {
 	mux.HandleFunc("GET /version", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte(version + "\n"))
+
+		_, err := io.WriteString(writer, version+"\n")
+		if err != nil {
+			return
+		}
 	})
 
 	return http.MaxBytesHandler(mux, maxBodyBytes)
