@@ -10,6 +10,23 @@ status: draft
 
 The `nats` role installs the pinned `nats-server` release and runs it as a JetStream voter under systemd. The `single` host class instead runs one server, not clustered, with JetStream in a container, beside any other server on the host. This file records the role's known breaches of the [security standard](../../../../docs/standards/security.md). Each entry gives what it covers, why it stands, and how to undo it.
 
+## Start storage servers at boot
+
+The storage role installs `/usr/local/bin/nats-start-on-boot.sh`. At boot, the script checks for the overlay address before trying Docker. It retries every five seconds if the address is missing or Docker fails to start the container, and exits unsuccessfully after 60 attempts.
+
+On each storage server, open **Task Scheduler** in DiskStation Manager and choose **Create > Triggered Task > User-defined script**. Set the user to **root** and the event to **Boot-up**. Enable the task with this command.
+
+```sh
+/bin/sh /usr/local/bin/nats-start-on-boot.sh
+```
+
+After a cold restart of one storage server, check that the task succeeded and run these commands on that server. Use the configured port if it differs from `8222`. Confirm that the route list includes the expected voters before restarting another storage server.
+
+```sh
+curl -fsS http://127.0.0.1:8222/healthz
+curl -fsS http://127.0.0.1:8222/routez
+```
+
 ## Security debt
 
 ### Plain traffic across the overlay network
