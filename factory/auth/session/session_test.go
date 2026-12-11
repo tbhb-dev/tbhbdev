@@ -4,6 +4,7 @@
 package session_test
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -119,5 +120,49 @@ func TestParseSetCookieRejectsDomain(t *testing.T) {
 	_, err := session.ParseSetCookie(header)
 	if err == nil {
 		t.Error("cookie with a Domain attribute accepted")
+	}
+}
+
+func TestSignInFlowCookie(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(1_000, 0).UTC()
+	keys := loadKeys(t, oldKey)
+
+	flow, cookie, err := session.NewFlow(keys, "/runs?page=2", now)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	if len(flow.Verifier) < 43 || flow.State == "" || flow.ReturnPath != "/runs?page=2" {
+		t.Fatal("invalid state or PKCE verifier")
+	}
+
+	expires := now.Add(10 * time.Minute)
+	if cookie.Name != session.FlowCookieName || !strings.HasPrefix(cookie.Name, "__Host-") ||
+		!cookie.Expires.Equal(expires) {
+		t.Errorf("cookie = %+v", cookie)
+	}
+
+	opened, err := session.OpenFlow(loadKeys(t, newKey, oldKey), cookie.Value, flow.State, now)
+	if err != nil || opened != flow {
+		t.Errorf("open flow = %+v, %v", opened, err)
+	}
+
+	_, err = session.OpenFlow(keys, cookie.Value, "wrong-state", now)
+	if !errors.Is(err, session.ErrInvalid) {
+		t.Errorf("wrong state error = %v", err)
+	}
+
+	_, err = session.OpenFlow(keys, cookie.Value, flow.State, expires)
+	if !errors.Is(err, session.ErrInvalid) {
+		t.Errorf("expired flow error = %v", err)
+	}
+
+	_, err = session.Open(keys, cookie.Value, now)
+	if !errors.Is(err, session.ErrInvalid) {
+		t.Errorf("opening a flow as a session returned %v", err)
 	}
 }

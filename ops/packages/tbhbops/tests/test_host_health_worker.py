@@ -33,14 +33,14 @@ CONTEXT = {
     "host_health_worker_renew_root": "/fake/root.pem",
     "host_health_worker_container": True,
     "host_health_worker_image": "registry.example.invalid/busybox@sha256:fake",
-    "host_health_worker_volume": "/volume1",
+    "host_health_worker_disks": ["/volume1", "/volume2"],
     "host_health_worker_extra_hosts": {"temporal.example.invalid": "192.0.2.10"},
 }
 
 
-def _render(name: str) -> str:
+def _render(name: str, **overrides: object) -> str:
     return Template((ROLE / "templates" / name).read_text(encoding="utf-8")).render(
-        **CONTEXT
+        **{**CONTEXT, **overrides}
     )
 
 
@@ -92,12 +92,13 @@ def test_only_the_schedule_playbook_applies_the_schedule() -> None:
     (play,) = yaml.safe_load(schedule)
     (task,) = play["tasks"]
     argv = task["ansible.builtin.command"]["argv"]
-    assert argv[1:3] == ["schedule", "apply"]
+    assert "'schedule', 'apply'" in argv
+    assert "--tls-ca" in play["vars"]["host_health_tls_args"]
     assert not {"systemd", "launchctl", "restart", "role"} & set(schedule.split())
 
 
-def _definition() -> dict:
-    return yaml.safe_load(_render("compose.yaml.j2"))
+def _definition(**overrides: object) -> dict:
+    return yaml.safe_load(_render("compose.yaml.j2", **overrides))
 
 
 def test_container_joins_only_its_bridge_network_and_pins_names() -> None:
@@ -129,12 +130,61 @@ def test_container_runs_the_mounted_binary_with_four_mounts_and_a_list_health_ch
         "/var/lib/temporal-health",
         "/fake/ca.pem",
         "/volume1",
+        "/volume2",
     }
     writable = [target for target, m in mounts.items() if not m.get("read_only")]
     assert writable == ["/var/lib/temporal-health"]
     test = worker["healthcheck"]["test"]
     assert test[0] == "CMD"
     assert test[-1] == "http://127.0.0.1:8080/readyz"
+
+
+def test_container_mounts_each_disk_read_only_and_omits_the_flag_by_default() -> None:
+    worker = _definition()["services"]["worker"]
+    assert "--disk-mount" not in " ".join(worker["command"])
+    mounts = {m["target"]: m for m in worker["volumes"]}
+    for disk in ("/volume1", "/volume2"):
+        assert mounts[disk] == {
+            "type": "bind",
+            "source": disk,
+            "target": disk,
+            "read_only": True,
+        }
+
+
+def test_container_passes_each_disk_as_a_flag_when_the_release_supports_it() -> None:
+    worker = _definition(host_health_worker_disk_mount_flag=True)["services"]["worker"]
+    command = " ".join(worker["command"])
+    for disk in ("/volume1", "/volume2"):
+        assert f"--disk-mount {disk}" in command
+
+
+def test_without_a_ca_every_template_runs_plaintext_and_drops_the_ca_mount() -> None:
+    plain = {"host_health_worker_tls_ca": ""}
+    unit = _render("host-health-worker.service.j2", **plain)
+    plist = _render("dev.tbhb.host-health-worker.plist.j2", **plain)
+    worker = _definition(**plain)["services"]["worker"]
+    command = " ".join(worker["command"])
+    for text in (unit, plist, command):
+        assert "--tls-" not in text
+        assert "--host host-a" in text or "<string>--host</string>" in text
+    assert [m["target"] for m in worker["volumes"]] == [
+        "/usr/local/bin/host-health",
+        "/var/lib/temporal-health",
+        "/volume1",
+        "/volume2",
+    ]
+
+
+def test_with_a_ca_every_template_keeps_the_certificate_flags() -> None:
+    unit = _render("host-health-worker.service.j2")
+    plist = _render("dev.tbhb.host-health-worker.plist.j2")
+    command = " ".join(_definition()["services"]["worker"]["command"])
+    for flag in ("--tls-ca /fake/ca.pem", "--tls-cert /var", "--tls-key /var"):
+        assert flag in unit
+        assert flag in command
+    for flag in ("--tls-ca", "/fake/ca.pem", "--tls-cert", "--tls-key"):
+        assert f"<string>{flag}</string>" in plist
 
 
 def test_container_is_unprivileged_with_a_read_only_root() -> None:

@@ -21,7 +21,7 @@ from tbhbdev import command as cli_command
 from tbhbdev import userconfig
 from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import command as hc
-from tbhbdev.support import ssh
+from tbhbdev.support import host_tools, ssh
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -215,9 +215,7 @@ def test_check_launch_requirements(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", str(tmp_path))
-    monkeypatch.setattr(
-        hc.host_tools, "account_path", Mock(return_value=(str(tmp_path),))
-    )
+    monkeypatch.setattr(host_tools, "account_path", Mock(return_value=(str(tmp_path),)))
     for name in ("codex", "claude", "agy"):
         if name != missing:
             write_fake(tmp_path / name, "")
@@ -276,7 +274,7 @@ def test_exit_codes(
     code: int,
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(hc.host_tools, "resolve", Mock(return_value="/bin/harness"))
+    monkeypatch.setattr(host_tools, "resolve", Mock(return_value="/bin/harness"))
     references = SimpleNamespace(account=hc.getpass.getuser())
     monkeypatch.setattr(
         hc.settings, "load", lambda: SimpleNamespace(credentials=(references,))

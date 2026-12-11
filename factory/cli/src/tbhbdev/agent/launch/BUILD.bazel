@@ -34,7 +34,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:design_context",
-        "//factory/cli/src/tbhbdev/agent:host_tools",
         "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent:settings",
@@ -54,6 +53,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:worker_identity",
         "//factory/cli/src/tbhbdev/scan_config:source",
         "//factory/cli/src/tbhbdev/support:arguments",
+        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:ssh",
     ],
 )
