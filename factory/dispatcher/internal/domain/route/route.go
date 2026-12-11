@@ -246,7 +246,7 @@ func routingFields(body map[string]any) (map[string]string, []string) {
 		"action": text(body["action"]), "branch": branch(body),
 		"sender":   text(child(body, "sender")["login"]),
 		"head_sha": text(child(child(body, "pull_request"), "head")["sha"]),
-		"number":   text(body["number"]), "workflowid": text(body["workflowid"]),
+		"number":   number(body), "workflowid": text(body["workflowid"]),
 		"correlationid": text(body["correlationid"]), "causationid": text(body["causationid"]),
 	}
 	fields := make(map[string]string, len(all))
@@ -291,6 +291,16 @@ func child(body map[string]any, name string) map[string]any {
 	}
 
 	return value
+}
+
+// number returns the pull request number. A projected GitHub delivery keeps it
+// only under pull_request, not at the top level.
+func number(body map[string]any) string {
+	if value := text(body["number"]); value != "" {
+		return value
+	}
+
+	return text(child(body, "pull_request")["number"])
 }
 
 func branch(body map[string]any) string {

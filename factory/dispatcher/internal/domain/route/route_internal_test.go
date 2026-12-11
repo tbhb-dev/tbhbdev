@@ -145,6 +145,18 @@ func TestRedeliverySkipsParkedRuleAndOffStartsNothing(t *testing.T) {
 	}
 }
 
+func TestProjectedPullRequestKeepsItsNumber(t *testing.T) {
+	t.Parallel()
+
+	payload := `{"truncated":true,"action":"synchronize","pull_request":{"number":34},"sender":{"login":"octo"}}`
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(github, pullReq, payload), 1)
+
+	if len(temporal.calls) != 1 || temporal.calls[0].WorkflowID != "pr/tbhb-dev/tbhbdev/34" {
+		t.Fatalf("calls = %v, want one call with workflow ID pr/tbhb-dev/tbhbdev/34", temporal.calls)
+	}
+}
+
 func TestBackoffCapsAtFiveMinutes(t *testing.T) {
 	t.Parallel()
 
