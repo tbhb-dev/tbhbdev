@@ -32,7 +32,7 @@ None.
 
 ## How it's checked
 
-Reviewers check each change against the rules and cite the rule ID in each finding. A rule that names a planned gate uses pull request review until that gate merges.
+Reviewers check each change against the rules and cite the rule ID in each finding. A rule with a planned gate uses pull request review until that gate merges.
 
 ## Exceptions
 

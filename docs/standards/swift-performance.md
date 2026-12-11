@@ -3,7 +3,7 @@ type: Standard
 id: swift-performance
 practice: software-development
 title: Swift performance standard
-description: Set how Swift code measures performance and gates it.
+description: Set how Swift code measures performance.
 status: active
 owner: tools
 updated: "2026-12-11"
@@ -13,7 +13,7 @@ updated: "2026-12-11"
 
 ## Purpose
 
-Set how Swift code measures performance and gates it. Stable rule IDs (`swift-performance-NNN`) let reviews and checks cite the same obligation as wording evolves.
+Set how Swift code measures performance. Stable rule IDs (`swift-performance-NNN`) let reviews and checks cite the same obligation as wording evolves.
 
 ## Scope
 
@@ -32,7 +32,7 @@ None.
 
 ## How it's checked
 
-Reviewers check each change against the rules and cite the rule ID in each finding. A rule that names a planned gate uses pull request review until that gate merges.
+Reviewers check each change against the rules and cite the rule ID in each finding. A rule with a planned gate uses pull request review until that gate merges.
 
 ## Exceptions
 
