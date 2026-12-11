@@ -12,7 +12,8 @@ from tbhbdev.support.process import Outcome, Result, run
 lazy from tbhbdev.support.json import JSON
 
 SCHEMA_VERSION = 1
-SCHEMAS = Path(__file__).resolve().parents[3] / "schemas"
+# Symlinks to factory/cli/schemas, which the wheel carries as files.
+SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
 _BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
 WORK_VARIANTS = {
     "chore",
