@@ -106,7 +106,8 @@ func TestCreateSendsTheIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if sent := srv.sentSnapshot()["POST /repos/o/n/issues"]; got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
+	sent := srv.sentSnapshot()["POST /repos/o/n/issues"]
+	if got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
 		t.Fatalf("sent = %q, result = %+v", sent, got)
 	}
 }
@@ -245,8 +246,10 @@ func TestNumberedWritesRefuseAMovedTarget(t *testing.T) {
 
 		_, err := srv.client.Write(t.Context(), payload)
 
-		var failure *contentports.Error
 		sent := srv.sentSnapshot()
+
+		var failure *contentports.Error
+
 		if !errors.As(err, &failure) || failure.Code != contentports.CodeStale || len(sent) != 0 {
 			t.Fatalf("op %d: err = %v, sent = %v, want a content.stale refusal and no write", kind, err, sent)
 		}
