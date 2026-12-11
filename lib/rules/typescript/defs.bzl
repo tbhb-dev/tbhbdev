@@ -4,6 +4,7 @@
 """Public API of tbhb_rules_typescript."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load(
     "//private:checks.bzl",
     _biome_test = "biome_test",
@@ -35,9 +36,21 @@ def vite_build(name, srcs, node_modules, tool, **kwargs):
         tool: The consumer's Vite executable.
         **kwargs: Passed to js_run_binary.
     """
+
+    # Vite reads tsconfig.json, so its `"extends": "@tbhb/tsconfig/browser.json"`
+    # must resolve in the app's node_modules, as it does under the launcher.
+    tsconfig = name + "_tsconfig"
+    copy_to_directory(
+        name = tsconfig,
+        srcs = [Label("//:launcher_data")],
+        include_external_repositories = ["*"],
+        include_srcs_patterns = ["**/tsconfig/*.json"],
+        replace_prefixes = {"tsconfig": ""},
+        out = "node_modules/@tbhb/tsconfig",
+    )
     js_run_binary(
         name = name,
-        srcs = srcs + [node_modules],
+        srcs = srcs + [node_modules, ":" + tsconfig],
         args = ["build", "--outDir", name],
         chdir = native.package_name(),
         out_dirs = [name],
