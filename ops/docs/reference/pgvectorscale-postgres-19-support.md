@@ -8,6 +8,8 @@ type: Reference
 
 # pgvectorscale support for Postgres 19
 
+<!-- cspell:words pgvectorscale pgrx -->
+
 ## Answer
 
 No tagged `pgvectorscale` release lists Postgres 19 as supported, as of 2026-12-11. The question stays open. The shared Postgres image cannot pin a release tag for `pgvectorscale` yet.
