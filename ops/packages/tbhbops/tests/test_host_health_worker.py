@@ -92,7 +92,8 @@ def test_only_the_schedule_playbook_applies_the_schedule() -> None:
     (play,) = yaml.safe_load(schedule)
     (task,) = play["tasks"]
     argv = task["ansible.builtin.command"]["argv"]
-    assert argv[1:3] == ["schedule", "apply"]
+    assert "'schedule', 'apply'" in argv
+    assert "--tls-ca" in play["vars"]["host_health_tls_args"]
     assert not {"systemd", "launchctl", "restart", "role"} & set(schedule.split())
 
 
