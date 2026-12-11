@@ -138,18 +138,24 @@ def test_container_runs_the_mounted_binary_with_four_mounts_and_a_list_health_ch
     assert test[-1] == "http://127.0.0.1:8080/readyz"
 
 
-def test_container_mounts_each_disk_read_only_and_passes_it_as_a_flag() -> None:
+def test_container_mounts_each_disk_read_only_and_omits_the_flag_by_default() -> None:
     worker = _definition()["services"]["worker"]
-    command = " ".join(worker["command"])
+    assert "--disk-mount" not in " ".join(worker["command"])
     mounts = {m["target"]: m for m in worker["volumes"]}
     for disk in ("/volume1", "/volume2"):
-        assert f"--disk-mount {disk}" in command
         assert mounts[disk] == {
             "type": "bind",
             "source": disk,
             "target": disk,
             "read_only": True,
         }
+
+
+def test_container_passes_each_disk_as_a_flag_when_the_release_supports_it() -> None:
+    worker = _definition(host_health_worker_disk_mount_flag=True)["services"]["worker"]
+    command = " ".join(worker["command"])
+    for disk in ("/volume1", "/volume2"):
+        assert f"--disk-mount {disk}" in command
 
 
 def test_without_a_ca_every_template_runs_plaintext_and_drops_the_ca_mount() -> None:

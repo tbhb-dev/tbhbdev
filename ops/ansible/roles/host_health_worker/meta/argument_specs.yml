@@ -94,7 +94,13 @@ argument_specs:
         type: list
         elements: path
         default: [/volume1]
-        description: Disks that the worker checks, each mounted read-only into the container and passed as --disk-mount.
+        description: Disks that the container mounts read-only.
+      host_health_worker_disk_mount_flag:
+        type: bool
+        default: false
+        description: >-
+          Also pass each disk as --disk-mount. Set it only with a worker release that
+          registers the flag, because a worker without it exits at argument parsing.
       host_health_worker_version:
         type: str
         required: true

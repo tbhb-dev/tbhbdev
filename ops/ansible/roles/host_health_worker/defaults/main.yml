@@ -19,5 +19,7 @@ host_health_worker_container: false
 host_health_worker_extra_hosts: {}
 # Empty runs the worker over plaintext, with no certificate flags and no CA mount.
 host_health_worker_tls_ca: ""
-# The storage disks the worker checks, each mounted read-only and passed as --disk-mount.
+# The storage disks that the container mounts read-only.
 host_health_worker_disks: [/volume1]
+# True also passes each disk as --disk-mount. Set it only with a worker release that registers the flag.
+host_health_worker_disk_mount_flag: false

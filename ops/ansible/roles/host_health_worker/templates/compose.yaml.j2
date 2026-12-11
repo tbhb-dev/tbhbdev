@@ -17,10 +17,12 @@ services:
       - --tls-key
       - {{ host_health_worker_state_dir }}/client.key
 {% endif %}
+{% if host_health_worker_disk_mount_flag %}
 {% for disk in host_health_worker_disks %}
       - --disk-mount
       - {{ disk }}
 {% endfor %}
+{% endif %}
       - --health-address
       - {{ host_health_worker_health_address }}
 {% if host_health_worker_renew_url | length > 0 %}
