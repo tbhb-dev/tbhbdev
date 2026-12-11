@@ -55,7 +55,7 @@ go_fix_test(
     srcs = GO_TARGETS,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
-    proxy = "@host_health_go_mod_proxy//:proxy",
+    proxy = "@workflows_go_mod_proxy//:proxy",
     siblings = ["//factory/support:go.mod"],
 )
 
@@ -76,7 +76,7 @@ go_mod_scan_test(
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
-    proxy = "@host_health_go_mod_proxy//:proxy",
+    proxy = "@workflows_go_mod_proxy//:proxy",
     siblings = ["//factory/support:go.mod"],
 )
 
@@ -88,7 +88,7 @@ go_mod_tidy_test(
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
-    proxy = "@host_health_go_mod_proxy//:proxy",
+    proxy = "@workflows_go_mod_proxy//:proxy",
     siblings = ["//factory/support:go.mod"],
 )
 
@@ -98,7 +98,7 @@ govulncheck_test(
     cacheable = True,
     go_mod = ":go.mod",
     go_sum = ":go.sum",
-    proxy = "@host_health_go_mod_proxy//:proxy",
+    proxy = "@workflows_go_mod_proxy//:proxy",
     siblings = ["//factory/support:go.mod"],
 )
 
