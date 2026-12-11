@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev.agent import credentials, host_tools, push, runfiles
+from tbhbdev.agent import credentials, push, runfiles
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES, PR
 from tbhbdev.agent.run_host.publication_plan import branch_name
@@ -21,7 +21,7 @@ from tbhbdev.pull_request.body import UNFINISHED_MARK
 from tbhbdev.pull_request.description import trailer_lines
 from tbhbdev.pull_request.draft import Checked
 from tbhbdev.pull_request.metadata import remote_head
-from tbhbdev.support import pr_title
+from tbhbdev.support import host_tools, pr_title
 from tbhbdev.support.github import tls as github_tls
 
 if TYPE_CHECKING:

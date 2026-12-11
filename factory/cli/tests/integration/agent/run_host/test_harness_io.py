@@ -28,12 +28,12 @@ from tbhbdev.agent import (
     bazel_servers,
     credentials,
     gh_refresh,
-    host_tools,
     process_group,
     render,
     run_stop_hook,
     runfiles,
 )
+from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.model import (
     OS,
     Harness,
@@ -49,6 +49,7 @@ from tbhbdev.agent.run_host import preflight as host_preflight
 from tbhbdev.identity.commit.policy import RUN_MODEL_ENV
 from tbhbdev.identity.records import sha256_64
 from tbhbdev.identity.trailers import start_ok
+from tbhbdev.support import host_tools
 from tbhbdev.support.model import LAUNCH_VERSION_ENV
 from tbhbdev.testing.builders.agent_host_example import (
     constant,
@@ -354,7 +355,7 @@ def test_tmux_server_and_parent_markers_do_not_reach_a_harness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: Harness
 ) -> None:
     operating_system = OS.MACOS if sys.platform == "darwin" else OS.LINUX
-    with host_tools.configured(host_settings(), operating_system):
+    with agent_host_tools.configured(host_settings(), operating_system):
         try:
             tmux = host_tools.resolve("tmux")
         except Invalid:

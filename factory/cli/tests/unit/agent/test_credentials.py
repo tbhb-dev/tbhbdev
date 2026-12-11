@@ -8,11 +8,12 @@ from unittest.mock import Mock
 import pytest
 
 from tbhbdev import secrets
-from tbhbdev.agent import credentials, host_tools
+from tbhbdev.agent import credentials
 from tbhbdev.agent.model import Invalid
 from tbhbdev.content import issue_client, issues
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders import agent_host_example as ex
 lazy from tbhbdev.support.json import Json
 

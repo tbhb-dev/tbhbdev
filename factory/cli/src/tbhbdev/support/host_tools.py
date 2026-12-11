@@ -1,11 +1,69 @@
-"""Walk the directories and links of an executable path."""
+"""Resolve host executables independently of the caller's search path."""
 
+import shutil
 from collections import deque
+from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tbhbdev.support.model import Invalid
+
 if TYPE_CHECKING:
     from collections.abc import Generator
+
+
+host_search: ContextVar[str] = ContextVar(
+    "host_search", default="/usr/bin:/bin:/usr/sbin:/sbin"
+)
+
+
+def search() -> str:
+    return host_search.get()
+
+
+def account_path(home: str) -> tuple[str, ...]:
+    """Search the account's tool directories without sandbox settings."""
+    return (
+        f"{home}/.local/bin",
+        f"{home}/.local/gh-bin",
+        f"{home}/.bun/bin",
+        f"{home}/.npm-global/bin",
+        "/usr/local/bin",
+        "/opt/homebrew/bin",
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+    )
+
+
+def resolve(name: str, path: str | None = None, *, follow_symlinks: bool = True) -> str:
+    directories = search() if path is None else path
+    found = shutil.which(name, path=directories)
+    if found is None:
+        message = f"host executable {name} was not found on PATH {directories}"
+        raise Invalid(message)
+    aliases = (Path(found), *(Path(p) for p in executable_links(Path(found))))
+    if any(
+        parent.name == "shims" and parent.parent.name == "mise"
+        for alias in aliases
+        for parent in (alias, alias.parent)
+    ):
+        message = (
+            f"host executable {name} is a mise shim; "
+            "configure its fixed install directory"
+        )
+        raise Invalid(message)
+    return str(Path(found).resolve() if follow_symlinks else Path(found).absolute())
+
+
+def account_tool(name: str) -> str:
+    """Find a host tool on the host search path, then in the account's directories.
+
+    The caller's PATH can be reduced, so a tool the account installed in
+    /usr/local/bin or under the home directory is found here regardless.
+    """
+    return resolve(name, ":".join((search(), *account_path(str(Path.home())))))
 
 
 def executable_links(path: Path) -> tuple[str, ...]:

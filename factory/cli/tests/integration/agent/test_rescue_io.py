@@ -21,6 +21,7 @@ from tbhbdev.agent import process_group, push, rescue, runfiles
 from tbhbdev.agent.model import Profile
 from tbhbdev.agent.run_host import completion, draft_pr, harness, state
 from tbhbdev.guard import pre_push_guard
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     constant,
@@ -95,7 +96,7 @@ def checkout(
         else Mock(return_value="fresh-token")
     )
     monkeypatch.setattr(rescue.credentials, "github_token", tok)
-    monkeypatch.setattr(rescue.host_tools, "search", lambda: os.environ["PATH"])
+    monkeypatch.setattr(host_tools, "search", lambda: os.environ["PATH"])
     monkeypatch.setattr(pre_push_guard, "agent_fingerprint", Mock(return_value=""))
     monkeypatch.setattr(pre_push_guard, "public_keys", Mock(side_effect=OSError))
     mock_scan_failure(monkeypatch, change)
