@@ -2,7 +2,7 @@ module go.tbhb.dev/tbhbdev/factory/support
 
 go 1.27
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/google/go-github/v93 v93.0.0
