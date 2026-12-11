@@ -36,9 +36,7 @@ func (f *fakeTemporal) Do(_ context.Context, call Call) error {
 type fakeParks map[string]string
 
 func (f fakeParks) Parked(_ context.Context, seq uint64, rule string) (bool, error) {
-	_, found := f[fmt.Sprintf("%d.%s", seq, rule)]
-
-	return found, nil
+	return f[fmt.Sprintf("%d.%s", seq, rule)] != "", nil
 }
 
 func (f fakeParks) Park(_ context.Context, seq uint64, rule, reason string) error {
@@ -145,6 +143,18 @@ func TestRedeliverySkipsParkedRuleAndOffStartsNothing(t *testing.T) {
 	}
 }
 
+func TestProjectedPullRequestKeepsItsNumber(t *testing.T) {
+	t.Parallel()
+
+	payload := `{"truncated":true,"action":"synchronize","pull_request":{"number":34},"sender":{"login":"octo"}}`
+	temporal := &fakeTemporal{err: nil, calls: nil}
+	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(github, pullReq, payload), 1)
+
+	if len(temporal.calls) != 1 || temporal.calls[0].WorkflowID != "pr/tbhb-dev/tbhbdev/34" {
+		t.Fatalf("calls = %v, want one call with workflow ID pr/tbhb-dev/tbhbdev/34", temporal.calls)
+	}
+}
+
 func TestBackoffCapsAtFiveMinutes(t *testing.T) {
 	t.Parallel()
 
@@ -159,8 +169,7 @@ func TestBackoffCapsAtFiveMinutes(t *testing.T) {
 func TestInputStaysSmallAndWithoutPayload(t *testing.T) {
 	t.Parallel()
 
-	login := strings.Repeat("x", 5000)
-	payload := `{"action":"synchronize","number":12,"ref":"refs/heads/main","sender":{"login":"` + login + `"}}`
+	payload := `{"action":"synchronize","ref":"refs/heads/main","sender":{"login":"` + strings.Repeat("x", 5000) + `"}}`
 	temporal := &fakeTemporal{err: nil, calls: nil}
 	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(github, pullReq, payload), 1)
 

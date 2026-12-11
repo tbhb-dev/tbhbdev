@@ -7,6 +7,7 @@ package route
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -146,8 +147,8 @@ func (d *Dispatcher) Handle(ctx context.Context, event Event, delivered int) Dec
 	settled := true
 
 	for _, rule := range d.Rules {
-		if rule.matches(event, body) && !d.settle(ctx, rule, event, body) {
-			settled = false
+		if rule.matches(event, body) {
+			settled = d.settle(ctx, rule, event, body) && settled
 		}
 	}
 
@@ -250,11 +251,12 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 // or one that would take the values past 6 KiB together, is left out and its
 // name listed. That keeps the input under 8 KiB.
 func routingFields(body map[string]any) (map[string]string, []string) {
+	number := cmp.Or(text(body["number"]), text(child(body, "pull_request")["number"]))
 	all := map[string]string{
-		"action": text(body["action"]), "branch": branch(body),
+		"action": text(body["action"]), "branch": strings.TrimPrefix(text(body["ref"]), "refs/heads/"),
 		"sender":   text(child(body, "sender")["login"]),
 		"head_sha": text(child(child(body, "pull_request"), "head")["sha"]),
-		"number":   text(body["number"]), "workflowid": text(body["workflowid"]),
+		"number":   number, "workflowid": text(body["workflowid"]),
 		"correlationid": text(body["correlationid"]), "causationid": text(body["causationid"]),
 	}
 	fields := make(map[string]string, len(all))
@@ -284,8 +286,7 @@ func decode(payload []byte) map[string]any {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.UseNumber()
 
-	err := decoder.Decode(&body)
-	if err != nil {
+	if decoder.Decode(&body) != nil {
 		return nil
 	}
 
@@ -293,16 +294,11 @@ func decode(payload []byte) map[string]any {
 }
 
 func child(body map[string]any, name string) map[string]any {
-	value, ok := body[name].(map[string]any)
-	if !ok {
-		return nil
+	if value, ok := body[name].(map[string]any); ok {
+		return value
 	}
 
-	return value
-}
-
-func branch(body map[string]any) string {
-	return strings.TrimPrefix(text(body["ref"]), "refs/heads/")
+	return nil
 }
 
 func scalars(body map[string]any) map[string]string {
@@ -318,12 +314,9 @@ func scalars(body map[string]any) map[string]string {
 }
 
 func text(value any) string {
-	switch typed := value.(type) {
-	case nil:
+	if value == nil {
 		return ""
-	case string:
-		return typed
-	default:
-		return fmt.Sprint(typed)
 	}
+
+	return fmt.Sprint(value)
 }
