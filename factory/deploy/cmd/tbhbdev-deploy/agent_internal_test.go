@@ -113,7 +113,7 @@ func TestRollout(t *testing.T) {
 			}
 			check(&restarted, want, false)
 			response := httptest.NewRecorder()
-			restarted.serveStatus(response, nil)
+			restarted.serveApplied(response, nil)
 			var status map[string]result
 			wantStatus := map[string]result{
 				"db":  {Image: image, Check: "passed"},
@@ -126,5 +126,16 @@ func TestRollout(t *testing.T) {
 			want = append(want, "db:"+old, "check:"+old)
 			check(&restarted, want, false)
 		})
+	}
+}
+
+func TestAppliedRoute(t *testing.T) {
+	a := agent{rejectedDir: t.TempDir()}
+	for path, want := range map[string]int{"/v1/applied": http.StatusOK, "/status": http.StatusNotFound} {
+		response := httptest.NewRecorder()
+		a.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, response.Code, want)
+		}
 	}
 }

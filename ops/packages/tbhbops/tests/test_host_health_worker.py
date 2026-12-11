@@ -1,8 +1,12 @@
 """Keep the host-health worker role one account, one unit, and no Schedule."""
 
 import ast
+import hashlib
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -261,3 +265,80 @@ def test_worker_plays_read_only_variables_the_role_defines() -> None:
         text = " ".join(_strings([play.get("tasks", []), play.get("become_user")]))
         read = set(re.findall(r"host_health_\w+", text))
         assert read <= known, sorted(read - known)
+
+
+def _fetch(tmp_path: Path, pin: str) -> tuple[subprocess.CompletedProcess, Path]:
+    """Run the role's build.yml on the controller against a fake release file."""
+    release = tmp_path / "release" / "host-health"
+    release.parent.mkdir(exist_ok=True)
+    release.write_bytes(b"fake host-health binary\n")
+    cache = tmp_path / "cache"
+    play = tmp_path / "play.yml"
+    play.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "localhost",
+                    "gather_facts": False,
+                    "tasks": [
+                        {
+                            "ansible.builtin.include_tasks": str(
+                                ROLE / "tasks" / "build.yml"
+                            )
+                        }
+                    ],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    extra = {
+        "host_health_worker_cache": str(cache),
+        "host_health_worker_release_url": release.as_uri(),
+        "host_health_worker_platform": "linux-amd64",
+        "ansible_python_interpreter": sys.executable,
+        "host_health_worker_sha256": {"linux-amd64": pin},
+    }
+    env = {
+        "HOME": str(tmp_path),
+        "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin",
+        "ANSIBLE_HOME": str(tmp_path / "home"),
+        "ANSIBLE_REMOTE_TMP": str(tmp_path / "tmp"),
+        "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp"),
+        "PYTHONPATH": os.pathsep.join(sys.path),
+    }
+    run = subprocess.run(
+        [sys.executable, "-m", "ansible", "playbook", "-i", "localhost,", "-c", "local", "-e", json.dumps(extra), str(play)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return run, cache / "host-health"
+
+
+def test_the_role_compiles_nothing_on_the_controller() -> None:
+    for path in (ROLE / "tasks").glob("*.yml"):
+        text = path.read_text(encoding="utf-8")
+        assert "go, build" not in text, path
+        assert "GOOS" not in text, path
+    assert "host_health_worker_repo" not in (ROLE / "defaults" / "main.yml").read_text()
+
+
+def test_the_release_binary_is_fetched_before_any_host_change() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text(encoding="utf-8"))
+    names = [t["name"] for t in tasks]
+    fetch = tasks[names.index("Fetch the released worker on the controller")]
+    assert fetch["ansible.builtin.include_tasks"] == "build.yml"
+    assert names.index(fetch["name"]) < names.index("Create the worker group")
+
+
+def test_a_matching_checksum_keeps_the_binary_in_the_cache(tmp_path: Path) -> None:
+    pin = hashlib.sha256(b"fake host-health binary\n").hexdigest()
+    run, binary = _fetch(tmp_path, pin)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert binary.read_bytes() == b"fake host-health binary\n"
+
+
+def test_a_wrong_checksum_fails_and_leaves_no_binary(tmp_path: Path) -> None:
+    run, binary = _fetch(tmp_path, "0" * 64)
+    assert run.returncode != 0
+    assert "checksum" in (run.stdout + run.stderr).lower()
+    assert not binary.exists()

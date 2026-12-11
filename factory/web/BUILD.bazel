@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@bazel_lib//lib:expand_template.bzl", "expand_template")
+load("@npm_web//:defs.bzl", "npm_link_all_packages")
+load("@npm_web//factory/web:vite/package_json.bzl", vite = "bin")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_typescript//:defs.bzl", "biome_test", "eslint_test", "tsc_test", "vite_build", "vitest_test")
+
+repo_files(visibility = ["//factory:__pkg__"])
+
+npm_link_all_packages(name = "node_modules")
+
+vite.vite_binary(
+    name = "vite",
+    data = [":node_modules"],
+)
+
+expand_template(
+    name = "version",
+    out = "public/version.json",
+    stamp_substitutions = {"@VERSION@": "{{BUILD_EMBED_LABEL}}"},
+    substitutions = {"@VERSION@": "dev"},
+    template = "version.json",
+)
+
+vite_build(
+    name = "dist",
+    srcs = glob(["src/**"]) + [
+        "index.html",
+        "package.json",
+        "tsconfig.json",
+        "vite.config.mjs",
+        ":version",
+    ],
+    tool = ":vite",
+    visibility = ["//factory/web/container:__pkg__"],
+)
+
+biome_test(
+    name = "biome_test",
+    srcs = [":repo_files"],
+    strip_prefix = package_name(),
+)
+
+[
+    check(
+        name = name,
+        srcs = [":repo_files"],
+        node_modules = [":node_modules"],
+        strip_prefix = package_name(),
+    )
+    for name, check in {
+        "eslint_test": eslint_test,
+        "tsc_test": tsc_test,
+        "vitest_test": vitest_test,
+    }.items()
+]
+
+js_test(
+    name = "playwright_test",
+    data = [
+        ":dist",
+        ":node_modules/playwright-core",
+        "@tbhb_rules_playwright//:browsers_path",
+        "@tbhb_rules_playwright//:chromium",
+    ],
+    entry_point = "tests/version.e2e.mjs",
+    env = {
+        "BROWSERS": "$(rlocationpath @tbhb_rules_playwright//:chromium)",
+        "BROWSERS_HELPER": "$(rlocationpath @tbhb_rules_playwright//:browsers_path)",
+        "WEB_DIST": "$(rlocationpath :dist)",
+    },
+    patch_node_fs = False,
+    tags = ["ci-only"],
+)
