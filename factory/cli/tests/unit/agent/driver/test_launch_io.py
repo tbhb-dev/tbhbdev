@@ -5,7 +5,7 @@ import re
 import subprocess
 import time
 from importlib.metadata import PathDistribution
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 import pytest
@@ -27,11 +27,10 @@ from tbhbdev.testing.builders.agent_driver import (
 from tbhbdev.testing.builders.driver_scenarios import COMMIT, CONFIG, arguments
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from pytest_mock import MockerFixture
-
-    from tbhbdev.agent.launch.decisions.metadata import Run
 
 
 def test_default_launch_sends_unsandboxed_request(
@@ -404,19 +403,11 @@ def test_transfer_error_checks_owner_before_retaining_metadata(
     transferred: bool,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    original = ship.send
+    original = cast("Callable[..., None]", ship.send)
 
-    def fail(  # noqa: PLR0913, PLR0917 -- the shipped signature
-        config: model.Settings,
-        host: model.Host,
-        run: Run,
-        bundle: bytes,
-        inputs: transport.Inputs,
-        timeout: float,
-        scan_config: str,
-    ) -> None:
+    def fail(*args: object) -> None:
         if transferred:
-            original(config, host, run, bundle, inputs, timeout, scan_config)
+            original(*args)
         else:
             remote.configure(ssh=[{"rc": 255}])
         message = "lost transfer reply"
