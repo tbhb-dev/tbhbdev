@@ -5,7 +5,6 @@ package githubapp_test
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -95,26 +94,15 @@ func TestExchangeAndRefresh(t *testing.T) {
 func TestRefreshRejectsIncompleteTokensAndBadRefreshToken(t *testing.T) {
 	t.Parallel()
 
+	invalid := githubapp.ErrInvalidResponse
 	cases := []struct {
 		want error
 		name string
 		body string
 	}{
-		{
-			githubapp.ErrInvalidResponse,
-			"missing expires_in",
-			`{"access_token":"user","refresh_token":"refresh","refresh_token_expires_in":3600}`,
-		},
-		{
-			githubapp.ErrInvalidResponse,
-			"missing refresh_token",
-			`{"access_token":"user","expires_in":28800,"refresh_token_expires_in":3600}`,
-		},
-		{
-			githubapp.ErrInvalidResponse,
-			"missing refresh_token_expires_in",
-			`{"access_token":"user","expires_in":28800,"refresh_token":"refresh"}`,
-		},
+		{invalid, "missing expires_in", `{"access_token":"a","refresh_token":"r","refresh_token_expires_in":1}`},
+		{invalid, "missing refresh_token", `{"access_token":"a","expires_in":1,"refresh_token_expires_in":1}`},
+		{invalid, "missing refresh_token_expires_in", `{"access_token":"a","expires_in":1,"refresh_token":"r"}`},
 		{githubapp.ErrBadRefreshToken, "bad_refresh_token", `{"error":"bad_refresh_token"}`},
 	}
 	for _, test := range cases {
@@ -158,15 +146,11 @@ func TestRevoke(t *testing.T) {
 type stubTransport func(*http.Request) (int, string)
 
 func (stub stubTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	status, body := stub(req)
-
 	if req.Body != nil {
-		err := req.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("close stub request: %w", err)
-		}
+		defer req.Body.Close() //nolint:errcheck // Requests use in-memory readers with a no-op close.
 	}
 
+	status, body := stub(req)
 	resp := new(http.Response)
 	resp.StatusCode = status
 	resp.Body = io.NopCloser(strings.NewReader(body))
