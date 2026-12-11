@@ -11,6 +11,11 @@ load(":go_lint.bzl", "golangci_lint_test")
 
 repo_files(visibility = ["//factory:__pkg__"])
 
+exports_files(
+    ["go.sum"],
+    visibility = ["//factory/dispatcher:__subpackages__"],
+)
+
 GO_TARGETS = [
     "//factory/dispatcher/cmd/tbhbdev-dispatcher",
     "//factory/dispatcher/internal/adapters/httpserver",
@@ -20,6 +25,8 @@ GO_TARGETS = [
     "//factory/dispatcher/internal/cmd",
     "//factory/dispatcher/internal/cmd/parked",
     "//factory/dispatcher/internal/cmd/parked:parked_test",
+    "//factory/dispatcher/internal/domain/derive",
+    "//factory/dispatcher/internal/domain/derive:derive_test",
     "//factory/dispatcher/internal/domain/route",
     "//factory/dispatcher/internal/domain/route:route_test",
     "//factory/dispatcher/internal/e2e:e2e_test",
@@ -34,7 +41,10 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/events:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 golangci_lint_test(
@@ -52,10 +62,14 @@ go_deadcode_test(
 [
     check(
         name = name,
-        srcs = [":repo_files"],
+        srcs = [
+            ":repo_files",
+            "//factory/events:module_files",
+        ],
         go_mod = ":go.mod",
         go_sum = ":go.sum",
         proxy = PROXY,
+        siblings = ["//factory/events:go.mod"],
     )
     for name, check in [
         ("go_mod_scan_test", go_mod_scan_test),
@@ -69,7 +83,10 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = PROXY,
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/events:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 format_test(

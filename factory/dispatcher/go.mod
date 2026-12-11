@@ -9,6 +9,7 @@ require (
 	github.com/nats-io/nats.go v1.56.0
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/spf13/cobra v1.10.2
+	go.tbhb.dev/tbhbdev/factory/events v0.0.0
 	go.tbhb.dev/tbhbdev/factory/support v0.1.6
 )
 
@@ -27,3 +28,5 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
 )
+
+replace go.tbhb.dev/tbhbdev/factory/events => ../events

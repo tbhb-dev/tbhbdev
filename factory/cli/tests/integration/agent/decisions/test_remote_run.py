@@ -1,5 +1,6 @@
 """Exercise remote run claims, sessions, status, and logs."""
 
+import fcntl
 import os
 import shlex
 import subprocess
@@ -49,6 +50,22 @@ def test_tmux_error_never_writes_rc(host: Path, error: str, os_name: str) -> Non
     result = execute(remote_run.fallback("sample", settings().sockets_dir))
     assert result.returncode == 75
     assert not (host / "state/tbhbdev/agent-runs/sample.exit_code").exists()
+
+
+def test_fallback_leaves_the_return_code_while_the_run_lock_is_held(host: Path) -> None:
+    write_standalone_fake(
+        host / "bin/tmux",
+        'import sys\nsys.stderr.write("no server running on example")\nsys.exit(1)\n',
+    )
+    runs = host / "state/tbhbdev/agent-runs"
+    with (runs / "sample.run.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        held = execute(remote_run.fallback("sample", settings().sockets_dir))
+    assert held.returncode == 1
+    assert not (runs / "sample.exit_code").exists()
+    released = execute(remote_run.fallback("sample", settings().sockets_dir))
+    assert released.returncode == 0
+    assert (runs / "sample.exit_code").read_text() == "137\n"
 
 
 @pytest.mark.parametrize("suffix", ["rc", "exit_code"])
