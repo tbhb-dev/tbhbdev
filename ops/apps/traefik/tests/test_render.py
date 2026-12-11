@@ -109,7 +109,7 @@ def test_routes_send_each_name_and_path_to_its_service(
         for name, service in http["services"].items()
     }
     assert urls == {
-        "web": "http://web:3000",
+        "web": "http://caddy:8080",
         "bff": "http://bff-web:8080",
         "events": "http://events:8000",
         "temporal-ui": "http://temporal-ui:8080",

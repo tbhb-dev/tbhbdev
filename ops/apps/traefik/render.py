@@ -10,9 +10,9 @@ from pathlib import Path
 
 # Each router: its host (the public domain, `factory.<internal>`, or
 # `temporal.<internal>`), path rule, service URL, and priority.
-# The BFF paths take precedence over the catch-all web router.
+# The BFF paths take precedence over the catch-all web router, which Caddy serves.
 ROUTERS = {
-    "web": ("factory", "", "http://web:3000", 1),
+    "web": ("factory", "", "http://caddy:8080", 1),
     "bff": (
         "factory",
         "(PathPrefix(`/api/v1/`) || Path(`/api/v1`) || PathPrefix(`/auth/`))",
