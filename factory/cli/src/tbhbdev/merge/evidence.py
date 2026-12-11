@@ -98,6 +98,24 @@ def rollup_entries(value: object, total: int) -> list[object]:
     return cast("list[object]", value)
 
 
+def newest_checks(entries: list[object]) -> list[object]:
+    """The newest run of each check name, in the order the names first appear.
+
+    A push cancels the earlier run of a head, so only the latest ``startedAt``
+    of a name speaks for it; entries with no name stay as they are.
+    """
+    newest: dict[object, object] = {}
+    for index, entry in enumerate(entries):
+        fields = cast("JSON", entry) if isinstance(entry, dict) else {}
+        name = fields.get("name") or fields.get("context") or ("", index)
+        before = cast("JSON", newest.get(name)) if name in newest else None
+        if before is None or str(fields.get("startedAt", "")) >= str(
+            before.get("startedAt", "")
+        ):
+            newest[name] = entry
+    return list(newest.values())
+
+
 def check_entry(entry: object) -> Check:
     match cast("JSON", entry):
         case {
