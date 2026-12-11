@@ -6,6 +6,8 @@ tags: [ansible, agents, sandbox]
 status: draft
 ---
 
+<!-- cspell:words socat -->
+
 `sandbox_runtime` installs `srt`, the sandbox-runtime command, on a host. `playbooks/sandbox-runtime.yml` runs it on `agent_hosts:!windows`. Preview with `--check --diff`, then apply with `--limit` one node at a time. `meta/argument_specs.yml` lists the options.
 
 ## The install
