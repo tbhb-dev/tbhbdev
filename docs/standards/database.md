@@ -20,7 +20,7 @@ Stable rule IDs (`database-NNN`) let reviews, build briefs, and checks cite the 
 
 ## Scope
 
-This standard applies to every Postgres schema that a first-party tbhb-dev repository creates and migrates, in any language. It covers each table, column, constraint, index, and migration, and the code that connects to the database.
+Follow this standard when you create and migrate a Postgres schema in any first-party repository under tbhb-dev, regardless of language. It covers each table, column, constraint, index, and migration, and the code that connects to the database.
 The factory database in this repository is the first example. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job.
 It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself.
 The [time standard](time.md) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.
@@ -30,7 +30,7 @@ The [time standard](time.md) covers stored times in files and payloads, and the 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
 | `database-001` | `must` | Spell each table, column, constraint, index, and role name in lowercase `snake_case`, unquoted, within 63 bytes. | Postgres folds unquoted names to lowercase and truncates names past 63 bytes, so a quoted or long name breaks queries that spell it differently. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This) | Pull request review (planned Squawk rule `identifier-too-long`) |
-| `database-002` | `must` | Use a plural noun for each table name, such as `users` or `user_sessions`. | A table stores many rows, and the plural keeps a table name off reserved words such as `user`. | Pull request review |
+| `database-002` | `must` | Use a plural noun for each table name, such as `users` or `user_sessions`. | A plural name describes a collection of rows and avoids reserved words such as `user`. | Pull request review |
 | `database-003` | `must` | Use `id` as the name of each table's primary key column. | Joins and lookups use the same key name across tables. | Pull request review |
 | `database-004` | `must` | Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`. | A reader can tell the referenced table from the column name. | Pull request review |
 | `database-005` | `must` | Give a `timestamptz` column a name that ends in `_at`, and use the `_at` suffix for no other type. | The suffix tells a reader that the column stores an instant. | Pull request review |
