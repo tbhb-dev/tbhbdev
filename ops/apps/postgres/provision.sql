@@ -92,6 +92,15 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO graph_ro;
 ALTER DEFAULT PRIVILEGES FOR ROLE graph_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO graph_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE graph_owner IN SCHEMA public GRANT SELECT ON TABLES TO graph_ro;
 
+-- Graph extensions at the versions provided by the shared image.
+CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';
+CREATE EXTENSION IF NOT EXISTS pg_textsearch VERSION '1.6.1';
+
+-- New graph connections get AGE's catalog even through transaction pooling.
+ALTER ROLE graph_owner IN DATABASE graph SET search_path = ag_catalog, "$user", public;
+ALTER ROLE graph_app IN DATABASE graph SET search_path = ag_catalog, "$user", public;
+ALTER ROLE graph_ro IN DATABASE graph SET search_path = ag_catalog, "$user", public;
+
 -- PgBouncer authentication query in the postgres database.
 \connect postgres
 CREATE SCHEMA IF NOT EXISTS pgbouncer_auth AUTHORIZATION postgres;

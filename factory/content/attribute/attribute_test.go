@@ -20,6 +20,9 @@ const (
 	review = "LLM harness=codex;model=gpt;part=review"
 	poster = "LLM harness=claude;model=sonnet"
 	plain  = "# T\n\ntext\n"
+	record = "```json tbhbdev-record\n{\"version\": 1, \"values\": {\"status\": \"saved\"}}\n```\n"
+
+	withRecord = plain + "\n" + record
 )
 
 // fake answers both ports. A fail of "identity" or "trailers"
@@ -114,6 +117,14 @@ func TestApply(t *testing.T) {
 			nil, live(trailer(asst, review), trailer(asst, build), trailer(gen, build)),
 			"generated wins and goes first", plain,
 			plain + "\nGenerated-by: " + build + "\nAssisted-by: " + review + "\n",
+		},
+		{
+			nil, live(trailer(gen, build)), "trailers go before a final record block", withRecord,
+			plain + "\nGenerated-by: " + build + "\n\n" + record,
+		},
+		{
+			nil, live(trailer(gen, build)), "trailers go before a record block that is alone", record,
+			"Generated-by: " + build + "\n\n" + record,
 		},
 		{
 			attribute.ErrDraftTrailer, nil, "draft generated trailer",

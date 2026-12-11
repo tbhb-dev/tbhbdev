@@ -20,7 +20,8 @@ components:
   # Wiring: main and the process binding.
   wiring: {in: [cmd/*, internal/cli]}
   # Command leaves: one package per leaf.
-  leaf: {in: internal/cmd/*}
+  leaf: {in: [internal/cmd/healthcheck, internal/cmd/version]}
+  serve: {in: internal/cmd/serve}
   # Adapters: transport implementations.
   adapter: {in: internal/adapters/httpserver}
   httpin: {in: internal/adapters/httpin}
@@ -30,8 +31,9 @@ components:
   redelivery: {in: internal/domain/redelivery}
 
 deps:
-  wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support]}
+  wiring: {mayDependOn: [wiring, leaf, serve], canUse: [cobra, support]}
   leaf: {mayDependOn: [adapter], canUse: [support]}
+  serve: {mayDependOn: [adapter, intake]}
   adapter: {mayDependOn: [adapter, domain]}
   httpin: {mayDependOn: [intake, public]}
   domain: {mayDependOn: [domain]}
