@@ -232,8 +232,9 @@ def test_max_memory_store_comes_from_a_variable(
     tmp_path: Path, trust: dict[str, Any], limit: str | int
 ) -> None:
     config = render(tmp_path, trust, "single", max_memory_store=limit)
-    assert "jetstream {\n  store_dir: " in config.read_text()
-    assert f"\n  max_memory_store: {limit}\n}}\n" in config.read_text()
+    text = config.read_text()
+    assert "jetstream {\n  store_dir: " in text
+    assert f"\n  max_memory_store: {limit}\n}}\n" in text
     _check_with_the_server(config)
 
 
