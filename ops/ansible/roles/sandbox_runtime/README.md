@@ -10,7 +10,7 @@ status: draft
 
 ## The install
 
-`files/package.json` names the version, and `files/package-lock.json` holds the integrity digest of the package and of each dependency. The role copies both into `/opt/tbhbdev/sandbox-runtime/<version>/` and runs `npm ci --omit=dev --ignore-scripts` there. A package whose digest differs from the lock makes `npm ci` stop with an integrity error, and the run fails. Root owns the install and it lies outside every write root. The agent account can run `srt` and can't change it.
+`files/package.json` names the version, and `files/package-lock.json` holds the integrity digest of the package and of each dependency. The role copies both into `/opt/tbhbdev/sandbox-runtime/<version>/` and runs `npm ci --omit=dev --ignore-scripts` there. A package whose digest differs from the lock makes `npm ci` stop with an integrity error, and the run fails. The install belongs to the root user and lies outside every write root, so the agent account can run `srt` but can't change it.
 
 Versions stay beside each other. The link `/opt/tbhbdev/sandbox-runtime/current` points at the active one, and `/usr/local/bin/srt` links through it. To roll back, point `current` at an older directory. The role never deletes a version.
 
@@ -22,11 +22,11 @@ On Linux the role fails before it installs anything when `/usr/bin/bwrap`, `/usr
 
 ## Renovate
 
-Renovate's npm manager reads `files/package.json` and runs npm on the lock. One pull request bumps the version and every digest together. The rule in `renovate.json5` pins the version and groups the update.
+The npm manager of Renovate reads `files/package.json` and runs npm on the lock. One pull request bumps the version and every digest together. The rule in `renovate.json5` pins the version and groups the update.
 
 ## Left for follow-ups
 
-The Agent Client Protocol adapters are outside this change. So is the host check that reports the active version, its digest, the dependency versions, the adapters and the Claude Code version.
+The Agent Client Protocol adapters are outside this change. The host check that reports the active version, its digest, the dependency versions, the adapters, and the Claude Code version is outside it too.
 
 ## Verification scope
 
