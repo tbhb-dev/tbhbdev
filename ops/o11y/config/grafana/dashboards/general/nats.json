@@ -1,0 +1,132 @@
+{
+  "uid": "o11y-nats",
+  "title": "NATS",
+  "tags": ["nats"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "label": "Server",
+        "type": "query",
+        "datasource": {"type": "prometheus", "uid": "mimir"},
+        "query": "label_values(gnatsd_healthz_status{job=\"nats\"}, host_name)",
+        "definition": "label_values(gnatsd_healthz_status{job=\"nats\"}, host_name)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {"text": "All", "value": "$__all"}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "$host",
+      "type": "row",
+      "repeat": "host",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "id": 2,
+      "title": "Health",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "gridPos": {"h": 4, "w": 8, "x": 0, "y": 1},
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No recent sample",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "Passing", "color": "green"},
+                "1": {"text": "Failing", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {"graphMode": "none", "colorMode": "value"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "gnatsd_healthz_status{job=\"nats\", host_name=~\"$host\"} and time() - timestamp(gnatsd_healthz_status{job=\"nats\", host_name=~\"$host\"}) <= 90",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Routes",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "gridPos": {"h": 4, "w": 8, "x": 8, "y": 1},
+      "options": {"graphMode": "none", "colorMode": "none"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "gnatsd_varz_routes{job=\"nats\", host_name=~\"$host\"}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Meta leader",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "gridPos": {"h": 4, "w": 8, "x": 16, "y": 1},
+      "options": {"graphMode": "none", "colorMode": "none", "textMode": "name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((topk by (host_name) (1, timestamp(jetstream_server_jetstream_disabled{job=\"nats\", host_name=~\"$host\"})) >= time() - 90) and (jetstream_server_jetstream_disabled{job=\"nats\", host_name=~\"$host\"} == 0), \"meta_leader\", \"No leader\", \"meta_leader\", \"^$\")",
+          "legendFormat": "{{meta_leader}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Memory",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 5},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "gnatsd_varz_mem{job=\"nats\", host_name=~\"$host\"}",
+          "legendFormat": "{{host_name}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Stream bytes",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 5},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (account, stream_name) (jetstream_stream_total_bytes{job=\"nats\", host_name=~\"$host\"})",
+          "legendFormat": "{{account}} / {{stream_name}}"
+        }
+      ]
+    }
+  ]
+}

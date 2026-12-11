@@ -21,7 +21,6 @@ AGENTS = (
 )
 HEALTH = "o11y-health"
 GITHUB_ACTIVITY = "o11y-github-activity"
-TEMPORAL = "o11y-temporal"
 DASHBOARD_FILES: dict[str, str] = {
     "o11y-agents": "overview.json",
     "o11y-agents-capacity": "capacity.json",
@@ -35,7 +34,8 @@ DASHBOARD_FILES: dict[str, str] = {
     "o11y-agents-traces": "traces.json",
     GITHUB_ACTIVITY: "github-activity.json",
     HEALTH: "stack-health.json",
-    TEMPORAL: "temporal.json",
+    "o11y-nats": "nats.json",
+    "o11y-temporal": "temporal.json",
 }
 RULES = (
     "ac-proj-full-3h",
@@ -137,23 +137,20 @@ def dashboard_checkpoint(responses: dict[str, bytes]) -> bool:
         if not isinstance(search, list):
             return False
         if sorted((d["uid"], d.get("folderUid") or "") for d in search) != [
-            *((uid, FOLDER) for uid in AGENTS),
-            (GITHUB_ACTIVITY, ""),
-            (HEALTH, ""),
-            (TEMPORAL, ""),
+            (uid, FOLDER if uid in AGENTS else "") for uid in sorted(DASHBOARD_FILES)
         ]:
             return False
         folder = decode(responses[f"/api/folders/{FOLDER}"])
         if folder["uid"] != FOLDER or folder["title"] != "Agents":
             return False
-        for uid in (*AGENTS, GITHUB_ACTIVITY, HEALTH, TEMPORAL):
+        for uid, filename in DASHBOARD_FILES.items():
             data = decode(responses[f"/api/dashboards/uid/{uid}"])
             expected_folder = FOLDER if uid in AGENTS else ""
             if (
                 data["dashboard"]["uid"] != uid
                 # Grafana v13.2.4 pkg/api/dashboard.go:200-208 reports the
                 # source file when allowUiUpdates makes meta.provisioned false.
-                or data["meta"]["provisionedExternalId"] != DASHBOARD_FILES[uid]
+                or data["meta"]["provisionedExternalId"] != filename
                 or (data["meta"].get("folderUid") or "") != expected_folder
             ):
                 return False
