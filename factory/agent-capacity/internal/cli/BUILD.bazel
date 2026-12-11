@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_go//go:def.bzl", "go_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load("//factory:go.bzl", "go_test")
 
@@ -13,17 +13,17 @@ exports_files(
 )
 
 go_library(
-    name = "agent-capacity_lib",
+    name = "cli",
     srcs = [
+        "cli.go",
         "codex_probe.go",
-        "main.go",
         "probe.go",
         "session.go",
         "settings.go",
         "statusline.go",
     ],
-    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/cmd/agent-capacity",
-    visibility = ["//visibility:private"],
+    importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/cli",
+    visibility = ["//factory/agent-capacity:__subpackages__"],
     deps = [
         "//factory/agent-capacity/internal/capacity",
         "//factory/agent-capacity/internal/domain/probe",
@@ -45,28 +45,21 @@ go_library(
     ],
 )
 
-go_binary(
-    name = "agent-capacity",
-    embed = [":agent-capacity_lib"],
-    pure = "on",
-    visibility = ["//factory:__subpackages__"],
-)
-
 go_test(
-    name = "agent-capacity_test",
+    name = "cli_test",
     srcs = [
-        "agy_test.go",
-        "codex_probe_test.go",
-        "logger_test.go",
-        "main_test.go",
-        "probe_test.go",
-        "session_test.go",
-        "settings_test.go",
-        "statusline_test.go",
-        "transcript_test.go",
+        "agy_internal_test.go",
+        "cli_internal_test.go",
+        "codex_probe_internal_test.go",
+        "logger_internal_test.go",
+        "probe_internal_test.go",
+        "session_internal_test.go",
+        "settings_internal_test.go",
+        "statusline_internal_test.go",
+        "transcript_internal_test.go",
     ],
     data = glob(["testdata/**"]),
-    embed = [":agent-capacity_lib"],
+    embed = [":cli"],
     visibility = ["//factory/agent-capacity:__pkg__"],
     deps = [
         "//factory/agent-capacity/internal/capacity",
