@@ -26,6 +26,8 @@ const (
 	gitleaksName = "gitleaks"
 )
 
+var _ error = (*exec.ExitError)(nil)
+
 // noLint is a profile that names no linter.
 func noLint() kind.LintProfile {
 	var profile kind.LintProfile

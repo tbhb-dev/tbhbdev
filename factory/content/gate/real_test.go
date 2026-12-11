@@ -51,16 +51,13 @@ func TestRealVale(t *testing.T) {
 		t.Errorf("Lint() = %v, %v, want T.Bad on line 3", got, err)
 	}
 
-	got, err = linter.Lint(t.Context(), noLint(), []byte("forbidden\n"))
-	if err != nil || len(got) != 0 {
-		t.Errorf("Lint() = %v, %v, want nothing without a config", got, err)
-	}
-
 	exempt := kind.LintProfile{ValePath: ".vale.ini", ValeSection: "exact/draft.md", CSpell: false, Rumdl: false}
 
-	got, err = linter.Lint(t.Context(), exempt, []byte("forbidden\n"))
-	if err != nil || len(got) != 0 {
-		t.Errorf("Lint() = %v, %v, want nothing under an exact-path exemption", got, err)
+	for _, quiet := range []kind.LintProfile{noLint(), exempt} {
+		got, err = linter.Lint(t.Context(), quiet, []byte("forbidden\n"))
+		if err != nil || len(got) != 0 {
+			t.Errorf("Lint(%+v) = %v, %v, want nothing without a config or under an exact-path exemption", quiet, got, err)
+		}
 	}
 }
 
