@@ -77,16 +77,8 @@ func (n *node) start(tb testing.TB) {
 }
 
 // cluster starts three servers whose EVENTS account has the production limit.
-func cluster(t *testing.T) ([]*node, Credentials) {
+func cluster(t *testing.T) []*node {
 	t.Helper()
-
-	auth := newOperator(t)
-
-	var preload strings.Builder
-
-	for account, token := range auth.accounts {
-		fmt.Fprintf(&preload, "\t%q: %q\n", account, token)
-	}
 
 	routes := make([]string, servers)
 
@@ -103,15 +95,15 @@ func cluster(t *testing.T) ([]*node, Credentials) {
 		conf := fmt.Sprintf(`server_name: s%[1]d
 host: 127.0.0.1
 port: %[2]d
-operator: %[6]q
-system_account: %[7]q
-resolver: MEMORY
-resolver_preload: {
-%[8]s}
+no_auth_user: events
+system_account: SYS
 jetstream { store_dir: %[3]q, max_file_store: 100GB }
 cluster { name: test, no_advertise: true, host: 127.0.0.1, port: %[4]d, routes: [%[5]s] }
-`, index, client[index], t.TempDir(), route[index], strings.Join(routes, ", "),
-			auth.jwt, auth.system, preload.String())
+accounts {
+	SYS { users: [{user: sys, password: sys}] }
+	EVENTS { jetstream { max_store: %[6]d }, users: [{user: events}] }
+}
+`, index, client[index], t.TempDir(), route[index], strings.Join(routes, ", "), accountLimit)
 		path := filepath.Join(t.TempDir(), "nats.conf")
 
 		err := os.WriteFile(path, []byte(conf), 0o600)
@@ -129,7 +121,7 @@ cluster { name: test, no_advertise: true, host: 127.0.0.1, port: %[4]d, routes: 
 		}
 	})
 
-	return nodes, auth.creds
+	return nodes
 }
 
 func (n *node) url() string {
@@ -148,10 +140,10 @@ func event(delivery, body string) envelope.Envelope {
 func provisioned(t *testing.T, run func([]*node, *health.State, natsjs.JetStream)) {
 	t.Helper()
 
-	nodes, creds := cluster(t)
+	nodes := cluster(t)
 	state := new(health.State)
 
-	conn, err := Connect(nodes[0].url(), creds, state)
+	conn, err := Connect(nodes[0].url(), state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,38 +241,5 @@ func waitFor(tb testing.TB, what string, done func() bool) {
 		}
 
 		time.Sleep(100 * time.Millisecond)
-	}
-}
-
-func TestConnectNeedsCredentials(t *testing.T) {
-	t.Parallel()
-
-	nodes, _ := cluster(t)
-
-	conn, err := Connect(nodes[0].url(), Credentials{JWT: "", Seed: ""}, new(health.State))
-	if err == nil {
-		conn.Close()
-		t.Fatal("a connection without credentials was accepted")
-	}
-}
-
-func TestSecretMasks(t *testing.T) {
-	t.Parallel()
-
-	const value = "sensitive"
-
-	creds := Credentials{JWT: value, Seed: value}
-
-	text, err := creds.Seed.MarshalText()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, got := range []string{
-		fmt.Sprintf("%v %+v %#v %s", creds, creds, creds, creds.Seed), string(text), creds.Seed.LogValue().String(),
-	} {
-		if strings.Contains(got, value) {
-			t.Fatalf("a secret leaked: %s", got)
-		}
 	}
 }

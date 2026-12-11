@@ -7,7 +7,6 @@ package jetstream
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -32,36 +31,9 @@ const (
 	stateBytes  = 256 << 20
 )
 
-// mask is what a Secret prints in place of its value.
-const mask = "[redacted]"
-
-// Secret is a credential value that every formatting path masks.
-type Secret string
-
-// String returns the mask.
-func (Secret) String() string { return mask }
-
-// GoString returns the mask.
-func (Secret) GoString() string { return mask }
-
-// LogValue returns the mask for log/slog.
-func (Secret) LogValue() slog.Value { return slog.StringValue(mask) }
-
-// MarshalText returns the mask.
-func (Secret) MarshalText() ([]byte, error) { return []byte(mask), nil }
-
-// Credentials is the user JWT and the NKey seed that sign the server's nonce.
-// The caller resolves both from their references, and they stay in memory.
-type Credentials struct {
-	JWT  Secret
-	Seed Secret
-}
-
-// Connect connects to the server as the user that the credentials name and
-// keeps state ready while the connection is up.
-func Connect(url string, creds Credentials, state *health.State) (*nats.Conn, error) {
+// Connect connects to the server and keeps state ready while the connection is up.
+func Connect(url string, state *health.State) (*nats.Conn, error) {
 	conn, err := nats.Connect(url,
-		nats.UserJWTAndSeed(string(creds.JWT), string(creds.Seed)),
 		nats.MaxReconnects(-1),
 		nats.DisconnectErrHandler(func(*nats.Conn, error) { state.SetReady(false) }),
 		nats.ReconnectHandler(func(*nats.Conn) { state.SetReady(true) }),
