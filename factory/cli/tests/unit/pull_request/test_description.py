@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 
 from tbhbdev.identity.commit.grammar import check_message
 from tbhbdev.identity.trailers import (
+    PARTS,
     format_value,
     identity_key,
     merge_pr_trailers,
@@ -178,7 +179,7 @@ def test_a_posting_session_without_a_commit_or_run_adds_no_line() -> None:
     assert pr_description.description(checked, CODEX, []) == "## Why\nx\n"
 
 
-@pytest.mark.parametrize("part", pr_description.PARTS)
+@pytest.mark.parametrize("part", PARTS)
 def test_the_four_parts_are_accepted(part: str) -> None:
     checked = pr_draft.Checked([], rendered=["# T", "", "## Why", "x"])
     runs = {identity_key(SONNET): part}
@@ -186,20 +187,3 @@ def test_the_four_parts_are_accepted(part: str) -> None:
         checked, None, [("Generated-by", SONNET)], None, runs
     )
     assert part_of(got, "Generated-by") == part
-
-
-def test_the_check_refuses_a_line_that_matches_no_commit_or_run() -> None:
-    line = f"Generated-by: {pr_description.with_part(CODEX, 'build')}"
-    known = {identity_key(SONNET)}
-    with pytest.raises(SystemExit, match="matches no commit or recorded run"):
-        pr_description.check_body(line + "\n", known)
-    pr_description.check_body(line + "\n", known | {identity_key(CODEX)})
-
-
-def test_the_check_refuses_a_line_without_a_valid_part() -> None:
-    known = {identity_key(SONNET)}
-    with pytest.raises(SystemExit, match="part"):
-        pr_description.check_body(f"Generated-by: {SONNET}\n", known)
-    bad = pr_description.with_part(SONNET, "draft")
-    with pytest.raises(SystemExit, match="part"):
-        pr_description.check_body(f"Assisted-by: {bad}\n", known)

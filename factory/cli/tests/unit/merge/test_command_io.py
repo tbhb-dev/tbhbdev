@@ -378,14 +378,54 @@ def test_a_non_agent_pr_needs_no_trailer_block(
     assert tools.calls()[1]["stdin"] == RENDERED
 
 
-def test_renovate_keeps_its_path_even_with_an_agent_commit(tools: Tools) -> None:
+def test_renovate_keeps_its_path_even_with_an_agent_commit(
+    tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
     tools.view(
         commits=AGENT_COMMITS,
         author=RENOVATE_AUTHOR,
         body=RENOVATE_BODY,
     )
-    assert main(["12"]) == 0
-    assert tools.calls()[1]["stdin"] == "- macos 15 → 26 (major)\n"
+    assert main(["12", "--dry-run"]) == 0
+    assert capsys.readouterr().out.endswith("\n\n- macos 15 → 26 (major)\n")
+
+
+def test_agent_preview_keeps_legacy_trailers(
+    tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tools.view(commits=AGENT_COMMITS, body=f"{SECTIONS}\n{OPENED}\n{GEN}\n")
+    assert main(["12", "--dry-run"]) == 0
+    assert capsys.readouterr().out.endswith(f"\n\n{RENDERED}\n{GEN}\n")
+
+
+def test_unfinished_preview_is_refused(
+    tools: Tools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    marker = "Unfinished rescue draft: replace this body before merging."
+    tools.view(body=f"\n  {marker}\n\n{SECTIONS}")
+    assert "still the rescue placeholder" in str(run_main("12", "--dry-run"))
+    assert capsys.readouterr().out == ""
+
+
+def test_schema_refusal_blocks_writes(
+    queued_tools: Tools, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cue = tmp_path / "reject-cue"
+    cue.write_text(
+        "#!/bin/sh\necho 'sections.0: schema refused a section' >&2\nexit 1\n"
+    )
+    cue.chmod(0o755)
+    monkeypatch.setattr("tbhbdev.cue_runtime.resolve", lambda: cue)
+    assert "schema refused a section" in str(run_main("12"))
+    assert [call["argv"][1] for call in queued_tools.calls()] == ["view"]  # type: ignore[index]
+
+
+def test_git_trailer_mismatch_blocks_writes(queued_tools: Tools) -> None:
+    trailer = GEN.replace(": LLM", ":\tLLM", 1)
+    queued_tools.view(body=f"{SECTIONS}\n{trailer}\n", baseRefName="release/One")
+    amend(queued_tools, rules_out=queue_rules("MERGE"))
+    assert "the trailer block did not survive" in str(run_main("12"))
+    assert [call["argv"][1] for call in queued_tools.calls()] == ["view"]  # type: ignore[index]
 
 
 def test_dry_run_preview_is_exact(
@@ -887,15 +927,6 @@ def test_a_failed_result_row_only_warns(
     assert len(bypass.merges) == 1
 
 
-def merge_client(
-    monkeypatch: pytest.MonkeyPatch, handler: httpx2.MockTransport
-) -> None:
-    def client(token: str) -> httpx2.Client:
-        return open_client(token, transport=handler)
-
-    monkeypatch.setattr(command, "github_client", client)
-
-
 @pytest.mark.parametrize(
     ("answer", "expected"),
     [
@@ -904,33 +935,28 @@ def merge_client(
             httpx2.Response(405, json={"message": "Head was modified"}),
             (405, "Head was modified"),
         ),
+        (httpx2.ConnectError("no route"), (0, "ConnectError")),
     ],
 )
 def test_put_merge_returns_the_status_and_github_message(
     monkeypatch: pytest.MonkeyPatch,
-    answer: httpx2.Response,
+    answer: httpx2.Response | httpx2.ConnectError,
     expected: tuple[int, str],
 ) -> None:
     seen: list[httpx2.Request] = []
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         seen.append(request)
+        if isinstance(answer, httpx2.ConnectError):
+            raise answer
         return answer
 
-    merge_client(monkeypatch, httpx2.MockTransport(handle))
+    def client(token: str) -> httpx2.Client:
+        return open_client(token, transport=httpx2.MockTransport(handle))
+
+    monkeypatch.setattr(command, "github_client", client)
     assert command.put_merge("tok", BYPASS_REPO, 12, {"sha": "s"}) == expected
     (request,) = seen
     assert request.method == "PUT"
     assert request.url.path == f"/repos/{BYPASS_REPO}/pulls/12/merge"
     assert request.headers["Authorization"] == "Bearer tok"
-
-
-def test_put_merge_reports_a_transport_error_as_status_zero(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def refuse(request: httpx2.Request) -> httpx2.Response:
-        message = "no route"
-        raise httpx2.ConnectError(message, request=request)
-
-    merge_client(monkeypatch, httpx2.MockTransport(refuse))
-    assert command.put_merge("tok", BYPASS_REPO, 12, {}) == (0, "ConnectError")

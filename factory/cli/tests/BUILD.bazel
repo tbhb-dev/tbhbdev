@@ -219,6 +219,7 @@ filegroup(
         "//factory/cli/tests/unit:test_command.py",
         "//factory/cli/tests/unit:test_command_table.py",
         "//factory/cli/tests/unit:test_cue_runtime.py",
+        "//factory/cli/tests/unit:test_dependency_allowance.py",
         "//factory/cli/tests/unit:test_issue.py",
         "//factory/cli/tests/unit:test_plugins.py",
         "//factory/cli/tests/unit:test_runner.py",
