@@ -2,7 +2,7 @@ module github.com/tbhb-dev/tbhbdev/factory/host-health
 
 go 1.27
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/rogpeppe/go-internal v1.16.0

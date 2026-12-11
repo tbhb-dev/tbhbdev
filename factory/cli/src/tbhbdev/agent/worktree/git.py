@@ -2,8 +2,8 @@
 
 lazy from pathlib import Path
 
-from tbhbdev.agent import host_tools
 from tbhbdev.support import git as git_repo
+from tbhbdev.support import host_tools
 
 
 def run(clone: Path, *args: str, token: str | None = None) -> str:

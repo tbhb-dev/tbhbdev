@@ -1,0 +1,7 @@
+---
+- name: Serve the environment's static sites
+  hosts: caddy
+  gather_facts: false
+  become: true
+  roles:
+    - caddy

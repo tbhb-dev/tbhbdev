@@ -26,9 +26,7 @@ case "$*" in
 *"ps --all"*) printf '%s\\n' "$FAKE_PS" ;;
 esac
 """
-SERVICES = ["temporal", "ui", "ui-tls", "ts", "alloy"]
-# The Alloy image defines no health check, so Compose reports a blank Health.
-BLANK_HEALTH = {"alloy"}
+SERVICES = ["temporal", "ui", "ui-tls", "ts"]
 
 
 def _container(service: str, state: str = "running", health: str = "healthy") -> dict:
@@ -40,7 +38,7 @@ def _lines(containers: list[dict]) -> str:
 
 
 def _healthy(service: str) -> dict:
-    return _container(service, health="" if service in BLANK_HEALTH else "healthy")
+    return _container(service, health="" if service == "ui" else "healthy")
 
 
 HEALTHY = _lines([_healthy(service) for service in SERVICES])
@@ -180,23 +178,9 @@ def test_a_missing_long_running_container_fails_the_gate(tmp_path: Path) -> None
     assert run.commands[-1] == PS
 
 
-def test_running_alloy_with_blank_health_passes_the_gate(tmp_path: Path) -> None:
-    assert _run_up(tmp_path).commands[-2] == HEALTH.format(root=tmp_path)
-
-
-@pytest.mark.parametrize("state", ["exited", "restarting", "created"])
-def test_a_stopped_alloy_fails_before_the_health_command(
-    tmp_path: Path, state: str
-) -> None:
-    containers = [_healthy(s) for s in SERVICES if s != "alloy"]
-    run = _run_up(tmp_path, ps=_lines([*containers, _container("alloy", state, "")]))
-    assert run.failed
-    assert run.commands[-1] == PS
-
-
-def test_a_missing_alloy_fails_before_the_health_command(tmp_path: Path) -> None:
-    containers = [_healthy(s) for s in SERVICES if s != "alloy"]
-    run = _run_up(tmp_path, ps=_lines(containers))
+def test_a_leftover_alloy_fails_before_the_health_command(tmp_path: Path) -> None:
+    containers = [_healthy(service) for service in SERVICES]
+    run = _run_up(tmp_path, ps=_lines([*containers, _container("alloy", health="")]))
     assert run.failed
     assert run.commands[-1] == PS
 
@@ -410,13 +394,11 @@ DEFAULT_LIMITS = {
     "namespaces": "256m",
     "ui": "256m",
     "ui-tls": "128m",
-    "alloy": "256m",
     "ts": "256m",
 }
 INPUTS = {
     "temporal_root": "/opt/temporal",
     "temporal_overlay_host": "temporal-prod",
-    "temporal_otlp_endpoint": "https://o11y.internal/otlp",
     "temporal_postgres_host": "postgres",
     "temporal_secrets_vault": "fake-vault",
     "temporal_app_ref": "op://fake-vault/app/password",
@@ -431,9 +413,7 @@ def _env_lines(**inputs: object) -> list[str]:
         and task["ansible.builtin.copy"]["dest"].endswith("/.env")
     )
     environment = _playbook_environment().overlay(trim_blocks=True)
-    rendered = environment.from_string(copy["content"]).render(
-        temporal_docker_socket={"stat": {"gid": 999}}, **inputs
-    )
+    rendered = environment.from_string(copy["content"]).render(**inputs)
     return rendered.splitlines()
 
 
@@ -486,14 +466,6 @@ def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
     assert {s["cpus"] for s in services.values()} == {0}
 
 
-def test_the_environment_label_defaults_to_production_and_reaches_alloy() -> None:
-    assert "TEMPORAL_ENVIRONMENT=production" in _env_lines(**INPUTS)
-    lines = _env_lines(**INPUTS, temporal_environment="dev")
-    assert _services(lines)["alloy"]["environment"]["TEMPORAL_ENVIRONMENT"] == "dev"
-    config = (ANSIBLE.parent / "apps" / "temporal" / "alloy.alloy").read_text()
-    assert 'sys.env("TEMPORAL_ENVIRONMENT")' in config
-
-
 def test_the_checks_refuse_bad_limits() -> None:
     assert _passes(INPUTS)
     assert _passes(
@@ -504,7 +476,6 @@ def test_the_checks_refuse_bad_limits() -> None:
         INPUTS | {"temporal_limits": {"temporal": {"mem_limit": "lots"}}}
     )
     assert not _passes(INPUTS | {"temporal_limits": {"temporal": {"cpus": "all"}}})
-    assert not _passes(INPUTS | {"temporal_environment": "a b"})
 
 
 @pytest.mark.parametrize("enabled", [True, False])

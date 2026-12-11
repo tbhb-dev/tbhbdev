@@ -56,16 +56,29 @@ func run(args []string) int {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
+	var base settings
+
 	// Only the long-running collector and session runner export logs. The commands that hooks start stay quick and
-	// local.
+	// local, and so they don't check the export settings.
 	if exportsLogs(args) {
+		var err error
+
+		base, err = readSettings(os.LookupEnv, nil)
+		if err != nil {
+			logger.ErrorContext(ctx, "invalid settings", "reason", err.Error())
+
+			return 1
+		}
+
+		base = base.withSharedEndpoint(sharedTelemetryEndpoint())
+
 		var flush func()
 
-		logger, flush = exportLogs(ctx, logger)
+		logger, flush = exportLogs(ctx, logger, base.logs)
 		defer flush()
 	}
 
-	runtime := newRuntime(ctx, logger)
+	runtime := newRuntime(ctx, logger, base.metrics)
 
 	return runtime.Run(ctx, args, os.Stdout, logger)
 }
@@ -90,8 +103,8 @@ func exportsLogs(args []string) bool {
 
 // exportLogs tees the logger into an OpenTelemetry log provider. If setup fails, it keeps the stderr logger.
 // The returned function flushes the provider.
-func exportLogs(ctx context.Context, stderr *slog.Logger) (*slog.Logger, func()) {
-	logs, err := export.NewLogProvider(ctx, sharedTelemetryEndpoint())
+func exportLogs(ctx context.Context, stderr *slog.Logger, options export.Options) (*slog.Logger, func()) {
+	logs, err := export.NewLogProvider(ctx, options)
 	if err != nil {
 		stderr.ErrorContext(ctx, "log setup failed", "class", capacity.ErrorClass(err))
 
@@ -128,7 +141,7 @@ func collectorLogger(stderr io.Writer, provider log.LoggerProvider) *slog.Logger
 	))
 }
 
-func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
+func newRuntime(ctx context.Context, logger *slog.Logger, metrics export.Options) Runtime {
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 		logger.ErrorContext(ctx, "export failed", "class", capacity.ErrorClass(err))
 	}))
@@ -144,9 +157,7 @@ func newRuntime(ctx context.Context, logger *slog.Logger) Runtime {
 				{Name: capacity.CodexProbe, Source: codex.SpoolSource{Dir: dir, Logger: logger}},
 			}
 		},
-		NewProvider: func(ctx context.Context) (Provider, error) {
-			return export.NewProvider(ctx, sharedTelemetryEndpoint())
-		},
+		NewProvider: func(ctx context.Context) (Provider, error) { return export.NewProvider(ctx, metrics) },
 		Usage:       runUsage,
 		ClaudeUsage: runClaudeUsage,
 	}
@@ -315,19 +326,15 @@ func parseServe(args []string) (serveOptions, error) {
 
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	codexHome := flags.String("codex-home", os.Getenv("CODEX_HOME"), "Codex rollout home")
+	flags.String(flagCodexHome, "", "Codex rollout home")
 	codexAccount := flags.String("codex-account", "primary", "Codex account alias")
-	transcripts := flags.String(
-		"claude-transcripts",
-		os.Getenv("AGENT_CAPACITY_CLAUDE_TRANSCRIPTS"),
-		"transcript files or directories, separated by commas",
-	)
+	flags.String(flagClaudeTranscripts, "", "transcript files or directories, separated by commas")
 	claudeAccount := flags.String(
 		"claude-account",
 		"primary",
 		"Claude transcript account alias, or an absolute path to a file holding it",
 	)
-	dir := flags.String("spool-dir", os.Getenv("AGENT_CAPACITY_SPOOL_DIR"), "snapshot directory")
+	flags.String(flagSpoolDir, "", "snapshot directory")
 	interval := flags.Duration("interval", time.Minute, "source read interval")
 
 	err := flags.Parse(args[1:])
@@ -339,12 +346,18 @@ func parseServe(args []string) (serveOptions, error) {
 		return serveOptions{}, errArguments
 	}
 
+	// A flag overrides its environment variable.
+	values, err := readSettings(os.LookupEnv, flags)
+	if err != nil {
+		return serveOptions{}, errArguments
+	}
+
 	return serveOptions{
 		interval:          *interval,
-		spoolDir:          *dir,
-		codexHome:         *codexHome,
+		spoolDir:          values.spoolDir,
+		codexHome:         values.codexHome,
 		codexAccount:      *codexAccount,
-		claudeTranscripts: *transcripts,
+		claudeTranscripts: values.claudeTranscripts,
 		claudeAccount:     *claudeAccount,
 	}, nil
 }

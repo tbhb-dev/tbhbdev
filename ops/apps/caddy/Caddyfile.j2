@@ -1,0 +1,27 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+{% for site in caddy_inventory.sites %}
+http://{{ site.host }}:8080 {
+	root * /sites/{{ site.name }}/current
+	route {
+{% if site.spa %}
+		try_files {path} /index.html
+{% endif %}
+		@index path / /index.html */index.html */
+		header @index Cache-Control no-cache
+		@hashed path_regexp [-.][0-9a-fA-F]{8,}\.[^/]+$
+		header @hashed Cache-Control "public, max-age=31536000, immutable" {
+			match status 2xx 304
+		}
+		file_server
+	}
+}
+
+{% endfor %}
+http://:8080 {
+	respond 404
+}

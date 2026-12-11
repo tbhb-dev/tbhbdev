@@ -8,15 +8,15 @@ import ipaddress
 import json
 from pathlib import Path
 
-# Each router: its path prefix (none for the web catch-all), its service URL,
-# and whether its name is the Temporal UI name.
+# Each router: its path prefix, service URL, priority, and Temporal UI flag.
+# The web API prefix takes precedence over the general API and web routes.
 ROUTERS = {
-    "web": ("", "http://web:3000", False),
-    "frontend": ("/bff/web/v1/", "http://frontend:8080", False),
-    "api": ("/api", "http://api:8000", False),
-    "events": ("/events", "http://events:8000", False),
-    "auth": ("/auth", "http://auth:8000", False),
-    "temporal-ui": ("", "http://temporal-ui:8080", True),
+    "web": ("", "http://caddy:8080", 1, False),
+    "frontend": ("/api/v1/", "http://frontend:8080", 20, False),
+    "api": ("/api", "http://api:8000", 10, False),
+    "events": ("/events", "http://events:8000", 10, False),
+    "auth": ("/auth", "http://auth:8000", 10, False),
+    "temporal-ui": ("", "http://temporal-ui:8080", 1, True),
 }
 
 
@@ -63,7 +63,7 @@ def routes(domain: str, cert_mode: str) -> dict[str, object]:
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (prefix, url, is_ui) in ROUTERS.items():
+    for name, (prefix, url, priority, is_ui) in ROUTERS.items():
         host = f"temporal.{domain}" if is_ui else domain
         tls: dict[str, object] = {}
         if cert_mode == "per-name":
@@ -74,8 +74,7 @@ def routes(domain: str, cert_mode: str) -> dict[str, object]:
             "entryPoints": ["websecure"],
             "service": name,
             "tls": tls,
-            # A path rule outranks the web catch-all on the same host.
-            "priority": 10 if prefix else 1,
+            "priority": priority,
         }
         services[name] = {"loadBalancer": {"servers": [{"url": url}]}}
     return {"http": {"routers": routers, "services": services}}

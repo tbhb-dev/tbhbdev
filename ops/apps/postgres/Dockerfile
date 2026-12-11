@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-FROM postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 AS builder
+FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS builder
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -11,10 +11,10 @@ RUN apt-get update \
         flex \
         git \
         pkg-config \
-        postgresql-server-dev-17 \
+        postgresql-server-dev-19 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN git clone --depth 1 --branch PG17/v1.7.0-rc0 https://github.com/apache/age.git /usr/src/age \
+RUN git clone --depth 1 --branch PG19/v1.8.0-rc0 https://github.com/apache/age.git /usr/src/age \
     && make -C /usr/src/age PG_CONFIG=/usr/bin/pg_config \
     && make -C /usr/src/age PG_CONFIG=/usr/bin/pg_config install DESTDIR=/staging
 
@@ -22,7 +22,7 @@ RUN git clone --depth 1 --branch v1.6.1 https://github.com/timescale/pg_textsear
     && make -C /usr/src/pg_textsearch PG_CONFIG=/usr/bin/pg_config \
     && make -C /usr/src/pg_textsearch PG_CONFIG=/usr/bin/pg_config install DESTDIR=/staging
 
-FROM postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 
 ARG SOURCE_COMMIT=unknown
 LABEL org.opencontainers.image.title="shared-postgres" \
@@ -35,7 +35,7 @@ RUN apt-get update \
 
 COPY --from=builder /staging/usr/ /usr/
 
-RUN echo "shared_preload_libraries = 'age,pg_textsearch'" >> "$(pg_config --sharedir)/postgresql.conf.sample" \
+RUN echo "shared_preload_libraries = 'age,pg_textsearch'" >> "/usr/share/postgresql/${PG_MAJOR}/postgresql.conf.sample" \
     && mkdir -p /var/log/pgbackrest /var/spool/pgbackrest /var/lib/pgbackrest /etc/pgbackrest \
     && chown -R 999:999 /var/log/pgbackrest /var/spool/pgbackrest /var/lib/pgbackrest /etc/pgbackrest
 

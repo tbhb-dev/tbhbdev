@@ -91,7 +91,7 @@ def test_routes_send_each_name_and_path_to_its_service(
     rules = {name: router["rule"] for name, router in http["routers"].items()}
     assert rules == {
         "web": f"Host(`{domain}`)",
-        "frontend": f"Host(`{domain}`) && PathPrefix(`/bff/web/v1/`)",
+        "frontend": f"Host(`{domain}`) && PathPrefix(`/api/v1/`)",
         "api": f"Host(`{domain}`) && PathPrefix(`/api`)",
         "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
         "auth": f"Host(`{domain}`) && PathPrefix(`/auth`)",
@@ -102,7 +102,7 @@ def test_routes_send_each_name_and_path_to_its_service(
         for name, service in http["services"].items()
     }
     assert urls == {
-        "web": "http://web:3000",
+        "web": "http://caddy:8080",
         "frontend": "http://frontend:8080",
         "api": "http://api:8000",
         "events": "http://events:8000",
@@ -112,9 +112,13 @@ def test_routes_send_each_name_and_path_to_its_service(
     for name, router in http["routers"].items():
         assert router["service"] == name
         assert router["entryPoints"] == ["websecure"]
-    # The more specific path rules win over the web catch-all.
-    assert http["routers"]["frontend"]["priority"] > http["routers"]["web"]["priority"]
-    assert http["routers"]["api"]["priority"] > http["routers"]["web"]["priority"]
+    # The web API prefix is nested inside the general API prefix.
+    routers = http["routers"]
+    assert (
+        routers["frontend"]["priority"]
+        > routers["api"]["priority"]
+        > routers["web"]["priority"]
+    )
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
@@ -160,6 +164,8 @@ def test_compose_binds_one_address_and_mounts_no_docker_socket(
     compose = _compose(tmp_path, environment)
     service = compose["services"]["traefik"]
     assert service["ports"] == [f"{ADDRESS}:443:8443/tcp"]
+    assert "web-ingress" in service["networks"]
+    assert compose["networks"]["web-ingress"]["external"] is True
     assert "docker.sock" not in json.dumps(compose)
     for volume in service["volumes"]:
         assert "/var/run" not in str(volume)

@@ -1,7 +1,12 @@
 """Keep the host-health worker role one account, one unit, and no Schedule."""
 
 import ast
+import hashlib
 import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -21,7 +26,7 @@ CONTEXT = {
     "host_health_worker_account": "temporal-health",
     "host_health_worker_binary": "/usr/local/bin/host-health",
     "host_health_worker_state_dir": "/var/lib/temporal-health",
-    "host_health_worker_host": "host-a",
+    "host_health_host": "host-a",
     "host_health_worker_address": "fake.example:7233",
     "host_health_worker_tls_ca": "/fake/ca.pem",
     "host_health_worker_health_address": "127.0.0.1:8080",
@@ -29,14 +34,14 @@ CONTEXT = {
     "host_health_worker_renew_root": "/fake/root.pem",
     "host_health_worker_container": True,
     "host_health_worker_image": "registry.example.invalid/busybox@sha256:fake",
-    "host_health_worker_volume": "/volume1",
+    "host_health_worker_disks": ["/volume1", "/volume2"],
     "host_health_worker_extra_hosts": {"temporal.example.invalid": "192.0.2.10"},
 }
 
 
-def _render(name: str) -> str:
+def _render(name: str, **overrides: object) -> str:
     return Template((ROLE / "templates" / name).read_text(encoding="utf-8")).render(
-        **CONTEXT
+        **{**CONTEXT, **overrides}
     )
 
 
@@ -88,12 +93,13 @@ def test_only_the_schedule_playbook_applies_the_schedule() -> None:
     (play,) = yaml.safe_load(schedule)
     (task,) = play["tasks"]
     argv = task["ansible.builtin.command"]["argv"]
-    assert argv[1:3] == ["schedule", "apply"]
+    assert "'schedule', 'apply'" in argv
+    assert "--tls-ca" in play["vars"]["host_health_tls_args"]
     assert not {"systemd", "launchctl", "restart", "role"} & set(schedule.split())
 
 
-def _definition() -> dict:
-    return yaml.safe_load(_render("compose.yaml.j2"))
+def _definition(**overrides: object) -> dict:
+    return yaml.safe_load(_render("compose.yaml.j2", **overrides))
 
 
 def test_container_joins_only_its_bridge_network_and_pins_names() -> None:
@@ -125,12 +131,61 @@ def test_container_runs_the_mounted_binary_with_four_mounts_and_a_list_health_ch
         "/var/lib/temporal-health",
         "/fake/ca.pem",
         "/volume1",
+        "/volume2",
     }
     writable = [target for target, m in mounts.items() if not m.get("read_only")]
     assert writable == ["/var/lib/temporal-health"]
     test = worker["healthcheck"]["test"]
     assert test[0] == "CMD"
     assert test[-1] == "http://127.0.0.1:8080/readyz"
+
+
+def test_container_mounts_each_disk_read_only_and_omits_the_flag_by_default() -> None:
+    worker = _definition()["services"]["worker"]
+    assert "--disk-mount" not in " ".join(worker["command"])
+    mounts = {m["target"]: m for m in worker["volumes"]}
+    for disk in ("/volume1", "/volume2"):
+        assert mounts[disk] == {
+            "type": "bind",
+            "source": disk,
+            "target": disk,
+            "read_only": True,
+        }
+
+
+def test_container_passes_each_disk_as_a_flag_when_the_release_supports_it() -> None:
+    worker = _definition(host_health_worker_disk_mount_flag=True)["services"]["worker"]
+    command = " ".join(worker["command"])
+    for disk in ("/volume1", "/volume2"):
+        assert f"--disk-mount {disk}" in command
+
+
+def test_without_a_ca_every_template_runs_plaintext_and_drops_the_ca_mount() -> None:
+    plain = {"host_health_worker_tls_ca": ""}
+    unit = _render("host-health-worker.service.j2", **plain)
+    plist = _render("dev.tbhb.host-health-worker.plist.j2", **plain)
+    worker = _definition(**plain)["services"]["worker"]
+    command = " ".join(worker["command"])
+    for text in (unit, plist, command):
+        assert "--tls-" not in text
+        assert "--host host-a" in text or "<string>--host</string>" in text
+    assert [m["target"] for m in worker["volumes"]] == [
+        "/usr/local/bin/host-health",
+        "/var/lib/temporal-health",
+        "/volume1",
+        "/volume2",
+    ]
+
+
+def test_with_a_ca_every_template_keeps_the_certificate_flags() -> None:
+    unit = _render("host-health-worker.service.j2")
+    plist = _render("dev.tbhb.host-health-worker.plist.j2")
+    command = " ".join(_definition()["services"]["worker"]["command"])
+    for flag in ("--tls-ca /fake/ca.pem", "--tls-cert /var", "--tls-key /var"):
+        assert flag in unit
+        assert flag in command
+    for flag in ("--tls-ca", "/fake/ca.pem", "--tls-cert", "--tls-key"):
+        assert f"<string>{flag}</string>" in plist
 
 
 def test_container_is_unprivileged_with_a_read_only_root() -> None:
@@ -228,3 +283,112 @@ def test_stamp_proof_reads_in_check_mode_and_changes_nothing() -> None:
     assert read["changed_when"] is False
     assert read["failed_when"] is False
     assert "ansible.builtin.command" in read
+
+
+def _worker_plays() -> list[dict]:
+    plays = []
+    for name in ("host-health.yml", "host-health-schedule.yml"):
+        plays += yaml.safe_load((PLAYBOOKS / name).read_text(encoding="utf-8"))
+    return plays
+
+
+def _strings(node: object) -> list[str]:
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        node = list(node.values())
+    if isinstance(node, list):
+        return [s for item in node for s in _strings(item)]
+    return []
+
+
+def test_worker_plays_target_the_host_health_group() -> None:
+    assert {play["hosts"] for play in _worker_plays()} == {"host_health"}
+
+
+def test_worker_plays_read_only_variables_the_role_defines() -> None:
+    specs = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())
+    known = set(specs["argument_specs"]["main"]["options"])
+    for play in _worker_plays():
+        known |= set(play.get("vars", {}))
+        known |= {t["register"] for t in play.get("tasks", []) if "register" in t}
+        text = " ".join(_strings([play.get("tasks", []), play.get("become_user")]))
+        read = set(re.findall(r"host_health_\w+", text))
+        assert read <= known, sorted(read - known)
+
+
+def _fetch(tmp_path: Path, pin: str) -> tuple[subprocess.CompletedProcess, Path]:
+    """Run the role's build.yml on the controller against a fake release file."""
+    release = tmp_path / "release" / "host-health"
+    release.parent.mkdir(exist_ok=True)
+    release.write_bytes(b"fake host-health binary\n")
+    cache = tmp_path / "cache"
+    play = tmp_path / "play.yml"
+    play.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "localhost",
+                    "gather_facts": False,
+                    "tasks": [
+                        {
+                            "ansible.builtin.include_tasks": str(
+                                ROLE / "tasks" / "build.yml"
+                            )
+                        }
+                    ],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    extra = {
+        "host_health_worker_cache": str(cache),
+        "host_health_worker_release_url": release.as_uri(),
+        "host_health_worker_platform": "linux-amd64",
+        "ansible_python_interpreter": sys.executable,
+        "host_health_worker_sha256": {"linux-amd64": pin},
+    }
+    env = {
+        "HOME": str(tmp_path),
+        "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin",
+        "ANSIBLE_HOME": str(tmp_path / "home"),
+        "ANSIBLE_REMOTE_TMP": str(tmp_path / "tmp"),
+        "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp"),
+        "PYTHONPATH": os.pathsep.join(sys.path),
+    }
+    run = subprocess.run(
+        [sys.executable, "-m", "ansible", "playbook", "-i", "localhost,", "-c", "local", "-e", json.dumps(extra), str(play)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return run, cache / "host-health"
+
+
+def test_the_role_compiles_nothing_on_the_controller() -> None:
+    for path in (ROLE / "tasks").glob("*.yml"):
+        text = path.read_text(encoding="utf-8")
+        assert "go, build" not in text, path
+        assert "GOOS" not in text, path
+    assert "host_health_worker_repo" not in (ROLE / "defaults" / "main.yml").read_text()
+
+
+def test_the_release_binary_is_fetched_before_any_host_change() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text(encoding="utf-8"))
+    names = [t["name"] for t in tasks]
+    fetch = tasks[names.index("Fetch the released worker on the controller")]
+    assert fetch["ansible.builtin.include_tasks"] == "build.yml"
+    assert names.index(fetch["name"]) < names.index("Create the worker group")
+
+
+def test_a_matching_checksum_keeps_the_binary_in_the_cache(tmp_path: Path) -> None:
+    pin = hashlib.sha256(b"fake host-health binary\n").hexdigest()
+    run, binary = _fetch(tmp_path, pin)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert binary.read_bytes() == b"fake host-health binary\n"
+
+
+def test_a_wrong_checksum_fails_and_leaves_no_binary(tmp_path: Path) -> None:
+    run, binary = _fetch(tmp_path, "0" * 64)
+    assert run.returncode != 0
+    assert "checksum" in (run.stdout + run.stderr).lower()
+    assert not binary.exists()

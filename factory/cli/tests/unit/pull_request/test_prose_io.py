@@ -604,7 +604,7 @@ def test_close_comment_refuses_when_vale_cannot_run(gh: Gh) -> None:
 CLOSE_COMMANDS = [
     pytest.param(
         ["pr", "close", "7", "--reason", "stale"],
-        "Closed by a session other than the opener.\n\nstale",
+        "Closed by a caller other than the opener.\n\nstale",
         id="pr",
     ),
     pytest.param(

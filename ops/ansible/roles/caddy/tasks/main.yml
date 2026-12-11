@@ -1,0 +1,76 @@
+---
+- name: Read the environment's static sites
+  ansible.builtin.include_vars:
+    file: "{{ caddy_sites_file }}"
+    name: caddy_inventory
+
+- name: Require a nonempty list of sites
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - caddy_inventory.sites is sequence
+      - caddy_inventory.sites is not mapping
+      - caddy_inventory.sites is not string
+      - caddy_inventory.sites | length > 0
+
+- name: Check each site's volume directory and HTTP host
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - item.name is match('^[a-z0-9][a-z0-9_-]*$')
+      - item.host is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+      - item.spa is boolean
+  loop: "{{ caddy_inventory.sites }}"
+
+- name: Require distinct site names and hosts
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - caddy_inventory.sites | map(attribute='name') | unique | length == caddy_inventory.sites | length
+      - caddy_inventory.sites | map(attribute='host') | unique | length == caddy_inventory.sites | length
+
+- name: Create or retain the network shared with Traefik
+  community.docker.docker_network:
+    name: web-ingress
+    appends: true
+
+- name: Create or retain the volume shared with site publishers
+  community.docker.docker_volume:
+    name: caddy-sites
+
+- name: Install and start the Caddy Compose project
+  vars:
+    caddy_app_dir: "{{ role_path }}/../../../apps/caddy"
+    caddy_project_dir: /opt/caddy
+  block:
+    - name: Create the Caddy project directory
+      ansible.builtin.file:
+        path: "{{ caddy_project_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the Compose file
+      ansible.builtin.copy:
+        src: "{{ caddy_app_dir }}/compose.yaml"
+        dest: "{{ caddy_project_dir }}/compose.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Render the Caddyfile from the environment's sites
+      ansible.builtin.template:
+        src: "{{ caddy_app_dir }}/Caddyfile.j2"
+        dest: "{{ caddy_project_dir }}/Caddyfile"
+        owner: root
+        group: root
+        mode: "0644"
+      register: caddy_config
+
+    - name: Apply the Caddy Compose project
+      community.docker.docker_compose_v2:
+        project_src: "{{ caddy_project_dir }}"
+        wait: true
+      environment:
+        CADDY_CONFIG_CHECKSUM: "{{ caddy_config.checksum }}"

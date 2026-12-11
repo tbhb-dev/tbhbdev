@@ -6,7 +6,19 @@ tags: [ansible, host-health, certificates]
 status: draft
 ---
 
-The `host_health_worker` role runs the host-health worker under its own account. It builds the binary on the controller and installs a systemd unit on Linux or a LaunchDaemon on macOS.
+The `host_health_worker` role runs the host-health worker under its own account. The role installs a systemd unit on Linux or a LaunchDaemon on macOS, and it takes the released binary by version and checksum instead of compiling one.
+
+## Release binary
+
+Set `host_health_worker_version`, `host_health_worker_release_url` and `host_health_worker_sha256`, a map of platform to checksum.
+The controller downloads the binary into `~/.cache/host-health-worker/<version>/<platform>`. The play compiles nothing.
+`get_url` checks the checksum before it keeps the file, and that check runs before the first task that changes a host. A wrong checksum stops the play with the hosts untouched.
+
+## Inventory
+
+The host-health playbooks target the group `host_health`.
+Each host in it sets the required `host_health_uid`, `host_health_gid`, `host_health_host`, `host_health_worker_address` and `host_health_worker_tls_ca`. The file `meta/argument_specs.yml` lists every other setting.
+The playbooks read only those settings.
 
 ## Container mode
 
@@ -15,7 +27,7 @@ The role passes `community.docker.docker_compose_v2` an inline definition, and e
 The role stops with `host_health_worker: docker compose is missing` when `docker compose version` fails.
 
 - The container joins one bridge network of its own, and `host_health_worker_extra_hosts` maps the names that the bridge doesn't resolve.
-- Its entrypoint is the mounted binary. The mounts are the binary and the CA file read-only, the state folder read-write, and the storage volume read-only.
+- Its entrypoint is the mounted binary. The binary is read-only, and so is each disk in `host_health_worker_disks`. The worker gets each disk as `--disk-mount` only when `host_health_worker_disk_mount_flag` is true. Set it only with a release whose worker registers that flag, because an older worker exits at argument parsing. The state folder is read-write. The CA file is a read-only mount, and exists only when you set a CA. Without a CA the worker runs over plaintext.
 - It runs as 65532:65532 with all capabilities dropped and a read-only root, so both account IDs must be 65532.
 - `enroll` and `certificate status` run as `docker compose run` one-shot containers from the same definition. The roots have to be files inside the state folder, because no other mount holds them.
 

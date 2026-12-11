@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_push")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files(visibility = ["//factory/bff:__pkg__"])
+
+pkg_tar(
+    name = "image_binary",
+    srcs = ["//factory/bff/cmd/tbhbdev-bff-web"],
+    mode = "0555",
+    package_dir = "/",
+)
+
+oci_image(
+    name = "image",
+    base = "@distroless_static",
+    entrypoint = ["/tbhbdev-bff-web"],
+    exposed_ports = ["8080/tcp"],
+    tars = [":image_binary"],
+    user = "65532:65532",
+)
+
+oci_image_index(
+    name = "image_multiarch",
+    images = [":image"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
+    ],
+)
+
+oci_push(
+    name = "image_push",
+    image = ":image_multiarch",
+    repository = "ghcr.io/tbhb-dev/tbhbdev-bff-web",
+)
