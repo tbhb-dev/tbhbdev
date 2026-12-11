@@ -51,6 +51,7 @@ This standard has no exceptions.
 
 - [Bazel standard](bazel.md)
 - [Data formats standard](data-formats.md)
+- [Database schema standard](database.md)
 - [Errors and exit codes standard](errors-and-exit-codes.md)
 - [Go command-line tool standard](go-cli.md)
 - [Go layout standard](go-layout.md)
