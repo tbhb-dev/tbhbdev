@@ -33,6 +33,9 @@ exports_files([
     ".pre-commit-config.yaml",
 ])
 
+# //factory/cli/tests/integration/ci:test_go_vanity_deploy_workflow_io
+exports_files([".github/workflows/go-vanity-deploy.yml"])
+
 # //factory/cli/tests/integration/ci:test_issue_checks_workflow_io
 exports_files([".github/workflows/issue-checks.yml"])
 

@@ -13,6 +13,10 @@ bazelisk test --config=ci //factory/go-vanity/...
 The tests use the TypeScript and Cloudflare rules in `lib/rules`. The
 [end-to-end test](e2e/check.test.mjs) serves the Worker on a local port.
 
+## Deploys
+
+A push to main that changes `factory/go-vanity` runs [go-vanity-deploy](../../.github/workflows/go-vanity-deploy.yml). It deploys staging, checks every module in `src/vanity.ts` for its go-import meta, then does the same in production. Production fails if a module doesn't answer. Each environment, `go-vanity-staging` and `go-vanity-production`, holds its own `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` secrets and a `WORKER_URL` variable. Restrict both to main.
+
 ## Go module releases
 
 CI publishes annotated tags from main. Each module starts at `v0.1.0`. Later changes to Go source or module metadata get the next patch tag under `factory/config/v*`, `factory/support/v*` or `factory/x/v*` in main's first-parent order. Docs, tests, and build files don't trigger a tag on their own.

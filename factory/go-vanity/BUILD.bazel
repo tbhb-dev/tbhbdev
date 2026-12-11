@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@npm_go_vanity//:defs.bzl", "npm_link_all_packages")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
@@ -69,6 +70,13 @@ filegroup(
         ["src/*.ts"],
         exclude = ["src/*.test.ts"],
     ),
+    visibility = ["//factory/go-vanity/e2e:__pkg__"],
+)
+
+# The module list, for //factory/go-vanity/e2e:check, which requests every module on it.
+js_library(
+    name = "vanity",
+    srcs = ["src/vanity.ts"],
     visibility = ["//factory/go-vanity/e2e:__pkg__"],
 )
 
