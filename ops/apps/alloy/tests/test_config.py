@@ -33,6 +33,7 @@ def test_docker_discovery_feeds_logs_and_exporter_scrapes(config: str) -> None:
 
 def test_otlp_and_local_telemetry_reach_the_three_backends(config: str) -> None:
     assert 'otelcol.receiver.otlp "local"' in config
+    assert 'sys.env("ALLOY_OTLP_GRPC_ADDRESS"), "127.0.0.1:4317"' in config
     assert 'key    = "environment"' in config
     assert '"ALLOY_ENVIRONMENT"' in config
     for signal, backend in (
