@@ -8,6 +8,11 @@ services:
     image: ${IMAGE:?Set IMAGE to the web image pinned by SHA-256 digest}
     # The shared network Traefik joins, so its web route reaches this service.
     networks: [web-ingress]
+    # The files go to the shared Caddy volume, which the Caddy play creates.
+    volumes:
+      - caddy-sites:/sites
+    environment:
+      IMAGE: ${IMAGE}
     runtime: runsc
     mem_limit: 32m
     cpus: 0.5
@@ -16,7 +21,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     healthcheck:
-      test: [CMD, /bin/busybox, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/version.json"]
+      test: [CMD, /bin/busybox, sh, /opt/publisher/check.sh, /sites/factory]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -27,4 +32,8 @@ services:
 
 networks:
   web-ingress:
+    external: true
+
+volumes:
+  caddy-sites:
     external: true
