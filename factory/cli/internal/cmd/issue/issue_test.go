@@ -122,10 +122,15 @@ func TestGolden(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			want := fixture(t, row.name+".golden.md")
+			ext := ".md"
+			if row.name == cmdComment {
+				ext = ".txt"
+			}
+
+			want := fixture(t, row.name+".golden"+ext)
 			live := newWorld(3, false)
 
-			stdout, err := run(t, live, fixture(t, row.name+".draft.md"), row.args...)
+			stdout, err := run(t, live, fixture(t, row.name+".draft"+ext), row.args...)
 			if err != nil || stdout != row.stdout || len(live.sent) != 1 || live.sent[0] != want {
 				t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, row.stdout, want)
 			}
@@ -136,7 +141,7 @@ func TestGolden(t *testing.T) {
 
 			dry := newWorld(3, false)
 
-			stdout, err = run(t, dry, fixture(t, row.name+".draft.md"), append(row.args, "--dry-run")...)
+			stdout, err = run(t, dry, fixture(t, row.name+".draft"+ext), append(row.args, "--dry-run")...)
 			wantBody := want
 
 			if row.name != cmdComment {
