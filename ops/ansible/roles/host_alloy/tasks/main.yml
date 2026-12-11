@@ -1,0 +1,48 @@
+---
+- name: Check deployment inputs
+  ansible.builtin.assert:
+    that:
+      - host_alloy_root is match('^/[A-Za-z0-9_/-]+\Z')
+      - host_alloy_environment is match('^[A-Za-z0-9_-]+\Z')
+      - host_alloy_temporal_instance is match('^[A-Za-z0-9_.-]+\Z')
+      - host_alloy_postgres_instance is match('^[A-Za-z0-9_.-]+\Z')
+      - host_alloy_mimir_otlp_endpoint is match('^https?://[^\s"]+\Z')
+      - host_alloy_loki_otlp_endpoint is match('^https?://[^\s"]+\Z')
+      - host_alloy_tempo_otlp_endpoint is match('^https?://[^\s"]+\Z')
+    quiet: true
+
+- name: Create the project directory
+  ansible.builtin.file:
+    path: "{{ host_alloy_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Write the Compose project
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ host_alloy_root }}/compose.yaml"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Write the Alloy configuration
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: "{{ host_alloy_root }}/config.alloy"
+    owner: root
+    group: root
+    mode: '0644'
+
+# Starting containers has no dry run. Compose names Created, Recreated or
+# Started only when it changes something; an unchanged project prints Running.
+# Alloy reads its configuration once, so the Compose file carries the
+# configuration's hash and a changed configuration recreates the container.
+- name: Start the Compose project and wait for it
+  ansible.builtin.command:
+    argv: [docker, compose, up, -d, --wait, --remove-orphans]
+    chdir: "{{ host_alloy_root }}"
+  register: host_alloy_up
+  changed_when: host_alloy_up.stderr is search('Created|Recreated|Started')
+  when: not ansible_check_mode

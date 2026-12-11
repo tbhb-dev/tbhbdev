@@ -1,0 +1,41 @@
+---
+argument_specs:
+  main:
+    short_description: Run the host Alloy as the alloy Compose project
+    description:
+      - >-
+          Writes the Compose project and the Alloy configuration, then starts the project on the
+          existing temporal and postgres_default Docker networks without publishing a port. The postgres play
+          creates postgres_default, so it runs first. The role holds no value of
+          any host, so the caller sets the endpoints.
+    options:
+      host_alloy_root:
+        type: path
+        default: /srv/alloy-stack
+        description: Absolute directory of the Compose project.
+      host_alloy_environment:
+        type: str
+        default: prd
+        description: Value of the environment attribute that Alloy sets on every signal.
+      host_alloy_temporal_instance:
+        type: str
+        default: temporal-prd
+        description: Instance label of the Temporal metrics that Alloy scrapes from temporal:8000.
+      host_alloy_postgres_instance:
+        type: str
+        default: postgres-prd
+        description: >-
+          Instance label of the Postgres and PgBouncer metrics that Alloy scrapes from
+          pg-exporter:9187 and pgbouncer-exporter:9127.
+      host_alloy_mimir_otlp_endpoint:
+        type: str
+        required: true
+        description: OTLP/HTTP base URL for metrics.
+      host_alloy_loki_otlp_endpoint:
+        type: str
+        required: true
+        description: OTLP/HTTP base URL for logs.
+      host_alloy_tempo_otlp_endpoint:
+        type: str
+        required: true
+        description: OTLP/HTTP base URL for traces.
