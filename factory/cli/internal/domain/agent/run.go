@@ -302,12 +302,12 @@ func (r Run) rescued(ctx context.Context, code int, producer string, cause error
 // and its pull request: a number, "none" for no pull request, or "unknown" when
 // the lookup failed.
 func (r Run) recordPublished(ctx context.Context, published Published) error {
-	err := r.Records.Write("publication", published.Result)
+	err := r.put("publication", published.Result)
 	if err != nil || published.Branch == "" {
 		return err
 	}
 
-	err = r.Records.Write("branch", published.Branch)
+	err = r.put("branch", published.Branch)
 	if err != nil {
 		return err
 	}
@@ -321,7 +321,16 @@ func (r Run) recordPublished(ctx context.Context, published Published) error {
 		number = PRNone
 	}
 
-	return r.Records.Write("pr", number)
+	return r.put("pr", number)
+}
+
+func (r Run) put(name, text string) error {
+	err := r.Records.Write(name, text)
+	if err != nil {
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+
+	return nil
 }
 
 func (r Run) phase(name string) error {
