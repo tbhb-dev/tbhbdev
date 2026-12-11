@@ -1,0 +1,133 @@
+---
+# Proves the registry after `registry.yml`: the push user pushes one small image
+# and pulls it back by digest, and one image comes through each cache in
+# registry_upstreams. It changes nothing on the registry but the proof image.
+# The registry URL is registry_domain and the caches are registry_upstreams, the
+# role inputs. The caller passes the push user's password from the vault with
+# -e or inventory, and maps each upstream URL to a small repository:tag in
+# registry_proof_cache_images.
+# Docker logs in from a private config directory that the play removes, and every
+# task that touches the password has no_log, so no credential reaches the output.
+# Roll back by deleting the proof image from the registry.
+#   mise run playbook -- playbooks/registry-proof.yml
+- name: Prove the image registry
+  hosts: registry
+  gather_facts: false
+  become: true
+  vars:
+    registry_proof_repository: "{{ registry_domain }}/tbhb-dev/registry-proof"
+    # The play does not load the role defaults, so an unset list is empty.
+    registry_proof_upstreams: "{{ registry_upstreams | default([]) }}"
+  tasks:
+    - name: Require the proof inputs
+      ansible.builtin.assert:
+        that:
+          - registry_domain is match('^[A-Za-z0-9.-]+\Z')
+          - registry_push_user is defined
+          - registry_push_password is defined
+          - registry_proof_upstreams | difference((registry_proof_cache_images | default({})).keys()) | length == 0
+        fail_msg: >-
+          Set registry_domain, registry_push_user and registry_push_password, and
+          give registry_proof_cache_images an image for each registry_upstreams entry.
+        quiet: true
+
+    - name: Make a private Docker config directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: registry-proof.
+      register: registry_proof_config
+      changed_when: false
+      check_mode: false
+
+    - name: Push and pull the proof image
+      block:
+        # The password reaches docker on stdin, never in a command line.
+        - name: Log in as the push user
+          ansible.builtin.command:
+            argv:
+              - docker
+              - --config
+              - "{{ registry_proof_config.path }}"
+              - login
+              - --username
+              - "{{ registry_push_user }}"
+              - --password-stdin
+              - "{{ registry_domain }}"
+            stdin: "{{ registry_push_password }}"
+          changed_when: false
+          check_mode: false
+          no_log: true
+
+        - name: Build the proof image
+          ansible.builtin.command:
+            argv:
+              - docker
+              - --config
+              - "{{ registry_proof_config.path }}"
+              - build
+              - --tag
+              - "{{ registry_proof_repository }}:proof"
+              - "-"
+            stdin: |
+              FROM scratch
+              LABEL purpose=registry-proof
+          changed_when: false
+          check_mode: false
+
+        - name: Push the proof image
+          ansible.builtin.command:
+            argv:
+              - docker
+              - --config
+              - "{{ registry_proof_config.path }}"
+              - push
+              - "{{ registry_proof_repository }}:proof"
+          register: registry_proof_push
+          changed_when: false
+          check_mode: false
+
+        - name: Read the pushed digest
+          ansible.builtin.set_fact:
+            registry_proof_digest: >-
+              {{ registry_proof_push.stdout | regex_search('digest: (sha256:[0-9a-f]{64})', '\\1') | first }}
+
+        - name: Remove the local proof image
+          ansible.builtin.command:
+            argv: [docker, --config, "{{ registry_proof_config.path }}", rmi, "{{ registry_proof_repository }}:proof"]
+          changed_when: false
+          check_mode: false
+
+        - name: Pull the proof image back by digest
+          ansible.builtin.command:
+            argv:
+              - docker
+              - --config
+              - "{{ registry_proof_config.path }}"
+              - pull
+              - "{{ registry_proof_repository }}@{{ registry_proof_digest }}"
+          changed_when: false
+          check_mode: false
+
+        - name: Pull one image through each cache
+          ansible.builtin.command:
+            argv:
+              - docker
+              - --config
+              - "{{ registry_proof_config.path }}"
+              - pull
+              - "{{ registry_domain }}/{{ registry_proof_cache_images[item] }}"
+          loop: "{{ registry_proof_upstreams }}"
+          changed_when: false
+          check_mode: false
+
+        - name: Report the proof
+          ansible.builtin.debug:
+            msg: >-
+              registry proof ok {{ registry_proof_digest }}
+      always:
+        - name: Remove the Docker config directory
+          ansible.builtin.file:
+            path: "{{ registry_proof_config.path }}"
+            state: absent
+          changed_when: false
+          check_mode: false
