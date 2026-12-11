@@ -1,6 +1,6 @@
-# Bazel reaches the remote cache from inside `srt`
+# Bazel reads the remote cache from inside `srt`
 
-<!-- cspell:words socat processwrapper ALPN -->
+<!-- cspell:words socat processwrapper ALPN servicecheck -->
 
 ## Question
 
@@ -8,31 +8,31 @@ What route lets Bazel inside `srt` (sandbox-runtime) read from `bazel-cache.tbhb
 
 ## Answer
 
-On Linux, a forwarder outside the sandbox works. It is one Unix socket relayed to the cache's port 443, and Bazel reads it through `--remote_proxy=unix:<socket>`. It needs `allowAllUnixSockets: true`. A build inside `srt` then gets the same 108 remote cache hits as a build outside it.
+On Linux a forwarder outside the sandbox works. It relays one Unix socket to the cache's port 443, and Bazel uses it through `--remote_proxy=unix:<socket>`. The sandbox needs `allowAllUnixSockets: true`. A build inside `srt` then gets the same 108 remote cache hits as a build outside it.
 
-Two limits stand. The macOS run did not happen, because this run had no macOS host. The socket also reaches other sites on the cache's CDN edge, so it is not limited to one host.
+The macOS run didn't happen, because this run had no macOS host. The socket also connects to other sites behind the cache's content delivery network, so it limits addresses and doesn't limit hosts.
 
 ## Setup
 
 | Item | Value |
 | --- | --- |
 | Host | Linux 6.18 (WSL2), `bwrap` and `socat` 1.8.0.0 from the distribution |
-| `srt` | 0.0.83, installed with npm, started with `srt --settings <file> -c <command>` |
-| Bazel | 9.3.3 through Bazelisk, remote cache read only, as the agent hosts configure it |
+| `srt` | 0.0.83 from npm, started with `srt --settings <file> -c <command>` |
+| Bazel | 9.3.3 through `bazelisk`, remote cache read only, as the agent hosts configure it |
 | Target | `//tools/lint/servicecheck:servicecheck_lib`, 125 actions, after `bazelisk clean` and `bazelisk shutdown` |
-| Counting | `--disk_cache=` so the disk cache can't hide remote hits. The count is the `INFO: N processes` line |
+| Counting | `--disk_cache=` stops the disk cache from hiding remote hits. The count comes from the `INFO: N processes` line |
 | Forwarder | `socat -d -d UNIX-LISTEN:<socket>,fork,mode=600 TCP:bazel-cache.tbhb.dev:443`, run outside `srt` |
 | Policy | `allowedDomains: []` (egress closed), write roots for `/tmp`, the checkout and `~/.cache` |
 
-Each sandboxed run started the Bazel server inside `srt`, because the server was shut down first.
+Each sandboxed run started its own Bazel server inside `srt`, because the previous server was shut down.
 
 ## AC1: the gate with the forwarder, and cache hits
 
 | Run | Where | Result |
 | --- | --- | --- |
 | Baseline | Outside `srt` | `125 processes: 108 remote cache hit, 17 internal`, 5.1 s |
-| Control | Inside `srt`, no forwarder | `125 processes: 17 internal, 108 processwrapper-sandbox`, 41.5 s, 0 hits |
-| Forwarder, default Unix-socket policy | Inside `srt` | Fails: `newSocketDomain(..) failed: Operation not permitted` |
+| Control | Inside `srt`, without the forwarder | `125 processes: 17 internal, 108 processwrapper-sandbox`, 41.5 s, 0 hits |
+| Forwarder, default Unix-socket policy | Inside `srt` | Fails with `newSocketDomain(..) failed: Operation not permitted` |
 | Forwarder, `allowAllUnixSockets: true` | Inside `srt` | `125 processes: 108 remote cache hit, 17 internal`, 10.7 s |
 | Forwarder, `allowUnixSockets: [<socket>]` | Inside `srt` | Fails with the same `Operation not permitted` |
 
@@ -43,7 +43,7 @@ Raw output, trimmed to the lines that matter:
 INFO: Elapsed time: 5.050s, Critical Path: 2.32s
 INFO: 125 processes: 108 remote cache hit, 17 internal.
 
-# control, inside srt, no forwarder
+# control, inside srt, without the forwarder
 WARNING: Remote Cache: bazel-cache.tbhb.dev: Temporary failure in name resolution
 INFO: Elapsed time: 41.531s, Critical Path: 34.39s
 INFO: 125 processes: 17 internal, 108 processwrapper-sandbox.
@@ -56,15 +56,15 @@ INFO: 125 processes: 108 remote cache hit, 17 internal.
 Caused by: io.netty.channel.unix.Errors$NativeIoException: newSocketDomain(..) failed: Operation not permitted
 ```
 
-The control reproduces the issue's symptom. `srt` prints no denial line. Bazel prints one warning, falls back to local execution, and the build still succeeds, only 8 times slower. A build that doesn't read the counts can look healthy.
+The control reproduces the issue's symptom. `srt` prints nothing about a denial. Bazel prints one warning and runs every action locally. The build succeeds, 8 times slower. Only the hit count shows the failure.
 
-On Linux the seccomp filter blocks creating any `AF_UNIX` socket, so an `allowUnixSockets` list doesn't help. `--remote_proxy` needs the socket to exist, so the route depends on `allowAllUnixSockets: true`, which is the setting decision S1 already proposes for the Linux agent VMs.
+On Linux the seccomp filter blocks creation of any `AF_UNIX` socket, so an `allowUnixSockets` list doesn't help. `--remote_proxy` needs that socket. The route therefore depends on `allowAllUnixSockets: true`, the value decision S1 already proposes for the Linux agent VMs.
 
-**macOS: not run.** This run had no macOS host. The macOS rows of AC1 stay open. The design says `allowUnixSockets` has no effect there, so the route should only need the forwarder and the flag. That is a prediction, not a result.
+**macOS: not run.** The macOS rows of AC1 remain open. The design says `allowUnixSockets` has no effect on macOS, which predicts that the forwarder and the flag suffice. That is a prediction and a run must confirm it.
 
 ## AC2: encryption and the credential helper
 
-Encryption holds end to end. The forwarder is a byte relay, so Bazel's TLS session ends at the cache's edge, and the forwarder never sees plaintext. A `curl --unix-socket` request from inside `srt`:
+Encryption holds from Bazel to the cache. The forwarder relays bytes, so Transport Layer Security ends at the cache's edge and the forwarder never handles plaintext. A `curl --unix-socket` request from inside `srt`:
 
 ```text
 http=401 ssl_verify=0
@@ -76,14 +76,14 @@ http=401 ssl_verify=0
 
 The credential helper works inside the sandbox when it can read its own folder:
 
-- The helper is a shell script that reads a token file beside it and prints an `Authorization` header. It makes no network call.
-- Without a header the cache answers 401. With the helper's header the same request answers 404, a clean miss on an all-zero hash, so the header is accepted.
+- The helper is a shell script. It reads a token file beside it and prints an `Authorization` header without any network call.
+- The cache answers 401 to a request without the header. With the helper's header the same request gets 404, a clean miss on an all-zero hash, so the cache accepts the header.
 - Run inside `srt`, the helper printed `{"headers":{"Authorization":["Bearer <redacted>"]}}`.
-- With `denyRead` on the helper's folder, Bazel fails hard: `CredentialHelperException: ... Cannot run program ".../credential-helper": Exec failed, error: 2`, and `Build did NOT complete successfully`. The run policy must leave that folder readable, which also means the sandboxed run can read the cache token.
+- With `denyRead` on the helper's folder, Bazel fails hard: `CredentialHelperException: ... Cannot run program ".../credential-helper": Exec failed, error: 2`, then `Build did NOT complete successfully`. The run policy has to leave that folder readable, and a sandboxed run can then read the cache token.
 
 ## AC3: the socket connects to no other host
 
-Partly. The forwarder dials only the addresses the cache name resolves to. Its log for the Bazel run shows 13 outbound connections, all to port 443 on three addresses:
+Partly. The forwarder dials the addresses the cache name resolves to. Its log for the Bazel run shows 13 outbound connections, all to port 443 on three addresses:
 
 ```text
 2 opening connection to AF=2 104.26.4.153:443
@@ -91,28 +91,28 @@ Partly. The forwarder dials only the addresses the cache name resolves to. Its l
 2 opening connection to AF=2 172.67.69.22:443
 ```
 
-`ss -tnp` during the build showed the same three remote addresses for the `socat` children and nothing else.
+`ss -tnp` during the build listed the same three remote addresses for the `socat` children and none other.
 
-That limit is on addresses, not hosts. Those addresses are a CDN edge, and it picks the site from the TLS name. Through the socket from inside `srt`:
+Those addresses belong to a content delivery network, and its edge picks the site from the Transport Layer Security server name. Through the socket from inside `srt`:
 
 ```text
 example.com:        http=200 ssl_verify=0
 www.cloudflare.com: http=200 ssl_verify=0
 ```
 
-So a process in the sandbox can read any site on the same edge by choosing its name, with a valid certificate. The route doesn't open general egress, but it isn't a single-host route either. Without the socket, direct connections fail (`Could not resolve host`), so the socket is the only path.
+A process in the sandbox can read any site on the same edge by choosing its name, and gets a valid certificate. The route doesn't open general egress, and it doesn't pin one host either. Without the socket, direct connections fail with `Could not resolve host`, so the socket is the one path out.
 
 ## Findings
 
-1. **Linux route works** with the forwarder, `--remote_proxy=unix:<socket>` and `allowAllUnixSockets: true`. Cache hits match the unsandboxed build.
-2. **`allowUnixSockets` can't replace `allowAllUnixSockets` on Linux** in 0.0.83 here. Narrowing the socket is not available, so a run can connect to any Unix socket it can see (debt S1 already records).
-3. **The route is not host-limited.** Any Cloudflare-fronted site is reachable through the socket. A forwarder that speaks `CONNECT`-free TLS can't fix that by itself. A forwarder that checks the SNI name, or a cache address that doesn't share its edge with other sites, would close it.
-4. **A broken route is quiet.** Without the forwarder Bazel only warns, then rebuilds locally. A sandboxed run should check the `remote cache hit` count, not the exit code.
-5. **The helper folder must stay readable** in the sandbox, or every cache read fails.
-6. **Decision S5 under open egress.** With egress open the forwarder is unnecessary on the design's current text. This spike covers the closed-egress case, which is what a future egress limit would need. The direct route under open egress was not run here.
+1. The Linux route works with the forwarder, `--remote_proxy=unix:<socket>` and `allowAllUnixSockets: true`. Cache hits match the unsandboxed build.
+2. On Linux, `allowUnixSockets` can't replace `allowAllUnixSockets` in 0.0.83. A run can connect to any Unix socket it can see, which debt S1 already records.
+3. The socket reaches any site on the cache's edge. A forwarder that checks the server name, or a cache address that no other site shares, would close the gap.
+4. A broken route is quiet. Without the forwarder Bazel warns once and rebuilds locally. A sandboxed run should check the `remote cache hit` count and not rely on the exit code.
+5. The helper's folder has to stay readable in the sandbox, or every cache read fails.
+6. Under open egress, the design's current text for S5 needs no forwarder. This spike covers the closed-egress case that a future egress limit would need. The direct route under open egress needs the library launcher, and this run didn't use it.
 
-## Not done
+## Left open
 
-- macOS run of the gate (AC1).
-- A forwarder that checks the SNI name.
-- The direct route under open egress, which needs the library launcher, not the `srt` command line.
+- The macOS run of the gate (AC1).
+- A forwarder that checks the server name.
+- The direct route under open egress.
