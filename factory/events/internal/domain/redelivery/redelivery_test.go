@@ -153,13 +153,14 @@ func TestPassListsEveryPageBackToTheCheckpoint(t *testing.T) {
 	t.Parallel()
 
 	pages := make([][]redelivery.Delivery, 0, 12)
-	for i := range int64(12) {
+
+	for offset := range int64(12) {
 		status := 200
-		if i == 11 {
+		if offset == 11 {
 			status = 502
 		}
 
-		pages = append(pages, []redelivery.Delivery{delivery(990-i, status)})
+		pages = append(pages, []redelivery.Delivery{delivery(990-offset, status)})
 	}
 
 	github := newFake(pages...)
