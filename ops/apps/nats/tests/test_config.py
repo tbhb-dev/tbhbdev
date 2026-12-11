@@ -227,6 +227,17 @@ def test_jetstream_is_on_for_voters_and_single_only(
         assert ("jetstream {" in text) is expected
 
 
+@pytest.mark.parametrize("node_class", ["voter", "storage", "single"])
+def test_payload_and_pending_limits_are_set_for_every_class(
+    tmp_path: Path, trust: dict[str, Any], node_class: str
+) -> None:
+    config = render(tmp_path, trust, node_class, routes=ROUTES)
+    text = config.read_text()
+    assert "\nmax_payload: 27262976\n" in text
+    assert "\nmax_pending: 134217728\n" in text
+    _check_with_the_server(config)
+
+
 @pytest.mark.parametrize("limit", ["64MB", 67108864])
 def test_max_memory_store_comes_from_a_variable(
     tmp_path: Path, trust: dict[str, Any], limit: str | int
