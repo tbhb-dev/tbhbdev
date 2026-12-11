@@ -23,5 +23,6 @@ go_test(
     deps = [
         "//factory/events/envelope",
         "//factory/events/internal/domain/intake",
+        "//factory/support/repofilter",
     ],
 )

@@ -32,9 +32,9 @@ components:
 deps:
   wiring: {mayDependOn: [wiring, leaf, serve], canUse: [cobra, support]}
   leaf: {mayDependOn: [adapter], canUse: [support]}
-  serve: {mayDependOn: [adapter, intake]}
+  serve: {mayDependOn: [adapter], canUse: [support]}
   adapter: {mayDependOn: [adapter, domain]}
-  httpin: {mayDependOn: [intake, public]}
+  httpin: {mayDependOn: [intake, public], canUse: [support]}
   domain: {mayDependOn: [domain]}
-  intake: {mayDependOn: [public]}
+  intake: {mayDependOn: [public], canUse: [support]}
   public: {mayDependOn: [public]}

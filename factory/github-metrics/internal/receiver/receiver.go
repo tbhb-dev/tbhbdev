@@ -7,6 +7,7 @@ package receiver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -19,6 +20,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
 )
@@ -61,7 +64,7 @@ var (
 // non-POST request to /webhook, gets 404. A delivery waits up to slotWait for
 // a free slot before getting 503 with Retry-After. The handler uses the exact
 // method and path, so "//webhook" gets 404.
-func Handler(secret []byte, repo *store.Bolt, log *slog.Logger) http.Handler {
+func Handler(secret []byte, repo *store.Bolt, scope repofilter.Filter, log *slog.Logger) http.Handler {
 	slots := make(chan struct{}, MaxInFlight)
 
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
@@ -69,7 +72,7 @@ func Handler(secret []byte, repo *store.Bolt, log *slog.Logger) http.Handler {
 		case req.Method == http.MethodGet && req.URL.Path == "/healthz":
 			resp.WriteHeader(http.StatusOK)
 		case req.Method == http.MethodPost && req.URL.Path == "/webhook":
-			webhook(resp, req, secret, repo, log, slots)
+			webhook(resp, req, secret, repo, scope, log, slots)
 		default:
 			resp.WriteHeader(http.StatusNotFound)
 		}
@@ -82,6 +85,7 @@ func webhook(
 	req *http.Request,
 	secret []byte,
 	repo *store.Bolt,
+	scope repofilter.Filter,
 	log *slog.Logger,
 	slots chan struct{},
 ) {
@@ -124,6 +128,18 @@ func webhook(
 		return
 	}
 
+	// A delivery with no repository, such as an organization event, passes.
+	name := repositoryName(body)
+	if name != "" && !scope.Allows(name) {
+		log.InfoContext(ctx, "ignored delivery outside configured repositories",
+			deliveryKey, oneLine(delivery),
+			eventKey, oneLine(event),
+			"repository", name)
+		resp.WriteHeader(http.StatusAccepted)
+
+		return
+	}
+
 	enqueueWebhook(ctx, resp, repo, log, delivery, event, body, size)
 }
 
@@ -150,7 +166,7 @@ func enqueueWebhook(
 	log.InfoContext(ctx, "accepted delivery",
 		deliveryKey, oneLine(delivery),
 		eventKey, oneLine(event),
-		"repository", repositoryName(body),
+		"repository", cmp.Or(repositoryName(body), "unknown"),
 		"bytes", size,
 		"outcome", result)
 	resp.WriteHeader(http.StatusAccepted)
@@ -218,8 +234,8 @@ func repositoryName(body []byte) string {
 	}
 
 	err := json.Unmarshal(body, &delivery)
-	if err != nil || delivery.Repository.FullName == "" {
-		return "unknown"
+	if err != nil {
+		return ""
 	}
 
 	return oneLine(delivery.Repository.FullName)

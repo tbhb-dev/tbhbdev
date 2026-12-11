@@ -8,14 +8,15 @@ import (
 	"context"
 	"fmt"
 
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
+
 	"go.tbhb.dev/tbhbdev/factory/events/internal/adapters/httpserver"
-	"go.tbhb.dev/tbhbdev/factory/events/internal/domain/intake"
 )
 
 // Run serves on listen until ctx is canceled.
 func Run(ctx context.Context, listen, repositories string) error {
 	if repositories != "" {
-		_, err := intake.ParseRepositories(repositories)
+		_, err := repofilter.Parse(repositories)
 		if err != nil {
 			return fmt.Errorf("configure --repositories or TBHBDEV_EVENTS_REPOSITORIES: %w", err)
 		}
