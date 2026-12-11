@@ -221,7 +221,7 @@ Before each Temporal upgrade, run an extra `pg_dump -Fc` for each database. Upgr
 
 ## Restore drill
 
-Run the drill after the first backup and each Temporal minor upgrade. On a scratch machine with Docker, download the shared instance's latest nightly set. Check and decrypt it. Load the Temporal roles from the roles dump with `psql` into a fresh Postgres 16 because `pg_dump` omits cluster-wide roles. Use `ALTER ROLE ... PASSWORD` to refresh the `temporal` login's SCRAM verifier from the credential store. Restore both databases with `pg_restore` and start the same server version with `NUM_HISTORY_SHARDS=128` and no tailnet access. The drill passes when `temporal workflow list --namespace workflows` returns the dumped workflows.
+Run the drill after the first backup and each Temporal minor upgrade. On a scratch machine with Docker, download the shared instance's latest nightly set. Check and decrypt it. Load the Temporal roles from the roles dump with `psql` into a fresh Postgres 16 because `pg_dump` omits cluster-wide roles. Use `ALTER ROLE ... PASSWORD` to refresh the `temporal` login's SCRAM verifier from the credential store. Restore both databases with `pg_restore` and start the same server version with `NUM_HISTORY_SHARDS=128` and no tailnet access. The drill passes when `temporal workflow list --namespace factory` returns the dumped workflows.
 
 ## Deployment placeholders
 
