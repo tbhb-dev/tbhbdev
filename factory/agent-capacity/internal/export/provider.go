@@ -9,8 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
-	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
@@ -26,17 +24,27 @@ var ErrProtocol = errors.New("unsupported OTLP protocol")
 
 const httpProtocol = "http/protobuf"
 
-// NewProvider uses the shared endpoint when the SDK has no configured endpoint.
+// Options selects the OpenTelemetry Protocol transport and the shared endpoint. The caller resolves both from its
+// settings and the environment, so this package reads neither.
+type Options struct {
+	// Protocol is "grpc" or "http/protobuf". An empty protocol means "http/protobuf".
+	Protocol string
+	// Endpoint is the shared endpoint to use when the SDK has no configured endpoint. An empty endpoint leaves the
+	// endpoint to the SDK.
+	Endpoint string
+}
+
+// NewProvider reads the transport and the shared endpoint from options and leaves headers to the SDK.
 // Selecting the two metric exporters directly avoids the `autoexport` trace, log,
 // stdout and Prometheus dependencies. Exporters handle endpoints and headers.
 // PeriodicReader handles OTEL_METRIC_EXPORT_INTERVAL and its timeout.
-func NewProvider(ctx context.Context, sharedEndpoint string) (*sdkmetric.MeterProvider, error) {
+func NewProvider(ctx context.Context, options Options) (*sdkmetric.MeterProvider, error) {
 	res, err := newResource(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	exporter, err := newExporter(ctx, sharedEndpoint)
+	exporter, err := newExporter(ctx, options)
 	if err != nil {
 		return nil, fmt.Errorf("create exporter: %w", err)
 	}
@@ -77,8 +85,8 @@ func (e NonemptyExporter) Export(ctx context.Context, data *metricdata.ResourceM
 }
 
 //nolint:ireturn,wrapcheck // Both SDK transports implement Exporter. NewProvider wraps setup errors.
-func newExporter(ctx context.Context, sharedEndpoint string) (sdkmetric.Exporter, error) {
-	protocol, endpoint, err := exporterConfig("metrics", sharedEndpoint)
+func newExporter(ctx context.Context, options Options) (sdkmetric.Exporter, error) {
+	protocol, endpoint, err := exporterConfig("metrics", options)
 	if err != nil {
 		return nil, err
 	}
@@ -93,19 +101,11 @@ func newExporter(ctx context.Context, sharedEndpoint string) (sdkmetric.Exporter
 	}
 }
 
-func exporterConfig(signal, sharedEndpoint string) (string, string, error) {
-	const prefix = "OTEL_EXPORTER_OTLP_"
+func exporterConfig(signal string, options Options) (string, string, error) {
+	protocol := cmp.Or(options.Protocol, httpProtocol)
 
-	signalPrefix := prefix + strings.ToUpper(signal) + "_"
-	protocol := cmp.Or(os.Getenv(signalPrefix+"PROTOCOL"), os.Getenv(prefix+"PROTOCOL"), httpProtocol)
-
-	// Leave configured endpoints with the SDK so it retains its per-signal URL semantics.
-	if cmp.Or(os.Getenv(signalPrefix+"ENDPOINT"), os.Getenv(prefix+"ENDPOINT")) != "" {
-		return protocol, "", nil
-	}
-
-	if sharedEndpoint != "" && protocol == httpProtocol {
-		endpoint, err := url.JoinPath(sharedEndpoint, "v1", signal)
+	if options.Endpoint != "" && protocol == httpProtocol {
+		endpoint, err := url.JoinPath(options.Endpoint, "v1", signal)
 		if err != nil {
 			return "", "", fmt.Errorf("join shared endpoint path: %w", err)
 		}
@@ -113,7 +113,7 @@ func exporterConfig(signal, sharedEndpoint string) (string, string, error) {
 		return protocol, endpoint, nil
 	}
 
-	return protocol, sharedEndpoint, nil
+	return protocol, options.Endpoint, nil
 }
 
 func endpointOption[Option any](endpoint string, withURL func(string) Option) []Option {
