@@ -5,6 +5,7 @@ package envelope
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -16,68 +17,40 @@ const (
 )
 
 // githubEnvelope is an issues event from delivery d1 with the given payload.
-func githubEnvelope(repository *string, payload, projected []byte) Envelope {
+func githubEnvelope(payload []byte) Envelope {
 	return Envelope{
-		Type: Type, Provider: githubProvider, Event: issuesEvent, Delivery: "d1",
-		Repository: repository, ReceivedAt: receivedAt, Payload: payload, Projected: projected,
+		Provider: githubProvider, Event: issuesEvent, Delivery: "d1", ReceivedAt: receivedAt, Payload: payload,
 	}
 }
 
 // eventEnvelope is an envelope with only the fields Validate reads.
 func eventEnvelope(provider, event string, payload []byte) Envelope {
-	return Envelope{
-		Type: Type, Provider: provider, Event: event, Delivery: "", Repository: nil,
-		ReceivedAt: "", Payload: payload, Projected: nil,
-	}
+	return Envelope{Provider: provider, Event: event, Delivery: "", ReceivedAt: "", Payload: payload}
 }
 
-func TestEncode(t *testing.T) {
+func TestHeaders(t *testing.T) {
 	t.Parallel()
 
-	repo, escaped := "tbhb-dev/tbhbdev", "a<b&"
-	head := `{"type":"event","provider":"github","event":"issues","delivery":"d1",`
+	// The hash is of the exact bytes, spacing included.
+	got := githubEnvelope([]byte(`{ "a" : 1 }`)).Headers()
+	want := map[string]string{
+		"Event-Provider":           "github",
+		"Event-Name":               "issues",
+		"Event-Delivery":           "d1",
+		"Event-Received-At":        receivedAt,
+		"Event-Signature-Verified": "true",
+		BodyHashHeader:             BodyHash([]byte(`{ "a" : 1 }`)),
+	}
 
-	for _, test := range []struct {
-		name string
-		want string
-		in   Envelope
-	}{
-		{
-			"full payload keeps its bytes",
-			head + `"repository":"tbhb-dev/tbhbdev","received_at":"` + receivedAt + `","payload":{ "a" : 1 }}`,
-			githubEnvelope(&repo, []byte(`{ "a" : 1 }`), nil),
-		},
-		{
-			"no repository is null",
-			head + `"repository":null,"received_at":"` + receivedAt + `","payload":{}}`,
-			githubEnvelope(nil, []byte("{}"), nil),
-		},
-		{
-			"projection replaces the payload",
-			head + `"repository":null,"received_at":"` + receivedAt + `","payload":{"truncated":true}}`,
-			githubEnvelope(nil, []byte("{}"), []byte(`{"truncated":true}`)),
-		},
-		{
-			"strings escape as the gateway did",
-			head + `"repository":"a\u003cb\u0026","received_at":"` + receivedAt + `","payload":{}}`,
-			githubEnvelope(&escaped, []byte("{}"), nil),
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := test.in.Encode()
-			if err != nil || string(got) != test.want {
-				t.Errorf("Encode() = %s, %v, want %s", got, err, test.want)
-			}
-		})
+	if !maps.Equal(got, want) {
+		t.Errorf("Headers() = %v, want %v", got, want)
 	}
 }
 
 func TestSubjectAndDeliveryKey(t *testing.T) {
 	t.Parallel()
 
-	event := githubEnvelope(nil, nil, nil)
+	event := githubEnvelope(nil)
 	if got := event.Subject(); got != "events.github.issues" {
 		t.Errorf("Subject() = %q", got)
 	}

@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package jetstream stores each event once in the EVENTS stream of JetStream.
+package jetstream
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/nats-io/nats.go"
+
+	natsjs "github.com/nats-io/nats.go/jetstream"
+
+	"go.tbhb.dev/tbhbdev/factory/events/envelope"
+	"go.tbhb.dev/tbhbdev/factory/events/internal/domain/health"
+	"go.tbhb.dev/tbhbdev/factory/events/internal/domain/intake"
+)
+
+const (
+	publishTimeout = 5 * time.Second
+	replicas       = 3
+	maxAge         = 30 * 24 * time.Hour
+	dedupeWindow   = 7 * 24 * time.Hour
+	parkedMsgSize  = 1 << 20
+	// The server charges each cap once per replica against the account limit
+	// of 28 GiB: 3 * (8 + 1 GiB) + 3 * 256 MiB is 27.75 GiB.
+	eventsBytes = 8 << 30
+	parkedBytes = 1 << 30
+	stateBytes  = 256 << 20
+)
+
+// Connect connects to the server and keeps state ready while the connection is up.
+func Connect(url string, state *health.State) (*nats.Conn, error) {
+	conn, err := nats.Connect(url,
+		nats.MaxReconnects(-1),
+		nats.DisconnectErrHandler(func(*nats.Conn, error) { state.SetReady(false) }),
+		nats.ReconnectHandler(func(*nats.Conn) { state.SetReady(true) }),
+		nats.ClosedHandler(func(*nats.Conn) { state.SetReady(false) }),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("connect to NATS: %w", err)
+	}
+
+	state.SetReady(true)
+
+	return conn, nil
+}
+
+// Provision creates the EVENTS and PARKED streams and the events-state bucket.
+func Provision(ctx context.Context, bus natsjs.JetStream) error {
+	streams := []natsjs.StreamConfig{
+		{
+			Name: "EVENTS", Subjects: []string{"events.>"}, MaxBytes: eventsBytes, MaxMsgSize: envelope.MaxMessage,
+			Duplicates: dedupeWindow, AllowDirect: true, DenyDelete: true, DenyPurge: true,
+		},
+		{Name: "PARKED", Subjects: []string{"parked.>"}, MaxBytes: parkedBytes, MaxMsgSize: parkedMsgSize},
+	}
+
+	for _, config := range streams {
+		config.Storage = natsjs.FileStorage
+		config.Replicas = replicas
+		config.MaxAge = maxAge
+		config.Compression = natsjs.S2Compression
+
+		_, err := bus.CreateOrUpdateStream(ctx, config)
+		if err != nil {
+			return fmt.Errorf("create stream %s: %w", config.Name, err)
+		}
+	}
+
+	_, err := bus.CreateOrUpdateKeyValue(ctx, natsjs.KeyValueConfig{
+		Bucket: "events-state", Storage: natsjs.FileStorage, Replicas: replicas, MaxBytes: stateBytes, History: 1,
+	})
+	if err != nil {
+		return fmt.Errorf("create bucket events-state: %w", err)
+	}
+
+	return nil
+}
+
+// Store returns the intake store that publishes each request body unchanged
+// on the event's subject, with the delivery metadata and the body hash in
+// headers and the delivery key as the message ID. A repeat of a delivery with
+// the same body succeeds, and another body fails with ErrBodyConflict. A
+// publish that JetStream does not acknowledge within five seconds fails.
+func Store(bus natsjs.JetStream) intake.Store {
+	return func(ctx context.Context, event envelope.Envelope) error {
+		if len(event.Payload) > envelope.MaxBody {
+			return intake.ErrStoreLimit
+		}
+
+		msg := &nats.Msg{Subject: event.Subject(), Data: event.Payload, Header: nats.Header{}}
+		for name, value := range event.Headers() {
+			msg.Header.Set(name, value)
+		}
+
+		hash := msg.Header.Get(envelope.BodyHashHeader)
+
+		ctx, cancel := context.WithTimeout(ctx, publishTimeout)
+		defer cancel()
+
+		ack, err := bus.PublishMsg(ctx, msg, natsjs.WithMsgID(event.DeliveryKey()))
+		if err != nil {
+			return fmt.Errorf("publish event: %w", err)
+		}
+
+		if !ack.Duplicate {
+			return nil
+		}
+
+		stream, err := bus.Stream(ctx, ack.Stream)
+		if err != nil {
+			return fmt.Errorf("open stream %s: %w", ack.Stream, err)
+		}
+
+		stored, err := stream.GetMsg(ctx, ack.Sequence)
+		if err != nil {
+			return fmt.Errorf("read the first copy of %s: %w", event.DeliveryKey(), err)
+		}
+
+		if stored.Header.Get(envelope.BodyHashHeader) != hash {
+			return fmt.Errorf("%w: %s", intake.ErrBodyConflict, event.DeliveryKey())
+		}
+
+		return nil
+	}
+}

@@ -21,18 +21,19 @@ import (
 )
 
 const (
-	key            = "webhook fixture"
+	key            = "organization fixture"
+	appKey         = "app fixture"
 	githubPath     = "/webhooks/github"
 	hubSignature   = "X-Hub-Signature-256"
 	eventHeader    = "X-Github-Event"
 	deliveryHeader = "X-Github-Delivery"
 )
 
-func signed(tb testing.TB, body string) *http.Request {
+func signed(tb testing.TB, secret, body string) *http.Request {
 	tb.Helper()
 
 	req := httptest.NewRequestWithContext(tb.Context(), http.MethodPost, githubPath, strings.NewReader(body))
-	mac := hmac.New(sha256.New, []byte(key))
+	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = mac.Write([]byte(body))
 
 	req.Header.Set(hubSignature, "sha256="+hex.EncodeToString(mac.Sum(nil)))
@@ -56,57 +57,43 @@ func status(t *testing.T, handler http.Handler, req *http.Request, want int) {
 func TestGitHubIntake(t *testing.T) {
 	t.Parallel()
 
-	const raw = `{ "repository":{"full_name":"org/repo"}, "action":"opened",` +
-		`"pull_request":{"number":7,"head":{"sha":"abc"}} }`
-
 	var stored envelope.Envelope
 
 	handler := Public(func(_ context.Context, event envelope.Envelope) error {
 		stored = event
 
 		return nil
-	}, []byte(key))
-	status(t, handler, signed(t, raw), http.StatusAccepted)
+	}, []byte(key), []byte(appKey))
 
-	if string(stored.Payload) != raw || stored.Projected != nil || stored.Repository == nil ||
-		*stored.Repository != "org/repo" || stored.Subject() != "events.github.pull_request" {
-		t.Fatalf("unexpected GitHub envelope: %+v", stored)
+	// Spacing and key order are kept, and either hook's secret signs.
+	const raw = `{ "repository":{"full_name":"org/repo"}, "action":"opened" }`
+
+	for _, secret := range []string{key, appKey} {
+		status(t, handler, signed(t, secret, raw), http.StatusAccepted)
+
+		if string(stored.Payload) != raw || stored.Subject() != "events.github.pull_request" {
+			t.Fatalf("unexpected GitHub envelope: %+v", stored)
+		}
 	}
 
-	const prefix = `{"action":"labeled","after":"abc",` +
-		`"check_run":{"name":"test","conclusion":"success","head_sha":"abc","extra":true},` +
-		`"check_suite":{"conclusion":"failure","head_sha":"abc"},"workflow_job":{"name":"test","head_sha":"abc"},` +
-		`"workflow_run":{"path":"workflow.yml","head_sha":"abc"},"sender":{"login":"sam"},` +
-		`"issue":{"number":7,"labels":[{"name":"fix"}]},"label":{"name":"fix"},` +
-		`"pull_request":{"number":7,"head":{"sha":"abc"}},"padding":"`
+	// A ping and a future event name publish too.
+	for _, name := range []string{"ping", "future_event"} {
+		req := signed(t, key, "{}")
+		req.Header.Set(eventHeader, name)
+		status(t, handler, req, http.StatusAccepted)
 
-	const suffix = `"}`
-
-	const bodyCap = 960 << 10
-
-	boundary := prefix + strings.Repeat("x", bodyCap-len(prefix)-len(suffix)) + suffix
-	status(t, handler, signed(t, boundary), http.StatusAccepted)
-
-	if stored.Projected != nil || string(stored.Payload) != boundary {
-		t.Fatal("body at the projection threshold changed")
+		if stored.Subject() != "events.github."+name {
+			t.Fatalf("subject %q for %s", stored.Subject(), name)
+		}
 	}
 
-	large := boundary + " "
-	status(t, handler, signed(t, large), http.StatusAccepted)
+	// A 25 MB body publishes byte for byte; one past the budget does not.
+	large := strings.Repeat("x", 25_000_000)
+	status(t, handler, signed(t, appKey, large), http.StatusAccepted)
 
-	const want = `{"action":"labeled","after":"abc",` +
-		`"check_run":{"conclusion":"success","head_sha":"abc","name":"test"},` +
-		`"check_suite":{"conclusion":"failure","head_sha":"abc"},"issue":{"number":7,"labels":[{"name":"fix"}]},` +
-		`"label":{"name":"fix"},"pull_request":{"head":{"sha":"abc"},"number":7},"sender":{"login":"sam"},` +
-		`"truncated":true,"workflow_job":{"head_sha":"abc","name":"test"},` +
-		`"workflow_run":{"head_sha":"abc","path":"workflow.yml"}}`
-
-	if string(stored.Projected) != want || string(stored.Payload) != large {
-		t.Fatalf("unexpected projection or modified signed bytes: %s", stored.Projected)
+	if string(stored.Payload) != large {
+		t.Fatal("25 MB body changed")
 	}
-
-	invalid := strings.Replace(large, `"number":7`, `"number":"7"`, 1)
-	status(t, handler, signed(t, invalid), http.StatusBadRequest)
 }
 
 func TestGitHubRejections(t *testing.T) {
@@ -117,7 +104,7 @@ func TestGitHubRejections(t *testing.T) {
 
 		return nil
 	}
-	handler := Public(store, []byte(key))
+	handler := Public(store, []byte(key), []byte(appKey))
 
 	for _, test := range []struct {
 		body   string
@@ -133,10 +120,8 @@ func TestGitHubRejections(t *testing.T) {
 		{"{}", eventHeader, "Issues", http.StatusBadRequest},
 		{"{}", deliveryHeader, "", http.StatusBadRequest},
 		{"", "", "", http.StatusBadRequest},
-		{"{", "", "", http.StatusBadRequest},
-		{"{}", eventHeader, "ping", http.StatusAccepted},
 	} {
-		req := signed(t, test.body)
+		req := signed(t, key, test.body)
 		if test.header != "" {
 			req.Header.Set(test.header, test.value)
 		}
@@ -144,23 +129,28 @@ func TestGitHubRejections(t *testing.T) {
 		status(t, handler, req, test.want)
 	}
 
-	broken := signed(t, "{}")
+	status(t, handler, signed(t, "another secret", "{}"), http.StatusUnauthorized)
+
+	broken := signed(t, key, "{}")
 	broken.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
 	status(t, handler, broken, http.StatusBadRequest)
 
 	oversize := httptest.NewRequestWithContext(t.Context(), http.MethodPost, githubPath, nil)
-	oversize.ContentLength = (6 << 20) + 1
+	oversize.ContentLength = envelope.MaxBody + 1
 	status(t, handler, oversize, http.StatusRequestEntityTooLarge)
 
 	oversize.ContentLength = -1
-	oversize.Body = io.NopCloser(strings.NewReader(strings.Repeat("x", (6<<20)+1)))
+	oversize.Body = io.NopCloser(strings.NewReader(strings.Repeat("x", envelope.MaxBody+1)))
 	status(t, handler, oversize, http.StatusRequestEntityTooLarge)
 
 	get := httptest.NewRequestWithContext(t.Context(), http.MethodGet, githubPath, nil)
 	status(t, handler, get, http.StatusNotFound)
 	other := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/grafana", nil)
 	status(t, handler, other, http.StatusNotFound)
-	status(t, Public(store, []byte(" ")), signed(t, "{}"), http.StatusNotFound)
+
+	for _, secrets := range [][2]string{{" ", appKey}, {key, ""}, {key, key}} {
+		status(t, Public(store, []byte(secrets[0]), []byte(secrets[1])), signed(t, key, "{}"), http.StatusNotFound)
+	}
 }
 
 func TestGitHubStoreStatus(t *testing.T) {
@@ -174,8 +164,9 @@ func TestGitHubStoreStatus(t *testing.T) {
 		{intake.ErrStoreLimit, http.StatusRequestEntityTooLarge},
 		{errors.ErrUnsupported, http.StatusServiceUnavailable},
 	} {
-		handler := Public(func(context.Context, envelope.Envelope) error { return test.err }, []byte(key))
-		status(t, handler, signed(t, "{}"), test.want)
+		store := func(context.Context, envelope.Envelope) error { return test.err }
+		handler := Public(store, []byte(key), []byte(appKey))
+		status(t, handler, signed(t, key, "{}"), test.want)
 	}
 }
 
@@ -183,7 +174,7 @@ func FuzzGitHubUnsigned(f *testing.F) {
 	f.Add(`{"action":"opened"}`, "")
 	f.Add(`{"action":"closed"}`, "sha256=00")
 	f.Fuzz(func(t *testing.T, body, signature string) {
-		req := signed(t, body)
+		req := signed(t, key, body)
 		if strings.EqualFold(req.Header.Get(hubSignature), signature) {
 			return
 		}
@@ -194,7 +185,7 @@ func FuzzGitHubUnsigned(f *testing.F) {
 			t.Fatal("stored a body without a valid signature")
 
 			return nil
-		}, []byte(key))
+		}, []byte(key), []byte(appKey))
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	})
 }
