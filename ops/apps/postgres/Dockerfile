@@ -15,10 +15,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 --branch PG19/v1.8.0-rc0 https://github.com/apache/age.git /usr/src/age \
+    && test "$(git -C /usr/src/age rev-parse HEAD)" = d03d1cb07aab5919bb6b6019863143d0e46db024 \
     && make -C /usr/src/age PG_CONFIG=/usr/bin/pg_config \
     && make -C /usr/src/age PG_CONFIG=/usr/bin/pg_config install DESTDIR=/staging
 
 RUN git clone --depth 1 --branch v1.6.1 https://github.com/timescale/pg_textsearch.git /usr/src/pg_textsearch \
+    && test "$(git -C /usr/src/pg_textsearch rev-parse HEAD)" = 857aa8e74cee744a7893a19d67281517011c64f8 \
     && make -C /usr/src/pg_textsearch PG_CONFIG=/usr/bin/pg_config \
     && make -C /usr/src/pg_textsearch PG_CONFIG=/usr/bin/pg_config install DESTDIR=/staging
 
@@ -31,6 +33,7 @@ LABEL org.opencontainers.image.title="shared-postgres" \
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         pgbackrest \
+        postgresql-19-pgvector=1.0.0-1.pgdg13+1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /staging/usr/ /usr/
