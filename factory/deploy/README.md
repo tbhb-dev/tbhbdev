@@ -1,6 +1,6 @@
 # Deploy agent
 
-Each `factory/deploy` release carries a `linux/amd64` build, `tbhbdev-deploy_linux_amd64`, and `tbhbdev-deploy_linux_amd64.sha256`. Install the agent from that asset and check it with `sha256sum --check`.
+Each `factory/deploy` release includes a `linux/amd64` build, `tbhbdev-deploy_linux_amd64`, and `tbhbdev-deploy_linux_amd64.sha256`. Install the agent from that asset and check it with `sha256sum --check`.
 
 Start `tbhbdev-deploy agent CONFIG.json` on a machine with Docker Compose. The agent waits 30 seconds between lock requests. During rollout, it reconciles `db`, `api`, `workflows`, `events`, `frontend`, and `web` in that order. On a failed check, it restores the previous image or removes the service if this was its first deployment. A different lock starts the next rollout.
 
