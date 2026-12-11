@@ -42,12 +42,6 @@ var (
 	errStartRef    = errors.New("start_ref is not supported")
 )
 
-// request is the part of a run request that intake reads.
-type request struct {
-	Profile  string `json:"profile"`
-	StartRef string `json:"start_ref"` //nolint:tagliatelle // the request file is snake_case
-}
-
 // Records is a run's own record files, keyed by suffix.
 type Records interface {
 	Exists(name string) bool
@@ -117,18 +111,18 @@ func (r Run) started() bool {
 
 // intake refuses the requests that need wrapper writes this port does not make.
 func intake(raw []byte) error {
-	var req request
+	var req map[string]any
 
 	err := json.Unmarshal(raw, &req)
 	if err != nil {
 		return fmt.Errorf("read request: %w", err)
 	}
 
-	if req.Profile == reviewProfile {
+	if req["profile"] == reviewProfile {
 		return errReviewShape
 	}
 
-	if req.StartRef != "" {
+	if ref, ok := req["start_ref"].(string); ok && ref != "" {
 		return errStartRef
 	}
 
