@@ -139,7 +139,9 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: bazelisk build --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
+        run: |
+          bazelisk build --config=ci --remote_download_toplevel \
+            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''

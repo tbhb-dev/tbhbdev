@@ -300,7 +300,10 @@ sh_test(
     name = "release_image_test",
     size = "small",
     srcs = [".github/release-image-test.sh"],
-    data = [".github/release-image.sh"],
+    data = [
+        ".github/release-image.sh",
+        ".github/workflows/release-components.yml",
+    ],
 )
 
 actionlint_test(
