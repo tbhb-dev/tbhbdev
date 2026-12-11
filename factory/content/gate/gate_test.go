@@ -61,7 +61,7 @@ func (execRunner) Run(_ context.Context, cmd gate.Cmd) ([]byte, int, error) {
 		return out, exit.ExitCode(), nil
 	}
 
-	return out, 0, err
+	return out, 0, errors.Join(err) // nil when the process ran
 }
 
 // check runs the named runner over text on runner.
