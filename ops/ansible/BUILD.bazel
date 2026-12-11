@@ -122,6 +122,7 @@ ansible_syntax_check_test(
         "playbooks/registry.yml",
         "playbooks/retire-temporal-worker.yml",
         "playbooks/runner-pool.yml",
+        "playbooks/tbhbdev-dispatcher.yml",
         "playbooks/tbhbdev-events.yml",
         "playbooks/temporal.yml",
         "playbooks/ssh-keys.yml",

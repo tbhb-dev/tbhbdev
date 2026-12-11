@@ -1,0 +1,35 @@
+---
+argument_specs:
+  main:
+    short_description: Run the dispatcher image with Compose
+    description:
+      - >-
+        Pulls the image by digest and runs it with Compose as user 65532 with a read-only root,
+        no capabilities, no data volume, no published port and the journal tag tbhbdev-dispatcher.
+        The skeleton deploys with its health check only. The NATS credentials and the Temporal
+        client certificate are off until the inventory sets their variables.
+    options:
+      tbhbdev_dispatcher_image:
+        type: str
+        required: true
+        description: Service image pinned by digest, as NAME@sha256:DIGEST. A tag alone is refused.
+      tbhbdev_dispatcher_container_name:
+        type: str
+        required: false
+        default: tbhbdev-dispatcher
+        description: Container name, also the Compose project.
+      tbhbdev_dispatcher_nats_creds_file:
+        type: path
+        required: false
+        default: ""
+        description: Host path of the NATS credentials file, mounted read-only. Empty means no credentials.
+      tbhbdev_dispatcher_temporal_cert_file:
+        type: path
+        required: false
+        default: ""
+        description: Host path of the Temporal client certificate, mounted read-only. The key file must come with it.
+      tbhbdev_dispatcher_temporal_key_file:
+        type: path
+        required: false
+        default: ""
+        description: Host path of the Temporal client key, mounted read-only. The certificate file must come with it.
