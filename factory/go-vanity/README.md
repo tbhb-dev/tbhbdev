@@ -15,7 +15,7 @@ The tests use the TypeScript and Cloudflare rules in `lib/rules`. The
 
 ## Deploys
 
-A push to main that changes `factory/go-vanity` runs [go-vanity-deploy](../../.github/workflows/go-vanity-deploy.yml). It deploys staging, checks every module in `src/vanity.ts` for its go-import meta, then does the same in production. Production fails if a module doesn't answer. Each environment, `go-vanity-staging` and `go-vanity-production`, holds its own `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` secrets and a `WORKER_URL` variable. Restrict both to main.
+A push to main that changes `factory/go-vanity` runs [go-vanity-deploy](../../.github/workflows/go-vanity-deploy.yml). It deploys staging and checks every module in `src/vanity.ts` for its go-import meta before the production deploy, which fails when a module doesn't answer. The `go-vanity-staging` and `go-vanity-production` environments each store their own `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` secrets and a `WORKER_URL` variable. Restrict both to main.
 
 ## Go module releases
 
