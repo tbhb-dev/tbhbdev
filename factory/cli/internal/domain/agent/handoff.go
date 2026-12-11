@@ -120,16 +120,32 @@ func (l Launch) Execute(ctx context.Context, files Files) int {
 		return ExitRefused
 	}
 
-	err = l.Remote.Send(ctx, host, l.Name, files, build)
-	if err == nil {
-		err = l.Remote.Start(ctx, host, l.Name)
-	}
+	err = l.send(ctx, host, files, build)
 
 	if err != nil {
 		return l.startFailed(ctx, host, err)
 	}
 
 	return l.poll(ctx, host)
+}
+
+// send sends the run and starts it. Both ssh calls stop at the startup deadline.
+func (l Launch) send(ctx context.Context, host Host, files Files, build Asset) error {
+	bound, cancel := l.within(ctx, l.Deadline)
+	defer cancel()
+
+	err := l.Remote.Send(bound, host, l.Name, files, build)
+	if err != nil {
+		return err
+	}
+
+	return l.Remote.Start(bound, host, l.Name)
+}
+
+// within bounds an ssh call by the time left before limit. An overdue limit gives a
+// context that is already done, so the call fails without waiting on the host.
+func (l Launch) within(ctx context.Context, limit time.Time) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, max(limit.Sub(l.Clock.Now()), 0))
 }
 
 func (l Launch) sayf(out io.Writer, format string, args ...any) {
@@ -196,13 +212,19 @@ func (l Launch) startFailed(ctx context.Context, host Host, err error) int {
 }
 
 func (l Launch) poll(ctx context.Context, host Host) int {
+	limit := l.Deadline
+
 	for {
-		reading, err := l.Remote.Read(ctx, host, l.Name)
+		bound, cancel := l.within(ctx, limit)
+		reading, err := l.Remote.Read(bound, host, l.Name)
+
+		cancel()
+
 		if err != nil {
 			return l.unconfirmed(ctx, host, "unreachable")
 		}
 
-		limit := l.Deadline
+		limit = l.Deadline
 		if reading.Phase == PhaseShims {
 			limit = limit.Add(shimWindow)
 		}

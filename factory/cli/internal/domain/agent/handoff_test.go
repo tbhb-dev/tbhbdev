@@ -32,6 +32,7 @@ type fakeHost struct {
 	sent                                 []string
 	calls                                []string
 	readings                             []agent.Reading
+	stall                                bool
 }
 
 func (f *fakeHost) Send(_ context.Context, host agent.Host, _ string, _ agent.Files, build agent.Asset) error {
@@ -42,7 +43,13 @@ func (f *fakeHost) Send(_ context.Context, host agent.Host, _ string, _ agent.Fi
 
 func (f *fakeHost) Start(context.Context, agent.Host, string) error { return f.startErr }
 
-func (f *fakeHost) Read(context.Context, agent.Host, string) (agent.Reading, error) {
+func (f *fakeHost) Read(ctx context.Context, _ agent.Host, _ string) (agent.Reading, error) {
+	if f.stall {
+		<-ctx.Done()
+
+		return reading("", false, 0, false), ctx.Err()
+	}
+
 	if f.readErr != nil {
 		return reading("", false, 0, false), f.readErr
 	}
@@ -248,9 +255,10 @@ func TestLaunchShimsPhaseGetsMoreTime(t *testing.T) {
 	t.Parallel()
 
 	run := newRig(target("a", "arm64"))
-	run.launch.Clock = &clock{now: time.Unix(0, 0).Add(time.Minute)}
+	run.launch.Deadline = time.Unix(0, 0).Add(time.Second)
 	run.remote.readings = []agent.Reading{
-		reading("shims", false, 0, false), reading("shims", false, 0, false), reading(phaseBrief, false, 0, true),
+		reading("shims", false, 0, false), reading("shims", false, 0, false), reading("shims", false, 0, false),
+		reading("shims", false, 0, false), reading(phaseBrief, false, 0, true),
 	}
 
 	run.expect(t, 0)
@@ -288,6 +296,21 @@ func TestLaunchUnreadableRunIsKilled(t *testing.T) {
 
 	run := newRig(target("a", "arm64"))
 	run.remote.readErr = agent.ErrLink
+
+	run.expect(t, 1)
+
+	if !strings.Contains(run.out.String(), "phase=unreachable") || strings.Join(run.remote.calls, ",") != "kill" {
+		t.Errorf("out = %q, calls = %v", run.out.String(), run.remote.calls)
+	}
+}
+
+// A status read that stalls is cut off at the deadline and the run is killed.
+func TestLaunchStalledReadIsCutOffAndKilled(t *testing.T) {
+	t.Parallel()
+
+	run := newRig(target("a", "arm64"))
+	run.launch.Deadline = time.Unix(0, 0).Add(50 * time.Millisecond)
+	run.remote.stall = true
 
 	run.expect(t, 1)
 
