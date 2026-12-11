@@ -590,3 +590,130 @@ func TestOwnerIsNotPrivileged(t *testing.T) {
 		t.Fatalf("create extension: error %v, want permission denied (42501)", err)
 	}
 }
+
+// catalogQuery lists each breach of database-007, database-022 and database-025 in the public schema as
+// "<rule> <subject>". Table, constraint and index names must be <table>_<columns>_<suffix> (a primary key is
+// <table>_pkey), each foreign key needs an index that leads with its first column, and each table needs
+// created_at timestamptz NOT NULL DEFAULT now(). golang-migrate's schema_migrations table is out of scope.
+const catalogQuery = `
+WITH tables AS (
+	SELECT c.oid, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+	WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> 'schema_migrations'
+)
+SELECT 'database-007', t.relname || '.' || c.conname
+FROM tables t JOIN pg_constraint c ON c.conrelid = t.oid AND c.contype IN ('p', 'u', 'f', 'c', 'x')
+LEFT JOIN LATERAL (
+	SELECT array_agg(a.attname ORDER BY k.ord) AS names
+	FROM unnest(c.conkey) WITH ORDINALITY AS k(num, ord)
+	JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.num
+) AS cn ON true
+WHERE c.conname <> CASE WHEN c.contype = 'p' THEN t.relname || '_pkey' ELSE
+	t.relname || '_' || coalesce(array_to_string(cn.names, '_') || '_', '') ||
+	(CASE c.contype WHEN 'u' THEN 'key' WHEN 'f' THEN 'fkey' WHEN 'c' THEN 'check' ELSE 'excl' END) END
+UNION ALL
+SELECT 'database-007', t.relname || '.' || i.relname
+FROM tables t JOIN pg_index x ON x.indrelid = t.oid JOIN pg_class i ON i.oid = x.indexrelid
+WHERE NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = x.indexrelid AND c.contype IN ('p', 'u', 'x'))
+AND i.relname <> t.relname || '_' || array_to_string(ARRAY(
+	SELECT a.attname FROM unnest(x.indkey::int2[]) WITH ORDINALITY AS k(num, ord)
+	JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.num
+	WHERE k.ord <= x.indnkeyatts ORDER BY k.ord), '_') || '_idx'
+UNION ALL
+SELECT 'database-022', t.relname || '.' || c.conname
+FROM tables t JOIN pg_constraint c ON c.conrelid = t.oid AND c.contype = 'f'
+WHERE NOT EXISTS (SELECT 1 FROM pg_index x WHERE x.indrelid = t.oid AND x.indisvalid AND x.indkey[0] = c.conkey[1])
+UNION ALL
+SELECT 'database-025', t.relname
+FROM tables t
+WHERE NOT EXISTS (
+	SELECT 1 FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+	WHERE a.attrelid = t.oid AND a.attname = 'created_at' AND a.atttypid = 'timestamptz'::regtype
+	AND a.attnotnull AND pg_get_expr(d.adbin, d.adrelid) = 'now()')
+ORDER BY 1, 2`
+
+// badCatalog breaks database-007 (children_parent), database-022 (no index on children.parent_id) and
+// database-025 (children has no created_at). Table sound follows all three rules.
+const badCatalog = `
+CREATE TABLE parents (
+	id uuid CONSTRAINT parents_pkey PRIMARY KEY,
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE children (
+	id uuid CONSTRAINT children_pkey PRIMARY KEY,
+	parent_id uuid NOT NULL CONSTRAINT children_parent REFERENCES parents (id)
+);
+CREATE TABLE sound (
+	id uuid CONSTRAINT sound_pkey PRIMARY KEY,
+	parent_id uuid NOT NULL CONSTRAINT sound_parent_id_fkey REFERENCES parents (id),
+	created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX sound_parent_id_idx ON sound (parent_id);
+`
+
+// catalogFindings returns the breaches that catalogQuery finds in the database behind conn.
+func catalogFindings(t *testing.T, conn *sql.DB) []string {
+	t.Helper()
+
+	rows, err := conn.QueryContext(t.Context(), catalogQuery)
+	if err != nil {
+		t.Fatalf("read the catalog: %v", err)
+	}
+
+	defer func() { warn("close the rows", rows.Close()) }()
+
+	var found []string
+
+	for rows.Next() {
+		var rule, subject string
+
+		err = rows.Scan(&rule, &subject)
+		if err != nil {
+			t.Fatalf("scan a finding: %v", err)
+		}
+
+		found = append(found, rule+" "+subject)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		t.Fatalf("read the findings: %v", err)
+	}
+
+	return found
+}
+
+// TestCatalogPassesMigrations expects the migrated schema to breach none of database-007, database-022
+// and database-025.
+func TestCatalogPassesMigrations(t *testing.T) {
+	t.Parallel()
+
+	url, conn := newDatabase(t)
+
+	err := schema.Up(url)
+	if err != nil {
+		t.Fatalf("up: %v", err)
+	}
+
+	if found := catalogFindings(t, conn); len(found) != 0 {
+		t.Fatalf("migrated catalog: findings %q, want none", found)
+	}
+}
+
+// TestCatalogFlagsBreaches expects a misnamed constraint, a foreign key with no index and a table with no
+// created_at to be found, and the sound table to pass.
+func TestCatalogFlagsBreaches(t *testing.T) {
+	t.Parallel()
+
+	_, conn := newDatabase(t)
+
+	_, err := conn.ExecContext(t.Context(), badCatalog)
+	if err != nil {
+		t.Fatalf("create the fixture: %v", err)
+	}
+
+	want := "database-007 children.children_parent, database-022 children.children_parent, database-025 children"
+
+	if got := strings.Join(catalogFindings(t, conn), ", "); got != want {
+		t.Fatalf("fixture catalog: findings %q, want %q", got, want)
+	}
+}

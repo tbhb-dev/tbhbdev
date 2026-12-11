@@ -75,6 +75,18 @@ func SplitRecord(markdown string) (string, map[string]any, error) {
 	return markdown[:block.start], values, nil
 }
 
+// CutRecord splits markdown at its final record block. It returns the text
+// before the block and the block with the text after it, byte for byte, or
+// false when the markdown does not end in a record block.
+func CutRecord(markdown string) (string, string, bool) {
+	block, ok := finalFence(markdown)
+	if !ok || block.info != recordInfo {
+		return markdown, "", false
+	}
+
+	return markdown[:block.start], markdown[block.start:], true
+}
+
 // RenderBody returns body with its record block replaced by one holding
 // record, or appended when it has none. Keys are written in sorted order.
 func RenderBody(body string, record map[string]any) (string, error) {
