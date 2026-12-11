@@ -11,6 +11,7 @@ import yaml
 ROOT = next(Path(os.environ["TEST_SRCDIR"]).glob("*/ops"))
 APP = ROOT / "apps/registry"
 ROLE = ROOT / "ansible/roles/registry"
+PROOF = ROOT / "ansible/playbooks/registry-proof.yml"
 HASHES = {"pusher": "$2y$05$pushhash", "puller": "$2y$05$pullhash"}
 SECRETS = [*HASHES.values(), "tskey-auth-secret", "dns-token-secret"]
 VARS: dict[str, Any] = {
@@ -161,3 +162,47 @@ def test_the_renewal_restarts_the_registry_only_when_the_certificate_changed(
     again = tmp_path / "again"
     again.mkdir()
     assert _renew(again, issued="old") == ["compose --profile cert run --rm lego"]
+
+
+def _proof_tasks() -> list[dict[str, Any]]:
+    (play,) = yaml.safe_load(PROOF.read_text())
+    assert play["hosts"] == "registry"
+    (block,) = (t for t in play["tasks"] if "block" in t)
+    return [t for t in play["tasks"] if "block" not in t] + block["block"]
+
+
+def test_the_proof_play_pushes_pulls_by_digest_and_skips_empty_caches() -> None:
+    text = PROOF.read_text()
+    assert "{{ registry_domain }}" in text
+    assert "docker, push," in text
+    assert "registry-proof@{{ registry_proof_digest }}" in text
+    (cache,) = (t for t in _proof_tasks() if t.get("name", "").endswith("caches"))
+    assert cache["when"] == "registry_upstreams | default([]) | length > 0"
+    (report,) = (t for t in _proof_tasks() if "ansible.builtin.debug" in t)
+    assert report["ansible.builtin.debug"]["msg"].startswith(
+        "registry proof ok {{ registry_proof_digest }}"
+    )
+
+
+def test_the_proof_play_keeps_the_push_password_out_of_its_output() -> None:
+    secret = "push-password-secret"
+    for task in _proof_tasks():
+        if "registry_push_password" in yaml.safe_dump(task):
+            assert task["no_log"] is True, task["name"]
+    pushed = [
+        t for t in _proof_tasks() if "registry_push_password" in yaml.safe_dump(t)
+    ]
+    assert [
+        t["ansible.builtin.command"]["stdin"]
+        for t in pushed
+        if "ansible.builtin.command" in t
+    ] == ["{{ registry_push_password }}"]
+    report = next(t for t in _proof_tasks() if "ansible.builtin.debug" in t)
+    out = jinja2.Template(report["ansible.builtin.debug"]["msg"]).render(
+        registry_proof_digest="sha256:" + "d" * 64,
+        registry_upstreams=[],
+        registry_push_password=secret,
+        registry_password_hashes=HASHES,
+    )
+    assert out.startswith("registry proof ok sha256:") and secret not in out
+    assert [h for h in HASHES.values() if h in out] == []
