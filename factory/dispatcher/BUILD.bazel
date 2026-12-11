@@ -16,6 +16,8 @@ GO_TARGETS = [
     "//factory/dispatcher/internal/adapters/httpserver",
     "//factory/dispatcher/internal/cli",
     "//factory/dispatcher/internal/cmd",
+    "//factory/dispatcher/internal/domain/route",
+    "//factory/dispatcher/internal/domain/route:route_test",
     "//factory/dispatcher/internal/e2e:e2e_test",
 ]
 

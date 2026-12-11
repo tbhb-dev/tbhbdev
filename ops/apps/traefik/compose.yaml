@@ -2,7 +2,8 @@
 # One Traefik per environment, on the host's private-network address. The
 # routes come from a file, so the project never mounts the Docker socket.
 # `render.py` writes traefik.yaml, routes.yaml, and compose.env, which holds
-# the validated listen address, into TRAEFIK_CONFIG_DIR.
+# the validated listen address and the optional memory limit and OOM score
+# adjustment, into TRAEFIK_CONFIG_DIR.
 name: traefik
 
 services:
@@ -41,7 +42,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: 256m
+    mem_limit: ${TRAEFIK_MEM_LIMIT:-256m}
+    oom_score_adj: ${TRAEFIK_OOM_SCORE_ADJ:-0}
     cpus: 1.0
     pids_limit: 128
     runtime: runc
