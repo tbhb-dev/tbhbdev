@@ -1,0 +1,12 @@
+---
+# Ships logs from the operator's Macs. The inventory sets
+# host_telemetry_log_files for the group, so the paths stay out of this
+# repository. The role installs Alloy as a LaunchDaemon on macOS.
+#   mise run playbook -- playbooks/operator-macs-telemetry.yml --check --diff
+- name: Ship the operator Macs' logs
+  hosts: operator_macs
+  gather_facts: true
+  become: true
+  serial: 1
+  roles:
+    - host_telemetry

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command agent-capacity exports plan capacity metrics.
-package main
+// Package cli runs the agent-capacity commands for the process entry point.
+package cli
 
 import (
 	"context"
@@ -11,8 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
@@ -46,14 +44,8 @@ type Runtime struct {
 	ClaudeUsage func(context.Context) ([]byte, error)
 }
 
-func main() {
-	os.Exit(run(os.Args[1:]))
-}
-
-func run(args []string) int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
+// Run executes the command line and returns the process exit status.
+func Run(ctx context.Context, args []string) int {
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
 	var base settings

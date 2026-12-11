@@ -21,6 +21,7 @@ GO_TARGETS = [
     "//factory/cli/internal/adapters/githubrepo",
     "//factory/cli/internal/contentports",
     "//factory/cli/internal/contentschemas",
+    "//factory/cli/internal/domain/agent",
     "//factory/cli/internal/domain/repo",
 ]
 
@@ -30,6 +31,7 @@ GO_TEST_TARGETS = [
     "//factory/cli/internal/adapters/cuevet:cuevet_test",
     "//factory/cli/internal/adapters/githubcontent:githubcontent_test",
     "//factory/cli/internal/adapters/githubrepo:githubrepo_test",
+    "//factory/cli/internal/domain/agent:agent_test",
     "//factory/cli/internal/domain/repo:repo_test",
     "//factory/cli/internal/adapters/worktree:worktree_test",
     "//factory/cli/internal/cli:cli_test",
