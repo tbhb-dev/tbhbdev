@@ -30,11 +30,6 @@ def render() -> dict[str, Any]:
     return compose
 
 
-@pytest.fixture(autouse=True)
-def repositories(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TBHBDEV_GITHUB_METRICS_REPOSITORIES", "example/*")
-
-
 def test_a_render_with_a_digest_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IMAGE", IMAGE)
     assert set(render()["services"]) == {"github-metrics"}
@@ -67,8 +62,19 @@ def test_the_service_is_hardened_and_bounded(monkeypatch: pytest.MonkeyPatch) ->
     assert service["logging"]["options"]["tag"] == "github-metrics"
 
 
-def test_the_repository_scope_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_service_is_reachable_for_health_and_resolves_upstream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("IMAGE", IMAGE)
-    monkeypatch.delenv("TBHBDEV_GITHUB_METRICS_REPOSITORIES")
-    with pytest.raises(ValueError):
-        render()
+    service = render()["services"]["github-metrics"]
+    assert service["ports"] == ["127.0.0.1:8080:8080"]
+    assert "./.secrets/resolv.conf:/etc/resolv.conf:ro" in service["volumes"]
+
+
+def test_the_repository_scope_comes_from_the_env_file_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("IMAGE", IMAGE)
+    service = render()["services"]["github-metrics"]
+    assert service["env_file"] == "./.secrets/github-metrics.env"
+    assert "TBHBDEV_GITHUB_METRICS_REPOSITORIES" not in service["environment"]
