@@ -61,6 +61,7 @@ filegroup(
         "//factory/support/output:repo_files",
         "//factory/support/process:repo_files",
         "//factory/support/process/processtest:repo_files",
+        "//factory/web:repo_files",
         "//factory/workflow-worker:repo_files",
         "//factory/x:repo_files",
     ],
