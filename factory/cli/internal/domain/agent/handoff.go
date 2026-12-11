@@ -11,17 +11,13 @@ import (
 	"time"
 )
 
-// ExitUnreachable ends a launch whose ssh link failed, so the run may be live.
-const ExitUnreachable = 75
-
 const (
+	// exitUnreachable ends a launch whose ssh link failed, so the run may be live.
+	exitUnreachable = 75
 	remoteCollision = 73
 	shimWindow      = 10 * time.Minute
 	pollEvery       = 500 * time.Millisecond
 )
-
-// ErrLink means the ssh link failed before the host answered.
-var ErrLink = errors.New("ssh link failed")
 
 // RemoteError reports that the host answered and its command exited nonzero.
 // Code 65 is a digest mismatch and 73 is a run name another launch owns.
@@ -41,11 +37,6 @@ type Asset struct {
 	Bytes  []byte
 }
 
-// Releases finds the release build for a CPU and OS.
-type Releases interface {
-	Asset(os OS, arch string) (Asset, error)
-}
-
 // Files are the inputs a launch sends besides the build. A nil Schema is not sent.
 type Files struct {
 	Request []byte
@@ -63,39 +54,26 @@ type Reading struct {
 	Launched bool
 }
 
-// Remote is the launching side of a host's run commands. A Send or Start that the host
-// answers with a nonzero exit returns a *RemoteError, and one that loses the link, ErrLink.
+// Remote is the launching side of a host's run commands. A call that the host answers
+// with a nonzero exit returns a *RemoteError; any other error means the ssh link failed.
 type Remote interface {
 	Send(ctx context.Context, host Host, name string, files Files, build Asset) error
 	Start(ctx context.Context, host Host, name string) error
 	Read(ctx context.Context, host Host, name string) (Reading, error)
 	Owned(ctx context.Context, host Host, name string) error
-	End(ctx context.Context, host Host, name string, ending Ending) error
-}
-
-// Ending is how a launch gives up a run: kill one that may be live, or clean the
-// leftovers of one that a refusal ended before the harness started.
-type Ending string
-
-// The endings a launch asks of the host.
-const (
-	EndKill  Ending = "kill"
-	EndClean Ending = "clean"
-)
-
-// Clock tells the time and waits.
-type Clock interface {
-	Now() time.Time
-	Sleep(ctx context.Context, wait time.Duration) error
+	// End gives up a run: it cleans the leftovers of one that a refusal ended before the
+	// harness started, or else kills one that may be live.
+	End(ctx context.Context, host Host, name string, clean bool) error
 }
 
 // Launch is one request to place a run. Candidates are tried in order and the first
 // to admit gets the run.
 type Launch struct {
 	Probes     Prober
-	Releases   Releases
+	Build      func(os OS, arch string) (Asset, error)
 	Remote     Remote
-	Clock      Clock
+	Now        func() time.Time
+	Sleep      func(ctx context.Context, wait time.Duration) error
 	Out        io.Writer
 	Err        io.Writer
 	Deadline   time.Time
@@ -113,7 +91,7 @@ func (l Launch) Execute(ctx context.Context, files Files) int {
 	}
 
 	// The build is chosen after admission, so a replaced host gets its own.
-	build, err := l.Releases.Asset(host.OS, host.Arch)
+	build, err := l.Build(host.OS, host.Arch)
 	if err != nil {
 		l.sayf(l.Err, "%s: no release build for %s/%s: %v", l.Name, host.OS, host.Arch, err)
 
@@ -140,7 +118,7 @@ func (l Launch) Execute(ctx context.Context, files Files) int {
 // within bounds an ssh call by the time left before limit. An overdue limit gives a
 // context that is already done, so the call fails without waiting on the host.
 func (l Launch) within(ctx context.Context, limit time.Time) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, max(limit.Sub(l.Clock.Now()), 0))
+	return context.WithTimeout(ctx, max(limit.Sub(l.Now()), 0))
 }
 
 func (l Launch) sayf(out io.Writer, format string, args ...any) {
@@ -203,7 +181,7 @@ func (l Launch) startFailed(ctx context.Context, host Host, err error) int {
 
 	l.sayf(l.Out, "%s: launch unconfirmed host=%s phase=unreachable", l.Name, host.Name)
 
-	return ExitUnreachable
+	return exitUnreachable
 }
 
 func (l Launch) poll(ctx context.Context, host Host) int {
@@ -231,11 +209,11 @@ func (l Launch) poll(ctx context.Context, host Host) int {
 			l.sayf(l.Out, "%s: launched host=%s account=%s", l.Name, host.Name, host.Account)
 
 			return 0
-		case !l.Clock.Now().Before(limit):
+		case !l.Now().Before(limit):
 			return l.unconfirmed(ctx, host, reading.Phase)
 		}
 
-		if l.Clock.Sleep(ctx, pollEvery) != nil {
+		if l.Sleep(ctx, pollEvery) != nil {
 			return ExitRefused
 		}
 	}
@@ -247,7 +225,7 @@ func (l Launch) finish(ctx context.Context, host Host, reading Reading) int {
 	l.sayf(l.Out, "%s: exit_code=%d\n%s", l.Name, reading.ExitCode, reading.Text)
 
 	if reading.ExitCode != 0 && !reading.Launched {
-		err := l.Remote.End(ctx, host, l.Name, EndClean)
+		err := l.Remote.End(ctx, host, l.Name, true)
 		if err != nil {
 			l.sayf(l.Err, "%s: clean failed: %v", l.Name, err)
 		}
@@ -264,7 +242,7 @@ func (l Launch) finish(ctx context.Context, host Host, reading Reading) int {
 func (l Launch) unconfirmed(ctx context.Context, host Host, phase string) int {
 	l.sayf(l.Out, "%s: launch unconfirmed host=%s phase=%s", l.Name, host.Name, phase)
 
-	err := l.Remote.End(ctx, host, l.Name, EndKill)
+	err := l.Remote.End(ctx, host, l.Name, false)
 	if err != nil {
 		l.sayf(l.Err, "%s: kill failed: %v", l.Name, err)
 	}

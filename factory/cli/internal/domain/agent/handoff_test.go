@@ -14,11 +14,12 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/agent"
 )
 
-var errUnknown = errors.New("no such build")
+var (
+	errUnknown = errors.New("no such build")
+	errLink    = errors.New("ssh link failed")
+)
 
-type releases struct{}
-
-func (releases) Asset(os agent.OS, arch string) (agent.Asset, error) {
+func release(os agent.OS, arch string) (agent.Asset, error) {
 	if arch == "" {
 		return agent.Asset{}, errUnknown
 	}
@@ -68,8 +69,8 @@ func (f *fakeHost) Owned(context.Context, agent.Host, string) error {
 	return f.ownedErr
 }
 
-func (f *fakeHost) End(_ context.Context, _ agent.Host, _ string, ending agent.Ending) error {
-	f.calls = append(f.calls, string(ending))
+func (f *fakeHost) End(_ context.Context, _ agent.Host, _ string, clean bool) error {
+	f.calls = append(f.calls, map[bool]string{true: "clean", false: "kill"}[clean])
 
 	return nil
 }
@@ -77,9 +78,7 @@ func (f *fakeHost) End(_ context.Context, _ agent.Host, _ string, ending agent.E
 // clock moves forward only when the launcher sleeps.
 type clock struct{ now time.Time }
 
-func (c *clock) Now() time.Time { return c.now }
-
-func (c *clock) Sleep(_ context.Context, wait time.Duration) error {
+func (c *clock) sleep(_ context.Context, wait time.Duration) error {
 	c.now = c.now.Add(wait)
 
 	return nil
@@ -121,8 +120,9 @@ func newRig(hosts ...agent.Host) *rig {
 		run.probes.text[candidate.Name] = quiet
 	}
 
+	tick := &clock{now: start}
 	run.launch = &agent.Launch{
-		Probes: run.probes, Releases: releases{}, Remote: run.remote, Clock: &clock{now: start},
+		Probes: run.probes, Build: release, Remote: run.remote, Now: func() time.Time { return tick.now }, Sleep: tick.sleep,
 		Out: run.out, Err: run.err, Name: "run-1", Candidates: hosts, Request: request(),
 		Deadline: start.Add(10 * time.Second),
 	}
@@ -230,16 +230,16 @@ func TestLaunchLostLinkIsUnreachableUnlessOwnerCheckSays73(t *testing.T) {
 	t.Parallel()
 
 	lost := newRig(target("a", "arm64"))
-	lost.remote.sendErr = agent.ErrLink
+	lost.remote.sendErr = errLink
 
-	lost.expect(t, agent.ExitUnreachable)
+	lost.expect(t, 75)
 
 	if !strings.Contains(lost.out.String(), "phase=unreachable") {
 		t.Errorf("out = %q", lost.out.String())
 	}
 
 	taken := newRig(target("a", "arm64"))
-	taken.remote.startErr = agent.ErrLink
+	taken.remote.startErr = errLink
 	taken.remote.ownedErr = &agent.RemoteError{Code: 73, Detail: "not owner"}
 
 	taken.expect(t, 1)
@@ -306,7 +306,7 @@ func TestLaunchUnreadableRunIsKilled(t *testing.T) {
 	t.Parallel()
 
 	run := newRig(target("a", "arm64"))
-	run.remote.readErr = agent.ErrLink
+	run.remote.readErr = errLink
 
 	run.expect(t, 1)
 
