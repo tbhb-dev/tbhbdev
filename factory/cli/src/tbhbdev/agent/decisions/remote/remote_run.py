@@ -13,7 +13,12 @@ def session(name: str, command: str, sockets_dir: str) -> str:
 
 
 def read(
-    name: str, sockets_dir: str, *, answer: bool = False, reason: bool = False
+    name: str,
+    sockets_dir: str,
+    *,
+    answer: bool = False,
+    reason: bool = False,
+    end_fields: bool = False,
 ) -> str:
     header = (
         owned(name)
@@ -28,6 +33,12 @@ printf '%s\\n' "$present"
 """
     )
     log = f'"$d/{name}{files.LOG}"'
+    if end_fields:
+        # A missing file reads as "-", the hex of nothing the run could write.
+        return header + "".join(
+            f'field "$d/{name}.{field}" 2d {files.END_FIELD_BYTES}\n'
+            for field in files.END_FIELDS
+        )
     if answer:
         return header + answer_text(name)
     if reason:

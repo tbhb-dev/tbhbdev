@@ -30,6 +30,7 @@ go_test(
         "agent_test.go",
         "run_test.go",
     ],
+    data = ["//factory/cli/testdata:run_records"],
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [":agent"],
 )

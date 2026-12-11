@@ -479,8 +479,8 @@ def test_fault_draft(
             run.files.write("fetched_bases", stacked_base)
     tip, subject = prepare_fault_draft_checkout(workspace, change, monkeypatch)
     pulls.configure_mock(side_effect=replies(change))
-    tokens, header = {"without token": ([None, None], None)}.get(
-        change, (["rescue", "fresh"], "Bearer fresh")
+    tokens, header = {"without token": ([None, None, None], None)}.get(
+        change, (["rescue", "fresh", None], "Bearer fresh")
     )
     monkeypatch.setattr(rescue.credentials, "github_token", Mock(side_effect=tokens))
     assert completion.finish(run, ready, None, rc) == rc
@@ -492,12 +492,14 @@ def test_fault_draft(
     assert {request.headers.get("Authorization") for request in requests} == {header}
     assert requests[0].url.params["state"] == "all"
     log = run.files.path("log").read_text()
+    # Published or already pushed, the end record names the branch.
+    assert run.files.path("branch").read_text() == BRANCH
     if refusal:
-        assert not run.files.path("pr").exists()
+        # A refused draft still records its PR lookup.
+        assert run.files.path("pr").exists()
         assert f"draft pull request: not opened: {refusal}" in log
         if change == "large":
             assert git(workspace.parent / "origin", "rev-parse", REF) == tip
-            assert run.files.path("branch").read_text() == BRANCH
     else:
         assert str(requests[1].url) == PULLS
         payload = json.loads(requests[1].content)
