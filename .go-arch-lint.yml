@@ -16,14 +16,14 @@ components:
   metrics-appauth: {in: factory/github-metrics/internal/appauth}
   metrics-backfill: {in: factory/github-metrics/internal/backfill}
   metrics-budget: {in: factory/github-metrics/internal/budget}
-  metrics-ghclient: {in: factory/github-metrics/internal/ghclient}
-  metrics-receiver: {in: factory/github-metrics/internal/receiver}
-  metrics-reconcile: {in: factory/github-metrics/internal/reconcile}
-  metrics-recorder: {in: factory/github-metrics/internal/recorder}
-  metrics-store: {in: factory/github-metrics/internal/store}
-  metrics-telemetry: {in: factory/github-metrics/internal/telemetry}
+  metrics-ghclient: {in: factory/github-metrics/internal/adapters/ghclient}
+  metrics-receiver: {in: factory/github-metrics/internal/adapters/receiver}
+  metrics-reconcile: {in: factory/github-metrics/internal/domain/reconcile}
+  metrics-recorder: {in: factory/github-metrics/internal/domain/recorder}
+  metrics-store: {in: factory/github-metrics/internal/adapters/store}
+  metrics-telemetry: {in: factory/github-metrics/internal/adapters/telemetry}
   metrics-version: {in: factory/github-metrics/internal/version}
-  metrics-worker: {in: factory/github-metrics/internal/worker}
+  metrics-worker: {in: factory/github-metrics/internal/domain/worker}
 
 vendors:
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
@@ -51,11 +51,11 @@ deps:
   metrics-budget:
     mayDependOn: [metrics-budget]
   metrics-ghclient:
-    mayDependOn: [metrics-budget, metrics-ghclient]
+    mayDependOn: [metrics-budget, metrics-ghclient, metrics-reconcile]
   metrics-receiver:
     mayDependOn: [metrics-receiver, metrics-store]
   metrics-reconcile:
-    mayDependOn: [metrics-budget, metrics-ghclient, metrics-reconcile, metrics-recorder]
+    mayDependOn: [metrics-budget, metrics-reconcile, metrics-recorder]
     canUse: [otel]
   metrics-recorder:
     mayDependOn: [metrics-recorder]

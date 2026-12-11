@@ -70,7 +70,7 @@ Cite the invariant and configuration when using a model. The `orchestrator_desig
 
 ### Bounded liveness check
 
-Trigger the operation and assert progress by the deadline on a controlled clock. In `TestInFlightWaitTimesOut`, all slots start occupied. After eight seconds of virtual time, the request returns a response that tells the caller to retry. [Receiver tests](../../factory/github-metrics/internal/receiver/receiver_test.go)
+Trigger the operation and assert progress by the deadline on a controlled clock. In `TestInFlightWaitTimesOut`, all slots start occupied. After eight seconds of virtual time, the request returns a response that tells the caller to retry. [Receiver tests](../../factory/github-metrics/internal/adapters/receiver/receiver_test.go)
 
 ### Model liveness check
 
