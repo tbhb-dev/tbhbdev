@@ -10,10 +10,12 @@ allow:
 
 components:
   attribute: {in: "attribute"}
+  contenttest: {in: "contenttest"}
   content: {in: "."}
   doc: {in: "doc"}
   edit: {in: "edit"}
   kind: {in: "kind"}
+  local: {in: "local"}
   ref: {in: "ref"}
   schema: {in: "schema"}
   write: {in: "write"}
@@ -21,8 +23,10 @@ components:
 deps:
   attribute: {mayDependOn: [attribute, doc]}
   content: {mayDependOn: [content]}
+  contenttest: {mayDependOn: [contenttest, attribute, doc, edit, kind, ref, write]}
   doc: {mayDependOn: [doc]}
   edit: {mayDependOn: [edit, doc]}
+  local: {mayDependOn: [local, contenttest, doc, ref, write]}
   ref: {mayDependOn: [ref]}
   kind: {mayDependOn: [kind, doc, ref]}
   schema: {mayDependOn: [schema]}

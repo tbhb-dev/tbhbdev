@@ -48,11 +48,18 @@ def on_fault(run: Run, workspace: Path | None, rc: int) -> str | None:
     result = "kept local: harness shutdown unconfirmed"
     if not run.files.uncertain:
         result = publish(run, workspace, save_dirty=rc != 0)
+    run.files.write("publication", result)
     if rc == 0 and result == "nothing to publish":
-        return None if run.files.path("pr").exists() else result
+        return None if _has_pull_request(run) else result
     exit_note = f" (exit_code={rc})" if result == "published" and rc else ""
     run.files.write("log", f"fault publication: {result}{exit_note}\n")
     return result
+
+
+def _has_pull_request(run: Run) -> bool:
+    """Tell whether the `pr` file holds a number or an unreadable lookup."""
+    path = run.files.path("pr")
+    return path.exists() and path.read_text().strip() != "none"
 
 
 def moved_on(run: Run) -> bool:
@@ -166,13 +173,17 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     token = credentials.fresh_token(request, account)
     git = partial(push.remote_git, directory, token=token)
     current = git("ls-remote", "--refs", url, remote_ref)
+    at_tip = current == f"{tip}\t{remote_ref}"
     if reason := _remote_skip(
         directory,
         base,
         tip,
-        at_tip=current == f"{tip}\t{remote_ref}",
+        at_tip=at_tip,
         at_start=current == (f"{base}\t{start_ref}" if start_ref else ""),
     ):
+        if at_tip:
+            # The run already pushed its branch; the end record names it.
+            run.files.write("branch", remote_ref.removeprefix("refs/heads/"))
         return reason
     if start_ref and current != f"{base}\t{start_ref}":
         branch = run.files.path("branch")

@@ -119,7 +119,7 @@ func apply(t *testing.T, world *fakeWorld, expect write.Expect) (write.Sealed, e
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 	sealed, err := world.writer(t).
-		Apply(t.Context(), reference, patch, write.ApplyOptions{Expect: expect})
+		Apply(t.Context(), reference, patch, write.ApplyOptions{Expect: expect, LockHeld: false})
 	if err != nil {
 		return sealed, fmt.Errorf("apply: %w", err)
 	}
