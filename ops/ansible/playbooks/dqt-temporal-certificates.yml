@@ -1,0 +1,32 @@
+---
+# Run on the apply controller with step, OpenSSL and tbhbdev on its PATH.
+# Supply the dqt_temporal_* settings for apply, including the local root PEM
+# and provisioner password file paths.
+- name: Issue the dqt Temporal certificates
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Issue and verify the dqt Temporal server and UI leaves
+      when: not ansible_check_mode
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir }}/../../apps/temporal/issue-certificates.py"
+          - --vault
+          - dqt
+          - --environment
+          - dqt
+          - --ca-url
+          - "{{ dqt_temporal_ca_url }}"
+          - --root
+          - "{{ dqt_temporal_ca_root }}"
+          - --provisioner
+          - "{{ dqt_temporal_ca_provisioner }}"
+          - --provisioner-password-file
+          - "{{ dqt_temporal_ca_provisioner_password_file }}"
+          - --frontend
+          - "{{ dqt_temporal_frontend_dns }}"
+          - --ui-identity
+          - "{{ dqt_temporal_ui_identity }}"
+      changed_when: true

@@ -56,10 +56,12 @@ py_test(
         "schema-job.sh",
         "serve.json",
         "ui-tls.conf",
+        "//ops/ansible:playbooks/dqt-temporal-certificates.yml",
     ],
     legacy_create_init = False,
     main_module = "pytest",
     deps = [
+        "@cli_pip//ansible_core",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
     ],
