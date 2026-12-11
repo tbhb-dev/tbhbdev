@@ -128,7 +128,7 @@ HEALTH = (
 DESCRIBE = (
     "run --rm --no-deps --volume {root}/certs/ui-client:/certs:ro"
     " --entrypoint temporal namespaces operator namespace describe"
-    " --namespace workflows --address temporal:7233 --tls"
+    " --namespace factory --address temporal:7233 --tls"
     " --tls-ca-path /certs/ca.pem --tls-cert-path /certs/client.pem"
     " --tls-key-path /certs/client-key.pem --tls-server-name temporal"
 )
@@ -191,7 +191,7 @@ def test_the_gate_runs_after_the_namespace_job(tmp_path: Path) -> None:
     assert commands.index("run --rm namespaces") < commands.index(PS)
 
 
-def test_the_workflows_namespace_is_described_after_the_cluster_health_check(
+def test_the_factory_namespace_is_described_after_the_cluster_health_check(
     tmp_path: Path,
 ) -> None:
     commands = _run_up(tmp_path).commands
