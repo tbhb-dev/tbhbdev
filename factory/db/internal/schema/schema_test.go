@@ -147,8 +147,15 @@ func TestUpThenCheck(t *testing.T) {
 	}
 
 	state, err = schema.Status(url)
-	if want := (schema.State{Version: 1, Latest: 1, Dirty: false}); err != nil || state != want || state.Check() != nil {
-		t.Fatalf("after up: state %+v, error %v, check %v, want %+v and a passing check", state, err, state.Check(), want)
+	if want := (schema.State{Version: 1, Latest: 1, Dirty: false}); err != nil || state != want ||
+		state.Check() != nil {
+		t.Fatalf(
+			"after up: state %+v, error %v, check %v, want %+v and a passing check",
+			state,
+			err,
+			state.Check(),
+			want,
+		)
 	}
 
 	var rows int
