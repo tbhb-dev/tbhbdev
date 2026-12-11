@@ -9,6 +9,8 @@ services:
     image: ${IMAGE:?Set IMAGE to the workflows image pinned by SHA-256 digest}
     # The serve leaf answers the deploy agent's HTTP version check.
     command: [serve]
+    # The deploy agent's check URL is http://127.0.0.1:8080/version.
+    ports: ["127.0.0.1:8080:8080"]
     runtime: runsc
     mem_limit: 256m
     cpus: 1.0

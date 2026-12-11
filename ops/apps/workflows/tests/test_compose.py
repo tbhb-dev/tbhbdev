@@ -54,3 +54,9 @@ def test_the_service_serves_for_the_http_check(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("IMAGE", f"ghcr.io/tbhb-dev/tbhbdev-workflows@{DIGEST}")
     service = render()["services"]["workflows"]
     assert service["command"] == ["serve"]
+
+
+def test_the_listener_is_published_on_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMAGE", f"ghcr.io/tbhb-dev/tbhbdev-workflows@{DIGEST}")
+    service = render()["services"]["workflows"]
+    assert service["ports"] == ["127.0.0.1:8080:8080"]
