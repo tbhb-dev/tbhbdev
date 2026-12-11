@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package httpin
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -32,7 +33,7 @@ func TestVersion(t *testing.T) {
 			defer upstream.Close()
 
 			rec := httptest.NewRecorder()
-			handler(upstream.URL).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
+			handler(t.Context(), upstream.URL).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
 			}
@@ -54,8 +55,42 @@ func TestVersion(t *testing.T) {
 
 func TestMeRequiresSession(t *testing.T) {
 	rec := httptest.NewRecorder()
-	handler("http://127.0.0.1:0").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
+	handler(t.Context(), "http://127.0.0.1:0").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
+	}
+}
+
+func TestProbes(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/readyz" {
+			t.Errorf("upstream request = %s %s, want GET /readyz", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	handler := handler(ctx, upstream.URL)
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{"/healthz", http.StatusOK},
+		{"/readyz", http.StatusOK},
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rec.Code != tc.want {
+			t.Errorf("GET %s = %d, want %d", tc.path, rec.Code, tc.want)
+		}
+	}
+
+	cancel()
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("readiness after cancellation = %d, want 503", rec.Code)
 	}
 }

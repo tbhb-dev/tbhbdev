@@ -1,5 +1,9 @@
-# Frontend backend contracts
+# Frontend backends
 
-The web contract defines `/api/v1/version` and documents a 401 response at `/api/v1/me`. The Apple contract defines the same version response under the iOS and macOS prefixes. Both contracts describe the frontend backend's build version and the upstream API build version.
+The web backend serves build versions at `/api/v1/version` and returns 401 at `/api/v1/me` until session handling is available. For iOS and macOS, the Apple contract defines the same version response under platform-specific prefixes.
 
-`tbhbdev-bff-web` listens on port 8080 and reads the upstream API URL from `API_URL`. The release publishes an image, its digest manifest, and the Compose file. Set the promoter's `frontend` tag prefix to `factory/bff` and point the deploy agent's `frontend` entry at that Compose file. Compose joins the API and Traefik project networks. The version endpoint can serve as the deploy agent's HTTP check.
+## Run and deploy
+
+Set `API_URL` to the factory API origin, then start `tbhbdev-bff-web` on port 8080. Use `/healthz` for liveness and `/readyz` to check upstream readiness.
+
+The release includes the image digest manifest and the Compose file. Set the promoter's `frontend` tag prefix to `factory/bff`, point the agent's `frontend` entry at that Compose file, and use the same-origin `/api/v1/version` endpoint for the agent's rollout check.

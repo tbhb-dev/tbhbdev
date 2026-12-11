@@ -3,7 +3,6 @@
 
 load("@rules_go//go:def.bzl", "go_binary", "go_library")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("//factory:go.bzl", "go_test")
 
 repo_files(visibility = ["//factory/bff:__pkg__"])
 
@@ -12,7 +11,7 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/bff/cmd/tbhbdev-bff-web",
     visibility = ["//visibility:private"],
-    deps = ["//factory/api-clients/go"],
+    deps = ["//factory/bff/internal/cli"],
 )
 
 go_binary(
@@ -20,11 +19,5 @@ go_binary(
     embed = [":tbhbdev-bff-web_lib"],
     pure = "on",
     visibility = ["//factory/bff:__subpackages__"],
-    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
-)
-
-go_test(
-    name = "tbhbdev-bff-web_test",
-    srcs = ["main_test.go"],
-    embed = [":tbhbdev-bff-web_lib"],
+    x_defs = {"go.tbhb.dev/tbhbdev/factory/bff/internal/adapters/httpin.version": "{BUILD_EMBED_LABEL}"},
 )
