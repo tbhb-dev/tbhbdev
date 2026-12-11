@@ -54,6 +54,7 @@ This standard has no exceptions.
 - [Database schema standard](database.md)
 - [Errors and exit codes standard](errors-and-exit-codes.md)
 - [Go command-line tool standard](go-cli.md)
+- [Language choice standard](language-choice.md)
 - [Go layout standard](go-layout.md)
 - [Go observability standard](go-observability.md)
 - [Go service standard](go-service.md)
