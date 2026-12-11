@@ -102,9 +102,9 @@
     chdir: "{{ temporal_root }}"
   changed_when: false
 
-# The first apply proves the namespace job's result: the workflows namespace
+# The first apply proves the namespace job's result: the factory namespace
 # answers over mutual TLS, so a run that created nothing fails here.
-- name: up | Describe the workflows namespace over mutual TLS
+- name: up | Describe the factory namespace over mutual TLS
   ansible.builtin.command:
     argv:
       - docker
@@ -121,7 +121,7 @@
       - namespace
       - describe
       - --namespace
-      - workflows
+      - factory
       - --address
       - temporal:7233
       - --tls

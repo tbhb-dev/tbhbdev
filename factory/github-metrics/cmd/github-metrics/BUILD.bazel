@@ -26,6 +26,7 @@ go_library(
         "//factory/github-metrics/internal/domain/worker",
         "//factory/support/githubapp/appauth",
         "//factory/support/githubapp/budget",
+        "//factory/support/output",
         "//factory/support/repofilter",
         "//factory/support/telemetry",
         "@io_opentelemetry_go_otel_metric//:metric",
