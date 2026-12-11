@@ -1,7 +1,10 @@
 ---
 name: temporal
 
+# The data host's default runtime is runsc, a sandbox that cannot use Docker's
+# embedded resolver at 127.0.0.11, so no service resolves another by name.
 x-hardening: &hardening
+  runtime: runc
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
 
@@ -121,6 +124,7 @@ services:
 
   ts:
     profiles: [tailscale]
+    runtime: runc
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
     mem_limit: ${TEMPORAL_TS_MEM_LIMIT:-256m}
     oom_score_adj: ${TEMPORAL_TS_OOM_SCORE_ADJ:-0}
