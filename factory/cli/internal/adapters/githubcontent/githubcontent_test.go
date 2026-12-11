@@ -13,6 +13,15 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/content/attribute"
+	"go.tbhb.dev/tbhbdev/factory/content/contenttest"
+	"go.tbhb.dev/tbhbdev/factory/content/doc"
+	"go.tbhb.dev/tbhbdev/factory/content/edit"
+	"go.tbhb.dev/tbhbdev/factory/content/kind"
+	"go.tbhb.dev/tbhbdev/factory/content/ref"
+	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/githubcontent"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
@@ -172,3 +181,63 @@ func (fakeTransport) Write(context.Context, contentports.Payload) (contentports.
 }
 
 var _ contentports.Transport = fakeTransport{Transport: nil}
+
+// live reads the writer's target from the same local server the issue is sent to.
+type live struct{ client *githubcontent.Client }
+
+func (l live) Target(ctx context.Context, reference ref.Ref) (write.Target, error) {
+	found, err := l.client.Target(ctx, contentports.Ref{
+		Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number,
+	})
+	if err != nil {
+		return write.Target{}, fmt.Errorf("target: %w", err)
+	}
+
+	return write.Target{
+		Current: doc.Parse([]byte("# old\n\nb\n"), doc.Markdown), Version: found.Version, Snapshot: found.Snapshot,
+		Visibility: ref.Public, Exists: found.Exists,
+	}, nil
+}
+
+func TestSendSealedIssueThroughTheAdapter(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+
+	var registry kind.Registry
+
+	err := registry.Register(kind.Kind{
+		Name: string(ref.Issue), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
+		Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pass := contenttest.Pass{}
+	sender := write.Sender{
+		Writer: write.Writer{
+			Kinds: &registry, Transport: live{client: srv.client}, Schema: pass, Linter: pass, Scanner: pass,
+			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
+		},
+		Transport: githubcontent.Courier{Client: srv.client},
+		Audit:     write.LineSink{Out: io.Discard, Now: time.Now},
+		DryRun:    false,
+	}
+	reference := ref.Ref{
+		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
+	}
+	body := "# New title\n\nnew text\n"
+	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
+
+	_, err = sender.Send(t.Context(), reference, patch, write.ApplyOptions{
+		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if sent := srv.sent["PATCH "+issuePath]; sent != "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n" {
+		t.Fatalf("sent = %q", sent)
+	}
+}

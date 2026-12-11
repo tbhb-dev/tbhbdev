@@ -18,6 +18,8 @@ vendors:
   content:
     in:
       - go.tbhb.dev/tbhbdev/factory/content/attribute
+      - go.tbhb.dev/tbhbdev/factory/content/contenttest
+      - go.tbhb.dev/tbhbdev/factory/content/doc
       - go.tbhb.dev/tbhbdev/factory/content/edit
       - go.tbhb.dev/tbhbdev/factory/content/kind
       - go.tbhb.dev/tbhbdev/factory/content/ref
@@ -58,7 +60,7 @@ deps:
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
-  githubcontent: {mayDependOn: [githubcontent, contentports], canUse: [github, github_support]}
+  githubcontent: {mayDependOn: [githubcontent, contentports], canUse: [content, github, github_support]}
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}

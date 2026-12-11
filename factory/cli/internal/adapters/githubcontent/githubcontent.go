@@ -7,6 +7,7 @@
 package githubcontent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/go-github/v93/github"
+	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
 
@@ -114,6 +116,38 @@ func (c *Client) Target(ctx context.Context, ref contentports.Ref) (contentports
 	found.Exists, found.Version, found.Snapshot = true, live.Version, live.snapshot()
 
 	return found, nil
+}
+
+// Courier sends sealed issues through a Client. It implements write.Courier, which the client
+// cannot do itself because its own Write takes a Payload.
+type Courier struct {
+	Client *Client
+}
+
+// Write sends a sealed issue. The issue's title is the first level-1 heading of the sealed body,
+// and the rest of the body is the issue text.
+func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) error {
+	_, err := c.Client.Write(ctx, payloadOf(sealed))
+
+	return err
+}
+
+func payloadOf(sealed write.Sealed) contentports.Payload {
+	body := sealed.Body()
+
+	if sealed.Title() != "" {
+		_, rest, _ := bytes.Cut(body, []byte("\n"))
+		body = bytes.TrimLeft(rest, "\r\n")
+	}
+
+	reference := sealed.Ref()
+
+	return contentports.Payload{
+		Title: sealed.Title(),
+		Body:  string(body),
+		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+		Seen:  sealed.Seen(),
+	}
 }
 
 // Write implements contentports.Transport. An update reads the issue again first and refuses when
