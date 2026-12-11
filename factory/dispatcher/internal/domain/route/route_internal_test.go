@@ -169,8 +169,8 @@ func TestBackoffCapsAtFiveMinutes(t *testing.T) {
 func TestInputStaysSmallAndWithoutPayload(t *testing.T) {
 	t.Parallel()
 
-	login := strings.Repeat("x", 5000)
-	payload := `{"action":"synchronize","number":12,"ref":"refs/heads/main","sender":{"login":"` + login + `"}}`
+	payload := `{"action":"synchronize","number":12,"ref":"refs/heads/main","sender":{"login":"` +
+		strings.Repeat("x", 5000) + `"}}`
 	temporal := &fakeTemporal{err: nil, calls: nil}
 	newDispatcher(temporal, fakeParks{}, prRule()).Handle(t.Context(), event(github, pullReq, payload), 1)
 
