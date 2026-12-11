@@ -3,6 +3,7 @@
 
 """Public API of tbhb_rules_typescript."""
 
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load(
     "//private:checks.bzl",
     _biome_test = "biome_test",
@@ -23,3 +24,15 @@ pnpm_audit_test = _pnpm_audit_test
 stryker_test = _stryker_test
 tsc_test = _tsc_test
 vitest_test = _vitest_test
+
+def vite_build(name, srcs, tool, **kwargs):
+    """Builds project sources with the consumer's Vite into a directory artifact."""
+    js_run_binary(
+        name = name,
+        srcs = srcs,
+        args = ["build", "--outDir", name],
+        chdir = native.package_name(),
+        out_dirs = [name],
+        tool = tool,
+        **kwargs
+    )

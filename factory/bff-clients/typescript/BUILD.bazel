@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@npm_bff_client//:defs.bzl", "npm_link_all_packages")
 load("@npm_bff_client//factory/bff-clients/typescript:openapi-typescript/package_json.bzl", openapi_typescript = "bin")
@@ -62,4 +63,13 @@ vitest_test(
     srcs = CLIENT,
     node_modules = [":node_modules"],
     strip_prefix = package_name(),
+)
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        "src/index.ts",
+        "src/schema.d.ts",
+    ],
 )
