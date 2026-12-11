@@ -41,6 +41,14 @@ py_binary(
 )
 
 cli_py_library(
+    name = "environment",
+    srcs = ["environment.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/admin/policy:rules"],
+)
+
+cli_py_library(
     name = "request",
     srcs = ["request.py"],
     data = ["approved_changes.toml"],
@@ -49,6 +57,7 @@ cli_py_library(
     deps = [
         ":approvals",
         ":audit",
+        ":environment",
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev/admin/policy:paths",
         "//factory/cli/src/tbhbdev/admin/policy:rules",
