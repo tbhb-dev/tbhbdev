@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package cli
 
 import (
 	"bytes"
@@ -66,25 +66,25 @@ func TestRunExportLogs(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	t.Setenv("TBHB_TELEMETRY_ENDPOINT", "invalid")
 
-	assert.Equal(t, 1, run(nil))
-	assert.Equal(t, 0, run([]string{versionCommand}))
-	assert.Equal(t, 1, run([]string{unknownCommand, unknownCommand}))
-	assert.Equal(t, 2, run([]string{sessionRoute, unknownCommand}))
-	assert.Equal(t, 2, run([]string{sessionRoute, runSubcommand}))
+	assert.Equal(t, 1, Run(t.Context(), nil))
+	assert.Equal(t, 0, Run(t.Context(), []string{versionCommand}))
+	assert.Equal(t, 1, Run(t.Context(), []string{unknownCommand, unknownCommand}))
+	assert.Equal(t, 2, Run(t.Context(), []string{sessionRoute, unknownCommand}))
+	assert.Equal(t, 2, Run(t.Context(), []string{sessionRoute, runSubcommand}))
 
 	args := []string{serveCommand, zeroInterval}
-	assert.Equal(t, 1, run(args))
+	assert.Equal(t, 1, Run(t.Context(), args))
 
 	status = http.StatusBadRequest
 
-	assert.Equal(t, 1, run(args))
+	assert.Equal(t, 1, Run(t.Context(), args))
 
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "unknown")
-	assert.Equal(t, 1, run(args), "an invalid setting stops startup")
+	assert.Equal(t, 1, Run(t.Context(), args), "an invalid setting stops startup")
 
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
-	assert.Equal(t, 1, run(args), "a log setup failure keeps the stderr logger")
+	assert.Equal(t, 1, Run(t.Context(), args), "a log setup failure keeps the stderr logger")
 }
 
 func TestSharedTelemetryEndpointIsEmptyWhenTheSDKIsDisabled(t *testing.T) {
