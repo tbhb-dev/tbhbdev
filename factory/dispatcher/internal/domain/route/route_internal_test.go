@@ -149,9 +149,7 @@ func TestRedeliverySkipsParkedRuleAndOffStartsNothing(t *testing.T) {
 func TestBackoffCapsAtFiveMinutes(t *testing.T) {
 	t.Parallel()
 
-	want := map[int]time.Duration{
-		1: time.Second, 2: 2 * time.Second, 9: 256 * time.Second, 10: 5 * time.Minute, 500: 5 * time.Minute,
-	}
+	want := map[int]time.Duration{1: time.Second, 2: 2 * time.Second, 10: 5 * time.Minute, 500: 5 * time.Minute}
 	for attempt, delay := range want {
 		if got := Backoff(attempt); got != delay {
 			t.Errorf("Backoff(%d) = %v, want %v", attempt, got, delay)

@@ -22,7 +22,6 @@ import (
 const (
 	fieldsBudget   = 6 << 10
 	maxField       = 1 << 10
-	minBackoff     = time.Second
 	maxBackoff     = 5 * time.Minute
 	doublings      = 9
 	reasonID       = "workflow ID could not be built"
@@ -131,27 +130,22 @@ type Dispatcher struct {
 // Backoff returns the redelivery delay for the given delivery count: one
 // second, doubling to five minutes.
 func Backoff(delivered int) time.Duration {
-	shift := max(delivered-1, 0)
-	if shift >= doublings {
-		return maxBackoff
-	}
-
-	return min(minBackoff<<shift, maxBackoff)
+	return min(time.Second<<min(max(delivered-1, 0), doublings), maxBackoff)
 }
 
 // Handle evaluates every matching rule. The event is acknowledged once each
 // rule is done or parked, and a pending rule sends the whole event back.
 func (d *Dispatcher) Handle(ctx context.Context, event Event, delivered int) Decision {
 	body := decode(event.Payload)
-	pending := false
+	settled := true
 
 	for _, rule := range d.Rules {
 		if rule.matches(event, body) && !d.settle(ctx, rule, event, body) {
-			pending = true
+			settled = false
 		}
 	}
 
-	if pending {
+	if !settled {
 		return Decision{Ack: false, Delay: Backoff(delivered)}
 	}
 
