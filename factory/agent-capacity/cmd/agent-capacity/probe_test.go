@@ -35,6 +35,8 @@ const (
 	usageDeadline = 2 * time.Minute
 )
 
+var _ error = syscall.Errno(0)
+
 func fixed(output []byte, err error) func(context.Context) ([]byte, error) {
 	return func(ctx context.Context) ([]byte, error) {
 		deadline, found := ctx.Deadline()
@@ -224,9 +226,15 @@ const (
 
 func TestProbeClaude(t *testing.T) {
 	t.Setenv("AGENT_CAPACITY_SPOOL_DIR", "")
+	t.Run("preserves events on write failure", testProbeClaudePreservesEventsOnWriteFailure)
+
 	dir := t.TempDir()
-	path := filepath.Join(dir, strings.Repeat("a", 240)+".jsonl")
+	path := filepath.Join(dir, strings.Repeat("e", 240)+".jsonl")
 	require.NoError(t, os.WriteFile(path, []byte("previous\n"), 0o600))
+
+	mask := syscall.Umask(0o200)
+
+	t.Cleanup(func() { syscall.Umask(mask) })
 
 	otherEvent := `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`
 	stream := strings.Join([]string{
@@ -240,16 +248,10 @@ func TestProbeClaude(t *testing.T) {
 
 	var out, logs bytes.Buffer
 
-	// The umask is process-wide, so this test runs serially.
-	mask := syscall.Umask(0o200)
-	code := runtime.Run(
+	assert.Equal(t, 0, runtime.Run(
 		t.Context(), []string{probeCommand, claudeProbeVendor, workFlag, eventsFileFlag + path},
 		&out, slog.New(slog.NewJSONHandler(&logs, nil)),
-	)
-
-	syscall.Umask(mask)
-
-	assert.Zero(t, code)
+	))
 	assert.Empty(t, out.String())
 	assert.Empty(t, logs.String())
 
@@ -342,39 +344,46 @@ func TestProbeClaudeArguments(t *testing.T) {
 	require.ErrorIs(t, runtime.probeUsage(t.Context(), args, time.Now(), nil), capacity.ErrInvalidReading)
 }
 
-func TestProbeClaudeFailedWritePreservesEvents(t *testing.T) {
-	t.Parallel()
+func testProbeClaudePreservesEventsOnWriteFailure(t *testing.T) {
+	t.Helper()
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "events.jsonl")
 	previous := []byte("previous events\n")
 	require.NoError(t, os.WriteFile(path, previous, 0o600))
 
-	info, err := os.Stat(dir)
-	require.NoError(t, err)
-
-	mode := info.Mode().Perm()
-
-	t.Cleanup(func() { assert.NoError(t, os.Chmod(dir, mode)) })
-	require.NoError(t, os.Chmod(dir, mode&^0o200))
+	var limit syscall.Rlimit
+	require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit))
+	small := limit
+	small.Cur = 1
 
 	var runtime Runtime
 
 	runtime.ClaudeUsage = fixed([]byte(claudeEvent+"\n"), nil)
-	_, err = runtime.probeClaude(t.Context(), path, "work", time.Now())
-	require.ErrorIs(t, err, fs.ErrPermission)
+
+	t.Run("write", func(t *testing.T) {
+		t.Cleanup(func() { require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit)) })
+		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &small))
+		_, err := runtime.probeClaude(t.Context(), path, "work", time.Now())
+		require.ErrorIs(t, err, syscall.EFBIG)
+	})
 
 	stored, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, previous, stored)
 
-	info, err = os.Stat(path)
+	info, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
 
+	target := filepath.Join(dir, "directory")
+	require.NoError(t, os.Mkdir(target, 0o700))
+	_, err = runtime.probeClaude(t.Context(), target, "work", time.Now())
+	require.Error(t, err)
+
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	assert.Len(t, entries, 1)
+	assert.Len(t, entries, 2)
 }
 
 // TestRunClaudeUsage runs a stand-in command on PATH.
