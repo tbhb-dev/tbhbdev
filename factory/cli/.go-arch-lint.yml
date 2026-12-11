@@ -46,6 +46,7 @@ components:
   githubrepo: {in: internal/adapters/githubrepo}
   gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
+  memory: {in: internal/domain/memory}
   releaseverify: {in: cmd/releaseverify}
   repo: {in: internal/domain/repo}
   worktree: {in: internal/adapters/worktree}
@@ -64,6 +65,7 @@ deps:
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}
+  memory: {mayDependOn: [memory]}
   releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
   worktree: {mayDependOn: [worktree], canUse: [testscript, testkit]}
