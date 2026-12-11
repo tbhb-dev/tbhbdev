@@ -1,19 +1,61 @@
 ---
 # One voter of the NATS smoke test: restart it, then check the stream kept every
 # acknowledged message. The unit's stop signal puts the server in lame duck mode.
+# A Linux voter restarts with systemd. A macOS voter restarts with launchd, under
+# the label nats_smoke_launchd_label, and the play proves a new process runs.
 - name: nats-smoke-voter | Restart one voter and check the stream
   vars:
     nats_smoke_voter_addr: "{{ hostvars[nats_smoke_voter].nats_bind_addr }}"
+    nats_smoke_voter_darwin: "{{ hostvars[nats_smoke_voter].ansible_facts.system | default('') == 'Darwin' }}"
+    nats_smoke_voter_label: "{{ nats_smoke_launchd_label | default('dev.tbhb.nats') }}"
   block:
+    - name: nats-smoke-voter | Read the voter platform
+      ansible.builtin.setup:
+        gather_subset: [min]
+      delegate_to: "{{ nats_smoke_voter }}"
+      delegate_facts: true
+
     - name: nats-smoke-voter | Restart the voter
       ansible.builtin.systemd_service:
         name: nats.service
         state: restarted
       delegate_to: "{{ nats_smoke_voter }}"
+      when: not nats_smoke_voter_darwin
+
+    - name: nats-smoke-voter | Read the macOS voter process
+      ansible.builtin.command:
+        argv: [/bin/launchctl, print, "system/{{ nats_smoke_voter_label }}"]
+      delegate_to: "{{ nats_smoke_voter }}"
+      register: nats_smoke_voter_before
+      changed_when: false
+      when: nats_smoke_voter_darwin
+
+    - name: nats-smoke-voter | Restart the macOS voter
+      ansible.builtin.command:
+        argv: [/bin/launchctl, kickstart, -k, "system/{{ nats_smoke_voter_label }}"]
+      delegate_to: "{{ nats_smoke_voter }}"
+      changed_when: true
+      when: nats_smoke_voter_darwin
+
+    # launchd must show the daemon running under a different process ID than before.
+    - name: nats-smoke-voter | Prove the macOS voter runs a new process
+      ansible.builtin.command:
+        argv: [/bin/launchctl, print, "system/{{ nats_smoke_voter_label }}"]
+      delegate_to: "{{ nats_smoke_voter }}"
+      register: nats_smoke_voter_after
+      changed_when: false
+      until: >-
+        'state = running' in nats_smoke_voter_after.stdout
+        and (nats_smoke_voter_after.stdout | regex_findall('\\bpid = ([0-9]+)'))
+        != (nats_smoke_voter_before.stdout | regex_findall('\\bpid = ([0-9]+)'))
+        and (nats_smoke_voter_after.stdout | regex_findall('\\bpid = ([0-9]+)')) | length > 0
+      retries: 30
+      delay: 2
+      when: nats_smoke_voter_darwin
 
     - name: nats-smoke-voter | Check the voter health
       ansible.builtin.uri:
-        url: http://{{ nats_smoke_voter_addr }}:8222/healthz?js-enabled-only=true
+        url: http://127.0.0.1:8222/healthz?js-enabled-only=true
         status_code: 200
       delegate_to: "{{ nats_smoke_voter }}"
       register: nats_smoke_health
@@ -74,3 +116,11 @@
         name: nats.service
         state: started
       delegate_to: "{{ nats_smoke_voter }}"
+      when: not nats_smoke_voter_darwin
+
+    - name: nats-smoke-voter | Start the macOS voter again
+      ansible.builtin.command:
+        argv: [/bin/launchctl, kickstart, "system/{{ nats_smoke_voter_label }}"]
+      delegate_to: "{{ nats_smoke_voter }}"
+      changed_when: false
+      when: nats_smoke_voter_darwin

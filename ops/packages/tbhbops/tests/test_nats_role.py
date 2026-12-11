@@ -164,3 +164,71 @@ def test_no_credential_reaches_the_arguments_or_logs() -> None:
             assert task["no_log"] is True, task["name"]
         argv = task.get("ansible.builtin.command", {}).get("argv", [])
         assert "creds_content" not in str(argv)
+
+
+def test_the_health_checks_read_the_loopback_port() -> None:
+    urls = [
+        _smoke_task(SMOKE_TASKS, "Check the server health"),
+        _smoke_task(SMOKE_VOTER, "nats-smoke-voter | Check the voter health"),
+    ]
+    for task in urls:
+        assert task["ansible.builtin.uri"]["url"].startswith("http://127.0.0.1:8222/")
+
+
+def test_the_macos_voter_restarts_and_proves_a_new_process() -> None:
+    names = [task["name"] for task in SMOKE_VOTER]
+    before, restart, proof = (
+        names.index(f"nats-smoke-voter | {step}")
+        for step in (
+            "Read the macOS voter process",
+            "Restart the macOS voter",
+            "Prove the macOS voter runs a new process",
+        )
+    )
+    assert before < restart < proof
+    label = "dev.tbhb.nats"
+    assert (
+        _render(
+            SMOKE_VOTER[restart]["ansible.builtin.command"]["argv"][-1],
+            nats_smoke_voter_label=label,
+        )
+        == f"system/{label}"
+    )
+    until = SMOKE_VOTER[proof]["until"]
+    for old, new, expected in ((41, 42, True), (41, 41, False), (41, None, False)):
+        new_process = (
+            f"state = running\n\tpid = {new}\n" if new else "state = waiting\n"
+        )
+        templar = _templar(
+            nats_smoke_voter_before=SimpleNamespace(stdout=f"pid = {old}\n"),
+            nats_smoke_voter_after=SimpleNamespace(stdout=new_process),
+        )
+        assert templar.evaluate_expression(until) is expected
+
+
+def test_each_voter_restarts_with_its_own_service_manager() -> None:
+    darwin = {"nats_smoke_voter_darwin": True}
+    for name in (
+        "Restart the voter",
+        "Start the voter again",
+    ):
+        systemd = _smoke_task(SMOKE_VOTER, f"nats-smoke-voter | {name}")
+        assert _templar(**darwin).evaluate_expression(systemd["when"]) is False
+        assert _templar(nats_smoke_voter_darwin=False).evaluate_expression(
+            systemd["when"]
+        )
+    for name in ("Restart the macOS voter", "Start the macOS voter again"):
+        launchd = _smoke_task(SMOKE_VOTER, f"nats-smoke-voter | {name}")
+        assert _templar(**darwin).evaluate_expression(launchd["when"])
+        assert launchd["ansible.builtin.command"]["argv"][0] == "/bin/launchctl"
+    start = _smoke_task(SMOKE_VOTER, "nats-smoke-voter | Start the macOS voter again")
+    assert any(start in task.get("always", []) for task in SMOKE_VOTER)
+
+
+def test_the_credentials_come_through_connect() -> None:
+    read = _smoke_task(SMOKE_TASKS, "Read the credentials through Connect")
+    assert read["no_log"] is True
+    for fact in read["ansible.builtin.set_fact"].values():
+        assert "tbhbdev secret read" in fact
+        assert "op read" not in fact
+        assert "nats_smoke_op_account" not in fact
