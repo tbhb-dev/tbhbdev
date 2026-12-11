@@ -24,6 +24,8 @@ ROLE = ANSIBLE / "roles" / "nats"
 SMOKE = ANSIBLE / "playbooks/nats-smoke.yml"
 SMOKE_VOTER_FILE = ANSIBLE / "tasks/nats-smoke-voter.yml"
 ROTATE = ANSIBLE / "playbooks/nats-route-rotate.yml"
+PLAY = ANSIBLE / "playbooks/nats.yml"
+CONF = ANSIBLE.parent / "apps/nats/nats.conf.j2"
 LOADER = DataLoader()
 
 
@@ -91,6 +93,78 @@ def test_each_archive_is_checked_against_its_pinned_checksum(platform: str) -> N
 def test_a_changed_binary_or_config_restarts_the_server() -> None:
     for name in ("Install the server binary", "Render the server config"):
         assert MAIN[name]["notify"] == "Restart NATS"
+
+
+VOTERS = {"voter-a": "10.0.0.1", "voter-b": "10.0.0.2", "voter-c": "10.0.0.3"}
+
+
+def _seeds(play: int, host: str) -> list[str]:
+    plays = LOADER.load_from_file(str(PLAY), trusted_as_template=True)
+    hostvars = {name: {"nats_bind_addr": addr} for name, addr in VOTERS.items()}
+    return _templar(
+        **ROLE_DEFAULTS,
+        groups={"nats": list(VOTERS)},
+        hostvars=hostvars,
+        inventory_hostname=host,
+    ).template(trust_as_template(plays[play]["vars"]["nats_routes"]))
+
+
+@pytest.mark.parametrize("host", VOTERS)
+def test_each_voter_lists_only_the_other_voters_as_seeds(host: str) -> None:
+    seeds = _seeds(0, host)
+    assert seeds == [f"{addr}:6222" for name, addr in VOTERS.items() if name != host]
+    config = _render(
+        CONF.read_text(),
+        node_class="voter",
+        routes=seeds,
+        cluster_name="c",
+        cluster_addr=VOTERS[host],
+        cluster_port=6222,
+        route_user="route",
+        route_password="pw",
+        route_auth_timeout=2,
+        accounts={},
+        server_name=host,
+        client_addr=VOTERS[host],
+        client_port=4222,
+        lame_duck_duration="120s",
+        lame_duck_grace_period="10s",
+        store_dir="/s",
+        operator_jwt="o",
+        system_account="s",
+    )
+    assert "max_payload: 27262976\n" in config
+    assert VOTERS[host] + ":6222" not in "".join(
+        line for line in config.splitlines() if "nats-route://" in line
+    )
+
+
+def test_a_storage_server_seeds_from_every_voter() -> None:
+    assert _seeds(1, "storage-a") == [f"{addr}:6222" for addr in VOTERS.values()]
+
+
+def test_the_shared_host_slice_covers_the_server_and_the_backup() -> None:
+    places = {
+        "nats.service": MAIN["Place the server in the shared-host slice"],
+        "nats-backup.service": _tasks("backup.yml")[
+            "backup | Place the backup in the shared-host slice"
+        ],
+    }
+    for unit, task in places.items():
+        assert task["vars"]["nats_slice_unit"] == unit
+        assert task["when"] == "nats_slice | length > 0"
+    slice_tasks = _tasks("slice.yml")
+    directory = slice_tasks["slice | Create the drop-in directory"]
+    path = _render(
+        directory["ansible.builtin.file"]["path"], nats_slice_unit="nats.service"
+    )
+    assert path == "/etc/systemd/system/nats.service.d"
+    drop_in = slice_tasks["slice | Write the drop-in"]["ansible.builtin.copy"]
+    content = drop_in["content"]
+    assert str(_render(content, nats_slice="prod.slice")).endswith(
+        "[Service]\nSlice=prod.slice\n"
+    )
+    assert ROLE_DEFAULTS["nats_slice"] == ""
 
 
 def test_the_restart_waits_for_the_old_process_when_the_stop_command_returns_early() -> (

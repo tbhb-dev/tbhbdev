@@ -1,0 +1,21 @@
+---
+# A voter that shares a host with other work runs in the slice the inventory names.
+- name: slice | Create the drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/{{ nats_slice_unit }}.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: slice | Write the drop-in
+  ansible.builtin.copy:
+    content: |
+      # {{ ansible_managed }}
+      [Service]
+      Slice={{ nats_slice }}
+    dest: /etc/systemd/system/{{ nats_slice_unit }}.d/slice.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart NATS
