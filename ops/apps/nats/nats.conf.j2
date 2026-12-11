@@ -8,6 +8,10 @@ server_name: {{ q(server_name) }}
 host: {{ q(client_addr) }}
 port: {{ client_port }}
 
+{# A message over 26 MiB is refused; max_pending is the buffer a slow client may hold. #}
+max_payload: 27262976
+max_pending: 134217728
+
 lame_duck_duration: {{ q(lame_duck_duration) }}
 lame_duck_grace_period: {{ q(lame_duck_grace_period) }}
 
