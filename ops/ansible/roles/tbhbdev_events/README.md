@@ -10,7 +10,7 @@ This role pulls the events image by digest and runs it with Compose as user 6553
 
 A fresh deploy runs the health check alone. The NATS connection, the tunnel route, and the Tailscale listener stay off until the inventory sets their variables: `tbhbdev_events_nats_url` with `tbhbdev_events_nats_jwt` and `tbhbdev_events_nats_seed`, `tbhbdev_events_tunnel_image` with `tbhbdev_events_tunnel_token_file`, and `tbhbdev_events_tailscale_bind`. Compose mounts the tunnel token file read-only from a host path. Once on, the Tailscale listener serves the `grafana` and `tbhb` routes and none other.
 
-The role sets the NATS address in `TBHBDEV_EVENTS_NATS_URL`, the user token (a JSON Web Token) in `TBHBDEV_EVENTS_NATS_JWT`, and the key seed in `TBHBDEV_EVENTS_NATS_SEED`. The service reads those two values and reads no `.creds` file. The role refuses one of the three variables without the others, and it hides the output of the Compose task while they are set.
+`TBHBDEV_EVENTS_NATS_URL` carries the NATS address. `TBHBDEV_EVENTS_NATS_JWT` carries the user token (a JSON Web Token) and `TBHBDEV_EVENTS_NATS_SEED` the key seed, the two values that the service reads in place of a `.creds` file. Setting one of the three variables without the others fails the deploy, and with all three set the Compose task logs nothing.
 
 ## Security debt
 
