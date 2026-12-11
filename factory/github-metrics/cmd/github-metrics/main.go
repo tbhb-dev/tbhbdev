@@ -7,7 +7,8 @@
 //
 // STORE_FILE names the store file for the webhook queue and dedupe table.
 //
-// OTEL_EXPORTER_OTLP_ENDPOINT opts in to metric export. OTEL_SDK_DISABLED can
+// OTEL_EXPORTER_OTLP_ENDPOINT opts in to metric and log export. Each log
+// record goes to standard output as JSON and to the collector as an OTLP log. OTEL_SDK_DISABLED can
 // disable export, and TBHB_TELEMETRY_ALLOW_HOSTS allows non-loopback collectors.
 // Reconciliation requires enabled metric export.
 // GITHUB_APP_ID and GITHUB_INSTALLATION_ID are positive integers that identify
@@ -147,6 +148,15 @@ func run(ctx context.Context, addr, repositories string, log *slog.Logger) error
 		return err
 	}
 
+	stdout := log
+
+	log, shutdownLogs, err := telemetry.NewLogger(ctx, "github-metrics", version, metrics, stdout.Handler())
+	if err != nil {
+		return errors.Join(err, repo.Close())
+	}
+
+	defer flushLogs(ctx, stdout, shutdownLogs)
+
 	err = logRepairFloor(log, repo)
 	if err != nil {
 		return errors.Join(err, repo.Close())
@@ -194,7 +204,7 @@ func serve(
 
 	go func() { serveErr <- srv.ListenAndServe() }()
 
-	log.InfoContext(ctx, "listening", "addr", srv.Addr)
+	log.InfoContext(ctx, "listening")
 
 	backfillDone := startBackfill(ctx, client, repo, log, backfillCfg)
 
@@ -218,6 +228,18 @@ func serve(
 		<-reconcileErr,
 		shutdownTelemetry(shutdownCtx),
 	)
+}
+
+// flushLogs exports the records still batched, within the shutdown deadline. A
+// failed export never changes the exit status: standard output has the records
+// and reports the failure without its text, which can name the collector.
+func flushLogs(ctx context.Context, stdout *slog.Logger, shutdown func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+
+	if shutdown(ctx) != nil {
+		stdout.WarnContext(ctx, "log export did not finish")
+	}
 }
 
 // exportRelay hands the export cycle to the worker, which the telemetry set-up
