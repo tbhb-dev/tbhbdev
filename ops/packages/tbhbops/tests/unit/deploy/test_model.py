@@ -518,6 +518,7 @@ def test_service_requires_explicit_runtime(deploy_service: Service) -> None:
         (("services", "web", "secrets", 0, "mode"), None, "expected integer"),
         (("services", "web", "secrets", 0, "mode"), [], "expected integer"),
         (("services", "web", "secrets", 0, "mode"), {}, "expected integer"),
+        (("services", "web", "secrets", 0, "mode"), "0490", "bad mode"),
         (("services", "web", "configs"), None, "expected table list"),
         (("services", "web", "configs", 0), None, "expected an object"),
         (("services", "web", "configs", 0, "source"), None, "expected string"),

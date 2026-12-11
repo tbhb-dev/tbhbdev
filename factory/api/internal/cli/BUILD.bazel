@@ -13,6 +13,7 @@ go_library(
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/cli",
     visibility = ["//factory/api:__subpackages__"],
     deps = [
+        "//factory/api/internal/adapters/database",
         "//factory/api/internal/adapters/healthprobe",
         "//factory/api/internal/adapters/httpin",
         "//factory/config",
@@ -25,9 +26,20 @@ go_library(
     ],
 )
 
+# serve_test serves against an embedded Postgres, which downloads its binaries.
 go_test(
     name = "cli_test",
-    srcs = ["cli_test.go"],
+    size = "large",
+    timeout = "long",
+    srcs = [
+        "cli_test.go",
+        "serve_test.go",
+    ],
     embed = [":cli"],
+    tags = ["requires-network"],
     visibility = ["//factory/api:__pkg__"],
+    deps = [
+        "@com_github_fergusstrange_embedded_postgres_v2//eptest",
+        "@com_github_lib_pq//:pq",
+    ],
 )

@@ -23,7 +23,7 @@ type {{ model }} struct {
 // StrictServer defines the typed operations behind the HTTP routes.
 type StrictServer interface {
 {% for route in routes %}
-	{{ route.name }}(context.Context){{ " " ~ route.model if route.model else " bool" if route.failure else "" }}
+	{{ route.name }}(context.Context){{ " (" ~ route.model ~ ", bool)" if route.model and route.failure else " " ~ route.model if route.model else " bool" if route.failure else "" }}
 {% endfor %}
 }
 
@@ -32,7 +32,16 @@ func Handler(server StrictServer) http.Handler {
 	mux := http.NewServeMux()
 {% for route in routes %}
 	mux.HandleFunc({{ route.pattern | tojson }}, func(w http.ResponseWriter, r *http.Request) {
-{% if route.model %}
+{% if route.model and route.failure %}
+		result, ok := server.{{ route.name }}(r.Context())
+		if !ok {
+			w.WriteHeader({{ route.failure }})
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
+{% elif route.model %}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(server.{{ route.name }}(r.Context()))
 {% elif route.failure %}

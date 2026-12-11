@@ -513,7 +513,7 @@ func TestUpThenCheck(t *testing.T) {
 	}
 
 	state, err = schema.Status(url)
-	if want := (schema.State{Version: 1, Latest: 1, Dirty: false}); err != nil || state != want ||
+	if want := (schema.State{Version: 2, Latest: 2, Dirty: false}); err != nil || state != want ||
 		state.Check() != nil {
 		t.Fatalf(
 			"after up: state %+v, error %v, check %v, want %+v and a passing check",
@@ -529,6 +529,65 @@ func TestUpThenCheck(t *testing.T) {
 	err = conn.QueryRowContext(t.Context(), "SELECT count(*) FROM schema_info").Scan(&rows)
 	if err != nil || rows != 1 {
 		t.Fatalf("schema_info rows %d, error %v, want 1 row", rows, err)
+	}
+}
+
+// TestSessionTables expects the user to be unique per provider identity, a session to need a user, and
+// deleting a user to delete its sessions.
+func TestSessionTables(t *testing.T) {
+	t.Parallel()
+
+	url, conn := newDatabase(t)
+
+	err := schema.Up(url)
+	if err != nil {
+		t.Fatalf("up: %v", err)
+	}
+
+	var user string
+
+	err = conn.QueryRowContext(
+		t.Context(),
+		"INSERT INTO users (provider, provider_user_id, login) VALUES ('github', '1', 'octocat') RETURNING id",
+	).Scan(&user)
+	if err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	_, err = conn.ExecContext(
+		t.Context(),
+		"INSERT INTO users (provider, provider_user_id, login) VALUES ('github', '1', 'other')",
+	)
+
+	var pqErr *pq.Error
+	if !errors.As(err, &pqErr) || pqErr.Constraint != "users_provider_provider_user_id_key" {
+		t.Fatalf("duplicate user: error %v, want constraint users_provider_provider_user_id_key", err)
+	}
+
+	const insertSession = `INSERT INTO user_sessions (id, user_id, expires_at, access_token_sealed, access_expires_at,
+		refresh_token_sealed, refresh_expires_at, key_id)
+		VALUES ('11111111-1111-4111-8111-111111111111', $1, now(), '\x00', now(), '\x00', now(), 'k1')`
+
+	_, err = conn.ExecContext(t.Context(), insertSession, "00000000-0000-4000-8000-000000000000")
+	if !errors.As(err, &pqErr) || pqErr.Constraint != "user_sessions_user_id_fkey" {
+		t.Fatalf("session without user: error %v, want constraint user_sessions_user_id_fkey", err)
+	}
+
+	_, err = conn.ExecContext(t.Context(), insertSession, user)
+	if err != nil {
+		t.Fatalf("insert session: %v", err)
+	}
+
+	_, err = conn.ExecContext(t.Context(), "DELETE FROM users WHERE id = $1", user)
+	if err != nil {
+		t.Fatalf("delete user: %v", err)
+	}
+
+	var sessions int
+
+	err = conn.QueryRowContext(t.Context(), "SELECT count(*) FROM user_sessions").Scan(&sessions)
+	if err != nil || sessions != 0 {
+		t.Fatalf("sessions after deleting the user: %d, error %v, want 0", sessions, err)
 	}
 }
 

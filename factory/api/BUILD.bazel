@@ -12,6 +12,7 @@ repo_files(visibility = ["//factory:__pkg__"])
 GO_TARGETS = [
     "//factory/api/cmd/tbhbdev-api",
     "//factory/api/cmd/tbhbdev-api:tbhbdev-api_test",
+    "//factory/api/internal/adapters/database:database_test",
     "//factory/api/internal/adapters/httpin:httpin_test",
     "//factory/api/internal/cli:cli_test",
     "//factory/api/internal/gen",
