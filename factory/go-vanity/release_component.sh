@@ -6,9 +6,10 @@
 # merges to main since its last tag that touched it. The change kinds in the
 # commit subjects set the bump: a breaking change bumps the major (the minor
 # while the major is 0), feat the minor, anything else the patch. The tag is
-# annotated, names the newest such commit, and carries the notes: one line per
-# merged pull request. A rerun continues from the last published tag. The push
-# is never forced, so a tag that exists is never replaced.
+# annotated and carries the notes: one line per merged pull request. It names
+# the newest component commit that leaves workflows unchanged. A rerun
+# continues from the last published tag. The push is never forced, so a tag
+# that exists is never replaced.
 set -euo pipefail
 
 component=${1:?missing component path}
@@ -48,7 +49,13 @@ fi
 
 bump=1
 notes=
+target=
 while IFS= read -r commit; do
+  workflows=$(git diff-tree -r --root --no-commit-id --name-only --diff-merges=first-parent \
+    "$commit" -- .github/workflows/)
+  if [[ -z $workflows ]]; then
+    target=$commit
+  fi
   subject=$(git log -1 --format=%s "$commit")
   notes+="- $subject"$'\n'
   kind=1
@@ -63,6 +70,11 @@ while IFS= read -r commit; do
   ((kind > bump)) && bump=$kind
 done <<<"$commits"
 
+if [[ -z $target ]]; then
+  echo "Skipping $component: every releasable commit changes .github/workflows/."
+  exit 0
+fi
+
 if [[ -z $latest ]]; then
   major=0 minor=1 patch=0
 elif ((bump == 3 && major > 0)); then
@@ -73,7 +85,6 @@ else
   patch=$((patch + 1))
 fi
 tag="$component/v$major.$minor.$patch"
-target=$(tail -n 1 <<<"$commits")
 
 git -c user.name='GitHub Actions' -c user.email=actions@github.com \
   tag -a "$tag" -m "${component##*/} ${tag##*/}"$'\n\n'"$notes" "$target"

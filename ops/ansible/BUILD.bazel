@@ -9,6 +9,11 @@ load(":tags_test.bzl", "slow_external_tags_test", "timeout_fits_load_test")
 
 repo_files()
 
+exports_files(
+    ["playbooks/dqt-temporal-certificates.yml"],
+    visibility = ["//ops/apps/temporal:__pkg__"],
+)
+
 filegroup(
     name = "deployment_fixtures",
     srcs = glob([
@@ -83,6 +88,7 @@ ansible_syntax_check_test(
         "playbooks/codex-cli.yml",
         "playbooks/connect-token.yml",
         "playbooks/deploy-runner-vm.yml",
+        "playbooks/dqt-temporal-certificates.yml",
         "playbooks/first-run.yml",
         "playbooks/host-health-proof.yml",
         "playbooks/host-health.yml",
