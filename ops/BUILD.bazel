@@ -103,6 +103,8 @@ sh_test(
         "apps/postgres/Dockerfile",
         "apps/postgres/build.sh",
         "apps/postgres/compose.yaml",
+        "apps/postgres/provision.sh",
+        "apps/postgres/provision.sql",
     ],
     env = {"BUILD_RLOCATIONPATH": "$(rlocationpath apps/postgres/build.sh)"},
     env_inherit = ["DOCKER_HOST"],

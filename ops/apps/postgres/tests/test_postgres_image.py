@@ -96,11 +96,10 @@ def test_build_script_tags_and_logs_the_built_image(
     ]
 
 
-def test_verify_script_checks_hardening_extensions_and_pgbackrest() -> None:
+def test_verify_script_checks_hardening_provisioning_and_pgbackrest() -> None:
     text = VERIFY_SCRIPT.read_text(encoding="utf-8")
     assert "--cap-drop=ALL" in text
     assert "--security-opt=no-new-privileges:true" in text
     assert "--user 999:999" in text
-    assert "CREATE EXTENSION IF NOT EXISTS age" in text
-    assert "CREATE EXTENSION IF NOT EXISTS pg_textsearch" in text
+    assert "provision.sh" in text
     assert "pgbackrest version" in text

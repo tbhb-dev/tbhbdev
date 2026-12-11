@@ -75,6 +75,15 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 \connect graph
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
+-- Graph extensions at the versions provided by the shared image.
+CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';
+CREATE EXTENSION IF NOT EXISTS pg_textsearch VERSION '1.6.1';
+
+-- New graph connections get AGE's catalog even through transaction pooling.
+ALTER ROLE graph_owner IN DATABASE graph SET search_path = ag_catalog, "$user", public;
+ALTER ROLE graph_app IN DATABASE graph SET search_path = ag_catalog, "$user", public;
+ALTER ROLE graph_ro IN DATABASE graph SET search_path = ag_catalog, "$user", public;
+
 -- PgBouncer authentication query in the postgres database.
 \connect postgres
 CREATE SCHEMA IF NOT EXISTS pgbouncer_auth AUTHORIZATION postgres;
