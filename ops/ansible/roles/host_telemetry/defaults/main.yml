@@ -26,6 +26,13 @@ host_telemetry_recorder_log_path: /var/log/agent-kcall/kcall.jsonl
 host_telemetry_recorder_log_service_name: agent-kcall
 host_telemetry_recorder_log_stream: kcall
 
+# Log files to send to Loki, one entry each with a path and a service_name.
+# `format: otel-json` reads each line as a JSON record with the keys time
+# (RFC 3339), severity, service_name, namespace, and body, and takes the
+# entry's time, severity, service name, namespace, and line from them. Any
+# other format sends each line as it is. Inventory sets the entries.
+host_telemetry_log_files: []
+
 # Whether Alloy reads the run account's run logs through POSIX ACLs.
 host_telemetry_run_log_acl: false
 

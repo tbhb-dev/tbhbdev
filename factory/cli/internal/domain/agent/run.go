@@ -48,8 +48,8 @@ type Records interface {
 	Write(name, text string) error
 }
 
-// Host holds the steps that touch the machine the run is on.
-type Host interface {
+// Machine holds the steps that touch the machine the run is on.
+type Machine interface {
 	Claim() error
 	Lock() (func(), error)
 	Sweep(ctx context.Context) error
@@ -68,7 +68,7 @@ type Harness interface {
 // Run carries one run. A nil Harness means no runner is attached.
 type Run struct {
 	Records Records
-	Host    Host
+	Host    Machine
 	Harness Harness
 }
 
