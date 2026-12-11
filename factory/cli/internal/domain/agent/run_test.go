@@ -27,7 +27,9 @@ type fake struct {
 	claim   error
 	reserve error
 	harness *int
+	rescued agent.Published
 	files   map[string]bool
+	rescue  error
 	late    string
 	calls   []string
 	shims   bool
@@ -95,6 +97,12 @@ func (f *fake) Run(context.Context) (int, error) {
 	return *f.harness, nil
 }
 
+func (f *fake) Rescue(_ context.Context, code int) (agent.Published, error) {
+	f.calls = append(f.calls, "rescue "+strconv.Itoa(code))
+
+	return f.rescued, f.rescue
+}
+
 type executeCase struct {
 	set  func(*fake)
 	name string
@@ -108,7 +116,12 @@ func ran(parts ...[]string) []string { return slices.Concat(parts...) }
 
 func steps(names ...string) []string { return names }
 
-func admitted() []string { return steps(stepClaim, "lock", "sweep", "reserve") }
+func admitted() []string { return steps(stepClaim, "lock", "write mode=acp", "sweep", "reserve") }
+
+// endRecord is the end a run writes: the phase, who set the code, then the code.
+func endRecord(code int, producer string) []string {
+	return steps("write phase=ended", "write exit_producer="+producer, "write exit_code="+strconv.Itoa(code)+"\n")
+}
 
 func setup() []string {
 	return steps("write phase=check", "check", "write phase=workspace", "workspace")
@@ -117,17 +130,24 @@ func setup() []string {
 func released() []string { return steps("release", stepUnlock) }
 
 func noRunner() []string {
-	return ran(steps("write log=no harness runner is attached\n", "write exit_code=202\n"), released())
+	return ran(
+		steps("write log=no harness runner is attached\n", "rescue 202", "write pr=none"),
+		endRecord(202, "wrapper"), released(),
+	)
 }
 
 // ended is a run that fails at admission, after the sweep and before any phase.
 func ended(reason, code string) []string {
-	return ran(admitted(), steps("write log=run refused: "+reason+"\n", "write exit_code="+code+"\n", stepUnlock))
+	number, _ := strconv.Atoi(code)
+
+	return ran(admitted(), steps("write log=run refused: "+reason+"\n"), endRecord(number, "gate"), steps(stepUnlock))
 }
 
 // refusedAtIntake is a run that fails after the lock and before the sweep.
 func refusedAtIntake(reason string) []string {
-	return steps(stepClaim, "lock", "write log=run refused: "+reason+"\n", "write exit_code=1\n", stepUnlock)
+	return ran(
+		steps(stepClaim, "lock", "write log=run refused: "+reason+"\n"), endRecord(1, "wrapper"), steps(stepUnlock),
+	)
 }
 
 func completedCases() []executeCase {
@@ -143,7 +163,61 @@ func completedCases() []executeCase {
 		{
 			name: "harness exit is the end record", raw: reqBuild, code: 0,
 			set:  func(f *fake) { f.harness = new(int) },
-			want: ran(admitted(), setup(), steps("write phase=brief", "harness", "write exit_code=0\n"), released()),
+			want: ran(
+				admitted(), setup(), steps("write phase=brief", "harness", "rescue 0", "write pr=none"),
+				endRecord(0, "harness"), released(),
+			),
+		},
+		{
+			name: "a failed PR lookup after harness exit 11 is recorded as unknown", raw: reqBuild, code: 11,
+			set: func(f *fake) {
+				f.harness = new(int)
+				*f.harness = 11
+				f.rescued = agent.Published{Branch: "agent/example", PR: agent.PRUnknown, Publication: ""}
+			},
+			want: ran(
+				admitted(), setup(),
+				steps(
+					"write phase=brief", "harness", "write log=harness exited: 11\n", "rescue 11",
+					"write branch=agent/example", "write pr=unknown",
+				),
+				endRecord(11, "harness"), released(),
+			),
+		},
+		{
+			name: "a found PR and publication are recorded", raw: reqBuild, code: 0,
+			set: func(f *fake) {
+				f.harness = new(int)
+				f.rescued = agent.Published{Branch: "agent/example", PR: 42, Publication: "pushed"}
+			},
+			want: ran(
+				admitted(), setup(),
+				steps(
+					"write phase=brief", "harness", "rescue 0", "write branch=agent/example", "write pr=42",
+					"write publication=pushed",
+				),
+				endRecord(0, "harness"), released(),
+			),
+		},
+		{
+			name: "a failed rescue is logged and the PR is unknown", raw: reqBuild, code: 0,
+			set: func(f *fake) {
+				f.harness = new(int)
+				f.rescue = errBoom
+			},
+			want: ran(
+				admitted(), setup(),
+				steps("write phase=brief", "harness", "rescue 0", "write log=fault publication failed\n", "write pr=unknown"),
+				endRecord(0, "harness"), released(),
+			),
+		},
+		{
+			name: "headless mode is recorded", raw: `{"profile":"build","mode":"headless"}`, code: 202,
+			set: func(*fake) {},
+			want: ran(
+				steps(stepClaim, "lock", "write mode=headless", "sweep", "reserve"), setup(),
+				steps("write phase=brief"), noRunner(),
+			),
 		},
 	}
 }
@@ -162,6 +236,10 @@ func refusedCases() []executeCase {
 		{
 			name: "review profile is refused at intake", raw: `{"profile":"review"}`, set: func(*fake) {}, code: 1,
 			want: refusedAtIntake("review profile is not supported"),
+		},
+		{
+			name: "an unknown mode is refused at intake", raw: `{"profile":"build","mode":"batch"}`,
+			set: func(*fake) {}, code: 1, want: refusedAtIntake("mode is not supported"),
 		},
 		{
 			name: "start ref is refused at intake", raw: `{"profile":"build","start_ref":"main"}`,
@@ -195,11 +273,11 @@ func TestExecute(t *testing.T) {
 
 			host := &fake{
 				lockErr: nil, claim: nil, reserve: nil, harness: nil,
-				files: nil, late: "", calls: nil, shims: false,
+				files: nil, late: "", calls: nil, shims: false, rescued: agent.Published{}, rescue: nil,
 			}
 			test.set(host)
 
-			run := agent.Run{Records: host, Host: host, Setup: host, Harness: nil}
+			run := agent.Run{Records: host, Host: host, Setup: host, Harness: nil, Rescue: host}
 			if host.harness != nil {
 				run.Harness = host
 			}
