@@ -125,11 +125,15 @@ type Courier struct {
 }
 
 // Write sends a sealed issue. The issue's title is the first level-1 heading of the sealed body,
-// and the rest of the body is the issue text.
-func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) error {
-	_, err := c.Client.Write(ctx, payloadOf(sealed))
+// and the rest of the body is the issue text. It returns the number of the created or updated
+// issue.
+func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
+	result, err := c.Client.Write(ctx, payloadOf(sealed))
+	if err != nil {
+		return 0, err
+	}
 
-	return err
+	return result.Number, nil
 }
 
 func payloadOf(sealed write.Sealed) contentports.Payload {

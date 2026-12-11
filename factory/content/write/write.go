@@ -216,9 +216,11 @@ func (w Writer) Apply(ctx context.Context, target ref.Ref, patch edit.Patch, opt
 	return sealed, nil
 }
 
-// Courier sends a sealed payload to its target.
+// Courier sends a sealed payload to its target and returns the number the
+// target has after the write: the number GitHub assigned to a created issue, or
+// the number of the updated one.
 type Courier interface {
-	Write(ctx context.Context, s Sealed, o ApplyOptions) error
+	Write(ctx context.Context, s Sealed, o ApplyOptions) (int, error)
 }
 
 // Audit records one sent write.
@@ -277,9 +279,13 @@ func (s Sender) Send(ctx context.Context, target ref.Ref, patch edit.Patch, opti
 		return sealed, err
 	}
 
-	err = s.Transport.Write(ctx, sealed, options)
+	number, err := s.Transport.Write(ctx, sealed, options)
 	if err != nil {
 		return sealed, toolError(StageWrite, err)
+	}
+
+	if number == 0 {
+		number = target.Number
 	}
 
 	verb := "update"
@@ -293,7 +299,7 @@ func (s Sender) Send(ctx context.Context, target ref.Ref, patch edit.Patch, opti
 		Repo:   strings.Join([]string{target.Repo.Owner, target.Repo.Name}, "/"),
 		Kind:   string(target.Kind),
 		Digest: hex.EncodeToString(sealed.digest[:]),
-		Number: target.Number,
+		Number: number,
 	})
 	if err != nil {
 		return sealed, toolError(StageAudit, err)

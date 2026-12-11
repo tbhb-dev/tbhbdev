@@ -4,8 +4,10 @@
 package githubcontent_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -239,5 +241,57 @@ func TestSendSealedIssueThroughTheAdapter(t *testing.T) {
 
 	if sent := srv.sent["PATCH "+issuePath]; sent != "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n" {
 		t.Fatalf("sent = %q", sent)
+	}
+}
+
+func TestSendAuditsTheNumberGitHubAssigned(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+
+	var registry kind.Registry
+
+	err := registry.Register(kind.Kind{
+		Name: string(ref.Issue), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
+		Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var audit bytes.Buffer
+
+	pass := contenttest.Pass{}
+	sender := write.Sender{
+		Writer: write.Writer{
+			Kinds: &registry, Transport: live{client: srv.client}, Schema: pass, Linter: pass, Scanner: pass,
+			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
+		},
+		Transport: githubcontent.Courier{Client: srv.client},
+		Audit:     write.LineSink{Out: &audit, Now: time.Now},
+		DryRun:    false,
+	}
+	reference := ref.Ref{
+		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 0,
+	}
+	body := "# New title\n\nnew text\n"
+	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
+
+	_, err = sender.Send(t.Context(), reference, patch, write.ApplyOptions{
+		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var entry write.Entry
+
+	err = json.Unmarshal(audit.Bytes(), &entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if entry.Verb != "create" || entry.Number != 7 {
+		t.Fatalf("audit entry = %+v, want a create of issue 7", entry)
 	}
 }
