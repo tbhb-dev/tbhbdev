@@ -186,8 +186,7 @@ def test_the_restart_task_restarts_the_container_by_name() -> None:
 
 
 def _storage_config_vars() -> dict[str, str]:
-    tasks = yaml.safe_load((ROLE / "tasks/storage.yml").read_text())
-    (task,) = (t for t in tasks if t["name"] == "storage | Render the server config")
+    (task,) = yaml.safe_load((ROLE / "tasks/render_storage.yml").read_text())
     return {name: f"{name}-value" for name in task["vars"]} | {
         "routes": [],
         "accounts": {},
@@ -195,11 +194,12 @@ def _storage_config_vars() -> dict[str, str]:
 
 
 def test_the_storage_config_is_private_to_the_container_user() -> None:
-    tasks = yaml.safe_load((ROLE / "tasks/storage.yml").read_text())
-    (task,) = (t for t in tasks if t["name"] == "storage | Render the server config")
+    (task,) = yaml.safe_load((ROLE / "tasks/render_storage.yml").read_text())
     template = task["ansible.builtin.template"]
     assert template["mode"] == "0600"
     assert template["owner"] == "{{ nats_container_id }}"
+    assert task["no_log"] is True
+    assert task["diff"] is False
 
 
 def test_the_storage_config_leaves_logging_to_the_default_stderr_logger() -> None:

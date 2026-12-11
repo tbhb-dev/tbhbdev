@@ -67,9 +67,52 @@ run_provisioning() {
   POSTGRES_CONTAINER="${container_name}" "${script_dir}/provision.sh"
 }
 
+# Run SQL on a client database as the given role over the local trust socket.
+psql_as() {
+  local role=$1 db=$2
+  shift 2
+  docker exec -i "${container_name}" psql -U "${role}" -d "${db}" -At -v ON_ERROR_STOP=1 "$@"
+}
+
+# Run SQL that must be refused; fail when it succeeds.
+expect_denied() {
+  if psql_as "$@" >/dev/null 2>&1; then
+    echo "Expected denial for: $*" >&2
+    exit 1
+  fi
+}
+
+check_client_grants() {
+  local client=$1 table=$2 owner="${1}_owner" app="${1}_app" ro="${1}_ro"
+  psql_as "${app}" "${client}" -c "INSERT INTO ${table} (id) VALUES (1)" >/dev/null
+  psql_as "${app}" "${client}" -c "UPDATE ${table} SET id = 2" >/dev/null
+  local seen can_insert
+  seen=$(psql_as "${ro}" "${client}" -c "SELECT id FROM ${table}")
+  [[ "${seen}" == 2 ]]
+  # The read-only role has no write privilege, not merely a read-only session.
+  can_insert=$(psql_as postgres "${client}" -c \
+    "SELECT has_table_privilege('${ro}', 'public.${table}', 'INSERT')")
+  [[ "${can_insert}" == f ]]
+  expect_denied "${ro}" "${client}" -c "INSERT INTO ${table} (id) VALUES (3)"
+  expect_denied "${app}" "${client}" -c "CREATE TABLE ${table}_denied (id int)"
+  psql_as "${owner}" "${client}" -c "DROP TABLE ${table}"
+}
+
 run_provisioning
 first_snapshot=$(snapshot_state)
+for client in factory gateway graph; do
+  # A table created after provisioning gets the default privileges.
+  psql_as "${client}_owner" "${client}" -c "CREATE TABLE new_table (id int)" >/dev/null
+  check_client_grants "${client}" new_table
+  # A table created before provisioning ran gets the grants from the next run.
+  psql_as "${client}_owner" "${client}" -c "CREATE TABLE old_table (id int)" >/dev/null
+  psql_as "${client}_owner" "${client}" \
+    -c "REVOKE ALL ON old_table FROM ${client}_app, ${client}_ro" >/dev/null
+done
 run_provisioning
+for client in factory gateway graph; do
+  check_client_grants "${client}" old_table
+done
 second_snapshot=$(snapshot_state)
 
 if [[ "${first_snapshot}" != "${second_snapshot}" ]]; then
