@@ -23,6 +23,8 @@ GO_TARGETS = [
     "//factory/dispatcher/internal/adapters/jetstream:jetstream_test",
     "//factory/dispatcher/internal/cli",
     "//factory/dispatcher/internal/cmd",
+    "//factory/dispatcher/internal/cmd/parked",
+    "//factory/dispatcher/internal/cmd/parked:parked_test",
     "//factory/dispatcher/internal/domain/derive",
     "//factory/dispatcher/internal/domain/derive:derive_test",
     "//factory/dispatcher/internal/domain/route",
@@ -30,6 +32,7 @@ GO_TARGETS = [
     "//factory/dispatcher/internal/e2e:e2e_test",
 ]
 
+# The dispatcher proxy contains the versions pinned by this module.
 PROXY = "@dispatcher_go_mod_proxy//:proxy"
 
 go_arch_lint_test(
