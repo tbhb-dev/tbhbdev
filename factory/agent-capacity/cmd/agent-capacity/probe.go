@@ -152,8 +152,8 @@ func realTimer(d time.Duration) (<-chan time.Time, func()) {
 // probeSource adapts the runtime's one-shot probe to the domain's source port.
 type probeSource struct {
 	runtime Runtime
-	opts    probeOptions
 	logger  *slog.Logger
+	opts    probeOptions
 }
 
 func (p probeSource) Probe(ctx context.Context, now time.Time) ([]capacity.Reading, error) {

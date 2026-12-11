@@ -81,6 +81,20 @@ func startLoop(t *testing.T, start time.Time, interval time.Duration, source pro
 	return loop
 }
 
+// failAfterFirst reports a reading with the reset time once, then fails.
+func failAfterFirst(resetAt time.Time) fakeSource {
+	calls := 0
+
+	return fakeSource(func(context.Context, time.Time) ([]capacity.Reading, error) {
+		calls++
+		if calls == 1 {
+			return []capacity.Reading{readingAt(resetAt)}, nil
+		}
+
+		return nil, errors.ErrUnsupported
+	})
+}
+
 func TestRunKeepsRunningAfterFailure(t *testing.T) {
 	t.Parallel()
 
@@ -208,6 +222,52 @@ func TestRunWaitsForEarliestFutureReset(t *testing.T) {
 
 	assert.Equal(t, time.Hour, (<-loop.registered).d)
 	assert.Equal(t, 5*time.Minute, (<-loop.registered).d)
+
+	loop.cancel()
+	<-loop.done
+}
+
+func TestRunFailureBeforeResetKeepsReset(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100000, 0).UTC()
+	resetAt := now.Add(10 * time.Minute)
+	loop := startLoop(t, now, 5*time.Minute, failAfterFirst(resetAt))
+
+	intervalReq := <-loop.registered
+
+	assert.Equal(t, 10*time.Minute, (<-loop.registered).d)
+
+	fireAt := now.Add(5 * time.Minute)
+	loop.now.Store(fireAt.UnixNano())
+
+	intervalReq.ch <- fireAt
+
+	assert.Equal(t, 5*time.Minute, (<-loop.registered).d)
+	assert.Equal(t, 5*time.Minute, (<-loop.registered).d)
+
+	loop.cancel()
+	<-loop.done
+}
+
+func TestRunFailureAfterResetWaitsForInterval(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100000, 0).UTC()
+	resetAt := now.Add(2 * time.Minute)
+	loop := startLoop(t, now, 5*time.Minute, failAfterFirst(resetAt))
+
+	intervalReq := <-loop.registered
+
+	assert.Equal(t, 2*time.Minute, (<-loop.registered).d)
+
+	fireAt := now.Add(5 * time.Minute)
+	loop.now.Store(fireAt.UnixNano())
+
+	intervalReq.ch <- fireAt
+
+	assert.Equal(t, 5*time.Minute, (<-loop.registered).d)
+	assert.Empty(t, loop.registered)
 
 	loop.cancel()
 	<-loop.done
