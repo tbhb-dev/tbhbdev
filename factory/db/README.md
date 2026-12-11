@@ -6,7 +6,7 @@ A migration that fails midway leaves the schema dirty, and the check fails until
 
 `tbhbdev-db` has three leaves: `migrate up`, `check` and `version`.
 `migrate up` and `check` both read `DATABASE_URL`, and they fail on an unset URL or on a user other than `factory_owner`. A URL with PgBouncer's port 6432 or a `.ts.net` host also fails, because the private Postgres service forwards to PgBouncer.
-Publishing the image `ghcr.io/tbhb-dev/tbhbdev-db` with each release waits for `ops/apps/db/compose.yaml`.
+The `release-components` workflow publishes the image `ghcr.io/tbhb-dev/tbhbdev-db` by digest and attaches `release-image.json` with the hash of `ops/apps/db/compose.yaml`. Compose runs `migrate up`, then `check`, and refuses an image reference without a digest.
 
 The tests start an embedded Postgres, so they run without Docker. They download the Postgres binaries from Maven Central on each run.
 Beyond the version check, the schema test reads `pg_catalog` for rules `database-007`, `database-022` and `database-025` of the database standard, and `//factory/db:squawk_test` lints the migrations with a pinned Squawk configured in `.squawk.toml`.
