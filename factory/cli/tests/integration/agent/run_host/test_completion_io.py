@@ -375,7 +375,7 @@ def test_end_record_of_a_run_without_bazel_counts_has_zeros(tmp_path: Path) -> N
     }
 
 
-def test_finish_writes_the_end_before_it_rescues(
+def test_finish_rescues_before_it_writes_the_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = make_run(tmp_path)
@@ -384,12 +384,24 @@ def test_finish_writes_the_end_before_it_rescues(
 
     def on_fault(*_args: object) -> None:
         seen.append(
-            run.files.path("phase").exists() and run.files.exit_code_path().exists()
+            run.files.path("phase").exists() or run.files.exit_code_path().exists()
         )
 
     monkeypatch.setattr(rescue, "on_fault", on_fault)
     assert host_completion.finish(run, prepared, None, 7) == 7
-    assert seen == [True]
+    assert seen == [False]
+    assert run.files.exit_code_path().exists()
+
+
+def test_rescue_replaces_an_unknown_pr_with_the_number_it_finds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path)
+    run.files.write("branch", "agent/example")
+    run.files.write("pr", "unknown")
+    monkeypatch.setattr(host_publication, "read_pull_number", constant("42"))
+    host_completion.publish_fault(run, None, 1)
+    assert run.files.path("pr").read_text() == "42"
 
 
 @pytest.mark.parametrize(
