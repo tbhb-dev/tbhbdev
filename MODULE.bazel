@@ -296,6 +296,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/workflow-worker:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "workflows_go_mod_proxy",
+    go_sum = "//factory/workflows:go.sum",
+)
+go_mod_proxy.from_file(
     name = "x_go_mod_proxy",
     go_sum = "//factory/x:go.sum",
 )
@@ -313,6 +317,7 @@ use_repo(
     "mcp_go_mod_proxy",
     "support_go_mod_proxy",
     "workflow_worker_go_mod_proxy",
+    "workflows_go_mod_proxy",
     "x_go_mod_proxy",
 )
 

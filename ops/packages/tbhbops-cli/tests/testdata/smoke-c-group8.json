@@ -884,7 +884,7 @@
     ],
     "/output/src/compose.yaml": [
       384,
-      "b795a1f4fb32b9f6548a22b337b9cf0ce1f5615a37b40377a2e3e430679429f1"
+      "4f3cf06b59a7b04e0072c2e8da7431a161ae9320614b626b5a6ed5b08ed10a9b"
     ],
     "/output/src/config/alloy/config.alloy": [
       384,
@@ -1021,6 +1021,10 @@
     "/output/src/config/tempo/config.yaml": [
       384,
       "54d010aaa6032e81ff51586a789e8d1d91769bbffd5e438a8fd38ab8f5291dac"
+    ],
+    "/output/src/config/ts/serve.json": [
+      384,
+      "7faf1b1280d0228c93cefe258fa9c81ca6e4ff194d53197e6a1422fc8285d15e"
     ],
     "/output/release/compose.yaml": [
       384,

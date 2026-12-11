@@ -445,6 +445,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     } | {"web-audit", "web-checks", "web-scope"}
     assert set(jobs) == required | {
         "conclusion",
+        "otlp-metric",
         "publish-go-modules",
         "release-publish",
     }
