@@ -129,9 +129,9 @@ type Courier struct {
 	Client *Client
 }
 
-// Write sends a sealed issue, or a draft release when the sealed reference is a release. The issue's title is the first level-1 heading of the sealed body,
-// and the rest of the body is the issue text. It returns the number of the created or updated
-// issue.
+// Write sends a sealed issue, or a draft release when the sealed reference is a release. The
+// title is the first level-1 heading of the sealed body, and the rest of the body is the text.
+// It returns the number of the created or updated issue, or zero for a release.
 func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
 	result, err := c.Client.Write(ctx, payloadOf(sealed))
 	if err != nil {
@@ -255,9 +255,13 @@ func (c *Client) release(ctx context.Context, payload contentports.Payload) (int
 	var request github.CreateReleaseRequest
 
 	request.TagName, request.Name, request.Body, request.Draft = payload.Tag, &payload.Title, &payload.Body, new(true)
-	_, resp, err := c.api.Repositories.CreateRelease(ctx, payload.Ref.Owner, payload.Ref.Repo, request)
 
-	return 0, resp, err
+	_, resp, err := c.api.Repositories.CreateRelease(ctx, payload.Ref.Owner, payload.Ref.Repo, request)
+	if err != nil {
+		return 0, resp, fmt.Errorf("create release: %w", err)
+	}
+
+	return 0, resp, nil
 }
 
 func (c *Client) writeIssue(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {

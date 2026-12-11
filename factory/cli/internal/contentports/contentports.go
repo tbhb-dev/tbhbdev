@@ -78,7 +78,7 @@ type Payload struct {
 	Head string
 	Base string
 	// Tag names the tag of OpRelease.
-	Tag string
+	Tag  string
 	Ref  Ref
 	Seen [32]byte
 	Op   Op
