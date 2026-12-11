@@ -19,6 +19,11 @@ REVIEW = re.compile(rf"{_REPO}/pulls/[0-9]+/reviews(?:/|$)")
 MERGE = re.compile(rf"{_REPO}/pulls/[0-9]+/merge")
 ENVIRONMENT = re.compile(rf"{_REPO}/environments/{_PART}")
 RELEASE_ENVIRONMENT = f"/repos/{SELF_REPOSITORY}/environments/go-module-release"
+# Environments that need no reviewer because only main may deploy to them.
+MAIN_ONLY_ENVIRONMENTS = frozenset(
+    f"/repos/{SELF_REPOSITORY}/environments/{name}"
+    for name in ("go-module-release", "go-vanity-staging", "go-vanity-production")
+)
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
@@ -88,7 +93,10 @@ FAMILIES = (
         "organization_actions_variables",
     ),
     (rf"{_REPO}/actions/variables(?:/{_PART})?", "actions_variables"),
-    (rf"{_REPO}/environments(?:/{_PART})?", "administration"),
+    (
+        rf"{_REPO}/environments(?:/{_PART}(?:/deployment-branch-policies)?)?",
+        "administration",
+    ),
     # GitHub refuses ``secrets`` and ``actions_variables`` on environment paths.
     (rf"{_REPO}/environments/{_PART}/secrets(?:/{_PART})?", "environments"),
     (rf"{_REPO}/environments/{_PART}/variables(?:/{_PART})?", "environments"),
@@ -295,7 +303,7 @@ def weakens_environment(method: str, path: str, body: JSON) -> bool:
     if method != "PUT" or body.get("can_admins_bypass") is not False:
         return True
     branches = body.get("deployment_branch_policy")
-    if path == RELEASE_ENVIRONMENT and reviewers == []:
+    if path in MAIN_ONLY_ENVIRONMENTS and reviewers == []:
         return body.keys() != {
             "reviewers",
             "can_admins_bypass",
@@ -309,6 +317,16 @@ def weakens_environment(method: str, path: str, body: JSON) -> bool:
         or "wait_timer" in body
         or body.get("prevent_self_review") is not True
         or not safe_branch_policy(branches)
+    )
+
+
+def weakens_branch_policy(method: str, path: str, body: JSON) -> bool:
+    """Only a POST of the branch ``main`` to a main-only environment passes."""
+    environment, _, last = path.rpartition("/")
+    return last == "deployment-branch-policies" and (
+        method != "POST"
+        or environment not in MAIN_ONLY_ENVIRONMENTS
+        or body not in ({"name": "main"}, {"name": "main", "type": "branch"})
     )
 
 
@@ -356,7 +374,9 @@ def deployment_refusal(method: str, path: str, body: JSON) -> str:
     whether an existing group admits public repositories or any workflow.
     Removing a repository narrows the group and passes. A GET never gets here.
     """
-    if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body):
+    if (
+        ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body)
+    ) or weakens_branch_policy(method, path, body):
         return "protection_weakening"
     if (
         RUNNER_MOVE.fullmatch(path)

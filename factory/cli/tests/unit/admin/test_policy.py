@@ -1,4 +1,4 @@
-"""Policy rules for repository archives and organization issue definitions."""
+"""Policy rules for archives, issue definitions and main-only environments."""
 
 # cspell:words bhbdev adget
 
@@ -10,6 +10,7 @@ import pytest
 from tbhbdev.admin.policy import rules
 
 ARCHIVE: dict[str, object] = {"archived": True}
+OTHER_ENVIRONMENT = "/repos/tbhb-dev/widget/environments/test"
 
 
 def test_archive_only_patch_is_allowed() -> None:
@@ -284,3 +285,86 @@ def test_paid_segments_are_readable(path: str, permission: str) -> None:
     assert rules.check("GET", path) == rules.Decision(
         allowed=True, code="allowed", path=path, permission=permission
     )
+
+
+MAIN_ONLY = [
+    f"/repos/tbhb-dev/tbhbdev/environments/{name}"
+    for name in ("go-vanity-staging", "go-vanity-production")
+]
+MAIN_ONLY_BODY: dict[str, object] = {
+    "reviewers": [],
+    "can_admins_bypass": False,
+    "deployment_branch_policy": {
+        "protected_branches": False,
+        "custom_branch_policies": True,
+    },
+}
+
+
+@pytest.mark.parametrize("path", MAIN_ONLY)
+def test_main_only_environment_needs_no_reviewers(path: str) -> None:
+    assert rules.check("PUT", path, MAIN_ONLY_BODY) == rules.Decision(
+        allowed=True, code="allowed", path=path, permission="administration"
+    )
+
+
+@pytest.mark.parametrize("path", MAIN_ONLY)
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"can_admins_bypass": True},
+        {
+            "deployment_branch_policy": {
+                "protected_branches": True,
+                "custom_branch_policies": False,
+            }
+        },
+        {"wait_timer": 0},
+    ],
+)
+def test_main_only_environment_keeps_the_other_guards(
+    path: str, change: dict[str, object]
+) -> None:
+    decision = rules.check("PUT", path, {**MAIN_ONLY_BODY, "reviewers": [], **change})
+    assert decision.code == "protection_weakening"
+
+
+@pytest.mark.parametrize("path", MAIN_ONLY)
+def test_main_only_environment_refuses_an_empty_body(path: str) -> None:
+    assert rules.check("PUT", path, {}).code == "protection_weakening"
+
+
+def test_other_environment_still_needs_reviewers() -> None:
+    body = {**MAIN_ONLY_BODY, "prevent_self_review": True}
+    assert rules.check("PUT", OTHER_ENVIRONMENT, body).code == "protection_weakening"
+
+
+@pytest.mark.parametrize("path", MAIN_ONLY)
+@pytest.mark.parametrize("body", [{"name": "main"}, {"name": "main", "type": "branch"}])
+def test_main_branch_policy_is_allowed(path: str, body: dict[str, object]) -> None:
+    policies = f"{path}/deployment-branch-policies"
+    assert rules.check("POST", policies, body) == rules.Decision(
+        allowed=True, code="allowed", path=policies, permission="administration"
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "environment", "body"),
+    [
+        ("POST", MAIN_ONLY[0], {"name": "dev"}),
+        ("POST", MAIN_ONLY[0], {"name": "*"}),
+        ("POST", MAIN_ONLY[0], {"name": "Main"}),
+        ("POST", MAIN_ONLY[0], {}),
+        ("POST", MAIN_ONLY[0], {"name": "main", "type": "tag"}),
+        ("POST", MAIN_ONLY[0], {"name": "main", "extra": 1}),
+        ("POST", OTHER_ENVIRONMENT, {"name": "main"}),
+        ("PUT", MAIN_ONLY[1], {"name": "main"}),
+        ("PATCH", MAIN_ONLY[1], {"name": "dev"}),
+        ("DELETE", MAIN_ONLY[1], None),
+    ],
+)
+def test_other_branch_policy_writes_are_refused(
+    method: str, environment: str, body: object
+) -> None:
+    decision = rules.check(method, f"{environment}/deployment-branch-policies", body)
+    assert decision.code == "protection_weakening"
