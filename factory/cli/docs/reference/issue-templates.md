@@ -65,7 +65,7 @@ The schema refuses GitHub issue URLs in Related. A bare `owner/repo#N` can refer
 
 ## Schema and rendering
 
-Issue variants load the tools schemas alongside the local definitions in `factory/cli/src/tbhbdev/pm/schemas/issue-sections.cue`. Shared criterion and verification item rules require 2 to 20 visible words and reject standalone restatements such as “Tests pass.” Out of scope uses `#OutOfScopeSection` for every issue type, with its own item word floor and ordinary bullets. [Shared schemas](../../schemas/issue.cue)
+Issue variants load the tools schemas alongside the local definitions in `factory/cli/schemas/issue-sections.cue`. Shared criterion and verification item rules require 2 to 20 visible words and reject standalone restatements such as “Tests pass.” Out of scope uses `#OutOfScopeSection` for every issue type, with its own item word floor and ordinary bullets. [Shared schemas](../../schemas/issue.cue)
 
 Use `source` for provenance because issue body sections outside the imported variant refuse provenance sentences and can refuse hyphenated wiki links even in code, while slugs without hyphens pass.
 

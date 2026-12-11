@@ -1,5 +1,5 @@
 // {{ ansible_managed }}
-// One Alloy per host: it scrapes Temporal, collects every container's logs and
+// One Alloy per host: it scrapes Temporal, Postgres and PgBouncer, collects every container's logs and
 // receives OpenTelemetry data, then sends all signals to the stack.
 
 discovery.docker "local" {
@@ -9,6 +9,18 @@ discovery.docker "local" {
 prometheus.scrape "temporal" {
 	targets    = [{"__address__" = "temporal:8000", "instance" = "{{ host_alloy_temporal_instance }}"}]
 	job_name   = "temporal"
+	forward_to = [otelcol.receiver.prometheus.local.receiver]
+}
+
+prometheus.scrape "postgres" {
+	targets    = [{"__address__" = "pg-exporter:9187", "instance" = "{{ host_alloy_postgres_instance }}"}]
+	job_name   = "postgres"
+	forward_to = [otelcol.receiver.prometheus.local.receiver]
+}
+
+prometheus.scrape "pgbouncer" {
+	targets    = [{"__address__" = "pgbouncer-exporter:9127", "instance" = "{{ host_alloy_postgres_instance }}"}]
+	job_name   = "pgbouncer"
 	forward_to = [otelcol.receiver.prometheus.local.receiver]
 }
 

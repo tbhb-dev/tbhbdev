@@ -16,6 +16,7 @@ INPUTS = {
     "ansible_managed": "Ansible managed",
     "host_alloy_environment": "prd",
     "host_alloy_temporal_instance": "temporal-prd",
+    "host_alloy_postgres_instance": "postgres-prd",
     "host_alloy_mimir_otlp_endpoint": "https://mimir.example.invalid/otlp",
     "host_alloy_loki_otlp_endpoint": "https://loki.example.invalid/otlp",
     "host_alloy_tempo_otlp_endpoint": "https://tempo.example.invalid",
@@ -30,12 +31,13 @@ def _render(name: str) -> str:
     return environment.from_string(template).render(**INPUTS)
 
 
-def test_project_joins_the_temporal_network_without_publishing_a_port() -> None:
+def test_project_joins_the_data_networks_without_publishing_a_port() -> None:
     project = yaml.safe_load(_render("compose.yaml.j2"))
     service = project["services"]["alloy"]
     assert project["name"] == "alloy"
-    assert service["networks"] == ["temporal"]
+    assert service["networks"] == ["temporal", "postgres_default"]
     assert project["networks"]["temporal"] == {"external": True}
+    assert project["networks"]["postgres_default"] == {"external": True}
     assert "ports" not in service
     assert "ALLOY_CONFIG_SHA256" in service["environment"]
 
@@ -44,6 +46,13 @@ def test_temporal_is_scraped_with_the_production_instance() -> None:
     config = _render("config.alloy.j2")
     assert '"__address__" = "temporal:8000"' in config
     assert '"instance" = "temporal-prd"' in config
+
+
+def test_postgres_and_pgbouncer_exporters_are_scraped() -> None:
+    config = _render("config.alloy.j2")
+    assert '"__address__" = "pg-exporter:9187"' in config
+    assert '"__address__" = "pgbouncer-exporter:9127"' in config
+    assert config.count('"instance" = "postgres-prd"') == 2
 
 
 def test_otlp_and_container_logs_reach_the_stack_with_the_environment() -> None:

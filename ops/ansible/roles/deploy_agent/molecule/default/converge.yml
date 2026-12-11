@@ -8,11 +8,10 @@
     deploy_agent_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
     deploy_agent_lock_url: http://locks.example/dqt.json
     deploy_agent_run: false
-    deploy_agent_secrets:
-      database_url:
-        content: postgres://factory_app:example@127.0.0.1:6432/factory
-        owner: "65532"
-        group: "65532"
+    # The comment hides the quoted reference, so the lookup prints a fixed password.
+    deploy_agent_lookup_command: "printf %s 'p/w:example' #"
+    deploy_agent_database_password_ref: op://fixture/factory_app/password
+    deploy_agent_database_address: pgbouncer:6432
     deploy_agent_components:
       api:
         app: api
