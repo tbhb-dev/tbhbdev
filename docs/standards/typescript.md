@@ -50,7 +50,7 @@ This page has no command-line tool rules. First-party repositories write command
 ## How it's checked
 
 Each project in every first-party tbhb-dev repository declares `tsc_test`, `eslint_test`, and `biome_test` from the shared `@tbhb_rules_typescript` Bazel module, which pins the compiler, typescript-eslint, and Biome. Review the effective compiler settings in `tsconfig.json`. Read the `eslint.config.mjs` too.
-The targets run `tsc --noEmit`, `eslint`, and `biome ci` with the project's configuration files. A project's `tsconfig.json` extends `@tbhb/tsconfig/base.json`, or the `worker.json`, `browser.json`, or `node.json` overlay that adds its runtime's libraries and ambient types. The launcher links these configs into every check's tree. The Worker projects under `factory/` show a complete configuration that meets rules 001, 003, 004, and 010.
+The targets run `tsc --noEmit`, `eslint`, and `biome ci` with the project's configuration files, and the launcher links the shared `@tbhb/tsconfig` configs into each tree. Each `tsconfig.json` extends `base.json` or the `worker.json`, `browser.json`, or `node.json` overlay that adds its runtime's libraries and ambient types.
 Use the editor project configuration for typed lint where it resolves in the sandbox. Keep generated files out of format and lint inputs, and check their freshness where they're generated.
 Reviewers check the rules that cite pull request review against changed files and cite the rule ID in each finding.
 
