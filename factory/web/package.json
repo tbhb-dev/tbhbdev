@@ -1,0 +1,20 @@
+{
+  "name": "@tbhb-dev/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@radix-ui/react-separator": "1.2.0",
+    "@tbhb-dev/bff-client": "file:../bff-clients/typescript",
+    "@tbhb-dev/components": "link:../../lib/design/packages/components",
+    "@tbhb-dev/tokens-css": "link:../../lib/design/packages/tokens-css",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.4"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "playwright-core": "1.65.2",
+    "vite": "8.4.1"
+  }
+}
