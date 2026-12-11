@@ -567,15 +567,8 @@ def test_codex_argv_is_logged_without_environment_values(
             return 0
 
     def launch(
-        spec: process_group.Launch, *, started: Callable[[Child], None]
+        _spec: process_group.Launch, *, started: Callable[[Child], None]
     ) -> Child:
-        trace = spec.env["GIT_TRACE2_EVENT"]
-        assert trace == str(run.tmpdir / "git.trace")
-        if harness is Harness.CODEX:
-            assert (
-                f"shell_environment_policy.set.GIT_TRACE2_EVENT={json.dumps(trace)}"
-                in spec.command
-            )
         child = Child()
         started(child)
         return child

@@ -38,13 +38,13 @@ BAZEL_SHUTDOWN_SECONDS = 30
 LOCAL_TEST_LIMIT = 300
 # Leave time in a 40-minute build for edits, Bazel startup and publication.
 AGENT_STAGE_SECONDS = {
-    "affected-tests": 540,
+    "affected-tests": 720,
     "gazelle": 240,
     "prose": 240,
     "lint-baselines": 240,
 }
 # The selector has a watchdog of its own, including up to 60 s to stop tools.
-AGENT_SELECTION_SECONDS = 300
+AGENT_SELECTION_SECONDS = 480
 GO_METRICS = "//factory/cli/cmd/gometrics:report"
 FIXED_COMMANDS = {
     "gazelle": ("bazelisk", "run", "//:gazelle", "--", "-mode=diff"),

@@ -340,7 +340,8 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     monkeypatch.setattr(push, "run", publish)
     assert host_execution.execute(run, "example") == expected
     assert run.files.path("exit_code").read_text() == f"{expected}\n"
-    assert runfiles.latest(run.files.root)["example"]["exit_code"] == expected
+    end = runfiles.latest(run.files.root)["example"]
+    assert end["exit_code"] == expected
     log = run.files.path("log")
     message = "no new commit: the build required one (--expect-commit)\n"
     assert (log.exists() and message in log.read_text().splitlines(keepends=True)) is (
@@ -349,9 +350,7 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     branch = start_ref.removeprefix("refs/heads/") if start_ref else "agent/example"
     if expected == 9:
         assert "push failed: run never pushed" in log.read_text()
-        assert str(runfiles.latest(run.files.root)["example"]["end_reason"]).startswith(
-            "push failed: run never pushed",
-        )
+        assert str(end["end_reason"]).startswith("push failed: run never pushed")
     if expected == 11:
         assert f"no pull request: {branch} is pushed but has none\n" in log.read_text()
     branch_file = run.files.path("branch")
@@ -707,22 +706,16 @@ def test_execute_reports_a_timed_out_affected_tests_stage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
-    prepared = dataclasses.replace(preparation(run), auth_before="example-before")
-    HostRuntime(run, prepared, None).patch(monkeypatch)
-
-    def publish(*_args: object) -> int:
-        run.files.write("head", "a" * 40)
-        return rc
-
-    monkeypatch.setattr(push, "run", publish)
+    run.files.write("head", "a" * 40)
+    monkeypatch.setattr(push, "run", Mock(return_value=rc))
     status = "started" if rc else "timed out"
     run.files.write("log", f"preflight: affected-tests {status}\n")
     monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
 
     expected = rc or host_publication.NO_PUSH
-    assert host_execution.execute(run, "example") == expected
-    end = runfiles.latest(run.files.root)[run.files.name]
-    assert "affected-tests timed out" in str(end["end_reason"])
+    with ExitStack() as stack:
+        assert host_execution.run_and_check(run, preparation(run), stack) == expected
+    assert "affected-tests timed out" in str(run.end_reason)
 
 
 @pytest.mark.parametrize("landed", [True, False])
