@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package githubcontent writes GitHub issues, comments and pull requests through go-github from a fixed origin. It sets up its
-// client the way githubrepo does: a pinned certificate pool, one origin, and a quota slot and a
-// token for each request.
+// Package githubcontent writes GitHub issues, comments and pull requests through go-github from a
+// fixed origin. It sets up its client the way githubrepo does: a pinned certificate pool, one
+// origin, and a quota slot and a token for each request.
 package githubcontent
 
 import (
@@ -149,12 +149,7 @@ func (c *Client) send(ctx context.Context, payload contentports.Payload) (int, *
 
 	switch payload.Op {
 	case contentports.OpComment:
-		var request github.IssueCommentRequest
-
-		request.Body = payload.Body
-		_, resp, err := c.api.Issues.CreateComment(ctx, ref.Owner, ref.Repo, ref.Number, request)
-
-		return ref.Number, resp, err
+		return c.comment(ctx, payload)
 	case contentports.OpPRCreate:
 		var request github.CreatePullRequest
 
@@ -169,6 +164,21 @@ func (c *Client) send(ctx context.Context, payload contentports.Payload) (int, *
 	}
 
 	return 0, nil, fmt.Errorf("%w: %d", ErrUnknownOp, payload.Op)
+}
+
+func (c *Client) comment(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
+	ref := payload.Ref
+
+	var request github.IssueCommentRequest
+
+	request.Body = payload.Body
+
+	_, resp, err := c.api.Issues.CreateComment(ctx, ref.Owner, ref.Repo, ref.Number, request)
+	if err != nil {
+		return 0, resp, fmt.Errorf("create comment: %w", err)
+	}
+
+	return ref.Number, resp, nil
 }
 
 func (c *Client) writeIssue(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
@@ -194,13 +204,13 @@ func (c *Client) writeIssue(ctx context.Context, payload contentports.Payload) (
 func (c *Client) editPull(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
 	var edit github.PullRequest
 
-	switch payload.Op {
-	case contentports.OpPREdit:
-		edit.Title, edit.Body = &payload.Title, &payload.Body
-	case contentports.OpPRTitle:
-		edit.Title = &payload.Title
-	default:
+	if payload.Op == contentports.OpPRClose {
 		edit.State = new("closed")
+	} else {
+		edit.Title = &payload.Title
+		if payload.Op == contentports.OpPREdit {
+			edit.Body = &payload.Body
+		}
 	}
 
 	ref := payload.Ref

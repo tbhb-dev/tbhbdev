@@ -75,6 +75,8 @@ func newRig(t *testing.T, code int, reads ...string) *rig {
 	return srv
 }
 
+const pullKey = "PATCH /repos/o/n/pulls/7"
+
 func issue(title, version string) string {
 	return `{"title":"` + title + `","body":"b","state":"open","labels":[{"name":"x"}],"version":` + version + `}`
 }
@@ -86,7 +88,9 @@ func TestCreateSendsTheIssue(t *testing.T) {
 
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
 
-	payload := contentports.Payload{Title: "t", Body: "body", Ref: ref, Seen: [32]byte{}}
+	payload := contentports.Payload{
+		Title: "t", Body: "body", Head: "", Base: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
+	}
 
 	got, err := srv.client.Write(t.Context(), payload)
 	if err != nil {
@@ -109,7 +113,9 @@ func update(t *testing.T, srv *rig) (contentports.Target, error) {
 		t.Fatal(err)
 	}
 
-	payload := contentports.Payload{Title: "new", Body: "b", Ref: ref, Seen: target.Snapshot}
+	var payload contentports.Payload
+
+	payload.Title, payload.Body, payload.Ref, payload.Seen = "new", "b", ref, target.Snapshot
 
 	_, err = srv.client.Write(t.Context(), payload)
 	if err != nil {
@@ -182,13 +188,13 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 		op   contentports.Op
 	}{
 		{"comment", "POST /repos/o/n/issues/7/comments", "{\"body\":\"b2\"}\n", contentports.OpComment},
-		{"edit", "PATCH /repos/o/n/pulls/7", "{\"title\":\"t2\",\"body\":\"b2\"}\n", contentports.OpPREdit},
-		{"title", "PATCH /repos/o/n/pulls/7", "{\"title\":\"t2\"}\n", contentports.OpPRTitle},
-		{"close", "PATCH /repos/o/n/pulls/7", "{\"state\":\"closed\"}\n", contentports.OpPRClose},
+		{"edit", pullKey, "{\"title\":\"t2\",\"body\":\"b2\"}\n", contentports.OpPREdit},
+		{"title", pullKey, "{\"title\":\"t2\"}\n", contentports.OpPRTitle},
+		{"close", pullKey, "{\"state\":\"closed\"}\n", contentports.OpPRClose},
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
 
 			srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"))
@@ -200,7 +206,7 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 			}
 
 			payload := contentports.Payload{
-				Title: "t2", Body: "b2", Head: "", Base: "", Op: tc.op, Ref: ref, Seen: target.Snapshot,
+				Title: "t2", Body: "b2", Head: "", Base: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
 			}
 
 			got, err := srv.client.Write(t.Context(), payload)
@@ -208,8 +214,8 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if sent := srv.sent[tc.key]; got.Number != 7 || sent != tc.want {
-				t.Fatalf("sent = %v, result = %+v, want %q at %s", srv.sent, got, tc.want, tc.key)
+			if sent := srv.sent[scenario.key]; got.Number != 7 || sent != scenario.want {
+				t.Fatalf("sent = %v, result = %+v, want %q at %s", srv.sent, got, scenario.want, scenario.key)
 			}
 		})
 	}
@@ -218,20 +224,20 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 func TestNumberedWritesRefuseAMovedTarget(t *testing.T) {
 	t.Parallel()
 
-	for _, op := range []contentports.Op{
+	for _, kind := range []contentports.Op{
 		contentports.OpComment, contentports.OpPREdit, contentports.OpPRTitle, contentports.OpPRClose,
 	} {
 		srv := newRig(t, http.StatusOK, issue("moved", "4"))
 
 		var payload contentports.Payload
 
-		payload.Op, payload.Ref = op, contentports.Ref{Owner: "o", Repo: "n", Number: 7}
+		payload.Op, payload.Ref = kind, contentports.Ref{Owner: "o", Repo: "n", Number: 7}
 
 		_, err := srv.client.Write(t.Context(), payload)
 
 		var failure *contentports.Error
 		if !errors.As(err, &failure) || failure.Code != contentports.CodeStale || len(srv.sent) != 0 {
-			t.Fatalf("op %d: err = %v, sent = %v, want a content.stale refusal and no write", op, err, srv.sent)
+			t.Fatalf("op %d: err = %v, sent = %v, want a content.stale refusal and no write", kind, err, srv.sent)
 		}
 	}
 }
