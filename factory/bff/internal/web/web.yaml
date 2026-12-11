@@ -7,7 +7,7 @@ info:
   title: Web frontend backend
   version: 1.0.0
 paths:
-  /bff/web/v1/version:
+  /api/v1/version:
     get:
       operationId: getVersion
       responses:
@@ -19,7 +19,7 @@ paths:
                 $ref: "#/components/schemas/Version"
         "502":
           description: The API version is unavailable.
-  /bff/web/v1/me:
+  /api/v1/me:
     get:
       operationId: getMe
       responses:

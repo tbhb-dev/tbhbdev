@@ -14,7 +14,6 @@ npm_link_all_packages(name = "node_modules")
 
 vite.vite_binary(
     name = "vite",
-    data = [":node_modules"],
 )
 
 expand_template(
@@ -34,6 +33,7 @@ vite_build(
         "vite.config.mjs",
         ":version",
     ],
+    node_modules = ":node_modules",
     tool = ":vite",
     visibility = ["//factory/web/container:__pkg__"],
 )

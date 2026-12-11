@@ -22,6 +22,7 @@ from onepasswordconnectsdk.client import Client
 
 from tbhbdev import secrets, secrets_connect
 from tbhbdev.agent import credentials
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import build_settings, run_request
 
 if TYPE_CHECKING:
@@ -874,7 +875,7 @@ def test_converted_key_reaches_only_ssh_add_stdin(
         return_value=subprocess.CompletedProcess([], 0),
     )
     assert credentials.signing_agent(delivery.signing, tmp_path, 10) is agent
-    assert add.call_args.args == ([credentials.host_tools.resolve("ssh-add"), "-"],)
+    assert add.call_args.args == ([host_tools.resolve("ssh-add"), "-"],)
     assert add.call_args.kwargs["input"] == delivery.signing.encode()
     for path in tmp_path.rglob("*"):
         if path.is_file():

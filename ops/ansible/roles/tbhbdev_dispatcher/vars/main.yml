@@ -1,0 +1,10 @@
+---
+# The image's user, with a read-only root and no capabilities.
+tbhbdev_dispatcher_container_id: 65532
+tbhbdev_dispatcher_memory: 128m
+tbhbdev_dispatcher_cpus: 0.5
+tbhbdev_dispatcher_pids: 128
+# The journal tag: read the logs with `journalctl -t tbhbdev-dispatcher`.
+tbhbdev_dispatcher_log_tag: tbhbdev-dispatcher
+tbhbdev_dispatcher_health_retries: 30
+tbhbdev_dispatcher_health_delay: 5

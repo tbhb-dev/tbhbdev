@@ -39,6 +39,9 @@ cluster {
 {% if node_class in ["voter", "single"] %}
 jetstream {
   store_dir: {{ q(store_dir) }}
+{% if max_memory_store is defined %}
+  max_memory_store: {{ max_memory_store }}
+{% endif %}
 }
 {% endif %}
 operator: {{ q(operator_jwt) }}

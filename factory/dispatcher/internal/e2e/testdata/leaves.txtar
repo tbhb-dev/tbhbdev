@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+exec $BIN version
+stdout '^dev$'
+
+# An unavailable health endpoint exits 1. A wildcard listen address exits 1.
+exec sh -c '"$@"; test "$?" -eq 1' sh $BIN healthcheck --listen=$LISTEN
+exec sh -c '"$@"; test "$?" -eq 1' sh $BIN serve --listen=0.0.0.0:8080
+stderr loopback
+
+exec $BIN serve --listen=$LISTEN &dispatcher&
+healthy http://$LISTEN/healthz
+healthy http://$LISTEN/readyz
+exec $BIN healthcheck --listen=$LISTEN
+kill -INT dispatcher
+wait dispatcher

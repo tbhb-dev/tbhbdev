@@ -1,0 +1,132 @@
+discovery.docker "local" {
+	host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "exporters" {
+	targets = discovery.docker.local.targets
+
+	// Docker provides the current bridge address and private port.
+	rule {
+		source_labels = [
+			"__meta_docker_container_label_com_docker_compose_project",
+			"__meta_docker_container_label_com_docker_compose_service",
+			"__meta_docker_port_private",
+		]
+		regex  = "postgres;postgres-exporter;9187|postgres;pgbouncer-exporter;9127|temporal;temporal;8000"
+		action = "keep"
+	}
+
+	// Keep dashboard and alert selectors, and keep the instance stable across recreates.
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "job"
+		replacement   = "prometheus.scrape.$1"
+	}
+
+	rule {
+		source_labels = [
+			"__meta_docker_container_label_com_docker_compose_service",
+			"__meta_docker_port_private",
+		]
+		separator    = ":"
+		target_label = "instance"
+	}
+}
+
+prometheus.scrape "exporters" {
+	targets    = discovery.relabel.exporters.output
+	forward_to = [otelcol.receiver.prometheus.local.receiver]
+}
+
+otelcol.receiver.prometheus "local" {
+	output {
+		metrics = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+discovery.relabel "logs" {
+	targets = discovery.docker.local.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+}
+
+loki.source.docker "local" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.logs.output
+	forward_to = [otelcol.receiver.loki.local.receiver]
+}
+
+otelcol.receiver.loki "local" {
+	output {
+		logs = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+otelcol.receiver.otlp "local" {
+	grpc {
+		endpoint = "127.0.0.1:4317"
+	}
+
+	http {
+		endpoint = coalesce(sys.env("ALLOY_OTLP_HTTP_ADDRESS"), "127.0.0.1:4318")
+	}
+
+	output {
+		metrics = [otelcol.processor.attributes.environment.input]
+		logs    = [otelcol.processor.attributes.environment.input]
+		traces  = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+otelcol.processor.attributes "environment" {
+	action {
+		key    = "environment"
+		value  = coalesce(sys.env("ALLOY_ENVIRONMENT"), "production")
+		action = "upsert"
+	}
+
+	output {
+		metrics = [otelcol.exporter.otlphttp.mimir.input]
+		logs    = [otelcol.exporter.otlphttp.loki.input]
+		traces  = [otelcol.exporter.otlphttp.tempo.input]
+	}
+}
+
+otelcol.storage.file "queue" {
+	directory        = "/var/lib/alloy/data/queue"
+	create_directory = true
+}
+
+otelcol.exporter.otlphttp "mimir" {
+	client {
+		endpoint = sys.env("ALLOY_MIMIR_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}
+
+otelcol.exporter.otlphttp "loki" {
+	client {
+		endpoint = sys.env("ALLOY_LOKI_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}
+
+otelcol.exporter.otlphttp "tempo" {
+	client {
+		endpoint = sys.env("ALLOY_TEMPO_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}

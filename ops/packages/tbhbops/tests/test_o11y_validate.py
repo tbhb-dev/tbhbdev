@@ -367,6 +367,33 @@ def test_real_tree() -> None:
     assert v.alignment(b, text, health, alert, rules) == []
 
 
+def test_nats_dashboard_repeats_a_row_for_every_reporting_host() -> None:
+    path = repo_tree() / "config/grafana/dashboards/general/nats.json"
+    dashboard = json.loads(path.read_text())
+    (host,) = dashboard["templating"]["list"]
+    assert host["query"] == (
+        'label_values(gnatsd_healthz_status{job="nats"}, host_name)'
+    )
+    assert host["includeAll"] and host["current"]["value"] == "$__all"
+    row, *panels = dashboard["panels"]
+    assert (row["type"], row["repeat"], row["collapsed"]) == (
+        "row",
+        host["name"],
+        False,
+    )
+    queries = {panel["title"]: panel["targets"][0]["expr"] for panel in panels}
+    metrics = {
+        "Health": "gnatsd_healthz_status",
+        "Routes": "gnatsd_varz_routes",
+        "Memory": "gnatsd_varz_mem",
+        "Stream bytes": "jetstream_stream_total_bytes",
+        "Meta leader": "jetstream_server_jetstream_disabled",
+    }
+    assert queries.keys() == metrics.keys()
+    for title, metric in metrics.items():
+        assert metric + '{job="nats", host_name=~"$host"}' in queries[title]
+
+
 def test_alert_policy_fans_out_to_gateway_discord_and_email() -> None:
     compose, _, _, alert, _ = real_inputs()
     provisioned = yaml.safe_load(alert)

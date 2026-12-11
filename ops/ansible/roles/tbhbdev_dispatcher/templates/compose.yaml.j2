@@ -1,0 +1,63 @@
+# {{ ansible_managed }}
+name: {{ tbhbdev_dispatcher_container_name }}
+services:
+  dispatcher:
+    image: {{ tbhbdev_dispatcher_image }}
+    container_name: {{ tbhbdev_dispatcher_container_name }}
+    user: "{{ tbhbdev_dispatcher_container_id }}:{{ tbhbdev_dispatcher_container_id }}"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: {{ tbhbdev_dispatcher_memory }}
+    cpus: {{ tbhbdev_dispatcher_cpus }}
+    pids_limit: {{ tbhbdev_dispatcher_pids }}
+    restart: unless-stopped
+    command: [serve]
+{% if tbhbdev_dispatcher_nats_creds_file or tbhbdev_dispatcher_temporal_cert_file %}
+    environment:
+{% if tbhbdev_dispatcher_nats_creds_file %}
+      TBHBDEV_DISPATCHER_NATS_CREDS_FILE: /run/secrets/nats_creds
+{% endif %}
+{% if tbhbdev_dispatcher_temporal_cert_file %}
+      TBHBDEV_DISPATCHER_TEMPORAL_CERT_FILE: /run/secrets/temporal_cert
+      TBHBDEV_DISPATCHER_TEMPORAL_KEY_FILE: /run/secrets/temporal_key
+{% endif %}
+{% endif %}
+{% if tbhbdev_dispatcher_nats_creds_file or tbhbdev_dispatcher_temporal_cert_file %}
+    secrets:
+{% if tbhbdev_dispatcher_nats_creds_file %}
+      - nats_creds
+{% endif %}
+{% if tbhbdev_dispatcher_temporal_cert_file %}
+      - temporal_cert
+      - temporal_key
+{% endif %}
+{% endif %}
+    networks: [edge]
+    healthcheck:
+      test: [CMD, /tbhbdev-dispatcher, healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: journald
+      options:
+        tag: {{ tbhbdev_dispatcher_log_tag }}
+{% if tbhbdev_dispatcher_nats_creds_file or tbhbdev_dispatcher_temporal_cert_file %}
+secrets:
+{% if tbhbdev_dispatcher_nats_creds_file %}
+  nats_creds:
+    file: {{ tbhbdev_dispatcher_nats_creds_file }}
+{% endif %}
+{% if tbhbdev_dispatcher_temporal_cert_file %}
+  temporal_cert:
+    file: {{ tbhbdev_dispatcher_temporal_cert_file }}
+  temporal_key:
+    file: {{ tbhbdev_dispatcher_temporal_key_file }}
+{% endif %}
+{% endif %}
+networks:
+  edge: {}

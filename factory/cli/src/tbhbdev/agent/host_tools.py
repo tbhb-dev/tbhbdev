@@ -1,9 +1,7 @@
-"""Resolve host commands independently of the caller's search path."""
+"""Configure host paths and pinned tools for agent runs."""
 
 import os
-import shutil
 from contextlib import contextmanager
-from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,12 +10,8 @@ if TYPE_CHECKING:
 
 from tbhbdev.agent.model import OS, Invalid, Settings
 from tbhbdev.pinned_tools import pins as tool_pins
+from tbhbdev.support import host_tools
 from tbhbdev.support import resolve as pinned_resolve
-from tbhbdev.support.host_tools import executable_links
-
-_SEARCH: ContextVar[str] = ContextVar(
-    "host_search", default="/usr/bin:/bin:/usr/sbin:/sbin"
-)
 
 
 def search_path(settings: Settings, os: OS) -> tuple[str, ...]:
@@ -25,22 +19,6 @@ def search_path(settings: Settings, os: OS) -> tuple[str, ...]:
     if os is OS.MACOS:
         entries.extend(("/opt/homebrew/bin", "/usr/local/bin"))
     return (*entries, *settings.sandbox.host_path)
-
-
-def account_path(home: str) -> tuple[str, ...]:
-    """Search the run account's tool directories without sandbox settings."""
-    return (
-        f"{home}/.local/bin",
-        f"{home}/.local/gh-bin",
-        f"{home}/.bun/bin",
-        f"{home}/.npm-global/bin",
-        "/usr/local/bin",
-        "/opt/homebrew/bin",
-        "/usr/bin",
-        "/bin",
-        "/usr/sbin",
-        "/sbin",
-    )
 
 
 def pinned_check_tools(
@@ -102,37 +80,13 @@ def require_check_tools(workspace: Path, env: Mapping[str, str] | None) -> None:
         raise Invalid(message)
 
 
-def search() -> str:
-    return _SEARCH.get()
-
-
 @contextmanager
 def configured(settings: Settings, os: OS) -> Generator[None]:
-    token = _SEARCH.set(":".join(search_path(settings, os)))
+    token = host_tools.host_search.set(":".join(search_path(settings, os)))
     try:
         yield
     finally:
-        _SEARCH.reset(token)
-
-
-def resolve(name: str, path: str | None = None, *, follow_symlinks: bool = True) -> str:
-    directories = search() if path is None else path
-    found = shutil.which(name, path=directories)
-    if found is None:
-        message = f"host executable {name} was not found on PATH {directories}"
-        raise Invalid(message)
-    aliases = (Path(found), *(Path(p) for p in executable_links(Path(found))))
-    if any(
-        parent.name == "shims" and parent.parent.name == "mise"
-        for alias in aliases
-        for parent in (alias, alias.parent)
-    ):
-        message = (
-            f"host executable {name} is a mise shim; "
-            "configure its fixed install directory"
-        )
-        raise Invalid(message)
-    return str(Path(found).resolve() if follow_symlinks else Path(found).absolute())
+        host_tools.host_search.reset(token)
 
 
 def account_tool(name: str) -> str:
@@ -141,4 +95,5 @@ def account_tool(name: str) -> str:
     Run-host's own PATH can be reduced, so a tool the account installed in
     /usr/local/bin or under the home directory is found here regardless.
     """
-    return resolve(name, ":".join((search(), *account_path(str(Path.home())))))
+    search = ":".join((host_tools.search(), *host_tools.account_path(str(Path.home()))))
+    return host_tools.resolve(name, search)

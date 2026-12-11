@@ -29,10 +29,6 @@ argument_specs:
         description: >-
           Absolute host directory for Postgres logs, the POSTGRES_LOG_DIR of the project.
           Required when postgres_storage is host; unused when it is docker.
-      postgres_otlp_endpoint:
-        type: str
-        required: true
-        description: OTLP HTTP endpoint for Alloy, the POSTGRES_OTLP_ENDPOINT of the project.
       postgres_tailscale_enabled:
         type: bool
         default: true
@@ -80,10 +76,5 @@ argument_specs:
         default: {}
         description: >-
           Memory and CPU limits per service of the Compose project, keyed by service name. Each value may set
-          mem_limit (for example 4g) and cpus (for example 1.5). A service or value left out keeps today's
-          memory limit and no CPU cap.
-      postgres_environment:
-        type: str
-        required: false
-        default: production
-        description: Value of the environment label that Alloy adds to the project's telemetry.
+          mem_limit (for example 4g), cpus (for example 1.5) and oom_score_adj (an integer from -1000 to 1000).
+          A service or value left out keeps today's memory limit, no CPU cap and an OOM score adjustment of 0.

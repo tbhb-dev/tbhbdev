@@ -1,4 +1,11 @@
 ---
+# The release asset of this host, such as linux-amd64 or darwin-arm64.
+host_health_worker_platform: >-
+  {{ {'Linux': 'linux', 'Darwin': 'darwin'}[ansible_facts.system] }}-{{
+  {'x86_64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64'}[ansible_facts.architecture] }}
+host_health_worker_cache: >-
+  {{ lookup('ansible.builtin.env', 'HOME') }}/.cache/host-health-worker/{{
+  host_health_worker_version }}/{{ host_health_worker_platform }}
 # One definition serves the long-running container and both one-shot containers.
 host_health_worker_definition: "{{ lookup('ansible.builtin.template', 'compose.yaml.j2') }}"
 # The one-shot containers take the worker's image, entrypoint, user, mounts, and network from it.

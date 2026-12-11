@@ -21,14 +21,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tbhbdev import command, userconfig, version
-from tbhbdev.agent import admission, credentials, host_tools, settings
+from tbhbdev.agent import admission, credentials, settings
+from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
 from tbhbdev.host import repair
 from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.support import git as git_repo
-from tbhbdev.support import ssh
+from tbhbdev.support import host_tools, ssh
 from tbhbdev.support.timestamps import utc_offset_now
 
 if TYPE_CHECKING:
@@ -311,10 +312,10 @@ def _repair(
 def _harness_checks(clone: Path, home: Path) -> list[Check]:
     pinned: dict[str, str] = {}
     with suppress(Invalid):
-        _, pinned = host_tools.pinned_check_tools(clone, home)
+        _, pinned = agent_host_tools.pinned_check_tools(clone, home)
     bundle_bin = bundle_home.bin_dir()
     shipped = () if bundle_bin is None else (str(bundle_bin),)
-    search = host_tools.harness_path(
+    search = agent_host_tools.harness_path(
         ":".join(host_tools.account_path(str(home))), shipped, pinned
     )
     checks: list[Check] = []

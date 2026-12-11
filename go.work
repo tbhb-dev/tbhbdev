@@ -1,22 +1,26 @@
 go 1.27
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 use (
 	./factory/agent-capacity
 	./factory/api
 	./factory/api-clients/go
 	./factory/auth
+	./factory/bff
 	./factory/cli
 	./factory/config
 	./factory/content
+	./factory/db
 	./factory/deploy
+	./factory/dispatcher
 	./factory/events
 	./factory/github-metrics
 	./factory/host-health
 	./factory/mcp
 	./factory/support
 	./factory/workflow-worker
+	./factory/workflows
 	./factory/x
 	./ops/apps/temporal/claimmapper
 	./tools/lint

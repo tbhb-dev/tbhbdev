@@ -45,7 +45,6 @@ INPUTS = {
     "postgres_storage": "host",
     "postgres_data_dir": "/var/lib/postgres",
     "postgres_log_dir": "/var/log/postgres",
-    "postgres_otlp_endpoint": "http://o11y.internal:4318",
     "postgres_overlay_host": "postgres-prod",
     "postgres_secrets_vault": "fake-vault",
     "postgres_lookup_command": "fake-lookup",
@@ -64,7 +63,6 @@ SERVICES = [
     "pgbouncer",
     "postgres-exporter",
     "pgbouncer-exporter",
-    "alloy",
     "ts",
 ]
 FAKE_DOCKER = """#!/bin/sh
@@ -78,9 +76,9 @@ esac
 FAKE_BUILD = """#!/bin/sh
 printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 """
-PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json", "config.alloy"]
+PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json"]
 BUILD_FILES = ["build.sh", "Dockerfile"]
-IMAGE = "shared-postgres:17"
+IMAGE = "shared-postgres:19"
 NETWORKS = ["backup", "temporal"]
 APP = ANSIBLE.parent / "apps" / "postgres"
 
@@ -185,7 +183,6 @@ def test_render_copies_the_project_files_before_compose_runs() -> None:
         "compose.yaml",
         "provision.sql",
         "serve.json",
-        "config.alloy",
     ]
     assert copy["src"] == "{{ role_path }}/../../../apps/postgres/{{ item }}"
     assert copy["dest"] == "{{ postgres_root }}/{{ item }}"
@@ -290,7 +287,6 @@ def test_rendered_env_file_sets_all_compose_variables() -> None:
     lines = rendered.splitlines()
     assert "POSTGRES_DATA_DIR=/var/lib/postgres" in lines
     assert "POSTGRES_LOG_DIR=/var/log/postgres" in lines
-    assert "POSTGRES_OTLP_ENDPOINT=http://o11y.internal:4318" in lines
     assert "POSTGRES_OVERLAY_HOST=postgres-prod" in lines
 
 
@@ -308,10 +304,8 @@ def test_default_storage_keeps_the_host_bind_mounts() -> None:
     assert lines == [
         "POSTGRES_DATA_DIR=/var/lib/postgres",
         "POSTGRES_LOG_DIR=/var/log/postgres",
-        "POSTGRES_OTLP_ENDPOINT=http://o11y.internal:4318",
         "COMPOSE_PROFILES=tailscale",
         "POSTGRES_OVERLAY_HOST=postgres-prod",
-        "POSTGRES_ENVIRONMENT=production",
     ]
     options = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())[
         "argument_specs"
@@ -419,7 +413,6 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
     assert not any(options[name].get("required") for name in optional)
     assert set(options) - required == optional | {
         "postgres_limits",
-        "postgres_environment",
         "postgres_tailscale_enabled",
     }
 
@@ -720,6 +713,19 @@ def test_compose_runs_the_image_the_build_task_produces() -> None:
     assert compose["services"]["postgres"]["image"] == built_tag
 
 
+def test_no_file_in_the_compose_project_or_role_names_the_17_image() -> None:
+    files = [
+        path
+        for root in (APP, ROLE)
+        for path in root.rglob("*")
+        if path.is_file() and "tests" not in path.relative_to(root).parts
+    ]
+    assert files
+    assert [
+        p for p in files if "shared-postgres:17" in p.read_text(errors="replace")
+    ] == []
+
+
 def test_no_all_zero_digest_ships_in_the_compose_project_or_role() -> None:
     zero_digest = "sha256:" + "0" * 64
     files = [
@@ -737,7 +743,6 @@ DEFAULT_LIMITS = {
     "pgbouncer": "256m",
     "postgres-exporter": "128m",
     "pgbouncer-exporter": "128m",
-    "alloy": "256m",
     "ts": "256m",
 }
 
@@ -777,34 +782,38 @@ def test_limits_from_the_input_cap_every_service() -> None:
         assert services[name]["cpus"] == float(limit["cpus"])
 
 
+def test_oom_score_adj_from_the_input_reaches_the_compose_config() -> None:
+    limits = {name: {"oom_score_adj": n * 100 - 500} for n, name in enumerate(SERVICES)}
+    services = _services(_env_lines(postgres_limits=limits))
+    assert {n: s["oom_score_adj"] for n, s in services.items()} == {
+        name: limit["oom_score_adj"] for name, limit in limits.items()
+    }
+
+
 def test_a_partial_limit_input_leaves_the_other_values_at_their_defaults() -> None:
     services = _services(_env_lines(postgres_limits={"postgres": {"cpus": 2}}))
     assert services["postgres"]["cpus"] == 2
     assert services["postgres"]["mem_limit"] == "4g"
-    assert services["alloy"]["cpus"] == 0
+    assert services["postgres-exporter"]["cpus"] == 0
 
 
 def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
     lines = _env_lines()
-    assert not [line for line in lines if "LIMIT" in line or "CPUS" in line]
+    assert not [
+        line for line in lines if "LIMIT" in line or "CPUS" in line or "OOM" in line
+    ]
     services = _services(lines)
     assert {n: s["mem_limit"] for n, s in services.items()} == DEFAULT_LIMITS
     assert {s["cpus"] for s in services.values()} == {0}
-
-
-def test_the_environment_label_defaults_to_production_and_reaches_alloy() -> None:
-    assert "POSTGRES_ENVIRONMENT=production" in _env_lines()
-    lines = _env_lines(postgres_environment="dev")
-    assert _services(lines)["alloy"]["environment"]["POSTGRES_ENVIRONMENT"] == "dev"
-    config = (APP / "config.alloy").read_text()
-    assert 'sys.env("POSTGRES_ENVIRONMENT")' in config
-    assert "metrics = [otelcol.processor.attributes.environment.input]" in config
+    assert {s["oom_score_adj"] for s in services.values()} == {0}
 
 
 @pytest.mark.parametrize(
     "bad",
     [
         {"unknown": {"mem_limit": "1g"}},
+        {"postgres": {"oom_score_adj": 1001}},
+        {"postgres": {"oom_score_adj": "low"}},
         {"postgres": {"mem_limit": "lots"}},
         {"postgres": {"cpus": "all"}},
     ],
@@ -812,4 +821,3 @@ def test_the_environment_label_defaults_to_production_and_reaches_alloy() -> Non
 def test_the_checks_refuse_bad_limits(bad: dict) -> None:
     assert _passes(INPUTS | {"postgres_limits": {"postgres": {"mem_limit": "2g"}}})
     assert not _passes(INPUTS | {"postgres_limits": bad})
-    assert not _passes(INPUTS | {"postgres_environment": "a b"})

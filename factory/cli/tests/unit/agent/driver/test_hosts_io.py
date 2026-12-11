@@ -227,10 +227,10 @@ def test_a_disabled_host_refuses_even_with_limit_overrides(
 def test_build_reservation_uses_available_memory(
     host: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    host.configure(limits="0.5 4 12582912 6291455 0 0 - -")
+    host.configure(limits="0.5 4 12582912 4194303 0 0 - -")
     assert launch(host) == 1
     assert (
-        "memory available 6291455 KiB < reservation 6144 MiB" in capsys.readouterr().err
+        "memory available 4194303 KiB < reservation 4096 MiB" in capsys.readouterr().err
     )
     assert host.records("ssh") == []
 
@@ -250,7 +250,7 @@ def test_review_uses_its_own_reservation_at_the_boundary(
         hosts.check_limits(config, config_host, Profile.REVIEW, ignore=False)
     host.configure(limits="0.5 4 4194304 1048576 0 0 - -")
     assert launch(host, "--profile", "review", "--ref", "a" * 40) == 0
-    with pytest.raises(Invalid, match="reservation 6144 MiB"):
+    with pytest.raises(Invalid, match="reservation 4096 MiB"):
         hosts.check_limits(config, config_host, Profile.BUILD, ignore=False)
 
 
@@ -266,8 +266,8 @@ def test_check_limits_charges_only_recent_runs_and_keeps_single_run_fallback(
     host: Remote,
 ) -> None:
     config_host = CONFIG.hosts[0]
-    reading = "0.5 4 33554432 12582912 0 0 - 0"
-    refused = r"12582912 KiB.*3 \* reservation 6144 MiB.*2 recently admitted"
+    reading = "0.5 4 33554432 8388608 0 0 - 0"
+    refused = r"8388608 KiB.*3 \* reservation 4096 MiB.*2 recently admitted"
     for admitted in ("2 2", "2"):
         host.configure(limits=reading, admitted=admitted)
         with pytest.raises(Invalid, match=refused):
@@ -275,9 +275,9 @@ def test_check_limits_charges_only_recent_runs_and_keeps_single_run_fallback(
     for admitted in ("2 0", "0 0", None):
         host.configure(limits=reading, admitted=admitted)
         hosts.check_limits(CONFIG, config_host, Profile.BUILD, ignore=False)
-    host.configure(limits="0.5 4 25165824 6291455 0 0 - -", admitted=None)
+    host.configure(limits="0.5 4 25165824 4194303 0 0 - -", admitted=None)
     with pytest.raises(
-        Invalid, match="memory available 6291455 KiB < reservation 6144 MiB"
+        Invalid, match="memory available 4194303 KiB < reservation 4096 MiB"
     ):
         hosts.check_limits(CONFIG, config_host, Profile.BUILD, ignore=False)
 
@@ -525,9 +525,9 @@ def test_a_host_answering_full_is_absent_from_the_ranking(
             (9.0, 4, 6_291_456, 1.5, 1, 3),
         ),
         (
-            ("0.5 4 33554432 12582912 0 0 0.2 -", "4 2"),
+            ("0.5 4 33554432 8388608 0 0 0.2 -", "4 2"),
             "memory",
-            (0.5, 4, 12_582_912, 0.2, 2, 4),
+            (0.5, 4, 8_388_608, 0.2, 2, 4),
         ),
         (
             ("0.5 4 33554432 16777216 100 90 12.5 -", "2 1"),

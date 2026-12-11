@@ -64,11 +64,7 @@ read -r held
 	require.Len(t, snapshots, 1)
 	assert.JSONEq(t, codexAnswer, string(snapshots[0].Data))
 	assert.Equal(t, now, snapshots[0].ObservedAt)
-	readings, failuresRead := newRuntime(
-		t.Context(),
-		slog.New(slog.DiscardHandler),
-	).Registry(dir).
-		Read(t.Context(), now)
+	readings, failuresRead := quietRuntime(t).Registry(dir).Read(t.Context(), now)
 	assert.Empty(t, failuresRead)
 	require.Len(t, readings, 2)
 	assert.Equal(t, "work", readings[0].Account)

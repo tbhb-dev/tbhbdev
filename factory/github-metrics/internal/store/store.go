@@ -17,7 +17,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -98,12 +97,30 @@ type Bolt struct {
 
 // Open opens the store file at path, creating it with mode 0600 when it
 // doesn't exist. The creation time is written at the first open only.
-func Open(path string) (*Bolt, error) {
-	return open(path, time.Now)
+func Open(path string, options ...Option) (*Bolt, error) {
+	return open(path, time.Now, options...)
 }
 
-func open(path string, now func() time.Time) (*Bolt, error) {
-	resetFloor := os.Getenv("RECONCILE_FLOOR_RESET") == "1"
+// Option sets an optional store behavior at open.
+type Option func(*settings)
+
+type settings struct {
+	resetFloor bool
+}
+
+// WithFloorReset stamps the repair floor to the open time on the first read
+// when reset is true. The default leaves the stored floor in place.
+func WithFloorReset(reset bool) Option {
+	return func(cfg *settings) { cfg.resetFloor = reset }
+}
+
+func open(path string, now func() time.Time, options ...Option) (*Bolt, error) {
+	var cfg settings
+	for _, apply := range options {
+		apply(&cfg)
+	}
+
+	resetFloor := cfg.resetFloor
 	opts := *bolt.DefaultOptions
 	opts.Timeout = lockTimeout
 
@@ -177,7 +194,7 @@ func (b *Bolt) Created() time.Time { return b.created }
 
 // RepairFloor returns the time from which repairs can count milestones.
 // The first call records the current time if the store has no floor. If
-// RECONCILE_FLOOR_RESET was 1 at open, the first call records the open time.
+// the floor reset option was set at open, the first call records the open time.
 func (b *Bolt) RepairFloor() (time.Time, error) {
 	state := &b.floor
 	state.mu.Lock()

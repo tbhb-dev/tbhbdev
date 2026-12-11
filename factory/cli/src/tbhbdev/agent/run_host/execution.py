@@ -31,7 +31,12 @@ from tbhbdev.agent.run_host import (
     trace,
     workspace,
 )
-from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
+from tbhbdev.agent.run_host.state import (
+    TIMEOUT_EXIT,
+    Prepared,
+    Run,
+    RunInterruptedError,
+)
 from tbhbdev.support.touches import parse_touches
 
 INVALID_EXIT = 202
@@ -114,7 +119,7 @@ def _execute(
         else:
             rc = run_and_check(run, prepared, stack)
     except TimeoutError, subprocess.TimeoutExpired:
-        rc = 124
+        rc = TIMEOUT_EXIT
     except RunInterruptedError, EOFError:
         rc = 143
     except (Invalid, OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -134,6 +139,10 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
         rc = push.run(run, prepared, stack, harness.run_harness)
         if rc == 0 and run.request.profile is Profile.REVIEW:
             return publication.post_review(run, prepared)
+        if rc == TIMEOUT_EXIT and run.request.profile is Profile.BUILD:
+            return publication.report_push_failure(
+                run, prepared, rc, "build cutoff reached"
+            )
         return publication.require_commit(run, prepared, rc)
     finally:
         if run.waited is not None:
