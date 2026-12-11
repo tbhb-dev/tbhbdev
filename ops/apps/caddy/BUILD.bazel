@@ -1,0 +1,54 @@
+load("@rules_python//python:defs.bzl", "py_test")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+TEST_ARGS = [
+    "-p",
+    "no:cacheprovider",
+]
+
+TEST_MODULE = "ops/apps/caddy/tests/test_caddy.py"
+
+TEST_DATA = [
+    "Caddyfile.j2",
+    "compose.yaml",
+]
+
+TEST_DEPS = [
+    "@cli_pip//jinja2",
+    "@cli_pip//pytest",
+    "@cli_pip//pyyaml",
+]
+
+py_test(
+    name = "render_test",
+    srcs = ["tests/test_caddy.py"],
+    args = TEST_ARGS + [
+        TEST_MODULE + "::test_render_environment",
+        TEST_MODULE + "::test_compose_is_read_only_and_internal",
+    ],
+    data = TEST_DATA,
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = TEST_DEPS,
+)
+
+py_test(
+    name = "container_test",
+    srcs = ["tests/test_caddy.py"],
+    args = TEST_ARGS + [TEST_MODULE + "::test_container_serves_the_shared_volume"],
+    data = TEST_DATA,
+    env_inherit = ["DOCKER_HOST"],
+    legacy_create_init = False,
+    main_module = "pytest",
+    tags = [
+        "ci-only",
+        "no-cache",
+        "no-remote",
+        "no-sandbox",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = TEST_DEPS,
+)

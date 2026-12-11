@@ -11,7 +11,7 @@ from pathlib import Path
 # Each router: its path prefix (none for the web catch-all), its service URL,
 # and whether its name is the Temporal UI name.
 ROUTERS = {
-    "web": ("", "http://web:3000", False),
+    "web": ("", "http://caddy:8080", False),
     "frontend": ("/bff/web/v1/", "http://frontend:8080", False),
     "api": ("/api", "http://api:8000", False),
     "events": ("/events", "http://events:8000", False),
