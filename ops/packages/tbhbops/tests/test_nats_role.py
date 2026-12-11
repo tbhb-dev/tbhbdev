@@ -1,9 +1,17 @@
 """Keep the NATS role a pinned release under a supervised, drained restart."""
 
+import json
+import os
+import shutil
+import subprocess
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from types import SimpleNamespace
 
 import pytest
+import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
@@ -15,6 +23,7 @@ ANSIBLE = next(
 ROLE = ANSIBLE / "roles" / "nats"
 SMOKE = ANSIBLE / "playbooks/nats-smoke.yml"
 SMOKE_VOTER_FILE = ANSIBLE / "tasks/nats-smoke-voter.yml"
+ROTATE = ANSIBLE / "playbooks/nats-route-rotate.yml"
 LOADER = DataLoader()
 
 
@@ -59,12 +68,13 @@ def test_the_unit_runs_as_the_service_account_with_the_design_limits() -> None:
 
 
 def test_the_config_is_private_and_checked_before_it_is_installed() -> None:
-    task = MAIN["Render the server config"]
+    task = _tasks("render_voter.yml")["render_voter | Render the server config"]
     template = task["ansible.builtin.template"]
     assert template["mode"] == "0640"
     assert (template["owner"], template["group"]) == ("root", "{{ nats_user }}")
     assert _render(template["validate"]) == "/usr/local/bin/nats-server -t -c %s"
     assert task["no_log"] is True
+    assert task["diff"] is False
     assert template["src"] == "{{ role_path }}/../../../apps/nats/nats.conf.j2"
 
 
@@ -164,3 +174,159 @@ def test_no_credential_reaches_the_arguments_or_logs() -> None:
             assert task["no_log"] is True, task["name"]
         argv = task.get("ansible.builtin.command", {}).get("argv", [])
         assert "creds_content" not in str(argv)
+
+
+def test_route_rotation_restarts_storage_before_voters_and_stops_on_failure() -> None:
+    plays = LOADER.load_from_file(str(ROTATE))
+    rollout = [play for play in plays if play.get("serial") == 1]
+    assert [play["hosts"] for play in rollout] == ["nats_storage", "nats"]
+    assert all(play["any_errors_fatal"] for play in plays)
+
+
+def test_route_rotation_resumes_and_replays_without_printing_the_secret(
+    tmp_path: Path,
+) -> None:
+    roles = tmp_path / "ops/ansible/roles"
+    tasks = shutil.copytree(ROLE, roles / "nats") / "tasks"
+    app = tmp_path / "ops/apps/nats"
+    app.mkdir(parents=True)
+    shutil.copy(ANSIBLE.parent / "apps/nats/nats.conf.j2", app)
+    for kind in ("voter", "storage"):
+        render = tasks / f"render_{kind}.yml"
+        config = yaml.safe_load(render.read_text())
+        template = config[0]["ansible.builtin.template"]
+        for key in ("owner", "group"):
+            del template[key]
+        render.write_text(yaml.safe_dump(config))
+
+    timeline = tmp_path / "restarts"
+    restart = [
+        {
+            "name": "Check the restart fixture",
+            "ansible.builtin.assert": {
+                "that": "inventory_hostname != fixture_failing_host",
+            },
+        },
+        {
+            "name": "Record a restart",
+            "ansible.builtin.lineinfile": {
+                "path": str(timeline),
+                "line": "{{ inventory_hostname }}",
+                "create": True,
+                "mode": "0600",
+            },
+            "changed_when": True,
+        },
+    ]
+    for file in ("restart.yml", "restart_storage.yml"):
+        (tasks / file).write_text(yaml.safe_dump(restart))
+
+    storage = ["storage-a", "storage-b"]
+    voters = ["voter-a", "voter-b", "voter-c"]
+    hosts = storage + voters
+    old, new = "previous-fixture-secret", "next-fixture-secret"
+    for host in hosts:
+        (tmp_path / f"{host}.conf").write_text(f'password: "{old}"\n')
+    inventory = tmp_path / "inventory.yml"
+    inventory.write_text(
+        yaml.safe_dump(
+            {
+                "all": {
+                    "vars": {
+                        "ansible_connection": "local",
+                        "ansible_become": False,
+                        "ansible_python_interpreter": sys.executable,
+                        "ansible_remote_tmp": str(tmp_path / "ansible"),
+                    },
+                    "children": {
+                        "nats_storage": {"hosts": dict.fromkeys(storage)},
+                        "nats": {"hosts": dict.fromkeys(voters)},
+                    },
+                }
+            }
+        )
+    )
+    extra = tmp_path / "vars.json"
+    extra.touch(mode=0o600)
+
+    class Health(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            ready = (
+                self.path == "/healthz"
+                and voters[1] in timeline.read_text().splitlines()
+            )
+            self.send_response(200 if ready else 503)
+            self.end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Health)
+    serving = Thread(target=server.serve_forever, daemon=True)
+    serving.start()
+
+    def run(failing_host: str = "") -> subprocess.CompletedProcess[str]:
+        extra.write_text(
+            json.dumps(
+                {
+                    "nats_route_rotation_password": new,
+                    "nats_routes": ["127.0.0.1:6222"],
+                    "nats_bind_addr": "127.0.0.1",
+                    "nats_monitor_port": server.server_port,
+                    "nats_cluster_name": "fixture",
+                    "nats_operator_jwt": "fixture",
+                    "nats_system_account": "fixture",
+                    "nats_accounts": {},
+                    "nats_config": str(tmp_path / "{{ inventory_hostname }}.conf"),
+                    "nats_binary": "/bin/true",
+                    "fixture_failing_host": failing_host,
+                }
+            )
+        )
+        argv = [
+            sys.executable,
+            "-m",
+            "ansible.cli.playbook",
+            "-i",
+            str(inventory),
+            str(ROTATE),
+            "--extra-vars",
+            f"@{extra}",
+            "--diff",
+            "--verbose",
+        ]
+        result = subprocess.run(
+            argv,
+            env=os.environ
+            | {
+                "ANSIBLE_NOCOLOR": "1",
+                "ANSIBLE_PIPELINING": "true",
+                "ANSIBLE_ROLES_PATH": str(roles),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        assert all(
+            value not in result.stdout + result.stderr + str(argv)
+            for value in (old, new)
+        )
+        return result
+
+    try:
+        interrupted = run(storage[1])
+        assert interrupted.returncode != 0
+        assert timeline.is_file(), interrupted.stdout + interrupted.stderr
+        assert timeline.read_text().splitlines() == storage[:1], interrupted.stdout
+        resumed = run()
+        assert resumed.returncode == 0, resumed.stdout + resumed.stderr
+        assert timeline.read_text().splitlines() == hosts
+        for host in hosts:
+            config = (tmp_path / f"{host}.conf").read_text()
+            assert f'password: "{new}"' in config
+            assert f"nats-route://route:{new}@" in config
+        replay = run()
+        assert replay.returncode == 0, replay.stdout + replay.stderr
+        assert replay.stdout.count("changed=0") == len(hosts), replay.stdout
+    finally:
+        server.shutdown()
+        serving.join()
+        server.server_close()

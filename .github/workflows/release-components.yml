@@ -6,8 +6,9 @@ name: release-components
 
 # Each merge to main releases the components it changed. A component is a path
 # listed in the RELEASE_COMPONENTS repository variable, plus factory/web and factory/bff.
-# The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` and a
-# GitHub release with the merged pull requests since the last tag as notes.
+# The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` at the
+# checked-out main tip and a GitHub release with the component's merged pull
+# requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
 #
 # Each image job selects the newest tag of its component and publishes only
@@ -37,13 +38,6 @@ jobs:
     timeout-minutes: 10
     environment: component-release
     steps:
-      - name: Checkout main with release history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          ref: refs/heads/main
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Get the release App token
         id: release-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
@@ -51,6 +45,15 @@ jobs:
           client-id: ${{ secrets.COMPONENT_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.COMPONENT_RELEASE_PRIVATE_KEY }}
           permission-contents: write
+
+      # Fetch the live main tip after minting the token so tags can reuse its
+      # workflow files with Contents write access.
+      - name: Checkout main with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Tag and publish each changed component
         shell: bash
