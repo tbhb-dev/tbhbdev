@@ -455,12 +455,25 @@ def test_limits_from_the_input_cap_every_service() -> None:
         assert services[name]["cpus"] == float(limit["cpus"])
 
 
+def test_oom_score_adj_from_the_input_reaches_the_compose_config() -> None:
+    limits = {
+        name: {"oom_score_adj": n * 100 - 500} for n, name in enumerate(DEFAULT_LIMITS)
+    }
+    services = _services(_env_lines(**INPUTS, temporal_limits=limits))
+    assert {n: s["oom_score_adj"] for n, s in services.items()} == {
+        name: limit["oom_score_adj"] for name, limit in limits.items()
+    }
+
+
 def test_no_limit_input_leaves_the_compose_config_unchanged() -> None:
     lines = _env_lines(**INPUTS)
-    assert not [line for line in lines if "LIMIT" in line or "CPUS" in line]
+    assert not [
+        line for line in lines if "LIMIT" in line or "CPUS" in line or "OOM" in line
+    ]
     services = _services(lines)
     assert {n: s["mem_limit"] for n, s in services.items()} == DEFAULT_LIMITS
     assert {s["cpus"] for s in services.values()} == {0}
+    assert {s["oom_score_adj"] for s in services.values()} == {0}
 
 
 def test_the_checks_refuse_bad_limits() -> None:
@@ -473,6 +486,13 @@ def test_the_checks_refuse_bad_limits() -> None:
         INPUTS | {"temporal_limits": {"temporal": {"mem_limit": "lots"}}}
     )
     assert not _passes(INPUTS | {"temporal_limits": {"temporal": {"cpus": "all"}}})
+    assert _passes(INPUTS | {"temporal_limits": {"temporal": {"oom_score_adj": -1000}}})
+    assert not _passes(
+        INPUTS | {"temporal_limits": {"temporal": {"oom_score_adj": 1001}}}
+    )
+    assert not _passes(
+        INPUTS | {"temporal_limits": {"temporal": {"oom_score_adj": "low"}}}
+    )
 
 
 @pytest.mark.parametrize("enabled", [True, False])
