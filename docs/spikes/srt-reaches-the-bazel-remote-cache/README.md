@@ -1,5 +1,7 @@
 # Bazel reaches the remote cache from inside `srt`
 
+<!-- cspell:words socat processwrapper ALPN -->
+
 ## Question
 
 What route lets Bazel inside `srt` (sandbox-runtime) read from `bazel-cache.tbhb.dev`, on Linux and macOS, without opening egress?
