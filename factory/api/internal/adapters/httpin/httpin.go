@@ -15,8 +15,14 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/api/internal/gen"
 )
 
+// Database is the factory database as the API reads it.
+type Database interface {
+	Ping(ctx context.Context) error
+	SchemaVersion(ctx context.Context) (string, error)
+}
+
 // Serve listens until ctx is canceled, then drains the HTTP server.
-func Serve(ctx context.Context, address, version, environment, digests string) error {
+func Serve(ctx context.Context, address, version, environment, digests string, db Database) error {
 	callers, err := parseCallerTokens(environment, digests)
 	if err != nil {
 		return err
@@ -27,12 +33,12 @@ func Serve(ctx context.Context, address, version, environment, digests string) e
 		return fmt.Errorf("listen for API: %w", err)
 	}
 
-	return serve(ctx, newServer(ctx, version, callers), listener)
+	return serve(ctx, newServer(ctx, version, callers, db), listener)
 }
 
-func newServer(ctx context.Context, version string, callers callerTokens) *http.Server {
+func newServer(ctx context.Context, version string, callers callerTokens, db Database) *http.Server {
 	return &http.Server{
-		Handler:           callers.guard(http.MaxBytesHandler(gen.Handler(api{version: version}), 0)),
+		Handler:           callers.guard(http.MaxBytesHandler(gen.Handler(api{version: version, db: db}), 0)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -61,14 +67,32 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener) erro
 	return nil
 }
 
-type api struct{ version string }
+// probeTimeout bounds each database call, so a hung database fails a probe instead of stalling it.
+const probeTimeout = 2 * time.Second
+
+type api struct {
+	version string
+	db      Database
+}
 
 func (a api) GetVersion(context.Context) gen.Version {
 	return gen.Version{Version: a.version}
 }
 
+func (a api) GetSchema(ctx context.Context) (gen.Schema, bool) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+
+	version, err := a.db.SchemaVersion(ctx)
+
+	return gen.Schema{Version: version}, err == nil
+}
+
 func (api) GetHealth(context.Context) {}
 
-func (api) GetReadiness(ctx context.Context) bool {
-	return ctx.Err() == nil
+func (a api) GetReadiness(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+
+	return a.db.Ping(ctx) == nil
 }

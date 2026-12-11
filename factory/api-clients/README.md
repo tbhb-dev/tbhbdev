@@ -1,6 +1,6 @@
 # Factory API clients
 
-The Go client exposes the version, liveness, and readiness endpoints in the [Factory API contract](../api/openapi/api.yaml).
+The Go client exposes the version, schema, liveness, and readiness endpoints in the [Factory API contract](../api/openapi/api.yaml).
 
 After editing the contract, regenerate the client from the repository root. Bazel builds the pinned generator.
 

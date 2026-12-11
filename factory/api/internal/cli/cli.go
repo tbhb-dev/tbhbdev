@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/database"
 	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/healthprobe"
 	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/httpin"
 	"go.tbhb.dev/tbhbdev/factory/config"
@@ -27,6 +28,7 @@ const (
 	defaultListen = ":8080"
 	listenKey     = "api.listen"
 	listenEnv     = "TBHBDEV_API_LISTEN"
+	databaseEnv   = "TBHBDEV_API_DATABASE_URL_FILE"
 )
 
 // Run executes the API command and returns its shared exit class.
@@ -109,9 +111,23 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 				_ = writer.Progress("warning: telemetry endpoint is outside the allowlist")
 			}
 
+			path := os.Getenv(databaseEnv)
+			if path == "" {
+				return &errs.Error{
+					Code:    "config",
+					Message: "the database URL file is required",
+					Hint:    "Set " + databaseEnv + " to the file that holds DATABASE_URL.",
+				}
+			}
+			db, err := database.OpenFile(cmd.Context(), path)
+			if err != nil {
+				return &errs.Error{Code: "config", Cause: err, Hint: "Check the file named by " + databaseEnv + "."}
+			}
+			defer db.Close()
+
 			return httpin.Serve(
 				cmd.Context(), address, version,
-				os.Getenv("TBHBDEV_API_ENVIRONMENT"), os.Getenv("TBHBDEV_API_CALLERS"),
+				os.Getenv("TBHBDEV_API_ENVIRONMENT"), os.Getenv("TBHBDEV_API_CALLERS"), db,
 			)
 		},
 	}

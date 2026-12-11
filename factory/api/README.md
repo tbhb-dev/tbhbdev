@@ -1,14 +1,18 @@
 # API
 
-`openapi/api.yaml` defines the factory API in OpenAPI 3.0.3. It specifies the version endpoint at `/v1/version`, the liveness endpoint at `/healthz`, and the readiness endpoint at `/readyz`.
+`openapi/api.yaml` defines the factory API in OpenAPI 3.0.3. It specifies the version endpoint at `/v1/version`, the schema endpoint at `/v1/schema`, the liveness endpoint at `/healthz`, and the readiness endpoint at `/readyz`.
 
-Start the API on port 8080 with `bazelisk run //factory/api/cmd/tbhbdev-api -- serve`. The server starts without a database. Use `version` in place of `serve` to print the same build version as `/v1/version`.
+Start the API on port 8080 with `bazelisk run //factory/api/cmd/tbhbdev-api -- serve`. The server needs a database (below). Use `version` in place of `serve` to print the same build version as `/v1/version`.
 
 Run `healthcheck` to probe `/healthz` and exit with the probe status. Both `serve` and `healthcheck` read `api.listen` from the shared configuration. Set `TBHBDEV_API_LISTEN` to override the file setting or pass `--listen` to override both.
 
+## Database
+
+`serve` reads `DATABASE_URL` from the file named by `TBHBDEV_API_DATABASE_URL_FILE` and refuses to start when the variable is unset or the file is missing or invalid. The URL names the `factory_app` role and PgBouncer. The pool connects on first use, so the API starts while the database is down. It sends no named prepared statements, which PgBouncer's transaction mode doesn't keep. `/readyz` answers 503 while the database doesn't answer a ping. `GET /v1/schema` returns the migration version from `schema_migrations`, the table the `db` module's migrations keep, and answers 503 when the database fails or the schema is dirty.
+
 ## Caller authentication
 
-Requests under `/v1` require an `Authorization: Bearer` token. The version, liveness, and readiness probes accept unauthenticated requests. Each deployment sets `TBHBDEV_API_ENVIRONMENT` and a `TBHBDEV_API_CALLERS` JSON object that maps principal names to `SHA-256` token digests in hex. When the registry is empty, all guarded requests return 401.
+Requests under `/v1` require an `Authorization: Bearer` token. The version, liveness, and readiness probes accept unauthenticated requests, and `/v1/schema` needs a caller token. Each deployment sets `TBHBDEV_API_ENVIRONMENT` and a `TBHBDEV_API_CALLERS` JSON object that maps principal names to `SHA-256` token digests in hex. When the registry is empty, all guarded requests return 401.
 
 Issue each caller a separate token in the form `environment.principal.secret`. Generate the secret from 32 random bytes encoded as hex, then hash the entire token without a trailing newline to register it. Use distinct secrets for each environment and caller. To revoke a token, remove its digest and restart the API.
 

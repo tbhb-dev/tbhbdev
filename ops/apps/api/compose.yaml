@@ -11,6 +11,15 @@ services:
     environment:
       - TBHBDEV_API_ENVIRONMENT
       - TBHBDEV_API_CALLERS
+      - TBHBDEV_API_DATABASE_URL_FILE=/run/secrets/database_url
+    # The file holds DATABASE_URL for factory_app through PgBouncer, which the
+    # deploy writes as 0400 before the first start.
+    secrets:
+      - source: database_url
+        target: database_url
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
     runtime: runsc
     mem_limit: 256m
     cpus: 1.0
@@ -22,3 +31,7 @@ services:
       driver: journald
       options:
         tag: api
+
+secrets:
+  database_url:
+    file: ${API_DATABASE_URL_FILE:-./.secrets/database_url}
