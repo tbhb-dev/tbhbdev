@@ -148,7 +148,7 @@ sh_test(
     }),
 )
 
-# The release workflow reads the OCI index from Bazel's absolute output path.
+# Check the release token permission and the OCI index path.
 sh_test(
     name = "release_components_test",
     srcs = ["release_components_test.sh"],

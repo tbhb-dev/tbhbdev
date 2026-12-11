@@ -51,6 +51,8 @@ jobs:
           client-id: ${{ secrets.COMPONENT_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.COMPONENT_RELEASE_PRIVATE_KEY }}
           permission-contents: write
+          # A component's tag can point to a commit that also changes a workflow.
+          permission-workflows: write
 
       - name: Tag and publish each changed component
         shell: bash
