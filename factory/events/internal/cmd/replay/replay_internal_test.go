@@ -60,7 +60,7 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 	digest := sha256.Sum256(body)
 
 	if svc.damage != "" && strings.HasPrefix(delivery, svc.damage+"-") {
-		body = append([]byte("x"), body[1:]...)
+		body = append([]byte("x"), body...)
 	}
 
 	svc.mu.Lock()
