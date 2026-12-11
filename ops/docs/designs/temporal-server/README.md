@@ -82,7 +82,7 @@ The roles:
 
 One process runs all four services. A small number of workflows an hour, the expected load, doesn't need a split ([D4](D-decisions.md#d4-does-temporal-run-as-one-process-or-as-separate-services)). Its databases `temporal` and `temporal_visibility` live in the shared Postgres instance on the data host, each with its own role ([D9](D-decisions.md#d9-where-does-the-temporal-database-live)). An upgrade, crash, or full volume of that instance now stops Temporal too.
 
-The first apply waits for CI. If the Postgres 19 gate fails, CI reruns it on 18.7 to see whether that version can run the same workflow and restore both databases. The shared Postgres 19 apply still requires a passing run ([D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned)).
+Before the first apply, check CI. When Postgres 19 fails, CI runs the workflow and restore checks again on 18.7. To apply the shared Postgres 19 configuration, record a passing run as described in [D12](D-decisions.md#d12-which-versions-run-and-how-are-they-pinned).
 
 The volume, its sizes, and its paths belong to the shared instance and come from the deployment-specifics document.
 
