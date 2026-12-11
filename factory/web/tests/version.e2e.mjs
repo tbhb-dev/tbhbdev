@@ -54,7 +54,7 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const visit = async (fulfill) => {
+    const visit = async (fulfill, me = { status: 401 }) => {
       const page = await browser.newPage();
       const problems = [];
       page.on("console", (message) => {
@@ -63,6 +63,7 @@ try {
       });
       page.on("pageerror", (error) => problems.push(error.message));
       await page.route(`${origin}/api/v1/version`, fulfill);
+      await page.route(`${origin}/api/v1/me`, (route) => route.fulfill(me));
       const response = await page.goto(`${origin}/`);
       assert.equal(response.status(), 200);
       assert.equal(response.headers()["content-security-policy"], csp);
@@ -80,6 +81,38 @@ try {
     }
     await ok.page.getByRole("button", { name: "Refresh" }).click();
     assert.deepEqual(ok.problems, []);
+
+    // Without a session the page offers sign-in and no logout.
+    const link = ok.page.getByRole("link", { name: "Log in" });
+    assert.equal(await link.getAttribute("href"), "/auth/login/github");
+    assert.equal(
+      await ok.page.getByRole("button", { name: "Log out" }).count(),
+      0,
+    );
+
+    // With a session the page shows the login, and logout posts to the
+    // frontend backend, which redirects back to a page without a session.
+    const signedIn = await visit(
+      (route) => route.fulfill({ json: { version: "bff-build" } }),
+      { json: { user_id: "u1", login: "octocat" } },
+    );
+    await signedIn.page.getByText("octocat").waitFor();
+    assert.equal(
+      await signedIn.page.getByRole("link", { name: "Log in" }).count(),
+      0,
+    );
+    let logout;
+    await signedIn.page.route(`${origin}/auth/logout`, (route) => {
+      logout = route.request().method();
+      return route.fulfill({ status: 303, headers: { Location: "/" } });
+    });
+    await signedIn.page.route(`${origin}/api/v1/me`, (route) =>
+      route.fulfill({ status: 401 }),
+    );
+    await signedIn.page.getByRole("button", { name: "Log out" }).click();
+    await signedIn.page.getByRole("link", { name: "Log in" }).waitFor();
+    assert.equal(logout, "POST");
+    assert.deepEqual(signedIn.problems, []);
 
     // The contract's 502 keeps the web version and marks the rest unavailable.
     const failed = await visit((route) => route.fulfill({ status: 502 }));
