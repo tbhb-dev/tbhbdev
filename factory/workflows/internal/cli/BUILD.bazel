@@ -27,21 +27,10 @@ go_library(
 
 go_test(
     name = "cli_test",
-    size = "medium",
-    timeout = "moderate",
     srcs = [
         "cli_test.go",
         "versioncheck_test.go",
     ],
-    data = ["//factory/workflow-worker/cmd/tbhbdev-workflow-worker:temporal_cli"],
-    env = {"TEMPORAL_CLI": "$(rlocationpath //factory/workflow-worker/cmd/tbhbdev-workflow-worker:temporal_cli)"},
     visibility = ["//factory/workflows:__pkg__"],
-    deps = [
-        ":cli",
-        "@com_github_stretchr_testify//require",
-        "@io_temporal_go_sdk//client",
-        "@io_temporal_go_sdk//testsuite",
-        "@io_temporal_go_sdk//worker",
-        "@io_temporal_go_sdk//workflow",
-    ],
+    deps = [":cli"],
 )

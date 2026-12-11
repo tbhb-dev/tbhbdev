@@ -29,6 +29,10 @@ func versionCheckCommand(ctx context.Context) *cobra.Command {
 	flags.StringVar(&options.Namespace, "namespace", "default", "Temporal namespace")
 	flags.StringVar(&options.DeploymentName, "deployment-name", "", "Temporal worker deployment name")
 	flags.StringVar(&options.BuildID, "build-id", "", "build ID of this image")
+	flags.StringVar(&options.TLSCA, "tls-ca", "", "CA certificate file that signs the Temporal server certificate")
+	flags.StringVar(&options.TLSCert, "tls-cert", "", "client certificate file for mutual TLS")
+	flags.StringVar(&options.TLSKey, "tls-key", "", "client private key file for mutual TLS")
+	flags.StringVar(&options.TLSServerName, "tls-server-name", "", "server name to verify in the Temporal certificate")
 
 	leaf.RunE = func(*cobra.Command, []string) error {
 		if options.DeploymentName == "" || options.BuildID == "" {

@@ -18,7 +18,7 @@ vendors:
 
 components:
   # Wiring: main and the process binding.
-  wiring: {in: [cmd/*, internal/cli]}
+  wiring: {in: [cmd/*, internal/cli, internal/e2e]}
   # Command leaves: one package per leaf.
   leaf: {in: internal/cmd/*}
 
