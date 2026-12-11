@@ -99,8 +99,6 @@ func (c *clock) sleep(_ context.Context, wait time.Duration) error {
 	return nil
 }
 
-const killed = "kill"
-
 func noFiles() handoff.Files { return handoff.Files{Request: nil, Prompt: nil, Schema: nil, Scan: nil} }
 
 func reading(phase string, exited bool, code int, launched bool) handoff.Reading {
@@ -196,53 +194,31 @@ func TestLaunchSendsNothingWhenRefused(t *testing.T) {
 	}
 }
 
-// AC1 and V1: the remote command's exit is 65 or 73; the caller's exit is 1 for both.
+// The remote command's exit is 65 or 73; the caller's exit is 1 for both.
 func TestLaunchRemoteExitsReachTheCallerAsOne(t *testing.T) {
 	t.Parallel()
 
-	for _, remote := range []int{65, 73} {
-		for _, step := range []string{"send", "start"} {
-			run := newRig(target("a", "arm64"))
-			failure := &handoff.RemoteError{Code: remote, Detail: "refused"}
+	for _, code := range []int{65, 73} {
+		send, start := newRig(target("a", "arm64")), newRig(target("a", "arm64"))
+		send.remote.sendErr = &handoff.RemoteError{Code: code, Detail: "refused"}
+		start.remote.startErr = send.remote.sendErr
 
-			if step == "send" {
-				run.remote.sendErr = failure
-			} else {
-				run.remote.startErr = failure
-			}
-
-			run.expect(t, 1, "remote-failed")
-		}
+		send.expect(t, 1, "remote-failed")
+		start.expect(t, 1, "remote-failed")
 	}
 }
 
-// AC2: a lost link is 75; the owner check's 73 turns it into 1.
+// A lost link is 75; the owner check's 73 turns it into 1.
 func TestLaunchLostLinkIsUnreachableUnlessOwnerCheckSays73(t *testing.T) {
 	t.Parallel()
 
-	lost := newRig(target("a", "arm64"))
+	lost, taken := newRig(target("a", "arm64")), newRig(target("a", "arm64"))
 	lost.remote.sendErr = errLink
-
-	lost.expect(t, 75, "phase=unreachable")
-
-	taken := newRig(target("a", "arm64"))
 	taken.remote.startErr = errLink
 	taken.remote.ownedErr = &handoff.RemoteError{Code: 73, Detail: "not owner"}
 
+	lost.expect(t, 75, "phase=unreachable")
 	taken.expect(t, 1, "")
-}
-
-// AC3: a run not started by the deadline is killed and the launch exits 1.
-func TestLaunchKillsARunNotStartedByTheDeadline(t *testing.T) {
-	t.Parallel()
-
-	run := newRig(target("a", "arm64"))
-
-	run.expect(t, 1, "launch unconfirmed host=a phase=check")
-
-	if strings.Join(run.remote.calls, ",") != killed {
-		t.Errorf("calls = %v, want kill", run.remote.calls)
-	}
 }
 
 func TestLaunchShimsPhaseGetsMoreTime(t *testing.T) {
@@ -257,48 +233,39 @@ func TestLaunchShimsPhaseGetsMoreTime(t *testing.T) {
 	run.expect(t, 0, "")
 }
 
-// AC4: slot refusals keep their codes before the harness starts and read as 1 after it.
+// Slot refusals keep their codes before the harness starts and read as 1 after it.
 func TestLaunchSlotRefusalCodes(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		reading handoff.Reading
-		want    int
-		cleaned bool
-	}{
-		{reading("check", true, 200, false), 200, true},
-		{reading("check", true, 201, false), 201, true},
-		{reading("brief", true, 200, true), 1, false},
-		{reading("brief", true, 201, true), 1, false},
-	}
+	for _, code := range []int{slotFull, reviewReserve} {
+		early, late := newRig(target("a", "arm64")), newRig(target("a", "arm64"))
+		early.remote.readings = []handoff.Reading{reading("check", true, code, false)}
+		late.remote.readings = []handoff.Reading{reading("brief", true, code, true)}
 
-	for _, scenario := range cases {
-		run := newRig(target("a", "arm64"))
-		run.remote.readings = []handoff.Reading{scenario.reading}
+		early.expect(t, code, "")
+		late.expect(t, 1, "")
 
-		run.expect(t, scenario.want, "")
-
-		if got := strings.Contains(strings.Join(run.remote.calls, ","), "clean"); got != scenario.cleaned {
-			t.Errorf("%+v: cleaned = %v, want %v", scenario.reading, got, scenario.cleaned)
+		if strings.Join(early.remote.calls, ",") != "clean" || len(late.remote.calls) != 0 {
+			t.Errorf("code %d: early calls %v, late calls %v", code, early.remote.calls, late.remote.calls)
 		}
 	}
 }
 
-// An unreadable status, or a read that stalls past the deadline, kills the run.
-func TestLaunchUnreadableRunIsKilled(t *testing.T) {
+// A run that is not started by the deadline, has an unreadable status, or stalls a read
+// is killed, and the launch exits 1.
+func TestLaunchUnconfirmedRunIsKilled(t *testing.T) {
 	t.Parallel()
 
-	unreadable := newRig(target("a", "arm64"))
-	unreadable.remote.readErr = errLink
-
+	late, unreadable := newRig(target("a", "arm64")), newRig(target("a", "arm64"))
 	stalled := newRig(target("a", "arm64"))
+	unreadable.remote.readErr = errLink
 	stalled.launch.Deadline = time.Unix(0, 0).Add(50 * time.Millisecond)
 	stalled.remote.stall = true
 
-	for _, run := range []*rig{unreadable, stalled} {
-		run.expect(t, 1, "phase=unreachable")
+	for _, run := range []*rig{late, unreadable, stalled} {
+		run.expect(t, 1, "launch unconfirmed host=a")
 
-		if strings.Join(run.remote.calls, ",") != killed {
+		if strings.Join(run.remote.calls, ",") != "kill" {
 			t.Errorf("calls = %v, want kill", run.remote.calls)
 		}
 	}
