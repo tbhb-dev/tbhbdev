@@ -27,6 +27,7 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
     for name, service in compose["services"].items():
         assert "ports" not in service
         assert service["mem_limit"]
+        assert service["runtime"] == "runc"
         if name != "ts":
             assert service["cap_drop"] == ["ALL"]
             assert "no-new-privileges:true" in service["security_opt"]
@@ -41,10 +42,12 @@ def test_every_service_takes_oom_score_adj_from_a_variable(
         assert service["oom_score_adj"] == f"${{{prefix}_OOM_SCORE_ADJ:-0}}", name
 
 
-def test_services_share_one_network(compose: dict[str, Any]) -> None:
-    (network,) = compose["networks"]
-    for service in compose["services"].values():
-        assert set(service.get("networks", ["default"])) == {network}
+def test_services_share_the_external_temporal_network(
+    compose: dict[str, Any],
+) -> None:
+    assert compose["networks"] == {"temporal": {"external": True}}
+    for name, service in compose["services"].items():
+        assert service["networks"] == ["temporal"], name
 
 
 def test_the_project_runs_no_postgres_and_mounts_no_data_volume(
