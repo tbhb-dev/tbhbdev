@@ -68,15 +68,29 @@ type Rule struct {
 
 // Input is the workflow input. It never holds the payload.
 type Input struct {
-	Provider      string            `json:"provider"`
-	Event         string            `json:"event"`
-	Delivery      string            `json:"delivery"`
-	Repository    string            `json:"repository"`
-	ReceivedAt    string            `json:"received_at"` //nolint:tagliatelle // The input uses snake_case names.
-	Rule          string            `json:"rule"`
-	Fields        map[string]string `json:"fields"`
-	FieldsDropped []string          `json:"fields_dropped,omitempty"` //nolint:tagliatelle // As above.
-	Seq           uint64            `json:"seq"`
+	Provider      string
+	Event         string
+	Delivery      string
+	Repository    string
+	ReceivedAt    string
+	Rule          string
+	Fields        map[string]string
+	FieldsDropped []string
+	Seq           uint64
+}
+
+// MarshalJSON encodes the input with the snake_case names workflows read.
+func (i Input) MarshalJSON() ([]byte, error) {
+	data, err := json.Marshal(map[string]any{
+		"seq": i.Seq, "provider": i.Provider, "event": i.Event, "delivery": i.Delivery,
+		"repository": i.Repository, "received_at": i.ReceivedAt, "rule": i.Rule,
+		"fields": i.Fields, "fields_dropped": i.FieldsDropped,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode input: %w", err)
+	}
+
+	return data, nil
 }
 
 // Call is one request to Temporal.
