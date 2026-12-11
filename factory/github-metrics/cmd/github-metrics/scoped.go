@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
@@ -27,5 +28,10 @@ func (s scopedRecorder) Record(ctx context.Context, event string, body []byte) e
 		return nil
 	}
 
-	return s.next.Record(ctx, event, body)
+	err := s.next.Record(ctx, event, body)
+	if err != nil {
+		return fmt.Errorf("record scoped delivery: %w", err)
+	}
+
+	return nil
 }
