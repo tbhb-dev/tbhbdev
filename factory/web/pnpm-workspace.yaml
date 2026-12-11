@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-
 ---
 # pnpm's settings. pnpm 11 and later no longer read the "pnpm" field of
 # package.json, and rules_js reads this file too. allowBuilds is empty because
@@ -10,3 +9,6 @@ allowBuilds: {}
 # Lock refreshes skip versions younger than 5 days (7200 minutes), the
 # same cooldown Renovate applies to version bumps.
 minimumReleaseAge: 7200
+minimumReleaseAgeExclude:
+  # Renovate security update: react-router@7.18.5
+  - react-router@7.18.5
