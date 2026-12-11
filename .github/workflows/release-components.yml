@@ -184,9 +184,19 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          bin="$(bazelisk info --config=ci bazel-bin)/factory/deploy"
-          (cd "$bin" && sha256sum --check tbhbdev-deploy_linux_amd64.sha256)
-          gh release upload "$TAG" "$bin/tbhbdev-deploy_linux_amd64" "$bin/tbhbdev-deploy_linux_amd64.sha256" --clobber
+          # The binary is a cross build, so Bazel writes it under a transitioned
+          # output folder while the checksum stays in the plain bin folder.
+          # Read each path from cquery; it is relative to the execution root.
+          root="$(bazelisk info --config=ci execution_root)"
+          binary="$(bazelisk cquery --config=ci --nostamp --output=files \
+            //factory/deploy:tbhbdev-deploy_linux_amd64 2>/dev/null)"
+          checksum="$(bazelisk cquery --config=ci --nostamp --output=files \
+            //factory/deploy:tbhbdev-deploy_linux_amd64_checksum 2>/dev/null)"
+          binary="$root/$binary"
+          checksum="$root/$checksum"
+          digest="$(cut -d' ' -f1 "$checksum")"
+          echo "$digest  $binary" | sha256sum --check
+          gh release upload "$TAG" "$binary" "$checksum" --clobber
 
   image:
     name: Publish the ${{ matrix.service }} image
