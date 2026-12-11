@@ -45,6 +45,7 @@ SOURCE_COMMIT=${SOURCE_COMMIT:-ci-verify} "${build_script}" "${image_tag}"
 docker network create --internal "${network_name}" >/dev/null
 
 docker run -d \
+  --runtime runc \
   --name "${container_name}" \
   --network "${network_name}" --network-alias postgres \
   --user 999:999 \
@@ -243,7 +244,7 @@ jq -er '.services.pgbouncer.environment | to_entries[] | "\(.key)=\(.value | gsu
   <<<"${config}" >"${scratch}/pgbouncer.env"
 # The secret is synthetic and its parent directory is private. Let UID 70 read the bind mount.
 chmod 0644 "${PGBOUNCER_USERLIST_FILE}"
-docker run -d --name "${pgbouncer_name}" \
+docker run -d --runtime runc --name "${pgbouncer_name}" \
   --network "${network_name}" --network-alias pgbouncer \
   --user 70:70 --cap-drop=ALL --security-opt=no-new-privileges:true \
   --env-file "${scratch}/pgbouncer.env" \
@@ -270,7 +271,7 @@ SQL
 )
 diff -u <(printf '%s\n' 'graph_app|42') <(printf '%s\n' "${answer}")
 
-docker run -d --name "${exporter_name}" \
+docker run -d --runtime runc --name "${exporter_name}" \
   --network "${network_name}" --network-alias pg-exporter \
   --cap-drop=ALL --security-opt=no-new-privileges:true \
   -e 'DATA_SOURCE_URI=postgres:5432/postgres?sslmode=disable' \
