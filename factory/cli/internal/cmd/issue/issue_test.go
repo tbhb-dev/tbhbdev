@@ -121,38 +121,43 @@ func TestGolden(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-
-			ext := ".md"
-			if row.name == cmdComment {
-				ext = ".txt"
-			}
-
-			want := fixture(t, row.name+".golden"+ext)
-			live := newWorld(3, false)
-
-			stdout, err := run(t, live, fixture(t, row.name+".draft"+ext), row.args...)
-			if err != nil || stdout != row.stdout || len(live.sent) != 1 || live.sent[0] != want {
-				t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, row.stdout, want)
-			}
-
-			if !strings.Contains(live.audit.String(), `"verb":"`) {
-				t.Errorf("audit = %q, want one line", live.audit.String())
-			}
-
-			dry := newWorld(3, false)
-
-			stdout, err = run(t, dry, fixture(t, row.name+".draft"+ext), append(row.args, "--dry-run")...)
-			wantBody := want
-
-			if row.name != cmdComment {
-				_, wantBody, _ = strings.Cut(want, "\n")
-				wantBody = strings.TrimLeft(wantBody, "\r\n")
-			}
-
-			if err != nil || stdout != wantBody || len(dry.sent) != 0 {
-				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), wantBody)
-			}
+			checkGolden(t, row.name, row.stdout, row.args)
 		})
+	}
+}
+
+func checkGolden(t *testing.T, name, wantStdout string, args []string) {
+	t.Helper()
+
+	ext := ".md"
+	if name == cmdComment {
+		ext = ".txt"
+	}
+
+	want := fixture(t, name+".golden"+ext)
+	live := newWorld(3, false)
+
+	stdout, err := run(t, live, fixture(t, name+".draft"+ext), args...)
+	if err != nil || stdout != wantStdout || len(live.sent) != 1 || live.sent[0] != want {
+		t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, wantStdout, want)
+	}
+
+	if !strings.Contains(live.audit.String(), `"verb":"`) {
+		t.Errorf("audit = %q, want one line", live.audit.String())
+	}
+
+	dry := newWorld(3, false)
+
+	stdout, err = run(t, dry, fixture(t, name+".draft"+ext), append(args, "--dry-run")...)
+	wantBody := want
+
+	if name != cmdComment {
+		_, wantBody, _ = strings.Cut(want, "\n")
+		wantBody = strings.TrimLeft(wantBody, "\r\n")
+	}
+
+	if err != nil || stdout != wantBody || len(dry.sent) != 0 {
+		t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), wantBody)
 	}
 }
 

@@ -423,7 +423,8 @@ func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
 	}
 
 	sent := srv.sentSnapshot()
-	if got := sent["POST "+issuePath+"/comments"]; got != "{\"body\":\"# Heading\\n\\ntext\\n\"}\n" || sent["PATCH "+issuePath] != "" {
+	if got := sent["POST "+issuePath+"/comments"]; got != "{\"body\":\"# Heading\\n\\ntext\\n\"}\n" ||
+		sent["PATCH "+issuePath] != "" {
 		t.Fatalf("sent = %v, want one comment with the whole body", sent)
 	}
 }
