@@ -1,0 +1,37 @@
+---
+argument_specs:
+  main:
+    short_description: Render the deploy agent configuration, Compose files and unit
+    description:
+      - >-
+        Writes the agent's config.json, one Compose file per component copied from ops/apps, and
+        the systemd unit, then enables and starts the unit. The agent binary is installed elsewhere.
+    options:
+      deploy_agent_environment:
+        type: str
+        required: true
+        description: Environment name from the lock, such as dqt or prd.
+      deploy_agent_key:
+        type: str
+        required: true
+        description: Public Ed25519 key in Base64 that verifies the lock.
+      deploy_agent_lock_url:
+        type: str
+        required: true
+        description: Endpoint serving the signed lock.
+      deploy_agent_listen:
+        type: str
+        required: false
+        default: 127.0.0.1:8090
+        description: Address and port for GET /v1/applied.
+      deploy_agent_run:
+        type: bool
+        required: false
+        default: true
+        description: Enable and start the unit. False only stages the files.
+      deploy_agent_components:
+        type: dict
+        required: true
+        description: >-
+          Every component the lock contains, by name. Each has app, the directory under ops/apps
+          whose compose.yaml it runs, and check, its HTTP version check URL. The db component has no check.

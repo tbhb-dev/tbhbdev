@@ -1,0 +1,7 @@
+---
+- name: Restart the deploy agent
+  ansible.builtin.systemd_service:
+    name: "{{ deploy_agent_unit }}"
+    daemon_reload: true
+    state: restarted
+  when: deploy_agent_run and not ansible_check_mode

@@ -89,6 +89,7 @@ ansible_syntax_check_test(
         "playbooks/caddy.yml",
         "playbooks/codex-cli.yml",
         "playbooks/connect-token.yml",
+        "playbooks/deploy-agent.yml",
         "playbooks/deploy-runner-vm.yml",
         "playbooks/dqt-temporal-certificates.yml",
         "playbooks/first-run.yml",
