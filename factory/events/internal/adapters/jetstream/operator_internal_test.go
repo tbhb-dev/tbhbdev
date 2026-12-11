@@ -3,7 +3,11 @@
 
 package jetstream
 
-import _ "embed"
+import (
+	"strings"
+
+	_ "embed"
+)
 
 // The fixture is an operator, SYS and EVENTS accounts, and one EVENTS user, in
 // the shape of the deployed servers: they accept no connection without the
@@ -22,7 +26,7 @@ var (
 // newOperator returns the server settings of the fixture operator and the
 // credentials of its EVENTS user.
 func newOperator() (string, Credentials) {
-	return operatorSettings, Credentials{JWT: Secret(userJWT), Seed: Secret(userSeed)}
+	return operatorSettings, Credentials{JWT: Secret(strings.TrimSpace(userJWT)), Seed: Secret(strings.TrimSpace(userSeed))}
 }
 
 // check panics on an error, which fails the test.
