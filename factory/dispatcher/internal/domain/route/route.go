@@ -20,12 +20,10 @@ import (
 )
 
 const (
-	fieldsBudget   = 6 << 10
-	maxField       = 1 << 10
-	maxBackoff     = 5 * time.Minute
-	doublings      = 9
-	reasonID       = "workflow ID could not be built"
-	reasonTemporal = "temporal rejected the call"
+	fieldsBudget = 6 << 10
+	maxField     = 1 << 10
+	maxBackoff   = 5 * time.Minute
+	doublings    = 9
 )
 
 var (
@@ -169,7 +167,7 @@ func (d *Dispatcher) settle(ctx context.Context, rule Rule, event Event, body ma
 
 	call, err := rule.call(event, body)
 	if err != nil {
-		return d.park(ctx, event, rule, reasonID)
+		return d.park(ctx, event, rule, "workflow ID could not be built")
 	}
 
 	err = d.Temporal.Do(ctx, call)
@@ -186,7 +184,7 @@ func (d *Dispatcher) settle(ctx context.Context, rule Rule, event Event, body ma
 
 		return false
 	default:
-		return d.park(ctx, event, rule, reasonTemporal)
+		return d.park(ctx, event, rule, "temporal rejected the call")
 	}
 }
 
