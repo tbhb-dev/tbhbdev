@@ -29,6 +29,7 @@ exports_files(
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
         "//factory/mcp:__pkg__",
+        "//factory/workflows:__pkg__",
     ],
 )
 
@@ -60,6 +61,7 @@ filegroup(
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
+        "//factory/workflows:__pkg__",
     ],
 )
 
