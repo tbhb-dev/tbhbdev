@@ -18,7 +18,9 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
@@ -113,19 +115,22 @@ func Run(ctx context.Context, writer output.Writer, opts Options) error {
 
 	var problems []error
 
+	// JetStream drops a message whose ID it saw within the deduplication window, so every run sends fresh delivery IDs.
+	run := strconv.FormatInt(time.Now().UnixNano(), 36)
+
 	for _, item := range entries {
 		body, readErr := fs.ReadFile(opts.Corpus, item.Path)
 		if readErr != nil {
 			return fmt.Errorf("read corpus body: %w", readErr)
 		}
 
-		problems = append(problems, opts.replay(ctx, item.Event, item.Delivery, body, http.StatusAccepted)...)
+		problems = append(problems, opts.replay(ctx, item.Event, item.Delivery+"-"+run, body, http.StatusAccepted)...)
 	}
 
-	problems = append(problems, opts.replay(ctx, largeEvent, "replay-large", padded(largeBody), http.StatusAccepted)...)
+	problems = append(problems, opts.replay(ctx, largeEvent, "replay-large-"+run, padded(largeBody), http.StatusAccepted)...)
 	problems = append(
 		problems,
-		opts.replay(ctx, largeEvent, "replay-over-budget", padded(opts.Budget+1), http.StatusRequestEntityTooLarge)...,
+		opts.replay(ctx, largeEvent, "replay-over-budget-"+run, padded(opts.Budget+1), http.StatusRequestEntityTooLarge)...,
 	)
 
 	if len(problems) > 0 {
@@ -210,6 +215,8 @@ func compare(stored Stored, subject, event, delivery string, body []byte) []stri
 		"Event-Delivery":           delivery,
 		"Event-Signature-Verified": "true",
 		envelope.BodyHashHeader:    envelope.BodyHash(body),
+		// JetStream adds the message ID it deduplicates on to every message it persists.
+		"Nats-Msg-Id": "github:" + delivery,
 	}
 
 	got := maps.Clone(stored.Header)

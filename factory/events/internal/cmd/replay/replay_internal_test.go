@@ -62,12 +62,19 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 	event, delivery := request.Header.Get("X-Github-Event"), request.Header.Get("X-Github-Delivery")
 	digest := sha256.Sum256(body)
 
-	if delivery == svc.damage {
+	if svc.damage != "" && strings.HasPrefix(delivery, svc.damage+"-") {
 		body = append([]byte("x"), body[1:]...)
 	}
 
 	svc.mu.Lock()
 	defer svc.mu.Unlock()
+
+	// Like JetStream, accept a repeated message ID without storing it again.
+	if slices.ContainsFunc(svc.stored, func(msg Stored) bool { return msg.Header["Nats-Msg-Id"] == "github:"+delivery }) {
+		response.WriteHeader(http.StatusAccepted)
+
+		return
+	}
 
 	svc.stored = append(svc.stored, Stored{
 		Sequence: uint64(len(svc.stored) + 1),
@@ -75,7 +82,7 @@ func (svc *service) ServeHTTP(response http.ResponseWriter, request *http.Reques
 		Header: map[string]string{
 			"Event-Provider": "github", "Event-Name": event, "Event-Delivery": delivery,
 			"Event-Received-At": time.Now().UTC().Format(time.RFC3339Nano), "Event-Signature-Verified": "true",
-			"Event-Body-SHA256": hex.EncodeToString(digest[:]),
+			"Event-Body-SHA256": hex.EncodeToString(digest[:]), "Nats-Msg-Id": "github:" + delivery,
 		},
 		Body: body,
 	})
@@ -143,8 +150,25 @@ func TestReplayReportsAChangedBody(t *testing.T) {
 	t.Parallel()
 
 	_, err := replayCorpus(t, newService("corpus-pull_request-opened"))
-	if err == nil || !strings.Contains(err.Error(), "corpus-pull_request-opened: body of") ||
+	if err == nil || !strings.Contains(err.Error(), "corpus-pull_request-opened-") ||
 		strings.Contains(err.Error(), "headers") {
 		t.Fatalf("want one body mismatch, got %v", err)
+	}
+}
+
+func TestReplayRerunsOnTheSameStore(t *testing.T) {
+	t.Parallel()
+
+	svc := newService("")
+
+	for range 2 {
+		_, err := replayCorpus(t, svc)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if len(svc.stored) != 44 {
+		t.Fatalf("%d stored after two runs", len(svc.stored))
 	}
 }
