@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/content/contenttest"
@@ -94,7 +95,16 @@ func count(t *testing.T, root string) int {
 		t.Fatal(err)
 	}
 
-	return len(matches)
+	// The lock file stays after a write, so it is not an entry.
+	entries := 0
+
+	for _, match := range matches {
+		if filepath.Base(match) != local.LockName {
+			entries++
+		}
+	}
+
+	return entries
 }
 
 func TestWriteReplacesTheFileAndKeepsItsMode(t *testing.T) {
@@ -146,7 +156,14 @@ func TestWriteRefusesAHeldLockUnlessTheCallerHoldsIt(t *testing.T) {
 	sealed := contenttest.Seal(t, transport, name, newBody)
 	lock := filepath.Join(transport.Root, local.LockName)
 
-	err := os.WriteFile(lock, nil, 0o600)
+	holder, err := os.OpenFile(lock, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = holder.Close() })
+
+	err = syscall.Flock(int(holder.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,6 +181,29 @@ func TestWriteRefusesAHeldLockUnlessTheCallerHoldsIt(t *testing.T) {
 	_, statErr := os.Stat(lock)
 	if statErr != nil {
 		t.Errorf("a caller's lock was released: %v", statErr)
+	}
+}
+
+func TestWriteReusesAnUnlockedLockFileAndLeavesIt(t *testing.T) {
+	t.Parallel()
+
+	transport, path := store(t)
+	sealed := contenttest.Seal(t, transport, name, newBody)
+	lock := filepath.Join(transport.Root, local.LockName)
+
+	err := os.WriteFile(lock, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = transport.Write(t.Context(), sealed, options([32]byte{}, false))
+	if err != nil || read(t, path) != newBody {
+		t.Fatalf("Write() = %v, file = %q, want the new file", err, read(t, path))
+	}
+
+	_, statErr := os.Stat(lock)
+	if statErr != nil {
+		t.Errorf("the lock file was removed: %v", statErr)
 	}
 }
 

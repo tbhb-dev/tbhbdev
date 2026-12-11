@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
@@ -32,6 +33,9 @@ var ErrLocked = errors.New("local: the store is locked by another writer")
 
 // ErrPath is the cause of a refusal because a path leaves the store root.
 var ErrPath = errors.New("local: the path is not inside the store root")
+
+// The lock's refusal wraps the system error for a held lock.
+var _ error = syscall.Errno(0)
 
 // Transport reads and writes files under Root.
 type Transport struct {
@@ -88,28 +92,37 @@ func (t Transport) Write(_ context.Context, sealed write.Sealed, options write.A
 	return replace(path, sealed.Body(), mode)
 }
 
-// lock creates the lock file, which must not exist, and returns the function
-// that removes it.
+// lock takes a non-blocking exclusive advisory lock on the lock file, creating
+// the file if it is missing. Another writer's lock file may stay in place
+// after it releases, so only a held lock refuses. The returned function
+// releases the lock and leaves the file.
 func lock(path string) (func() error, error) {
-	file, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, &write.Error{
-			Stage:    write.StageWrite,
-			Code:     write.CodeTool,
-			Cause:    fmt.Errorf("%w: %w", ErrLocked, err),
-			Findings: nil,
-		}
+		return nil, fmt.Errorf("local: open the lock: %w", err)
 	}
 
-	err = file.Close()
+	err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if err != nil {
-		return nil, fmt.Errorf("local: close the lock: %w", err)
+		closeErr := file.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			err = &write.Error{
+				Stage:    write.StageWrite,
+				Code:     write.CodeTool,
+				Cause:    fmt.Errorf("%w: %w", ErrLocked, err),
+				Findings: nil,
+			}
+		} else {
+			err = fmt.Errorf("local: lock %s: %w", path, err)
+		}
+
+		return nil, errors.Join(err, closeErr)
 	}
 
 	return func() error {
-		removeErr := os.Remove(path)
-		if removeErr != nil {
-			return fmt.Errorf("local: remove the lock: %w", removeErr)
+		closeErr := file.Close()
+		if closeErr != nil {
+			return fmt.Errorf("local: release the lock: %w", closeErr)
 		}
 
 		return nil
