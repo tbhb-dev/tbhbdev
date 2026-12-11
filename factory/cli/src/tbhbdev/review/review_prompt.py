@@ -1,4 +1,4 @@
-"""Render a review prompt or draft skeleton from packaged text resources."""
+"""Render a review prompt from packaged text resources."""
 
 import re
 from importlib.resources import files
@@ -6,7 +6,6 @@ from string import Template
 from typing import TYPE_CHECKING, TypedDict, Unpack, cast
 
 from tbhbdev.pull_request.frontmatter import parse_frontmatter
-from tbhbdev.review import review
 from tbhbdev.review.review_doc import ReviewError
 from tbhbdev.review.review_policy import CHECKLIST
 from tbhbdev.support import design_report as design_report_format
@@ -43,11 +42,6 @@ def _load(name: str, *, directory: str = "prompt_data") -> str:
     except FileNotFoundError as exc:
         message = f"Missing review prompt resource: {name}"
         raise ReviewError(message) from exc
-
-
-def _common() -> tuple[str, str]:
-    instructions, draft = _load("common.txt").split("\n---\n", maxsplit=1)
-    return instructions, f"---\n{draft}"
 
 
 def _escalation_rules() -> str:
@@ -114,7 +108,6 @@ def render(
     go = options.get("go", False)
     report_text = options.get("design_report")
     values = _values(tier, variant, fields, delta=delta)
-    instructions, _ = _common()
     depth = _load(_PROMPTS[tier, variant])
     if tier == 2:  # noqa: PLR2004 -- Escalation rules apply only to tier 2.
         depth += _escalation_rules()
@@ -123,17 +116,5 @@ def render(
     extra = f"\n{_load('go.txt')}" if go else ""
     lead = _fill(f"{scope}{depth}\n{lenses}{extra}", values)
     report = design_report(report_text, values["head"])
-    tail = _fill(instructions, values)
+    tail = _fill(_load("common.txt"), values)
     return f"{lead}\n{report}\n{tail}"
-
-
-def skeleton(
-    tier: Tier,
-    delta: bool,  # noqa: FBT001 -- Shared selection arguments for both renderers.
-    variant: Variant,
-    fields: Mapping[str, str | int],
-) -> str:
-    """Render schema 2 draft frontmatter and the unfilled review sections."""
-    values = _values(tier, variant, fields, delta=delta)
-    _, draft = _common()
-    return _fill(draft, values) + review.TEMPLATE
