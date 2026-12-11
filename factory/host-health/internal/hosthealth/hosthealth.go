@@ -19,7 +19,6 @@ import (
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
-	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	sdk "go.temporal.io/sdk/client"
@@ -40,13 +39,17 @@ const (
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
 )
 
-// exitUsage preserves the host-health flag error status.
-const exitUsage = 2
-
 var (
 	errNoCertificate = errors.New("no certificate in file")
-	errUsage         = errors.New(usage)
+	errUsage         = &UsageError{message: usage}
 )
+
+// UsageError carries the usage diagnostic for missing or invalid arguments.
+type UsageError struct {
+	message string
+}
+
+func (e *UsageError) Error() string { return e.message }
 
 type config struct {
 	address string
@@ -66,15 +69,15 @@ type config struct {
 	otelInterval time.Duration
 }
 
-// Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
+// Run serves until ctx ends and drains within 30 seconds.
 // The command "schedule apply" upserts the sweep Schedule instead and prints the hosts it removed to stdout.
 // The certificate status leaf runs instead when args start with its name.
-func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	streams := output.Streams{Stdout: stdout, Stderr: stderr, StdinTTY: false, StdoutTTY: false, StderrTTY: false}
 	// Keep the fixed text protocol that the deployment commands use.
 	writer, err := output.Resolve(nil, output.Plain, nil, streams)
 	if err != nil {
-		return report(writer, err, errs.ExitFailure.Int())
+		return report(writer, err)
 	}
 
 	root := command.NewRoot(
@@ -125,7 +128,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	cmd, remaining, err := root.Find(words)
 	if err != nil {
-		return report(writer, errUsage, exitUsage)
+		return report(writer, errUsage)
 	}
 
 	args = args[len(words)-len(remaining):]
@@ -136,15 +139,17 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if cmd.RunE == nil || !parseFlags(cmd, args) || (cfg.tlsCert == "") != (cfg.tlsKey == "") ||
 		(cfg.hosts == "" && cfg.host == "") ||
 		(cfg.renewURL == "") != (cfg.renewRoot == "") || (cfg.renewURL != "" && cfg.tlsCert == "") {
-		return report(writer, errUsage, exitUsage)
+		return report(writer, errUsage)
 	}
 
 	err = cmd.RunE(cmd, nil)
 	if err != nil {
 		logger.ErrorContext(ctx, "host-health failed", "error", err)
+
+		return fmt.Errorf("execute host-health command: %w", err)
 	}
 
-	return errs.ExitCode(err).Int()
+	return nil
 }
 
 func (cfg *config) bindTemporalFlags(cmd *cobra.Command) {
@@ -155,13 +160,13 @@ func (cfg *config) bindTemporalFlags(cmd *cobra.Command) {
 	flags.StringVar(&cfg.tlsKey, "tls-key", "", "PEM file of the client key, with -tls-cert")
 }
 
-func report(writer output.Writer, err error, code int) int {
+func report(writer output.Writer, err error) error {
 	writeErr := writer.Diagnostic(err)
 	if writeErr != nil {
-		return errs.ExitFailure.Int()
+		return fmt.Errorf("report the failure: %w", writeErr)
 	}
 
-	return code
+	return err
 }
 
 // parseFlags accepts the single-dash long options used by deployment callers.

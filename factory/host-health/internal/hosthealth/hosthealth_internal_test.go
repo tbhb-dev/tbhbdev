@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.temporal.io/sdk/testsuite"
 
 	enumspb "go.temporal.io/api/enums/v1"
@@ -70,7 +71,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 
-	done := make(chan int, 1)
+	done := make(chan error, 1)
 	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
 
 	polled := func(queue string, kind enumspb.TaskQueueType) bool {
@@ -88,7 +89,7 @@ func testPollsBothQueues(t *testing.T, mutualTLS bool) {
 	require.False(t, polled(hostQueue+testHost, enumspb.TASK_QUEUE_TYPE_WORKFLOW), "workflow poller on the host queue")
 
 	stop()
-	require.Equal(t, 0, <-done)
+	require.NoError(t, <-done)
 }
 
 // freeAddress returns a loopback address that nothing listens on.
@@ -132,7 +133,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 
 	args := []string{hostFlag, testHost, addressFlag, frontend, "--health-address", health}
 
-	done := make(chan int, 1)
+	done := make(chan error, 1)
 	go func() { done <- Run(ctx, args, t.Output(), t.Output()) }()
 
 	require.Eventually(t, func() bool {
@@ -157,7 +158,7 @@ func TestServeTurnsReadyOnceServerOpens(t *testing.T) {
 	}, pollTimeout, pollWait, "/readyz did not turn ready once the server opened")
 
 	stop()
-	require.Equal(t, 0, <-done)
+	require.NoError(t, <-done)
 	require.Equal(t, 0, status(t.Context(), "http://"+health+"/healthz"), "health server still serving after the drain")
 }
 
@@ -231,7 +232,9 @@ func TestRunRejectsBadFlags(t *testing.T) {
 		for _, args := range cases {
 			var stdout, stderr bytes.Buffer
 
-			require.Equal(t, exitUsage, Run(t.Context(), args, &stdout, &stderr), "Run(%q)", args)
+			var usageErr *UsageError
+
+			require.ErrorAs(t, Run(t.Context(), args, &stdout, &stderr), &usageErr, "Run(%q)", args)
 			require.Empty(t, stdout.String(), "Run(%q)", args)
 			require.Equal(t, diagnostic+"\n", stderr.String(), "Run(%q)", args)
 		}
@@ -244,7 +247,7 @@ func TestRunReportsFailure(t *testing.T) {
 	var stderr bytes.Buffer
 
 	args := []string{hostFlag, testHost, "--tls-ca", filepath.Join(t.TempDir(), "missing.pem")}
-	require.Equal(t, 1, Run(t.Context(), args, t.Output(), &stderr))
+	require.Equal(t, 1, errs.ExitCode(Run(t.Context(), args, t.Output(), &stderr)).Int())
 	require.Contains(t, stderr.String(), "configure TLS")
 }
 
@@ -268,14 +271,14 @@ func TestCertificateStatusWritesResultAndDiagnostic(t *testing.T) {
 	var stdout, stderr stringStream
 
 	args := []string{certificateCommand, statusCommand, "-host", "-host-value", "--state-dir=" + dir, "-root", root}
-	require.Equal(t, 0, Run(t.Context(), args, &stdout, &stderr))
+	require.NoError(t, Run(t.Context(), args, &stdout, &stderr))
 	require.Equal(t, "missing\n", stdout.String())
 	require.Empty(t, stderr.String())
 
 	stdout.Reset()
 
 	args[len(args)-1] = badRoot
-	require.Equal(t, 1, Run(t.Context(), args, &stdout, &stderr))
+	require.ErrorIs(t, Run(t.Context(), args, &stdout, &stderr), errNoCertificate)
 	require.Empty(t, stdout.String())
 	require.Equal(t, "host-health: no certificate in file: "+badRoot+"\n", stderr.String())
 }

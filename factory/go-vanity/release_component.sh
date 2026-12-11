@@ -9,10 +9,12 @@
 # tag carries one note per merged pull request. It targets the checked-out main
 # tip so the release App can reuse the workflow files already at that tip with
 # Contents write access. A rerun continues from the last published tag. The
-# push is never forced, so a tag that exists is never replaced.
+# push is never forced, so a tag that exists is never replaced. An optional
+# second path, the component's Compose file, counts as part of the component.
 set -euo pipefail
 
 component=${1:?missing component path}
+compose=${2:-}
 head=$(git rev-parse HEAD)
 main=$(git rev-parse --verify refs/remotes/origin/main)
 if [[ $head != "$main" ]]; then
@@ -40,7 +42,7 @@ if [[ -n $latest ]]; then
   range="$last..$head"
 fi
 
-commits=$(git rev-list --first-parent --reverse "$range" -- "$component" \
+commits=$(git rev-list --first-parent --reverse "$range" -- "$component" ${compose:+"$compose"} \
   ":(exclude,glob)$component/**/*.md" ":(exclude,glob)$component/**/*_test.*")
 if [[ -z $commits ]]; then
   echo "No releasable changes for $component."

@@ -6,6 +6,10 @@ exitcode 2 $BIN
 exitcode 2 $BIN --host h --nope
 exitcode 2 $BIN --host h --tls-cert c
 
+# Invalid flags print the usage diagnostic.
+! exec $BIN --host h --nope
+stderr '^usage: host-health -host NAME '
+
 # A health address that is taken exits 1.
 exitcode 1 $BIN --host h --health-address $BUSY
 

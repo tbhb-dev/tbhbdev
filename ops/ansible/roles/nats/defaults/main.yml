@@ -13,3 +13,5 @@ nats_cpus: 1
 nats_environment: lab
 # No routes means one server with no cluster block.
 nats_routes: []
+# The systemd slice a voter and its backup run in when the host is shared. Empty puts them in the default slice.
+nats_slice: ""
