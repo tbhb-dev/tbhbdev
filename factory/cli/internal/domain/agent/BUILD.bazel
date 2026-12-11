@@ -16,6 +16,7 @@ go_library(
         "doc.go",
         "launch.go",
         "limits.go",
+        "run.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/domain/agent",
     visibility = [
@@ -25,7 +26,10 @@ go_library(
 
 go_test(
     name = "agent_test",
-    srcs = ["agent_test.go"],
+    srcs = [
+        "agent_test.go",
+        "run_test.go",
+    ],
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [":agent"],
 )
