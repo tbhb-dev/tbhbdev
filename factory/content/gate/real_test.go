@@ -81,6 +81,8 @@ func (world) Target(context.Context, ref.Ref) (write.Target, error) {
 	return write.Target{Current: nil, Version: 0, Snapshot: [32]byte{}, Visibility: ref.Public, Exists: false}, nil
 }
 
+func (world) Write(context.Context, write.Sealed, write.ApplyOptions) error { return nil }
+
 func (world) Check(context.Context, kind.Kind, *doc.Document) error { return nil }
 
 func (world) Posting(context.Context) (attribute.Trailer, bool, error) {
