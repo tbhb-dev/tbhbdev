@@ -692,9 +692,9 @@ def test_require_commit_reports_the_failed_push(
             )
         )
     trace.append({"event": "exit", "code": 1})
-    (run.tmpdir / "git.trace").write_text(
-        "".join(json.dumps({"sid": "example", **row}) + "\n" for row in trace)
-    )
+    events = "".join(json.dumps({"sid": "example", **row}) + "\n" for row in trace)
+    # A process can be stopped before it finishes writing a trace record.
+    (run.tmpdir / "git.trace").write_text(events + '{"event":')
     monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
 
     assert host_publication.require_commit(run, prepared, 0) == host_publication.NO_PUSH
