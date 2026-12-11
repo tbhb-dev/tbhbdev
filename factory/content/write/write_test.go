@@ -360,3 +360,31 @@ func TestFailedSendIsNotAudited(t *testing.T) {
 		t.Fatalf("Send() error = %v, audit = %q, want a write-stage tool error and no audit", err, out.String())
 	}
 }
+
+// failingAudit is a test double for write.Audit that records nothing and fails.
+type failingAudit struct{ calls int }
+
+func (a *failingAudit) Append(context.Context, write.Entry) error {
+	a.calls++
+
+	return errPort
+}
+
+func TestFailedAuditIsAnAuditStageError(t *testing.T) {
+	t.Parallel()
+
+	world := newWorld(existing(1), "")
+	audit := &failingAudit{calls: 0}
+	sender := write.Sender{Writer: world.writer(t), Transport: world, Audit: audit, DryRun: false}
+	body := newBody
+
+	_, err := sender.Send(t.Context(), issueRef(),
+		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}, write.ApplyOptions{
+			Expect: noExpect(), LockHeld: false,
+		})
+
+	var failed *write.Error
+	if !errors.As(err, &failed) || failed.Stage != write.StageAudit || audit.calls != 1 || len(world.sent) != 1 {
+		t.Fatalf("Send() error = %v, audits = %d, want an audit-stage error after one send", err, audit.calls)
+	}
+}
