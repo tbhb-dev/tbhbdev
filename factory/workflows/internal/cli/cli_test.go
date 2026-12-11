@@ -47,7 +47,8 @@ func TestLeafExitCodes(t *testing.T) {
 		want int
 	}{
 		{versionLeaf, []string{versionLeaf}, 0},
-		{"version with a bad flag", []string{versionLeaf, "--nope"}, 1},
+		{"version with a bad flag", []string{versionLeaf, "--nope"}, 2},
+		{"root with a bad flag", []string{"--nope"}, 2},
 		{"no leaf", nil, 2},
 		{"unknown leaf", []string{"bogus"}, 2},
 	}
@@ -61,6 +62,26 @@ func TestLeafExitCodes(t *testing.T) {
 				t.Fatalf("exit %d, want %d: %s", code, leaf.want, out)
 			}
 		})
+	}
+}
+
+// TestOrdinaryFailureExitsOne checks that a failure that is not a usage error exits 1.
+func TestOrdinaryFailureExitsOne(t *testing.T) {
+	t.Parallel()
+
+	getenv := func(key string) string {
+		if key == "TBHBDEV_OUTPUT" {
+			return "bogus"
+		}
+
+		return ""
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(t.Context(), []string{versionLeaf}, &stdout, &stderr, getenv)
+	if code != 1 {
+		t.Fatalf("exit %d, want 1: %s%s", code, stdout.String(), stderr.String())
 	}
 }
 

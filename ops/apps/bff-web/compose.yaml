@@ -8,7 +8,11 @@ services:
     image: ${IMAGE:?Set IMAGE to the web BFF image pinned by SHA-256 digest}
     environment:
       API_URL: http://api:8080
-    networks: [api, traefik]
+    networks:
+      api: {}
+      traefik:
+        # Traefik's bff route names the upstream bff-web.
+        aliases: [bff-web]
     runtime: runsc
     mem_limit: 64m
     cpus: 0.5
