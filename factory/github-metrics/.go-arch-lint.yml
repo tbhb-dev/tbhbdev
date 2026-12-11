@@ -11,6 +11,7 @@ allow:
 
 components:
   cmd: {in: cmd/github-metrics}
+  serve: {in: internal/cmd/service/serve}
   backfill: {in: internal/backfill}
   deploy: {in: deploy}
   ghclient: {in: internal/adapters/ghclient}
@@ -37,6 +38,9 @@ vendors:
 
 deps:
   cmd:
+    mayDependOn: [receiver, serve]
+    canUse: [output]
+  serve:
     mayDependOn:
       - ghclient
       - receiver
@@ -45,7 +49,7 @@ deps:
       - store
       - telemetry
       - worker
-    canUse: [otel, githubapp, output, support-telemetry, repofilter]
+    canUse: [otel, githubapp, support-telemetry, repofilter]
   backfill:
     mayDependOn: [backfill, ghclient]
     canUse: [githubapp]
