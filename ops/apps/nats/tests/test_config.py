@@ -322,6 +322,7 @@ def test_voter_and_storage_configs_are_unchanged(
     }
     head = (
         'server_name: "n1"\nhost: "10.0.0.5"\nport: 4222\n\n'
+        "max_payload: 27262976\nmax_pending: 134217728\n\n"
         'lame_duck_duration: "2m"\nlame_duck_grace_period: "10s"\n\n'
         'log_file: "/l"\nlog_size_limit: 1\nlog_max_num: 7\n\n'
         'cluster {\n  name: "tbhb"\n  host: "10.0.0.5"\n  port: 6222\n'
