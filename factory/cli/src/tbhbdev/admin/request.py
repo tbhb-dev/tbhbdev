@@ -325,6 +325,10 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
     status, text, redacted = internal_call(
         runtime, "GET", branch_policies(normalized), reason
     )
+    if status == HTTP_NOT_FOUND and current.branches is None:
+        # GitHub answers 404 for the policies of an environment with no branch
+        # policy at all, which is the same as an empty list.
+        return True
     try:
         if status != HTTP_OK or redacted:
             msg = "environment_unreadable"
