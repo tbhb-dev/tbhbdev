@@ -61,7 +61,6 @@ filegroup(
     ],
     visibility = [
         "//factory/agent-capacity:__pkg__",
-        "//factory/cli/go_checks:__pkg__",
         "//factory/db:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",

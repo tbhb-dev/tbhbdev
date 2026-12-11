@@ -17,7 +17,7 @@ const quiet = "0.5 4 12582912 6291456 0 0 - -"
 
 func host() agent.Host {
 	return agent.Host{
-		Name: "a", OS: agent.Linux, Arch: "", Account: "", LoadLimit: 0,
+		Name: "a", OS: agent.Linux, LoadLimit: 0,
 		MinMemoryAvailablePercent: 20, MaxSwapUsedPercent: 80, MaxMemoryPressureAvg10: 10,
 		MaxMemoryPressureLevel: 4, LimitsWarnOnly: false, MaxConcurrentRuns: 3,
 	}

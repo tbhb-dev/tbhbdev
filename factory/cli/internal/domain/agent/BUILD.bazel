@@ -14,7 +14,6 @@ go_library(
     name = "agent",
     srcs = [
         "doc.go",
-        "handoff.go",
         "launch.go",
         "limits.go",
         "run.go",
@@ -23,19 +22,14 @@ go_library(
     visibility = [
         "//factory/cli/go_checks:__pkg__",
     ],
-    deps = ["//factory/support/handoff"],
 )
 
 go_test(
     name = "agent_test",
     srcs = [
         "agent_test.go",
-        "handoff_test.go",
         "run_test.go",
     ],
     visibility = ["//factory/cli/go_checks:__pkg__"],
-    deps = [
-        ":agent",
-        "//factory/support/handoff",
-    ],
+    deps = [":agent"],
 )
