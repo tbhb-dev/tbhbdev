@@ -1,5 +1,7 @@
 """Remote agent claims, sessions, status, and logs."""
 
+import shlex
+
 from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.decisions.remote.remote_shell import (
     FILE_HELPERS,
@@ -119,10 +121,23 @@ def run_log(name: str) -> str:
     return owned(name) + FILE_HELPERS + failed_log(name) + answer_text(name)
 
 
+# The supervisor holds the run lock until rescue has published and it has
+# written the return code, so a held lock means the return code is not the
+# fallback's to write.
+LOCK_HELD = (
+    'open(my $fh, "<", $ARGV[0]) or exit 65; flock($fh, LOCK_EX | LOCK_NB) or exit 1;'
+)
+
+
 def fallback(name: str, sockets_dir: str) -> str:
-    rc, pending, marker = (
+    rc, pending, marker, lock = (
         f'"$d/{name}{suffix}"'
-        for suffix in (files.EXIT_CODE, files.EXIT_CODE_PENDING, files.FALLBACK)
+        for suffix in (
+            files.EXIT_CODE,
+            files.EXIT_CODE_PENDING,
+            files.FALLBACK,
+            files.RUN_LOCK,
+        )
     )
     return (
         owned(name)
@@ -131,8 +146,12 @@ def fallback(name: str, sockets_dir: str) -> str:
         + _exit_code_path(name)
         + f"""safe_file {pending}
 safe_file {marker}
+safe_file {lock}
 set -C
 if test ! -f "$exit_code_path"; then
+    if test -f {lock}; then
+        perl -MFcntl=:flock -e {shlex.quote(LOCK_HELD)} {lock} || exit "$?"
+    fi
     if test ! -f {marker}; then ( : > {marker} ) || exit "$?"; fi
     if test -f {pending}; then
         test ! -L "$d/trash" || exit 65

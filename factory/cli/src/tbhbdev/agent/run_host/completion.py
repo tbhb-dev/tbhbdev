@@ -35,8 +35,6 @@ OUTPUT_LIMIT = 4 * 1024 * 1024
 _ERROR_TAIL_BYTES = 256 * 1024
 _ERROR_TAIL_LINES = 20
 _ERROR_TAIL_LINE_CHARS = 300
-# The `pr` file holds a number, or one of these words.
-PR_WORDS = ("none", "unknown")
 _RC_REASONS = {0: "ok", 124: "timeout", 143: "terminated"}
 # A harness that hit a retryable provider quota logs this error line (HTTP 429).
 _QUOTA_ERROR = re.compile(r"RESOURCE_EXHAUSTED \(code 429\)")
@@ -206,10 +204,9 @@ def run_outcome(run: Run, rc: int) -> JSON:
             ][-_ERROR_TAIL_LINES:]
     published: JSON = {"branch": None, "pr": None, "publication": None}
     with suppress(Exception):
-        pr = _read_tail(run.files.path("pr"), 256)
         published = {
             "branch": _read_tail(run.files.path("branch"), 256).strip() or None,
-            "pr": pr.strip() if pr.strip() in PR_WORDS else _pr_number(pr),
+            "pr": _pr_number(_read_tail(run.files.path("pr"), 256)),
             "publication": _read_tail(run.files.path("publication"), 256).strip()
             or None,
         }

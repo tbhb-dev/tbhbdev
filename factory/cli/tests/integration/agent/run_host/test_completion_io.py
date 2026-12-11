@@ -413,7 +413,8 @@ def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
     assert run.files.path("exit_producer").read_text() == "harness"
     published = end_row(run)["published"]
     assert isinstance(published, dict)
-    assert published["pr"] == (int(recorded) if recorded.isdigit() else recorded)
+    # Only a number is an opened pull request; the run file keeps the words.
+    assert published["pr"] == (int(recorded) if recorded.isdigit() else None)
     assert end_row(run)["exit_producer"] == "harness"
 
 
