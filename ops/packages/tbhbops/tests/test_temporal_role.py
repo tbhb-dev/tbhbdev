@@ -115,6 +115,7 @@ def _run_up(tmp_path: Path, ps: str = HEALTHY, **inputs: object) -> Run:
     return Run(commands, failed)
 
 
+NETWORK = "network inspect temporal"
 SCHEMA = "run --rm --no-deps schema"
 PS = "ps --all --format json"
 HEALTH = (
@@ -127,7 +128,7 @@ HEALTH = (
 DESCRIBE = (
     "run --rm --no-deps --volume {root}/certs/ui-client:/certs:ro"
     " --entrypoint temporal namespaces operator namespace describe"
-    " --namespace workflows --address temporal:7233 --tls"
+    " --namespace factory --address temporal:7233 --tls"
     " --tls-ca-path /certs/ca.pem --tls-cert-path /certs/client.pem"
     " --tls-key-path /certs/client-key.pem --tls-server-name temporal"
 )
@@ -140,7 +141,7 @@ def _gate(tmp_path: Path) -> list[str]:
 
 def test_the_schema_job_runs_once_then_up_then_namespaces(tmp_path: Path) -> None:
     assert _run_up(tmp_path) == Run(
-        [SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
+        [NETWORK, SCHEMA, *AFTER_SCHEMA, *_gate(tmp_path)], failed=False
     )
 
 
@@ -190,7 +191,7 @@ def test_the_gate_runs_after_the_namespace_job(tmp_path: Path) -> None:
     assert commands.index("run --rm namespaces") < commands.index(PS)
 
 
-def test_the_workflows_namespace_is_described_after_the_cluster_health_check(
+def test_the_factory_namespace_is_described_after_the_cluster_health_check(
     tmp_path: Path,
 ) -> None:
     commands = _run_up(tmp_path).commands
@@ -516,3 +517,41 @@ def test_tailscale_profile_controls_the_running_services(
         assert run.commands.index("--profile tailscale rm --stop --force ts") < (
             run.commands.index("up -d --wait --remove-orphans")
         )
+
+
+def test_the_project_files_are_delivered_before_the_project_starts() -> None:
+    includes = [
+        task["ansible.builtin.include_tasks"]
+        for task in _load("main.yml")
+        if "ansible.builtin.include_tasks" in task
+    ]
+    assert includes.index("project.yml") < includes.index("up.yml")
+    (copy,) = (task for task in _load("project.yml") if "ansible.builtin.copy" in task)
+    assert copy["ansible.builtin.copy"]["dest"] == "{{ temporal_root }}/{{ item }}"
+    assert copy["loop"] == [
+        "compose.yaml",
+        "dynamicconfig/docker.yaml",
+        "namespaces-job.sh",
+        "schema-job.sh",
+        "serve.json",
+        "ui-tls.conf",
+    ]
+
+
+def test_a_missing_temporal_network_is_created_before_the_project_starts() -> None:
+    tasks = _load("up.yml")
+    create = next(
+        task
+        for task in tasks
+        if task.get("ansible.builtin.command", {}).get("argv", [])[:3]
+        == ["docker", "network", "create"]
+    )
+    assert create["ansible.builtin.command"]["argv"][3] == "temporal"
+    assert create["when"] == "temporal_network.rc != 0"
+    commands = [task["ansible.builtin.command"]["argv"] for task in tasks]
+    assert commands.index(["docker", "network", "inspect", "temporal"]) < (
+        commands.index(create["ansible.builtin.command"]["argv"])
+    )
+    assert commands.index(create["ansible.builtin.command"]["argv"]) < next(
+        i for i, argv in enumerate(commands) if "schema" in argv
+    )

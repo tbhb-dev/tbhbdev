@@ -62,7 +62,7 @@ func TestRunExportLogs(t *testing.T) {
 
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", server.URL)
 	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "")
-	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "")
+	t.Setenv(envGeneralProtocol, "")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	t.Setenv("TBHB_TELEMETRY_ENDPOINT", "invalid")
 
@@ -102,7 +102,7 @@ func TestSharedTelemetryEndpoint(t *testing.T) {
 	}{
 		{"default protocol", "", "", "/shared/v1/logs", "/shared/v1/metrics", false},
 		{"generic protocol", httpProtocol, "", "/shared/v1/logs", "/shared/v1/metrics", false},
-		{"signal protocol", "grpc", httpProtocol, "/custom-logs", "/custom-metrics", true},
+		{"signal protocol", grpcProtocol, httpProtocol, "/custom-logs", "/custom-metrics", true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			paths := make(chan string, 2)
@@ -124,7 +124,7 @@ func TestSharedTelemetryEndpoint(t *testing.T) {
 			t.Setenv("TBHB_TELEMETRY_ENDPOINT", server.URL+"/shared")
 			t.Setenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", logsEndpoint)
 			t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", metricsEndpoint)
-			t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", testCase.genericProtocol)
+			t.Setenv(envGeneralProtocol, testCase.genericProtocol)
 			t.Setenv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", testCase.signalProtocol)
 			t.Setenv("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", testCase.signalProtocol)
 

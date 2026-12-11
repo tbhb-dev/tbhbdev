@@ -26,6 +26,7 @@ components:
   wiring: {in: [cmd/*, internal/cli]}
   # Command leaves: one package per leaf.
   leaf: {in: [internal/cmd/healthcheck, internal/cmd/version]}
+  replay: {in: internal/cmd/replay}
   serve: {in: internal/cmd/serve}
   # Adapters: transport implementations.
   adapter: {in: internal/adapters/httpserver}
@@ -37,7 +38,8 @@ components:
   redelivery: {in: internal/domain/redelivery}
 
 deps:
-  wiring: {mayDependOn: [wiring, leaf, serve], canUse: [cobra, support]}
+  wiring: {mayDependOn: [wiring, leaf, replay, serve, public], canUse: [cobra, support]}
+  replay: {mayDependOn: [jetstream, domain, public], canUse: [nats, support]}
   leaf: {mayDependOn: [adapter], canUse: [support]}
   serve: {mayDependOn: [adapter], canUse: [support]}
   adapter: {mayDependOn: [adapter, domain]}

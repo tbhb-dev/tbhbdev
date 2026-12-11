@@ -24,18 +24,48 @@ name: release-components
 # to the release. The last step pulls the image without credentials and fails
 # if the package is private, except on the first release of the component. An
 # administrator sets a new image package public after its first push.
+#
+# A pull request that changes this workflow, the release scripts or the image
+# targets runs only the `rehearse` job: shell checks of the tag script against a
+# temporary repository and of the push step against a checked-in image layout.
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/release-components.yml
+      - .github/release-image.sh
+      - .github/attest-retry.sh
+      - factory/go-vanity/release_component.sh
+      - factory/*/container/**
+      - lib/rules/repo/tests/release_rehearsal_test.sh
+      - lib/rules/repo/tests/testdata/image_layout/**
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}${{ github.event_name == 'pull_request' && format('-{0}', github.ref) || '' }}
   cancel-in-progress: false
 
 jobs:
+  rehearse:
+    name: Rehearse the release flow
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rehearse the tag and push steps
+        shell: bash
+        run: bash lib/rules/repo/tests/release_rehearsal_test.sh
+
   release:
     name: Release the changed components
     if: github.ref == 'refs/heads/main'

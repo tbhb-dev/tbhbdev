@@ -95,7 +95,6 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":review",
         ":review_doc",
         ":review_policy",
         "//factory/cli/src/tbhbdev/pull_request:frontmatter",
