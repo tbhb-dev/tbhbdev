@@ -18,5 +18,7 @@ host_health_worker_enroll_password_file: ""
 host_health_worker_container: false
 # Names of private services that the bridge network doesn't resolve, as name: address.
 host_health_worker_extra_hosts: {}
-# The storage volume whose capacity the disk check reports, mounted read-only.
-host_health_worker_volume: /volume1
+# Empty runs the worker over plaintext, with no certificate flags and no CA mount.
+host_health_worker_tls_ca: ""
+# The storage disks the worker checks, each mounted read-only and passed as --disk-mount.
+host_health_worker_disks: [/volume1]
