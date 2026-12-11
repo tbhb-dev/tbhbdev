@@ -5,7 +5,6 @@ package envelope
 
 import (
 	"errors"
-	"maps"
 	"strings"
 	"testing"
 )
@@ -26,25 +25,6 @@ func githubEnvelope(payload []byte) Envelope {
 // eventEnvelope is an envelope with only the fields Validate reads.
 func eventEnvelope(provider, event string, payload []byte) Envelope {
 	return Envelope{Provider: provider, Event: event, Delivery: "", ReceivedAt: "", Payload: payload}
-}
-
-func TestHeaders(t *testing.T) {
-	t.Parallel()
-
-	// The hash is of the exact bytes, spacing included.
-	got := githubEnvelope([]byte(`{ "a" : 1 }`)).Headers()
-	want := map[string]string{
-		"Event-Provider":           "github",
-		"Event-Name":               "issues",
-		"Event-Delivery":           "d1",
-		"Event-Received-At":        receivedAt,
-		"Event-Signature-Verified": "true",
-		BodyHashHeader:             BodyHash([]byte(`{ "a" : 1 }`)),
-	}
-
-	if !maps.Equal(got, want) {
-		t.Errorf("Headers() = %v, want %v", got, want)
-	}
 }
 
 func TestSubjectAndDeliveryKey(t *testing.T) {

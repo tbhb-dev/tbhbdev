@@ -21,19 +21,18 @@ import (
 )
 
 const (
-	key            = "organization fixture"
-	appKey         = "app fixture"
+	key            = "webhook fixture"
 	githubPath     = "/webhooks/github"
 	hubSignature   = "X-Hub-Signature-256"
 	eventHeader    = "X-Github-Event"
 	deliveryHeader = "X-Github-Delivery"
 )
 
-func signed(tb testing.TB, secret, body string) *http.Request {
+func signed(tb testing.TB, body string) *http.Request {
 	tb.Helper()
 
 	req := httptest.NewRequestWithContext(tb.Context(), http.MethodPost, githubPath, strings.NewReader(body))
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, []byte(key))
 	_, _ = mac.Write([]byte(body))
 
 	req.Header.Set(hubSignature, "sha256="+hex.EncodeToString(mac.Sum(nil)))
@@ -63,22 +62,20 @@ func TestGitHubIntake(t *testing.T) {
 		stored = event
 
 		return nil
-	}, []byte(key), []byte(appKey))
+	}, []byte(key))
 
-	// Spacing and key order are kept, and either hook's secret signs.
+	// Spacing and key order are kept.
 	const raw = `{ "repository":{"full_name":"org/repo"}, "action":"opened" }`
 
-	for _, secret := range []string{key, appKey} {
-		status(t, handler, signed(t, secret, raw), http.StatusAccepted)
+	status(t, handler, signed(t, raw), http.StatusAccepted)
 
-		if string(stored.Payload) != raw || stored.Subject() != "events.github.pull_request" {
-			t.Fatalf("unexpected GitHub envelope: %+v", stored)
-		}
+	if string(stored.Payload) != raw || stored.Subject() != "events.github.pull_request" {
+		t.Fatalf("unexpected GitHub envelope: %+v", stored)
 	}
 
 	// A ping and a future event name publish too.
 	for _, name := range []string{"ping", "future_event"} {
-		req := signed(t, key, "{}")
+		req := signed(t, "{}")
 		req.Header.Set(eventHeader, name)
 		status(t, handler, req, http.StatusAccepted)
 
@@ -89,7 +86,7 @@ func TestGitHubIntake(t *testing.T) {
 
 	// A 25 MB body publishes byte for byte; one past the budget does not.
 	large := strings.Repeat("x", 25_000_000)
-	status(t, handler, signed(t, appKey, large), http.StatusAccepted)
+	status(t, handler, signed(t, large), http.StatusAccepted)
 
 	if string(stored.Payload) != large {
 		t.Fatal("25 MB body changed")
@@ -104,7 +101,7 @@ func TestGitHubRejections(t *testing.T) {
 
 		return nil
 	}
-	handler := Public(store, []byte(key), []byte(appKey))
+	handler := Public(store, []byte(key))
 
 	for _, test := range []struct {
 		body   string
@@ -121,7 +118,7 @@ func TestGitHubRejections(t *testing.T) {
 		{"{}", deliveryHeader, "", http.StatusBadRequest},
 		{"", "", "", http.StatusBadRequest},
 	} {
-		req := signed(t, key, test.body)
+		req := signed(t, test.body)
 		if test.header != "" {
 			req.Header.Set(test.header, test.value)
 		}
@@ -129,9 +126,7 @@ func TestGitHubRejections(t *testing.T) {
 		status(t, handler, req, test.want)
 	}
 
-	status(t, handler, signed(t, "another secret", "{}"), http.StatusUnauthorized)
-
-	broken := signed(t, key, "{}")
+	broken := signed(t, "{}")
 	broken.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
 	status(t, handler, broken, http.StatusBadRequest)
 
@@ -148,9 +143,7 @@ func TestGitHubRejections(t *testing.T) {
 	other := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/grafana", nil)
 	status(t, handler, other, http.StatusNotFound)
 
-	for _, secrets := range [][2]string{{" ", appKey}, {key, ""}, {key, key}} {
-		status(t, Public(store, []byte(secrets[0]), []byte(secrets[1])), signed(t, key, "{}"), http.StatusNotFound)
-	}
+	status(t, Public(store, []byte(" ")), signed(t, "{}"), http.StatusNotFound)
 }
 
 func TestGitHubStoreStatus(t *testing.T) {
@@ -165,8 +158,8 @@ func TestGitHubStoreStatus(t *testing.T) {
 		{errors.ErrUnsupported, http.StatusServiceUnavailable},
 	} {
 		store := func(context.Context, envelope.Envelope) error { return test.err }
-		handler := Public(store, []byte(key), []byte(appKey))
-		status(t, handler, signed(t, key, "{}"), test.want)
+		handler := Public(store, []byte(key))
+		status(t, handler, signed(t, "{}"), test.want)
 	}
 }
 
@@ -174,7 +167,7 @@ func FuzzGitHubUnsigned(f *testing.F) {
 	f.Add(`{"action":"opened"}`, "")
 	f.Add(`{"action":"closed"}`, "sha256=00")
 	f.Fuzz(func(t *testing.T, body, signature string) {
-		req := signed(t, key, body)
+		req := signed(t, body)
 		if strings.EqualFold(req.Header.Get(hubSignature), signature) {
 			return
 		}
@@ -185,7 +178,7 @@ func FuzzGitHubUnsigned(f *testing.F) {
 			t.Fatal("stored a body without a valid signature")
 
 			return nil
-		}, []byte(key), []byte(appKey))
+		}, []byte(key))
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 	})
 }

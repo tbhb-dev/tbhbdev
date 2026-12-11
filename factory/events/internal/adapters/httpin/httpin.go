@@ -11,7 +11,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -22,19 +21,17 @@ import (
 var _ error = (*http.MaxBytesError)(nil)
 
 type githubWebhook struct {
-	store   intake.Store
-	secrets [][]byte
+	store  intake.Store
+	secret []byte
 }
 
-// Public returns the GitHub handler for the public listener. It accepts a
-// request signed with the organization hook's secret or the App hook's secret.
-// The two secrets must be set and distinct, or the route stays off.
-func Public(store intake.Store, organization, app []byte) http.Handler {
-	if len(bytes.TrimSpace(organization)) == 0 || len(bytes.TrimSpace(app)) == 0 || bytes.Equal(organization, app) {
+// Public returns the GitHub handler for the public listener.
+func Public(store intake.Store, secret []byte) http.Handler {
+	if len(bytes.TrimSpace(secret)) == 0 {
 		return http.NotFoundHandler()
 	}
 
-	return githubWebhook{store: store, secrets: [][]byte{bytes.Clone(organization), bytes.Clone(app)}}
+	return githubWebhook{store: store, secret: bytes.Clone(secret)}
 }
 
 func (h githubWebhook) ServeHTTP(response http.ResponseWriter, request *http.Request) {
@@ -52,10 +49,6 @@ func (h githubWebhook) ServeHTTP(response http.ResponseWriter, request *http.Req
 	}
 
 	response.WriteHeader(status)
-}
-
-func (h githubWebhook) verified(body, digest []byte) bool {
-	return slices.ContainsFunc(h.secrets, func(secret []byte) bool { return intake.CheckMAC(secret, body, digest) })
 }
 
 func (h githubWebhook) ingest(response http.ResponseWriter, request *http.Request) int {
@@ -84,7 +77,7 @@ func (h githubWebhook) ingest(response http.ResponseWriter, request *http.Reques
 		return http.StatusBadRequest
 	}
 
-	if !h.verified(body, digest) {
+	if !intake.CheckMAC(h.secret, body, digest) {
 		return http.StatusUnauthorized
 	}
 
