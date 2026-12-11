@@ -259,3 +259,12 @@ def test_the_acme_volume_is_owned_by_the_traefik_user_before_start(
     assert init["restart"] == "no"
     assert init["network_mode"] == "none"
     assert init["cap_drop"] == ["ALL"]
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_traefik_trusts_the_root_installed_beside_its_config(
+    tmp_path: Path, environment: str
+) -> None:
+    service = _compose(tmp_path, environment)["services"]["traefik"]
+    # The config directory mounts at /etc/traefik, where the play installs the root.
+    assert service["environment"]["LEGO_CA_CERTIFICATES"] == "/etc/traefik/root_ca.crt"
