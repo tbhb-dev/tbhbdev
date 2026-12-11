@@ -102,6 +102,7 @@ services:
       TEMPORAL_TLS_SERVER_NAME: temporal
       TEMPORAL_TLS_ENABLE_HOST_VERIFICATION: "true"
       TEMPORAL_DISABLE_WRITE_ACTIONS: "true"
+      TEMPORAL_DEFAULT_NAMESPACE: factory
 
   ui-tls:
     <<: *hardening

@@ -18,6 +18,5 @@ ensure_namespace() {
   temporal operator namespace create --namespace "$name" --retention "$retention" "$@"
 }
 
-ensure_namespace workflows 14d
-ensure_namespace sandbox 1d
-ensure_namespace host-health 1d
+ensure_namespace factory 72h
+ensure_namespace host-health 72h
