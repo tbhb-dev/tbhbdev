@@ -225,10 +225,7 @@ func compare(stored jetstream.Message, subject, event, delivery string, body []b
 	}
 
 	if !bytes.Equal(stored.Body, body) {
-		problems = append(
-			problems,
-			fmt.Sprintf("body of %d bytes differs from the %d bytes sent", len(stored.Body), len(body)),
-		)
+		problems = append(problems, fmt.Sprintf("body %d bytes, want %d", len(stored.Body), len(body)))
 	}
 
 	return problems
