@@ -34,6 +34,7 @@ components:
   # Domain: state and policy with no transport.
   domain: {in: internal/domain/health}
   intake: {in: internal/domain/intake}
+  redelivery: {in: internal/domain/redelivery}
 
 deps:
   wiring: {mayDependOn: [wiring, leaf, serve], canUse: [cobra, support]}
@@ -44,4 +45,5 @@ deps:
   jetstream: {mayDependOn: [domain, intake, public], canUse: [nats]}
   domain: {mayDependOn: [domain]}
   intake: {mayDependOn: [public], canUse: [support]}
+  redelivery: {mayDependOn: [redelivery]}
   public: {mayDependOn: [public]}

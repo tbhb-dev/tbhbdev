@@ -12,7 +12,10 @@ go_library(
     srcs = ["httpin.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/events/internal/adapters/httpin",
     visibility = ["//factory/events:__subpackages__"],
-    deps = ["//factory/events/internal/domain/intake"],
+    deps = [
+        "//factory/events/envelope",
+        "//factory/events/internal/domain/intake",
+    ],
 )
 
 go_test(
