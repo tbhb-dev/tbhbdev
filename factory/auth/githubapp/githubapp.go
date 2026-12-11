@@ -9,7 +9,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +26,7 @@ const (
 	requestTimeout   = 30 * time.Second
 	maxTokenResponse = 1 << 20
 	maxLifetime      = math.MaxInt64 / int64(time.Second)
+	refreshTokenKey  = "refresh_token"
 )
 
 // ErrBadRefreshToken indicates GitHub rejected a refresh token and sign-in is needed.
@@ -91,15 +92,17 @@ func (c *Client) Exchange(ctx context.Context, code, verifier string, now time.T
 // tokens together, since GitHub rotates the refresh token on every successful use.
 func (c *Client) Refresh(ctx context.Context, refreshToken string, now time.Time) (Tokens, error) {
 	return c.requestTokens(ctx, url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {refreshToken},
+		"grant_type":    {refreshTokenKey},
+		refreshTokenKey: {refreshToken},
 	}, now)
 }
 
 // Revoke deletes one user access token using the GitHub App credentials.
 func (c *Client) Revoke(ctx context.Context, accessToken string) error {
-	//nolint:errcheck,errchkjson // String maps always encode.
-	body, _ := json.Marshal(map[string]string{"access_token": accessToken})
+	body, err := json.Marshal(map[string]string{"access_token": accessToken})
+	if err != nil {
+		return fmt.Errorf("encode GitHub token deletion: %w", err)
+	}
 
 	endpoint := apiURL + "/applications/" + url.PathEscape(c.clientID) + "/token"
 
@@ -116,22 +119,14 @@ func (c *Client) Revoke(ctx context.Context, accessToken string) error {
 	if err != nil {
 		return fmt.Errorf("delete GitHub token: %w", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck // A close error cannot change the deletion status.
+
+	closeErr := resp.Body.Close()
 
 	if resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("%w: HTTP %d", errRevoke, resp.StatusCode)
+		return errors.Join(fmt.Errorf("%w: HTTP %d", errRevoke, resp.StatusCode), closeErr)
 	}
 
 	return nil
-}
-
-//nolint:tagliatelle // GitHub defines these JSON field names.
-type tokenResponse struct {
-	AccessToken           string `json:"access_token"`
-	RefreshToken          string `json:"refresh_token"`
-	Error                 string `json:"error"`
-	ExpiresIn             int64  `json:"expires_in"`
-	RefreshTokenExpiresIn int64  `json:"refresh_token_expires_in"`
 }
 
 func (c *Client) requestTokens(ctx context.Context, form url.Values, now time.Time) (Tokens, error) {
@@ -152,25 +147,35 @@ func (c *Client) requestTokens(ctx context.Context, form url.Values, now time.Ti
 	if err != nil {
 		return Tokens{}, fmt.Errorf("request GitHub tokens: %w", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck // A close error cannot invalidate a decoded token pair.
 
-	var reply tokenResponse
+	var reply Tokens
 
-	err = json.NewDecoder(io.LimitReader(resp.Body, maxTokenResponse)).Decode(&reply)
-	if err == nil && reply.Error == "bad_refresh_token" {
+	var replyError string
+
+	var accessSeconds, refreshSeconds int64
+
+	// The decoder reuses these typed destinations for the matching GitHub fields.
+	err = json.UnmarshalRead(io.LimitReader(resp.Body, maxTokenResponse), &map[string]any{
+		"access_token":             &reply.AccessToken,
+		refreshTokenKey:            &reply.RefreshToken,
+		"error":                    &replyError,
+		"expires_in":               &accessSeconds,
+		"refresh_token_expires_in": &refreshSeconds,
+	})
+	closeErr := resp.Body.Close()
+
+	if err == nil && replyError == "bad_refresh_token" {
 		return Tokens{}, ErrBadRefreshToken
 	}
 
-	if resp.StatusCode != http.StatusOK || err != nil || reply.Error != "" ||
-		reply.AccessToken == "" || reply.RefreshToken == "" || reply.ExpiresIn <= 0 || reply.ExpiresIn > maxLifetime ||
-		reply.RefreshTokenExpiresIn <= 0 || reply.RefreshTokenExpiresIn > maxLifetime {
-		return Tokens{}, fmt.Errorf("%w: HTTP %d", ErrInvalidResponse, resp.StatusCode)
+	if resp.StatusCode != http.StatusOK || err != nil || replyError != "" ||
+		reply.AccessToken == "" || reply.RefreshToken == "" || accessSeconds <= 0 || accessSeconds > maxLifetime ||
+		refreshSeconds <= 0 || refreshSeconds > maxLifetime {
+		return Tokens{}, errors.Join(fmt.Errorf("%w: HTTP %d", ErrInvalidResponse, resp.StatusCode), closeErr)
 	}
 
-	return Tokens{
-		AccessToken:    reply.AccessToken,
-		RefreshToken:   reply.RefreshToken,
-		AccessExpires:  now.Add(time.Duration(reply.ExpiresIn) * time.Second),
-		RefreshExpires: now.Add(time.Duration(reply.RefreshTokenExpiresIn) * time.Second),
-	}, nil
+	reply.AccessExpires = now.Add(time.Duration(accessSeconds) * time.Second)
+	reply.RefreshExpires = now.Add(time.Duration(refreshSeconds) * time.Second)
+
+	return reply, nil
 }

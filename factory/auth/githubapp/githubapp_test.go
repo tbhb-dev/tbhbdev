@@ -5,6 +5,7 @@ package githubapp_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -147,11 +148,14 @@ func TestRevoke(t *testing.T) {
 type stubTransport func(*http.Request) (int, string)
 
 func (stub stubTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	status, body := stub(req)
 	if req.Body != nil {
-		defer req.Body.Close() //nolint:errcheck // Requests use in-memory readers with a no-op close.
+		err := req.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("close stub request body: %w", err)
+		}
 	}
 
-	status, body := stub(req)
 	resp := new(http.Response)
 	resp.StatusCode = status
 	resp.Body = io.NopCloser(strings.NewReader(body))
