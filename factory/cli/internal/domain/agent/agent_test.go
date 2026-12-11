@@ -73,6 +73,10 @@ func TestJudgeSwapCases(t *testing.T) {
 		{"load", "4 4 12582912 6291456 0 0 - -", "", "a: load 4 >= limit 4" + suffix},
 		{"transport failure", "down", "", "a: cannot read host limits: connection refused" + suffix},
 		{"unreadable", "nonsense", "", "a: cannot read host limits: unparsable output" + suffix},
+		{
+			"unfit without a reading", "unfit", "",
+			"a: cannot read host limits: unparsable output" + suffix + "\nwarning: a: host fitness check failed",
+		},
 	}
 
 	for _, testCase := range cases {

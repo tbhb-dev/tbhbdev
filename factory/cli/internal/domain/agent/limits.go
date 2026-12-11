@@ -89,7 +89,7 @@ func splitProbe(text string) (reading, int, bool, error) {
 		lines = lines[:len(lines)-1]
 	}
 
-	if len(lines) > maxProbeLines {
+	if len(lines) == 0 || len(lines) > maxProbeLines {
 		return reading{}, 0, unfit, errUnparsable
 	}
 
