@@ -241,6 +241,7 @@ filegroup(
     visibility = [
         "//factory/cli/tests:__pkg__",
         "//factory/cli/tests/integration/monorepo:__pkg__",
+        "//factory/cli/tests/integration/review:__pkg__",
     ],
 )
 
