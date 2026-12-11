@@ -57,6 +57,15 @@ repos:
           bash -c 'mise exec -- bazelisk run @tbhb_rules//lint:gitleaks_text < "$1"' --
         stages: [commit-msg]
         always_run: true
+      # The message body goes through Vale with the rules `pr check` uses. The
+      # section in .vale.ini skips the trailer lines the identity hook adds.
+      - id: vale-commit-msg
+        name: vale (commit message)
+        language: system
+        entry: >-
+          bash -c 'mise exec -- vale --path=COMMIT_EDITMSG < "$1"' --
+        stages: [commit-msg]
+        always_run: true
       - id: conventional-commits
         name: Conventional Commits
         language: system
