@@ -91,7 +91,7 @@ The [time standard](time.md) covers stored times in files and payloads, and the 
 Reviewers check each migration and each data access change against this page. A finding cites the rule ID.
 Each project with migrations needs a test in its repository's build that meets `database-038` and `database-039`.
 
-Two Bazel tests take over parts of the review. `//factory/db:squawk_test` lints the module's migration files with Squawk, and covers the rules whose `enforced_by` cites a Squawk rule. It doesn't check that a concurrent index build sits alone in its file.
+`//factory/db:squawk_test` lints the module's migration files with Squawk, and covers the rules whose `enforced_by` cites a Squawk rule. It can't tell whether a `CONCURRENTLY` statement is alone in its file.
 `//factory/db/internal/schema:schema_test` applies every migration to Postgres and then reads `pg_catalog`. It checks constraint and index names, and it looks for an index on each foreign key and for a `created_at` column.
 Postgres truncates a name past 63 bytes without an error, so no check sees it, and `database-001` stays with review.
 
