@@ -338,7 +338,7 @@ def test_the_refusal_names_the_host_and_the_heal_cause(
         os=LINUX.os, ignore_limits=False, profile="build", account=None
     )
     with pytest.raises(Invalid, match=r"host limits; host-1: network down"):
-        hosts.select_exec_host(config, args, 1e9)
+        hosts.select_launch_host(config, args, 1e9)
 
 
 @pytest.mark.parametrize("mismatch", [None, "version mismatch"])
@@ -415,12 +415,12 @@ def test_auto_selection_warns_about_an_unfit_host(
     args = argparse.Namespace(
         os=LINUX.os, ignore_limits=False, profile="build", account=None
     )
-    assert hosts.select_exec_host(config, args, 1e9)[0] == candidate
+    assert hosts.select_launch_host(config, args, 1e9)[0] == candidate
     assert "host fitness check failed" in capsys.readouterr().err
 
     args.ignore_limits = True
     with pytest.raises(Invalid, match="--ignore-limits requires --host"):
-        hosts.select_exec_host(config, args, 1e9)
+        hosts.select_launch_host(config, args, 1e9)
 
 
 def test_selection_without_heal_skips_the_unreachable_and_names_each_refusal(
@@ -444,11 +444,11 @@ def test_selection_without_heal_skips_the_unreachable_and_names_each_refusal(
         os=LINUX.os, ignore_limits=False, profile="build", account=None
     )
     both = dataclasses.replace(CONFIG, hosts=(off, down, up))
-    assert hosts.select_exec_host(both, args, 1e9, heal=False)[0].name == "host-up"
+    assert hosts.select_launch_host(both, args, 1e9, heal=False)[0].name == "host-up"
     few = dataclasses.replace(CONFIG, hosts=(off, down))
     refused = r"host-off: auto_select is off.*host-down"
     with pytest.raises(hosts.NoHostError, match=refused):
-        hosts.select_exec_host(few, args, 1e9, heal=False)
+        hosts.select_launch_host(few, args, 1e9, heal=False)
 
 
 def _ranked(

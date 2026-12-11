@@ -17,7 +17,7 @@ from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions.cli_bundle import pack
 from tbhbdev.agent.driver import launch as coordinator
 from tbhbdev.agent.driver import version_heal
-from tbhbdev.agent.launch import usage
+from tbhbdev.agent.launch import ship, usage
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.agent_driver import (
@@ -30,6 +30,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from pytest_mock import MockerFixture
+
+    from tbhbdev.agent.launch.decisions.metadata import Run
 
 
 def test_default_launch_sends_unsandboxed_request(
@@ -402,24 +404,25 @@ def test_transfer_error_checks_owner_before_retaining_metadata(
     transferred: bool,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    original = transport.stream
+    original = ship.send
 
-    def fail(
+    def fail(  # noqa: PLR0913, PLR0917 -- the shipped signature
         config: model.Settings,
         host: model.Host,
-        name: str,
-        *,
+        run: Run,
+        bundle: bytes,
         inputs: transport.Inputs,
         timeout: float,
+        scan_config: str,
     ) -> None:
         if transferred:
-            original(config, host, name, inputs=inputs, timeout=timeout)
+            original(config, host, run, bundle, inputs, timeout, scan_config)
         else:
             remote.configure(ssh=[{"rc": 255}])
         message = "lost transfer reply"
         raise ssh.TransportError(message)
 
-    mocker.patch.object(transport, "stream", autospec=True, side_effect=fail)
+    mocker.patch.object(ship, "send", autospec=True, side_effect=fail)
     assert launch(remote) == 75
     assert metadata.metadata_path("sample").exists()
     assert capsys.readouterr() == (
