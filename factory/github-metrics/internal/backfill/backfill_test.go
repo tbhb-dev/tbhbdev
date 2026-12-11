@@ -17,8 +17,8 @@ import (
 
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/backfill"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 )
 
 type fakeTokens struct{}

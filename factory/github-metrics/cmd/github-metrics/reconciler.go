@@ -20,11 +20,11 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
 	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/worker"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/ghclient"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/store"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/reconcile"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/recorder"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/worker"
 )
 
 const (

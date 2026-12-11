@@ -13,15 +13,15 @@ components:
   cmd: {in: cmd/github-metrics}
   backfill: {in: internal/backfill}
   deploy: {in: deploy}
-  ghclient: {in: internal/ghclient}
-  receiver: {in: internal/receiver}
-  reconcile: {in: internal/reconcile}
-  recorder: {in: internal/recorder}
-  review: {in: internal/review}
-  store: {in: internal/store}
-  telemetry: {in: internal/telemetry}
+  ghclient: {in: internal/adapters/ghclient}
+  receiver: {in: internal/adapters/receiver}
+  reconcile: {in: internal/domain/reconcile}
+  recorder: {in: internal/domain/recorder}
+  review: {in: internal/domain/review}
+  store: {in: internal/adapters/store}
+  telemetry: {in: internal/adapters/telemetry}
   version: {in: internal/version}
-  worker: {in: internal/worker}
+  worker: {in: internal/domain/worker}
 
 vendors:
   ghsupport: {in: go.tbhb.dev/tbhbdev/factory/support/github}

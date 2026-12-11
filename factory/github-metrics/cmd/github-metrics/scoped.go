@@ -9,8 +9,8 @@ import (
 
 	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/worker"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/receiver"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/worker"
 )
 
 // scopedRecorder drops queued deliveries from repositories outside the

@@ -50,13 +50,13 @@ import (
 
 	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/telemetry"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/worker"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/ghclient"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/receiver"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/store"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/telemetry"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/reconcile"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/recorder"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/worker"
 )
 
 const (
