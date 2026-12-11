@@ -84,12 +84,11 @@ func TestCreateSendsTheIssue(t *testing.T) {
 
 	srv := newRig(t, http.StatusOK)
 
-	got, err := srv.client.Write(t.Context(), contentports.Payload{
-		Title: "t",
-		Body:  "body",
-		Ref:   contentports.Ref{Owner: "o", Repo: "n", Number: 0},
-		Seen:  [32]byte{},
-	})
+	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
+
+	payload := contentports.Payload{Title: "t", Body: "body", Ref: ref, Seen: [32]byte{}}
+
+	got, err := srv.client.Write(t.Context(), payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,3 +163,12 @@ func TestAuthFailureCarriesTheAuthCode(t *testing.T) {
 		t.Fatalf("err = %v, want content.auth", err)
 	}
 }
+
+// fakeTransport is the hand-written double of contentports.Transport; only Write is stubbed.
+type fakeTransport struct{ contentports.Transport }
+
+func (fakeTransport) Write(context.Context, contentports.Payload) (contentports.Result, error) {
+	return contentports.Result{}, context.Canceled
+}
+
+var _ contentports.Transport = fakeTransport{Transport: nil}

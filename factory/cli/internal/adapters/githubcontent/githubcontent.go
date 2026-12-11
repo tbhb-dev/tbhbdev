@@ -160,7 +160,7 @@ func (c *Client) read(ctx context.Context, ref contentports.Ref) (liveIssue, *gi
 
 	req, err := c.api.NewRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		return liveIssue{}, nil, toolError(err)
+		return liveIssue{}, nil, &contentports.Error{Code: contentports.CodeTool, Cause: err}
 	}
 
 	var live liveIssue
@@ -173,10 +173,6 @@ func (c *Client) read(ctx context.Context, ref contentports.Ref) (liveIssue, *gi
 	return live, resp, nil
 }
 
-func toolError(err error) error {
-	return &contentports.Error{Code: contentports.CodeTool, Cause: err}
-}
-
 // classify turns a failed response into the content error that carries its code.
 func classify(resp *github.Response, err error) error {
 	if resp != nil && resp.Response != nil &&
@@ -187,5 +183,5 @@ func classify(resp *github.Response, err error) error {
 		}
 	}
 
-	return toolError(err)
+	return &contentports.Error{Code: contentports.CodeTool, Cause: err}
 }
