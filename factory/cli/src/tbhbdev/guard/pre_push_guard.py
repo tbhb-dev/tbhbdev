@@ -19,7 +19,7 @@ from http.client import HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev import userconfig
+from tbhbdev import run_log, userconfig
 from tbhbdev.config import host_names, loader
 from tbhbdev.gh_app.shim import RUN_NAME_ENV, agent_operation, session_root
 from tbhbdev.guard import push_rules as rules
@@ -27,7 +27,7 @@ from tbhbdev.guard.payload import Refusal
 from tbhbdev.guard.signing_keys import public_keys
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.run_telemetry.refusals import send_refusal
-from tbhbdev.support import preflight_gate, run_log
+from tbhbdev.support import preflight_gate
 from tbhbdev.support.git import git, is_tbhb_dev_url
 from tbhbdev.support.process import run
 

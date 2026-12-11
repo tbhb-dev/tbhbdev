@@ -16,6 +16,7 @@ from tbhbdev.install.git.hooks import require_git_hooks
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
+from tbhbdev import run_log
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import draft_io as pr_draft_io
 from tbhbdev.pull_request import github as pr_github
@@ -44,7 +45,7 @@ from tbhbdev.pull_request.tools import (
     GITLEAKS,
     SCC,
 )
-from tbhbdev.support import preflight_gate, run_log
+from tbhbdev.support import preflight_gate
 
 
 def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
@@ -106,7 +107,11 @@ def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
             pr_attribution.branch_trailers(pr_repository.base_of(checked.meta)),
             line,
         )
-        pr_publish.post_text(checked.title, body, pr_repository.base_visibility())
+        try:
+            pr_publish.post_text(checked.title, body, pr_repository.base_visibility())
+        except SystemExit as exc:
+            run_log.record_refusal("pr create", str(exc))
+            raise
         argv = [GH, "pr", "create", "--title", checked.title, "--body-file", "-"]
         argv += gh_args(checked.meta, pr_repository.base_of(checked.meta))
         return pr_publish.create_pr(argv, body, root, dry_run=args.dry_run)

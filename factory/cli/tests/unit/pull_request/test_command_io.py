@@ -250,6 +250,25 @@ def test_create_scans_under_the_private_bundle_and_calls_gh(
     ]  # fmt: skip
 
 
+def test_create_logs_a_secret_scan_refusal(
+    world: World,
+    shipped_config: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "run.log"
+    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    shipped_config.write_text('[extend]\npath = ".gitleaks.toml"\n')
+    write_draft(world)
+
+    with pytest.raises(SystemExit, match="canary"):
+        run_main("create")
+
+    (line,) = log.read_text(encoding="utf-8").splitlines()
+    assert line.startswith("refusal: pr create: ")
+    assert "sample.scan.toml has no rule" in line
+
+
 @pytest.mark.parametrize("context", ["session", "account"])
 def test_agent_create_refuses_when_hooks_are_disabled(
     world: World,

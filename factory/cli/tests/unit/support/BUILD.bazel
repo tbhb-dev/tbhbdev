@@ -51,17 +51,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_run_log",
-    srcs = ["test_run_log.py"],
-    imports = ["../.."],
-    pyi_deps = ["@cli_pip//pytest"],
-    deps = [
-        "//factory/cli/src/tbhbdev/support:run_log",
-        "//factory/cli/tests:conftest",
-    ],
-)
-
-cli_py_test(
     name = "test_preflight_gate_io",
     srcs = ["test_preflight_gate_io.py"],
     imports = ["../.."],

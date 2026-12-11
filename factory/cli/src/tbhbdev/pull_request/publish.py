@@ -5,6 +5,7 @@
 import sys
 from typing import TYPE_CHECKING
 
+from tbhbdev import run_log
 from tbhbdev.guard import secret_scan
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import opened
@@ -15,7 +16,6 @@ from tbhbdev.pull_request.publication import (
     existing_pr_problem,
 )
 from tbhbdev.pull_request.tools import GH, GITLEAKS
-from tbhbdev.support import run_log
 
 if TYPE_CHECKING:
     from collections.abc import Callable

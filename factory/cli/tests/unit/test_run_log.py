@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from tbhbdev.support import run_log
+from tbhbdev import run_log
 
 if TYPE_CHECKING:
     from pathlib import Path

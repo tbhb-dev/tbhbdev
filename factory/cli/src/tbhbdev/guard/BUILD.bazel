@@ -167,6 +167,7 @@ cli_py_library(
         ":payload",
         ":push_rules",
         ":signing_keys",
+        "//factory/cli/src/tbhbdev:run_log",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/config:host_names",
         "//factory/cli/src/tbhbdev/config:loader",
@@ -176,7 +177,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:preflight_gate",
         "//factory/cli/src/tbhbdev/support:process",
-        "//factory/cli/src/tbhbdev/support:run_log",
     ],
 )
 
