@@ -391,7 +391,7 @@ func runHealthcheck(addr string, stderr io.Writer) int {
 
 	writer, resolveErr := output.Resolve(nil, output.Plain, nil, streams)
 	if resolveErr == nil {
-		_ = writer.Diagnostic(err) //nolint:errcheck // A failed diagnostic write cannot change the exit code.
+		_ = writer.Diagnostic(err)
 	}
 
 	return 1
@@ -401,7 +401,7 @@ func runHealthcheck(addr string, stderr io.Writer) int {
 func probe(addr string) error {
 	url, err := receiver.HealthURL(addr)
 	if err != nil {
-		return err //nolint:wrapcheck // The error already names the listen address.
+		return fmt.Errorf("health check: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
