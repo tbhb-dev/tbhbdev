@@ -8,14 +8,17 @@ import ipaddress
 import json
 from pathlib import Path
 
-# Each router: its path prefix, service URL, priority, and Temporal UI flag.
-# The web API prefix takes precedence over the general API and web routes.
+# Each router: its path rule, service URL, priority, and Temporal UI flag.
+# The BFF paths take precedence over the catch-all web router.
 ROUTERS = {
-    "web": ("", "http://caddy:8080", 1, False),
-    "frontend": ("/api/v1/", "http://frontend:8080", 20, False),
-    "api": ("/api", "http://api:8000", 10, False),
-    "events": ("/events", "http://events:8000", 10, False),
-    "auth": ("/auth", "http://auth:8000", 10, False),
+    "web": ("", "http://web:3000", 1, False),
+    "bff": (
+        "(PathPrefix(`/api/v1/`) || Path(`/api/v1`) || PathPrefix(`/auth/`))",
+        "http://bff-web:8080",
+        10,
+        False,
+    ),
+    "events": ("PathPrefix(`/events`)", "http://events:8000", 10, False),
     "temporal-ui": ("", "http://temporal-ui:8080", 1, True),
 }
 
@@ -54,7 +57,7 @@ def routes(domain: str, cert_mode: str, temporal_host: str) -> dict[str, object]
     """The file routes of one environment."""
     routers: dict[str, object] = {}
     services: dict[str, object] = {}
-    for name, (prefix, url, priority, is_ui) in ROUTERS.items():
+    for name, (path_rule, url, priority, is_ui) in ROUTERS.items():
         host = temporal_host if is_ui else domain
         # A wildcard router names the wildcard, so each route owns its certificate.
         domains = (
@@ -64,8 +67,7 @@ def routes(domain: str, cert_mode: str, temporal_host: str) -> dict[str, object]
         )
         tls = {"certResolver": "dns", "domains": domains}
         routers[name] = {
-            "rule": f"Host(`{host}`)"
-            + (f" && PathPrefix(`{prefix}`)" if prefix else ""),
+            "rule": f"Host(`{host}`)" + (f" && {path_rule}" if path_rule else ""),
             "entryPoints": ["websecure"],
             "service": name,
             "tls": tls,
