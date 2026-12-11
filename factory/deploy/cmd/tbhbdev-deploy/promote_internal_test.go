@@ -23,6 +23,8 @@ type promoteFixture struct {
 	applied map[string]result
 	// releaseRequests counts requests to the releases list.
 	releaseRequests int
+	// onApplied runs while the applied request is in flight.
+	onApplied func()
 }
 
 // newFixture serves a release list for the api and web components. A component
@@ -43,7 +45,12 @@ func newFixture(t *testing.T, image string, bare ...string) *promoteFixture {
 	}
 	mux.HandleFunc("/releases", func(w http.ResponseWriter, _ *http.Request) { f.releaseRequests++; _ = json.NewEncoder(w).Encode(releases) })
 	mux.HandleFunc("/asset/", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintf(w, `{"image":%q}`, image) })
-	mux.HandleFunc("/applied", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(f.applied) })
+	mux.HandleFunc("/applied", func(w http.ResponseWriter, _ *http.Request) {
+		if f.onApplied != nil {
+			f.onApplied()
+		}
+		_ = json.NewEncoder(w).Encode(f.applied)
+	})
 	dir := t.TempDir()
 	keyFile := filepath.Join(dir, "key")
 	if err := os.WriteFile(keyFile, []byte(base64.StdEncoding.EncodeToString(make([]byte, ed25519.SeedSize))), 0600); err != nil {
@@ -162,5 +169,22 @@ func TestPromoteRequestsReleasesOncePerInterval(t *testing.T) {
 	}
 	if f.releaseRequests != 2 {
 		t.Errorf("releases requests after the interval = %d, want 2", f.releaseRequests)
+	}
+}
+
+func TestPromotePrdHoldDuringAppliedRequest(t *testing.T) {
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	f := newFixture(t, image)
+	f.applied = map[string]result{"api": {Image: image, Check: "passed"}, "web": {Image: image, Check: "passed"}}
+	f.onApplied = func() {
+		if err := os.WriteFile(filepath.Join(f.p.Dir, "hold-prd"), nil, 0600); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := f.p.promote(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.p.Dir, "prd.json")); !os.IsNotExist(err) {
+		t.Errorf("prd lock written after hold-prd appeared during the applied request: %v", err)
 	}
 }

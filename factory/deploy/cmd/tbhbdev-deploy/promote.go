@@ -108,8 +108,18 @@ func newestImage(releases []release, prefix string) (string, error) {
 	return "", fmt.Errorf("no release with tag prefix %s/v", prefix)
 }
 
+// held reports whether the hold-prd file exists, or the error that kept the
+// check from answering.
+func (p *promoter) held() (bool, error) {
+	_, err := os.Stat(filepath.Join(p.Dir, "hold-prd"))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return true, err
+}
+
 func (p *promoter) promotePrd() error {
-	if _, err := os.Stat(filepath.Join(p.Dir, "hold-prd")); !os.IsNotExist(err) {
+	if held, err := p.held(); held {
 		return err
 	}
 	data, err := os.ReadFile(filepath.Join(p.Dir, "dqt.json"))
@@ -129,6 +139,11 @@ func (p *promoter) promotePrd() error {
 		if got := applied[component]; got.Image != image || got.Check != "passed" {
 			return nil
 		}
+	}
+	// The operator can create hold-prd while the applied request runs, so check
+	// again right before publishing.
+	if held, err := p.held(); held {
+		return err
 	}
 	return p.writeLock("prd", lock.Images)
 }
