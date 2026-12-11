@@ -69,3 +69,10 @@ def test_services_reach_postgres_directly(monkeypatch: pytest.MonkeyPatch) -> No
     }
     for service in compose["services"].values():
         assert service["networks"] == ["postgres"]
+
+
+def test_services_run_under_runsc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMAGE", f"ghcr.io/tbhb-dev/tbhbdev-db@{DIGEST}")
+    runtimes = {name: s["runtime"] for name, s in render()["services"].items()}
+    assert runtimes == {"db": "runsc", "check": "runsc"}
+    assert "runc" not in COMPOSE.read_text().replace("runsc", "")
