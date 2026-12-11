@@ -275,3 +275,17 @@ def test_the_single_config_has_jetstream_on_and_no_routes() -> None:
     assert task["vars"]["node_class"] == "single"
     assert task["vars"]["routes"] == []
     assert task["vars"]["store_dir"] == "/data/jetstream"
+
+
+def test_the_ownership_step_uses_the_volume_name_compose_creates() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/single.yml").read_text())
+    (task,) = (
+        t
+        for t in tasks
+        if t["name"] == "single | Give the container user the data volume"
+    )
+    # Compose prefixes a volume with its project name, which is the container name.
+    assert (
+        "{{ nats_container_name }}_{{ nats_container_name }}-data:/data"
+        in task["ansible.builtin.command"]["argv"]
+    )

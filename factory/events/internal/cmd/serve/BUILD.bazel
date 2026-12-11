@@ -13,6 +13,6 @@ go_library(
     visibility = ["//factory/events:__subpackages__"],
     deps = [
         "//factory/events/internal/adapters/httpserver",
-        "//factory/events/internal/domain/intake",
+        "//factory/support/repofilter",
     ],
 )

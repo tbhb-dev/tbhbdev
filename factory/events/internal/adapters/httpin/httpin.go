@@ -14,10 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/tbhbdev/factory/events/envelope"
 	"go.tbhb.dev/tbhbdev/factory/events/internal/domain/intake"
 )
-
-const githubLimit = 6 << 20
 
 var _ error = (*http.MaxBytesError)(nil)
 
@@ -55,11 +54,11 @@ func (h githubWebhook) ServeHTTP(response http.ResponseWriter, request *http.Req
 func (h githubWebhook) ingest(response http.ResponseWriter, request *http.Request) int {
 	receivedAt := time.Now().UTC()
 
-	if request.ContentLength > githubLimit {
+	if request.ContentLength > envelope.MaxBody {
 		return http.StatusRequestEntityTooLarge
 	}
 
-	body, err := io.ReadAll(http.MaxBytesReader(response, request.Body, githubLimit))
+	body, err := io.ReadAll(http.MaxBytesReader(response, request.Body, envelope.MaxBody))
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 		return http.StatusRequestEntityTooLarge
 	}
