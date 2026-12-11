@@ -78,7 +78,7 @@ printf 'build.sh %s\\n' "$*" >> "$FAKE_DOCKER_LOG"
 """
 PROJECT_FILES = ["compose.yaml", "provision.sql", "serve.json"]
 BUILD_FILES = ["build.sh", "Dockerfile"]
-IMAGE = "shared-postgres:17"
+IMAGE = "shared-postgres:19"
 NETWORKS = ["backup", "temporal"]
 APP = ANSIBLE.parent / "apps" / "postgres"
 
@@ -711,6 +711,19 @@ def test_compose_runs_the_image_the_build_task_produces() -> None:
     compose = yaml.safe_load((APP / "compose.yaml").read_text())
     assert built_tag == IMAGE
     assert compose["services"]["postgres"]["image"] == built_tag
+
+
+def test_no_file_in_the_compose_project_or_role_names_the_17_image() -> None:
+    files = [
+        path
+        for root in (APP, ROLE)
+        for path in root.rglob("*")
+        if path.is_file() and "tests" not in path.relative_to(root).parts
+    ]
+    assert files
+    assert [
+        p for p in files if "shared-postgres:17" in p.read_text(errors="replace")
+    ] == []
 
 
 def test_no_all_zero_digest_ships_in_the_compose_project_or_role() -> None:

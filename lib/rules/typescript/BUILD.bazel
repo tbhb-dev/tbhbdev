@@ -54,6 +54,10 @@ copy_to_bin(
     srcs = [
         "knip_counter.mjs",
         "package.json",
+        "tsconfig/base.json",
+        "tsconfig/browser.json",
+        "tsconfig/node.json",
+        "tsconfig/worker.json",
     ],
     visibility = ["//visibility:public"],
 )

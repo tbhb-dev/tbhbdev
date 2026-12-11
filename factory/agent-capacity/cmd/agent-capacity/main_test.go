@@ -78,14 +78,12 @@ func TestProcess(t *testing.T) {
 		{versionLine, "", []string{versionCommand}, 0},
 		{"", invalidCommand, nil, 1},
 		{"", invalidCommand, []string{serveCommand, invalidInterval}, 1},
-		{"", "setup failed", []string{serveCommand}, 1},
 	} {
 		command := exec.CommandContext(t.Context(), executable, testCase.args...)
 
 		command.Env = append(
 			os.Environ(),
 			processTest+"=1",
-			"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL=unknown",
 			"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="+sink.URL,
 			"AGENT_CAPACITY_SPOOL_DIR="+t.TempDir(),
 		)
@@ -181,10 +179,28 @@ func TestParseInterval(t *testing.T) {
 	}
 }
 
+// quietRuntime returns the command runtime with its logs discarded and the default transport.
+func quietRuntime(t *testing.T) Runtime {
+	t.Helper()
+
+	return newRuntime(t.Context(), slog.New(slog.DiscardHandler), export.Options{Protocol: "", Endpoint: ""})
+}
+
+func TestRunReportsProviderSetupFailure(t *testing.T) {
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "malformed")
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
+	args := []string{serveCommand, "--spool-dir=" + t.TempDir()}
+
+	assert.Equal(t, 1, runtime.Run(t.Context(), args, io.Discard, logger))
+	assertLogs(t, &logs, "setup failed")
+}
+
 func TestRuntimeSetup(t *testing.T) {
 	t.Setenv("CODEX_HOME", "")
-	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "unknown")
-	t.Setenv("OTEL_SDK_DISABLED", "true")
 
 	previous := otel.GetErrorHandler()
 
@@ -192,7 +208,11 @@ func TestRuntimeSetup(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	runtime := newRuntime(t.Context(), slog.New(slog.NewJSONHandler(&logs, nil)))
+	runtime := newRuntime(
+		t.Context(),
+		slog.New(slog.NewJSONHandler(&logs, nil)),
+		export.Options{Protocol: "unknown", Endpoint: ""},
+	)
 	assert.Len(t, runtime.Registry(t.TempDir()), 3)
 	registry, registryErr := runtime.NewRegistry("", "primary")
 	require.NoError(t, registryErr)
@@ -262,7 +282,7 @@ func TestCodexRuntime(t *testing.T) {
 		var out, logs bytes.Buffer
 
 		logger := slog.New(slog.NewJSONHandler(&logs, nil))
-		runtime := newRuntime(t.Context(), logger)
+		runtime := newRuntime(t.Context(), logger, export.Options{Protocol: "", Endpoint: ""})
 		sdk := sdkmetric.NewMeterProvider()
 
 		t.Cleanup(func() { require.NoError(t, sdk.Shutdown(context.Background())) })

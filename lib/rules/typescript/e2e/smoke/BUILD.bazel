@@ -21,6 +21,25 @@ PROJECT = glob(
     ],
 )
 
+# The runtime overlays of @tbhb/tsconfig, each over a file that uses its own
+# ambient types: Workers' KVNamespace, the browser's document, Node's process.
+OVERLAYS = [
+    "worker_ok",
+    "browser_ok",
+    "node_ok",
+]
+
+[
+    tsc_test(
+        name = "tsc_overlay_{}_test".format(overlay),
+        # Node reads the module type from package.json.
+        srcs = ["package.json"] + glob(["proof/overlay/{}/**".format(overlay)]),
+        config = "proof/overlay/{}/tsconfig.json".format(overlay),
+        node_modules = [":node_modules"],
+    )
+    for overlay in OVERLAYS
+]
+
 exports_files(["src/greeting.test.ts"])
 
 tsc_test(
@@ -94,6 +113,33 @@ expect_failure_test(
     test = ":proof_tsc_type_error",
 )
 
+# Each overlay leaves the other runtimes' globals out.
+[
+    tsc_test(
+        name = "proof_tsc_overlay_" + overlay,
+        srcs = glob(["proof/overlay/{}/**".format(overlay)]),
+        config = "proof/overlay/{}/tsconfig.json".format(overlay),
+        node_modules = [":node_modules"],
+        tags = PROOF_TAGS,
+    )
+    for overlay in [
+        "worker_document",
+        "browser_process",
+    ]
+]
+
+expect_failure_test(
+    name = "proof_tsc_overlay_worker_document_fails",
+    pattern = "worker_document/index.ts\\([0-9]+,[0-9]+\\): error TS2584: Cannot find name 'document'",
+    test = ":proof_tsc_overlay_worker_document",
+)
+
+expect_failure_test(
+    name = "proof_tsc_overlay_browser_process_fails",
+    pattern = "browser_process/index.ts\\([0-9]+,[0-9]+\\): error TS2591: Cannot find name 'process'",
+    test = ":proof_tsc_overlay_browser_process",
+)
+
 # Without the workers types, the handler's Request and Response don't
 # resolve: the check reads the consumer's node_modules, not only the sources.
 tsc_test(
@@ -106,6 +152,19 @@ expect_failure_test(
     name = "proof_tsc_no_node_modules_fails",
     pattern = "error TS2688: Cannot find type definition file for '@cloudflare/workers-types'",
     test = ":proof_tsc_no_node_modules",
+)
+
+# A Biome hook rule: a hook called under a condition fails.
+biome_test(
+    name = "proof_biome_hooks",
+    srcs = ["biome.json"] + glob(["proof/hooks/**"]),
+    tags = PROOF_TAGS,
+)
+
+expect_failure_test(
+    name = "proof_biome_hooks_fails",
+    pattern = "proof[/\\\\]hooks[/\\\\]index.tsx:[0-9]+:[0-9]+ lint/correctness/useHookAtTopLevel",
+    test = ":proof_biome_hooks",
 )
 
 # Biome prints paths with the platform's separator.
@@ -147,6 +206,12 @@ eslint_test(
 expect_failure_test(
     name = "proof_eslint_floating_promise_fails",
     pattern = "error +Promises must be awaited.*@typescript-eslint/no-floating-promises",
+    test = ":proof_eslint_floating_promise",
+)
+
+expect_failure_test(
+    name = "proof_eslint_unsafe_access_fails",
+    pattern = "error +Unsafe member access .name on an `any` value +@typescript-eslint/no-unsafe-member-access",
     test = ":proof_eslint_floating_promise",
 )
 

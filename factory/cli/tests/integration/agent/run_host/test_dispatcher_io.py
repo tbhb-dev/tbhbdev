@@ -121,7 +121,8 @@ import dataclasses, os, signal, subprocess, sys
 from pathlib import Path
 from tbhbdev.testing.builders.agent_host_example import make_run
 from run_host_fixtures import harness_without_push, preparation
-from tbhbdev.agent import admission, host_tools, process_group, push, runfiles
+from tbhbdev.agent import admission, process_group, push, runfiles
+from tbhbdev.support import host_tools
 from tbhbdev.agent.run_host import dispatcher, intake, sweep_first
 sweep_first.run_sweep = lambda run: None
 binary = str(Path(sys.argv[2]) / "host-bin" / "true")

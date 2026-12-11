@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 type BazelShutdown = dict[Path, tuple[str, tuple[int, int] | None]]
 SETUP_STEPS = ("cli_bundle", "worktree", "hooks", "caches", "harness_start")
+GIT_TRACE_FILE = "git.trace"
+TIMEOUT_EXIT = 124
 
 
 @dataclass

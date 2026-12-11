@@ -4,12 +4,15 @@ import dataclasses
 import sys
 from pathlib import Path
 
-from tbhbdev.agent import credentials, host_tools
+from tbhbdev.agent import credentials
+from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.bundle import home
 from tbhbdev.agent.model import Policy, Profile, RunPaths
 from tbhbdev.agent.run_host import environment
 from tbhbdev.agent.run_host.paths import planned_paths
+from tbhbdev.agent.run_host.state import GIT_TRACE_FILE
 from tbhbdev.bazel import bazel_launchers
+from tbhbdev.support import host_tools
 lazy from tbhbdev.agent.run_host.state import Run
 
 
@@ -40,10 +43,12 @@ def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
     pinned: dict[str, str] = {}
     # The checkout does not exist yet when the workspace plans its paths.
     if (worktree / "mise.toml").exists():
-        host_tools.install_pins(worktree, Path(paths.home))
-        _, pinned = host_tools.pinned_check_tools(worktree, Path(paths.home))
-    tool_search = ":".join((*shipped, host_tools.check_tool_path(pinned, account_path)))
-    search_path = host_tools.harness_path(account_path, shipped, pinned)
+        agent_host_tools.install_pins(worktree, Path(paths.home))
+        _, pinned = agent_host_tools.pinned_check_tools(worktree, Path(paths.home))
+    tool_search = ":".join(
+        (*shipped, agent_host_tools.check_tool_path(pinned, account_path))
+    )
+    search_path = agent_host_tools.harness_path(account_path, shipped, pinned)
     # The launchers go first, so a run's Bazel calls report their invocation.
     launchers = bazel_launchers.install(
         Path(paths.tmpdir), search_path, environment.program(run.host, paths.home)
@@ -55,5 +60,9 @@ def resolve_harness(run: Run, paths: RunPaths) -> tuple[Policy, str]:
     executable = host_tools.resolve(
         run.request.harness.value, search_path, follow_symlinks=False
     )
-    value = dataclasses.replace(value, env=value.env | {"PATH": search_path})
+    env = value.env | {"PATH": search_path}
+    if run.request.profile is Profile.BUILD:
+        # Trace2 includes raw arguments, so keep it in the private run directory.
+        env["GIT_TRACE2_EVENT"] = str(run.tmpdir / GIT_TRACE_FILE)
+    value = dataclasses.replace(value, env=env)
     return value, executable

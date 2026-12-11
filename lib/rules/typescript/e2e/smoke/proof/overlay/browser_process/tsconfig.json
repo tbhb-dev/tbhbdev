@@ -1,0 +1,4 @@
+{
+  "extends": "@tbhb/tsconfig/browser.json",
+  "include": ["."]
+}

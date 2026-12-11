@@ -38,6 +38,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/pinned_tools:pins",
         "//factory/cli/src/tbhbdev/support:git",
+        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/src/tbhbdev/support:timestamps",
     ],

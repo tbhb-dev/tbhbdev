@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Copyright Tony Burns
 --
--- Idempotent provisioning for the shared Postgres 17 server.
+-- Idempotent provisioning for the shared Postgres server.
 -- Expects psql password variables (:'<role>_password') from vault references.
 
 SET password_encryption = 'scram-sha-256';
@@ -64,16 +64,33 @@ GRANT CONNECT ON DATABASE gateway TO gateway_owner, gateway_app, gateway_ro;
 REVOKE CONNECT, CREATE, TEMPORARY ON DATABASE graph FROM PUBLIC;
 GRANT CONNECT ON DATABASE graph TO graph_owner, graph_app, graph_ro;
 
+-- Table access: app roles read and write, read-only roles select. Default
+-- privileges cover tables the owner creates later; ON ALL TABLES covers existing ones.
 \connect temporal
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 \connect temporal_visibility
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 \connect factory
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO factory_app, factory_ro;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO factory_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO factory_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE factory_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO factory_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE factory_owner IN SCHEMA public GRANT SELECT ON TABLES TO factory_ro;
 \connect gateway
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO gateway_app, gateway_ro;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO gateway_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO gateway_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE gateway_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO gateway_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE gateway_owner IN SCHEMA public GRANT SELECT ON TABLES TO gateway_ro;
 \connect graph
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO graph_app, graph_ro;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO graph_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO graph_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE graph_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO graph_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE graph_owner IN SCHEMA public GRANT SELECT ON TABLES TO graph_ro;
 
 -- PgBouncer authentication query in the postgres database.
 \connect postgres

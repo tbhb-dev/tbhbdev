@@ -38,6 +38,14 @@ func sessionFlags(name string) (*flag.FlagSet, *session.Options) {
 	return flags, options
 }
 
+// setPath gives the vendor process the PATH setting. It reports false if the settings can't be read.
+func setPath(options *session.Options) bool {
+	values, err := readSettings(os.LookupEnv, nil)
+	options.Path = values.path
+
+	return err == nil
+}
+
 func loginCommand(ctx context.Context, args []string, input *os.File, output, diagnostic io.Writer) int {
 	flags, options := accountFlags("login")
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
@@ -46,7 +54,32 @@ func loginCommand(ctx context.Context, args []string, input *os.File, output, di
 		return argumentExit
 	}
 
+	if !setPath(options) {
+		fmt.Fprintln(diagnostic, "login refused")
+
+		return argumentExit
+	}
+
 	return session.Login(ctx, *options, input, output, diagnostic)
+}
+
+func renderSettings(args []string, output io.Writer) int {
+	flags, options := sessionFlags("render-settings")
+	if flags.Parse(args) != nil || flags.NArg() != 0 {
+		return argumentExit
+	}
+
+	data, err := session.RenderSettings(options.Vendor, options.Account, options.Exporter, options.SpoolDir)
+	if err != nil {
+		return argumentExit
+	}
+
+	_, err = output.Write(data)
+	if err != nil {
+		return 1
+	}
+
+	return 0
 }
 
 func sessionCommand(ctx context.Context, args []string, output io.Writer) int {
@@ -55,22 +88,7 @@ func sessionCommand(ctx context.Context, args []string, output io.Writer) int {
 	}
 
 	if args[0] == "render-settings" {
-		flags, options := sessionFlags("render-settings")
-		if flags.Parse(args[1:]) != nil || flags.NArg() != 0 {
-			return argumentExit
-		}
-
-		data, err := session.RenderSettings(options.Vendor, options.Account, options.Exporter, options.SpoolDir)
-		if err != nil {
-			return argumentExit
-		}
-
-		_, err = output.Write(data)
-		if err != nil {
-			return 1
-		}
-
-		return 0
+		return renderSettings(args[1:], output)
 	}
 
 	if args[0] != "run" {
@@ -93,7 +111,7 @@ func sessionCommand(ctx context.Context, args []string, output io.Writer) int {
 	}
 
 	options.Vendor, options.Account = vendor, account
-	if !options.Valid() {
+	if !options.Valid() || !setPath(options) {
 		return argumentExit
 	}
 
