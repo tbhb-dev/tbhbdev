@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package cli //nolint:testpackage // The tests call private command wiring and inject its providers.
+package cli
 
 import (
 	"context"
