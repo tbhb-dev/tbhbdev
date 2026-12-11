@@ -29,6 +29,7 @@ filegroup(
 )
 
 exports_files([
+    "playbooks/registry-proof.yml",
     "roles/nats/defaults/main.yml",
     "roles/nats/files/stream-backup.py",
     "roles/nats/meta/argument_specs.yml",
@@ -124,6 +125,7 @@ ansible_syntax_check_test(
         "playbooks/ops-tbhbdev.yml",
         "playbooks/postgres-proof.yml",
         "playbooks/postgres.yml",
+        "playbooks/registry-proof.yml",
         "playbooks/registry.yml",
         "playbooks/retire-temporal-worker.yml",
         "playbooks/runner-pool.yml",
