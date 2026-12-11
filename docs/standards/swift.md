@@ -28,7 +28,7 @@ This standard applies to any Swift package or app in this repository or in anoth
 | `swift-003` | `must` | Enable the `ExistentialAny` upcoming feature. | Each use of a protocol as a type says so with `any`. | Pull request review until the gate merges |
 | `swift-004` | `must` | Leave default `MainActor` isolation off. | Default isolation hides the global-state diagnostic that the strict build relies on. | Pull request review |
 | `swift-024` | `must` | Format Swift with `swift-format` from a pinned swift.org toolchain. Use SwiftFormat only if the formatter spike fails. | One pinned formatter gives the same output on every machine. | Pull request review until the gate merges |
-| `swift-027` | `must` | Run SwiftLint with every opt-in rule enabled except a recorded list, each with a reason. | Each skipped rule has a recorded reason that a reviewer can challenge. | Pull request review until the gate merges |
+| `swift-027` | `must` | Run SwiftLint with every opt-in rule enabled except a recorded list, each with a reason. | Strict is the default, and an exception is a reviewed choice. | Pull request review until the gate merges |
 | `swift-028` | `must` | Enable the `MemberImportVisibility` upcoming feature. | A member is visible only through a module that the file imports. | Pull request review until the gate merges |
 
 ### Retired IDs (never reused)

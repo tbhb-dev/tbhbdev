@@ -32,7 +32,7 @@ This standard applies to new and changed tests for any first-party Swift project
 | `swift-testing-009` | `must` | Produce a coverage report for each library test. | A report shows what the tests miss. | Pull request review |
 | `swift-testing-010` | `must` | Cover every line, function, and region. Add branch coverage when Swift emits branch regions. | A gap in coverage marks code that no test runs. | Pull request review, because Bazel coverage for `swift_test` is empty today |
 | `swift-testing-016` | `must` | Don't add snapshot tests until a shared SwiftUI component library exists. | A snapshot of an app screen breaks on unrelated change. | Pull request review |
-| `swift-testing-017` | `must` | Once that library exists, snapshot only its components with `swift-snapshot-testing`, and keep references in the Bazel `runfiles` tree. | The test reads the references from its own runfiles. | Pull request review |
+| `swift-testing-017` | `must` | Once that library exists, snapshot only its components with `swift-snapshot-testing`, and keep references in the Bazel `runfiles` tree. | The test reads the references from its `runfiles` tree. | Pull request review |
 
 ### Retired IDs (never reused)
 

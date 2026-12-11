@@ -29,7 +29,7 @@ This standard applies to any first-party Swift app that signs a user in through 
 | `swift-security-010` | `must` | Generate a Proof Key for Code Exchange (PKCE) verifier for each sign-in attempt. | Another app can't redeem an intercepted code. | Pull request review |
 | `swift-security-011` | `must` | Redeem the one-time code with the verifier that started the attempt. | The backend binds the code to the app instance. | Pull request review |
 | `swift-security-012` | `must` | Keep the backend session credential in the Keychain. | The Keychain protects a secret that app storage doesn't. | Pull request review |
-| `swift-security-013` | `must` | Keep GitHub tokens and the client secret on the server. | A secret in the app reaches every device that installs it. | Pull request review |
+| `swift-security-013` | `must` | Keep GitHub tokens and the client secret on the server. | Anyone who installs the app can extract a secret that it contains. | Pull request review |
 | `swift-security-014` | `must` | Don't sign in through an embedded web view. | The app could read the page's credentials. | Pull request review |
 | `swift-security-016` | `must` | Commit no signing certificate, private key, or provisioning profile. | Anyone can read a key committed to a public repository. | Pull request review |
 
