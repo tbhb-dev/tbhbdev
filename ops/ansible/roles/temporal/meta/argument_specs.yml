@@ -19,12 +19,6 @@ argument_specs:
       temporal_overlay_host:
         type: str
         description: Tailnet host name of the server. Required when the Tailscale sidecar is enabled.
-      temporal_otlp_endpoint:
-        type: str
-        required: true
-        description: >-
-          Full OTLP/HTTP base URL (http or https) that the project's Alloy sends metrics,
-          logs and traces to, for example https://otlp.example.test/otlp.
       temporal_postgres_host:
         type: str
         required: true
@@ -51,8 +45,3 @@ argument_specs:
           Memory and CPU limits per service of the Compose project, keyed by service name. Each value may set
           mem_limit (for example 4g) and cpus (for example 1.5). A service or value left out keeps today's
           memory limit and no CPU cap.
-      temporal_environment:
-        type: str
-        required: false
-        default: production
-        description: Value of the environment label that Alloy adds to the project's telemetry.

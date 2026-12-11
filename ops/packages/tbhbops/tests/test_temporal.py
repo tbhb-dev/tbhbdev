@@ -20,7 +20,6 @@ INPUTS = {
     "temporal_overlay_host": "fake-host",
     "temporal_postgres_host": "fake-postgres",
     "temporal_secrets_vault": "fake-vault",
-    "temporal_otlp_endpoint": "https://otlp.example.test/otlp",
     **{name: f"op://fake-vault/{name}/password" for name in REFS},
 }
 
@@ -75,75 +74,8 @@ def test_the_checks_refuse_a_postgres_host_that_is_not_a_host_name(bad: str) -> 
     assert not _passes(INPUTS | {"temporal_postgres_host": bad})
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        "",
-        "otlp.example.test",
-        "ftp://otlp.example.test",
-        "https://otlp.example.test/a b",
-        "https://otlp.example.test/$x",
-        "https://",
-    ],
-)
-def test_the_checks_refuse_an_otlp_endpoint_that_is_not_an_http_url(bad: str) -> None:
-    assert not _passes(INPUTS | {"temporal_otlp_endpoint": bad})
-
-
-@pytest.mark.parametrize(
-    "good", ["http://otlp.example.test:4318", "https://otlp.example.test/otlp"]
-)
-def test_the_checks_accept_an_otlp_http_base_url(good: str) -> None:
-    assert _passes(INPUTS | {"temporal_otlp_endpoint": good})
-
-
-def _socket_tasks() -> tuple[dict, dict]:
-    tasks = _tasks("render.yml")
-    stat = next(t for t in tasks if "ansible.builtin.stat" in t)
-    check = next(
-        t
-        for t in tasks
-        if "ansible.builtin.assert" in t and "temporal_docker_socket" in str(t)
-    )
-    return stat, check
-
-
-def test_the_docker_group_is_read_from_the_followed_socket() -> None:
-    stat, check = _socket_tasks()
-    args = stat["ansible.builtin.stat"]
-    assert args["path"] == "/var/run/docker.sock"
-    assert args["follow"] is True
-    assert stat["register"] == "temporal_docker_socket"
-    tasks = _tasks("render.yml")
-    env = next(i for i, t in enumerate(tasks) if "/.env" in str(t))
-    assert tasks.index(stat) < tasks.index(check) < env
-
-
-def _socket_passes(**socket: object) -> bool:
-    _, check = _socket_tasks()
-    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
-    variables = {"temporal_docker_socket": {"stat": socket}}
-    return all(
-        environment.compile_expression(expression)(**variables)
-        for expression in check["ansible.builtin.assert"]["that"]
-    )
-
-
-def test_a_docker_socket_with_a_numeric_group_passes() -> None:
-    assert _socket_passes(exists=True, issock=True, gid=998)
-
-
-@pytest.mark.parametrize(
-    "socket",
-    [
-        {"exists": False},
-        {"exists": True, "issock": False, "gid": 998},
-        {"exists": True, "issock": True, "gid": "docker"},
-        {"exists": True, "issock": True, "gid": -1},
-    ],
-)
-def test_a_missing_or_invalid_docker_socket_is_reported(socket: dict) -> None:
-    assert not _socket_passes(**socket)
+def test_render_does_not_access_the_docker_socket() -> None:
+    assert "/var/run/docker.sock" not in str(_tasks("render.yml"))
 
 
 def test_the_compose_environment_file_holds_the_variables_compose_requires() -> None:
@@ -154,15 +86,10 @@ def test_the_compose_environment_file_holds_the_variables_compose_requires() -> 
     )
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True)
     environment.filters["bool"] = to_bool
-    rendered = environment.from_string(copy["content"]).render(
-        **INPUTS, temporal_docker_socket={"stat": {"gid": 998}}
-    )
+    rendered = environment.from_string(copy["content"]).render(**INPUTS)
     assert dict(line.split("=", 1) for line in rendered.splitlines()) == {
         "TEMPORAL_OVERLAY_HOST": "fake-host",
         "COMPOSE_PROFILES": "tailscale",
-        "DOCKER_GID": "998",
-        "TEMPORAL_OTLP_ENDPOINT": "https://otlp.example.test/otlp",
-        "TEMPORAL_ENVIRONMENT": "production",
     }
     assert copy["mode"] == "0600"
 
@@ -234,7 +161,6 @@ def test_the_specs_require_every_variable_the_tasks_check() -> None:
         "temporal_overlay_host",
         "temporal_tailscale_enabled",
         "temporal_limits",
-        "temporal_environment",
     }
 
 

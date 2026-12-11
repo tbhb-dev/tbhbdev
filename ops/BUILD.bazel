@@ -74,6 +74,20 @@ py_test(
 )
 
 py_test(
+    name = "alloy_tests",
+    srcs = ["apps/alloy/tests/test_config.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/alloy/tests",
+    ],
+    data = ["apps/alloy/config.alloy"],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = ["@cli_pip//pytest"],
+)
+
+py_test(
     name = "postgres_tests",
     srcs = glob(["apps/postgres/tests/test_*.py"]),
     args = [
