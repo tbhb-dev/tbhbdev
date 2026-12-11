@@ -231,6 +231,35 @@ func TestPassStopsWhenTheBudgetSaysSo(t *testing.T) {
 	}
 }
 
+func TestPassStopBetweenPagesKeepsCheckpoint(t *testing.T) {
+	t.Parallel()
+
+	github := &stopAfterFirstPage{fake: newFake(
+		[]redelivery.Delivery{delivery(990, 200)},
+		[]redelivery.Delivery{delivery(985, 502)},
+	)}
+	checkpoint := newStore(0)
+
+	mustPass(t, github, checkpoint)
+
+	if len(github.requested) != 0 || checkpoint.saved != 0 || checkpoint.id != 0 {
+		t.Fatalf("requested %v, checkpoint %d saved %d times", github.requested, checkpoint.id, checkpoint.saved)
+	}
+}
+
+// stopAfterFirstPage answers the first page, then stops the budget.
+type stopAfterFirstPage struct {
+	*fake
+}
+
+func (s *stopAfterFirstPage) List(ctx context.Context, cursor string) (redelivery.Page, error) {
+	if cursor != "" {
+		return redelivery.Page{Next: "", Deliveries: nil}, redelivery.ErrStopped
+	}
+
+	return s.fake.List(ctx, cursor)
+}
+
 func TestPassDoesNotRetryTooLarge(t *testing.T) {
 	t.Parallel()
 

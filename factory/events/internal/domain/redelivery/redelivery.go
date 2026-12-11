@@ -71,8 +71,9 @@ type Result struct {
 
 // Pass runs one sweep. It lists back to the checkpoint, or to the lookback
 // without one, then checks the deliveries from the oldest, and saves the ID of
-// the last one it checked. A bound or a stop ends the pass early and keeps the
-// progress; the next pass continues from the saved ID. Any other failure
+// the last one it checked. A bound or a stop while redelivering ends the pass
+// early and keeps the progress; the next pass continues from the saved ID. A
+// stop while listing checks nothing and keeps the old checkpoint. Any other failure
 // returns an error and keeps the old checkpoint.
 func Pass(ctx context.Context, github GitHub, checkpoint Checkpoint, now time.Time) (Result, error) {
 	var result Result
@@ -83,6 +84,12 @@ func Pass(ctx context.Context, github GitHub, checkpoint Checkpoint, now time.Ti
 	}
 
 	window, err := list(ctx, github, since, now.Add(-Lookback))
+	if errors.Is(err, ErrStopped) {
+		// The listing is newest first, so a partial window lacks the older
+		// deliveries. Checking it would move the checkpoint past them.
+		return result, nil
+	}
+
 	if err != nil {
 		return result, err
 	}
@@ -125,8 +132,10 @@ func Pass(ctx context.Context, github GitHub, checkpoint Checkpoint, now time.Ti
 }
 
 // list returns the deliveries newer than since. Without a checkpoint it stops
-// at the first delivery older than the lookback. A stop or the page bound ends
-// the listing and returns what was listed.
+// at the first delivery older than the lookback. The page bound ends the
+// listing and returns what was listed. A stop returns ErrStopped and no
+// deliveries, because the listing is newest first and a partial one is missing
+// the older deliveries.
 func list(ctx context.Context, github GitHub, since int64, lookback time.Time) ([]Delivery, error) {
 	var window []Delivery
 
@@ -134,10 +143,6 @@ func list(ctx context.Context, github GitHub, since int64, lookback time.Time) (
 
 	for range MaxPages {
 		page, err := github.List(ctx, cursor)
-		if errors.Is(err, ErrStopped) {
-			return window, nil
-		}
-
 		if err != nil {
 			return nil, fmt.Errorf("list deliveries: %w", err)
 		}
