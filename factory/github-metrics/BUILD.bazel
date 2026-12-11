@@ -22,15 +22,15 @@ GO_TARGETS = [
     "//factory/github-metrics/cmd/github-metrics:github-metrics_test",
     "//factory/github-metrics/deploy:deploy_test",
     "//factory/github-metrics/internal/backfill:backfill_test",
-    "//factory/github-metrics/internal/ghclient:ghclient_test",
-    "//factory/github-metrics/internal/receiver:receiver_test",
-    "//factory/github-metrics/internal/reconcile:reconcile_test",
-    "//factory/github-metrics/internal/recorder:recorder_test",
-    "//factory/github-metrics/internal/review:review_test",
-    "//factory/github-metrics/internal/store:store_test",
-    "//factory/github-metrics/internal/telemetry:telemetry_test",
+    "//factory/github-metrics/internal/adapters/ghclient:ghclient_test",
+    "//factory/github-metrics/internal/adapters/receiver:receiver_test",
+    "//factory/github-metrics/internal/domain/reconcile:reconcile_test",
+    "//factory/github-metrics/internal/domain/recorder:recorder_test",
+    "//factory/github-metrics/internal/domain/review:review_test",
+    "//factory/github-metrics/internal/adapters/store:store_test",
+    "//factory/github-metrics/internal/adapters/telemetry:telemetry_test",
     "//factory/github-metrics/internal/version:version_test",
-    "//factory/github-metrics/internal/worker:worker_test",
+    "//factory/github-metrics/internal/domain/worker:worker_test",
 ]
 
 golangci_lint_test(
@@ -57,7 +57,7 @@ go_deadcode_test(
 go_fix_test(
     name = "go_fix_test",
     srcs = GO_TARGETS,
-    data = ["//factory/github-metrics/internal/reconcile:testdata/ci_jobs.json"],
+    data = ["//factory/github-metrics/internal/domain/reconcile:testdata/ci_jobs.json"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
@@ -91,7 +91,7 @@ go_mod_tidy_test(
 govulncheck(
     name = "govulncheck",
     srcs = GO_TARGETS,
-    data = ["//factory/github-metrics/internal/reconcile:testdata/ci_jobs.json"],
+    data = ["//factory/github-metrics/internal/domain/reconcile:testdata/ci_jobs.json"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
@@ -103,7 +103,7 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = GO_TARGETS,
     cacheable = True,
-    data = ["//factory/github-metrics/internal/reconcile:testdata/ci_jobs.json"],
+    data = ["//factory/github-metrics/internal/domain/reconcile:testdata/ci_jobs.json"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
@@ -120,8 +120,8 @@ gomutants_test(
     proxy = "@github_metrics_go_mod_proxy//:proxy",
     tags = ["manual"],
     tests = [
-        "//factory/github-metrics/internal/store:store_test",
-        "//factory/github-metrics/internal/worker:worker_test",
+        "//factory/github-metrics/internal/adapters/store:store_test",
+        "//factory/github-metrics/internal/domain/worker:worker_test",
     ],
 )
 
@@ -129,11 +129,11 @@ gomutants_test(
 # the full scope. Making it blocking waits until survivors are zero or the rule
 # can exclude them. The manual tag keeps this report out of wildcard PR runs.
 # Known survivors:
-# internal/store/store.go:235:16 BRANCH_IF: equivalent; NextSequence cannot fail
+# internal/adapters/store/store.go:235:16 BRANCH_IF: equivalent; NextSequence cannot fail
 # after earlier writes succeed.
-# internal/store/store.go:259:10 RETURN_ZERO: equivalent; entries is already a nil slice.
-# internal/store/store.go:236:10 RETURN_ERROR_NIL: not covered; needs dependency fault injection.
-# internal/store/store.go:236:37 ERRORF_WRAP: not covered; same fault injection path.
+# internal/adapters/store/store.go:259:10 RETURN_ZERO: equivalent; entries is already a nil slice.
+# internal/adapters/store/store.go:236:10 RETURN_ERROR_NIL: not covered; needs dependency fault injection.
+# internal/adapters/store/store.go:236:37 ERRORF_WRAP: not covered; same fault injection path.
 gomutants_test(
     name = "store_mutation_nightly_test",
     advisory = True,
@@ -145,8 +145,8 @@ gomutants_test(
     require_scope = "full",
     tags = ["manual"],
     tests = [
-        "//factory/github-metrics/internal/store:store_test",
-        "//factory/github-metrics/internal/worker:worker_test",
+        "//factory/github-metrics/internal/adapters/store:store_test",
+        "//factory/github-metrics/internal/domain/worker:worker_test",
     ],
 )
 

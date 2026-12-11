@@ -7,7 +7,8 @@
 //
 // STORE_FILE names the store file for the webhook queue and dedupe table.
 //
-// OTEL_EXPORTER_OTLP_ENDPOINT opts in to metric export. OTEL_SDK_DISABLED can
+// OTEL_EXPORTER_OTLP_ENDPOINT opts in to metric and log export. Each log
+// record goes to standard output as JSON and to the collector as an OTLP log. OTEL_SDK_DISABLED can
 // disable export, and TBHB_TELEMETRY_ALLOW_HOSTS allows non-loopback collectors.
 // Reconciliation requires enabled metric export.
 // GITHUB_APP_ID and GITHUB_INSTALLATION_ID are positive integers that identify
@@ -50,13 +51,13 @@ import (
 
 	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/receiver"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/recorder"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/store"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/telemetry"
-	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/worker"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/ghclient"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/receiver"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/store"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/telemetry"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/reconcile"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/recorder"
+	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/domain/worker"
 )
 
 const (
@@ -144,6 +145,13 @@ func run(ctx context.Context, addr, repositories string, log *slog.Logger) error
 		return err
 	}
 
+	log, shutdownLogs, err := telemetry.NewLogger(ctx, "github-metrics", version, metrics, log.Handler())
+	if err != nil {
+		return errors.Join(err, repo.Close())
+	}
+
+	defer flushLogs(ctx, shutdownLogs)
+
 	err = logRepairFloor(log, repo)
 	if err != nil {
 		return errors.Join(err, repo.Close())
@@ -191,7 +199,7 @@ func serve(
 
 	go func() { serveErr <- srv.ListenAndServe() }()
 
-	log.InfoContext(ctx, "listening", "addr", srv.Addr)
+	log.InfoContext(ctx, "listening")
 
 	backfillDone := startBackfill(ctx, client, repo, log, backfillCfg)
 
@@ -215,6 +223,15 @@ func serve(
 		<-reconcileErr,
 		shutdownTelemetry(shutdownCtx),
 	)
+}
+
+// flushLogs exports the records still batched, within the shutdown deadline. A
+// failed export never changes the exit status; standard output has the records.
+func flushLogs(ctx context.Context, shutdown func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+
+	_ = shutdown(ctx)
 }
 
 // exportRelay hands the export cycle to the worker, which the telemetry set-up
@@ -271,7 +288,7 @@ func startWorker(ctx context.Context, stop context.CancelFunc, w *worker.Worker)
 
 func startBackfill(
 	ctx context.Context,
-	client *ghclient.Client,
+	client *ghclient.Reader,
 	repo reconcile.Ledger,
 	log *slog.Logger,
 	cfg reconcile.CIConfig,

@@ -13,15 +13,15 @@ components:
   cmd: {in: cmd/github-metrics}
   backfill: {in: internal/backfill}
   deploy: {in: deploy}
-  ghclient: {in: internal/ghclient}
-  receiver: {in: internal/receiver}
-  reconcile: {in: internal/reconcile}
-  recorder: {in: internal/recorder}
-  review: {in: internal/review}
-  store: {in: internal/store}
-  telemetry: {in: internal/telemetry}
+  ghclient: {in: internal/adapters/ghclient}
+  receiver: {in: internal/adapters/receiver}
+  reconcile: {in: internal/domain/reconcile}
+  recorder: {in: internal/domain/recorder}
+  review: {in: internal/domain/review}
+  store: {in: internal/adapters/store}
+  telemetry: {in: internal/adapters/telemetry}
   version: {in: internal/version}
-  worker: {in: internal/worker}
+  worker: {in: internal/domain/worker}
 
 vendors:
   ghsupport: {in: go.tbhb.dev/tbhbdev/factory/support/github}
@@ -30,6 +30,7 @@ vendors:
   repofilter: {in: go.tbhb.dev/tbhbdev/factory/support/repofilter}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
   otel: {in: go.opentelemetry.io/otel/**}
+  otelslog: {in: go.opentelemetry.io/contrib/bridges/otelslog}
   otlp: {in: go.opentelemetry.io/proto/otlp/**}
   protobuf: {in: google.golang.org/protobuf/proto}
 
@@ -48,13 +49,13 @@ deps:
     mayDependOn: [backfill, ghclient]
     canUse: [githubapp]
   ghclient:
-    mayDependOn: [ghclient]
+    mayDependOn: [ghclient, reconcile]
     canUse: [ghsupport, githubapp]
   receiver:
     mayDependOn: [receiver, store]
     canUse: [repofilter]
   reconcile:
-    mayDependOn: [ghclient, reconcile, recorder]
+    mayDependOn: [reconcile, recorder]
     canUse: [otel, githubapp, repofilter]
   recorder:
     mayDependOn: [recorder, review, store]
@@ -66,7 +67,7 @@ deps:
     canUse: [bbolt]
   telemetry:
     mayDependOn: [telemetry]
-    canUse: [otel, otlp, protobuf]
+    canUse: [otel, otelslog, otlp, protobuf]
   deploy:
     mayDependOn: [deploy]  # no imports from the module; go-arch-lint rejects an empty list
   version:
