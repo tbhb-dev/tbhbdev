@@ -85,10 +85,7 @@ func (c *clock) sleep(_ context.Context, wait time.Duration) error {
 	return nil
 }
 
-const (
-	phaseBrief = "brief"
-	killed     = "kill"
-)
+const killed = "kill"
 
 func noFiles() agent.Files { return agent.Files{Request: nil, Prompt: nil, Schema: nil, Scan: nil} }
 
@@ -152,7 +149,7 @@ func TestLaunchSendsTheAdmittedHostsBuild(t *testing.T) {
 
 	run := newRig(target("a", "arm64"), target("b", "amd64"))
 	run.probes.full["a"] = true
-	run.remote.readings = []agent.Reading{reading(phaseBrief, false, 0, true)}
+	run.remote.readings = []agent.Reading{reading(agent.PhaseBrief, false, 0, true)}
 
 	run.expect(t, 0)
 
@@ -251,7 +248,7 @@ func TestLaunchShimsPhaseGetsMoreTime(t *testing.T) {
 
 	run := newRig(target("a", "arm64"))
 	run.launch.Deadline = time.Unix(0, 0).Add(time.Second)
-	run.remote.readings = append(slices.Repeat([]agent.Reading{reading("shims", false, 0, false)}, 4), reading(phaseBrief, false, 0, true))
+	run.remote.readings = append(slices.Repeat([]agent.Reading{reading("shims", false, 0, false)}, 4), reading(agent.PhaseBrief, false, 0, true))
 
 	run.expect(t, 0)
 }
@@ -267,8 +264,8 @@ func TestLaunchSlotRefusalCodes(t *testing.T) {
 	}{
 		{reading("check", true, 200, false), 200, true},
 		{reading("check", true, 201, false), 201, true},
-		{reading(phaseBrief, true, 200, true), 1, false},
-		{reading(phaseBrief, true, 201, true), 1, false},
+		{reading(agent.PhaseBrief, true, 200, true), 1, false},
+		{reading(agent.PhaseBrief, true, 201, true), 1, false},
 	}
 
 	for _, scenario := range cases {
