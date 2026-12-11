@@ -349,3 +349,22 @@ def test_vanity_environments_refuse_anything_else(
     assert rules.check(method, f"{path}{suffix}", body) == rules.Decision(
         allowed=False, code=code, path=f"{path}{suffix}"
     )
+
+
+@pytest.mark.parametrize(
+    ("owner", "allowed", "code"),
+    [("tbhb-dev", True, "allowed"), ("other", False, "foreign_owner")],
+)
+def test_rerun_failed_jobs_is_limited_to_owned_runs(
+    owner: str, allowed: bool, code: str
+) -> None:
+    path = f"/repos/{owner}/widget/actions/runs/7/rerun-failed-jobs"
+    decision = rules.check("POST", path)
+    assert (decision.allowed, decision.code) == (allowed, code)
+    assert decision.permission == ("actions" if allowed else "")
+
+
+@pytest.mark.parametrize("tail", ["x/rerun-failed-jobs", "7/rerun", "7/cancel"])
+def test_other_run_endpoints_stay_denied(tail: str) -> None:
+    path = f"/repos/tbhb-dev/widget/actions/runs/{tail}"
+    assert rules.check("POST", path).code == "endpoint_denied"

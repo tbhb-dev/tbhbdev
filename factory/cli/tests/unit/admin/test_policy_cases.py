@@ -540,20 +540,6 @@ def test_default_deny(path: str) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("path", "code"),
-    [
-        ("/repos/other/widget/actions/runs/7/rerun-failed-jobs", "foreign_owner"),
-        ("/repos/tbhb-dev/widget/actions/runs/x/rerun-failed-jobs", "endpoint_denied"),
-        ("/repos/tbhb-dev/widget/actions/runs/7/rerun", "endpoint_denied"),
-    ],
-)
-def test_rerun_failed_jobs_is_limited_to_owned_runs(path: str, code: str) -> None:
-    assert rules.check("POST", path) == rules.Decision(
-        allowed=False, code=code, path=path
-    )
-
-
 @pytest.mark.parametrize("body", [[], [1], "text", 7, False])
 def test_body_must_be_object(body: object) -> None:
     assert rules.check("PATCH", "/repos/tbhb-dev/widget", body) == rules.Decision(
@@ -753,12 +739,6 @@ def test_unknown_settings(path: str) -> None:
         ("PUT", "/repos/tbhb-dev/widget/contents/docs/file.md", {}, "contents"),
         ("GET", "/repos/tbhb-dev/widget/pulls/7/reviews", None, "pull_requests"),
         ("POST", "/repos/tbhb-dev/widget/pulls/7/comments", {}, "pull_requests"),
-        (
-            "POST",
-            "/repos/tbhb-dev/tbhbdev/actions/runs/48883897568/rerun-failed-jobs",
-            None,
-            "actions",
-        ),
     ],
 )
 def test_allowed_neighbors(
