@@ -93,7 +93,7 @@ def _execute(args: argparse.Namespace, build: str | None) -> int:
             run.files.write("build", build)
         run.files.write("log", build_info.line() + "\n")
         return telemetry.command(
-            lambda: execution.execute(run, text, preflight_only=args.preflight)
+            "run", lambda: execution.execute(run, text, preflight_only=args.preflight)
         )
     finally:
         # The run's result takes precedence over temporary cleanup.

@@ -44,7 +44,7 @@ def main(argv: list[str], prog: str) -> int:
                 return 1
 
         if verb == "launch":
-            return telemetry.command(invoke)
+            return telemetry.command("launch", invoke)
         return invoke()
     args = parsing.parse(arguments.parser(prog), argv) if argv else None
     if isinstance(args, int):
