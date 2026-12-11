@@ -197,7 +197,7 @@ func TestRunWithoutReconciler(t *testing.T) {
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 
-	for probe(addr) != 0 {
+	for probe(addr) != nil {
 		select {
 		case err := <-done:
 			t.Fatalf("service exited before it was healthy: %v", err)
@@ -464,5 +464,55 @@ func TestRunRefusesUnusableRepositoryList(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "TBHBDEV_GITHUB_METRICS_REPOSITORIES") {
 			t.Errorf("run with list %q: error = %v, want a refusal naming the setting", list, err)
 		}
+	}
+}
+
+func TestHealthcheckDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	unreachable := httptest.NewUnstartedServer(nil)
+	closedAddr := unreachable.Listener.Addr().String()
+	unreachable.Close()
+
+	unhealthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(unhealthy.Close)
+
+	healthy := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(healthy.Close)
+
+	tests := []struct {
+		name     string
+		addr     string
+		wantCode int
+		wantDiag string
+	}{
+		{name: "healthy", addr: healthy.Listener.Addr().String(), wantCode: 0, wantDiag: ""},
+		{name: "unreachable", addr: closedAddr, wantCode: 1, wantDiag: "health check"},
+		{name: "unhealthy", addr: unhealthy.Listener.Addr().String(), wantCode: 1, wantDiag: "503"},
+		{name: "bad address", addr: "not an address", wantCode: 1, wantDiag: "listen address"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var stderr bytes.Buffer
+
+			code := runHealthcheck(tt.addr, &stderr)
+			if code != tt.wantCode {
+				t.Errorf("runHealthcheck(%q) = %d, want %d", tt.addr, code, tt.wantCode)
+			}
+
+			got := stderr.String()
+			if tt.wantDiag == "" && got != "" {
+				t.Errorf("diagnostic = %q, want none", got)
+			}
+
+			if !strings.Contains(got, tt.wantDiag) {
+				t.Errorf("diagnostic = %q, want it to contain %q", got, tt.wantDiag)
+			}
+		})
 	}
 }
