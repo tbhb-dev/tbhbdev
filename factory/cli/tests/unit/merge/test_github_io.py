@@ -446,6 +446,16 @@ def test_a_pr_with_108_checks_passes_the_dry_run(tools: Tools) -> None:
     assert run_main("12", "--dry-run") == 0
 
 
+def test_a_cancelled_earlier_run_beside_a_newer_green_run_allows_the_merge(
+    tools: Tools,
+) -> None:
+    run = {"name": "conclusion", "status": "COMPLETED"}
+    old = {**run, "conclusion": "CANCELLED", "startedAt": "2026-01-01T10:00:00Z"}
+    new = {**run, "conclusion": "SUCCESS", "startedAt": "2026-01-01T10:05:00Z"}
+    tools.view(statusCheckRollup=[new, old])
+    assert run_main("12", "--dry-run") == 0
+
+
 def test_a_rollup_github_cut_off_refuses_the_merge(tools: Tools) -> None:
     skipped = {"name": "job", "status": "COMPLETED", "conclusion": "SKIPPED"}
     tools.view(statusCheckRollup=[skipped] * 100, rollup_total=108)
