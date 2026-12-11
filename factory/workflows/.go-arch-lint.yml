@@ -13,6 +13,8 @@ allow:
 vendors:
   cobra: {in: github.com/spf13/cobra}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
+  testify: {in: github.com/stretchr/testify/**}
+  temporal: {in: go.temporal.io/sdk/**}
 
 components:
   # Wiring: main and the process binding.
@@ -21,5 +23,5 @@ components:
   leaf: {in: internal/cmd/*}
 
 deps:
-  wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support]}
-  leaf: {canUse: [support]}
+  wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support, temporal, testify]}
+  leaf: {canUse: [support, temporal]}

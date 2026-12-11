@@ -67,7 +67,7 @@ func TestBareRunReportsUsage(t *testing.T) {
 		t.Fatalf("stdout %q, want empty", stdout.String())
 	}
 
-	if !strings.Contains(stderr.String(), "usage: tbhbdev-workflows version") {
+	if !strings.Contains(stderr.String(), "usage: tbhbdev-workflows version|version-check") {
 		t.Fatalf("stderr %q lacks the usage diagnostic", stderr.String())
 	}
 }
