@@ -23,6 +23,7 @@ it("renders the web, frontend backend, and API versions", async () => {
   const html = renderToStaticMarkup(
     <VersionPage {...(await loadVersions())} />,
   );
+  expect(get).toHaveBeenCalledWith("/api/v1/version");
   for (const version of ["web-build", "bff-build", "api-build"]) {
     expect(html).toContain(`<dd>${version}</dd>`);
   }

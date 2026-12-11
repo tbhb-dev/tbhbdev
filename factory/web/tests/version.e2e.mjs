@@ -18,7 +18,7 @@ try {
   const page = await browser.newPage();
   await page.route(`${origin}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === "/bff/web/v1/version") {
+    if (pathname === "/api/v1/version") {
       return route.fulfill({
         json: { version: "bff-build", apiVersion: "api-build" },
       });

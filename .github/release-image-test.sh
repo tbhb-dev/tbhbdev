@@ -2,9 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Checks that the events asset records the image digest and Compose hash.
+# Checks the image index download and the release asset's digest and Compose hash.
 
 set -euo pipefail
+
+if ! awk '
+  /^[[:space:]]+- name:/ { build_index = ($0 ~ /- name: Build the image index$/) }
+  build_index && /bazelisk build / && /[[:space:]]--remote_download_toplevel([[:space:]]|$)/ { found = 1 }
+  END { exit !found }
+' .github/workflows/release-components.yml; then
+  echo 'Build the image index must pass --remote_download_toplevel' >&2
+  exit 1
+fi
 
 script="$PWD/.github/release-image.sh"
 work="$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/release-image.XXXXXX")"
