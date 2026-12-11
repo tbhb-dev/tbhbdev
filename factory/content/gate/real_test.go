@@ -107,7 +107,7 @@ func TestRealGitleaksThroughWriter(t *testing.T) {
 	writer := write.Writer{
 		Kinds: &registry, Transport: world{}, Schema: world{}, Scanner: scanner,
 		Linter:    gate.Vale{Runner: execRunner{}, Exe: "", Root: ""},
-		Attribute: attribute.Ports{Identity: world{}, Trailers: world{}},
+		Attribute: attribute.Ports{Identity: world{}, Trailers: world{}}, Audit: nil,
 	}
 	target := ref.Ref{Kind: "issue", Repo: ref.Repo{Owner: "o", Name: "r"}, ID: "", Commit: "", Path: "", Number: 1}
 
@@ -118,7 +118,7 @@ func TestRealGitleaksThroughWriter(t *testing.T) {
 			t.Context(),
 			target,
 			patch,
-			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}},
+			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, DryRun: false},
 		)
 
 		refused, isRefusal := errors.AsType[*write.Error](applyErr)

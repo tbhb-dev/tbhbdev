@@ -33,6 +33,8 @@ func (w *world) Target(context.Context, ref.Ref) (write.Target, error) {
 	return target, nil
 }
 
+func (w *world) Write(context.Context, write.Sealed, write.ApplyOptions) error { return nil }
+
 func (w *world) Lint(_ context.Context, _ kind.LintProfile, text []byte) ([]write.Finding, error) {
 	w.linted = append(w.linted, string(text))
 
@@ -61,7 +63,7 @@ func newWriter(t *testing.T, fake *world) write.Writer {
 
 	return write.Writer{
 		Kinds: &registry, Transport: fake, Schema: nil, Linter: fake, Scanner: fake,
-		Attribute: attribute.Ports{Identity: fake, Trailers: fake},
+		Attribute: attribute.Ports{Identity: fake, Trailers: fake}, Audit: nil,
 	}
 }
 

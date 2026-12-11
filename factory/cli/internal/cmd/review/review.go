@@ -76,7 +76,11 @@ func apply(
 
 	patch.Body = &body
 
-	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false}
+	options := write.ApplyOptions{
+		Expect:   write.Expect{Version: nil, Digest: [32]byte{}},
+		LockHeld: false,
+		DryRun:   false,
+	}
 
 	sealed, err := writer.Apply(ctx, reference, patch, options)
 	if err != nil {

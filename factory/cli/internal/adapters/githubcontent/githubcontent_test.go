@@ -14,13 +14,14 @@ import (
 	"sync"
 	"testing"
 
-	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/githubcontent"
-	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
 	"go.tbhb.dev/tbhbdev/factory/content/contenttest"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
 	"go.tbhb.dev/tbhbdev/factory/content/edit"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
+
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/githubcontent"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
 )
 
 const issuePath = "/repos/o/n/issues/7"
@@ -229,20 +230,23 @@ func TestPayloadRefusesWhatTheAdapterCannotSend(t *testing.T) {
 
 	title, body := "t", "# t\n"
 	tests := []struct {
+		title *string
 		cause error
 		kind  ref.KindName
-		title *string
 	}{
-		{githubcontent.ErrNotIssue, ref.Pull, &title},
-		{githubcontent.ErrNoTitle, ref.Issue, nil},
+		{&title, githubcontent.ErrNotIssue, ref.Pull},
+		{nil, githubcontent.ErrNoTitle, ref.Issue},
 	}
+
+	missing := write.Target{Current: nil, Version: 0, Snapshot: [32]byte{}, Visibility: ref.Public, Exists: false}
+	transport := sealTransport{target: missing}
 
 	for _, test := range tests {
 		t.Run(test.cause.Error(), func(t *testing.T) {
 			t.Parallel()
 
 			patch := edit.Patch{Title: test.title, Body: &body, Record: nil, Meta: nil, Sections: nil}
-			sealed := contenttest.SealPatch(t, sealTransport{target: write.Target{}}, issueRef(test.kind), patch)
+			sealed := contenttest.SealPatch(t, transport, issueRef(test.kind), patch)
 
 			_, err := githubcontent.Payload(sealed)
 

@@ -73,7 +73,11 @@ func SealPatch(t *testing.T, transport write.Transport, target ref.Ref, patch ed
 		Kinds: &registry, Transport: transport, Schema: Pass{}, Linter: Pass{}, Scanner: Pass{},
 		Attribute: attribute.Ports{Identity: Pass{}, Trailers: Pass{}}, Audit: nil,
 	}
-	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, DryRun: false}
+	options := write.ApplyOptions{
+		Expect:   write.Expect{Version: nil, Digest: [32]byte{}},
+		LockHeld: false,
+		DryRun:   false,
+	}
 
 	sealed, err := writer.Apply(t.Context(), target, patch, options)
 	if err != nil {
