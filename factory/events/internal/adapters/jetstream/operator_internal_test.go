@@ -3,66 +3,31 @@
 
 package jetstream
 
-import (
-	"fmt"
+import _ "embed"
 
-	"github.com/nats-io/jwt/v2"
-	"github.com/nats-io/nkeys"
+// The fixture is an operator, SYS and EVENTS accounts, and one EVENTS user, in
+// the shape of the deployed servers: they accept no connection without the
+// user's JWT and a signature of their nonce. The keys sign nothing but this
+// test cluster. Fixed tokens keep the JWT and NKeys modules out of the direct
+// dependencies.
+var (
+	//go:embed testdata/operator.conf
+	operatorSettings string
+	//go:embed testdata/user.jwt
+	userJWT string
+	//go:embed testdata/user.seed
+	userSeed string
 )
+
+// newOperator returns the server settings of the fixture operator and the
+// credentials of its EVENTS user.
+func newOperator() (string, Credentials) {
+	return operatorSettings, Credentials{JWT: Secret(userJWT), Seed: Secret(userSeed)}
+}
 
 // check panics on an error, which fails the test.
 func check(err error) {
 	if err != nil {
 		panic(err)
 	}
-}
-
-// claims panics on the nil that a constructor returns for an invalid key.
-func claims[T any](value *T) *T {
-	if value == nil {
-		panic("invalid claims")
-	}
-
-	return value
-}
-
-// newOperator returns the server settings of a generated operator, SYS and
-// EVENTS accounts, and the credentials of one EVENTS user, in the shape of the
-// deployed servers: no connection without the user's JWT and a signature of
-// the server's nonce.
-func newOperator() (string, Credentials) {
-	pair := func(create func() (nkeys.KeyPair, error)) (nkeys.KeyPair, string) {
-		key, err := create()
-		check(err)
-
-		public, err := key.PublicKey()
-		check(err)
-
-		return key, public
-	}
-	encode := func(claim jwt.Claims, key nkeys.KeyPair) string {
-		token, err := claim.Encode(key)
-		check(err)
-
-		return token
-	}
-
-	signer, signerKey := pair(nkeys.CreateOperator)
-	_, sysKey := pair(nkeys.CreateAccount)
-	events, eventsKey := pair(nkeys.CreateAccount)
-	user, userKey := pair(nkeys.CreateUser)
-
-	operatorClaims := claims(jwt.NewOperatorClaims(signerKey))
-	operatorClaims.SystemAccount = sysKey
-	eventsClaims := claims(jwt.NewAccountClaims(eventsKey))
-	eventsClaims.Limits.DiskStorage = accountLimit
-
-	seed, err := user.Seed()
-	check(err)
-
-	settings := fmt.Sprintf("operator: %q\nsystem_account: %q\nresolver: MEMORY\nresolver_preload: {%q: %q, %q: %q}",
-		encode(operatorClaims, signer), sysKey, sysKey, encode(jwt.NewAccountClaims(sysKey), signer),
-		eventsKey, encode(eventsClaims, signer))
-
-	return settings, Credentials{JWT: Secret(encode(jwt.NewUserClaims(userKey), events)), Seed: Secret(seed)}
 }
