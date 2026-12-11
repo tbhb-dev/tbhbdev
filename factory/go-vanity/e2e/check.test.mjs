@@ -9,6 +9,7 @@
 import { createServer } from "node:http";
 import { afterEach, expect, test, vi } from "vitest";
 import worker from "../src/index.ts";
+import { MODULES } from "../src/vanity.ts";
 import { run } from "./check.mjs";
 
 const VERSION = "7d2e4f60-1b3c-4a5d-8e9f-0a1b2c3d4e5f";
@@ -27,11 +28,12 @@ afterEach(async () => {
 
 // The Worker behind a stand-in for Cloudflare's edge, at the returned URL.
 // `pinned` false serves every request, as the live URL does after the
-// traffic move; `rewrite` turns the Worker's response into a broken one.
+// traffic move; `rewrite` turns the Worker's response to a request path into
+// a broken one.
 async function serve({
   workerEnv = env,
   pinned = true,
-  rewrite = (r) => r,
+  rewrite = (r, _path) => r,
 } = {}) {
   const server = createServer(async (req, res) => {
     if (pinned && req.headers[OVERRIDE.toLowerCase()] !== PIN) {
@@ -44,6 +46,7 @@ async function serve({
         new Request(`http://localhost${req.url}`, { headers: req.headers }),
         workerEnv,
       ),
+      req.url,
     );
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
@@ -149,7 +152,29 @@ test("fails when the go-get page lacks the go-import meta", async () => {
   });
   const r = await check(deploy(url));
   expect(r.status).toBe(1);
-  expect(r.output).toMatch(/FAIL: go get finds a module: the body lacks/);
+  expect(r.output).toMatch(/FAIL: go get finds ascm: the body lacks/);
+});
+
+test("checks the go-import meta of every module the Worker lists", async () => {
+  const r = await check(deploy(await serve()));
+  for (const name of MODULES) {
+    expect(r.output).toContain(`e2e: ok: go get finds ${name}`);
+  }
+});
+
+test("fails when a listed module doesn't answer", async () => {
+  const missing = [...MODULES].at(-1);
+  const url = await serve({
+    rewrite: (response, path) =>
+      path.startsWith(`/${missing}?`)
+        ? new Response("not found\n", { status: 404 })
+        : response,
+  });
+  const r = await check(deploy(url));
+  expect(r.status).toBe(1);
+  expect(r.output).toContain(
+    `FAIL: go get finds ${missing}: status 404, expected 200`,
+  );
 });
 
 test("logs to the console by default", async () => {
