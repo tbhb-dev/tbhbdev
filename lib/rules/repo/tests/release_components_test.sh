@@ -40,3 +40,16 @@ if [[ $layout != "$expected" ]]; then
   echo 'FAIL: "Push the image by digest" must resolve the layout under the absolute Bazel bin path' >&2
   exit 1
 fi
+
+# --config=ci sets --remote_download_outputs=minimal, which leaves the binary in
+# the remote cache. The upload step reads it from bazel-bin, so the build must
+# download its top-level outputs.
+build=$(awk '
+  $0 == "      - name: Build the binary and its checksum" { in_step = 1; next }
+  in_step && /^      - name:/ { exit }
+  in_step { print }
+' "$workflow")
+if [[ $build != *'--config=ci'* || $build != *'--remote_download_outputs=toplevel'* ]]; then
+  echo 'FAIL: "Build the binary and its checksum" must build with --config=ci --remote_download_outputs=toplevel' >&2
+  exit 1
+fi
