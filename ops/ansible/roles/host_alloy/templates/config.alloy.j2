@@ -1,0 +1,106 @@
+// {{ ansible_managed }}
+// One Alloy per host: it scrapes Temporal, collects every container's logs and
+// receives OpenTelemetry data, then sends all signals to the stack.
+
+discovery.docker "local" {
+	host = "unix:///var/run/docker.sock"
+}
+
+prometheus.scrape "temporal" {
+	targets    = [{"__address__" = "temporal:8000", "instance" = "{{ host_alloy_temporal_instance }}"}]
+	job_name   = "temporal"
+	forward_to = [otelcol.receiver.prometheus.local.receiver]
+}
+
+otelcol.receiver.prometheus "local" {
+	output {
+		metrics = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+discovery.relabel "logs" {
+	targets = discovery.docker.local.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+}
+
+loki.source.docker "local" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.logs.output
+	forward_to = [otelcol.receiver.loki.local.receiver]
+}
+
+otelcol.receiver.loki "local" {
+	output {
+		logs = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+otelcol.receiver.otlp "local" {
+	grpc {
+		endpoint = "0.0.0.0:4317"
+	}
+
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		metrics = [otelcol.processor.attributes.environment.input]
+		logs    = [otelcol.processor.attributes.environment.input]
+		traces  = [otelcol.processor.attributes.environment.input]
+	}
+}
+
+otelcol.processor.attributes "environment" {
+	action {
+		key    = "environment"
+		value  = sys.env("ALLOY_ENVIRONMENT")
+		action = "upsert"
+	}
+
+	output {
+		metrics = [otelcol.exporter.otlphttp.mimir.input]
+		logs    = [otelcol.exporter.otlphttp.loki.input]
+		traces  = [otelcol.exporter.otlphttp.tempo.input]
+	}
+}
+
+otelcol.storage.file "queue" {
+	directory        = "/var/lib/alloy/data/queue"
+	create_directory = true
+}
+
+otelcol.exporter.otlphttp "mimir" {
+	client {
+		endpoint = sys.env("ALLOY_MIMIR_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}
+
+otelcol.exporter.otlphttp "loki" {
+	client {
+		endpoint = sys.env("ALLOY_LOKI_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}
+
+otelcol.exporter.otlphttp "tempo" {
+	client {
+		endpoint = sys.env("ALLOY_TEMPO_OTLP_ENDPOINT")
+	}
+
+	sending_queue {
+		storage = otelcol.storage.file.queue.handler
+	}
+}

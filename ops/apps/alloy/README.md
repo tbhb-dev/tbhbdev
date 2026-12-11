@@ -20,10 +20,9 @@ environment variables for the Alloy process.
 Use a shared OTLP ingress URL if it routes each signal to its backend. Alloy
 appends the signal path to each base URL.
 
-On a Temporal host, set `ALLOY_OTLP_GRPC_ADDRESS` to the Docker host-gateway
-address on port 4317 so the Temporal container can send traces over gRPC. The
-Temporal service sends to it as `host.docker.internal`. Alloy needs
-access to `/var/run/docker.sock` and write access to `/var/lib/alloy/data`
+On a Temporal host, the host Alloy play joins the `temporal` network and
+listens on port 4317. The Temporal container sends traces over gRPC to
+`alloy:4317`. Alloy needs access to `/var/run/docker.sock` and write access to `/var/lib/alloy/data`
 for its queues and log positions.
 
 Check the configuration and start Alloy from the repository root.
