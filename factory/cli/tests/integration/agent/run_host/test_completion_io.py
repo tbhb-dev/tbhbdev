@@ -312,7 +312,11 @@ def test_finished_run_index_row_has_usage_phases_and_published(tmp_path: Path) -
         "model": 20.0,
         "publication": 0.25,
     }
-    assert row["published"] == {"branch": "agent/example", "pr": 12}
+    assert row["published"] == {
+        "branch": "agent/example",
+        "pr": 12,
+        "publication": None,
+    }
 
 
 def test_end_record_sums_the_bazel_counts_of_every_invocation(tmp_path: Path) -> None:
@@ -370,11 +374,75 @@ def test_end_record_of_a_run_without_bazel_counts_has_zeros(tmp_path: Path) -> N
     }
 
 
+def test_finish_rescues_before_it_writes_the_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = make_run(tmp_path)
+    prepared = preparation(run)
+    seen: list[bool] = []
+
+    def on_fault(*_args: object) -> None:
+        seen.append(
+            run.files.path("phase").exists() or run.files.exit_code_path().exists()
+        )
+
+    monkeypatch.setattr(rescue, "on_fault", on_fault)
+    assert host_completion.finish(run, prepared, None, 7) == 7
+    assert seen == [False]
+
+
+@pytest.mark.parametrize(
+    ("lookup", "recorded"),
+    [(None, "unknown"), ("", "none"), ("42", "42")],
+    ids=["failed", "empty", "found"],
+)
+def test_end_record_reports_the_pr_after_a_failed_lookup_and_harness_11(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lookup: str | None, recorded: str
+) -> None:
+    run = make_run(tmp_path)
+    run.exit_producer = "harness"
+    run.files.write("branch", "agent/example")
+    monkeypatch.setattr(host_publication, "read_pull_number", constant(lookup))
+    assert host_completion.finish(run, None, None, 11) == 11
+    assert run.files.path("pr").read_text() == recorded
+    assert run.files.path("exit_producer").read_text() == "harness"
+    published = end_row(run)["published"]
+    assert isinstance(published, dict)
+    assert published["pr"] == (int(recorded) if recorded.isdigit() else recorded)
+    assert end_row(run)["exit_producer"] == "harness"
+
+
+@pytest.mark.parametrize(
+    ("raises", "producer"), [(False, "harness"), (True, "wrapper")]
+)
+def test_the_harness_124_and_the_wait_timeout_124_differ_by_producer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raises: bool, producer: str
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    _, workspace = repository(tmp_path / "repository")
+    git(workspace, "switch", "-c", f"agent/{run.files.name}")
+    prepared = preparation(run)
+    paths = dataclasses.replace(prepared.paths, worktree=str(workspace))
+    prepared = dataclasses.replace(prepared, paths=paths)
+    monkeypatch.setattr(host_preflight, "preflight", constant(None))
+    monkeypatch.setattr(process_group, "prepare", constant(prepared))
+    harness = Mock(side_effect=TimeoutError) if raises else constant(124)
+    monkeypatch.setattr(host_harness, "run_harness", harness)
+    monkeypatch.setattr(push, "run", PUSH_RUN)
+    assert host_execution.execute(run, "example") == 124
+    assert run.files.path("exit_producer").read_text() == producer
+    assert end_row(run)["exit_producer"] == producer
+
+
 def test_run_without_branch_or_pr_files_published_nothing(tmp_path: Path) -> None:
     run = make_run(tmp_path)
     run.files.write("pr", "garbage")
     assert host_completion.finish(run, None, None, 0) == 0
-    assert end_row(run)["published"] == {"branch": None, "pr": None}
+    assert end_row(run)["published"] == {
+        "branch": None,
+        "pr": None,
+        "publication": None,
+    }
 
 
 def test_run_that_raised_before_launch_has_no_model_or_publication_phase(

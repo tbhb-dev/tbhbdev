@@ -23,6 +23,8 @@ CLI_ARCHIVE = ".cli.tar"
 SCAN_CONFIG = ".scan.toml"
 BRANCH = ".branch"
 PR = ".pr"
+PUBLICATION = ".publication"
+EXIT_PRODUCER = ".exit_producer"
 REVIEW = ".review"
 BASE = ".base"
 FETCHED_BASES = ".fetched_bases"
@@ -36,6 +38,8 @@ FALLBACK = ".exit_code.fallback"
 LEGACY_FALLBACK = ".rc.fallback"
 OWNER = ".owner"
 AUDIT = ".audit.json"
+# The files that say where a run's work is and who set its exit status.
+END_FIELDS = ("branch", "pr", "publication", "exit_producer")
 SUFFIXES = (
     REQUEST,
     PROMPT,
@@ -53,6 +57,8 @@ SUFFIXES = (
     CLI,
     BRANCH,
     PR,
+    PUBLICATION,
+    EXIT_PRODUCER,
     REVIEW,
     BASE,
     FETCHED_BASES,

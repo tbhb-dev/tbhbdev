@@ -77,6 +77,7 @@ def execute(run: Run, text: str, *, preflight_only: bool = False) -> int:
                     try:
                         run.files.write("log", f"run refused: {exc}\n")
                     finally:
+                        run.files.write("exit_producer", "gate")
                         run.files.write("exit_code", f"{rc}\n")
                 return rc
         return _execute(run, text, stack, preflight_only=preflight_only)
@@ -137,16 +138,23 @@ def _execute(
 def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
     try:
         rc = push.run(run, prepared, stack, harness.run_harness)
-        if rc == 0 and run.request.profile is Profile.REVIEW:
-            return publication.post_review(run, prepared)
-        if rc == TIMEOUT_EXIT and run.request.profile is Profile.BUILD:
-            return publication.report_push_failure(
-                run, prepared, rc, "build cutoff reached"
-            )
-        return publication.require_commit(run, prepared, rc)
+        result = _check(run, prepared, rc)
+        # The harness set the status when the checks left its code as it was.
+        run.exit_producer = "harness" if result == rc else "wrapper"
+        return result
     finally:
         if run.waited is not None:
             run.publication_seconds = time.monotonic() - run.waited
+
+
+def _check(run: Run, prepared: Prepared, rc: int) -> int:
+    if rc == 0 and run.request.profile is Profile.REVIEW:
+        return publication.post_review(run, prepared)
+    if rc == TIMEOUT_EXIT and run.request.profile is Profile.BUILD:
+        return publication.report_push_failure(
+            run, prepared, rc, "build cutoff reached"
+        )
+    return publication.require_commit(run, prepared, rc)
 
 
 def prepare_brief(

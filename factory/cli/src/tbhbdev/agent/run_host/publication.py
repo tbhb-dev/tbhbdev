@@ -16,6 +16,7 @@ from tbhbdev.agent.run_host.state import (
     Run,
     RunInterruptedError,
 )
+from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support.github import tls as github_tls
 
@@ -115,15 +116,21 @@ def read_pull_number(run: Run, branch: str) -> str | None:
         )
         response.raise_for_status()
         record = response.json()
-    except OSError, ValueError, httpx2.HTTPError:
+    except OSError, ValueError, httpx2.HTTPError, GitHubAppError:
         return None
     return publication_plan.pull_number(record)
 
 
-def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
+def record_pull_request(run: Run, branch: str) -> str | None:
+    """Write the `pr` file: a number, `none` for no PR, `unknown` for a failed read."""
     number = read_pull_number(run, branch)
+    run.files.write("pr", "unknown" if number is None else number or "none")
+    return number
+
+
+def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
+    number = record_pull_request(run, branch)
     if number:
-        run.files.write("pr", number)
         return 0
     if number is None:
         reason = f"cannot verify {branch}"
