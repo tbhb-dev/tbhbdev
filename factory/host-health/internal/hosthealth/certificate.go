@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 )
 
@@ -37,7 +36,7 @@ const (
 var (
 	errNoChain   = errors.New("the file carries no certificate")
 	errWrongHost = errors.New("the leaf does not carry the URI of the host")
-	errCertUsage = errors.New(certUsage)
+	errCertUsage = &UsageError{message: certUsage}
 )
 
 type certConfig struct {
@@ -47,7 +46,7 @@ type certConfig struct {
 }
 
 // runStatus runs the certificate status leaf: it prints one state word.
-func runStatus(cmd *cobra.Command, args []string, writer output.Writer) int {
+func runStatus(cmd *cobra.Command, args []string, writer output.Writer) error {
 	var cfg certConfig
 
 	flags := cmd.Flags()
@@ -56,7 +55,7 @@ func runStatus(cmd *cobra.Command, args []string, writer output.Writer) int {
 	flags.StringVar(&cfg.root, "root", "", "PEM file of the only root that the chain verifies against")
 
 	if !parseFlags(cmd, args) || cfg.host == "" || cfg.stateDir == "" || cfg.root == "" {
-		return report(writer, errCertUsage, exitUsage)
+		return report(writer, errCertUsage)
 	}
 
 	roots, err := loadRoots(cfg.root)
@@ -68,10 +67,10 @@ func runStatus(cmd *cobra.Command, args []string, writer output.Writer) int {
 	}
 
 	if err != nil {
-		return report(writer, fmt.Errorf("host-health: %w", err), errs.ExitCode(err).Int())
+		return report(writer, fmt.Errorf("host-health: %w", err))
 	}
 
-	return errs.ExitOK.Int()
+	return nil
 }
 
 func loadRoots(path string) (*x509.CertPool, error) {
