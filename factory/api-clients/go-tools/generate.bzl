@@ -43,7 +43,27 @@ sed -e '/^\\/\\/ ClientWithResponsesInterface is/,/^}$/d' \\
     -e 's/^    ClientInterface$/    *Client/' \\
     -e 's/builds on ClientInterface/builds on Client/' \\
     "$templates/client-with-responses.tmpl" >"$scratch/client-with-responses.tmpl"
-"$go" -C "$scratch" tool oapi-codegen -config "$config" "$contract" >"$output"
+"$go" -C "$scratch" tool oapi-codegen -config "$config" "$contract" >"$scratch/raw.go"
+# Newer generators decode responses with the oapi-codegen runtime module. The client keeps
+# encoding/json so it stays free of third-party imports.
+awk '
+/^\\t"github.com\\/oapi-codegen\\/runtime"$/ { drop = 1; next }
+{
+    if (pending) {
+        if (!(drop && $0 == ")")) print ""
+        pending = 0
+    }
+    if ($0 == "") { pending = 1; next }
+    gsub(/runtime\\.JSONUnmarshal/, "json.Unmarshal")
+    print
+    if ($0 ~ /^\\t"context"$/) print "\\t\\"encoding/json\\""
+}
+END { if (pending) print "" }
+' "$scratch/raw.go" >"$output"
+if grep -q 'oapi-codegen/runtime' "$output"; then
+    echo "generated client still imports the oapi-codegen runtime" >&2
+    exit 1
+fi
 """,
         mnemonic = "GenerateGoAPIClient",
     )

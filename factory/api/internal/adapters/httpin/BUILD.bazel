@@ -9,7 +9,10 @@ repo_files(visibility = ["//factory/api:__subpackages__"])
 
 go_library(
     name = "httpin",
-    srcs = ["httpin.go"],
+    srcs = [
+        "caller.go",
+        "httpin.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/adapters/httpin",
     visibility = ["//factory/api:__subpackages__"],
     deps = ["//factory/api/internal/gen"],

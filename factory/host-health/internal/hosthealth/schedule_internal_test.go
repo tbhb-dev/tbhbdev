@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.tbhb.dev/tbhbdev/factory/support/errs"
 
 	enumspb "go.temporal.io/api/enums/v1"
 	sdk "go.temporal.io/sdk/client"
@@ -23,7 +24,7 @@ func TestScheduleApplyUpsertsAndNamesRemovedHosts(t *testing.T) {
 		var stdout bytes.Buffer
 
 		args := []string{scheduleCommand, applyCommand, hostsFlag, hosts, addressFlag, server.FrontendHostPort()}
-		require.Equal(t, 0, Run(t.Context(), args, &stdout, t.Output()))
+		require.NoError(t, Run(t.Context(), args, &stdout, t.Output()))
 
 		return stdout.String()
 	}
@@ -49,5 +50,5 @@ func TestScheduleApplyUpsertsAndNamesRemovedHosts(t *testing.T) {
 	require.NoError(t, reader.CloseWithError(context.Canceled))
 
 	args := []string{scheduleCommand, applyCommand, hostsFlag, "b", addressFlag, server.FrontendHostPort()}
-	require.Equal(t, 2, Run(t.Context(), args, writer, t.Output()))
+	require.Equal(t, 2, errs.ExitCode(Run(t.Context(), args, writer, t.Output())).Int())
 }

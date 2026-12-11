@@ -99,7 +99,7 @@ func TestServeRunsChecksAndExportsStamps(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 
-	done := make(chan int, 1)
+	done := make(chan error, 1)
 	go func() {
 		defer close(done)
 
@@ -108,7 +108,7 @@ func TestServeRunsChecksAndExportsStamps(t *testing.T) {
 
 	t.Cleanup(func() {
 		stop()
-		<-done
+		require.NoError(t, <-done)
 	})
 	require.Eventually(t, func() bool {
 		return status(ctx, "http://"+health+"/readyz") == http.StatusOK
@@ -127,7 +127,7 @@ func TestServeRunsChecksAndExportsStamps(t *testing.T) {
 	require.Equal(t, []Outcome{{Host: host, Failure: "", Result: allOK()}}, result.Outcomes)
 
 	stop()
-	require.Zero(t, <-done)
+	require.NoError(t, <-done)
 	require.Len(t, requests, 1, "expected a metrics export after the sweep")
 	assertStamps(t, <-requests, host, before)
 }

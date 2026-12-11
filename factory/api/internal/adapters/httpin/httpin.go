@@ -16,19 +16,23 @@ import (
 )
 
 // Serve listens until ctx is canceled, then drains the HTTP server.
-func Serve(ctx context.Context, address, version string) error {
+func Serve(ctx context.Context, address, version, environment, digests string) error {
+	callers, err := parseCallerTokens(environment, digests)
+	if err != nil {
+		return err
+	}
 	var config net.ListenConfig
 	listener, err := config.Listen(context.WithoutCancel(ctx), "tcp", address)
 	if err != nil {
 		return fmt.Errorf("listen for API: %w", err)
 	}
 
-	return serve(ctx, newServer(ctx, version), listener)
+	return serve(ctx, newServer(ctx, version, callers), listener)
 }
 
-func newServer(ctx context.Context, version string) *http.Server {
+func newServer(ctx context.Context, version string, callers callerTokens) *http.Server {
 	return &http.Server{
-		Handler:           http.MaxBytesHandler(gen.Handler(api{version: version}), 0),
+		Handler:           callers.guard(http.MaxBytesHandler(gen.Handler(api{version: version}), 0)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
