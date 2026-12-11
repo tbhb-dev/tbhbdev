@@ -16,16 +16,22 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
+	servecmd "go.tbhb.dev/tbhbdev/factory/workflows/internal/cmd/serve"
 	versioncmd "go.tbhb.dev/tbhbdev/factory/workflows/internal/cmd/version"
 )
 
 // exitUsage is the status for a usage error. The shared exit classes use 2 for interruption, so usage maps here.
 const exitUsage = 2
 
+const (
+	listenEnv     = "TBHBDEV_WORKFLOWS_LISTEN"
+	defaultListen = ":8080"
+)
+
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
 
-var errUsage = errors.New("usage: tbhbdev-workflows version|version-check")
+var errUsage = errors.New("usage: tbhbdev-workflows serve|version|version-check")
 
 // Run runs the leaf named by args[0] and returns the process exit code.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -65,7 +71,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+	listen := getenv(listenEnv)
+	if listen == "" {
+		listen = defaultListen
+	}
+
 	root.AddCommand(
+		serveCommand(ctx, listen),
 		versionCommand(&writer),
 		versionCheckCommand(ctx),
 	)
@@ -112,6 +124,21 @@ func versionCommand(writer *output.Writer) *cobra.Command {
 	leaf.Args = cobra.NoArgs
 	leaf.RunE = func(*cobra.Command, []string) error {
 		return versioncmd.Run(*writer, version)
+	}
+
+	return leaf
+}
+
+// serveCommand returns the serve leaf. It answers the HTTP version check until ctx is canceled.
+func serveCommand(ctx context.Context, listen string) *cobra.Command {
+	leaf := new(cobra.Command)
+	leaf.Use = "serve"
+	leaf.Short = "Answer the HTTP version check until a signal drains the service"
+	leaf.Args = cobra.NoArgs
+
+	address := leaf.Flags().String("listen", listen, "address of the service (env: "+listenEnv+")")
+	leaf.RunE = func(*cobra.Command, []string) error {
+		return servecmd.Run(ctx, *address, version)
 	}
 
 	return leaf

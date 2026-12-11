@@ -58,3 +58,14 @@ def test_migrate_up_runs_before_check(monkeypatch: pytest.MonkeyPatch) -> None:
     assert services["check"]["depends_on"] == {
         "db": {"condition": "service_completed_successfully"}
     }
+
+
+def test_services_reach_postgres_directly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMAGE", f"ghcr.io/tbhb-dev/tbhbdev-db@{DIGEST}")
+    compose = render()
+    assert compose["networks"]["postgres"] == {
+        "name": "postgres_default",
+        "external": True,
+    }
+    for service in compose["services"].values():
+        assert service["networks"] == ["postgres"]

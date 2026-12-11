@@ -7,8 +7,8 @@ services:
   workflows:
     # The deploy receiver validates the interpolated image reference.
     image: ${IMAGE:?Set IMAGE to the workflows image pinned by SHA-256 digest}
-    # The skeleton has no serve leaf yet, so the service prints its version.
-    command: [version]
+    # The serve leaf answers the deploy agent's HTTP version check.
+    command: [serve]
     runtime: runsc
     mem_limit: 256m
     cpus: 1.0

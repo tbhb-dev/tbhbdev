@@ -6,7 +6,9 @@ name: db
 x-hardening: &hardening
   # The deploy receiver validates the interpolated image reference.
   image: ${IMAGE:?Set IMAGE to the db image pinned by SHA-256 digest}
-  runtime: runsc
+  # The data host's runsc sandbox cannot use Docker's embedded resolver, so under
+  # it the service could not resolve the postgres service by name.
+  runtime: runc
   mem_limit: 256m
   cpus: 1.0
   pids_limit: 128
@@ -14,8 +16,10 @@ x-hardening: &hardening
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   restart: "no"
-  # The file sets DATABASE_URL to the factory_owner user on the Postgres port.
+  # The file sets DATABASE_URL to the factory_owner user at postgres:5432, the
+  # Postgres port, never PgBouncer's 6432 or the tailnet name (database-040).
   env_file: ./.secrets/db.env
+  networks: [postgres]
 
 services:
   db:
@@ -37,3 +41,10 @@ services:
       driver: journald
       options:
         tag: db-check
+
+networks:
+  # The default network of the shared Postgres project, which the postgres
+  # service joins.
+  postgres:
+    name: postgres_default
+    external: true

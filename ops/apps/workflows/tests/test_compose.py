@@ -48,3 +48,9 @@ def test_a_render_without_a_digest_fails(
     monkeypatch.setenv("IMAGE", image)
     with pytest.raises(ValueError):
         render()
+
+
+def test_the_service_serves_for_the_http_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMAGE", f"ghcr.io/tbhb-dev/tbhbdev-workflows@{DIGEST}")
+    service = render()["services"]["workflows"]
+    assert service["command"] == ["serve"]
