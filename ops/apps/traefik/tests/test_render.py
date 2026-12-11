@@ -227,6 +227,8 @@ def test_compose_binds_one_address_and_mounts_no_docker_socket(
     assert service["ports"] == [f"{ADDRESS}:443:8443/tcp"]
     assert "web-ingress" in service["networks"]
     assert compose["networks"]["web-ingress"]["external"] is True
+    assert "api" in service["networks"]
+    assert compose["networks"]["api"] == {"name": "api_default", "external": True}
     assert "docker.sock" not in json.dumps(compose)
     for volume in service["volumes"]:
         assert "/var/run" not in str(volume)
