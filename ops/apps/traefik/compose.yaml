@@ -41,6 +41,7 @@ services:
     mem_limit: 256m
     cpus: 1.0
     pids_limit: 256
+    networks: [default, web-ingress]
     # The entrypoint listens on 8443 so the container needs no capability.
     ports:
       - "${TRAEFIK_LISTEN_ADDR:?Run render.py first}:443:8443/tcp"
@@ -64,3 +65,7 @@ secrets:
 
 volumes:
   acme: {}
+
+networks:
+  web-ingress:
+    external: true

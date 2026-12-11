@@ -59,10 +59,12 @@ py_test(
         "tests/postgres19_ping.py",
         "ui-tls.conf",
         "//ops:postgres_image_files",
+        "//ops/ansible:playbooks/dqt-temporal-certificates.yml",
     ],
     legacy_create_init = False,
     main_module = "pytest",
     deps = [
+        "@cli_pip//ansible_core",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
     ],

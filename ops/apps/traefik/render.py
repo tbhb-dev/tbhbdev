@@ -11,7 +11,7 @@ from pathlib import Path
 # Each router: its path prefix, service URL, priority, and Temporal UI flag.
 # The web API prefix takes precedence over the general API and web routes.
 ROUTERS = {
-    "web": ("", "http://web:3000", 1, False),
+    "web": ("", "http://caddy:8080", 1, False),
     "frontend": ("/api/v1/", "http://frontend:8080", 20, False),
     "api": ("/api", "http://api:8000", 10, False),
     "events": ("/events", "http://events:8000", 10, False),

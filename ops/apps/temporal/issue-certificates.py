@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Issue, verify, and store the first production Temporal certificates."""
+"""Issue, verify, and store the first Temporal certificates for a deployment."""
 
 import argparse
 import json
@@ -36,7 +36,7 @@ def main() -> None:
     parser.add_argument("--frontend", required=True, help="Frontend service DNS name")
     parser.add_argument("--ui-identity", required=True, help="UI client SPIFFE URI")
     parser.add_argument(
-        "--proof-identity", required=True, help="Proof client SPIFFE URI"
+        "--proof-identity", help="Proof client SPIFFE URI (required outside dqt)"
     )
     parser.add_argument("--vault", default="Temporal", help="Vault for the items")
     parser.add_argument(
@@ -45,16 +45,21 @@ def main() -> None:
     args = parser.parse_args()
     if args.frontend.rstrip(".").lower() == "temporal":
         parser.error("--frontend must differ from the Compose service name")
-    if args.ui_identity == args.proof_identity or not all(
+    identities = [args.ui_identity]
+    if args.proof_identity is not None:
+        identities.append(args.proof_identity)
+    elif args.vault != "dqt":
+        parser.error("--proof-identity is required outside the dqt vault")
+    if len(set(identities)) != len(identities) or not all(
         re.fullmatch(r"spiffe://tbhb[.]dev/[^/?#]+/[^/?#]+", identity)
-        for identity in (args.ui_identity, args.proof_identity)
+        for identity in identities
     ):
         parser.error(
             "client identities must be distinct SPIFFE URIs from the CA trust domain"
         )
 
     suffix = f" {args.environment}" if args.environment else ""
-    leaves = (
+    leaves = [
         (
             f"Temporal server TLS{suffix}",
             ("DNS:temporal", f"DNS:{args.frontend}"),
@@ -65,12 +70,15 @@ def main() -> None:
             (f"URI:{args.ui_identity}",),
             ("sslclient",),
         ),
-        (
-            f"Temporal proof client TLS{suffix}",
-            (f"URI:{args.proof_identity}",),
-            ("sslclient",),
-        ),
-    )
+    ]
+    if args.proof_identity is not None:
+        leaves.append(
+            (
+                f"Temporal proof client TLS{suffix}",
+                (f"URI:{args.proof_identity}",),
+                ("sslclient",),
+            )
+        )
     listed = run(
         ["tbhbdev", "secret", "list", args.vault], f"access the {args.vault} vault"
     )
@@ -109,6 +117,10 @@ def main() -> None:
                     *(flag for name in names for flag in ("--san", name)),
                 ],
                 f"issue {title}",
+            )
+            run(
+                ["step", "certificate", "verify", str(cert), "--roots", args.root],
+                f"verify {title}",
             )
             for purpose in purposes:
                 run(

@@ -9,15 +9,15 @@ argument_specs:
         private state folder, and installs a systemd unit on Linux or a LaunchDaemon on macOS.
         Every setting is a flag in the unit or the property list.
     options:
-      host_health_worker_uid:
+      host_health_uid:
         type: int
         required: true
         description: Numeric user ID of the account, from the inventory. It must be free.
-      host_health_worker_gid:
+      host_health_gid:
         type: int
         required: true
         description: Numeric group ID of the account, from the inventory. It must be free.
-      host_health_worker_host:
+      host_health_host:
         type: str
         required: true
         description: Host name that selects the host-health-<host> task queue.

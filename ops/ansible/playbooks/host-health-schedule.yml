@@ -1,8 +1,9 @@
 ---
 # The only play that creates or updates the sweep Schedule. It reads the key as
-# the worker account and touches no service. The inventory sets host_health_hosts.
+# the worker account and touches no service. It sweeps every host in the host_health group, by each host's
+# host_health_host.
 - name: Apply the host-health sweep Schedule
-  hosts: host_health_workers
+  hosts: host_health
   run_once: true
   gather_facts: false
   become: true
@@ -21,7 +22,7 @@
         argv: >-
           {{ [host_health_worker_binary | default('/usr/local/bin/host-health'),
               'schedule', 'apply',
-              '--hosts', host_health_hosts | join(','),
+              '--hosts', groups['host_health'] | map('extract', hostvars, 'host_health_host') | join(','),
               '--address', host_health_worker_address]
             + host_health_tls_args }}
       register: host_health_schedule_applied

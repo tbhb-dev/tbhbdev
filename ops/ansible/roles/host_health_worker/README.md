@@ -14,6 +14,12 @@ Set `host_health_worker_version`, `host_health_worker_release_url` and `host_hea
 The controller downloads the binary into `~/.cache/host-health-worker/<version>/<platform>`. The play compiles nothing.
 `get_url` checks the checksum before it keeps the file, and that check runs before the first task that changes a host. A wrong checksum stops the play with the hosts untouched.
 
+## Inventory
+
+The host-health playbooks target the group `host_health`.
+Each host in it sets the required `host_health_uid`, `host_health_gid`, `host_health_host`, `host_health_worker_address` and `host_health_worker_tls_ca`. The file `meta/argument_specs.yml` lists every other setting.
+The playbooks read only those settings.
+
 ## Container mode
 
 On a storage host, set `host_health_worker_container: true` and `host_health_worker_image` to run the worker as the Compose project `host-health`, and the role doesn't install a unit or a LaunchDaemon.
