@@ -169,3 +169,31 @@ def test_vanity_environment_put_refuses_other_branch_policies(fake: Fake) -> Non
             fake.runtime, "PUT", VANITY_STAGING, RELEASE_ENVIRONMENT_BODY, "test"
         )
     assert "PUT" not in [req.method for req in fake.requests]
+
+
+@pytest.mark.parametrize(
+    ("existing", "error"), [(None, None), (CUSTOM_BRANCHES, "environment_unreadable")]
+)
+def test_vanity_environment_put_reads_a_missing_policy_list_by_its_policy(
+    fake: Fake, existing: object, error: str | None
+) -> None:
+    policies = f"{VANITY_STAGING}/deployment-branch-policies"
+    fake.by_path["GET", VANITY_STAGING] = environment_with(branches=existing)
+    fake.by_path["GET", policies] = httpx2.Response(404, json={})
+    call = (fake.runtime, "PUT", VANITY_STAGING, RELEASE_ENVIRONMENT_BODY, "test")
+    if error is not None:
+        with pytest.raises(RefusedError, match=rf"^{error}$"):
+            request.call(*call)
+        assert "PUT" not in [req.method for req in fake.requests]
+        return
+    assert request.call(*call)[0] == 200
+    posts = [
+        req
+        for req in fake.requests
+        if "/environments/" in req.url.path and req.method != "GET"
+    ]
+    assert [(req.method, req.url.path) for req in posts] == [
+        ("PUT", VANITY_STAGING),
+        ("POST", policies),
+    ]
+    assert json.loads(posts[1].content) == {"name": "main", "type": "branch"}
