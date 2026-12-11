@@ -142,9 +142,15 @@ got=$(tags)
 [[ $got == *$'\nfactory/b/v0.1.0' && $got != *factory/b/v0.1.1* ]]
 
 # A component change can include a workflow edit that main has since updated.
+git checkout -qb workflow-change
 mkdir -p .github/workflows
 printf 'name: release\n' >.github/workflows/release.yml
-change factory/a/f.txt 'fix(a): change the component and workflow (#13)'
+printf 'x\n' >>factory/a/f.txt
+git add -A
+git commit -qm 'fix(a): change the component and workflow'
+git checkout -q main
+git merge -q --no-ff -m 'fix(a): change the component and workflow (#13)' workflow-change
+git push -q origin main
 change .github/workflows/release.yml 'fix(ci): update the release workflow (#14)'
 tip=$(git rev-parse HEAD)
 release factory/a

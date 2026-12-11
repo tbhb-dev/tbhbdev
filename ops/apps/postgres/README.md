@@ -1,6 +1,6 @@
 # PostgreSQL stack
 
-Compose stack and provisioning scripts for the shared PostgreSQL 17 instance and
+Compose stack and provisioning scripts for the shared PostgreSQL 19 image and
 PgBouncer.
 
 ## Provisioning order and PgBouncer user list

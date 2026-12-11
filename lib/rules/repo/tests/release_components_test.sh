@@ -7,6 +7,11 @@
 set -euo pipefail
 workflow=${TEST_SRCDIR:?}/${WORKFLOW_RLOCATIONPATH:?}
 
+if grep -q 'permission-workflows:' "$workflow"; then
+  echo 'FAIL: the release App token must never request workflows permission' >&2
+  exit 1
+fi
+
 # A contents-only release uses the current main tip. Fetch it after minting
 # the App token so that step cannot make the checkout stale before tagging.
 if ! awk '

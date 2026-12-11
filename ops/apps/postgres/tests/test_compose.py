@@ -68,7 +68,7 @@ def test_no_image_pins_an_all_zero_digest(compose: dict[str, Any]) -> None:
 
 def test_postgres_uses_the_locally_built_image_tag(compose: dict[str, Any]) -> None:
     postgres = compose["services"]["postgres"]
-    assert postgres["image"] == "shared-postgres:17"
+    assert postgres["image"] == "shared-postgres:19"
     assert LOCAL_IMAGE_RE.fullmatch(postgres["image"])
     assert "@" not in postgres["image"]
     assert postgres["pull_policy"] == "never"

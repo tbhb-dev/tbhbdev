@@ -122,11 +122,17 @@ def test_a_writable_or_root_mount_is_found() -> None:
         assert _violations(service) == ["volumes"]
 
 
-def _boot(tmp_path: Path, *, addresses: str, docker_status: int = 0) -> tuple[int, str]:
+def _boot(
+    tmp_path: Path, *, addresses: str, docker_ready_after: int = 0
+) -> tuple[int, str]:
+    calls = tmp_path / "calls"
     for name, body in {
         "ip": f"printf '%s\\n' '{addresses}'",
         "sleep": "exit 0",
-        "docker": f'echo docker "$@" >> {tmp_path}/calls\nexit {docker_status}',
+        "docker": (
+            f'echo docker "$@" >> "{calls}"\n'
+            f'[ "$(wc -l < "{calls}")" -gt {docker_ready_after} ]'
+        ),
     }.items():
         tool = tmp_path / name
         tool.write_text(f"#!/bin/sh\n{body}\n")
@@ -139,8 +145,8 @@ def _boot(tmp_path: Path, *, addresses: str, docker_status: int = 0) -> tuple[in
         capture_output=True,
         text=True,
         check=False,
+        timeout=10,
     )
-    calls = tmp_path / "calls"
     return run.returncode, calls.read_text() if calls.exists() else ""
 
 
@@ -156,6 +162,20 @@ def test_the_boot_script_gives_up_when_the_address_never_appears(
 ) -> None:
     status, calls = _boot(tmp_path, addresses="    inet 192.0.2.1/24 scope global eth0")
     assert (status, calls) == (1, "")
+
+
+@pytest.mark.parametrize(
+    ("ready_after", "exit_status", "starts"), [(2, 0, 3), (60, 1, 60)]
+)
+def test_the_boot_script_retries_docker_within_the_boot_window(
+    tmp_path: Path, ready_after: int, exit_status: int, starts: int
+) -> None:
+    status, calls = _boot(
+        tmp_path,
+        addresses=f"    inet {ADDRESS}/24 scope global wg0",
+        docker_ready_after=ready_after,
+    )
+    assert (status, calls) == (exit_status, "docker start nats\n" * starts)
 
 
 def test_the_restart_task_restarts_the_container_by_name() -> None:

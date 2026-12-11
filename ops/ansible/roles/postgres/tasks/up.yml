@@ -1,9 +1,9 @@
 ---
-# compose.yaml names shared-postgres:17, which no registry serves, so the
+# compose.yaml names shared-postgres:19, which no registry serves, so the
 # first run builds it on this host from the repository's build files.
 - name: up | Look for the shared-postgres image
   ansible.builtin.command:
-    argv: [docker, image, inspect, "shared-postgres:17"]
+    argv: [docker, image, inspect, "shared-postgres:19"]
     chdir: "{{ postgres_root }}"
   register: postgres_image
   changed_when: false
@@ -24,7 +24,7 @@
 # The host has no checkout, so the controller supplies the source commit.
 - name: up | Build the shared-postgres image
   ansible.builtin.command:
-    argv: ["{{ postgres_root }}/build.sh", "shared-postgres:17"]
+    argv: ["{{ postgres_root }}/build.sh", "shared-postgres:19"]
     chdir: "{{ postgres_root }}"
   environment:
     SOURCE_COMMIT: "{{ lookup('ansible.builtin.pipe', 'git -C ' + (role_path | quote) + ' rev-parse HEAD') }}"
