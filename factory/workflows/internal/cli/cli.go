@@ -77,7 +77,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	}
 
 	code := errs.ExitCode(err).Int()
-	if errors.Is(err, errUsage) {
+	if _, isFlag := errors.AsType[*errs.FlagError](err); isFlag || errors.Is(err, errUsage) {
 		code = exitUsage
 	}
 

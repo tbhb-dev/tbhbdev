@@ -6,6 +6,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/workflows/internal/cli"
@@ -33,7 +34,8 @@ func TestLeafExitCodes(t *testing.T) {
 		want int
 	}{
 		{versionLeaf, []string{versionLeaf}, 0},
-		{"version with a bad flag", []string{versionLeaf, "--nope"}, 1},
+		{"version with a bad flag", []string{versionLeaf, "--nope"}, 2},
+		{"root with a bad flag", []string{"--bogus"}, 2},
 		{"no leaf", nil, 2},
 		{"unknown leaf", []string{"bogus"}, 2},
 	}
@@ -47,6 +49,26 @@ func TestLeafExitCodes(t *testing.T) {
 				t.Fatalf("exit %d, want %d: %s", code, leaf.want, out)
 			}
 		})
+	}
+}
+
+// TestBareRunReportsUsage checks that a bare run exits 2 with the usage diagnostic and writes no result.
+func TestBareRunReportsUsage(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+
+	code := cli.Run(t.Context(), nil, &stdout, &stderr, noEnv)
+	if code != 2 {
+		t.Fatalf("exit %d, want 2: %s", code, stderr.String())
+	}
+
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout %q, want empty", stdout.String())
+	}
+
+	if !strings.Contains(stderr.String(), "usage: tbhbdev-workflows version") {
+		t.Fatalf("stderr %q lacks the usage diagnostic", stderr.String())
 	}
 }
 
