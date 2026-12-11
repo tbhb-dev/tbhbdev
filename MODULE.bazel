@@ -771,6 +771,24 @@ http_file(
     url = "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64",
 )
 
+# Squawk v2.75.0 lints the db migrations. Pins come from the release's own asset digests.
+# https://github.com/sbdchd/squawk/releases/tag/v2.75.0
+http_file(
+    name = "squawk_linux_amd64",
+    dev_dependency = True,
+    executable = True,
+    sha256 = "def514307e277cb4cd3a9de2c5c7b8eb1b600d02466afe45266b55737a2d6cc0",
+    url = "https://github.com/sbdchd/squawk/releases/download/v2.75.0/squawk-linux-x64",
+)
+
+http_file(
+    name = "squawk_linux_arm64",
+    dev_dependency = True,
+    executable = True,
+    sha256 = "75deab7c0b2982f6806fdde1ba03d7505d06d5c906e34793d985177351d48b77",
+    url = "https://github.com/sbdchd/squawk/releases/download/v2.75.0/squawk-linux-arm64",
+)
+
 _SCHEMASTORE = "https://raw.githubusercontent.com/SchemaStore/schemastore/f0e072bb85076fcae82bebf058cf86520d4ea450/src/schemas/json/"
 
 http_file(

@@ -33,6 +33,14 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         assert re.fullmatch(r"[^@]+@sha256:[0-9a-f]{64}", service["image"])
 
 
+def test_every_service_takes_oom_score_adj_from_a_variable(
+    compose: dict[str, Any],
+) -> None:
+    for name, service in compose["services"].items():
+        prefix = "TEMPORAL_" + name.upper().replace("-", "_")
+        assert service["oom_score_adj"] == f"${{{prefix}_OOM_SCORE_ADJ:-0}}", name
+
+
 def test_services_share_one_network(compose: dict[str, Any]) -> None:
     (network,) = compose["networks"]
     for service in compose["services"].values():

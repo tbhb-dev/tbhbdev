@@ -313,7 +313,9 @@ func openStore() (*store.Bolt, error) {
 		return nil, errNoStoreFile
 	}
 
-	repo, err := store.Open(file)
+	resetFloor := os.Getenv("RECONCILE_FLOOR_RESET") == "1"
+
+	repo, err := store.Open(file, store.WithFloorReset(resetFloor))
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}

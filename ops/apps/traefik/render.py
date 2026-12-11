@@ -9,9 +9,9 @@ import json
 from pathlib import Path
 
 # Each router: its path rule, service URL, priority, and Temporal UI flag.
-# The BFF paths take precedence over the catch-all web router.
+# The BFF paths take precedence over the catch-all web router, which Caddy serves.
 ROUTERS = {
-    "web": ("", "http://web:3000", 1, False),
+    "web": ("", "http://caddy:8080", 1, False),
     "bff": (
         "(PathPrefix(`/api/v1/`) || Path(`/api/v1`) || PathPrefix(`/auth/`))",
         "http://bff-web:8080",
