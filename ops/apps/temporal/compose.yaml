@@ -58,8 +58,10 @@ services:
       TEMPORAL_ALLOW_NO_AUTH: "true"
       PROMETHEUS_ENDPOINT: 0.0.0.0:8000
       OTEL_TRACES_EXPORTER: otlp
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318
-      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      # Temporal exports traces over gRPC only, to the host Alloy through the
+      # Docker host gateway.
+      OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: grpc
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://host.docker.internal:4317
     healthcheck:
       test: ["CMD-SHELL", 'nc -z -w 2 "$$HOSTNAME" 7233']
       interval: 10s

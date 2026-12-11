@@ -1,4 +1,4 @@
-"""Policy rules for repository archives and organization issue definitions."""
+"""Policy rules for archives, issue definitions, and main-only environments."""
 
 # cspell:words bhbdev adget
 
@@ -10,6 +10,18 @@ import pytest
 from tbhbdev.admin.policy import rules
 
 ARCHIVE: dict[str, object] = {"archived": True}
+VANITY_ENVIRONMENTS = [
+    f"/repos/tbhb-dev/tbhbdev/environments/go-vanity-{stage}"
+    for stage in ("staging", "production")
+]
+NO_FIELDS: dict[str, object] = {}
+PROTECTED_BRANCHES = {"protected_branches": True, "custom_branch_policies": False}
+CUSTOM_BRANCHES = {"protected_branches": False, "custom_branch_policies": True}
+MAIN_ONLY: dict[str, object] = {
+    "reviewers": [],
+    "can_admins_bypass": False,
+    "deployment_branch_policy": CUSTOM_BRANCHES,
+}
 
 
 def test_archive_only_patch_is_allowed() -> None:
@@ -283,4 +295,57 @@ def test_graphql_foreign_var_and_mismatched_operation_name() -> None:
 def test_paid_segments_are_readable(path: str, permission: str) -> None:
     assert rules.check("GET", path) == rules.Decision(
         allowed=True, code="allowed", path=path, permission=permission
+    )
+
+
+@pytest.mark.parametrize("path", VANITY_ENVIRONMENTS)
+@pytest.mark.parametrize(
+    ("method", "suffix", "body"),
+    [
+        ("PUT", "", MAIN_ONLY),
+        ("POST", "/deployment-branch-policies", {"name": "main"}),
+        ("POST", "/deployment-branch-policies", {"name": "main", "type": "branch"}),
+        ("GET", "/deployment-branch-policies", None),
+    ],
+)
+def test_vanity_environments_deploy_only_from_main(
+    path: str, method: str, suffix: str, body: object
+) -> None:
+    assert rules.check(method, f"{path}{suffix}", body) == rules.Decision(
+        allowed=True,
+        code="allowed",
+        path=f"{path}{suffix}",
+        permission="administration",
+    )
+
+
+@pytest.mark.parametrize("path", VANITY_ENVIRONMENTS)
+@pytest.mark.parametrize(
+    ("code", "method", "suffix", "body"),
+    [
+        ("protection_weakening", "PUT", "", NO_FIELDS),
+        ("protection_weakening", "PUT", "", {**MAIN_ONLY, "can_admins_bypass": True}),
+        (
+            "protection_weakening",
+            "PUT",
+            "",
+            {**MAIN_ONLY, "deployment_branch_policy": PROTECTED_BRANCHES},
+        ),
+        ("protection_weakening", "PUT", "", {**MAIN_ONLY, "wait_timer": 0}),
+        ("endpoint_denied", "POST", "/deployment-branch-policies", {"name": "*"}),
+        ("endpoint_denied", "POST", "/deployment-branch-policies", NO_FIELDS),
+        (
+            "endpoint_denied",
+            "POST",
+            "/deployment-branch-policies",
+            {"name": "main", "type": "tag"},
+        ),
+        ("endpoint_denied", "DELETE", "/deployment-branch-policies", None),
+    ],
+)
+def test_vanity_environments_refuse_anything_else(
+    path: str, code: str, method: str, suffix: str, body: object
+) -> None:
+    assert rules.check(method, f"{path}{suffix}", body) == rules.Decision(
+        allowed=False, code=code, path=f"{path}{suffix}"
     )

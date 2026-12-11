@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -86,6 +87,16 @@ func newRig(t *testing.T, code int, reads ...string) *rig {
 	return srv
 }
 
+// sentSnapshot copies the recorded writes under the handler's lock.
+func (srv *rig) sentSnapshot() map[string]string {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+
+	return maps.Clone(srv.sent)
+}
+
+const pullKey = "PATCH /repos/o/n/pulls/7"
+
 func issue(title, version string) string {
 	return `{"title":"` + title + `","body":"b","state":"open","labels":[{"name":"x"}],"version":` + version + `}`
 }
@@ -97,14 +108,17 @@ func TestCreateSendsTheIssue(t *testing.T) {
 
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
 
-	payload := contentports.Payload{Title: "t", Body: "body", Ref: ref, Seen: [32]byte{}}
+	payload := contentports.Payload{
+		Title: "t", Body: "body", Head: "", Base: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
+	}
 
 	got, err := srv.client.Write(t.Context(), payload)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if sent := srv.sent["POST /repos/o/n/issues"]; got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
+	sent := srv.sentSnapshot()["POST /repos/o/n/issues"]
+	if got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
 		t.Fatalf("sent = %q, result = %+v", sent, got)
 	}
 }
@@ -120,7 +134,9 @@ func update(t *testing.T, srv *rig) (contentports.Target, error) {
 		t.Fatal(err)
 	}
 
-	payload := contentports.Payload{Title: "new", Body: "b", Ref: ref, Seen: target.Snapshot}
+	var payload contentports.Payload
+
+	payload.Title, payload.Body, payload.Ref, payload.Seen = "new", "b", ref, target.Snapshot
 
 	_, err = srv.client.Write(t.Context(), payload)
 	if err != nil {
@@ -140,8 +156,8 @@ func TestUpdateWritesWhenTheIssueIsUnchanged(t *testing.T) {
 		t.Fatalf("target = %+v, err = %v", target, err)
 	}
 
-	if srv.sent["PATCH "+issuePath] == "" {
-		t.Fatalf("sent = %v, want a PATCH", srv.sent)
+	if sent := srv.sentSnapshot(); sent["PATCH "+issuePath] == "" {
+		t.Fatalf("sent = %v, want a PATCH", sent)
 	}
 }
 
@@ -157,8 +173,97 @@ func TestUpdateRefusesAStaleTarget(t *testing.T) {
 		t.Fatalf("err = %v, want a content.stale refusal", err)
 	}
 
-	if len(srv.sent) != 0 {
-		t.Fatalf("a stale write sent %v", srv.sent)
+	if sent := srv.sentSnapshot(); len(sent) != 0 {
+		t.Fatalf("a stale write sent %v", sent)
+	}
+}
+
+func TestCreatePullRequestSendsTheBranches(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+
+	payload := contentports.Payload{
+		Title: "t", Body: "body", Head: "topic", Base: "main", Op: contentports.OpPRCreate,
+		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
+	}
+
+	got, err := srv.client.Write(t.Context(), payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "{\"title\":\"t\",\"head\":\"topic\",\"base\":\"main\",\"body\":\"body\"}\n"
+	if sent := srv.sentSnapshot()["POST /repos/o/n/pulls"]; got.Number != 7 || sent != want {
+		t.Fatalf("sent = %q, result = %+v", sent, got)
+	}
+}
+
+func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		key  string
+		want string
+		op   contentports.Op
+	}{
+		{"comment", "POST /repos/o/n/issues/7/comments", "{\"body\":\"b2\"}\n", contentports.OpComment},
+		{"edit", pullKey, "{\"title\":\"t2\",\"body\":\"b2\"}\n", contentports.OpPREdit},
+		{"title", pullKey, "{\"title\":\"t2\"}\n", contentports.OpPRTitle},
+		{"close", pullKey, "{\"state\":\"closed\"}\n", contentports.OpPRClose},
+	}
+
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"))
+			ref := contentports.Ref{Owner: "o", Repo: "n", Number: 7}
+
+			target, err := srv.client.Target(t.Context(), ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			payload := contentports.Payload{
+				Title: "t2", Body: "b2", Head: "", Base: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
+			}
+
+			got, err := srv.client.Write(t.Context(), payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			all := srv.sentSnapshot()
+			if sent := all[scenario.key]; got.Number != 7 || sent != scenario.want {
+				t.Fatalf("sent = %v, result = %+v, want %q at %s", all, got, scenario.want, scenario.key)
+			}
+		})
+	}
+}
+
+func TestNumberedWritesRefuseAMovedTarget(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []contentports.Op{
+		contentports.OpComment, contentports.OpPREdit, contentports.OpPRTitle, contentports.OpPRClose,
+	} {
+		srv := newRig(t, http.StatusOK, issue("moved", "4"))
+
+		var payload contentports.Payload
+
+		payload.Op, payload.Ref = kind, contentports.Ref{Owner: "o", Repo: "n", Number: 7}
+
+		_, err := srv.client.Write(t.Context(), payload)
+
+		sent := srv.sentSnapshot()
+
+		var failure *contentports.Error
+
+		if !errors.As(err, &failure) || failure.Code != contentports.CodeStale || len(sent) != 0 {
+			t.Fatalf("op %d: err = %v, sent = %v, want a content.stale refusal and no write", kind, err, sent)
+		}
 	}
 }
 
