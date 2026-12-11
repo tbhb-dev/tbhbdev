@@ -6,6 +6,7 @@ package jetstream
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -154,4 +155,38 @@ func Store(bus natsjs.JetStream) intake.Store {
 
 		return nil
 	}
+}
+
+// Message is a stored event as the stream holds it.
+type Message struct {
+	Header   map[string]string
+	Subject  string
+	Body     []byte
+	Sequence uint64
+}
+
+// Newest returns the newest message of the EVENTS stream on subject, and false when the subject has none.
+func Newest(ctx context.Context, bus natsjs.JetStream, subject string) (Message, bool, error) {
+	var none Message
+
+	stream, err := bus.Stream(ctx, "EVENTS")
+	if err != nil {
+		return none, false, fmt.Errorf("open stream EVENTS: %w", err)
+	}
+
+	raw, err := stream.GetLastMsgForSubject(ctx, subject)
+	if errors.Is(err, natsjs.ErrMsgNotFound) {
+		return none, false, nil
+	}
+
+	if err != nil {
+		return none, false, fmt.Errorf("read the newest message of %s: %w", subject, err)
+	}
+
+	header := make(map[string]string, len(raw.Header))
+	for name := range raw.Header {
+		header[name] = raw.Header.Get(name)
+	}
+
+	return Message{Header: header, Subject: raw.Subject, Body: raw.Data, Sequence: raw.Sequence}, true, nil
 }

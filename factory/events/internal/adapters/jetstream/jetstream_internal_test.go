@@ -250,6 +250,31 @@ func TestStorePublishesBodyUnchanged(t *testing.T) {
 	})
 }
 
+func TestNewestReadsTheLatestMessage(t *testing.T) {
+	t.Parallel()
+
+	provisioned(t, func(_ []*node, _ *health.State, bus natsjs.JetStream) {
+		_, found, err := Newest(t.Context(), bus, "events.github.push")
+		if err != nil || found {
+			t.Fatalf("empty subject: found %v, err %v", found, err)
+		}
+
+		check(Store(bus)(t.Context(), event("d1", `{"n":1}`)))
+
+		var got Message
+
+		waitFor(t, "the newest message", func() bool {
+			got, found, err = Newest(t.Context(), bus, "events.github.push")
+
+			return err == nil && found
+		})
+
+		if got.Header["Event-Delivery"] != "d1" || string(got.Body) != `{"n":1}` {
+			t.Fatalf("newest message %+v", got)
+		}
+	})
+}
+
 func TestStoreSurvivesOutage(t *testing.T) {
 	t.Parallel()
 

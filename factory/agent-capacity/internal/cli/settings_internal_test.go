@@ -19,6 +19,11 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/capacity"
 )
 
+const (
+	grpcProtocol       = "grpc"
+	envGeneralProtocol = "OTEL_EXPORTER_OTLP_PROTOCOL"
+)
+
 func lookupFrom(env map[string]string) func(string) (string, bool) {
 	return func(name string) (string, bool) {
 		value, found := env[name]
@@ -31,7 +36,7 @@ func TestReadSettingsFromEnvironment(t *testing.T) {
 	t.Parallel()
 
 	got, err := readSettings(lookupFrom(map[string]string{
-		"OTEL_EXPORTER_OTLP_PROTOCOL":         "grpc",
+		envGeneralProtocol:                    grpcProtocol,
 		"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL":    httpProtocol,
 		"PATH":                                "/bin",
 		"AGENT_CAPACITY_SPOOL_DIR":            "/spool",
@@ -41,12 +46,36 @@ func TestReadSettingsFromEnvironment(t *testing.T) {
 	}), nil)
 	require.NoError(t, err)
 
-	assert.Equal(t, "grpc", got.metrics.Protocol, "the general protocol is the fallback")
+	assert.Equal(t, grpcProtocol, got.metrics.Protocol, "the general protocol is the fallback")
 	assert.Equal(t, httpProtocol, got.logs.Protocol, "the specific protocol wins")
 	assert.Equal(t, "/bin", got.path)
 	assert.Equal(t, "/spool", got.spoolDir)
 	assert.Equal(t, "/codex", got.codexHome)
 	assert.Equal(t, "/transcripts", got.claudeTranscripts)
+}
+
+func TestProtocolSourcesForLogsAndMetrics(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		name                  string
+		env                   map[string]string
+		wantMetrics, wantLogs string
+	}{
+		{"default", nil, "", ""},
+		{"generic", map[string]string{envGeneralProtocol: grpcProtocol}, grpcProtocol, grpcProtocol},
+		{"signal", map[string]string{
+			envGeneralProtocol:                    grpcProtocol,
+			"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": httpProtocol,
+			"OTEL_EXPORTER_OTLP_LOGS_PROTOCOL":    httpProtocol,
+		}, httpProtocol, httpProtocol},
+	} {
+		got, err := readSettings(lookupFrom(testCase.env), nil)
+		require.NoError(t, err, testCase.name)
+
+		assert.Equal(t, testCase.wantMetrics, got.metrics.Protocol, testCase.name)
+		assert.Equal(t, testCase.wantLogs, got.logs.Protocol, testCase.name)
+	}
 }
 
 func TestSharedEndpointYieldsToConfiguredEndpoints(t *testing.T) {
