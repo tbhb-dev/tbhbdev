@@ -141,17 +141,15 @@ func checkOld(path string, want [32]byte) (fs.FileMode, error) {
 		return 0, fmt.Errorf("local: stat %s: %w", path, err)
 	}
 
-	if want == [32]byte{} {
-		return info.Mode().Perm(), nil
-	}
+	if want != [32]byte{} {
+		raw, readErr := os.ReadFile(filepath.Clean(path))
+		if readErr != nil {
+			return 0, fmt.Errorf("local: read %s: %w", path, readErr)
+		}
 
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return 0, fmt.Errorf("local: read %s: %w", path, err)
-	}
-
-	if sha256.Sum256(raw) != want {
-		return 0, staleError()
+		if sha256.Sum256(raw) != want {
+			return 0, staleError()
+		}
 	}
 
 	return info.Mode().Perm(), nil
@@ -163,17 +161,11 @@ func staleError() *write.Error {
 
 // replace writes body to a temporary file beside path and renames it over
 // path, removing the temporary file when any step fails.
-func replace(path string, body []byte, mode fs.FileMode) (err error) {
+func replace(path string, body []byte, mode fs.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".content-*")
 	if err != nil {
 		return fmt.Errorf("local: create a temporary file: %w", err)
 	}
-
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.Remove(tmp.Name()))
-		}
-	}()
 
 	_, err = tmp.Write(body)
 	if err == nil {
@@ -190,7 +182,7 @@ func replace(path string, body []byte, mode fs.FileMode) (err error) {
 	}
 
 	if err != nil {
-		return fmt.Errorf("local: replace %s: %w", path, err)
+		return errors.Join(fmt.Errorf("local: replace %s: %w", path, err), os.Remove(tmp.Name()))
 	}
 
 	return nil

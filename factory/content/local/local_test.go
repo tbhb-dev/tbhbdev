@@ -63,19 +63,6 @@ func read(t *testing.T, path string) string {
 	return string(raw)
 }
 
-func mode(t *testing.T, path string) fs.FileMode {
-	t.Helper()
-
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-
-		return 0
-	}
-
-	return info.Mode().Perm()
-}
-
 // count returns the number of entries in the store root.
 func count(t *testing.T, root string) int {
 	t.Helper()
@@ -97,22 +84,39 @@ func count(t *testing.T, root string) int {
 	return entries
 }
 
-func TestWriteReplacesTheFileAndKeepsItsMode(t *testing.T) {
+func TestWriteReplacesTheFileKeepsItsModeAndReusesAnUnlockedLockFile(t *testing.T) {
 	t.Parallel()
 
 	transport, path := store(t)
 	sealed := contenttest.Seal(t, transport, name, newBody)
 
-	err := transport.Write(t.Context(), sealed, options(sha256.Sum256([]byte(oldBody)), false))
+	lock := filepath.Join(transport.Root, local.LockName)
+
+	err := os.WriteFile(lock, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = transport.Write(t.Context(), sealed, options(sha256.Sum256([]byte(oldBody)), false))
 	if err != nil {
 		t.Fatalf("Write() = %v", err)
+	}
+
+	_, statErr := os.Stat(lock)
+	if statErr != nil {
+		t.Errorf("the unlocked lock file was removed: %v", statErr)
 	}
 
 	if got := read(t, path); got != newBody {
 		t.Errorf("file = %q", got)
 	}
 
-	if got := mode(t, path); got != 0o400 {
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := info.Mode().Perm(); got != 0o400 {
 		t.Errorf("mode = %v, want the old mode", got)
 	}
 
@@ -171,29 +175,6 @@ func TestWriteRefusesAHeldLockUnlessTheCallerHoldsIt(t *testing.T) {
 	_, statErr := os.Stat(lock)
 	if statErr != nil {
 		t.Errorf("a caller's lock was released: %v", statErr)
-	}
-}
-
-func TestWriteReusesAnUnlockedLockFileAndLeavesIt(t *testing.T) {
-	t.Parallel()
-
-	transport, path := store(t)
-	sealed := contenttest.Seal(t, transport, name, newBody)
-	lock := filepath.Join(transport.Root, local.LockName)
-
-	err := os.WriteFile(lock, nil, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = transport.Write(t.Context(), sealed, options([32]byte{}, false))
-	if err != nil || read(t, path) != newBody {
-		t.Fatalf("Write() = %v, file = %q, want the new file", err, read(t, path))
-	}
-
-	_, statErr := os.Stat(lock)
-	if statErr != nil {
-		t.Errorf("the lock file was removed: %v", statErr)
 	}
 }
 
