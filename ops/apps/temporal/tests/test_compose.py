@@ -151,16 +151,20 @@ def test_sidecar_forwards_the_two_services(compose: dict[str, Any]) -> None:
     assert forwards == {"7233": "temporal:7233", "443": "ui-tls:8443"}
 
 
-def test_server_serves_metrics_and_sends_traces_to_host_alloy(
+def test_server_serves_metrics_and_sends_traces_to_host_alloy_over_grpc(
     compose: dict[str, Any],
 ) -> None:
     server = compose["services"]["temporal"]
     environment = server["environment"]
     assert environment["PROMETHEUS_ENDPOINT"] == "0.0.0.0:8000"
     assert server["expose"] == ["8000"]
-    assert server["extra_hosts"] == {"host.docker.internal": "host-gateway"}
     assert environment["OTEL_TRACES_EXPORTER"] == "otlp"
+    assert environment["OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"] == "grpc"
     assert (
-        environment["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://host.docker.internal:4318"
+        environment["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"]
+        == "http://host.docker.internal:4317"
     )
-    assert environment["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+    assert "OTEL_EXPORTER_OTLP_ENDPOINT" not in environment
+    assert "OTEL_EXPORTER_OTLP_PROTOCOL" not in environment
+    assert server["extra_hosts"] == {"host.docker.internal": "host-gateway"}
+    assert "alloy" not in compose["services"]

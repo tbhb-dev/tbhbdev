@@ -47,16 +47,40 @@ type Target struct {
 	Private bool
 }
 
-// Payload is a checked write. A zero Ref.Number creates an issue; otherwise the issue is updated
-// when it is still the one whose Snapshot the caller read.
+// Op is what a Payload does to its Ref. The zero value writes an issue.
+type Op int
+
+// The writes a transport performs. Every write on a Ref with a number first checks that the live
+// issue or pull request is still the one whose Snapshot the caller read.
+const (
+	// OpIssue creates an issue when Ref.Number is zero, and updates its title and body otherwise.
+	OpIssue Op = iota
+	// OpComment adds a comment with Body to the issue or pull request Ref.Number.
+	OpComment
+	// OpPRCreate opens a pull request from Head into Base with Title and Body.
+	OpPRCreate
+	// OpPREdit replaces the title and body of pull request Ref.Number.
+	OpPREdit
+	// OpPRTitle replaces only the title of pull request Ref.Number.
+	OpPRTitle
+	// OpPRClose closes pull request Ref.Number without merging it.
+	OpPRClose
+)
+
+// Payload is a checked write. A write on a Ref with a number is refused with CodeStale when the
+// target is no longer the one whose Snapshot the caller read.
 type Payload struct {
 	Title string
 	Body  string
-	Ref   Ref
-	Seen  [32]byte
+	// Head and Base name the branches of OpPRCreate.
+	Head string
+	Base string
+	Ref  Ref
+	Seen [32]byte
+	Op   Op
 }
 
-// Result names the issue a write reached.
+// Result names the issue or pull request a write reached.
 type Result struct {
 	Number int
 }

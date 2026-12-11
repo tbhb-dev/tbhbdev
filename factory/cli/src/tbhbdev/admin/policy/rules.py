@@ -19,6 +19,15 @@ REVIEW = re.compile(rf"{_REPO}/pulls/[0-9]+/reviews(?:/|$)")
 MERGE = re.compile(rf"{_REPO}/pulls/[0-9]+/merge")
 ENVIRONMENT = re.compile(rf"{_REPO}/environments/{_PART}")
 RELEASE_ENVIRONMENT = f"/repos/{SELF_REPOSITORY}/environments/go-module-release"
+# Environments that deploy from main alone and need no reviewer.
+MAIN_ONLY_ENVIRONMENT = re.compile(
+    rf"/repos/{SELF_REPOSITORY}/environments/go-(?:module-release|vanity-(?:staging|production))"
+)
+VANITY_BRANCH_POLICIES = re.compile(
+    rf"/repos/{SELF_REPOSITORY}/environments/go-vanity-(?:staging|production)"
+    r"/deployment-branch-policies"
+)
+MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
 SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
@@ -89,6 +98,7 @@ FAMILIES = (
     ),
     (rf"{_REPO}/actions/variables(?:/{_PART})?", "actions_variables"),
     (rf"{_REPO}/environments(?:/{_PART})?", "administration"),
+    (VANITY_BRANCH_POLICIES.pattern, "administration"),
     # GitHub refuses ``secrets`` and ``actions_variables`` on environment paths.
     (rf"{_REPO}/environments/{_PART}/secrets(?:/{_PART})?", "environments"),
     (rf"{_REPO}/environments/{_PART}/variables(?:/{_PART})?", "environments"),
@@ -295,7 +305,7 @@ def weakens_environment(method: str, path: str, body: JSON) -> bool:
     if method != "PUT" or body.get("can_admins_bypass") is not False:
         return True
     branches = body.get("deployment_branch_policy")
-    if path == RELEASE_ENVIRONMENT and reviewers == []:
+    if MAIN_ONLY_ENVIRONMENT.fullmatch(path) and reviewers == []:
         return body.keys() != {
             "reviewers",
             "can_admins_bypass",
@@ -358,6 +368,12 @@ def deployment_refusal(method: str, path: str, body: JSON) -> str:
     """
     if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body):
         return "protection_weakening"
+    if (
+        VANITY_BRANCH_POLICIES.fullmatch(path)
+        and method != "GET"
+        and not (method == "POST" and body in MAIN_BRANCH_BODIES)
+    ):
+        return "endpoint_denied"
     if (
         RUNNER_MOVE.fullmatch(path)
         or (method == "DELETE" and RUNNER_GROUP.fullmatch(path))

@@ -18,6 +18,7 @@ from tbhbdev.merge.evidence import (
     approval_reasons,
     check_entry,
     commit_messages,
+    newest_checks,
     parse_pull_request,
     refusals,
     review_snapshot,
@@ -175,7 +176,10 @@ def verify_head(
     target = target_of_pr(request.url)
     try:
         reviews, total = fetch_reviews(target, number, request.head)
-        checks = [check_entry(entry) for entry in rollup_entries(request.rollup, total)]
+        checks = [
+            check_entry(entry)
+            for entry in newest_checks(rollup_entries(request.rollup, total))
+        ]
         entries = pull_commits(request, target, number)
         messages = commit_messages(entries, request.head)
         shas = [cast("dict[str, str]", entry)["oid"] for entry in entries]

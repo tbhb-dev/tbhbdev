@@ -68,7 +68,7 @@ otelcol.receiver.loki "local" {
 
 otelcol.receiver.otlp "local" {
 	grpc {
-		endpoint = "127.0.0.1:4317"
+		endpoint = coalesce(sys.env("ALLOY_OTLP_GRPC_ADDRESS"), "127.0.0.1:4317")
 	}
 
 	http {
