@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package cli
 
 import (
 	"bytes"
@@ -51,8 +51,7 @@ const (
 
 func TestMain(tests *testing.M) {
 	if os.Getenv(processTest) == "1" {
-		main()
-		os.Exit(99)
+		os.Exit(Run(context.Background(), os.Args[1:]))
 	}
 
 	os.Exit(tests.Run())

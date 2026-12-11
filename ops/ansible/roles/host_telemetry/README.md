@@ -29,6 +29,12 @@ The role derives its default endpoint, `http://otlp.<MagicDNS suffix>:4318`, fro
 - Alloy sends logs to the same service over HTTP on 4318. A separate unit, `alloy-otel-metrics`, sends host metrics.
 - The launcher falls back to loopback port 4318 for its own telemetry when `OTEL_EXPORTER_OTLP_ENDPOINT` and `TBHB_TELEMETRY_ENDPOINT` are both unset. Those variables are independent of `[agent.otel]`.
 
+## Listed log files
+
+`host_telemetry_log_files` lists extra log files. Each entry has a `path` and a `service_name`, and becomes one Loki stream labeled by host. By default the list is empty. A [play for the operator Macs](../../playbooks/operator-macs-telemetry.yml) applies the role to `operator_macs`, and the inventory sets the paths.
+
+An entry with `format: otel-json` reads each line as a JSON record with the keys `time` (a timestamp), `severity`, `service_name`, `namespace`, and `body`. The record's time becomes the entry time, its body the line, and the other three become the severity, service name, and namespace of the OpenTelemetry record.
+
 ## Check a run
 
 After a run, search Tempo for its trace:
