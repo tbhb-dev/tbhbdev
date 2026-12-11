@@ -1,9 +1,7 @@
 """Transport failures and bounds, without reaching an external host."""
 
 import asyncio
-import io
 import shlex
-import tarfile
 from typing import TYPE_CHECKING, TypedDict
 
 import pytest
@@ -164,50 +162,6 @@ def test_shell_default_data(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(transport, "call", call)
     assert transport.shell(settings(), LINUX, "true") == ""
-
-
-@pytest.mark.parametrize("schema", [None, '{"type":"object"}'])
-def test_stream_modes_and_budget(
-    monkeypatch: pytest.MonkeyPatch, schema: str | None
-) -> None:
-    def shell(
-        config: model.Settings,
-        host: model.Host,
-        script: str,
-        stdin: transport.Stdin | None,
-        *,
-        timeout: float,
-    ) -> str:
-        assert config == settings()
-        assert host == LINUX
-        assert script == remote_run.transfer("example", settings().sockets_dir)
-        assert timeout == 4.5
-        assert stdin is not None
-        assert stdin.owner == "example-owner"
-        with tarfile.open(fileobj=io.BytesIO(stdin.data)) as archive:
-            members = archive.getmembers()
-            assert [m.name for m in members] == [
-                "example.request.json",
-                "example.prompt",
-                *(("example.schema.json",) if schema else ()),
-            ]
-            assert all(m.mode == 0o600 for m in members)
-            contents = []
-            for member in members:
-                stream = archive.extractfile(member)
-                assert stream is not None
-                contents.append(stream.read().decode())
-            assert contents == ["request", "brief é", *((schema,) if schema else ())]
-        return ""
-
-    monkeypatch.setattr(transport, "shell", shell)
-    transport.stream(
-        settings(),
-        LINUX,
-        "example",
-        inputs=transport.Inputs("request", "brief é", schema, "example-owner"),
-        timeout=4.5,
-    )
 
 
 @pytest.mark.parametrize("timeout", [None, 7.5])

@@ -1,9 +1,10 @@
 ---
-# Set traefik_listen_addr, traefik_domain, traefik_cert_mode and
-# traefik_dns_token per environment, and set traefik_ca_root to the CA root
-# certificate in the private companion checkout; the public checkout does not
-# hold it. traefik_ca_server and traefik_temporal_host are optional; set them in
-# inventory, because play vars here would override it.
+# Set traefik_listen_addr, traefik_domain, traefik_internal_domain,
+# traefik_cert_mode and traefik_dns_token per environment, and set
+# traefik_ca_root to the CA root certificate in the private companion checkout;
+# the public checkout does not hold it. traefik_ca_server and
+# traefik_temporal_host are optional; set them in inventory, because play vars
+# here would override it.
 # The inventory's traefik group holds one host per environment.
 # Apply caddy.yml first: it creates the web-ingress route network, and this play
 # creates it too when it is missing.
@@ -18,6 +19,7 @@
     traefik_render_argv: >-
       {{ [ansible_playbook_python, traefik_app_dir ~ '/render.py',
       '--listen-addr', traefik_listen_addr, '--domain', traefik_domain,
+      '--internal-domain', traefik_internal_domain,
       '--cert-mode', traefik_cert_mode, '--out', traefik_render_dir]
       + (['--ca-server', traefik_ca_server] if traefik_ca_server | default('') else [])
       + (['--temporal-host', traefik_temporal_host] if traefik_temporal_host | default('') else []) }}
@@ -28,6 +30,7 @@
         that:
           - traefik_listen_addr is match('^([0-9]{1,3}\.){3}[0-9]{1,3}$')
           - traefik_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
+          - traefik_internal_domain is match('^[a-z0-9-]+(\.[a-z0-9-]+)+$')
           - traefik_cert_mode in ['per-name', 'wildcard']
           - traefik_dns_token | length > 0
           - traefik_ca_root | default('') | length > 0

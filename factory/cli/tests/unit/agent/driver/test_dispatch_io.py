@@ -11,6 +11,7 @@ from tbhbdev.agent import metadata, process_group, runfiles, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.driver import dispatch
+from tbhbdev.agent.launch import ship
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, set_clock
@@ -279,7 +280,7 @@ def test_failed_transfer_cannot_control_other_owner(
         message = "transfer failed"
         raise ssh.TransportError(message)
 
-    mocker.patch.object(transport, "stream", autospec=True, side_effect=fail)
+    mocker.patch.object(ship, "send", autospec=True, side_effect=fail)
     assert launch(remote) == 1
     assert not metadata.metadata_path("sample").exists()
     archived = next((metadata.directory() / "trash").glob("*/sample.json"))
@@ -344,8 +345,8 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
     mocker.patch.object(version_check, "latest", autospec=True, return_value=head)
     mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
     no_call = mocker.patch.object(
-        transport,
-        "stream",
+        ship,
+        "send",
         autospec=True,
         side_effect=AssertionError("unexpected launch"),
     )

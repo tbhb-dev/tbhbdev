@@ -67,6 +67,8 @@ services:
 
 secrets:
   dns-token:
+    # The Cloudflare zones the token item covers: the public and internal ones.
+    x-zones: [tbhb.dev, tbhb.cloud]
     file: ${TRAEFIK_DNS_TOKEN_FILE:-./secrets/dns-token}
 
 volumes:

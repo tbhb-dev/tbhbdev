@@ -1,8 +1,6 @@
 """Bounded ssh calls and one private input stream; no lifecycle decisions."""
 
-import io
 import re
-import tarfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -105,34 +103,6 @@ class Inputs:
     schema: str | None
     owner: str
     designs: str | None = None
-
-
-def stream(
-    settings: Settings,
-    host: Host,
-    name: str,
-    *,
-    inputs: Inputs,
-    timeout: float,
-) -> None:
-    entries = {files.REQUEST: inputs.request, files.PROMPT: inputs.prompt}
-    if inputs.schema is not None:
-        entries[files.SCHEMA] = inputs.schema
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w") as archive:
-        for suffix, text in entries.items():
-            content = text.encode()
-            info = tarfile.TarInfo(name + suffix)
-            info.mode = 0o600
-            info.size = len(content)
-            archive.addfile(info, io.BytesIO(content))
-    shell(
-        settings,
-        host,
-        remote_run.transfer(name, settings.sockets_dir),
-        Stdin(inputs.owner, buffer.getvalue()),
-        timeout=timeout,
-    )
 
 
 def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
