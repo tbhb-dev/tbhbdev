@@ -17,6 +17,7 @@ argument_specs:
           When host_telemetry_recorder_log is on, the role also ships the system-call recorder's log file.
           Host metrics go out through a second unit, alloy-otel-metrics, because Alloy 1.21.3
           has no otelcol.receiver.hostmetrics. It queues to disk and retires alloy-hostmetrics.
+          Each entry of host_telemetry_log_files becomes one log source labeled by host.
           When host_telemetry_scrape_temporal is on, alloy-otel-metrics also scrapes Temporal's
           local Prometheus endpoint and tags the series with service.name=temporal-dev.
     options:
@@ -54,6 +55,28 @@ argument_specs:
         type: str
         default: kcall
         description: The stream label of the recorder's records.
+      host_telemetry_log_files:
+        type: list
+        elements: dict
+        default: []
+        description: >-
+          Log files to send, each as its own Loki stream. An entry with format otel-json
+          reads every line as a JSON record with the keys time, severity, service_name,
+          namespace, and body.
+        options:
+          path:
+            type: str
+            required: true
+            description: Absolute path of the file, without quotes or backslashes.
+          service_name:
+            type: str
+            required: true
+            description: The service_name label of the file's records.
+          format:
+            type: str
+            default: ""
+            choices: ["", otel-json]
+            description: otel-json reads each line as a JSON record. Empty sends each line as it is.
       host_telemetry_run_log_acl:
         type: bool
         default: false
