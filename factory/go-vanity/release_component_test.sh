@@ -162,6 +162,25 @@ notes=$(git -C "$origin" tag -l --format='%(contents)' factory/a/v2.1.2)
 out=$(release factory/a)
 [[ $out == *'No releasable'* ]]
 
+# A component's Compose file counts as part of the component: a tag that
+# predates it gets a new tag at the tip, and without the path it would not.
+mkdir -p factory/c ops/apps/c
+: >factory/c/f.txt
+git checkout -q main
+git add -A
+git commit -qm 'chore: add component c'
+git push -q origin main
+release factory/c ops/apps/c/compose.yaml
+change ops/apps/c/compose.yaml 'fix(ops): add the c Compose file (#15)'
+out=$(release factory/c)
+[[ $out == *'No releasable'* ]]
+release factory/c ops/apps/c/compose.yaml
+tip=$(git rev-parse HEAD)
+got=$(peeled factory/c/v0.1.1)
+[[ $got == "$tip" ]]
+notes=$(git -C "$origin" tag -l --format='%(contents)' factory/c/v0.1.1)
+[[ $notes == *'- fix(ops): add the c Compose file (#15)'* ]]
+
 # A checkout that is not origin/main is refused.
 git checkout -q main
 git commit --allow-empty -qm 'Unreviewed'

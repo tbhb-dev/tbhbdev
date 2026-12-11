@@ -5,6 +5,12 @@
   hosts: nats
   become: true
   serial: 1
+  vars:
+    # Each voter seeds from the other voters only.
+    nats_routes: >-
+      {{ groups['nats'] | reject('equalto', inventory_hostname)
+      | map('extract', hostvars, 'nats_bind_addr')
+      | map('regex_replace', '$', ':' ~ nats_cluster_port) | list }}
   roles:
     - nats
 
@@ -15,5 +21,9 @@
   serial: 1
   vars:
     nats_host_class: storage
+    # A storage server seeds from every voter.
+    nats_routes: >-
+      {{ groups['nats'] | map('extract', hostvars, 'nats_bind_addr')
+      | map('regex_replace', '$', ':' ~ nats_cluster_port) | list }}
   roles:
     - nats

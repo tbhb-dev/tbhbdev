@@ -68,6 +68,11 @@
     group: root
     mode: "0644"
 
+- name: backup | Place the backup in the shared-host slice
+  ansible.builtin.include_tasks: slice.yml
+  vars:
+    nats_slice_unit: nats-backup.service
+
 - name: backup | Install the nightly timer
   ansible.builtin.copy:
     content: |
