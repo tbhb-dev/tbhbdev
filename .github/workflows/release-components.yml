@@ -11,8 +11,9 @@ name: release-components
 # requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
 #
-# Each image job selects the newest tag of its component and publishes only
-# when that tag's GitHub release has no `release-image.json`. It builds and
+# Each image job takes the tag the release job recorded for its component and
+# publishes only when that tag's GitHub release has no `release-image.json`. A
+# rerun reuses the recorded tag, so a newer tag never takes its place. It builds and
 # hashes at `refs/tags/$tag`, so a rerun never builds newer code than the
 # release. It builds the image, pushes it by digest, attests the digest (up to
 # three attempts on a transparency-log 5xx; `release-components-rerun` reruns a
@@ -39,6 +40,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: component-release
+    outputs:
+      tags: ${{ steps.publish.outputs.tags }}
     steps:
       - name: Get the release App token
         id: release-token
@@ -58,6 +61,7 @@ jobs:
           persist-credentials: false
 
       - name: Tag and publish each changed component
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ steps.release-token.outputs.token }}
@@ -68,6 +72,7 @@ jobs:
           for component in factory/web factory/bff; do
             if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
           done
+          tags='{}'
           for component in $COMPONENTS; do
             bash factory/go-vanity/release_component.sh "$component"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
@@ -76,7 +81,9 @@ jobs:
               notes=$(git tag -l --format='%(contents)' "$tag")
               gh release create "$tag" --verify-tag --title "$tag" --notes "$notes"
             fi
+            tags=$(jq -c --arg c "$component" --arg t "$tag" '. + {($c): $t}' <<<"$tags")
           done
+          echo "tags=$tags" >>"$GITHUB_OUTPUT"
 
   image:
     name: Publish the ${{ matrix.service }} image
@@ -106,15 +113,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Select the newest release without an image
+      - name: Select the release without an image
         id: release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.release.outputs.tags }}
         run: |
           set -euo pipefail
-          tag=$(git for-each-ref --count=1 --sort=-version:refname \
-            --format='%(refname:short)' "refs/tags/$COMPONENT/v*")
+          # The release job's tag, not the newest now: a rerun must publish the
+          # image of its own release even when a newer tag exists.
+          tag=$(jq -r --arg c "$COMPONENT" '.[$c] // empty' <<<"$TAGS")
           if [[ -z $tag ]]; then
             echo "No $COMPONENT release tag; skipping."
             exit 0
