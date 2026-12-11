@@ -120,8 +120,8 @@ func newRig(hosts ...agent.Host) *rig {
 
 	tick := &clock{now: start}
 	run.launch = &agent.Launch{
-		Probes: run.probes, Build: release, Remote: run.remote, Now: func() time.Time { return tick.now }, Sleep: tick.sleep,
-		Out: run.out, Err: run.err, Name: "run-1", Candidates: hosts, Request: request(),
+		Probes: run.probes, Build: release, Remote: run.remote, Now: func() time.Time { return tick.now },
+		Sleep: tick.sleep, Out: run.out, Err: run.err, Name: "run-1", Candidates: hosts, Request: request(),
 		Deadline: start.Add(10 * time.Second),
 	}
 
@@ -248,7 +248,9 @@ func TestLaunchShimsPhaseGetsMoreTime(t *testing.T) {
 
 	run := newRig(target("a", "arm64"))
 	run.launch.Deadline = time.Unix(0, 0).Add(time.Second)
-	run.remote.readings = append(slices.Repeat([]agent.Reading{reading("shims", false, 0, false)}, 4), reading(agent.PhaseBrief, false, 0, true))
+
+	run.remote.readings = slices.Repeat([]agent.Reading{reading("shims", false, 0, false)}, 4)
+	run.remote.readings = append(run.remote.readings, reading(agent.PhaseBrief, false, 0, true))
 
 	run.expect(t, 0)
 }
