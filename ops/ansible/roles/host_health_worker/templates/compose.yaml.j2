@@ -9,12 +9,20 @@ services:
       - {{ host_health_host }}
       - --address
       - {{ host_health_worker_address }}
+{% if host_health_worker_tls_ca | length > 0 %}
       - --tls-ca
       - {{ host_health_worker_tls_ca }}
       - --tls-cert
       - {{ host_health_worker_state_dir }}/client.crt
       - --tls-key
       - {{ host_health_worker_state_dir }}/client.key
+{% endif %}
+{% if host_health_worker_disk_mount_flag %}
+{% for disk in host_health_worker_disks %}
+      - --disk-mount
+      - {{ disk }}
+{% endfor %}
+{% endif %}
       - --health-address
       - {{ host_health_worker_health_address }}
 {% if host_health_worker_renew_url | length > 0 %}
@@ -48,14 +56,18 @@ services:
       - type: bind
         source: {{ host_health_worker_state_dir }}
         target: {{ host_health_worker_state_dir }}
+{% if host_health_worker_tls_ca | length > 0 %}
       - type: bind
         source: {{ host_health_worker_tls_ca }}
         target: {{ host_health_worker_tls_ca }}
         read_only: true
+{% endif %}
+{% for disk in host_health_worker_disks %}
       - type: bind
-        source: {{ host_health_worker_volume }}
-        target: {{ host_health_worker_volume }}
+        source: {{ disk }}
+        target: {{ disk }}
         read_only: true
+{% endfor %}
 networks:
   health:
     driver: bridge

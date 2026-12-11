@@ -2,22 +2,20 @@
 # Copyright Tony Burns
 """``tbhbdev pr close`` and ``tbhbdev issue`` commands.
 
-The close commands use the agent's own ``gh`` and GitHub account, and
-leave a final comment that holds the reason and the posting agent's
-``Generated-by`` trailer. Each refuses anything that isn't open, and an
-invoker that isn't a recognized agent session, because the trailer names one.
+The close commands use the agent's own ``gh`` and GitHub account and leave a
+final comment with the reason and the closer's identity. A recognized agent
+session writes its ``Generated-by`` trailer. With no agent session,
+``--worker-workflow ID`` lets the registered worker close with a
+``Closed-by: worker/ID`` line. Both commands require an open target and one
+of these identities.
 
-Provisional, until @tbhb decides open question 11 of the review
-proposal: a session closes a pull request it opened freely, which the opened
-ledger decides. It closes another agent's pull request only with a reason,
-which the comment records along with the fact that the closer isn't the opener.
+Provisional, until @tbhb decides open question 11 of the review proposal:
+the opened ledger tells whether the agent session opened the pull request.
+The comment records the reason and notes when a different caller closes it.
 A pull request with no ``Opened-by`` line, such as one opened before the line
 existed, is closed only when its GitHub author is the account this ``gh`` runs
 as or a bot account, such as Renovate's, and the comment records that basis. A
-human's is refused. Any session may
-close an issue with a reason. ``issue close --worker-workflow ID`` also lets the
-registered worker, which has no agent session, close one with a
-``Closed-by: worker/ID`` line.
+human's is refused. Either supported identity may close an issue with a reason.
 """
 
 import argparse
@@ -106,7 +104,7 @@ def trailer(env: Mapping[str, str]) -> str:
 
 
 def closer(env: Mapping[str, str], workflow: str | None) -> str:
-    """The trailer line of an issue close: the agent's, else a worker's.
+    """The close trailer line for an agent session or a worker.
 
     A recognized agent session writes ``Generated-by`` as always. With none,
     the registered worker and WORKFLOW write ``Closed-by: worker/<WORKFLOW>``.
@@ -155,7 +153,7 @@ def bot_author(data: Mapping[str, object]) -> str | None:
 
 
 def opener_note(data: Mapping[str, object], env: Mapping[str, str]) -> str:
-    """The comment line a close by a session other than the opener needs, or ''.
+    """The comment line a close by a caller other than the opener needs, or ''.
 
     A pull request with no ``Opened-by`` line takes the author basis instead.
 
@@ -187,7 +185,7 @@ def opener_note(data: Mapping[str, object], env: Mapping[str, str]) -> str:
         )
     except opened.LedgerError as exc:
         raise SystemExit(str(exc)) from exc
-    return "" if own else "Closed by a session other than the opener.\n\n"
+    return "" if own else "Closed by a caller other than the opener.\n\n"
 
 
 def close_comment(reason: str, note: str, line: str, repo: str) -> str:
@@ -479,19 +477,19 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
         closing = one.add_parser("close")
         closing.add_argument("number", type=int)
         closing.add_argument("--dry-run", action="store_true")
+        closing.add_argument(
+            "--worker-workflow",
+            type=worker_identity.workflow,
+            metavar="ID",
+            help="with no agent session, close as worker/ID: the caller must "
+            "descend from the executable in the config's [agent.worker] table",
+        )
         if kind == "pr":
             closing.add_argument("--reason", required=True, type=non_blank)
             closing.add_argument("--delete-branch", action="store_true")
         else:
             closing.add_argument("--reason", required=True, choices=sorted(REASONS))
             closing.add_argument("--comment", type=non_blank)
-            closing.add_argument(
-                "--worker-workflow",
-                type=worker_identity.workflow,
-                metavar="ID",
-                help="with no agent session, close as worker/ID: the caller must "
-                "descend from the executable in the config's [agent.worker] table",
-            )
             add_creation_arguments(one.add_parser("create"))
             issue_link.add_arguments(one.add_parser)
     return parser
@@ -510,7 +508,7 @@ def main(
     if args.verb != "close":
         return write_relationship(args)
     env = os.environ if env is None else env
-    line = closer(env, getattr(args, "worker_workflow", None))
+    line = closer(env, args.worker_workflow)
     repo = pr_repository.origin_repository()
     if args.kind == "pr":
         data = view("pr", args.number, repo)

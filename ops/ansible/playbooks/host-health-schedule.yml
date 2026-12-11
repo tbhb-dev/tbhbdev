@@ -10,22 +10,20 @@
   become_user: "{{ host_health_worker_account | default('temporal-health') }}"
   vars:
     host_health_state_dir: "{{ host_health_worker_state_dir | default('/var/lib/temporal-health') }}"
+    # Empty CA means plaintext, as at worker startup: pass no certificate flags.
+    host_health_tls_args: >-
+      {{ ['--tls-ca', host_health_worker_tls_ca,
+          '--tls-cert', host_health_state_dir ~ '/client.crt',
+          '--tls-key', host_health_state_dir ~ '/client.key']
+        if host_health_worker_tls_ca | default('') | length > 0 else [] }}
   tasks:
     - name: Apply the Schedule
       ansible.builtin.command:
-        argv:
-          - "{{ host_health_worker_binary | default('/usr/local/bin/host-health') }}"
-          - schedule
-          - apply
-          - --hosts
-          - "{{ groups['host_health'] | map('extract', hostvars, 'host_health_host') | join(',') }}"
-          - --address
-          - "{{ host_health_worker_address }}"
-          - --tls-ca
-          - "{{ host_health_worker_tls_ca }}"
-          - --tls-cert
-          - "{{ host_health_state_dir }}/client.crt"
-          - --tls-key
-          - "{{ host_health_state_dir }}/client.key"
+        argv: >-
+          {{ [host_health_worker_binary | default('/usr/local/bin/host-health'),
+              'schedule', 'apply',
+              '--hosts', groups['host_health'] | map('extract', hostvars, 'host_health_host') | join(','),
+              '--address', host_health_worker_address]
+            + host_health_tls_args }}
       register: host_health_schedule_applied
       changed_when: host_health_schedule_applied.stdout | length > 0

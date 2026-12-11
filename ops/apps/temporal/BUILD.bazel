@@ -6,10 +6,7 @@ repo_files()
 
 # The role tests render these files with the role's environment file.
 exports_files(
-    [
-        "alloy.alloy",
-        "compose.yaml",
-    ],
+    ["compose.yaml"],
     visibility = ["//ops/packages/tbhbops/tests:__pkg__"],
 )
 
@@ -49,7 +46,6 @@ py_test(
         "ops/apps/temporal/tests",
     ],
     data = [
-        "alloy.alloy",
         "compose.yaml",
         "issue-certificates.py",
         "namespaces-job.sh",

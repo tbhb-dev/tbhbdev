@@ -15,12 +15,14 @@
         <string>{{ host_health_host | e }}</string>
         <string>--address</string>
         <string>{{ host_health_worker_address | e }}</string>
+{% if host_health_worker_tls_ca | length > 0 %}
         <string>--tls-ca</string>
         <string>{{ host_health_worker_tls_ca | e }}</string>
         <string>--tls-cert</string>
         <string>{{ host_health_worker_state_dir | e }}/client.crt</string>
         <string>--tls-key</string>
         <string>{{ host_health_worker_state_dir | e }}/client.key</string>
+{% endif %}
         <string>--health-address</string>
         <string>{{ host_health_worker_health_address | e }}</string>
 {% if host_health_worker_renew_url | length > 0 %}

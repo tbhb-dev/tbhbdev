@@ -8,6 +8,7 @@
       - host_health_uid | int > 0
       - host_health_gid | int > 0
       - (host_health_worker_renew_url | length > 0) == (host_health_worker_renew_root | length > 0)
+      - host_health_worker_tls_ca | length > 0 or host_health_worker_renew_url | length == 0
       - >-
         [host_health_worker_enroll_ca_url, host_health_worker_enroll_root,
         host_health_worker_enroll_controller_root, host_health_worker_enroll_provisioner,
