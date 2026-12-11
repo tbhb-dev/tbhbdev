@@ -67,9 +67,11 @@ func Write(dir string, snapshot Snapshot) error {
 		return fmt.Errorf("create spool: %w", err)
 	}
 
-	err = files.WriteAtomic(filepath.Join(dir, snapshot.Vendor+"-"+snapshot.Account+".json"), data, snapshotMode)
+	name := snapshot.Vendor + "-" + snapshot.Account + ".json"
+
+	err = files.WriteAtomic(filepath.Join(dir, name), data, snapshotMode)
 	if err != nil {
-		return fmt.Errorf("replace spool file: %w", err)
+		return fmt.Errorf("replace snapshot: %w", err)
 	}
 
 	return nil

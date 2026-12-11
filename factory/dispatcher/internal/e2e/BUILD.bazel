@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/dispatcher:__subpackages__"])
+
+go_test(
+    name = "e2e_test",
+    srcs = ["dispatcher_test.go"],
+    args = ["-test.timeout=30s"],
+    data = glob(["testdata/**"]) + ["//factory/dispatcher/cmd/tbhbdev-dispatcher"],
+    env = {"DISPATCHER_BINARY": "$(rlocationpath //factory/dispatcher/cmd/tbhbdev-dispatcher)"},
+    visibility = ["//factory/dispatcher:__pkg__"],
+    deps = [
+        "//factory/support/testkit",
+        "@com_github_rogpeppe_go_internal//testscript",
+    ],
+)

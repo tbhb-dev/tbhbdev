@@ -6,10 +6,7 @@ repo_files()
 
 # The role tests render these files with the role's environment file.
 exports_files(
-    [
-        "alloy.alloy",
-        "compose.yaml",
-    ],
+    ["compose.yaml"],
     visibility = ["//ops/packages/tbhbops/tests:__pkg__"],
 )
 
@@ -23,7 +20,6 @@ sh_test(
         "schema-job.sh",
         "tests/postgres17-ping.Dockerfile",
         "tests/postgres17_ping.py",
-        "//ops:postgres_image_files",
     ],
     tags = [
         "ci-only",
@@ -49,17 +45,18 @@ py_test(
         "ops/apps/temporal/tests",
     ],
     data = [
-        "alloy.alloy",
         "compose.yaml",
         "issue-certificates.py",
         "namespaces-job.sh",
         "schema-job.sh",
         "serve.json",
         "ui-tls.conf",
+        "//ops/ansible:playbooks/dqt-temporal-certificates.yml",
     ],
     legacy_create_init = False,
     main_module = "pytest",
     deps = [
+        "@cli_pip//ansible_core",
         "@cli_pip//pytest",
         "@cli_pip//pyyaml",
     ],

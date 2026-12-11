@@ -7,6 +7,11 @@
 set -euo pipefail
 workflow=${TEST_SRCDIR:?}/${WORKFLOW_RLOCATIONPATH:?}
 
+if grep -q 'permission-workflows:' "$workflow"; then
+  echo 'FAIL: the release App token must never request workflows permission' >&2
+  exit 1
+fi
+
 layout=$(awk '
   $0 == "      - name: Push the image by digest" { in_step = 1; next }
   in_step && /^      - name:/ { exit }

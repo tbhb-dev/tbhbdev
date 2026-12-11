@@ -11,7 +11,9 @@ use (
 	./factory/cli
 	./factory/config
 	./factory/content
+	./factory/db
 	./factory/deploy
+	./factory/dispatcher
 	./factory/events
 	./factory/github-metrics
 	./factory/host-health
