@@ -9,8 +9,8 @@ import json
 import re
 from pathlib import Path
 
-# Each router: its host (the public domain, `factory.<internal>`, or
-# `temporal.<internal>`), path rule, service URL, and priority.
+# Each router: its host (the public domain, `factory.<internal>`,
+# `factory-api.<internal>`, or `temporal.<internal>`), path rule, service URL, and priority.
 # The BFF paths take precedence over the catch-all web router, which Caddy serves.
 ROUTERS = {
     "web": ("factory", "", "http://caddy:8080", 1),
@@ -21,6 +21,8 @@ ROUTERS = {
         10,
     ),
     "events": ("public", "PathPrefix(`/events`)", "http://events:8000", 10),
+    # The API answers on its own name, so its paths carry no prefix.
+    "factory-api": ("factory-api", "", "http://api:8080", 1),
     "temporal-ui": ("temporal", "", "http://temporal-ui:8080", 1),
 }
 # The internal wildcard certificate is requested by this one router.

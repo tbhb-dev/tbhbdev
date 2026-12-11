@@ -260,6 +260,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/db:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "dispatcher_go_mod_proxy",
+    go_sum = "//factory/dispatcher:go.sum",
+)
+go_mod_proxy.from_file(
     name = "events_go_mod_proxy",
     go_sum = "//factory/events:go.sum",
 )
@@ -311,6 +315,7 @@ use_repo(
     "config_go_mod_proxy",
     "content_go_mod_proxy",
     "db_go_mod_proxy",
+    "dispatcher_go_mod_proxy",
     "events_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",

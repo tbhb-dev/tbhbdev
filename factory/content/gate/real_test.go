@@ -116,7 +116,7 @@ func TestRealGitleaksThroughWriter(t *testing.T) {
 			t.Context(),
 			target,
 			patch,
-			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}},
+			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
 		)
 
 		refused, isRefusal := errors.AsType[*write.Error](applyErr)
