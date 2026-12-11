@@ -172,7 +172,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bazelisk build --config=ci --nostamp --remote_download_toplevel \
+          bazelisk build --config=ci --nostamp \
+            --remote_download_outputs=toplevel \
             //factory/deploy:tbhbdev-deploy_linux_amd64 //factory/deploy:tbhbdev-deploy_linux_amd64_checksum
 
       - name: Upload the binary and its checksum
