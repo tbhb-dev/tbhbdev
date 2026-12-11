@@ -1,0 +1,30 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read what the container was created from
+      ansible.builtin.slurp:
+        src: /var/tmp/docker-fixture/compose.yaml
+      register: tbhbdev_dispatcher_compose
+
+    - name: Check the container is hardened and the options are off
+      ansible.builtin.assert:
+        that:
+          - "'read_only: true' in tbhbdev_dispatcher_compose.content | b64decode"
+          - "'cap_drop: [ALL]' in tbhbdev_dispatcher_compose.content | b64decode"
+          - "'secrets:' not in tbhbdev_dispatcher_compose.content | b64decode"
+          - "'ports:' not in tbhbdev_dispatcher_compose.content | b64decode"
+
+    - name: Read the health the container reports
+      ansible.builtin.command:
+        argv:
+          - docker
+          - container
+          - inspect
+          - --format
+          - "{{ '{{.State.Running}} {{with .State.Health}}{{.Status}}{{end}}' }}"
+          - tbhbdev-dispatcher
+      register: tbhbdev_dispatcher_state
+      changed_when: false
+      failed_when: tbhbdev_dispatcher_state.stdout != 'true healthy'
