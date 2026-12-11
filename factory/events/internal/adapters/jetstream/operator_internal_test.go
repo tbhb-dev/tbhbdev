@@ -26,7 +26,10 @@ var (
 // newOperator returns the server settings of the fixture operator and the
 // credentials of its EVENTS user.
 func newOperator() (string, Credentials) {
-	return operatorSettings, Credentials{JWT: Secret(strings.TrimSpace(userJWT)), Seed: Secret(strings.TrimSpace(userSeed))}
+	return operatorSettings, Credentials{
+		JWT:  Secret(strings.TrimSpace(userJWT)),
+		Seed: Secret(strings.TrimSpace(userSeed)),
+	}
 }
 
 // check panics on an error, which fails the test.
