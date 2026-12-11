@@ -26,7 +26,7 @@ TOKEN_ZONES = ["tbhb.dev", "tbhb.cloud"]
 
 
 def _render(
-    tmp_path: Path, listen: str, domain: str, internal: str, certs: str
+    tmp_path: Path, listen: str, domain: str, internal: str, certs: str, *extra: str
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603: fixed script, test inputs
         [
@@ -42,6 +42,7 @@ def _render(
             certs,
             "--out",
             str(tmp_path),
+            *extra,
         ],
         capture_output=True,
         text=True,
@@ -142,16 +143,58 @@ def test_certificates_follow_the_cert_mode(tmp_path: Path, environment: str) -> 
     # One router asks for the internal wildcard; the rest reuse it.
     wildcard = {"certResolver": "dns", "domains": [{"main": f"*.{internal}"}]}
     assert [name for name, t in tls.items() if t == wildcard] == ["web"]
-    if certs == "wildcard":
-        assert entry["http"]["tls"]["domains"] == [
-            {"main": domain, "sans": [f"*.{domain}"]}
-        ]
-        assert entry["http"]["tls"]["certResolver"] == "dns"
-        assert all(t == {} for name, t in tls.items() if name != "web")
-    else:
-        assert "tls" not in entry.get("http", {})
-        assert tls["events"] == {"certResolver": "dns", "domains": [{"main": domain}]}
-        assert all(t == {} for n, t in tls.items() if n not in {"web", "events"})
+    assert "tls" not in entry.get("http", {})
+    # The public router owns its certificate.
+    domains = (
+        [{"main": domain, "sans": [f"*.{domain}"]}]
+        if certs == "wildcard"
+        else [{"main": domain}]
+    )
+    assert tls["events"] == {"certResolver": "dns", "domains": domains}
+    assert all(t == {} for n, t in tls.items() if n not in {"web", "events"})
+
+
+def test_the_ca_server_flag_points_the_resolver_at_a_private_ca(
+    tmp_path: Path,
+) -> None:
+    ca = "https://ca.example.invalid/acme/acme/directory"
+    result = _render(
+        tmp_path,
+        ADDRESS,
+        "dqt.tbhb.dev",
+        "dqt.tbhb.cloud",
+        "wildcard",
+        "--ca-server",
+        ca,
+    )
+    assert result.returncode == 0, result.stderr
+    static = json.loads((tmp_path / "traefik.yaml").read_text())
+    assert static["certificatesResolvers"]["dns"]["acme"]["caServer"] == ca
+
+
+def test_without_a_ca_server_the_resolver_keeps_the_default_ca(
+    tmp_path: Path,
+) -> None:
+    _routes(tmp_path, "dqt")
+    static = json.loads((tmp_path / "traefik.yaml").read_text())
+    assert "caServer" not in static["certificatesResolvers"]["dns"]["acme"]
+
+
+def test_the_temporal_host_flag_names_the_temporal_route(tmp_path: Path) -> None:
+    host = "workflows.dqt.tbhb.cloud"
+    result = _render(
+        tmp_path,
+        ADDRESS,
+        "dqt.tbhb.dev",
+        "dqt.tbhb.cloud",
+        "wildcard",
+        "--temporal-host",
+        host,
+    )
+    assert result.returncode == 0, result.stderr
+    routers = json.loads((tmp_path / "routes.yaml").read_text())["http"]["routers"]
+    assert routers["temporal-ui"]["rule"] == f"Host(`{host}`)"
+    assert routers["web"]["rule"] == "Host(`factory.dqt.tbhb.cloud`)"
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
@@ -213,7 +256,8 @@ def test_the_service_is_limited_and_hardened(tmp_path: Path, environment: str) -
     service = compose["services"]["traefik"]
     assert service["mem_limit"]
     assert service["cpus"]
-    assert service["pids_limit"]
+    assert service["pids_limit"] == 128
+    assert service["runtime"] == "runc"
     assert service["read_only"] is True
     assert service["cap_drop"] == ["ALL"]
     assert "cap_add" not in service
@@ -239,3 +283,12 @@ def test_the_acme_volume_is_owned_by_the_traefik_user_before_start(
     assert init["restart"] == "no"
     assert init["network_mode"] == "none"
     assert init["cap_drop"] == ["ALL"]
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_traefik_trusts_the_root_installed_beside_its_config(
+    tmp_path: Path, environment: str
+) -> None:
+    service = _compose(tmp_path, environment)["services"]["traefik"]
+    # The config directory mounts at /etc/traefik, where the play installs the root.
+    assert service["environment"]["LEGO_CA_CERTIFICATES"] == "/etc/traefik/root_ca.crt"

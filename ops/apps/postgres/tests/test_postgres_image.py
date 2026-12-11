@@ -128,13 +128,28 @@ def test_build_script_tags_and_logs_the_built_image(
     ]
 
 
-def test_verify_script_checks_hardening_extensions_and_pgbackrest() -> None:
+def test_verify_script_checks_hardening_provisioning_and_pgbackrest() -> None:
     text = VERIFY_SCRIPT.read_text(encoding="utf-8")
     assert "--cap-drop=ALL" in text
     assert "--security-opt=no-new-privileges:true" in text
     assert "--user 999:999" in text
+    assert "provision.sh" in text
+    assert "pg_database" in text
+    assert "pg_authid" in text
+    assert "CREATE TABLE" in text
+    assert "has_table_privilege" in text
     assert "pgbackrest version" in text
     assert "pg_up 1" in text
+
+
+def test_verify_script_starts_every_container_on_runc() -> None:
+    # A gVisor default runtime breaks Docker's embedded DNS, so each
+    # `docker run` must pick runc, as compose.yaml does.
+    text = VERIFY_SCRIPT.read_text(encoding="utf-8").replace("\\\n", " ")
+    runs = [line for line in text.splitlines() if re.search(r"\bdocker run\b", line)]
+    assert len(runs) == 3
+    for line in runs:
+        assert "--runtime runc" in line, line
 
 
 def test_verify_script_proves_each_extension_with_a_query_and_no_load() -> None:
