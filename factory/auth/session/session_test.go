@@ -42,7 +42,7 @@ func TestSealAndOpenAcrossKeyRotation(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1_000, 0)
-	want := session.Session{Login: "octocat", Expires: now.Add(time.Hour)}
+	want := session.Session{ID: "s1", UserID: "u1", Login: "octocat", Expires: now.Add(time.Hour)}
 
 	sealed, err := session.Seal(loadKeys(t, oldKey), want)
 	if err != nil {
@@ -81,7 +81,7 @@ func TestOpenRejectsTamperedAndExpired(t *testing.T) {
 	now := time.Unix(1_000, 0)
 	keys := loadKeys(t, oldKey)
 
-	sealed, err := session.Seal(keys, session.Session{Login: "octocat", Expires: now})
+	sealed, err := session.Seal(keys, session.Session{ID: "s1", UserID: "u1", Login: "octocat", Expires: now})
 	if err != nil {
 		t.Fatal(err)
 	}

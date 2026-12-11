@@ -7,6 +7,12 @@ After=network-online.target docker.service
 [Service]
 ExecStart={{ deploy_agent_binary }} agent {{ deploy_agent_dir }}/config.json
 Restart=on-failure
+{% if deploy_agent_web_origin is defined %}
+Environment="WEB_ORIGIN={{ deploy_agent_web_origin }}"
+{% endif %}
+{% if deploy_agent_github_client_id is defined %}
+Environment="GITHUB_CLIENT_ID={{ deploy_agent_github_client_id }}"
+{% endif %}
 
 [Install]
 WantedBy=multi-user.target

@@ -11,5 +11,8 @@ go_library(
     srcs = ["cli.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/bff/internal/cli",
     visibility = ["//factory/bff:__subpackages__"],
-    deps = ["//factory/bff/internal/adapters/httpin"],
+    deps = [
+        "//factory/auth/session",
+        "//factory/bff/internal/adapters/httpin",
+    ],
 )

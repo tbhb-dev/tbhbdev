@@ -33,7 +33,7 @@ func TestVersion(t *testing.T) {
 			defer upstream.Close()
 
 			rec := httptest.NewRecorder()
-			handler(t.Context(), upstream.URL).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
+			handler(t.Context(), testConfig(t, upstream.URL)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
 			}
@@ -55,7 +55,7 @@ func TestVersion(t *testing.T) {
 
 func TestMeRequiresSession(t *testing.T) {
 	rec := httptest.NewRecorder()
-	handler(t.Context(), "http://127.0.0.1:0").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
+	handler(t.Context(), testConfig(t, "http://127.0.0.1:0")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
 	}
@@ -72,7 +72,7 @@ func TestProbes(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	handler := handler(ctx, upstream.URL)
+	handler := handler(ctx, testConfig(t, upstream.URL))
 	for _, tc := range []struct {
 		path string
 		want int
