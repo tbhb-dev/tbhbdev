@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [db, api, workflows, events, web, bff-web]
+        service: [db, api, workflows, events, web, bff-web, github-metrics]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release

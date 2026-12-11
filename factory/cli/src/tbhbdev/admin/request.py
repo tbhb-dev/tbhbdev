@@ -26,12 +26,6 @@ lazy from tbhbdev.support.json import JSON
 MAX_RESPONSE = 1024 * 1024
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
-RELEASE_BRANCH_POLICIES = rules.Decision(
-    allowed=True,
-    code="allowed",
-    path=f"{rules.RELEASE_ENVIRONMENT}/deployment-branch-policies",
-    permission="administration",
-)
 APP_INSTALLATIONS = rules.Decision(
     allowed=True,
     code="allowed",
@@ -283,6 +277,16 @@ def verified_release_app_id(
     return app_id if matches else None
 
 
+def branch_policies(environment: str) -> rules.Decision:
+    """The fixed branch policy endpoint of a main-only ENVIRONMENT."""
+    return rules.Decision(
+        allowed=True,
+        code="allowed",
+        path=f"{environment}/deployment-branch-policies",
+        permission="administration",
+    )
+
+
 def weakens_environment(
     current: Environment,
     wanted: frozenset[tuple[str, int]],
@@ -301,7 +305,7 @@ def weakens_environment(
 
 
 def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
-    """Preserve existing guards and report whether to add the release branch."""
+    """Preserve existing guards and report whether to add the main branch policy."""
     # The cast string has no runtime effect, so mutating it changes nothing.
     wanted = rules.requested_reviewers(
         cast("JSON", body)  # pragma: no mutate
@@ -311,15 +315,15 @@ def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> 
     main_only = bool(rules.MAIN_ONLY_ENVIRONMENT.fullmatch(normalized)) and not wanted
     current = existing_environment(runtime, path, reason)
     if current is None:
-        return release
+        return main_only
     if weakens_environment(current, wanted, check_branches=release, custom=main_only):
         msg = "protection_weakening"
         raise RefusedError(msg)
-    if not release:
+    if not main_only:
         return False
 
     status, text, redacted = internal_call(
-        runtime, "GET", RELEASE_BRANCH_POLICIES, reason
+        runtime, "GET", branch_policies(normalized), reason
     )
     try:
         if status != HTTP_OK or redacted:
@@ -451,7 +455,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     branch_status, branch_response, _ = internal_call(
         runtime,
         "POST",
-        RELEASE_BRANCH_POLICIES,
+        branch_policies(decision.path),
         reason,
         json.dumps(MAIN_BRANCH, sort_keys=True, separators=(",", ":")).encode(),
     )
