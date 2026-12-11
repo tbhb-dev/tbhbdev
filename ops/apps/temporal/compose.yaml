@@ -1,7 +1,10 @@
 ---
 name: temporal
 
+# The data host's default runtime is runsc, a sandbox that cannot use Docker's
+# embedded resolver at 127.0.0.11, so no service resolves another by name.
 x-hardening: &hardening
+  runtime: runc
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
 
@@ -11,6 +14,7 @@ services:
     image: temporalio/admin-tools:1.32.2@sha256:4a95866efba29d7e17ab012df5232795e8b0ad0f7d5f9d1ec4df321f7792a754
     mem_limit: ${TEMPORAL_SCHEMA_MEM_LIMIT:-256m}
     oom_score_adj: ${TEMPORAL_SCHEMA_OOM_SCORE_ADJ:-0}
+    networks: [temporal]
     cpus: ${TEMPORAL_SCHEMA_CPUS:-0}
     restart: "no"
     volumes:
@@ -23,6 +27,7 @@ services:
     image: temporalio/server:1.32.2@sha256:7bf69188a6232fea14869b9cef3d94aa82a1601d99517f7e86c71f22da4e0670
     mem_limit: ${TEMPORAL_TEMPORAL_MEM_LIMIT:-2g}
     oom_score_adj: ${TEMPORAL_TEMPORAL_OOM_SCORE_ADJ:-0}
+    networks: [temporal]
     cpus: ${TEMPORAL_TEMPORAL_CPUS:-0}
     depends_on:
       schema:
@@ -66,6 +71,7 @@ services:
     image: temporalio/admin-tools:1.32.2@sha256:4a95866efba29d7e17ab012df5232795e8b0ad0f7d5f9d1ec4df321f7792a754
     mem_limit: ${TEMPORAL_NAMESPACES_MEM_LIMIT:-256m}
     oom_score_adj: ${TEMPORAL_NAMESPACES_OOM_SCORE_ADJ:-0}
+    networks: [temporal]
     cpus: ${TEMPORAL_NAMESPACES_CPUS:-0}
     restart: "no"
     depends_on:
@@ -81,6 +87,7 @@ services:
     image: temporalio/ui:2.59.0@sha256:ab8e1e9a4e7b06a297dc25f6eff131a5a1b83338d7e88341bd25f5e9ef10db89
     mem_limit: ${TEMPORAL_UI_MEM_LIMIT:-256m}
     oom_score_adj: ${TEMPORAL_UI_OOM_SCORE_ADJ:-0}
+    networks: [temporal]
     cpus: ${TEMPORAL_UI_CPUS:-0}
     depends_on:
       temporal:
@@ -102,6 +109,7 @@ services:
     image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
     mem_limit: ${TEMPORAL_UI_TLS_MEM_LIMIT:-128m}
     oom_score_adj: ${TEMPORAL_UI_TLS_OOM_SCORE_ADJ:-0}
+    networks: [temporal]
     cpus: ${TEMPORAL_UI_TLS_CPUS:-0}
     depends_on:
       - ui
@@ -116,9 +124,11 @@ services:
 
   ts:
     profiles: [tailscale]
+    runtime: runc
     image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
     mem_limit: ${TEMPORAL_TS_MEM_LIMIT:-256m}
     oom_score_adj: ${TEMPORAL_TS_OOM_SCORE_ADJ:-0}
+    networks: [temporal]
     cpus: ${TEMPORAL_TS_CPUS:-0}
     restart: unless-stopped
     depends_on:
@@ -138,4 +148,6 @@ services:
       - ./serve.json:/config/serve.json:ro
 
 networks:
-  default: {}
+  # Postgres and the other projects of this host join the same network.
+  temporal:
+    external: true

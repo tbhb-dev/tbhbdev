@@ -1,0 +1,107 @@
+[
+  {
+    "path": "check_run/completed.json",
+    "event": "check_run",
+    "delivery": "corpus-check_run-completed"
+  },
+  {
+    "path": "check_run/created.json",
+    "event": "check_run",
+    "delivery": "corpus-check_run-created"
+  },
+  {
+    "path": "check_suite/completed.json",
+    "event": "check_suite",
+    "delivery": "corpus-check_suite-completed"
+  },
+  {
+    "path": "create/branch.json",
+    "event": "create",
+    "delivery": "corpus-create-branch"
+  },
+  {
+    "path": "delete/branch.json",
+    "event": "delete",
+    "delivery": "corpus-delete-branch"
+  },
+  {
+    "path": "issue_comment/on-issue.json",
+    "event": "issue_comment",
+    "delivery": "corpus-issue_comment-on-issue"
+  },
+  {
+    "path": "issue_comment/on-pull-request.json",
+    "event": "issue_comment",
+    "delivery": "corpus-issue_comment-on-pull-request"
+  },
+  {
+    "path": "issues/edited.json",
+    "event": "issues",
+    "delivery": "corpus-issues-edited"
+  },
+  {
+    "path": "ping/zen.json",
+    "event": "ping",
+    "delivery": "corpus-ping-zen"
+  },
+  {
+    "path": "pull_request/closed.json",
+    "event": "pull_request",
+    "delivery": "corpus-pull_request-closed"
+  },
+  {
+    "path": "pull_request/opened.json",
+    "event": "pull_request",
+    "delivery": "corpus-pull_request-opened"
+  },
+  {
+    "path": "pull_request/review-requested.json",
+    "event": "pull_request",
+    "delivery": "corpus-pull_request-review-requested"
+  },
+  {
+    "path": "pull_request/synchronize.json",
+    "event": "pull_request",
+    "delivery": "corpus-pull_request-synchronize"
+  },
+  {
+    "path": "pull_request_review/submitted.json",
+    "event": "pull_request_review",
+    "delivery": "corpus-pull_request_review-submitted"
+  },
+  {
+    "path": "pull_request_review_comment/created.json",
+    "event": "pull_request_review_comment",
+    "delivery": "corpus-pull_request_review_comment-created"
+  },
+  {
+    "path": "push/branch-update.json",
+    "event": "push",
+    "delivery": "corpus-push-branch-update"
+  },
+  {
+    "path": "push/example-provider/branch-update.json",
+    "event": "push",
+    "delivery": "corpus-push-example-provider-branch-update"
+  },
+  {
+    "path": "workflow_job/completed.json",
+    "event": "workflow_job",
+    "delivery": "corpus-workflow_job-completed"
+  },
+  {
+    "path": "workflow_job/queued.json",
+    "event": "workflow_job",
+    "delivery": "corpus-workflow_job-queued"
+  },
+  {
+    "path": "workflow_run/completed.json",
+    "event": "workflow_run",
+    "delivery": "corpus-workflow_run-completed"
+  },
+  {
+    "path": "workflow_run/requested.json",
+    "event": "workflow_run",
+    "delivery": "corpus-workflow_run-requested"
+  }
+]

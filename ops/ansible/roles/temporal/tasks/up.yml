@@ -1,4 +1,21 @@
 ---
+# compose.yaml declares the network external, so Compose fails on a host that
+# lacks it. The shared Postgres project joins the same network.
+- name: up | Look for the external Docker network
+  ansible.builtin.command:
+    argv: [docker, network, inspect, temporal]
+    chdir: "{{ temporal_root }}"
+  register: temporal_network
+  changed_when: false
+  failed_when: false
+
+- name: up | Create the missing Docker network
+  ansible.builtin.command:
+    argv: [docker, network, create, temporal]
+    chdir: "{{ temporal_root }}"
+  when: temporal_network.rc != 0
+  changed_when: true
+
 # Compose keeps containers for disabled profiles even with --remove-orphans.
 - name: up | Remove the disabled Tailscale sidecar
   ansible.builtin.command:
