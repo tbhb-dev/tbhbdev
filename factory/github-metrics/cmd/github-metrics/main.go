@@ -145,12 +145,14 @@ func run(ctx context.Context, addr, repositories string, log *slog.Logger) error
 		return err
 	}
 
-	log, shutdownLogs, err := telemetry.NewLogger(ctx, "github-metrics", version, metrics, log.Handler())
+	stdout := log
+
+	log, shutdownLogs, err := telemetry.NewLogger(ctx, "github-metrics", version, metrics, stdout.Handler())
 	if err != nil {
 		return errors.Join(err, repo.Close())
 	}
 
-	defer flushLogs(ctx, shutdownLogs)
+	defer flushLogs(ctx, stdout, shutdownLogs)
 
 	err = logRepairFloor(log, repo)
 	if err != nil {
@@ -226,12 +228,15 @@ func serve(
 }
 
 // flushLogs exports the records still batched, within the shutdown deadline. A
-// failed export never changes the exit status; standard output has the records.
-func flushLogs(ctx context.Context, shutdown func(context.Context) error) {
+// failed export never changes the exit status: standard output has the records
+// and reports the failure without its text, which can name the collector.
+func flushLogs(ctx context.Context, stdout *slog.Logger, shutdown func(context.Context) error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 
-	_ = shutdown(ctx) //nolint:errcheck // An export failure leaves the exit status alone.
+	if shutdown(ctx) != nil {
+		stdout.WarnContext(ctx, "log export did not finish")
+	}
 }
 
 // exportRelay hands the export cycle to the worker, which the telemetry set-up

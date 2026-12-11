@@ -104,10 +104,8 @@ func TestNewLoggerWhenDisabled(t *testing.T) {
 }
 
 func sampledSpan(traceID trace.TraceID) trace.SpanContext {
-	//nolint:exhaustruct_v5 // The test needs no trace state and no remote parent.
-	return trace.NewSpanContext(trace.SpanContextConfig{
-		TraceID:    traceID,
-		SpanID:     trace.SpanID{1, 2, 3, 4, 5, 6, 7, 8},
-		TraceFlags: trace.FlagsSampled,
-	})
+	return trace.SpanContext{}.
+		WithTraceID(traceID).
+		WithSpanID(trace.SpanID{1, 2, 3, 4, 5, 6, 7, 8}).
+		WithTraceFlags(trace.FlagsSampled)
 }
