@@ -15,9 +15,9 @@ describe("createBffClient", () => {
       },
     });
 
-    const { data, error } = await client.GET("/bff/web/v1/version");
+    const { data, error } = await client.GET("/api/v1/version");
 
-    expect(requested).toEqual(["/bff/web/v1/version"]);
+    expect(requested).toEqual(["/api/v1/version"]);
     expect(error).toBeUndefined();
     expect(data?.version).toBe("1.2.3");
     expect(data?.apiVersion).toBe("4.5.6");
@@ -29,7 +29,7 @@ describe("createBffClient", () => {
       fetch: async () => new Response(null, { status: 401 }),
     });
 
-    const { response } = await client.GET("/bff/web/v1/me");
+    const { response } = await client.GET("/api/v1/me");
 
     expect(response.status).toBe(401);
   });
