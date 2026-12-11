@@ -21,3 +21,9 @@ Build the binary with `bazelisk build //factory/dispatcher/cmd/tbhbdev-dispatche
 - The workflow input holds routing fields only, stays under 8 KiB, and never includes the payload.
 
 The package takes its Temporal client and park store as ports. The `serve` command doesn't consume `EVENTS` yet.
+
+## Parked events
+
+`parked list --nats-url <url> --creds <file>` reads the park records that the dispatcher wrote to `PARKED` and prints each one's event sequence, rule, and redacted error, ordered by sequence. `--rule <name>` lists one rule's records. The command connects to NATS with the credentials file and doesn't use a local socket.
+
+`parked retry` waits on the Temporal client and the routing table, which the dispatcher doesn't have yet.

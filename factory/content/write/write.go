@@ -59,6 +59,7 @@ const (
 	StageAttribute = "attribute"
 	StageLint      = "lint"
 	StageScan      = "scan"
+	StageWrite     = "write"
 )
 
 // ErrMoved is the cause of a CodeStale refusal.
@@ -100,6 +101,8 @@ type Expect struct {
 // ApplyOptions are the caller's choices for one write.
 type ApplyOptions struct {
 	Expect Expect
+	// LockHeld says the caller of a local write already holds the store's lock.
+	LockHeld bool
 }
 
 // Sealed is the payload a transport sends. Only this package builds one.

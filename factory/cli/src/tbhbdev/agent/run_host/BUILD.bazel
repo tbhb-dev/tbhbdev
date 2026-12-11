@@ -69,6 +69,7 @@ cli_py_library(
         ":draft_pr",
         ":index",
         ":paths",
+        ":publication",
         ":record_export",
         ":run_usage",
         ":state",

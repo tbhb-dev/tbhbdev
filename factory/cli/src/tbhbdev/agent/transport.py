@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from tbhbdev.agent.decisions import runfiles_names as files
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.worktree import errors as worktree_errors
@@ -111,13 +112,20 @@ def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
     *,
     answer: bool = False,
     reason: bool = False,
+    end_fields: bool = False,
     timeout: float = 30,
 ) -> Reading:
     name, owner = target
     text = shell(
         settings,
         host,
-        remote_run.read(name, settings.sockets_dir, answer=answer, reason=reason),
+        remote_run.read(
+            name,
+            settings.sockets_dir,
+            answer=answer,
+            reason=reason,
+            end_fields=end_fields,
+        ),
         Stdin(owner),
         timeout=timeout,
     )
@@ -134,6 +142,18 @@ def read(  # noqa: PLR0913 -- keep the log, answer, and reason views explicit
             raise Invalid(message)
         value = int(rc)
     return Reading(phase, value, launched == "1", session == "1", terminal_text(tail))
+
+
+def end_fields(reading: Reading) -> dict[str, str | None]:
+    """The end fields of a reading made with `end_fields`; None when unwritten."""
+    values = (
+        bytes.fromhex(line).decode(errors="replace").strip()
+        for line in reading.text.splitlines()
+    )
+    return {
+        field: None if value in {"", "-"} else value
+        for field, value in zip(files.END_FIELDS, values, strict=True)
+    }
 
 
 def log_idle(settings: Settings, host: Host, target: tuple[str, str]) -> bool:
