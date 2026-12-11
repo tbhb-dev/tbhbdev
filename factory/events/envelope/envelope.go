@@ -116,6 +116,27 @@ func (e Envelope) Validate() error {
 	return nil
 }
 
+// Filter returns the subject filter for the provider and event. An empty
+// provider or event matches any, and the two empty match every event.
+func Filter(provider, event string) (string, error) {
+	for _, token := range []string{provider, event} {
+		if strings.ContainsAny(token, ".*>") || strings.ContainsFunc(token, unicode.IsSpace) {
+			return "", ErrInvalidEvent
+		}
+	}
+
+	switch {
+	case provider == "" && event == "":
+		return subjectPrefix + ">", nil
+	case provider == "":
+		return subjectPrefix + "*." + event, nil
+	case event == "":
+		return subjectPrefix + provider + ".*", nil
+	default:
+		return subjectPrefix + provider + "." + event, nil
+	}
+}
+
 // BodyHash returns the lowercase hex SHA-256 of the payload.
 func BodyHash(payload []byte) string {
 	sum := sha256.Sum256(payload)

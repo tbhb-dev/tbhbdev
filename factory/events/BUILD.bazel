@@ -36,6 +36,8 @@ GO_TARGETS = [
     "//factory/events/internal/adapters/httpin",
     "//factory/events/internal/adapters/httpin:httpin_test",
     "//factory/events/internal/adapters/httpserver",
+    "//factory/events/internal/adapters/jetstream",
+    "//factory/events/internal/adapters/jetstream:jetstream_test",
     "//factory/events/internal/cli",
     "//factory/events/internal/cli:cli_test",
     "//factory/events/internal/cmd/healthcheck",

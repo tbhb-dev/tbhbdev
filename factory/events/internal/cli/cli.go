@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/healthcheck"
 	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/serve"
+	"go.tbhb.dev/tbhbdev/factory/events/internal/cmd/tail"
 	versioncmd "go.tbhb.dev/tbhbdev/factory/events/internal/cmd/version"
 )
 
@@ -27,12 +28,15 @@ const (
 
 	listenEnv     = "TBHBDEV_EVENTS_LISTEN"
 	defaultListen = ":8080"
+
+	natsURLEnv   = "TBHBDEV_EVENTS_NATS_URL"
+	natsCredsEnv = "TBHBDEV_EVENTS_NATS_CREDS"
 )
 
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
 
-var errUsage = errors.New("usage: tbhbdev-events serve|healthcheck|version")
+var errUsage = errors.New("usage: tbhbdev-events serve|healthcheck|tail|version")
 
 // Run runs the leaf named by args[0] and returns the process exit code.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -80,6 +84,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 	root.AddCommand(
 		listenCommand(ctx, "serve", "Answer health until a signal drains the service", listen, serve.Run),
 		listenCommand(ctx, "healthcheck", "Request /healthz of a running serve", listen, healthcheck.Run),
+		tailCommand(ctx, &writer, getenv),
 		versionCommand(&writer),
 	)
 
@@ -144,6 +149,30 @@ func versionCommand(writer *output.Writer) *cobra.Command {
 	leaf.Args = cobra.NoArgs
 	leaf.RunE = func(*cobra.Command, []string) error {
 		return versioncmd.Run(*writer, version)
+	}
+
+	return leaf
+}
+
+// tailCommand returns the tail leaf. It reads as the reader user whose credentials file --creds names.
+func tailCommand(ctx context.Context, writer *output.Writer, getenv func(string) string) *cobra.Command {
+	leaf := new(cobra.Command)
+	leaf.Use = "tail"
+	leaf.Short = "Print the headers of the stored events"
+	leaf.Args = cobra.NoArgs
+
+	var options tail.Options
+
+	flags := leaf.Flags()
+	flags.StringVar(&options.URL, "server", getenv(natsURLEnv), "NATS server URL")
+	flags.StringVar(&options.Creds, "creds", getenv(natsCredsEnv), "credentials file of the reader user")
+	flags.StringVar(&options.Provider, "provider", "", "only events of this provider")
+	flags.StringVar(&options.Event, "event", "", "only events of this name")
+	flags.StringVar(&options.From, "from", "", "first stream sequence or RFC 3339 time to print")
+	flags.BoolVar(&options.Follow, "follow", false, "keep printing new events")
+
+	leaf.RunE = func(*cobra.Command, []string) error {
+		return tail.Run(ctx, *writer, options)
 	}
 
 	return leaf

@@ -105,6 +105,8 @@ linters:
     exhaustruct_v5:
       ignore-patterns:
         - 'github\.com/spf13/cobra\.Command$'
+        - 'github\.com/nats-io/nats\.go\.Msg$'
+        - 'github\.com/nats-io/nats\.go/jetstream\.(StreamConfig|KeyValueConfig)$'
 
     gomoddirectives:
       # The module requires factory/support and replaces it with ../support,

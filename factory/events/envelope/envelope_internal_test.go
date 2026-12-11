@@ -87,6 +87,25 @@ func TestSubjectAndDeliveryKey(t *testing.T) {
 	}
 }
 
+func TestFilter(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ provider, event, want string }{
+		{"", "", "events.>"},
+		{githubProvider, "", "events.github.*"},
+		{"", "push", "events.*.push"},
+		{githubProvider, "push", "events.github.push"},
+		{"git*", "", ""},
+		{githubProvider, "a.b", ""},
+		{"", "a b", ""},
+	} {
+		got, err := Filter(test.provider, test.event)
+		if got != test.want || (test.want == "") != errors.Is(err, ErrInvalidEvent) {
+			t.Errorf("Filter(%q, %q) = %q, %v; want %q", test.provider, test.event, got, err, test.want)
+		}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	t.Parallel()
 
