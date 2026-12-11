@@ -12,4 +12,4 @@ Package `github` builds the client for the GitHub REST API. Each request reserve
 
 ## Launch handoff
 
-Package `handoff` places a job on the first host that admits it. It sends the job's files and a release build over a remote link, then starts the job and waits for it to begin. A job that does not begin by the deadline is given up. The caller supplies the admission check, the build lookup and the remote commands, so the package holds no host limits or run rules.
+Package `handoff` places a job on the first host that admits it. It sends the job's files and a release build over a remote link, then starts the job and waits for it to begin. If the job hasn't begun by the deadline, the package gives it up. The caller passes in the admission check, the build lookup and the remote commands. Host limits and run rules stay with the caller.
