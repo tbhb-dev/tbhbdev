@@ -12,6 +12,7 @@ from pathlib import Path
 # and whether its name is the Temporal UI name.
 ROUTERS = {
     "web": ("", "http://web:3000", False),
+    "frontend": ("/bff/web/v1/", "http://frontend:8080", False),
     "api": ("/api", "http://api:8000", False),
     "events": ("/events", "http://events:8000", False),
     "auth": ("/auth", "http://auth:8000", False),
