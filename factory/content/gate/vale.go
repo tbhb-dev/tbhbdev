@@ -47,7 +47,9 @@ func (v Vale) Lint(ctx context.Context, profile kind.LintProfile, text []byte) (
 	return findings, errors.Join(err, os.RemoveAll(dir))
 }
 
-// lintIn lints text as the profile's section path under dir.
+// lintIn lints text as the profile's section path under dir. Vale runs from dir
+// and gets the section path relative to it, so the configuration's exact-path
+// sections, such as the pull request draft's heading exemption, match.
 func (v Vale) lintIn(ctx context.Context, dir string, profile kind.LintProfile, text []byte) ([]write.Finding, error) {
 	file := filepath.Join(dir, profile.ValeSection)
 
@@ -61,11 +63,11 @@ func (v Vale) lintIn(ctx context.Context, dir string, profile kind.LintProfile, 
 	}
 
 	config := filepath.Join(v.Root, profile.ValePath)
-	args := []string{"--config", config, "--output=JSON", "--minAlertLevel=error", file}
+	args := []string{"--config", config, "--output=JSON", "--minAlertLevel=error", profile.ValeSection}
 
 	var alerts map[string][]valeAlert
 
-	_, err = report(ctx, v.Runner, Cmd{v.Exe, args, v.Root, nil}, &alerts, 0, 1)
+	_, err = report(ctx, v.Runner, Cmd{v.Exe, args, dir, nil}, &alerts, 0, 1)
 	if err != nil {
 		return nil, err
 	}

@@ -55,6 +55,13 @@ func TestRealVale(t *testing.T) {
 	if err != nil || len(got) != 0 {
 		t.Errorf("Lint() = %v, %v, want nothing without a config", got, err)
 	}
+
+	exempt := kind.LintProfile{ValePath: valeConfig, ValeSection: "exact/draft.md", CSpell: false, Rumdl: false}
+
+	got, err = linter.Lint(t.Context(), exempt, []byte("forbidden\n"))
+	if err != nil || len(got) != 0 {
+		t.Errorf("Lint() = %v, %v, want nothing under an exact-path exemption", got, err)
+	}
 }
 
 func TestRealCog(t *testing.T) {
