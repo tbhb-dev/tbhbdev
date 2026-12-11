@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +21,14 @@ var (
 	errUnknown = errors.New("no such build")
 	errLink    = errors.New("ssh link failed")
 )
+
+// sayf stands in for the command layer's line writer.
+func sayf(out io.Writer, format string, args ...any) {
+	_, err := fmt.Fprintf(out, format+"\n", args...)
+	if err != nil {
+		return
+	}
+}
 
 func release(os agent.OS, arch string) (agent.Asset, error) {
 	if arch == "" {
@@ -121,8 +131,8 @@ func newRig(hosts ...agent.Host) *rig {
 	tick := &clock{now: start}
 	run.launch = &agent.Launch{
 		Probes: run.probes, Build: release, Remote: run.remote, Now: func() time.Time { return tick.now },
-		Sleep: tick.sleep, Out: run.out, Err: run.err, Name: "run-1", Candidates: hosts, Request: request(),
-		Deadline: start.Add(10 * time.Second),
+		Sleep: tick.sleep, Out: run.out, Err: run.err, Say: sayf, Name: "run-1", Candidates: hosts,
+		Request: request(), Deadline: start.Add(10 * time.Second),
 	}
 
 	return run

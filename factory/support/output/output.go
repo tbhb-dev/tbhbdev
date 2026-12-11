@@ -160,3 +160,12 @@ func writeJSON(stream io.Writer, value any) error {
 
 	return nil
 }
+
+// Linef writes the formatted text and a newline to w. It drops the write error on
+// purpose: a line that cannot be shown must not change the outcome it reports.
+func Linef(w io.Writer, format string, args ...any) {
+	_, err := fmt.Fprintf(w, format+"\n", args...)
+	if err != nil {
+		return
+	}
+}

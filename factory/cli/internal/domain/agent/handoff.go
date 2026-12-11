@@ -67,7 +67,8 @@ type Remote interface {
 }
 
 // Launch is one request to place a run. Candidates are tried in order and the first
-// to admit gets the run.
+// to admit gets the run. Say writes one formatted line to a stream; the domain layer
+// may not import the output support package, so the command layer passes output.Linef.
 type Launch struct {
 	Probes     Prober
 	Build      func(os OS, arch string) (Asset, error)
@@ -76,6 +77,7 @@ type Launch struct {
 	Sleep      func(ctx context.Context, wait time.Duration) error
 	Out        io.Writer
 	Err        io.Writer
+	Say        func(out io.Writer, format string, args ...any)
 	Deadline   time.Time
 	Name       string
 	Candidates []Host
@@ -93,7 +95,7 @@ func (l Launch) Execute(ctx context.Context, files Files) int {
 	// The build is chosen after admission, so a replaced host gets its own.
 	build, err := l.Build(host.OS, host.Arch)
 	if err != nil {
-		l.sayf(l.Err, "%s: no release build for %s/%s: %v", l.Name, host.OS, host.Arch, err)
+		l.Say(l.Err, "%s: no release build for %s/%s: %v", l.Name, host.OS, host.Arch, err)
 
 		return ExitRefused
 	}
@@ -121,13 +123,6 @@ func (l Launch) within(ctx context.Context, limit time.Time) (context.Context, c
 	return context.WithTimeout(ctx, max(limit.Sub(l.Now()), 0))
 }
 
-func (l Launch) sayf(out io.Writer, format string, args ...any) {
-	_, err := fmt.Fprintf(out, format+"\n", args...)
-	if err != nil {
-		return
-	}
-}
-
 func (l Launch) admit(ctx context.Context) (Host, bool) {
 	var (
 		last error
@@ -138,7 +133,7 @@ func (l Launch) admit(ctx context.Context) (Host, bool) {
 		warning, err := Admit(ctx, host, l.Request, l.Probes)
 		if err == nil {
 			if warning != "" {
-				l.sayf(l.Err, "%s", warning)
+				l.Say(l.Err, "%s", warning)
 			}
 
 			return host, true
@@ -147,7 +142,7 @@ func (l Launch) admit(ctx context.Context) (Host, bool) {
 		last = err
 	}
 
-	l.sayf(l.Err, "%v", last)
+	l.Say(l.Err, "%v", last)
 
 	return none, false
 }
@@ -162,24 +157,24 @@ func isCode(err error, code int) bool {
 // a lost link leaves the run possibly live, so its owner claim stays and the code is 75.
 func (l Launch) startFailed(ctx context.Context, host Host, err error) int {
 	if isCode(err, remoteCollision) {
-		l.sayf(l.Out, "%s: launch failed host=%s phase=remote-failed\n%v", l.Name, host.Name, err)
+		l.Say(l.Out, "%s: launch failed host=%s phase=remote-failed\n%v", l.Name, host.Name, err)
 
 		return ExitRefused
 	}
 
 	if isCode(l.Remote.Owned(ctx, host, l.Name), remoteCollision) {
-		l.sayf(l.Err, "%s: not the owner of this run", l.Name)
+		l.Say(l.Err, "%s: not the owner of this run", l.Name)
 
 		return ExitRefused
 	}
 
 	if _, remote := errors.AsType[*RemoteError](err); remote {
-		l.sayf(l.Out, "%s: launch failed host=%s phase=remote-failed\n%v", l.Name, host.Name, err)
+		l.Say(l.Out, "%s: launch failed host=%s phase=remote-failed\n%v", l.Name, host.Name, err)
 
 		return ExitRefused
 	}
 
-	l.sayf(l.Out, "%s: launch unconfirmed host=%s phase=unreachable", l.Name, host.Name)
+	l.Say(l.Out, "%s: launch unconfirmed host=%s phase=unreachable", l.Name, host.Name)
 
 	return exitUnreachable
 }
@@ -206,7 +201,7 @@ func (l Launch) poll(ctx context.Context, host Host) int {
 		case reading.Exited:
 			return l.finish(ctx, host, reading)
 		case reading.Launched:
-			l.sayf(l.Out, "%s: launched host=%s account=%s", l.Name, host.Name, host.Account)
+			l.Say(l.Out, "%s: launched host=%s account=%s", l.Name, host.Name, host.Account)
 
 			return 0
 		case !l.Now().Before(limit):
@@ -222,12 +217,12 @@ func (l Launch) poll(ctx context.Context, host Host) int {
 // finish prints a run that ended during startup. A refusal before the harness started
 // frees the name; the same codes after it are the harness's own and read as 1.
 func (l Launch) finish(ctx context.Context, host Host, reading Reading) int {
-	l.sayf(l.Out, "%s: exit_code=%d\n%s", l.Name, reading.ExitCode, reading.Text)
+	l.Say(l.Out, "%s: exit_code=%d\n%s", l.Name, reading.ExitCode, reading.Text)
 
 	if reading.ExitCode != 0 && !reading.Launched {
 		err := l.Remote.End(ctx, host, l.Name, true)
 		if err != nil {
-			l.sayf(l.Err, "%s: clean failed: %v", l.Name, err)
+			l.Say(l.Err, "%s: clean failed: %v", l.Name, err)
 		}
 	}
 
@@ -240,11 +235,11 @@ func (l Launch) finish(ctx context.Context, host Host, reading Reading) int {
 
 // unconfirmed kills a run whose start was not seen by the deadline.
 func (l Launch) unconfirmed(ctx context.Context, host Host, phase string) int {
-	l.sayf(l.Out, "%s: launch unconfirmed host=%s phase=%s", l.Name, host.Name, phase)
+	l.Say(l.Out, "%s: launch unconfirmed host=%s phase=%s", l.Name, host.Name, phase)
 
 	err := l.Remote.End(ctx, host, l.Name, false)
 	if err != nil {
-		l.sayf(l.Err, "%s: kill failed: %v", l.Name, err)
+		l.Say(l.Err, "%s: kill failed: %v", l.Name, err)
 	}
 
 	return ExitRefused
