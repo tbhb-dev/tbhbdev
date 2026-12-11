@@ -8,6 +8,8 @@ services:
     # The deploy receiver validates the interpolated image reference.
     image: ${IMAGE:?Set IMAGE to the API image pinned by SHA-256 digest}
     command: [serve]
+    # The shared network Traefik joins, so its factory-api route reaches this service.
+    networks: [web-ingress]
     runtime: runsc
     mem_limit: 256m
     cpus: 1.0
@@ -19,3 +21,7 @@ services:
       driver: journald
       options:
         tag: api
+
+networks:
+  web-ingress:
+    external: true
