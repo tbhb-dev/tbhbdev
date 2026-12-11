@@ -162,8 +162,11 @@ jobs:
         run: |
           set -euo pipefail
           bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_push"
-          layout="$(bazelisk cquery --config=ci "$STAMP" --embed_label="$VERSION" --output=files \
-            "//${COMPONENT}/container:image_multiarch" 2>/dev/null)"
+          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
+          if [[ ! -f "$layout/index.json" ]]; then
+            echo "::error::Image layout is missing $layout/index.json"
+            exit 1
+          fi
           digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
           {
             echo "layout=$layout"
