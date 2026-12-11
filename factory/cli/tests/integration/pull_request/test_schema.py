@@ -9,12 +9,8 @@ import pytest
 
 ROOT = Path(__file__).absolute().parents[5]
 CLI = ROOT / "factory/cli"
-SCHEMA = CLI / "src/tbhbdev/schemas/pull-request.cue"
+SCHEMA = CLI / "schemas/pull-request.cue"
 EXAMPLES = CLI / "schemas/testdata/pull-request"
-
-
-def test_packaged_schema_matches_source() -> None:
-    assert SCHEMA.read_bytes() == (CLI / "schemas/pull-request.cue").read_bytes()
 
 
 @pytest.mark.parametrize(

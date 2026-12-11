@@ -1,8 +1,10 @@
 """Keep the deploy agent role rendering a config with a Compose file and check per component."""
 
 import json
+import shlex
 from pathlib import Path
 
+import jinja2
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
@@ -99,3 +101,69 @@ def test_the_playbook_targets_the_deploy_agent_group() -> None:
     plays = yaml.safe_load((ANSIBLE / "playbooks/deploy-agent.yml").read_text())
     assert plays[0]["hosts"] == "deploy_agent"
     assert plays[0]["roles"] == ["deploy_agent"]
+
+
+DATABASE = {
+    "deploy_agent_database_password_ref": "op://vault/factory_app/password",
+    "deploy_agent_lookup_command": "fake-lookup",
+    "deploy_agent_database_address": "pgbouncer:6432",
+}
+
+
+def _task(name: str) -> dict:
+    return next(task for task in MAIN if task["name"] == name)
+
+
+def _templar(**variables: object) -> Templar:
+    return Templar(
+        loader=LOADER,
+        variables={
+            "deploy_agent_components": COMPONENTS,
+            "deploy_agent_dir": ROLE_VARS["deploy_agent_dir"],
+            **variables,
+        },
+    )
+
+
+def test_the_database_url_is_rendered_from_the_factory_app_credentials() -> None:
+    task = _task("Write the database URL for the api component")
+    copy = task["ansible.builtin.copy"]
+    templar = _templar(**DATABASE)
+    commands = []
+
+    def lookup(_plugin: str, command: str) -> str:
+        commands.append(command)
+        return "p/w:@x y"
+
+    environment = jinja2.Environment(
+        undefined=jinja2.StrictUndefined, keep_trailing_newline=True
+    )
+    environment.globals["lookup"] = lookup
+    environment.filters["quote"] = shlex.quote
+    assert environment.from_string(copy["content"]).render(**DATABASE) == (
+        "postgres://factory_app:p%2Fw%3A%40x%20y@pgbouncer:6432/factory\n"
+    )
+    assert commands == ["fake-lookup op://vault/factory_app/password"]
+    assert templar.template(trust_as_template(copy["dest"])) == (
+        f"{ROLE_VARS['deploy_agent_dir']}/compose/.secrets/database_url"
+    )
+    assert (copy["owner"], copy["group"], copy["mode"]) == ("65532", "65532", "0400")
+    assert task["no_log"] is True
+    assert task["diff"] is False
+    assert templar.evaluate_expression(task["when"])
+    assert not _templar(deploy_agent_components={}).evaluate_expression(task["when"])
+
+
+@pytest.mark.parametrize("missing", sorted(DATABASE))
+def test_an_api_component_without_database_credentials_is_refused(
+    missing: str,
+) -> None:
+    checks = _task("Require the database credentials for the api component")[
+        "ansible.builtin.assert"
+    ]["that"]
+    complete = _templar(**DATABASE)
+    assert all(complete.evaluate_expression(check) for check in checks)
+    partial = _templar(**{k: v for k, v in DATABASE.items() if k != missing})
+    assert not all(partial.evaluate_expression(check) for check in checks)
+    without_api = _templar(deploy_agent_components={"web": {"app": "web"}})
+    assert all(without_api.evaluate_expression(check) for check in checks)

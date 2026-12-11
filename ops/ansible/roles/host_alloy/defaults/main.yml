@@ -2,3 +2,4 @@
 host_alloy_root: /srv/alloy-stack
 host_alloy_environment: prd
 host_alloy_temporal_instance: temporal-prd
+host_alloy_postgres_instance: postgres-prd

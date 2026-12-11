@@ -6,25 +6,11 @@ load("//factory/cli:python.bzl", "cli_py_library")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
-exports_files(
-    [
-        "schemas/core.cue",
-        "schemas/issue.cue",
-        "schemas/review.cue",
-        "schemas/taxonomy.cue",
-    ],
-    visibility = [
-        "//factory/cli/internal/contentschemas:__pkg__",
-        "//factory/cli/src/tbhbdev/content:__pkg__",
-    ],
-)
-
-exports_files(
-    ["schemas/pull-request.cue"],
-    visibility = [
-        "//factory/cli/src/tbhbdev/content:__pkg__",
-        "//factory/cli/tests/integration/pull_request:__pkg__",
-    ],
+# Symlinks to factory/cli/schemas. The wheel carries them as package files.
+filegroup(
+    name = "package_schemas",
+    srcs = glob(["schemas/*.cue"]),
+    visibility = ["//factory/cli/src/tbhbdev/content:__pkg__"],
 )
 
 filegroup(

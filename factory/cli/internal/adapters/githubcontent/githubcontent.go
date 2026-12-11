@@ -7,6 +7,7 @@
 package githubcontent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
@@ -18,6 +19,8 @@ import (
 	"time"
 
 	"github.com/google/go-github/v93/github"
+	"go.tbhb.dev/tbhbdev/factory/content/doc"
+	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
 
@@ -117,6 +120,63 @@ func (c *Client) Target(ctx context.Context, ref contentports.Ref) (contentports
 	found.Exists, found.Version, found.Snapshot = true, live.Version, live.snapshot()
 
 	return found, nil
+}
+
+// Courier sends sealed issues through a Client. It implements write.Courier, which the client
+// cannot do itself because its own Write takes a Payload.
+type Courier struct {
+	Client *Client
+}
+
+// Write sends a sealed issue. The issue's title is the first level-1 heading of the sealed body,
+// and the rest of the body is the issue text. It returns the number of the created or updated
+// issue.
+func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
+	result, err := c.Client.Write(ctx, payloadOf(sealed))
+	if err != nil {
+		return 0, err
+	}
+
+	return result.Number, nil
+}
+
+// withoutTitle removes the first level-1 heading line, the one Sealed.Title reads, from body and
+// leaves the front matter and everything else as written.
+func withoutTitle(body []byte) []byte {
+	parsed := doc.Parse(body, doc.Markdown)
+
+	for index, section := range parsed.Sections() {
+		if section.Level() != 1 {
+			continue
+		}
+
+		_, rest, _ := bytes.Cut(section.Raw(), []byte("\n"))
+
+		err := parsed.Patch(index, bytes.TrimLeft(rest, "\r\n"))
+		if err != nil {
+			return body
+		}
+
+		return parsed.Render()
+	}
+
+	return body
+}
+
+func payloadOf(sealed write.Sealed) contentports.Payload {
+	body := withoutTitle(sealed.Body())
+
+	reference := sealed.Ref()
+
+	return contentports.Payload{
+		Title: sealed.Title(),
+		Body:  string(body),
+		Head:  "",
+		Base:  "",
+		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+		Seen:  sealed.Seen(),
+		Op:    contentports.OpIssue,
+	}
 }
 
 // Write implements contentports.Transport. A write on a numbered target reads it again first and

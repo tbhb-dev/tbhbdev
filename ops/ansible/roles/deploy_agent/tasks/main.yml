@@ -9,15 +9,22 @@
     fail_msg: Each component needs an app, and each component except db needs a check URL.
     quiet: true
 
-- name: Require the database URL secret for the api component
+- name: Require the database credentials for the api component
   ansible.builtin.assert:
     that:
       - >-
         deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length == 0
-        or 'database_url' in deploy_agent_secrets
+        or (deploy_agent_database_password_ref | default('')) is match('^op://[^/]+/[^/]+/[^/]+\Z')
+      - >-
+        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length == 0
+        or (deploy_agent_lookup_command | default('')) is match('^.+\Z')
+      - >-
+        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length == 0
+        or (deploy_agent_database_address | default('')) is match('^[A-Za-z0-9.-]+:[0-9]+\Z')
     fail_msg: >-
       An api component reads its database URL from the database_url secret. Set
-      deploy_agent_secrets.database_url before the first start.
+      deploy_agent_database_password_ref, deploy_agent_lookup_command and
+      deploy_agent_database_address before the first start.
     quiet: true
 
 - name: Create the agent directory
@@ -39,6 +46,23 @@
     owner: root
     group: root
     mode: "0700"
+
+# pipe executes on the controller. The password is encoded so no character
+# in it can end the user information of the URL.
+- name: Write the database URL for the api component
+  ansible.builtin.copy:
+    content: |
+      postgres://factory_app:{{
+        lookup('ansible.builtin.pipe', deploy_agent_lookup_command + ' ' + (deploy_agent_database_password_ref | quote))
+        | urlencode | replace('/', '%2F')
+      }}@{{ deploy_agent_database_address }}/factory
+    dest: "{{ deploy_agent_dir }}/compose/.secrets/database_url"
+    owner: "65532"
+    group: "65532"
+    mode: "0400"
+  when: deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'api') | list | length > 0
+  no_log: true
+  diff: false
 
 - name: Write each secret before any component starts
   ansible.builtin.copy:

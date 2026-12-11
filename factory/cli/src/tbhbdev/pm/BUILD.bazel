@@ -6,20 +6,10 @@ load("@tbhb_rules//repo:defs.bzl", "repo_files")
 
 repo_files(visibility = ["//factory/cli:__subpackages__"])
 
-# The imported `pm` issue schemas and their test files.
+# The test files for the issue schemas in factory/cli/schemas.
 # Files in testdata/<variant>/ are named <case>.valid.md or <case>.invalid.md.
 # The test below vets each one against the shared schemas and the variant's
 # schema, and fails when a valid file is refused or an invalid file is accepted.
-filegroup(
-    name = "schema_files",
-    srcs = glob(["schemas/*.cue"]),
-    visibility = [
-        "//factory/cli/internal/contentschemas:__pkg__",
-        "//factory/cli/src/tbhbdev:__pkg__",
-        "//factory/cli/src/tbhbdev/content:__pkg__",
-    ],
-)
-
 filegroup(
     name = "schema_testdata",
     srcs = glob(["schemas/testdata/*/*.md"]),
@@ -42,7 +32,7 @@ import yaml
 from tbhbdev.content.model import normalize
 
 SHARED = Path("factory/cli/schemas")
-PM = Path("factory/cli/src/tbhbdev/pm/schemas")
+TESTDATA = Path("factory/cli/src/tbhbdev/pm/schemas/testdata")
 # The only files without front matter are defect files.
 DEFAULT_METADATA = {
     "type": "Defect",
@@ -70,8 +60,8 @@ def vets(cue: str, path: Path) -> bool:
             "-d",
             "#Variant",
             *(str(SHARED / name) for name in ("core.cue", "issue.cue", "taxonomy.cue")),
-            str(PM / "issue-sections.cue"),
-            str(PM / f"issue.{variant}.cue"),
+            str(SHARED / "issue-sections.cue"),
+            str(SHARED / f"issue.{variant}.cue"),
             "json:",
             "-",
         ],
@@ -85,7 +75,7 @@ def vets(cue: str, path: Path) -> bool:
 
 def main() -> int:
     cue = str(Path(sys.argv[1]).resolve())
-    files = sorted(PM.glob("testdata/*/*.md"))
+    files = sorted(TESTDATA.glob("*/*.md"))
     wrong = [
         f"{path}: {'refused' if valid else 'accepted'}"
         for path in files
@@ -105,7 +95,6 @@ py_test(
     srcs = [":vet_schemas_main"],
     args = ["$(rootpath @cue_test_tool//:cue)"],
     data = [
-        ":schema_files",
         ":schema_testdata",
         "//factory/cli:schemas",
         "@cue_test_tool//:cue",
