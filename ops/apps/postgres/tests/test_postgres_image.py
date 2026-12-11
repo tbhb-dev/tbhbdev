@@ -137,6 +137,16 @@ def test_verify_script_checks_hardening_extensions_and_pgbackrest() -> None:
     assert "pg_up 1" in text
 
 
+def test_verify_script_starts_every_container_on_runc() -> None:
+    # A gVisor default runtime breaks Docker's embedded DNS, so each
+    # `docker run` must pick runc, as compose.yaml does.
+    text = VERIFY_SCRIPT.read_text(encoding="utf-8").replace("\\\n", " ")
+    runs = [line for line in text.splitlines() if re.search(r"\bdocker run\b", line)]
+    assert len(runs) == 2
+    for line in runs:
+        assert "--runtime runc" in line, line
+
+
 def test_verify_script_proves_each_extension_with_a_query_and_no_load() -> None:
     text = VERIFY_SCRIPT.read_text(encoding="utf-8")
     assert not re.search(r"^\s*LOAD\b", text, re.MULTILINE)
