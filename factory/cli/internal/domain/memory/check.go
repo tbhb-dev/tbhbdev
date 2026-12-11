@@ -29,17 +29,12 @@ const (
 // ErrRule reports a --fail value that names no rule.
 var ErrRule = errors.New("fail must be all, source or budget")
 
-// limit is what a harness loads of one native file; a zero value means no limit.
-type limit struct {
-	lines int
-	bytes int
-}
-
-// limits holds the load limit of each native file the harnesses read at session start.
-var limits = map[string]limit{
-	"MEMORY.md":   {lines: 200, bytes: 25_000},
-	"memories.md": {lines: 0, bytes: 32_768},
-}
+// Load limits of the native files the harnesses read at session start; zero means no limit.
+const (
+	claudeLines = 200
+	claudeBytes = 25_000
+	codexBytes  = 32_768
+)
 
 var sourceLine = regexp.MustCompile(`(?m)^Source:[ \t]*(.*)$`)
 
@@ -53,8 +48,8 @@ type Source interface {
 
 // Size is the size of one generated native file for one target.
 type Size struct {
-	Target Target
 	File   string
+	Target Target
 	Lines  int
 	Bytes  int
 }
@@ -81,7 +76,7 @@ func (r Result) Failed() bool {
 
 // ParseFail returns the rules named by --fail values; all names every rule.
 func ParseFail(values []string) (map[Rule]bool, error) {
-	failing := map[Rule]bool{}
+	failing := make(map[Rule]bool)
 
 	for _, value := range values {
 		switch Rule(value) {
@@ -112,32 +107,20 @@ func Check(ctx context.Context, src Source, failing map[Rule]bool) (Result, erro
 	var result Result
 
 	for _, entry := range entries {
-		finding, bad, err := checkSource(ctx, src, entry.Path)
-		if err != nil {
-			return Result{}, err
+		message, sourceErr := checkSource(ctx, src, entry.Path)
+		if sourceErr != nil {
+			return Result{}, sourceErr
 		}
 
-		if bad {
-			result.Findings = append(result.Findings, finding)
+		if message != "" {
+			result.Findings = append(result.Findings,
+				Finding{Rule: RuleSource, Subject: entry.Path, Message: message, Fail: false})
 		}
 	}
 
-	for _, target := range targets(entries) {
-		files, err := Index(ctx, src, target)
-		if err != nil {
-			return Result{}, fmt.Errorf("render %+v: %w", target, err)
-		}
-
-		for _, name := range slices.Sorted(maps.Keys(files)) {
-			size := Size{Target: target, File: name, Lines: strings.Count(files[name], "\n"), Bytes: len(files[name])}
-			result.Sizes = append(result.Sizes, size)
-
-			if over, ok := size.over(); ok {
-				result.Findings = append(result.Findings, Finding{
-					Rule: RuleBudget, Subject: size.subject(), Message: over, Fail: false,
-				})
-			}
-		}
+	err = renderSizes(ctx, src, entries, &result)
+	if err != nil {
+		return Result{}, err
 	}
 
 	for i := range result.Findings {
@@ -147,36 +130,61 @@ func Check(ctx context.Context, src Source, failing map[Rule]bool) (Result, erro
 	return result, nil
 }
 
-// checkSource returns the finding for a memory whose Source line is missing or cites a missing path.
-func checkSource(ctx context.Context, src Source, path string) (Finding, bool, error) {
+// renderSizes renders every target and adds its file sizes, and a finding for each file over its limit.
+func renderSizes(ctx context.Context, src Source, entries []Entry, result *Result) error {
+	for _, target := range targets(entries) {
+		files, err := Index(ctx, src, target)
+		if err != nil {
+			return fmt.Errorf("render %+v: %w", target, err)
+		}
+
+		for _, name := range slices.Sorted(maps.Keys(files)) {
+			size := Size{
+				File: name, Target: target, Lines: strings.Count(files[name], "\n"), Bytes: len(files[name]),
+			}
+			result.Sizes = append(result.Sizes, size)
+
+			if over := size.over(); over != "" {
+				result.Findings = append(result.Findings,
+					Finding{Rule: RuleBudget, Subject: size.subject(), Message: over, Fail: false})
+			}
+		}
+	}
+
+	return nil
+}
+
+// checkSource returns what is wrong with a memory's Source line: it is missing, or it cites a
+// repository path that does not exist. It returns "" when the memory passes.
+func checkSource(ctx context.Context, src Source, path string) (string, error) {
 	body, err := src.Body(ctx, path)
 	if err != nil {
-		return Finding{}, false, fmt.Errorf("read %s: %w", path, err)
+		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 
 	match := sourceLine.FindStringSubmatch(body)
 	if match == nil || strings.TrimSpace(match[1]) == "" {
-		return Finding{Rule: RuleSource, Subject: path, Message: "no Source line", Fail: false}, true, nil
+		return "no Source line", nil
 	}
 
-	for _, token := range strings.FieldsFunc(match[1], func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {
+	separator := func(r rune) bool { return r == ',' || r == ' ' || r == ';' }
+
+	for _, token := range strings.FieldsFunc(match[1], separator) {
 		if !strings.Contains(token, "/") || strings.Contains(token, "://") {
 			continue
 		}
 
-		found, err := src.Exists(ctx, token)
-		if err != nil {
-			return Finding{}, false, fmt.Errorf("check %s: %w", token, err)
+		found, existsErr := src.Exists(ctx, token)
+		if existsErr != nil {
+			return "", fmt.Errorf("check %s: %w", token, existsErr)
 		}
 
 		if !found {
-			message := "Source path does not exist: " + token
-
-			return Finding{Rule: RuleSource, Subject: path, Message: message, Fail: false}, true, nil
+			return "Source path does not exist: " + token, nil
 		}
 	}
 
-	return Finding{}, false, nil
+	return "", nil
 }
 
 // targets lists a Claude target for each role and project, and a Codex target for each role and
@@ -185,7 +193,7 @@ func targets(entries []Entry) []Target {
 	roles := append([]string{""}, layerNames(entries, "role")...)
 	projects := layerNames(entries, "project")
 
-	var out []Target
+	out := make([]Target, 0, (2*len(projects)+1)*len(roles))
 
 	for _, role := range roles {
 		for _, project := range projects {
@@ -223,18 +231,23 @@ func (s Size) subject() string {
 		s.Target.Harness, s.Target.Role, s.Target.Project, s.Target.Account, s.File)
 }
 
-// over reports how a file exceeds its harness's load limit.
-func (s Size) over() (string, bool) {
-	max, ok := limits[s.File]
+// over describes how a file exceeds its harness's load limit, or returns "" when it fits.
+func (s Size) over() string {
+	var lines, bytes int
 
-	switch {
-	case !ok:
-		return "", false
-	case max.lines > 0 && s.Lines > max.lines:
-		return fmt.Sprintf("%d lines, limit %d", s.Lines, max.lines), true
-	case max.bytes > 0 && s.Bytes > max.bytes:
-		return fmt.Sprintf("%d bytes, limit %d", s.Bytes, max.bytes), true
+	switch s.File {
+	case "MEMORY.md":
+		lines, bytes = claudeLines, claudeBytes
+	case "memories.md":
+		bytes = codexBytes
 	}
 
-	return "", false
+	switch {
+	case lines > 0 && s.Lines > lines:
+		return fmt.Sprintf("%d lines, limit %d", s.Lines, lines)
+	case bytes > 0 && s.Bytes > bytes:
+		return fmt.Sprintf("%d bytes, limit %d", s.Bytes, bytes)
+	}
+
+	return ""
 }

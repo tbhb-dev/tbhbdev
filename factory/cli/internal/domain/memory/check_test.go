@@ -110,7 +110,7 @@ func TestRulesAreWarningsUnlessNamed(t *testing.T) {
 	store := newCheckFixture()
 	store.add("shared/bare.md", "No source.\n")
 
-	for _, tc := range []struct {
+	for _, row := range []struct {
 		fail []string
 		want bool
 	}{
@@ -119,9 +119,10 @@ func TestRulesAreWarningsUnlessNamed(t *testing.T) {
 		{fail: []string{"source"}, want: true},
 		{fail: []string{"all"}, want: true},
 	} {
-		result := check(t, store, tc.fail...)
-		if len(result.Findings) == 0 || result.Failed() != tc.want {
-			t.Errorf("fail %q: findings = %v, failed = %v, want failed %v", tc.fail, result.Findings, result.Failed(), tc.want)
+		result := check(t, store, row.fail...)
+		if len(result.Findings) == 0 || result.Failed() != row.want {
+			t.Errorf("fail %q: findings = %v, failed = %v, want failed %v",
+				row.fail, result.Findings, result.Failed(), row.want)
 		}
 	}
 }
