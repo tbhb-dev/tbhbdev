@@ -7,6 +7,7 @@
 package issue
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"go.tbhb.dev/tbhbdev/factory/content/doc"
 	"go.tbhb.dev/tbhbdev/factory/content/edit"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
@@ -167,7 +169,7 @@ func send(ctx context.Context, deps Deps, target ref.Ref, options write.ApplyOpt
 	}
 
 	if dryRun {
-		_, err = deps.Stdout.Write(sealed.Body())
+		_, err = deps.Stdout.Write(withoutTitle(sealed.Body()))
 	} else {
 		_, err = fmt.Fprintf(
 			deps.Stdout,
@@ -183,6 +185,29 @@ func send(ctx context.Context, deps Deps, target ref.Ref, options write.ApplyOpt
 	}
 
 	return nil
+}
+
+// withoutTitle returns the body GitHub receives: the sealed text without the first level-1 heading,
+// which the courier sends as the issue title. It mirrors the courier so a dry run shows what is sent.
+func withoutTitle(body []byte) []byte {
+	parsed := doc.Parse(body, doc.Markdown)
+
+	for index, section := range parsed.Sections() {
+		if section.Level() != 1 {
+			continue
+		}
+
+		_, rest, _ := bytes.Cut(section.Raw(), []byte("\n"))
+
+		err := parsed.Patch(index, bytes.TrimLeft(rest, "\r\n"))
+		if err != nil {
+			return body
+		}
+
+		return parsed.Render()
+	}
+
+	return body
 }
 
 func parseRepo(value string) (ref.Ref, error) {

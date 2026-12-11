@@ -105,7 +105,7 @@ func fixture(t *testing.T, name string) string {
 }
 
 // TestGolden checks that the body the courier receives is the golden fixture, byte for byte, and
-// that a dry run prints the same bytes without sending them.
+// that a dry run prints the body without the title heading, as the courier sends it, and sends nothing.
 func TestGolden(t *testing.T) {
 	t.Parallel()
 
@@ -135,8 +135,11 @@ func TestGolden(t *testing.T) {
 			dry := newWorld(3, false)
 
 			stdout, err = run(t, dry, fixture(t, row.name+".draft.md"), append(row.args, "--dry-run")...)
-			if err != nil || stdout != want || len(dry.sent) != 0 {
-				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), want)
+			_, wantBody, _ := strings.Cut(want, "\n")
+			wantBody = strings.TrimLeft(wantBody, "\r\n")
+
+			if err != nil || stdout != wantBody || len(dry.sent) != 0 {
+				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), wantBody)
 			}
 		})
 	}
