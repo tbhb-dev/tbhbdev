@@ -62,7 +62,7 @@ FILE_HELPERS = r"""safe_file() {
 field() {
     safe_file "$1"
     if test -f "$1"; then
-        head -c 64 "$1" | od -An -v -tx1 | tr -d ' \n'
+        head -c "${3:-64}" "$1" | od -An -v -tx1 | tr -d ' \n'
     else printf '%s' "$2"; fi
     printf '\n'
 }
