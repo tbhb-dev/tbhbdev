@@ -1091,6 +1091,54 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  otlp-metric:
+    name: otlp-metric
+    # Runs on this repository's own events: a fork has no workload identity.
+    # It is not a conclusion need, so an unreachable Alloy never blocks a merge.
+    if: >-
+      vars.O11Y_OTLP_ENDPOINT != '' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Join the tailnet as tag:ci
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CI_CLIENT_ID }}
+          audience: ${{ vars.TS_CI_AUDIENCE }}
+          tags: tag:ci
+
+      - name: Send one test metric to Alloy
+        env:
+          ENDPOINT: ${{ vars.O11Y_OTLP_ENDPOINT }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          now=$(date +%s)000000000
+          curl --fail --silent --show-error --max-time 30 \
+            --header 'Content-Type: application/json' \
+            --data @- "$ENDPOINT/v1/metrics" <<EOF
+          {"resourceMetrics": [{
+            "resource": {"attributes": [
+              {"key": "service.name", "value": {"stringValue": "ci"}}]},
+            "scopeMetrics": [{"metrics": [{
+              "name": "ci_test_metric",
+              "gauge": {"dataPoints": [{
+                "timeUnixNano": "$now",
+                "asInt": "1",
+                "attributes": [
+                  {"key": "run_id", "value": {"stringValue": "$RUN_ID"}}]}]}}]}]}]}
+          EOF
+
   conclusion:
     name: conclusion
     if: always() && github.event_name != 'push'
