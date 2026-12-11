@@ -15,16 +15,18 @@ APP = Path(__file__).parents[1]
 RENDER = APP / "render.py"
 COMPOSE = APP / "compose.yaml"
 ADDRESS = "100.64.0.7"
-# The two environments: production gets one certificate per name, and the
-# dev, QA, and test environment gets one wildcard.
+# The two environments, each with a public domain and an internal one:
+# production gets one certificate per public name, and dqt one public wildcard.
 ENVIRONMENTS = {
-    "production": ("tbhb.cloud", "per-name"),
-    "dev": ("dev.example.invalid", "wildcard"),
+    "prd": ("tbhb.dev", "tbhb.cloud", "per-name"),
+    "dqt": ("dqt.tbhb.dev", "dqt.tbhb.cloud", "wildcard"),
 }
+# The Cloudflare zones the Traefik DNS token item must cover.
+TOKEN_ZONES = ["tbhb.dev", "tbhb.cloud"]
 
 
 def _render(
-    tmp_path: Path, listen: str, domain: str, certs: str
+    tmp_path: Path, listen: str, domain: str, internal: str, certs: str, *extra: str
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603: fixed script, test inputs
         [
@@ -34,10 +36,13 @@ def _render(
             listen,
             "--domain",
             domain,
+            "--internal-domain",
+            internal,
             "--cert-mode",
             certs,
             "--out",
             str(tmp_path),
+            *extra,
         ],
         capture_output=True,
         text=True,
@@ -46,8 +51,8 @@ def _render(
 
 
 def _routes(tmp_path: Path, environment: str) -> dict[str, Any]:
-    domain, certs = ENVIRONMENTS[environment]
-    result = _render(tmp_path, ADDRESS, domain, certs)
+    domain, internal, certs = ENVIRONMENTS[environment]
+    result = _render(tmp_path, ADDRESS, domain, internal, certs)
     assert result.returncode == 0, result.stderr
     return json.loads((tmp_path / "routes.yaml").read_text())["http"]
 
@@ -64,8 +69,8 @@ def _interpolate(text: str, env: dict[str, str]) -> str:
 
 
 def _compose(tmp_path: Path, environment: str) -> dict[str, Any]:
-    domain, certs = ENVIRONMENTS[environment]
-    assert _render(tmp_path, ADDRESS, domain, certs).returncode == 0
+    domain, internal, certs = ENVIRONMENTS[environment]
+    assert _render(tmp_path, ADDRESS, domain, internal, certs).returncode == 0
     env = dict(
         line.split("=", 1) for line in (tmp_path / "compose.env").read_text().split()
     )
@@ -76,7 +81,7 @@ def _compose(tmp_path: Path, environment: str) -> dict[str, Any]:
 def test_the_listener_refuses_anything_but_one_literal_address(
     tmp_path: Path, listen: str
 ) -> None:
-    result = _render(tmp_path, listen, "dev.example.invalid", "wildcard")
+    result = _render(tmp_path, listen, "dqt.tbhb.dev", "dqt.tbhb.cloud", "wildcard")
     assert result.returncode != 0
     assert "listen" in result.stderr
     assert list(tmp_path.iterdir()) == []
@@ -86,64 +91,120 @@ def test_the_listener_refuses_anything_but_one_literal_address(
 def test_routes_send_each_name_and_path_to_its_service(
     tmp_path: Path, environment: str
 ) -> None:
-    domain = ENVIRONMENTS[environment][0]
-    factory = f"factory.{domain}"
+    domain, internal, _ = ENVIRONMENTS[environment]
     http = _routes(tmp_path, environment)
     rules = {name: router["rule"] for name, router in http["routers"].items()}
+    factory = f"Host(`factory.{internal}`)"
     assert rules == {
-        "web": f"Host(`{factory}`)",
-        "frontend": f"Host(`{factory}`) && PathPrefix(`/bff/web/v1/`)",
-        "api": f"Host(`{factory}`) && PathPrefix(`/api`)",
-        "events": f"Host(`{factory}`) && PathPrefix(`/events`)",
-        "auth": f"Host(`{factory}`) && PathPrefix(`/auth`)",
-        "temporal-ui": f"Host(`temporal.{domain}`)",
+        "web": factory,
+        "bff": (
+            f"{factory} && (PathPrefix(`/api/v1/`) || Path(`/api/v1`)"
+            " || PathPrefix(`/auth/`))"
+        ),
+        "events": f"Host(`{domain}`) && PathPrefix(`/events`)",
+        "factory-api": f"Host(`factory-api.{internal}`)",
+        "temporal-ui": f"Host(`temporal.{internal}`)",
     }
     urls = {
         name: service["loadBalancer"]["servers"][0]["url"]
         for name, service in http["services"].items()
     }
     assert urls == {
-        "web": "http://web:3000",
-        "frontend": "http://frontend:8080",
-        "api": "http://api:8000",
+        "web": "http://caddy:8080",
+        "bff": "http://bff-web:8080",
         "events": "http://events:8000",
-        "auth": "http://auth:8000",
+        "factory-api": "http://api:8080",
         "temporal-ui": "http://temporal-ui:8080",
     }
     for name, router in http["routers"].items():
         assert router["service"] == name
         assert router["entryPoints"] == ["websecure"]
-    # The more specific path rules win over the web catch-all.
-    assert http["routers"]["frontend"]["priority"] > http["routers"]["web"]["priority"]
-    assert http["routers"]["api"]["priority"] > http["routers"]["web"]["priority"]
+    # The BFF paths are nested inside the catch-all, so they must win.
+    routers = http["routers"]
+    assert routers["bff"]["priority"] == 10
+    assert routers["web"]["priority"] == 1
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
 def test_certificates_follow_the_cert_mode(tmp_path: Path, environment: str) -> None:
-    domain, certs = ENVIRONMENTS[environment]
+    domain, internal, certs = ENVIRONMENTS[environment]
     http = _routes(tmp_path, environment)
     static = json.loads((tmp_path / "traefik.yaml").read_text())
     entry = static["entryPoints"]["websecure"]
     assert entry["address"] == ":8443"
-    assert (
-        static["certificatesResolvers"]["dns"]["acme"]["dnsChallenge"]["provider"]
-        == "cloudflare"
-    )
+    acme = static["certificatesResolvers"]["dns"]["acme"]
+    assert acme["dnsChallenge"]["provider"] == "cloudflare"
+    # The internal names resolve in private DNS only, so the challenge check
+    # asks public resolvers.
+    assert acme["dnsChallenge"]["resolvers"] == ["1.1.1.1:53", "8.8.8.8:53"]
     tls = {name: r["tls"] for name, r in http["routers"].items()}
-    if certs == "wildcard":
-        assert entry["http"]["tls"]["domains"] == [
-            {"main": domain, "sans": [f"*.{domain}"]}
-        ]
-        assert entry["http"]["tls"]["certResolver"] == "dns"
-        assert all(t == {} for t in tls.values())
-    else:
-        assert "tls" not in entry.get("http", {})
-        for name, router_tls in tls.items():
-            label = "temporal" if name == "temporal-ui" else "factory"
-            assert router_tls == {
-                "certResolver": "dns",
-                "domains": [{"main": f"{label}.{domain}"}],
-            }
+    # One router asks for the internal wildcard; the rest reuse it.
+    wildcard = {"certResolver": "dns", "domains": [{"main": f"*.{internal}"}]}
+    assert [name for name, t in tls.items() if t == wildcard] == ["web"]
+    assert "tls" not in entry.get("http", {})
+    # The public router owns its certificate.
+    domains = (
+        [{"main": domain, "sans": [f"*.{domain}"]}]
+        if certs == "wildcard"
+        else [{"main": domain}]
+    )
+    assert tls["events"] == {"certResolver": "dns", "domains": domains}
+    assert all(t == {} for n, t in tls.items() if n not in {"web", "events"})
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_a_second_render_is_byte_identical(tmp_path: Path, environment: str) -> None:
+    # The play compares checksums of the rendered files, so equal output means
+    # a second run reports changed=0.
+    _routes(tmp_path / "first", environment)
+    _routes(tmp_path / "second", environment)
+    for name in ("routes.yaml", "traefik.yaml", "compose.env"):
+        assert (tmp_path / "first" / name).read_bytes() == (
+            tmp_path / "second" / name
+        ).read_bytes()
+
+
+def test_the_ca_server_flag_points_the_resolver_at_a_private_ca(
+    tmp_path: Path,
+) -> None:
+    ca = "https://ca.example.invalid/acme/acme/directory"
+    result = _render(
+        tmp_path,
+        ADDRESS,
+        "dqt.tbhb.dev",
+        "dqt.tbhb.cloud",
+        "wildcard",
+        "--ca-server",
+        ca,
+    )
+    assert result.returncode == 0, result.stderr
+    static = json.loads((tmp_path / "traefik.yaml").read_text())
+    assert static["certificatesResolvers"]["dns"]["acme"]["caServer"] == ca
+
+
+def test_without_a_ca_server_the_resolver_keeps_the_default_ca(
+    tmp_path: Path,
+) -> None:
+    _routes(tmp_path, "dqt")
+    static = json.loads((tmp_path / "traefik.yaml").read_text())
+    assert "caServer" not in static["certificatesResolvers"]["dns"]["acme"]
+
+
+def test_the_temporal_host_flag_names_the_temporal_route(tmp_path: Path) -> None:
+    host = "workflows.dqt.tbhb.cloud"
+    result = _render(
+        tmp_path,
+        ADDRESS,
+        "dqt.tbhb.dev",
+        "dqt.tbhb.cloud",
+        "wildcard",
+        "--temporal-host",
+        host,
+    )
+    assert result.returncode == 0, result.stderr
+    routers = json.loads((tmp_path / "routes.yaml").read_text())["http"]["routers"]
+    assert routers["temporal-ui"]["rule"] == f"Host(`{host}`)"
+    assert routers["web"]["rule"] == "Host(`factory.dqt.tbhb.cloud`)"
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
@@ -164,6 +225,10 @@ def test_compose_binds_one_address_and_mounts_no_docker_socket(
     compose = _compose(tmp_path, environment)
     service = compose["services"]["traefik"]
     assert service["ports"] == [f"{ADDRESS}:443:8443/tcp"]
+    assert "web-ingress" in service["networks"]
+    assert compose["networks"]["web-ingress"]["external"] is True
+    assert "api" in service["networks"]
+    assert compose["networks"]["api"] == {"name": "api_default", "external": True}
     assert "docker.sock" not in json.dumps(compose)
     for volume in service["volumes"]:
         assert "/var/run" not in str(volume)
@@ -183,7 +248,18 @@ def test_the_dns_token_comes_from_a_0400_file_secret(
         f"/run/secrets/{secret['target']}"
     )
     assert list(compose["secrets"]) == [secret["source"]]
-    assert set(compose["secrets"][secret["source"]]) == {"file"}
+    assert set(compose["secrets"][secret["source"]]) == {"file", "x-zones"}
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_the_dns_token_item_covers_the_public_and_internal_zones(
+    tmp_path: Path, environment: str
+) -> None:
+    compose = _compose(tmp_path, environment)
+    assert compose["secrets"]["dns-token"]["x-zones"] == TOKEN_ZONES
+    domain, internal, _ = ENVIRONMENTS[environment]
+    for name in (domain, internal):
+        assert any(name == zone or name.endswith(f".{zone}") for zone in TOKEN_ZONES)
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
@@ -192,7 +268,8 @@ def test_the_service_is_limited_and_hardened(tmp_path: Path, environment: str) -
     service = compose["services"]["traefik"]
     assert service["mem_limit"]
     assert service["cpus"]
-    assert service["pids_limit"]
+    assert service["pids_limit"] == 128
+    assert service["runtime"] == "runc"
     assert service["read_only"] is True
     assert service["cap_drop"] == ["ALL"]
     assert "cap_add" not in service
@@ -218,3 +295,59 @@ def test_the_acme_volume_is_owned_by_the_traefik_user_before_start(
     assert init["restart"] == "no"
     assert init["network_mode"] == "none"
     assert init["cap_drop"] == ["ALL"]
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_traefik_trusts_the_root_installed_beside_its_config(
+    tmp_path: Path, environment: str
+) -> None:
+    service = _compose(tmp_path, environment)["services"]["traefik"]
+    # The config directory mounts at /etc/traefik, where the play installs the root.
+    assert service["environment"]["LEGO_CA_CERTIFICATES"] == "/etc/traefik/root_ca.crt"
+
+
+def test_the_limit_flags_set_the_memory_limit_and_oom_score_adj(
+    tmp_path: Path,
+) -> None:
+    result = _render(
+        tmp_path,
+        ADDRESS,
+        "dqt.tbhb.dev",
+        "dqt.tbhb.cloud",
+        "wildcard",
+        "--mem-limit",
+        "128m",
+        "--oom-score-adj",
+        "500",
+    )
+    assert result.returncode == 0, result.stderr
+    env = dict(
+        line.split("=", 1) for line in (tmp_path / "compose.env").read_text().split()
+    )
+    service = yaml.safe_load(_interpolate(COMPOSE.read_text(), env))["services"][
+        "traefik"
+    ]
+    assert service["mem_limit"] == "128m"
+    assert str(service["oom_score_adj"]) == "500"
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_without_limit_flags_the_compose_defaults_stand(
+    tmp_path: Path, environment: str
+) -> None:
+    service = _compose(tmp_path, environment)["services"]["traefik"]
+    assert "TRAEFIK_MEM_LIMIT" not in (tmp_path / "compose.env").read_text()
+    assert service["mem_limit"] == "256m"
+    assert str(service["oom_score_adj"]) == "0"
+
+
+@pytest.mark.parametrize(
+    "flag, value", [("--mem-limit", "lots"), ("--oom-score-adj", "1001")]
+)
+def test_a_malformed_limit_is_refused(tmp_path: Path, flag: str, value: str) -> None:
+    result = _render(
+        tmp_path, ADDRESS, "dqt.tbhb.dev", "dqt.tbhb.cloud", "wildcard", flag, value
+    )
+    assert result.returncode != 0
+    assert flag in result.stderr
+    assert list(tmp_path.iterdir()) == []

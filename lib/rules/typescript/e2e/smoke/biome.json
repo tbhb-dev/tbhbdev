@@ -1,7 +1,10 @@
 {
   "linter": {
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "correctness": {
+        "useHookAtTopLevel": "error"
+      }
     }
   },
   "formatter": {

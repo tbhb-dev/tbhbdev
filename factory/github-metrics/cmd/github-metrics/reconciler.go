@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/appauth"
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/reconcile"
@@ -134,6 +135,7 @@ func newConsumers(
 	ctx context.Context,
 	exporting bool,
 	cfg reconcileConfig,
+	scope repofilter.Filter,
 	meter metric.Meter,
 	repo *store.Bolt,
 	log *slog.Logger,
@@ -159,13 +161,14 @@ func newConsumers(
 		return consumer, nil, nil, nil
 	}
 
-	loop, client, err := newReconciler(cfg, meter, record, repo, log)
+	loop, client, err := newReconciler(cfg, scope, meter, record, repo, log)
 
 	return consumer, loop, client, err
 }
 
 func newReconciler(
 	cfg reconcileConfig,
+	scope repofilter.Filter,
 	meter metric.Meter,
 	record *recorder.Recorder,
 	repo reconcile.Watermarks,
@@ -201,7 +204,7 @@ func newReconciler(
 
 	lister := reconcile.NewLister(client, tags, base)
 	pass := func(ctx context.Context) (reconcile.RunResult, error) {
-		return reconcile.Run(ctx, lister, lister, record, repo, reconcileClock{})
+		return reconcile.Run(ctx, reconcile.NewScopedLister(lister, scope), lister, record, repo, reconcileClock{})
 	}
 
 	loop, err := reconcile.NewLoop(pass, meter, log)

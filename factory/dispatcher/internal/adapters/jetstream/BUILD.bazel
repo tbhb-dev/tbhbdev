@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/dispatcher:__subpackages__"])
+
+go_library(
+    name = "jetstream",
+    srcs = ["jetstream.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/dispatcher/internal/adapters/jetstream",
+    visibility = ["//factory/dispatcher:__subpackages__"],
+    deps = [
+        "//factory/dispatcher/internal/domain/derive",
+        "//factory/dispatcher/internal/domain/route",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+    ],
+)
+
+go_test(
+    name = "jetstream_test",
+    srcs = ["jetstream_internal_test.go"],
+    embed = [":jetstream"],
+    visibility = ["//factory/dispatcher:__pkg__"],
+    deps = [
+        "//factory/dispatcher/internal/domain/derive",
+        "//factory/dispatcher/internal/domain/route",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_nats_io_nats_server_v2//server",
+    ],
+)

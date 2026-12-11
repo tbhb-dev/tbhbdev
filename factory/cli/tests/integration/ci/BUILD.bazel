@@ -60,6 +60,18 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_go_vanity_deploy_workflow_io",
+    srcs = ["test_go_vanity_deploy_workflow_io.py"],
+    data = ["//:.github/workflows/go-vanity-deploy.yml"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
+cli_py_test(
     name = "test_issue_checks_workflow_io",
     srcs = ["test_issue_checks_workflow_io.py"],
     data = ["//:.github/workflows/issue-checks.yml"],

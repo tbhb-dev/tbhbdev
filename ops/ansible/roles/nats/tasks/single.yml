@@ -30,6 +30,7 @@
   notify: Restart NATS
 
 # A new named volume belongs to root, and the container runs as another user.
+# Compose names the volume "<project>_<volume>", and the project is the container name.
 - name: single | Give the container user the data volume
   ansible.builtin.command:
     argv:
@@ -39,7 +40,7 @@
       - --user
       - "0"
       - --volume
-      - "{{ nats_container_name }}-data:/data"
+      - "{{ nats_container_name }}_{{ nats_container_name }}-data:/data"
       - --entrypoint
       - chown
       - "{{ nats_storage_image }}"

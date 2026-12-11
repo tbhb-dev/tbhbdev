@@ -769,11 +769,13 @@ def test_finish_orders_cleanup_auth_agent_index_and_atomic_rc(
     observed = Mock()
 
     def publish(*_args: object) -> None:
-        observed(*(run.files.path(name).read_text() for name in ("phase", "exit_code")))
+        # Rescue runs before the wrapper writes the end.
+        observed(ended=run.files.exit_code_path().exists())
 
     monkeypatch.setattr(rescue, "on_fault", publish)
     assert host_execution.execute(run, "example") == code
-    observed.assert_called_once_with("ended", f"{code}\n")
+    observed.assert_called_once_with(ended=False)
+    assert run.files.path("exit_code").read_text() == f"{code}\n"
     assert run.files.path("request.json").stat().st_mode & 0o777 == 0o600
     assert "example-key" not in run.files.path("request.json").read_text()
     if failure in (None, "auth"):

@@ -1,5 +1,6 @@
 """Exercise coordinator dispatch through fake tools and run records."""
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -10,6 +11,7 @@ from tbhbdev.agent import metadata, process_group, runfiles, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions.run_state import Group
 from tbhbdev.agent.driver import dispatch
+from tbhbdev.agent.launch import ship
 from tbhbdev.install import version_check
 from tbhbdev.support import ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, set_clock
@@ -202,6 +204,18 @@ def test_running_run_without_local_record(
     status = capsys.readouterr().out
     assert "phase=running" in status
     assert "local record absent" in status
+    files.write("pr", "none\n")
+    files.write("exit_producer", "wrapper\n")
+    assert command("status", "--json") == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "run": "sample",
+        "phase": "running",
+        "exit_code": "unknown",
+        "branch": None,
+        "pr": "none",
+        "publication": None,
+        "exit_producer": "wrapper",
+    }
     assert command("kill") == 1
     assert "run group identity no longer matches" in capsys.readouterr().err
     stop.assert_not_called()
@@ -266,7 +280,7 @@ def test_failed_transfer_cannot_control_other_owner(
         message = "transfer failed"
         raise ssh.TransportError(message)
 
-    mocker.patch.object(transport, "stream", autospec=True, side_effect=fail)
+    mocker.patch.object(ship, "send", autospec=True, side_effect=fail)
     assert launch(remote) == 1
     assert not metadata.metadata_path("sample").exists()
     archived = next((metadata.directory() / "trash").glob("*/sample.json"))
@@ -331,8 +345,8 @@ def test_heal_verb_syncs_reports_failures_and_rejects_unknown_host(
     mocker.patch.object(version_check, "latest", autospec=True, return_value=head)
     mocker.patch.object(transport, "shell", autospec=True, side_effect=shell)
     no_call = mocker.patch.object(
-        transport,
-        "stream",
+        ship,
+        "send",
         autospec=True,
         side_effect=AssertionError("unexpected launch"),
     )

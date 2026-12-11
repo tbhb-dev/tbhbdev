@@ -34,6 +34,14 @@ The sweep completes with one outcome per host, including a host that doesn't ans
 The command prints each host that the previous Schedule listed and the new list leaves out.
 `--path` names the path whose disk each host reads. It defaults to `/`. The command takes the same `--address` and TLS flags as the worker.
 
+Each worker checks TCP reachability to port 22 on each host in the sweep. A connection or a refusal indicates reachability.
+The disk check requires the sweep path and every `--disk-mount DIR` path to name a mount with less than 90% disk usage.
+The memory check passes when at least 5% of memory is available. Disk and memory readings support Linux and macOS.
+
+Set `--otel-endpoint` to the OpenTelemetry collector's HTTP or HTTPS base URL to enable metric export.
+The worker exports the last successful timestamp for each host and check every 30 seconds by default.
+Use `--otel-interval` to change the interval.
+
 ## Client certificate
 
 `host-health certificate status --host NAME --state-dir DIR --root FILE` reads `client.crt` and `client.key` in the state folder and exits 0 after it prints one word:

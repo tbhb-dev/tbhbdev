@@ -5,15 +5,19 @@
 name: release-components
 
 # Each merge to main releases the components it changed. A component is a path
-# listed in the RELEASE_COMPONENTS repository variable, plus factory/web.
-# The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` and a
-# GitHub release with the merged pull requests since the last tag as notes.
+# listed in the RELEASE_COMPONENTS repository variable, plus factory/web and factory/bff.
+# The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` at the
+# checked-out main tip and a GitHub release with the component's merged pull
+# requests since the last tag as notes.
 # A rerun continues from the last published tag and never replaces one.
 #
-# Each image job selects the newest tag of its component and publishes only
-# when that tag's GitHub release has no `release-image.json`. It builds and
+# Each image job takes the tag the release job recorded for its component and
+# publishes only when that tag's GitHub release has no `release-image.json`. A
+# rerun reuses the recorded tag, so a newer tag never takes its place. It builds and
 # hashes at `refs/tags/$tag`, so a rerun never builds newer code than the
-# release. It builds the image, pushes it by digest, attests the digest, adds
+# release. It builds the image, pushes it by digest, attests the digest (up to
+# three attempts on a transparency-log 5xx; `release-components-rerun` reruns a
+# run whose only failed step is the attestation), adds
 # the version tags and uploads release-image.json (the digest and Compose hash)
 # to the release. The last step pulls the image without credentials and fails
 # if the package is private, except on the first release of the component. An
@@ -36,14 +40,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: component-release
+    outputs:
+      tags: ${{ steps.publish.outputs.tags }}
     steps:
-      - name: Checkout main with release history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          ref: refs/heads/main
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Get the release App token
         id: release-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
@@ -52,7 +51,17 @@ jobs:
           private-key: ${{ secrets.COMPONENT_RELEASE_PRIVATE_KEY }}
           permission-contents: write
 
+      # Fetch the live main tip after minting the token so tags can reuse its
+      # workflow files with Contents write access.
+      - name: Checkout main with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Tag and publish each changed component
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ steps.release-token.outputs.token }}
@@ -60,7 +69,10 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
-          if [[ " $COMPONENTS " != *" factory/web "* ]]; then COMPONENTS+=" factory/web"; fi
+          for component in factory/web factory/bff; do
+            if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
+          done
+          tags='{}'
           for component in $COMPONENTS; do
             bash factory/go-vanity/release_component.sh "$component"
             tag=$(git for-each-ref --count=1 --sort=-version:refname \
@@ -69,7 +81,9 @@ jobs:
               notes=$(git tag -l --format='%(contents)' "$tag")
               gh release create "$tag" --verify-tag --title "$tag" --notes "$notes"
             fi
+            tags=$(jq -c --arg c "$component" --arg t "$tag" '. + {($c): $t}' <<<"$tags")
           done
+          echo "tags=$tags" >>"$GITHUB_OUTPUT"
 
   image:
     name: Publish the ${{ matrix.service }} image
@@ -77,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api, events, web]
+        service: [api, events, web, bff-web]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: component-release
@@ -87,10 +101,10 @@ jobs:
       id-token: write
       packages: write
     env:
-      COMPONENT: factory/${{ matrix.service }}
+      COMPONENT: factory/${{ matrix.service == 'bff-web' && 'bff' || matrix.service }}
       REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service }}
       COMPOSE: ops/apps/${{ matrix.service }}/compose.yaml
-      STAMP: ${{ matrix.service == 'web' && '--stamp' || '--nostamp' }}
+      STAMP: ${{ (matrix.service == 'web' || matrix.service == 'bff-web') && '--stamp' || '--nostamp' }}
     steps:
       - name: Checkout the triggering commit with release history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -99,15 +113,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Select the newest release without an image
+      - name: Select the release without an image
         id: release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.release.outputs.tags }}
         run: |
           set -euo pipefail
-          tag=$(git for-each-ref --count=1 --sort=-version:refname \
-            --format='%(refname:short)' "refs/tags/$COMPONENT/v*")
+          # The release job's tag, not the newest now: a rerun must publish the
+          # image of its own release even when a newer tag exists.
+          tag=$(jq -r --arg c "$COMPONENT" '.[$c] // empty' <<<"$TAGS")
           if [[ -z $tag ]]; then
             echo "No $COMPONENT release tag; skipping."
             exit 0
@@ -139,7 +155,9 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.release.outputs.version }}
-        run: bazelisk build --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
+        run: |
+          bazelisk build --config=ci --remote_download_toplevel \
+            "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_multiarch"
 
       - name: Log in to GitHub Container Registry
         if: steps.release.outputs.tag != ''
@@ -160,21 +178,49 @@ jobs:
         run: |
           set -euo pipefail
           bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "//${COMPONENT}/container:image_push"
-          layout="$(bazelisk cquery --config=ci "$STAMP" --embed_label="$VERSION" --output=files \
-            "//${COMPONENT}/container:image_multiarch" 2>/dev/null)"
+          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/image_multiarch"
+          if [[ ! -f "$layout/index.json" ]]; then
+            echo "::error::Image layout is missing $layout/index.json"
+            exit 1
+          fi
           digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
           {
             echo "layout=$layout"
             echo "digest=$digest"
           } >>"$GITHUB_OUTPUT"
 
+      # The attest action runs from its own checkout, the same commit that
+      # actions/attest-build-provenance v4.2.2 uses, so a transparency-log 5xx
+      # can be retried in a script. A step that uses an action cannot retry.
+      - name: Fetch the attest action
+        if: steps.release.outputs.tag != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: actions/attest
+          ref: 508db95dd578ae2727ebd6217d5ba78e4fbda05d  # v4.2.1
+          path: .attest-action
+          sparse-checkout: |
+            action.yml
+            dist
+          persist-credentials: false
+
+      # Up to 3 attempts, only on a transparency-log 5xx. The script comes from
+      # the triggering commit, as the one that uploads release-image.json does.
       - name: Attest the pushed digest
         if: steps.release.outputs.tag != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
-        with:
-          subject-name: ${{ env.REPOSITORY }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
+        shell: bash
+        env:
+          INPUT_SUBJECT-NAME: ${{ env.REPOSITORY }}
+          INPUT_SUBJECT-DIGEST: ${{ steps.push.outputs.digest }}
+          INPUT_PUSH-TO-REGISTRY: 'true'
+          INPUT_CREATE-STORAGE-RECORD: 'true'
+          INPUT_SHOW-SUMMARY: 'true'
+          INPUT_GITHUB-TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-http-header-size=32768
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:.github/attest-retry.sh" >"$RUNNER_TEMP/attest-retry.sh"
+          bash "$RUNNER_TEMP/attest-retry.sh" node .attest-action/dist/index.js
 
       - name: Add the version tags
         if: steps.release.outputs.tag != ''
@@ -201,6 +247,9 @@ jobs:
           attested=$(jq -r '.[0].verificationResult.statement.subject[0].digest.sha256 | "sha256:" + .' <<<"$verified")
           git show "$GITHUB_SHA:.github/release-image.sh" |
             bash -s -- "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" "$RUNNER_TEMP/release-image.json" "$COMPOSE"
+          if [[ $COMPONENT == factory/bff ]]; then
+            gh release upload "$TAG" "$COMPOSE" --clobber
+          fi
           gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
 
       - name: Pull the image anonymously

@@ -10,9 +10,10 @@ import pytest
 from fake_tool import PRIVATE_CONFIG, RULES_BEYOND_ONE
 from run_host_fixtures import HOST_FIXTURES, preparation
 
-from tbhbdev.agent import credentials, host_tools, process_group, push, rescue
+from tbhbdev.agent import credentials, process_group, push, rescue
 from tbhbdev.agent.run_host import execution, harness, preflight, publication
 from tbhbdev.guard import pre_push_guard as guard
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     git,
@@ -29,7 +30,7 @@ __all__ = ["pytestmark"]
 pytestmark = HOST_FIXTURES
 
 BRANCH, START_REF = "agent/example", "refs/heads/topic"
-MISSING = "push failed: build commit missing from topic on origin\n"
+MISSING = "push failed: run never pushed"
 CONFLICT_LOG = f"republish: conflict, published to {BRANCH}\n"
 KEPT_LOG = "publication: kept local: secret scan found a secret in commit "
 FOUND_LOG = "republish: kept local: secret scan found a secret in commit "

@@ -25,7 +25,7 @@ import (
 // host that set it and sends it over HTTPS only.
 const CookieName = "__Host-session"
 
-// ErrInvalid reports a sealed session that does not open.
+// ErrInvalid reports a sealed cookie that failed validation.
 var ErrInvalid = errors.New("invalid session")
 
 // Session is what a cookie holds.
@@ -94,9 +94,13 @@ func newAEAD(secret string) (cipher.AEAD, error) {
 // Seal encrypts the session under the first key as "id.base64url(nonce+data)".
 // The key ID is the associated data, so a swapped ID fails to open.
 func Seal(keys Keys, s Session) (string, error) {
-	plain, err := json.Marshal(s)
+	return seal(keys, "", s)
+}
+
+func seal(keys Keys, purpose string, payload any) (string, error) {
+	plain, err := json.Marshal(payload)
 	if err != nil {
-		return "", fmt.Errorf("marshal session: %w", err)
+		return "", fmt.Errorf("marshal cookie: %w", err)
 	}
 
 	active := keys.list[0]
@@ -107,32 +111,16 @@ func Seal(keys Keys, s Session) (string, error) {
 		return "", fmt.Errorf("read nonce: %w", err)
 	}
 
-	sealed := active.aead.Seal(nonce, nonce, plain, []byte(active.id))
+	sealed := active.aead.Seal(nonce, nonce, plain, []byte(purpose+active.id))
 
 	return active.id + "." + base64.RawURLEncoding.EncodeToString(sealed), nil
 }
 
 // Open decrypts a sealed session and refuses one that expired before now.
 func Open(keys Keys, sealed string, now time.Time) (Session, error) {
-	keyID, body, _ := strings.Cut(sealed, ".")
-
-	index := slices.IndexFunc(keys.list, func(k key) bool { return k.id == keyID })
-
-	data, err := base64.RawURLEncoding.DecodeString(body)
-	if index < 0 || err != nil || len(data) < keys.list[index].aead.NonceSize() {
-		return Session{}, ErrInvalid
-	}
-
-	size := keys.list[index].aead.NonceSize()
-
-	plain, err := keys.list[index].aead.Open(nil, data[:size], data[size:], []byte(keyID))
-	if err != nil {
-		return Session{}, ErrInvalid
-	}
-
 	var opened Session
 
-	err = json.Unmarshal(plain, &opened)
+	err := open(keys, sealed, "", &opened)
 	if err != nil || !now.Before(opened.Expires) {
 		return Session{}, ErrInvalid
 	}
@@ -140,10 +128,39 @@ func Open(keys Keys, sealed string, now time.Time) (Session, error) {
 	return opened, nil
 }
 
+func open(keys Keys, sealed, purpose string, payload any) error {
+	keyID, body, _ := strings.Cut(sealed, ".")
+
+	index := slices.IndexFunc(keys.list, func(k key) bool { return k.id == keyID })
+
+	data, err := base64.RawURLEncoding.DecodeString(body)
+	if index < 0 || err != nil || len(data) < keys.list[index].aead.NonceSize() {
+		return ErrInvalid
+	}
+
+	size := keys.list[index].aead.NonceSize()
+
+	plain, err := keys.list[index].aead.Open(nil, data[:size], data[size:], []byte(purpose+keyID))
+	if err != nil {
+		return ErrInvalid
+	}
+
+	err = json.Unmarshal(plain, payload)
+	if err != nil {
+		return ErrInvalid
+	}
+
+	return nil
+}
+
 // Cookie wraps a sealed session in a host-only cookie.
 func Cookie(sealed string, expires time.Time) *http.Cookie {
+	return cookie(CookieName, sealed, expires)
+}
+
+func cookie(name, sealed string, expires time.Time) *http.Cookie {
 	return &http.Cookie{
-		Name:     CookieName,
+		Name:     name,
 		Value:    sealed,
 		Path:     "/",
 		Expires:  expires,

@@ -19,7 +19,6 @@ from run_host_fixtures import (
 
 from tbhbdev.agent import (
     credentials,
-    host_tools,
     process_group,
     push,
     review_post,
@@ -39,6 +38,7 @@ from tbhbdev.agent.run_host import state
 from tbhbdev.identity import dispatcher as identity_dispatcher
 from tbhbdev.identity import records as identity_records
 from tbhbdev.pull_request.draft import DRAFT
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     commit,
     constant,
@@ -340,7 +340,8 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     monkeypatch.setattr(push, "run", publish)
     assert host_execution.execute(run, "example") == expected
     assert run.files.path("exit_code").read_text() == f"{expected}\n"
-    assert runfiles.latest(run.files.root)["example"]["exit_code"] == expected
+    end = runfiles.latest(run.files.root)["example"]
+    assert end["exit_code"] == expected
     log = run.files.path("log")
     message = "no new commit: the build required one (--expect-commit)\n"
     assert (log.exists() and message in log.read_text().splitlines(keepends=True)) is (
@@ -348,8 +349,8 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     )
     branch = start_ref.removeprefix("refs/heads/") if start_ref else "agent/example"
     if expected == 9:
-        reason = "cannot verify" if published is None else "build commit missing from"
-        assert f"push failed: {reason} {branch} on origin" in log.read_text()
+        assert "push failed: run never pushed" in log.read_text()
+        assert str(end["end_reason"]).startswith("push failed: run never pushed")
     if expected == 11:
         assert f"no pull request: {branch} is pushed but has none\n" in log.read_text()
     branch_file = run.files.path("branch")
@@ -373,7 +374,7 @@ def test_execute_checks_required_build_results(  # noqa: PLR0913, PLR0917
     if pulls:
         assert pr_file.read_text() == "42"
     else:
-        assert not pr_file.exists()
+        assert pr_file.exists() is (expected == 11)
     should_republish = (
         expect_commit
         and harness_result[0] == 0
@@ -443,7 +444,8 @@ def test_execute_reports_pull_request_verification_failure(
     assert host_execution.execute(run, "example") == 11
     assert run.files.path("exit_code").read_text() == "11\n"
     assert run.files.path("branch").read_text() == "agent/example"
-    assert not run.files.path("pr").exists()
+    pr = run.files.path("pr").read_text()
+    assert pr == ("unknown" if reason.startswith("cannot verify") else "none")
     assert f"no pull request: {reason}\n" in run.files.path("log").read_text()
     request, account = run.request, run.settings.credentials[0]
     assert mint.call_args_list == [
@@ -662,6 +664,61 @@ def test_require_commit_rejects_ci_fix_when_worktree_head_is_missing(
     assert "cannot check for unfinished edits" in run.files.path("log").read_text()
 
 
+@pytest.mark.parametrize(
+    ("hook_status", "expected"),
+    [
+        (None, "git push failed"),
+        (0, "git push failed"),
+        (1, "the guard refused git push"),
+    ],
+)
+def test_require_commit_reports_the_failed_push(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    hook_status: int | None,
+    expected: str,
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    prepared = preparation(run)
+    run.files.write("head", "a" * 40)
+    trace: list[dict[str, object]] = [
+        {"event": "def_repo", "worktree": prepared.paths.worktree},
+        {"event": "cmd_name", "name": "push"},
+    ]
+    if hook_status is not None:
+        trace.extend(
+            (
+                {"event": "child_start", "hook_name": "pre-push", "child_id": 1},
+                {"event": "child_exit", "child_id": 1, "code": hook_status},
+            )
+        )
+    trace.append({"event": "exit", "code": 1})
+    events = "".join(json.dumps({"sid": "example", **row}) + "\n" for row in trace)
+    # A process can be stopped before it finishes writing a trace record.
+    (run.tmpdir / "git.trace").write_text(events + '{"event":')
+    monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
+
+    assert host_publication.require_commit(run, prepared, 0) == host_publication.NO_PUSH
+    assert f"push failed: {expected}" in run.files.path("log").read_text()
+
+
+@pytest.mark.parametrize("rc", [0, 124])
+def test_execute_reports_a_timed_out_affected_tests_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rc: int
+) -> None:
+    run = make_run(tmp_path, expect_commit=True)
+    run.files.write("head", "a" * 40)
+    monkeypatch.setattr(push, "run", Mock(return_value=rc))
+    status = "started" if rc else "timed out"
+    run.files.write("log", f"preflight: affected-tests {status}\n")
+    monkeypatch.setattr(host_publication, "origin_contains", Mock(return_value=False))
+
+    expected = rc or host_publication.NO_PUSH
+    with ExitStack() as stack:
+        assert host_execution.run_and_check(run, preparation(run), stack) == expected
+    assert "affected-tests timed out" in str(run.end_reason)
+
+
 @pytest.mark.parametrize("landed", [True, False])
 def test_require_commit_checks_the_commit_the_run_pushed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, landed: bool
@@ -744,9 +801,7 @@ def test_require_commit_finds_the_pushed_tip_below_a_local_stack(
     assert lookup.call_args_list == [call(run, stacked), call(run, pushed)]
     assert replay.call_count == int(landed is False)
     if landed is None:
-        assert "push failed: cannot verify topic on origin" in (
-            run.files.path("log").read_text().splitlines()
-        )
+        assert "cannot verify topic on origin" in (run.files.path("log").read_text())
 
 
 def test_create_scans_a_review_before_any_request(

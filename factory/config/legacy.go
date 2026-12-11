@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	defaultRunMemoryMiB   = 6 * 1024
+	defaultRunMemoryMiB   = 4096
 	defaultBuildTimeout   = 3600
 	defaultBaseMinAgeDays = 2
 	defaultSubagentModel  = "gpt-6.1-sol"

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/support/githubapp/budget"
+	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
 
 	_ "embed"
 
@@ -96,6 +97,7 @@ func TestCIBackfill(t *testing.T) {
 				claims,
 				slog.New(slog.NewJSONHandler(&logs, nil)),
 				ci.CIConfig{
+					Scope:      scope(t, "o/*"),
 					Repository: listedRepo,
 					Days:       7,
 				},
@@ -277,8 +279,37 @@ func TestCIBackfillKeepsBasePath(t *testing.T) {
 		client,
 		claims,
 		slog.New(slog.NewJSONHandler(&logs, nil)),
-		ci.CIConfig{Repository: listedRepo, Days: 7},
+		ci.CIConfig{Scope: scope(t, "o/*"), Repository: listedRepo, Days: 7},
 		time.Date(2000, time.January, 1, 1, 0, 0, 0, time.UTC),
 	)
 	checkLogs(t, "success", calls.Load(), claims, logs.String())
+}
+
+func scope(t *testing.T, list string) repofilter.Filter {
+	t.Helper()
+
+	filter, err := repofilter.Parse(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return filter
+}
+
+func TestCIBackfillSkipsRepositoryOutsideScope(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	claims := ledger{claims: map[string]bool{}, err: nil}
+
+	cfg := ci.CIConfig{Scope: scope(t, "o/*,!o/r"), Repository: listedRepo, Days: 7}
+	log := slog.New(slog.NewJSONHandler(&logs, nil))
+
+	// A nil client would panic if the backfill went on to read the repository.
+	ci.BackfillCI(t.Context(), nil, claims, log, cfg, time.Time{})
+
+	if len(claims.claims) != 0 || !strings.Contains(logs.String(), "ci backfill skipped") {
+		t.Fatalf("claims = %v, logs = %s", claims.claims, logs.String())
+	}
 }

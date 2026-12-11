@@ -9,6 +9,7 @@ from fake_tool import write_fake
 
 from tbhbdev.agent import host_tools
 from tbhbdev.agent.model import OS, Invalid
+from tbhbdev.support import host_tools as support_host_tools
 from tbhbdev.testing.builders.agent import settings
 
 
@@ -19,12 +20,6 @@ def report_versions(monkeypatch: pytest.MonkeyPatch, reports: dict[Path, str]) -
         return reports.get(Path(path), "")
 
     monkeypatch.setattr(host_tools.tool_pins, "reported_version", reported)
-
-
-def script(path: Path, text: str) -> str:
-    path.write_text(text)
-    path.chmod(0o700)
-    return str(path)
 
 
 @pytest.mark.parametrize("os", OS)
@@ -42,77 +37,43 @@ def test_host_path_is_fixed_and_scoped(
         entries += ("/opt/homebrew/bin", "/usr/local/bin")
     assert host_tools.search_path(configured, os) == (*entries, "/example/bin")
     directories = ":".join((*entries, "/example/bin"))
-    executable = script(tmp_path / "git", "binary")
+    executable = tmp_path / "git"
+    write_fake(executable, "")
 
     def which(name: str, *, path: str) -> str | None:
         assert path == directories
-        return executable if name == "git" else None
+        return str(executable) if name == "git" else None
 
-    monkeypatch.setattr(host_tools.shutil, "which", which)
-    before = host_tools.search()
+    monkeypatch.setattr(support_host_tools.shutil, "which", which)
+    before = support_host_tools.search()
     with host_tools.configured(configured, os):
-        assert host_tools.search() == directories
-        assert Path(host_tools.resolve("git")).is_absolute()
+        assert support_host_tools.search() == directories
+        assert support_host_tools.resolve("git") == str(executable.resolve())
         with pytest.raises(Invalid) as caught:
-            host_tools.resolve("missing")
+            support_host_tools.resolve("missing")
         assert str(caught.value) == (
             f"host executable missing was not found on PATH {directories}"
         )
-    assert host_tools.search() == before
+    assert support_host_tools.search() == before
 
 
-def test_resolution_follows_symlinks_and_refuses_missing(tmp_path: Path) -> None:
-    target = script(tmp_path / "target", "#!/bin/sh\nexit 0\n")
-    (tmp_path / "tool").symlink_to(target)
-    assert host_tools.resolve("tool", str(tmp_path)) == target
-    assert host_tools.resolve("tool", str(tmp_path), follow_symlinks=False) == str(
-        tmp_path / "tool"
-    )
-    with pytest.raises(Invalid) as caught:
-        host_tools.resolve("missing", str(tmp_path))
-    assert (
-        str(caught.value) == f"host executable missing was not found on PATH {tmp_path}"
-    )
-
-
-@pytest.mark.parametrize("indirect", [False, True])
-def test_parent_commands_refuse_mise_shims(tmp_path: Path, indirect: bool) -> None:
-    directory = tmp_path / "mise" / "shims"
-    directory.mkdir(parents=True)
-    target = script(tmp_path / "mise-binary", "binary")
-    shim = directory / "codex"
-    shim.symlink_to(target)
-    search = directory
-    if indirect:
-        search = tmp_path / "bin"
-        search.mkdir()
-        (search / "codex").symlink_to(shim)
-    with pytest.raises(Invalid) as caught:
-        host_tools.resolve("codex", str(search))
-    assert str(caught.value) == (
-        "host executable codex is a mise shim; configure its fixed install directory"
-    )
-
-
-def test_preserved_lookup_makes_relative_search_absolute(
+def test_account_tool_prefers_host_search_then_falls_back_to_account(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    script(tmp_path / "target", "binary")
-    (tmp_path / "tool").symlink_to("target")
-    monkeypatch.chdir(tmp_path)
-    assert host_tools.resolve("tool", ".", follow_symlinks=False) == str(
-        tmp_path / "tool"
-    )
+    host_bin = tmp_path / "bin"
+    host_bin.mkdir()
+    account_bin = tmp_path / ".local/bin"
+    account_bin.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    host_tool = host_bin / "tool"
+    write_fake(host_tool, "")
+    account_tool = account_bin / "tool"
+    write_fake(account_tool, "")
 
-
-def test_account_path_uses_the_run_home() -> None:
-    paths = host_tools.account_path("/example/agent")
-    assert paths[:4] == tuple(
-        f"/example/agent/{tail}"
-        for tail in (".local/bin", ".local/gh-bin", ".bun/bin", ".npm-global/bin")
-    )
-    assert paths[4:6] == ("/usr/local/bin", "/opt/homebrew/bin")
-    assert paths[6:] == ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+    with support_host_tools.host_search.set(str(host_bin)):
+        assert host_tools.account_tool("tool") == str(host_tool.resolve())
+        host_tool.unlink()
+        assert host_tools.account_tool("tool") == str(account_tool.resolve())
 
 
 @pytest.mark.parametrize("config", ['tools = ["node"]', '[tools]\nnode = "latest"'])

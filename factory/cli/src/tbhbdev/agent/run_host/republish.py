@@ -8,12 +8,13 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import credentials, host_tools, push, rescue
+from tbhbdev.agent import credentials, push, rescue
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid
 from tbhbdev.agent.run_host import publication_plan
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.guard import pre_push_guard as guard
+from tbhbdev.support import host_tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable

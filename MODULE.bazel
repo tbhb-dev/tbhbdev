@@ -208,8 +208,13 @@ use_repo(
     go_deps,
     "com_fillmore_labs_errortype",
     "com_github_creack_pty",
+    "com_github_fergusstrange_embedded_postgres_v2",
+    "com_github_golang_migrate_migrate_v4",
     "com_github_google_go_github_v93",
+    "com_github_lib_pq",
     "com_github_modelcontextprotocol_go_sdk",
+    "com_github_nats_io_nats_go",
+    "com_github_nats_io_nats_server_v2",
     "com_github_pelletier_go_toml_v2",
     "com_github_rogpeppe_go_internal",
     "com_github_spf13_cobra",
@@ -251,6 +256,14 @@ go_mod_proxy.from_file(
     go_sum = "//factory/agent-capacity:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "db_go_mod_proxy",
+    go_sum = "//factory/db:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "dispatcher_go_mod_proxy",
+    go_sum = "//factory/dispatcher:go.sum",
+)
+go_mod_proxy.from_file(
     name = "events_go_mod_proxy",
     go_sum = "//factory/events:go.sum",
 )
@@ -287,6 +300,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/workflow-worker:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "workflows_go_mod_proxy",
+    go_sum = "//factory/workflows:go.sum",
+)
+go_mod_proxy.from_file(
     name = "x_go_mod_proxy",
     go_sum = "//factory/x:go.sum",
 )
@@ -297,12 +314,15 @@ use_repo(
     "cli_go_mod_proxy",
     "config_go_mod_proxy",
     "content_go_mod_proxy",
+    "db_go_mod_proxy",
+    "dispatcher_go_mod_proxy",
     "events_go_mod_proxy",
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
     "mcp_go_mod_proxy",
     "support_go_mod_proxy",
     "workflow_worker_go_mod_proxy",
+    "workflows_go_mod_proxy",
     "x_go_mod_proxy",
 )
 
@@ -757,6 +777,24 @@ http_file(
     executable = True,
     sha256 = "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce",
     url = "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64",
+)
+
+# Squawk v2.75.0 lints the db migrations. Pins come from the release's own asset digests.
+# https://github.com/sbdchd/squawk/releases/tag/v2.75.0
+http_file(
+    name = "squawk_linux_amd64",
+    dev_dependency = True,
+    executable = True,
+    sha256 = "def514307e277cb4cd3a9de2c5c7b8eb1b600d02466afe45266b55737a2d6cc0",
+    url = "https://github.com/sbdchd/squawk/releases/download/v2.75.0/squawk-linux-x64",
+)
+
+http_file(
+    name = "squawk_linux_arm64",
+    dev_dependency = True,
+    executable = True,
+    sha256 = "75deab7c0b2982f6806fdde1ba03d7505d06d5c906e34793d985177351d48b77",
+    url = "https://github.com/sbdchd/squawk/releases/download/v2.75.0/squawk-linux-arm64",
 )
 
 _SCHEMASTORE = "https://raw.githubusercontent.com/SchemaStore/schemastore/f0e072bb85076fcae82bebf058cf86520d4ea450/src/schemas/json/"

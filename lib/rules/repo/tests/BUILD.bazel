@@ -148,6 +148,18 @@ sh_test(
     }),
 )
 
+# The release workflow reads the OCI index from Bazel's absolute output path.
+sh_test(
+    name = "release_components_test",
+    srcs = ["release_components_test.sh"],
+    data = ["@@//:.github/workflows/release-components.yml"],
+    env = {"WORKFLOW_RLOCATIONPATH": "$(rlocationpath @@//:.github/workflows/release-components.yml)"},
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 # setup-bazel-ci's CPU quota script, against fake cgroup files. The cases
 # that expect a count need a host with more than 2 CPUs.
 sh_test(

@@ -24,10 +24,13 @@ exports_files(
         "//factory/agent-capacity:__pkg__",
         "//factory/api:__pkg__",
         "//factory/cli/go_checks:__pkg__",
+        "//factory/db:__pkg__",
+        "//factory/dispatcher:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
         "//factory/mcp:__pkg__",
+        "//factory/workflows:__pkg__",
     ],
 )
 
@@ -49,6 +52,7 @@ filegroup(
         "//factory/support/output:repo_files",
         "//factory/support/process:repo_files",
         "//factory/support/process/processtest:repo_files",
+        "//factory/support/repofilter:repo_files",
         "//factory/support/ssh:repo_files",
         "//factory/support/ssh/sshtest:repo_files",
         "//factory/support/telemetry:repo_files",
@@ -56,9 +60,11 @@ filegroup(
     ],
     visibility = [
         "//factory/agent-capacity:__pkg__",
+        "//factory/db:__pkg__",
         "//factory/events:__pkg__",
         "//factory/github-metrics:__pkg__",
         "//factory/host-health:__pkg__",
+        "//factory/workflows:__pkg__",
     ],
 )
 
@@ -82,6 +88,7 @@ SUPPORT_GO_TARGETS = [
     "//factory/support/githubapp/budget",
     "//factory/support/output",
     "//factory/support/process",
+    "//factory/support/repofilter",
     "//factory/support/ssh",
     "//factory/support/ssh/sshtest",
     "//factory/support/telemetry",
@@ -101,6 +108,7 @@ SUPPORT_TEST_TARGETS = [
     "//factory/support/output:output_test",
     "//factory/support/process:process_test",
     "//factory/support/process/processtest:processtest_test",
+    "//factory/support/repofilter:repofilter_test",
     "//factory/support/ssh:ssh_test",
     "//factory/support/ssh/sshtest:sshtest_test",
     "//factory/support/telemetry:telemetry_test",

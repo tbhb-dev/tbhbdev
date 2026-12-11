@@ -9,15 +9,15 @@ argument_specs:
         private state folder, and installs a systemd unit on Linux or a LaunchDaemon on macOS.
         Every setting is a flag in the unit or the property list.
     options:
-      host_health_worker_uid:
+      host_health_uid:
         type: int
         required: true
         description: Numeric user ID of the account, from the inventory. It must be free.
-      host_health_worker_gid:
+      host_health_gid:
         type: int
         required: true
         description: Numeric group ID of the account, from the inventory. It must be free.
-      host_health_worker_host:
+      host_health_host:
         type: str
         required: true
         description: Host name that selects the host-health-<host> task queue.
@@ -27,8 +27,10 @@ argument_specs:
         description: Temporal frontend address as HOST:PORT.
       host_health_worker_tls_ca:
         type: path
-        required: true
-        description: CA file of the Temporal frontend.
+        default: ""
+        description: >-
+          CA file of the Temporal frontend. Empty runs the worker over plaintext
+          with no certificate flags and no CA mount.
       host_health_worker_account:
         type: str
         default: temporal-health
@@ -88,10 +90,17 @@ argument_specs:
         type: dict
         default: {}
         description: Names the bridge network doesn't resolve, as name to address.
-      host_health_worker_volume:
-        type: path
-        default: /volume1
-        description: Storage volume that the disk check reports, mounted read-only into the container.
+      host_health_worker_disks:
+        type: list
+        elements: path
+        default: [/volume1]
+        description: Disks that the container mounts read-only.
+      host_health_worker_disk_mount_flag:
+        type: bool
+        default: false
+        description: >-
+          Also pass each disk as --disk-mount. Set it only with a worker release that
+          registers the flag, because a worker without it exits at argument parsing.
       host_health_worker_version:
         type: str
         required: true
