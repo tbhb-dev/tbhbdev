@@ -13,7 +13,7 @@ vendors:
   migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
   cobra: {in: github.com/spf13/cobra}
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
-  postgres: {in: [github.com/fergusstrange/embedded-postgres, github.com/lib/pq]}
+  postgres: {in: [github.com/fergusstrange/embedded-postgres/v2, github.com/lib/pq]}
 
 components:
   # Wiring: main, the leaves and the process binding.
