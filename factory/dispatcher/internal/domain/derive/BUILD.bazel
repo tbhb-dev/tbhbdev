@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_go//go:def.bzl", "go_library")
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory:go.bzl", "go_test")
+
+repo_files(visibility = ["//factory/dispatcher:__subpackages__"])
+
+go_library(
+    name = "derive",
+    srcs = ["derive.go"],
+    importpath = "go.tbhb.dev/tbhbdev/factory/dispatcher/internal/domain/derive",
+    visibility = ["//factory/dispatcher:__subpackages__"],
+)
+
+go_test(
+    name = "derive_test",
+    srcs = ["derive_internal_test.go"],
+    embed = [":derive"],
+    visibility = ["//factory/dispatcher:__pkg__"],
+)

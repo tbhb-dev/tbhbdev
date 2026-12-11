@@ -21,6 +21,8 @@ components:
   cli: {in: internal/cli}
   leaf: {in: internal/cmd}
   httpserver: {in: internal/adapters/httpserver}
+  derive: {in: internal/domain/derive}
+  route: {in: internal/domain/route}
   e2e: {in: internal/e2e}
 
 deps:
@@ -28,4 +30,6 @@ deps:
   cli: {mayDependOn: [leaf, httpserver], canUse: [cobra, command, errs, output]}
   leaf: {canUse: [cobra, output]}
   httpserver: {mayDependOn: [httpserver]}
+  derive: {mayDependOn: [derive]}
+  route: {mayDependOn: [route]}
   e2e: {canUse: [testkit, testscript]}

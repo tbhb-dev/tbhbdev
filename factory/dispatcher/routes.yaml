@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# The routing table. A rule matches one provider and its event names.
+rules:
+  # One event per Grafana alert, published by the dispatcher itself. The rule
+  # names no workflow and stays off until the alert workflow exists.
+  - name: alerts
+    provider: derived
+    events: [grafana_alert]
+    live: false
