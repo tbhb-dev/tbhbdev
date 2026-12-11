@@ -8,7 +8,7 @@ repo_files(visibility = ["//factory/agent-capacity:__pkg__"])
 
 go_library(
     name = "agent-capacity_lib",
-    srcs = ["main.go"],
+    srcs = ["entry.go"],
     importpath = "github.com/tbhb-dev/tbhbdev/factory/agent-capacity/cmd/agent-capacity",
     visibility = ["//visibility:private"],
     deps = ["//factory/agent-capacity/internal/cli"],
