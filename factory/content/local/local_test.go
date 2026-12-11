@@ -6,7 +6,6 @@ package local_test
 import (
 	"crypto/sha256"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -114,6 +113,8 @@ func TestWriteReplacesTheFileKeepsItsModeAndReusesAnUnlockedLockFile(t *testing.
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	if got := info.Mode().Perm(); got != 0o400 {
