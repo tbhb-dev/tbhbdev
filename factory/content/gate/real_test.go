@@ -56,7 +56,7 @@ func TestRealVale(t *testing.T) {
 	for _, quiet := range []kind.LintProfile{noLint(), exempt} {
 		got, err = linter.Lint(t.Context(), quiet, []byte("forbidden\n"))
 		if err != nil || len(got) != 0 {
-			t.Errorf("Lint(%+v) = %v, %v, want nothing without a config or under an exact-path exemption", quiet, got, err)
+			t.Errorf("Lint(%+v) = %v, %v, want nothing", quiet, got, err)
 		}
 	}
 }
