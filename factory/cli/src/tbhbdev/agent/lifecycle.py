@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.agent import process_group, runfiles, transport
 from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.remote import remote_run
-from tbhbdev.agent.decisions.runfiles_names import END_FIELDS
+from tbhbdev.agent.decisions.runfiles_names import END_FIELD_BYTES, END_FIELDS
 from tbhbdev.agent.driver.decisions import lifecycle as rules
 from tbhbdev.agent.driver.decisions import output
 from tbhbdev.agent.driver.decisions.lifecycle import LOST_EXIT_CODE, answer_state, state
@@ -25,7 +25,8 @@ if TYPE_CHECKING:
 
 def _read_field(files: runfiles.RunFiles, field: str) -> str | None:
     with suppress(FileNotFoundError):
-        return runfiles.read_owned(files.path(field), 64, field).strip() or None
+        path = files.path(field)
+        return runfiles.read_owned(path, END_FIELD_BYTES, field).strip() or None
     return None
 
 

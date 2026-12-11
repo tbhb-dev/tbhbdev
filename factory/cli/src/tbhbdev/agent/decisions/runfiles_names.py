@@ -39,6 +39,8 @@ LEGACY_FALLBACK = ".rc.fallback"
 OWNER = ".owner"
 AUDIT = ".audit.json"
 # The files that say where a run's work is and who set its exit status.
+# A publication result is at most 300 characters.
+END_FIELD_BYTES = 512
 END_FIELDS = ("branch", "pr", "publication", "exit_producer")
 SUFFIXES = (
     REQUEST,

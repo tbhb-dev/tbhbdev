@@ -429,19 +429,17 @@ def build_workspace(
     monkeypatch.setattr(push, "run", PUSH_RUN)
 
 
-@pytest.mark.parametrize(
-    ("raises", "producer"), [(False, "harness"), (True, "wrapper")]
-)
-def test_the_harness_124_and_the_wait_timeout_124_differ_by_producer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raises: bool, producer: str
+@pytest.mark.parametrize("raises", [False, True], ids=["returned", "raised"])
+def test_the_wait_timeout_124_is_produced_by_the_wrapper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raises: bool
 ) -> None:
     run = make_run(tmp_path, expect_commit=True)
     build_workspace(run, tmp_path, monkeypatch)
     harness = Mock(side_effect=TimeoutError) if raises else constant(124)
     monkeypatch.setattr(host_harness, "run_harness", harness)
     assert host_execution.execute(run, "example") == 124
-    assert run.files.path("exit_producer").read_text() == producer
-    assert end_row(run)["exit_producer"] == producer
+    assert run.files.path("exit_producer").read_text() == "wrapper"
+    assert end_row(run)["exit_producer"] == "wrapper"
 
 
 def test_republish_that_returns_zero_records_the_pull_request(

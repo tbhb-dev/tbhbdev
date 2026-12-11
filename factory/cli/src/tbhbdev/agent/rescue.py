@@ -173,13 +173,17 @@ def publish_commit(run: Run, directory: Path, ref: str, base: str, tip: str) -> 
     token = credentials.fresh_token(request, account)
     git = partial(push.remote_git, directory, token=token)
     current = git("ls-remote", "--refs", url, remote_ref)
+    at_tip = current == f"{tip}\t{remote_ref}"
     if reason := _remote_skip(
         directory,
         base,
         tip,
-        at_tip=current == f"{tip}\t{remote_ref}",
+        at_tip=at_tip,
         at_start=current == (f"{base}\t{start_ref}" if start_ref else ""),
     ):
+        if at_tip:
+            # The run already pushed its branch; the end record names it.
+            run.files.write("branch", remote_ref.removeprefix("refs/heads/"))
         return reason
     if start_ref and current != f"{base}\t{start_ref}":
         branch = run.files.path("branch")

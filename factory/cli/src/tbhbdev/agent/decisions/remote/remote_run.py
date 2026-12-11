@@ -36,7 +36,8 @@ printf '%s\\n' "$present"
     if end_fields:
         # A missing file reads as "-", the hex of nothing the run could write.
         return header + "".join(
-            f'field "$d/{name}.{field}" 2d\n' for field in files.END_FIELDS
+            f'field "$d/{name}.{field}" 2d {files.END_FIELD_BYTES}\n'
+            for field in files.END_FIELDS
         )
     if answer:
         return header + answer_text(name)

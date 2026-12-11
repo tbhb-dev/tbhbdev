@@ -140,7 +140,9 @@ def run_and_check(run: Run, prepared: Prepared, stack: ExitStack) -> int:
         rc = push.run(run, prepared, stack, harness.run_harness)
         result = _check(run, prepared, rc)
         # The harness set the status when the checks left its code as it was.
-        run.exit_producer = "harness" if result == rc else "wrapper"
+        # Exit 124 is the wrapper's own conversion of the harness wait timeout.
+        kept = result == rc and rc != TIMEOUT_EXIT
+        run.exit_producer = "harness" if kept else "wrapper"
         return result
     finally:
         if run.waited is not None:

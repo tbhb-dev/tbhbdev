@@ -273,6 +273,19 @@ def test_status_json_reports_the_end_fields(
     }
 
 
+def test_status_json_reads_a_long_publication_result(
+    remote: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = "kept local: could not publish the run branch: " + "x" * 250
+    assert launch(remote) == 0
+    capsys.readouterr()
+    remote.file(".phase", "ended\n")
+    remote.file(".exit_code", "9\n")
+    remote.file(".publication", result + "\n")
+    assert command("status", "--json") == 0
+    assert json.loads(capsys.readouterr().out)["publication"] == result
+
+
 def test_status_json_of_an_unreachable_host_has_empty_fields(
     remote: Remote, capsys: pytest.CaptureFixture[str]
 ) -> None:
