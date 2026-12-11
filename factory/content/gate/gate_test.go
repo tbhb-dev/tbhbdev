@@ -21,6 +21,7 @@ import (
 var errMissing = errors.New("executable file not found")
 
 const (
+	valeConfig   = ".vale.ini"
 	valeName     = "vale"
 	cogName      = "cog"
 	gitleaksName = "gitleaks"
@@ -60,18 +61,14 @@ func (execRunner) Run(_ context.Context, cmd gate.Cmd) ([]byte, int, error) {
 		return out, exit.ExitCode(), nil
 	}
 
-	if err != nil {
-		return nil, 0, fmt.Errorf("run %s: %w", cmd.Path, err)
-	}
-
-	return out, 0, nil
+	return out, 0, err
 }
 
 // check runs the named runner over text on runner.
 func check(t *testing.T, name string, runner gate.Runner, text string) ([]write.Finding, error) {
 	t.Helper()
 
-	profile := kind.LintProfile{ValePath: ".vale.ini", ValeSection: "a/draft.md", CSpell: false, Rumdl: false}
+	profile := kind.LintProfile{ValePath: valeConfig, ValeSection: "a/draft.md", CSpell: false, Rumdl: false}
 	body := []byte(text)
 
 	var (

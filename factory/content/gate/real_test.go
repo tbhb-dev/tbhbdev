@@ -43,7 +43,7 @@ func TestRealVale(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	profile := kind.LintProfile{ValePath: ".vale.ini", ValeSection: "draft/body.md", CSpell: false, Rumdl: false}
+	profile := kind.LintProfile{ValePath: valeConfig, ValeSection: "draft/body.md", CSpell: false, Rumdl: false}
 	linter := gate.Vale{Runner: execRunner{}, Exe: tool(t, "VALE"), Root: root}
 
 	got, err := linter.Lint(t.Context(), profile, []byte("fine\n\nthis is forbidden\n"))
@@ -51,7 +51,7 @@ func TestRealVale(t *testing.T) {
 		t.Errorf("Lint() = %v, %v, want T.Bad on line 3", got, err)
 	}
 
-	exempt := kind.LintProfile{ValePath: ".vale.ini", ValeSection: "exact/draft.md", CSpell: false, Rumdl: false}
+	exempt := kind.LintProfile{ValePath: valeConfig, ValeSection: "exact/draft.md", CSpell: false, Rumdl: false}
 
 	for _, quiet := range []kind.LintProfile{noLint(), exempt} {
 		got, err = linter.Lint(t.Context(), quiet, []byte("forbidden\n"))
