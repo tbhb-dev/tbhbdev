@@ -85,6 +85,7 @@ ansible_syntax_check_test(
         "playbooks/agent-workspace.yml",
         "playbooks/ca-backup.yml",
         "playbooks/ca-client-trust.yml",
+        "playbooks/caddy.yml",
         "playbooks/codex-cli.yml",
         "playbooks/connect-token.yml",
         "playbooks/deploy-runner-vm.yml",
