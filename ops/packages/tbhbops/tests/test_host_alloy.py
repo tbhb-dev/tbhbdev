@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import jinja2
 import yaml
@@ -11,11 +12,13 @@ ANSIBLE = next(
     for path in Path(__file__).parents
     if (path / "ansible" / "roles").is_dir()
 )
+TEMPORAL_COMPOSE = ANSIBLE.parent / "apps" / "temporal" / "compose.yaml"
 ROLE = ANSIBLE / "roles" / "host_alloy"
 INPUTS = {
     "ansible_managed": "Ansible managed",
     "host_alloy_environment": "prd",
     "host_alloy_temporal_instance": "temporal-prd",
+    "host_alloy_postgres_instance": "postgres-prd",
     "host_alloy_mimir_otlp_endpoint": "https://mimir.example.invalid/otlp",
     "host_alloy_loki_otlp_endpoint": "https://loki.example.invalid/otlp",
     "host_alloy_tempo_otlp_endpoint": "https://tempo.example.invalid",
@@ -30,12 +33,13 @@ def _render(name: str) -> str:
     return environment.from_string(template).render(**INPUTS)
 
 
-def test_project_joins_the_temporal_network_without_publishing_a_port() -> None:
+def test_project_joins_the_data_networks_without_publishing_a_port() -> None:
     project = yaml.safe_load(_render("compose.yaml.j2"))
     service = project["services"]["alloy"]
     assert project["name"] == "alloy"
-    assert service["networks"] == ["temporal"]
+    assert service["networks"] == ["temporal", "postgres_default"]
     assert project["networks"]["temporal"] == {"external": True}
+    assert project["networks"]["postgres_default"] == {"external": True}
     assert "ports" not in service
     assert "ALLOY_CONFIG_SHA256" in service["environment"]
 
@@ -44,6 +48,13 @@ def test_temporal_is_scraped_with_the_production_instance() -> None:
     config = _render("config.alloy.j2")
     assert '"__address__" = "temporal:8000"' in config
     assert '"instance" = "temporal-prd"' in config
+
+
+def test_postgres_and_pgbouncer_exporters_are_scraped() -> None:
+    config = _render("config.alloy.j2")
+    assert '"__address__" = "pg-exporter:9187"' in config
+    assert '"__address__" = "pgbouncer-exporter:9127"' in config
+    assert config.count('"instance" = "postgres-prd"') == 2
 
 
 def test_otlp_and_container_logs_reach_the_stack_with_the_environment() -> None:
@@ -72,3 +83,44 @@ def test_play_runs_the_role_on_the_placeholder_group() -> None:
     play = yaml.safe_load((ANSIBLE / "playbooks" / "host-alloy.yml").read_text())[0]
     assert play["hosts"] == "host_alloy"
     assert play["roles"] == ["host_alloy"]
+
+
+def test_every_temporal_signal_reaches_the_host_alloy_and_its_backend() -> None:
+    temporal = yaml.safe_load(TEMPORAL_COMPOSE.read_text(encoding="utf-8"))
+    server = temporal["services"]["temporal"]
+    alloy = yaml.safe_load(_render("compose.yaml.j2"))["services"]["alloy"]
+    config = _render("config.alloy.j2")
+    shared = set(server["networks"]) & set(alloy["networks"])
+    assert shared == {"temporal"}
+
+    # V1: the metrics port that Temporal serves is the address Alloy scrapes, and the
+    # scrape carries the instance label and the environment into Mimir.
+    metrics_port = server["environment"]["PROMETHEUS_ENDPOINT"].rsplit(":", 1)[1]
+    assert metrics_port in server["expose"]
+    assert (
+        f'"__address__" = "temporal:{metrics_port}", "instance" = "temporal-prd"'
+        in config
+    )
+    assert re.search(
+        r'prometheus\.scrape "temporal" \{.*?forward_to = \[otelcol\.receiver\.prometheus\.local\.receiver\]',
+        config,
+        re.DOTALL,
+    )
+    assert "metrics = [otelcol.exporter.otlphttp.mimir.input]" in config
+
+    # V2: Temporal sends traces over gRPC to the Alloy receiver on the shared network.
+    traces = urlsplit(server["environment"]["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"])
+    assert (traces.hostname, traces.port) == ("alloy", 4317)
+    assert server["environment"]["OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"] == "grpc"
+    assert re.search(r'grpc \{\s*endpoint = "0\.0\.0\.0:4317"', config)
+    assert "traces  = [otelcol.processor.attributes.environment.input]" in config
+    assert "traces  = [otelcol.exporter.otlphttp.tempo.input]" in config
+
+    # V3: Alloy reads the logs of every container, Temporal's included, and nothing
+    # filters them out before the environment attribute and Loki.
+    discovery = re.search(r'discovery\.docker "local" \{[^}]*\}', config, re.DOTALL)
+    assert discovery is not None
+    assert "filter" not in discovery.group()
+    assert "loki.process" not in config
+    assert "logs    = [otelcol.exporter.otlphttp.loki.input]" in config
+    assert alloy["environment"]["ALLOY_ENVIRONMENT"] == "prd"
