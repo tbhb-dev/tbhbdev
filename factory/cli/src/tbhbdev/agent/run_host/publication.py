@@ -120,10 +120,16 @@ def read_pull_number(run: Run, branch: str) -> str | None:
     return publication_plan.pull_number(record)
 
 
-def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
+def record_pull_request(run: Run, branch: str) -> str | None:
+    """Write the `pr` file: a number, `none` for no PR, `unknown` for a failed read."""
     number = read_pull_number(run, branch)
+    run.files.write("pr", "unknown" if number is None else number or "none")
+    return number
+
+
+def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
+    number = record_pull_request(run, branch)
     if number:
-        run.files.write("pr", number)
         return 0
     if number is None:
         reason = f"cannot verify {branch}"

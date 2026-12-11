@@ -312,6 +312,16 @@ sh_test(
     ],
 )
 
+sh_test(
+    name = "attest_test",
+    size = "small",
+    srcs = [".github/attest-test.sh"],
+    data = [
+        ".github/attest-only-failed.sh",
+        ".github/attest-retry.sh",
+    ],
+)
+
 actionlint_test(
     name = "actionlint_test",
     srcs = glob([

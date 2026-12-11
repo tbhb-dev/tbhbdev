@@ -153,8 +153,12 @@ def test_open_draft_logs_an_unsupported_repository(
     ]
 
 
-def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
-    tmp_path: Path, mocker: MockerFixture
+@pytest.mark.parametrize(
+    ("found", "recorded"),
+    [({"number": 1}, [("pr", "1\n")]), ({"number": True}, []), ("odd", [])],
+)
+def test_open_draft_records_the_pull_request_the_branch_already_has(
+    tmp_path: Path, mocker: MockerFixture, found: object, recorded: list[object]
 ) -> None:
     run, written = draft_run(mocker, tmp_path, "tbhb-dev/tbhbdev", "bbb")
     client = mocker.create_autospec(httpx2.Client, instance=True)
@@ -162,7 +166,7 @@ def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
     client.__enter__.return_value = client
     client.get.return_value = response
     response.raise_for_status.return_value = response
-    response.json.return_value = [{"number": 1}]
+    response.json.return_value = [found]
     mocker.patch.object(draft_pr.httpx2, "Client", autospec=True, return_value=client)
     mocker.patch.object(draft_pr.github_tls, "public_roots", autospec=True)
     mocker.patch.object(
@@ -173,4 +177,4 @@ def test_open_draft_stays_quiet_when_the_branch_has_a_pull_request(
     draft_pr.open_draft(run, tmp_path, 1, "published")
 
     client.get.assert_called_once()
-    assert written == []
+    assert written == recorded
