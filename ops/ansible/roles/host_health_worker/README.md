@@ -11,7 +11,7 @@ The `host_health_worker` role runs the host-health worker under its own account.
 ## Release binary
 
 Set `host_health_worker_version`, `host_health_worker_release_url` and `host_health_worker_sha256`, a map of platform to checksum.
-The controller downloads the binary into `~/.cache/host-health-worker/<version>/<platform>`. The controller doesn't need a Go toolchain.
+The controller downloads the binary into `~/.cache/host-health-worker/<version>/<platform>`. The play compiles nothing.
 `get_url` checks the checksum before it keeps the file, and that check runs before the first task that changes a host. A wrong checksum stops the play with the hosts untouched.
 
 ## Container mode
