@@ -247,7 +247,9 @@ func TestSecretMasks(t *testing.T) {
 	creds := Credentials{JWT: value, Seed: value}
 
 	for _, got := range []string{
-		fmt.Sprintf("%v %+v %#v %s", creds, creds, creds, creds.Seed), string(must(creds.Seed.MarshalText())), creds.Seed.LogValue().String(),
+		fmt.Sprintf("%v %+v %#v %s", creds, creds, creds, creds.Seed),
+		string(must(creds.Seed.MarshalText())),
+		creds.Seed.LogValue().String(),
 	} {
 		if strings.Contains(got, value) {
 			t.Fatalf("a secret leaked: %s", got)

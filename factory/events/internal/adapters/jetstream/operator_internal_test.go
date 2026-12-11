@@ -22,6 +22,8 @@ type operator struct {
 }
 
 // must returns the value and panics on an error, which fails the test.
+//
+//nolint:ireturn // A generic helper returns its type parameter.
 func must[T any](value T, err error) T {
 	if err != nil {
 		panic(err)
