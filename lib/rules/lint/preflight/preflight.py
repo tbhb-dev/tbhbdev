@@ -14,8 +14,12 @@ import sys
 import tempfile
 import time
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
-from typing import Final, Literal, NamedTuple
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 DEFAULT_BASE = "origin/main"
 SELECTION = "selection"
@@ -659,6 +663,31 @@ def say(text: str) -> None:
     sys.stderr.flush()
 
 
+async def check_stage(
+    name: str,
+    limit: int | None,
+    operation: Callable[[], Awaitable[None]],
+) -> Outcome:
+    for attempt in range(2):
+        try:
+            async with asyncio.timeout(limit):
+                await operation()
+        except TimeoutError as error:
+            say(str(error) or f"{name} timed out")
+            if limit is not None or attempt:
+                raise
+            say(f"Retrying {name} once")
+        except SelectionTooLargeError as error:
+            say(str(error))
+            return PENDING
+        except (OSError, CheckError) as error:
+            say(str(error) or f"{name} failed")
+            return False
+        else:
+            break
+    return True
+
+
 async def stage(
     name: str,
     revisions: Revisions,
@@ -675,39 +704,26 @@ async def stage(
         return None
     say(f"Running {name}")
     began = clock()
-    outcome: Outcome = True
     limit = AGENT_STAGE_SECONDS.get(name) if os.environ.get(RUN_ENV) else None
     if limit is not None:
         record_stage_status(name, "started")
-    attempts = 1 if limit is not None else 2
-    for attempt in range(attempts):
-        try:
-            async with asyncio.timeout(limit):
-                await check(
-                    name,
-                    revisions,
-                    scratch,
-                    coverage_paths=paths if explicit is None else None,
-                    type_check_paths=paths if explicit is not None else None,
-                )
-        except TimeoutError as error:
-            say(str(error) or f"{name} timed out")
-            if attempt + 1 < attempts:
-                say(f"Retrying {name} once")
-                continue
-            detail = "timed out" if limit is not None else f"timed out twice: {error}"
-            record_stage_status(name, detail)
-            outcome = False
-            break
-        except SelectionTooLargeError as error:
-            say(str(error))
-            outcome = PENDING
-        except (OSError, CheckError) as error:
-            say(str(error) or f"{name} failed")
-            outcome = False
+    operation = partial(
+        check,
+        name,
+        revisions,
+        scratch,
+        coverage_paths=paths if explicit is None else None,
+        type_check_paths=paths if explicit is not None else None,
+    )
+    try:
+        outcome = await check_stage(name, limit, operation)
+    except TimeoutError as error:
+        detail = "timed out" if limit is not None else f"timed out twice: {error}"
+        record_stage_status(name, detail)
+        outcome = False
+    else:
         if limit is not None:
             record_stage_status(name, "finished")
-        break
     say(f"Finished {name} in {clock() - began:.0f} s ({STATUS[outcome]})")
     return outcome
 
