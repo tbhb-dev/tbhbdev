@@ -19,7 +19,10 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/agent-capacity/internal/spool"
 )
 
-const claudeVendor = "claude"
+const (
+	claudeVendor = "claude"
+	workAccount  = "work"
+)
 
 func TestParse(t *testing.T) {
 	t.Parallel()
@@ -53,7 +56,7 @@ func TestParse(t *testing.T) {
 	} {
 		snapshot := spool.Snapshot{
 			Vendor:     claudeVendor,
-			Account:    "work",
+			Account:    workAccount,
 			ObservedAt: time.Unix(100000, 0).UTC(),
 			Data:       json.RawMessage(testCase.data),
 		}
@@ -75,7 +78,7 @@ func TestParse(t *testing.T) {
 				capacity.Reading{
 					Vendor:     "anthropic",
 					Bucket:     "",
-					Account:    "work",
+					Account:    workAccount,
 					Source:     capacity.ClaudeStatusline,
 					Window:     testCase.windows[index],
 					UsedRatio:  testCase.ratios[index],
@@ -94,7 +97,7 @@ func TestParseRetainedWindow(t *testing.T) {
 	kept := time.Unix(50000, 0).UTC()
 	got, err := parse(spool.Snapshot{
 		Vendor:           claudeVendor,
-		Account:          "work",
+		Account:          workAccount,
 		ObservedAt:       time.Unix(100000, 0).UTC(),
 		WindowObservedAt: map[string]time.Time{"five_hour": kept},
 		Data: json.RawMessage(`{"five_hour":{"used_percentage":25,"resets_at":200000},` +

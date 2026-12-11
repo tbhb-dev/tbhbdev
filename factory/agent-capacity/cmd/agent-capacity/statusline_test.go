@@ -26,7 +26,8 @@ import (
 const (
 	claudeVendor   = "claude"
 	claudeFlag     = "--vendor=claude"
-	workFlag       = "--account=work"
+	workAccount    = "work"
+	workFlag       = "--account=" + workAccount
 	emptyLimits    = `{"rate_limits":{}}`
 	inputLimit     = 1048576
 	unknownFlag    = "--unknown"
@@ -125,6 +126,43 @@ func TestCaptureRetainsFiveHour(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.JSONEq(t, `{"five_hour":null,"seven_day":{"used_percentage":12,"resets_at":900000}}`, string(got[0].Data))
 	assert.Empty(t, got[0].WindowObservedAt)
+}
+
+func TestCaptureRetainEdges(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "spool")
+	args := []string{claudeFlag, workFlag, "--spool-dir=" + dir}
+	first := time.Unix(10000, 0)
+	held := json.RawMessage(`{"five_hour":{"used_percentage":20,"resets_at":30000},"seven_day":null}`)
+
+	for _, account := range []string{"other", workAccount} {
+		require.NoError(t, spool.Write(dir, spool.Snapshot{
+			Vendor: claudeVendor, Account: account, ObservedAt: first, Data: held,
+		}))
+	}
+
+	// A capture without the windows keeps the held reading, not a null one.
+	require.NoError(t, capture(args, strings.NewReader(`{"rate_limits":{}}`), first.Add(time.Hour)))
+
+	got, _, err := spool.Read(dir, claudeVendor)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+
+	for _, snapshot := range got {
+		if snapshot.Account == workAccount {
+			assert.JSONEq(t, `{"five_hour":{"used_percentage":20,"resets_at":30000}}`, string(snapshot.Data))
+		}
+	}
+
+	// A subtree that is not an object is stored as it came.
+	require.NoError(t, capture(args, strings.NewReader(`{"rate_limits":[]}`), first.Add(2*time.Hour)))
+
+	// A previous snapshot that is not an object retains nothing.
+	require.NoError(t, spool.Write(dir, spool.Snapshot{
+		Vendor: claudeVendor, Account: workAccount, ObservedAt: first, Data: json.RawMessage(`[]`),
+	}))
+	require.NoError(t, capture(args, strings.NewReader(`{"rate_limits":{}}`), first.Add(time.Hour)))
 }
 
 type failedInput struct{}
