@@ -231,7 +231,7 @@ func flushLogs(ctx context.Context, shutdown func(context.Context) error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 
-	_ = shutdown(ctx)
+	_ = shutdown(ctx) //nolint:errcheck // An export failure leaves the exit status alone.
 }
 
 // exportRelay hands the export cycle to the worker, which the telemetry set-up

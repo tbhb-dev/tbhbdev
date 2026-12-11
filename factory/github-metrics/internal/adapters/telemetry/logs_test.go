@@ -23,12 +23,15 @@ import (
 func TestNewLoggerExportsAndKeepsStandardOutput(t *testing.T) {
 	t.Parallel()
 
-	var path string
-
 	bodies := make(chan []byte, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path = r.URL.Path
-		body, _ := io.ReadAll(r.Body)
+		body, readErr := io.ReadAll(r.Body)
+		if readErr != nil || r.URL.Path != "/v1/logs" {
+			w.WriteHeader(http.StatusBadRequest)
+
+			return
+		}
+
 		bodies <- body
 
 		w.WriteHeader(http.StatusOK)
@@ -46,11 +49,7 @@ func TestNewLoggerExportsAndKeepsStandardOutput(t *testing.T) {
 	}
 
 	traceID := trace.TraceID{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
-	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
-		TraceID:    traceID,
-		SpanID:     trace.SpanID{1, 2, 3, 4, 5, 6, 7, 8},
-		TraceFlags: trace.FlagsSampled,
-	}))
+	ctx := trace.ContextWithSpanContext(t.Context(), sampledSpan(traceID))
 
 	log.InfoContext(ctx, "accepted delivery", "delivery", "abc-123")
 
@@ -61,10 +60,6 @@ func TestNewLoggerExportsAndKeepsStandardOutput(t *testing.T) {
 
 	if !strings.Contains(stdout.String(), `"msg":"accepted delivery"`) {
 		t.Errorf("standard output = %q, want the JSON line", stdout.String())
-	}
-
-	if path != "/v1/logs" {
-		t.Errorf("export path = %q, want /v1/logs", path)
 	}
 
 	var request logspb.ExportLogsServiceRequest
@@ -106,4 +101,13 @@ func TestNewLoggerWhenDisabled(t *testing.T) {
 	if !strings.Contains(stdout.String(), `"msg":"kept"`) {
 		t.Errorf("standard output = %q, want the JSON line", stdout.String())
 	}
+}
+
+func sampledSpan(traceID trace.TraceID) trace.SpanContext {
+	//nolint:exhaustruct_v5 // The test needs no trace state and no remote parent.
+	return trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    traceID,
+		SpanID:     trace.SpanID{1, 2, 3, 4, 5, 6, 7, 8},
+		TraceFlags: trace.FlagsSampled,
+	})
 }
