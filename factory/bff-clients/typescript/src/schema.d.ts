@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/bff/web/v1/version": {
+    "/api/v1/version": {
         parameters: {
             query?: never;
             header?: never;
@@ -20,7 +20,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bff/web/v1/me": {
+    "/api/v1/me": {
         parameters: {
             query?: never;
             header?: never;

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Copyright Tony Burns
 --
--- Idempotent provisioning for the shared Postgres 17 server.
+-- Idempotent provisioning for the shared Postgres server.
 -- Expects psql password variables (:'<role>_password') from vault references.
 
 SET password_encryption = 'scram-sha-256';

@@ -6,12 +6,12 @@ from functools import partial
 from typing import TYPE_CHECKING, Protocol
 lazy from pathlib import Path
 
-from tbhbdev.agent import credentials, host_tools, push
+from tbhbdev.agent import credentials, push
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.gh_app.runtime import GitHubAppError
 from tbhbdev.guard import pre_push_guard, secret_scan
-from tbhbdev.support import process
+from tbhbdev.support import host_tools, process
 
 if TYPE_CHECKING:
     from tbhbdev.agent import runfiles

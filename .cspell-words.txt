@@ -196,6 +196,7 @@ fakeop
 fakeoperator
 favail
 fchmod
+fergusstrange
 fieldsets
 fifos
 filegroup

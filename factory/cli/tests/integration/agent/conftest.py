@@ -4,7 +4,7 @@ lazy from pathlib import Path
 
 import pytest
 
-from tbhbdev.agent import host_tools
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     isolate_host_git,
     local_mirror_fetches,

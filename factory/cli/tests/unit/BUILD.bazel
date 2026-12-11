@@ -176,6 +176,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev:secrets_connect",
         "//factory/cli/src/tbhbdev/agent:credentials",
+        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/testing/builders:agent_host_example",
         "//factory/cli/tests:conftest",
         "@cli_pip//cryptography",
