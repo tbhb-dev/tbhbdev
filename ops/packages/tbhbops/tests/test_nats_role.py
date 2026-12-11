@@ -236,6 +236,7 @@ def test_route_rotation_resumes_and_replays_without_printing_the_secret(
                         "ansible_connection": "local",
                         "ansible_become": False,
                         "ansible_python_interpreter": sys.executable,
+                        "ansible_remote_tmp": str(tmp_path / "ansible"),
                     },
                     "children": {
                         "nats_storage": {"hosts": dict.fromkeys(storage)},
