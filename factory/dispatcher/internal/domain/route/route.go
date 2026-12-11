@@ -6,8 +6,8 @@
 package route
 
 import (
-	"cmp"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -243,11 +243,12 @@ func (r Rule) call(event Event, body map[string]any) (Call, error) {
 // or one that would take the values past 6 KiB together, is left out and its
 // name listed. That keeps the input under 8 KiB.
 func routingFields(body map[string]any) (map[string]string, []string) {
+	number := cmp.Or(text(body["number"]), text(child(body, "pull_request")["number"]))
 	all := map[string]string{
 		"action": text(body["action"]), "branch": strings.TrimPrefix(text(body["ref"]), "refs/heads/"),
 		"sender":   text(child(body, "sender")["login"]),
 		"head_sha": text(child(child(body, "pull_request"), "head")["sha"]),
-		"number": cmp.Or(text(body["number"]), text(child(body, "pull_request")["number"])), "workflowid": text(body["workflowid"]),
+		"number":   number, "workflowid": text(body["workflowid"]),
 		"correlationid": text(body["correlationid"]), "causationid": text(body["causationid"]),
 	}
 	fields := make(map[string]string, len(all))
