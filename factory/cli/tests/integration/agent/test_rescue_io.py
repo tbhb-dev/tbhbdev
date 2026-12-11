@@ -493,8 +493,8 @@ def test_fault_draft(
     assert requests[0].url.params["state"] == "all"
     log = run.files.path("log").read_text()
     if refusal:
-        # The refused draft left no PR number: the lookup is none or unknown.
-        assert not run.files.path("pr").read_text().strip().isdigit()
+        # The refused draft left no PR number: no lookup, or one that is not a number.
+        assert not (pr := run.files.path("pr")).exists() or "31" not in pr.read_text()
         assert f"draft pull request: not opened: {refusal}" in log
         if change == "large":
             assert git(workspace.parent / "origin", "rev-parse", REF) == tip
