@@ -69,3 +69,7 @@ This standard has no exceptions.
 - [Releases and versioning standard](releases-and-versioning.md)
 - [Security standard](security.md)
 - [Shell standard](shell.md)
+- [TypeScript standard](typescript.md)
+- [TypeScript layout and build standard](typescript-layout.md)
+- [TypeScript testing standard](typescript-testing.md)
+- [Operator web standard](web.md)

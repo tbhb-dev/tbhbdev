@@ -19,6 +19,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/host:command",
+        "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/tests:conftest",
         "//factory/cli/tests:fake_tool",

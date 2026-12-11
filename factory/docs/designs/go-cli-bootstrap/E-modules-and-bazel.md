@@ -16,7 +16,7 @@ parent: README.md
 
 <!-- cspell:words errortype gopls nilaway -->
 
-Repository evidence on this page is at `ec917d3c48cf`. New module paths share `go.tbhb.dev/tbhbdev/factory/` with suffixes `cli`, `config` and `x`. The vanity prefix keeps imports independent of hosting. Existing modules keep their published GitHub identities. Use Go 1.27 workspace and 1.27.4 toolchain. Add each new `go.mod` to `go.work` with a real package for Gazelle. Add `README.md` and `OWNERS` to config and x. See `go.work`, `MODULE.bazel`, `factory/README.md` and `factory/agent-capacity/go.mod`.
+Repository evidence on this page is at `ec917d3c48cf`. New module paths share `go.tbhb.dev/tbhbdev/factory/` with suffixes `cli`, `config` and `x`. The vanity prefix keeps imports independent of hosting. Existing modules keep their published GitHub identities. Use the Go 1.27 workspace and its pinned toolchain. Add each new `go.mod` to `go.work` with a real package for Gazelle. Add `README.md` and `OWNERS` to config and x. See `go.work`, `MODULE.bazel`, `factory/README.md` and `factory/agent-capacity/go.mod`.
 
 ## Bazel packages and CI
 

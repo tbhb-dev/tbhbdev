@@ -15,6 +15,7 @@ import pytest
 from tbhbdev import secrets
 from tbhbdev.agent import credentials, process_group
 from tbhbdev.agent.model import Invalid
+from tbhbdev.support import host_tools
 from tbhbdev.testing.builders.agent_host_example import (
     build_settings,
     constant,
@@ -78,7 +79,7 @@ def test_signing_key_is_loaded_over_stdin_and_agent_stops(
         try:
             env = {"SSH_AUTH_SOCK": str(tmpdir / "ssh.sock")}
             result = subprocess.check_output(
-                [credentials.host_tools.resolve("ssh-add"), "-L"],
+                [host_tools.resolve("ssh-add"), "-L"],
                 env=env,
                 text=True,
                 timeout=5,
@@ -154,7 +155,7 @@ def test_signing_delivery_uses_private_stdin_and_a_dedicated_group(
 
     def spawn(command: list[str], **kwargs: object) -> Agent:
         assert command == [
-            credentials.host_tools.resolve("ssh-agent"),
+            host_tools.resolve("ssh-agent"),
             "-D",
             "-a",
             str(socket),
@@ -175,7 +176,7 @@ def test_signing_delivery_uses_private_stdin_and_a_dedicated_group(
         events.append("ready")
 
     def add(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
-        assert command == [credentials.host_tools.resolve("ssh-add"), "-"]
+        assert command == [host_tools.resolve("ssh-add"), "-"]
         assert kwargs == {
             "input": key.encode(),
             "cwd": None,

@@ -23,24 +23,6 @@
   no_log: true
   diff: false
 
-# Alloy needs the numeric group of the socket to read container logs. stat
-# follows a symlinked socket, so the gid is the one of the real socket.
-- name: render | Read the Docker socket group
-  ansible.builtin.stat:
-    path: /var/run/docker.sock
-    follow: true
-  register: temporal_docker_socket
-
-- name: render | Check that the Docker socket and its group exist
-  ansible.builtin.assert:
-    that:
-      - temporal_docker_socket.stat.exists
-      - temporal_docker_socket.stat.issock
-      - temporal_docker_socket.stat.gid is integer
-      - temporal_docker_socket.stat.gid >= 0
-    fail_msg: /var/run/docker.sock is missing or is not a socket with a numeric group.
-    quiet: true
-
 - name: render | Write the Compose environment file
   ansible.builtin.copy:
     content: |
@@ -48,9 +30,6 @@
       {% if temporal_tailscale_enabled | default(true) | bool %}
       TEMPORAL_OVERLAY_HOST={{ temporal_overlay_host }}
       {% endif %}
-      DOCKER_GID={{ temporal_docker_socket.stat.gid }}
-      TEMPORAL_OTLP_ENDPOINT={{ temporal_otlp_endpoint }}
-      TEMPORAL_ENVIRONMENT={{ temporal_environment | default('production') }}
       {% for service, limit in temporal_limits | default({}) | dictsort %}
       {% if limit.mem_limit is defined %}
       TEMPORAL_{{ service | upper | replace('-', '_') }}_MEM_LIMIT={{ limit.mem_limit }}
