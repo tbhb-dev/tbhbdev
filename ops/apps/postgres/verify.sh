@@ -41,6 +41,7 @@ SOURCE_COMMIT=${SOURCE_COMMIT:-ci-verify} "${build_script}" "${image_tag}"
 docker network create --internal "${network_name}" >/dev/null
 
 docker run -d \
+  --runtime runc \
   --name "${container_name}" \
   --network "${network_name}" --network-alias postgres \
   --user 999:999 \
@@ -144,7 +145,7 @@ SQL
 
 docker exec "${container_name}" pgbackrest version
 
-docker run -d --name "${exporter_name}" \
+docker run -d --runtime runc --name "${exporter_name}" \
   --network "${network_name}" --network-alias pg-exporter \
   --cap-drop=ALL --security-opt=no-new-privileges:true \
   -e 'DATA_SOURCE_URI=postgres:5432/postgres?sslmode=disable' \

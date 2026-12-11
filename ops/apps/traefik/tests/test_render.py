@@ -24,7 +24,7 @@ ENVIRONMENTS = {
 
 
 def _render(
-    tmp_path: Path, listen: str, domain: str, certs: str
+    tmp_path: Path, listen: str, domain: str, certs: str, *extra: str
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603: fixed script, test inputs
         [
@@ -38,6 +38,7 @@ def _render(
             certs,
             "--out",
             str(tmp_path),
+            *extra,
         ],
         capture_output=True,
         text=True,
@@ -133,17 +134,54 @@ def test_certificates_follow_the_cert_mode(tmp_path: Path, environment: str) -> 
         == "cloudflare"
     )
     tls = {name: r["tls"] for name, r in http["routers"].items()}
+    assert "tls" not in entry.get("http", {})
     if certs == "wildcard":
-        assert entry["http"]["tls"]["domains"] == [
-            {"main": domain, "sans": [f"*.{domain}"]}
-        ]
-        assert entry["http"]["tls"]["certResolver"] == "dns"
-        assert all(t == {} for t in tls.values())
+        # Each router names the wildcard, so the route owns its certificate.
+        wildcard = {
+            "certResolver": "dns",
+            "domains": [{"main": domain, "sans": [f"*.{domain}"]}],
+        }
+        assert all(t == wildcard for t in tls.values())
     else:
-        assert "tls" not in entry.get("http", {})
         for name in ("web", "temporal-ui"):
             host = domain if name == "web" else f"temporal.{domain}"
             assert tls[name] == {"certResolver": "dns", "domains": [{"main": host}]}
+
+
+def test_the_ca_server_flag_points_the_resolver_at_a_private_ca(
+    tmp_path: Path,
+) -> None:
+    ca = "https://ca.example.invalid/acme/acme/directory"
+    result = _render(
+        tmp_path, ADDRESS, "dev.example.invalid", "wildcard", "--ca-server", ca
+    )
+    assert result.returncode == 0, result.stderr
+    static = json.loads((tmp_path / "traefik.yaml").read_text())
+    assert static["certificatesResolvers"]["dns"]["acme"]["caServer"] == ca
+
+
+def test_without_a_ca_server_the_resolver_keeps_the_default_ca(
+    tmp_path: Path,
+) -> None:
+    _routes(tmp_path, "dev")
+    static = json.loads((tmp_path / "traefik.yaml").read_text())
+    assert "caServer" not in static["certificatesResolvers"]["dns"]["acme"]
+
+
+def test_the_temporal_host_flag_names_the_temporal_route(tmp_path: Path) -> None:
+    host = "workflows.dev.example.invalid"
+    result = _render(
+        tmp_path,
+        ADDRESS,
+        "dev.example.invalid",
+        "wildcard",
+        "--temporal-host",
+        host,
+    )
+    assert result.returncode == 0, result.stderr
+    routers = json.loads((tmp_path / "routes.yaml").read_text())["http"]["routers"]
+    assert routers["temporal-ui"]["rule"] == f"Host(`{host}`)"
+    assert routers["web"]["rule"] == "Host(`dev.example.invalid`)"
 
 
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
@@ -194,7 +232,8 @@ def test_the_service_is_limited_and_hardened(tmp_path: Path, environment: str) -
     service = compose["services"]["traefik"]
     assert service["mem_limit"]
     assert service["cpus"]
-    assert service["pids_limit"]
+    assert service["pids_limit"] == 128
+    assert service["runtime"] == "runc"
     assert service["read_only"] is True
     assert service["cap_drop"] == ["ALL"]
     assert "cap_add" not in service
@@ -220,3 +259,12 @@ def test_the_acme_volume_is_owned_by_the_traefik_user_before_start(
     assert init["restart"] == "no"
     assert init["network_mode"] == "none"
     assert init["cap_drop"] == ["ALL"]
+
+
+@pytest.mark.parametrize("environment", ENVIRONMENTS)
+def test_traefik_trusts_the_root_installed_beside_its_config(
+    tmp_path: Path, environment: str
+) -> None:
+    service = _compose(tmp_path, environment)["services"]["traefik"]
+    # The config directory mounts at /etc/traefik, where the play installs the root.
+    assert service["environment"]["LEGO_CA_CERTIFICATES"] == "/etc/traefik/root_ca.crt"

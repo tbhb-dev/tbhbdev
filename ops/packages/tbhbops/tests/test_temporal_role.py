@@ -262,20 +262,20 @@ def _render_temporal_env(postgres_host: object) -> str:
     )
 
 
-def test_shared_postgres17_apply_accepts_passed_run_without_failure_id() -> None:
+def test_shared_postgres19_apply_accepts_passed_run_without_failure_id() -> None:
     variables = _run_playbook_pre_tasks(
-        temporal_postgres_host="shared-pg17.internal",
-        temporal_postgres17_passed_run="12345",
+        temporal_postgres_host="shared-postgres",
+        temporal_postgres19_passed_run="12345",
     )
     rendered = _render_temporal_env(variables["temporal_postgres_host"])
-    assert "POSTGRES_SEEDS=shared-pg17.internal\n" in rendered
+    assert "POSTGRES_SEEDS=shared-postgres\n" in rendered
 
 
 def test_default_path_rejects_failure_evidence_alone() -> None:
     with pytest.raises(AssertionError):
         _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal",
-            temporal_postgres17_failed_run="12345",
+            temporal_postgres_host="shared-postgres",
+            temporal_postgres19_failed_run="12345",
         )
 
 
@@ -283,19 +283,20 @@ def test_default_path_rejects_failure_evidence_alone() -> None:
     "evidence",
     [
         {},
-        {"temporal_postgres17_passed_run": "0"},
-        {"temporal_postgres17_passed_run": 0},
-        {"temporal_postgres17_passed_run": "-1"},
-        {"temporal_postgres17_passed_run": ""},
-        {"temporal_postgres17_passed_run": None},
-        {"temporal_postgres17_passed_run": "pending"},
-        {"temporal_postgres17_passed_run": "skipped"},
-        {"temporal_postgres17_passed_run": "cancelled"},
-        {"temporal_postgres17_passed_run": True},
-        {"temporal_postgres17_passed_run": "123abc"},
+        {"temporal_postgres17_passed_run": "12345"},
+        {"temporal_postgres19_passed_run": "0"},
+        {"temporal_postgres19_passed_run": 0},
+        {"temporal_postgres19_passed_run": "-1"},
+        {"temporal_postgres19_passed_run": ""},
+        {"temporal_postgres19_passed_run": None},
+        {"temporal_postgres19_passed_run": "pending"},
+        {"temporal_postgres19_passed_run": "skipped"},
+        {"temporal_postgres19_passed_run": "cancelled"},
+        {"temporal_postgres19_passed_run": True},
+        {"temporal_postgres19_passed_run": "123abc"},
         {
             "temporal_postgres_backend": "postgres15",
-            "temporal_postgres17_passed_run": "12345",
+            "temporal_postgres19_passed_run": "12345",
         },
     ],
 )
@@ -303,59 +304,55 @@ def test_default_path_rejects_missing_or_invalid_evidence(
     evidence: dict[str, object],
 ) -> None:
     with pytest.raises(AssertionError):
-        _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal", **evidence
-        )
+        _run_playbook_pre_tasks(temporal_postgres_host="shared-postgres", **evidence)
 
 
 @pytest.mark.parametrize(
     "evidence",
     [
         {
-            "temporal_postgres17_passed_run": "12345",
-            "temporal_postgres17_failed_run": "67890",
+            "temporal_postgres19_passed_run": "12345",
+            "temporal_postgres19_failed_run": "67890",
         },
         {
             "temporal_postgres_backend": "postgres16",
-            "temporal_postgres17_passed_run": "12345",
-            "temporal_postgres17_failed_run": "67890",
+            "temporal_postgres19_passed_run": "12345",
+            "temporal_postgres19_failed_run": "67890",
             "temporal_dedicated_postgres_host": "dedicated-pg16.internal",
         },
         {
             "temporal_postgres_backend": "postgres16",
-            "temporal_postgres17_passed_run": "12345",
+            "temporal_postgres19_passed_run": "12345",
             "temporal_dedicated_postgres_host": "dedicated-pg16.internal",
         },
     ],
 )
 def test_playbook_rejects_contradictory_evidence(evidence: dict[str, object]) -> None:
     with pytest.raises(AssertionError):
-        _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal", **evidence
-        )
+        _run_playbook_pre_tasks(temporal_postgres_host="shared-postgres", **evidence)
 
 
 def test_explicit_fallback_requires_failed_run_and_dedicated_endpoint() -> None:
     variables = _run_playbook_pre_tasks(
-        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_host="shared-postgres",
         temporal_postgres_backend="postgres16",
-        temporal_postgres17_failed_run="67890",
+        temporal_postgres19_failed_run="67890",
         temporal_dedicated_postgres_host="dedicated-pg16.internal",
     )
     rendered = _render_temporal_env(variables["temporal_postgres_host"])
     assert "POSTGRES_SEEDS=dedicated-pg16.internal\n" in rendered
-    assert "POSTGRES_SEEDS=shared-pg17.internal\n" not in rendered
+    assert "POSTGRES_SEEDS=shared-postgres\n" not in rendered
 
     with pytest.raises(AssertionError):
         _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal",
+            temporal_postgres_host="shared-postgres",
             temporal_postgres_backend="postgres16",
-            temporal_postgres17_failed_run="67890",
+            temporal_postgres19_failed_run="67890",
         )
 
     with pytest.raises(AssertionError):
         _run_playbook_pre_tasks(
-            temporal_postgres_host="shared-pg17.internal",
+            temporal_postgres_host="shared-postgres",
             temporal_postgres_backend="postgres16",
             temporal_dedicated_postgres_host="dedicated-pg16.internal",
         )
@@ -364,15 +361,15 @@ def test_explicit_fallback_requires_failed_run_and_dedicated_endpoint() -> None:
 def test_check_mode_preserves_selected_endpoint_without_gate_evidence() -> None:
     shared = _run_playbook_pre_tasks(
         check_mode=True,
-        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_host="shared-postgres",
     )
-    assert "POSTGRES_SEEDS=shared-pg17.internal\n" in _render_temporal_env(
+    assert "POSTGRES_SEEDS=shared-postgres\n" in _render_temporal_env(
         shared["temporal_postgres_host"]
     )
 
     dedicated = _run_playbook_pre_tasks(
         check_mode=True,
-        temporal_postgres_host="shared-pg17.internal",
+        temporal_postgres_host="shared-postgres",
         temporal_postgres_backend="postgres16",
         temporal_dedicated_postgres_host="dedicated-pg16.internal",
     )
