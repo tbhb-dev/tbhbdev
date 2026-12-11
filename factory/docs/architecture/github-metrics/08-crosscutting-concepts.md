@@ -1,5 +1,7 @@
 # 8. Cross-cutting concepts
 
+<!-- cspell:words otelslog -->
+
 > Today versus design: the code has a webhook receiver and a GitHub client behind one request budget. The worker, the reconciler, the store, and the export remain design. These concepts describe the design for the rest.
 
 ## Identity
