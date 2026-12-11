@@ -13,6 +13,7 @@ go_library(
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/cli",
     visibility = ["//factory/api:__subpackages__"],
     deps = [
+        "//factory/api/internal/adapters/database",
         "//factory/api/internal/adapters/healthprobe",
         "//factory/api/internal/adapters/httpin",
         "//factory/config",

@@ -35,3 +35,15 @@
       ansible.builtin.assert:
         that:
           - "'agent /var/lib/tbhbdev-deploy/config.json' in deploy_agent_unit.content | b64decode"
+
+    - name: Stat the database URL secret
+      ansible.builtin.stat:
+        path: /var/lib/tbhbdev-deploy/compose/.secrets/database_url
+      register: deploy_agent_database_url
+
+    - name: Check the secret is readable only by the API user
+      ansible.builtin.assert:
+        that:
+          - deploy_agent_database_url.stat.exists
+          - deploy_agent_database_url.stat.mode == '0400'
+          - deploy_agent_database_url.stat.uid == 65532

@@ -94,6 +94,7 @@ ansible_syntax_check_test(
         "playbooks/deploy-runner-vm.yml",
         "playbooks/dqt-temporal-certificates.yml",
         "playbooks/first-run.yml",
+        "playbooks/host-alloy.yml",
         "playbooks/host-health-proof.yml",
         "playbooks/host-health.yml",
         "playbooks/host-health-schedule.yml",

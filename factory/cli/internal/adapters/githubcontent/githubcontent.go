@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package githubcontent writes GitHub issues through go-github from a fixed origin. It sets up its
-// client the way githubrepo does: a pinned certificate pool, one origin, and a quota slot and a
-// token for each request.
+// Package githubcontent writes GitHub issues, comments and pull requests through go-github from a
+// fixed origin. It sets up its client the way githubrepo does: a pinned certificate pool, one
+// origin, and a quota slot and a token for each request.
 package githubcontent
 
 import (
@@ -32,10 +32,13 @@ var ErrUnpinned = errors.New("githubcontent: an https origin and a certificate p
 // ErrRefused is the cause of an auth refusal: GitHub did not accept the credentials.
 var ErrRefused = errors.New("githubcontent: credentials refused")
 
-// ErrMoved is the cause of a stale refusal: the issue is no longer the one the caller read.
+// ErrMoved is the cause of a stale refusal: the target is no longer the one the caller read.
 var ErrMoved = errors.New("githubcontent: the live issue is not the one the caller read")
 
-// Client reads and writes issues on one origin.
+// ErrUnknownOp reports a payload whose Op this client does not send.
+var ErrUnknownOp = errors.New("githubcontent: unknown write")
+
+// Client reads and writes content on one origin.
 type Client struct {
 	api *github.Client
 }
@@ -116,43 +119,104 @@ func (c *Client) Target(ctx context.Context, ref contentports.Ref) (contentports
 	return found, nil
 }
 
-// Write implements contentports.Transport. An update reads the issue again first and refuses when
-// it no longer matches payload.Seen.
+// Write implements contentports.Transport. A write on a numbered target reads it again first and
+// refuses when it no longer matches payload.Seen.
 func (c *Client) Write(ctx context.Context, payload contentports.Payload) (contentports.Result, error) {
 	ref := payload.Ref
 
-	var (
-		issue *github.Issue
-		resp  *github.Response
-		err   error
-	)
-
-	if ref.Number == 0 {
-		var request github.CreateIssueRequest
-
-		request.Title, request.Body = payload.Title, &payload.Body
-		issue, resp, err = c.api.Issues.Create(ctx, ref.Owner, ref.Repo, request)
-	} else {
-		live, _, readErr := c.read(ctx, ref)
-		if readErr != nil {
-			return contentports.Result{}, readErr
+	if ref.Number != 0 {
+		live, _, err := c.read(ctx, ref)
+		if err != nil {
+			return contentports.Result{}, err
 		}
 
 		if live.snapshot() != payload.Seen {
 			return contentports.Result{}, &contentports.Error{Code: contentports.CodeStale, Cause: ErrMoved}
 		}
-
-		var request github.UpdateIssueRequest
-
-		request.Title, request.Body = &payload.Title, &payload.Body
-		issue, resp, err = c.api.Issues.Update(ctx, ref.Owner, ref.Repo, ref.Number, request)
 	}
 
+	number, resp, err := c.send(ctx, payload)
 	if err != nil {
 		return contentports.Result{}, classify(resp, err)
 	}
 
-	return contentports.Result{Number: issue.GetNumber()}, nil
+	return contentports.Result{Number: number}, nil
+}
+
+// send performs the write payload.Op names and returns the number it reached.
+func (c *Client) send(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
+	ref := payload.Ref
+
+	switch payload.Op {
+	case contentports.OpComment:
+		return c.comment(ctx, payload)
+	case contentports.OpPRCreate:
+		var request github.CreatePullRequest
+
+		request.Title, request.Body, request.Head, request.Base = &payload.Title, &payload.Body, payload.Head, payload.Base
+		pull, resp, err := c.api.PullRequests.Create(ctx, ref.Owner, ref.Repo, request)
+
+		return pull.GetNumber(), resp, err
+	case contentports.OpPREdit, contentports.OpPRTitle, contentports.OpPRClose:
+		return c.editPull(ctx, payload)
+	case contentports.OpIssue:
+		return c.writeIssue(ctx, payload)
+	}
+
+	return 0, nil, fmt.Errorf("%w: %d", ErrUnknownOp, payload.Op)
+}
+
+func (c *Client) comment(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
+	ref := payload.Ref
+
+	var request github.IssueCommentRequest
+
+	request.Body = payload.Body
+
+	_, resp, err := c.api.Issues.CreateComment(ctx, ref.Owner, ref.Repo, ref.Number, request)
+	if err != nil {
+		return 0, resp, fmt.Errorf("create comment: %w", err)
+	}
+
+	return ref.Number, resp, nil
+}
+
+func (c *Client) writeIssue(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
+	ref := payload.Ref
+
+	if ref.Number == 0 {
+		var request github.CreateIssueRequest
+
+		request.Title, request.Body = payload.Title, &payload.Body
+		issue, resp, err := c.api.Issues.Create(ctx, ref.Owner, ref.Repo, request)
+
+		return issue.GetNumber(), resp, err
+	}
+
+	var request github.UpdateIssueRequest
+
+	request.Title, request.Body = &payload.Title, &payload.Body
+	issue, resp, err := c.api.Issues.Update(ctx, ref.Owner, ref.Repo, ref.Number, request)
+
+	return issue.GetNumber(), resp, err
+}
+
+func (c *Client) editPull(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
+	var edit github.PullRequest
+
+	if payload.Op == contentports.OpPRClose {
+		edit.State = new("closed")
+	} else {
+		edit.Title = &payload.Title
+		if payload.Op == contentports.OpPREdit {
+			edit.Body = &payload.Body
+		}
+	}
+
+	ref := payload.Ref
+	pull, resp, err := c.api.PullRequests.Edit(ctx, ref.Owner, ref.Repo, ref.Number, &edit)
+
+	return pull.GetNumber(), resp, err
 }
 
 func (c *Client) read(ctx context.Context, ref contentports.Ref) (liveIssue, *github.Response, error) {

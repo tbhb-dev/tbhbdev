@@ -6,6 +6,7 @@ package httpin
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,11 +17,11 @@ import (
 	"testing"
 )
 
-func TestRoutesWithoutDatabase(t *testing.T) {
+func TestRoutes(t *testing.T) {
 	t.Parallel()
 
 	const version = "1.2.3+test"
-	server := httptest.NewServer(newServer(t.Context(), version, callerTokens{}).Handler)
+	server := httptest.NewServer(newServer(t.Context(), version, callerTokens{}, fakeDatabase{version: "7"}).Handler)
 	t.Cleanup(server.Close)
 
 	for _, test := range []struct {
@@ -62,10 +63,39 @@ func TestRoutesWithoutDatabase(t *testing.T) {
 	}
 }
 
+type fakeDatabase struct {
+	version string
+	err     error
+}
+
+func (f fakeDatabase) Ping(context.Context) error { return f.err }
+
+func (f fakeDatabase) SchemaVersion(context.Context) (string, error) { return f.version, f.err }
+
+func TestDatabaseDecidesReadinessAndSchema(t *testing.T) {
+	t.Parallel()
+
+	up := api{db: fakeDatabase{version: "7"}}
+	if schema, ok := up.GetSchema(t.Context()); !ok || schema.Version != "7" {
+		t.Errorf("schema = %+v, %t, want version 7", schema, ok)
+	}
+	if !up.GetReadiness(t.Context()) {
+		t.Error("readiness = false with a database that answers")
+	}
+
+	down := api{db: fakeDatabase{err: errors.New("down")}}
+	if _, ok := down.GetSchema(t.Context()); ok {
+		t.Error("schema ok with a database that fails")
+	}
+	if down.GetReadiness(t.Context()) {
+		t.Error("readiness = true with a database that fails")
+	}
+}
+
 func TestVersionedPathsRequireCaller(t *testing.T) {
 	t.Parallel()
 
-	server := newServer(t.Context(), "dev", callerTokens{})
+	server := newServer(t.Context(), "dev", callerTokens{}, fakeDatabase{})
 	for _, path := range []string{"/v1", "/v1/", "/v1/tasks", "/v1/version/"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		response := httptest.NewRecorder()
@@ -124,7 +154,7 @@ func TestServeStopsOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if err := Serve(ctx, "127.0.0.1:0", "dev", "", ""); err != nil {
+	if err := Serve(ctx, "127.0.0.1:0", "dev", "", "", fakeDatabase{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -140,7 +170,7 @@ func TestServeDrainsAnActiveRequest(t *testing.T) {
 		t.Fatal(err)
 		return
 	}
-	server := newServer(ctx, "dev", callerTokens{})
+	server := newServer(ctx, "dev", callerTokens{}, fakeDatabase{})
 	draining := make(chan struct{})
 	server.RegisterOnShutdown(func() { close(draining) })
 	handler := server.Handler
