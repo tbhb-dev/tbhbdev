@@ -1,0 +1,9 @@
+---
+# host_alloy is a placeholder group: the deployment inventory names the host
+# that runs the host Alloy.
+- name: Run the host Alloy
+  hosts: host_alloy
+  gather_facts: false
+  become: true
+  roles:
+    - host_alloy
