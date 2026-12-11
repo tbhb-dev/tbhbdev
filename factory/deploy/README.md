@@ -15,6 +15,8 @@ Use a JSON object with these configuration fields.
 | `compose` | Component names and their local Compose files. Define a service with the component's name in each file and use `IMAGE` for its image reference. |
 | `checks` | Component names and their HTTP version check URLs. An HTTP `2xx` response passes the check. For `db`, define a Compose service named `check`. |
 
+The agent rejects a lock that has a component with no `compose` entry, or, except for `db`, no `checks` entry, and the error names the component. Each environment's configuration lists every component its lock carries. For the web components, point `frontend` at `ops/apps/bff-web/compose.yaml` and its check at `/api/v1/version` on the environment's `factory` name, and point `web` at `ops/apps/web/compose.yaml` and its check at `/version.json` on the same name. One `key` verifies the whole lock, so the web components need no key of their own.
+
 Encode the lock's `payload` and `signature` as Base64 strings in a JSON object. Sign the exact bytes of the JSON payload. Inside the payload, `environment` names the environment and `images` maps component names to image references pinned with `@sha256:`. During a rollout, the agent skips components absent from the lock.
 
 `GET /v1/applied` returns each deployed component's `image` and `check` outcome. When rollback succeeds, the image reference contains the previous digest.
