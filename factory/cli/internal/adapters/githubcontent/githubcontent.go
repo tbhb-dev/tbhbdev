@@ -20,9 +20,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
-	contentref "go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
 
+	contentref "go.tbhb.dev/tbhbdev/factory/content/ref"
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
@@ -169,13 +169,14 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 
 	reference := sealed.Ref()
 
-	op := contentports.OpIssue
+	operation := contentports.OpIssue
 
 	switch reference.Kind {
 	case contentref.Pull:
-		op = contentports.OpPREdit
+		operation = contentports.OpPREdit
 	case contentref.PullTitle:
-		op = contentports.OpPRTitle
+		operation = contentports.OpPRTitle
+	case contentref.Repository, contentref.Issue, contentref.Run, contentref.Commit, contentref.File:
 	}
 
 	return contentports.Payload{
@@ -185,7 +186,7 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 		Base:  "",
 		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
 		Seen:  sealed.Seen(),
-		Op:    op,
+		Op:    operation,
 	}
 }
 

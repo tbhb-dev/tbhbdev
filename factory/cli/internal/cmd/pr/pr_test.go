@@ -41,6 +41,10 @@ type world struct {
 	leak    bool
 }
 
+func newWorld(current string, leak bool) *world {
+	return &world{Pass: contenttest.Pass{}, current: current, sent: nil, audit: bytes.Buffer{}, leak: leak}
+}
+
 func (w *world) Target(context.Context, ref.Ref) (write.Target, error) {
 	return write.Target{
 		Current: doc.Parse([]byte(w.current), doc.Markdown), Version: 0, Snapshot: [32]byte{1},
@@ -113,7 +117,7 @@ func TestGolden(t *testing.T) {
 			t.Parallel()
 
 			want := fixture(t, row.name+".golden.md")
-			live := &world{current: row.live}
+			live := newWorld(row.live, false)
 
 			stdin := ""
 			if row.stdin != "" {
@@ -129,7 +133,7 @@ func TestGolden(t *testing.T) {
 				t.Errorf("audit = %q, want one update line", live.audit.String())
 			}
 
-			dry := &world{current: live.current}
+			dry := newWorld(live.current, false)
 
 			stdout, err = run(t, dry, stdin, append(row.args, "--dry-run")...)
 			if err != nil || stdout != want || len(dry.sent) != 0 {
@@ -164,7 +168,7 @@ func TestRefusals(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			live := &world{current: row.current, leak: true}
+			live := newWorld(row.current, true)
 
 			_, err := run(t, live, row.stdin, row.args...)
 
@@ -187,7 +191,7 @@ func TestBadFlags(t *testing.T) {
 		{pr.ErrNumber, []string{cmdEdit, flagRepo, testRepo}},
 		{pr.ErrTitle, []string{cmdTitle, flagRepo, testRepo, flagNumber, "7"}},
 	} {
-		_, err := run(t, &world{current: "# T\n"}, "# T\n", row.args...)
+		_, err := run(t, newWorld("# T\n", false), "# T\n", row.args...)
 		if !errors.Is(err, row.want) {
 			t.Errorf("run(%v) error = %v, want %v", row.args, err, row.want)
 		}

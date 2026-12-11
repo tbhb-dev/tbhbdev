@@ -309,10 +309,16 @@ func (l live) Target(ctx context.Context, reference ref.Ref) (write.Target, erro
 func newSender(t *testing.T, srv *rig, audit io.Writer) write.Sender {
 	t.Helper()
 
+	return newKindSender(t, srv, audit, ref.Issue)
+}
+
+func newKindSender(t *testing.T, srv *rig, audit io.Writer, name ref.KindName) write.Sender {
+	t.Helper()
+
 	var registry kind.Registry
 
 	err := registry.Register(kind.Kind{
-		Name: string(ref.Issue), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
+		Name: string(name), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
 		Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
 	})
 	if err != nil {
@@ -411,26 +417,19 @@ func TestSendPullRequestWritesChooseTheirOperation(t *testing.T) {
 		{ref.Pull, "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n"},
 	} {
 		srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
-		sender := newSender(t, srv, io.Discard)
+		sender := newKindSender(t, srv, io.Discard, row.kind)
 
-		var registry kind.Registry
-
-		err := registry.Register(kind.Kind{
-			Name: string(row.kind), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
-			Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		sender.Writer.Kinds = &registry
 		body := "# New title\n\nnew text\n"
 		reference := ref.Ref{
 			Kind: row.kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
 		}
 
-		_, err = sender.Send(t.Context(), reference, edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
-			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false})
+		_, err := sender.Send(
+			t.Context(),
+			reference,
+			edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
+			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
+		)
 		if err != nil {
 			t.Fatal(err)
 		}

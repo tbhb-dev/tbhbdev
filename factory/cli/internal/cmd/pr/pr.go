@@ -109,18 +109,18 @@ func (d Deps) sender(dryRun bool, entry ...kind.Kind) (write.Sender, error) {
 
 // send runs patch through sender and reports the result: the sealed text for a dry run, or the
 // pull request that was written.
-func (d Deps) send(ctx context.Context, sender write.Sender, to ref.Ref, patch edit.Patch) error {
+func (d Deps) send(ctx context.Context, sender write.Sender, pull ref.Ref, patch edit.Patch) error {
 	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false}
 
-	sealed, err := sender.Send(ctx, to, patch, options)
+	sealed, err := sender.Send(ctx, pull, patch, options)
 	if err != nil {
-		return fmt.Errorf("send pull request %d: %w", to.Number, err)
+		return fmt.Errorf("send pull request %d: %w", pull.Number, err)
 	}
 
 	if sender.DryRun {
 		_, err = d.Stdout.Write(sealed.Body())
 	} else {
-		_, err = fmt.Fprintf(d.Stdout, "%s/%s#%d\n", to.Repo.Owner, to.Repo.Name, to.Number)
+		_, err = fmt.Fprintf(d.Stdout, "%s/%s#%d\n", pull.Repo.Owner, pull.Repo.Name, pull.Number)
 	}
 
 	if err != nil {
@@ -138,11 +138,12 @@ func editCommand(ctx context.Context, deps Deps) *cobra.Command {
 	)
 
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short, cmd.Args = "edit", "Replace the title and body of a pull request with a draft on standard input", cobra.NoArgs
+	cmd.Use, cmd.Args = "edit", cobra.NoArgs
+	cmd.Short = "Replace the title and body of a pull request with a draft on standard input"
 	addTarget(cmd, &repo, &number, &dryRun)
 
 	cmd.RunE = func(*cobra.Command, []string) error {
-		to, err := target(repo, number, ref.Pull)
+		pull, err := target(repo, number, ref.Pull)
 		if err != nil {
 			return err
 		}
@@ -159,7 +160,9 @@ func editCommand(ctx context.Context, deps Deps) *cobra.Command {
 			return err
 		}
 
-		return deps.send(ctx, sender, to, edit.Patch{Title: nil, Body: &text, Record: nil, Meta: nil, Sections: nil})
+		patch := edit.Patch{Title: nil, Body: &text, Record: nil, Meta: nil, Sections: nil}
+
+		return deps.send(ctx, sender, pull, patch)
 	}
 
 	return cmd
@@ -178,7 +181,7 @@ func titleCommand(ctx context.Context, deps Deps) *cobra.Command {
 	cmd.Flags().StringVar(&title, "title", "", "the new title")
 
 	cmd.RunE = func(*cobra.Command, []string) error {
-		to, err := target(repo, number, ref.PullTitle)
+		pull, err := target(repo, number, ref.PullTitle)
 		if err != nil {
 			return err
 		}
@@ -195,7 +198,9 @@ func titleCommand(ctx context.Context, deps Deps) *cobra.Command {
 			return err
 		}
 
-		return deps.send(ctx, sender, to, edit.Patch{Title: &title, Body: nil, Record: nil, Meta: nil, Sections: nil})
+		patch := edit.Patch{Title: &title, Body: nil, Record: nil, Meta: nil, Sections: nil}
+
+		return deps.send(ctx, sender, pull, patch)
 	}
 
 	return cmd
