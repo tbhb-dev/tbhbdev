@@ -82,15 +82,14 @@ func openStore(t *testing.T) *store.Bolt {
 	return repo
 }
 
+func newHandler(repo *store.Bolt, scope repofilter.Filter, log *slog.Logger) http.Handler {
+	return receiver.Handler([]byte(testSecret), repo, scope, log)
+}
+
 func do(t *testing.T, secret, method, path, body string, header map[string]string) int {
 	t.Helper()
 
-	handler := receiver.Handler(
-		[]byte(secret),
-		openStore(t),
-		repofilter.Filter{},
-		slog.New(slog.DiscardHandler),
-	)
+	handler := receiver.Handler([]byte(secret), openStore(t), repofilter.Filter{}, slog.New(slog.DiscardHandler))
 	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 
 	for name, value := range header {
@@ -368,12 +367,7 @@ func runEarlyReject(
 		bodyReader = strings.NewReader(body)
 	}
 
-	handler := receiver.Handler(
-		[]byte(testSecret),
-		openStore(t),
-		repofilter.Filter{},
-		slog.New(slog.DiscardHandler),
-	)
+	handler := newHandler(openStore(t), repofilter.Filter{}, slog.New(slog.DiscardHandler))
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhook", bodyReader)
 	req.ContentLength = contentLength
 
@@ -435,12 +429,7 @@ func TestNewDeliveryQueued(t *testing.T) {
 	var logs bytes.Buffer
 
 	repo := openStore(t)
-	handler := receiver.Handler(
-		[]byte(testSecret),
-		repo,
-		repofilter.Filter{},
-		slog.New(slog.NewJSONHandler(&logs, nil)),
-	)
+	handler := newHandler(repo, repofilter.Filter{}, slog.New(slog.NewJSONHandler(&logs, nil)))
 
 	if got := postDelivery(t, handler); got != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202", got)
@@ -462,12 +451,7 @@ func TestAcceptedDeliveryLogsRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := receiver.Handler(
-		[]byte(testSecret),
-		openStore(t),
-		scope,
-		slog.New(slog.NewJSONHandler(&logs, nil)),
-	)
+	handler := newHandler(openStore(t), scope, slog.New(slog.NewJSONHandler(&logs, nil)))
 	req := newDeliveryRequest(t.Context(), strings.NewReader(body))
 	req.Header.Set(sigHeader, sign(testSecret, body))
 
@@ -511,12 +495,7 @@ func TestDeliveryOutsideScopeIsAcknowledgedNotRecorded(t *testing.T) {
 			var logs bytes.Buffer
 
 			repo := openStore(t)
-			handler := receiver.Handler(
-				[]byte(testSecret),
-				repo,
-				scope,
-				slog.New(slog.NewJSONHandler(&logs, nil)),
-			)
+			handler := newHandler(repo, scope, slog.New(slog.NewJSONHandler(&logs, nil)))
 			req := newDeliveryRequest(t.Context(), strings.NewReader(test.body))
 			req.Header.Set(sigHeader, sign(testSecret, test.body))
 
@@ -549,12 +528,7 @@ func TestReplayDeliveryIsDuplicate(t *testing.T) {
 	var logs bytes.Buffer
 
 	repo := openStore(t)
-	handler := receiver.Handler(
-		[]byte(testSecret),
-		repo,
-		repofilter.Filter{},
-		slog.New(slog.NewJSONHandler(&logs, nil)),
-	)
+	handler := newHandler(repo, repofilter.Filter{}, slog.New(slog.NewJSONHandler(&logs, nil)))
 
 	if got := postDelivery(t, handler); got != http.StatusAccepted {
 		t.Fatalf("first status = %d, want 202", got)
@@ -592,12 +566,7 @@ func TestStoreErrorAnswers500(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	handler := receiver.Handler(
-		[]byte(testSecret),
-		repo,
-		repofilter.Filter{},
-		slog.New(slog.NewJSONHandler(&logs, nil)),
-	)
+	handler := newHandler(repo, repofilter.Filter{}, slog.New(slog.NewJSONHandler(&logs, nil)))
 
 	if got := postDelivery(t, handler); got != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", got)
@@ -660,12 +629,7 @@ func TestInFlightWaitAcceptsAndQueues(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		repo := openStore(t)
-		handler := receiver.Handler(
-			[]byte(testSecret),
-			repo,
-			repofilter.Filter{},
-			slog.New(slog.DiscardHandler),
-		)
+		handler := newHandler(repo, repofilter.Filter{}, slog.New(slog.DiscardHandler))
 		free := holdSlots(t, handler)
 
 		done := make(chan int, 1)
@@ -698,12 +662,7 @@ func TestInFlightWaitTimesOut(t *testing.T) {
 
 		var logs bytes.Buffer
 
-		handler := receiver.Handler(
-			[]byte(testSecret),
-			openStore(t),
-			repofilter.Filter{},
-			slog.New(slog.NewJSONHandler(&logs, nil)),
-		)
+		handler := newHandler(openStore(t), repofilter.Filter{}, slog.New(slog.NewJSONHandler(&logs, nil)))
 		free := holdSlots(t, handler)
 
 		defer free()
@@ -740,12 +699,7 @@ func TestInFlightWaitStopsOnCancellation(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		repo := openStore(t)
-		handler := receiver.Handler(
-			[]byte(testSecret),
-			repo,
-			repofilter.Filter{},
-			slog.New(slog.DiscardHandler),
-		)
+		handler := newHandler(repo, repofilter.Filter{}, slog.New(slog.DiscardHandler))
 		free := holdSlots(t, handler)
 
 		defer free()
@@ -839,12 +793,7 @@ func serveBusy(t *testing.T, conn *spyConn) time.Time {
 	var end time.Time
 
 	synctest.Test(t, func(t *testing.T) {
-		handler := receiver.Handler(
-			[]byte(testSecret),
-			openStore(t),
-			repofilter.Filter{},
-			slog.New(slog.DiscardHandler),
-		)
+		handler := newHandler(openStore(t), repofilter.Filter{}, slog.New(slog.DiscardHandler))
 		free := holdSlots(t, handler)
 
 		defer free()
@@ -910,12 +859,7 @@ func (c countReader) Read(buf []byte) (int, error) {
 func TestChunkedBodyStopsAtCap(t *testing.T) {
 	t.Parallel()
 
-	handler := receiver.Handler(
-		[]byte(testSecret),
-		openStore(t),
-		repofilter.Filter{},
-		slog.New(slog.DiscardHandler),
-	)
+	handler := newHandler(openStore(t), repofilter.Filter{}, slog.New(slog.DiscardHandler))
 
 	var read atomic.Int64
 
