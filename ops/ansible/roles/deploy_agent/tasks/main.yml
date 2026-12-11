@@ -27,6 +27,20 @@
       deploy_agent_database_address before the first start.
     quiet: true
 
+- name: Require the sign-in settings for the bff-web component
+  ansible.builtin.assert:
+    that:
+      - >-
+        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'bff-web') | list | length == 0
+        or (deploy_agent_web_origin | default('')) is match('^https://[A-Za-z0-9.-]+(:[0-9]+)?\Z')
+      - >-
+        deploy_agent_components | dict2items | selectattr('value.app', 'eq', 'bff-web') | list | length == 0
+        or (deploy_agent_github_client_id | default('')) is match('^[A-Za-z0-9._-]+\Z')
+    fail_msg: >-
+      A bff-web component needs deploy_agent_web_origin, the HTTPS origin of the web name, and
+      deploy_agent_github_client_id, the GitHub App client ID, because its Compose file requires both.
+    quiet: true
+
 - name: Create the agent directory
   ansible.builtin.file:
     path: "{{ item }}"

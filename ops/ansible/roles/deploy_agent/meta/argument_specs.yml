@@ -57,3 +57,13 @@ argument_specs:
         description: >-
           Host and port of PgBouncer as the api container reaches it, such as pgbouncer:6432.
           Required with an api component.
+      deploy_agent_web_origin:
+        type: str
+        description: >-
+          HTTPS origin of the web name, such as https://factory.dqt.example. Required with a bff-web
+          component, and the unit passes it to Compose as WEB_ORIGIN.
+      deploy_agent_github_client_id:
+        type: str
+        description: >-
+          GitHub App client ID. Required with a bff-web component, and the unit passes it to Compose
+          as GITHUB_CLIENT_ID.

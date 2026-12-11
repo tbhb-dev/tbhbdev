@@ -167,3 +167,29 @@ def test_an_api_component_without_database_credentials_is_refused(
     assert not all(partial.evaluate_expression(check) for check in checks)
     without_api = _templar(deploy_agent_components={"web": {"app": "web"}})
     assert all(without_api.evaluate_expression(check) for check in checks)
+
+
+SIGN_IN = {
+    "deploy_agent_web_origin": "https://factory.dqt.example",
+    "deploy_agent_github_client_id": "Iv1.example",
+}
+
+
+def test_the_unit_passes_the_sign_in_settings_to_compose() -> None:
+    unit = _render("tbhbdev-deploy.service.j2", **SIGN_IN)
+    assert 'Environment="WEB_ORIGIN=https://factory.dqt.example"' in unit
+    assert 'Environment="GITHUB_CLIENT_ID=Iv1.example"' in unit
+    assert "WEB_ORIGIN" not in _render("tbhbdev-deploy.service.j2")
+
+
+@pytest.mark.parametrize("missing", sorted(SIGN_IN))
+def test_a_bff_web_component_without_sign_in_settings_is_refused(missing: str) -> None:
+    checks = _task("Require the sign-in settings for the bff-web component")[
+        "ansible.builtin.assert"
+    ]["that"]
+    complete = _templar(**SIGN_IN)
+    assert all(complete.evaluate_expression(check) for check in checks)
+    partial = _templar(**{k: v for k, v in SIGN_IN.items() if k != missing})
+    assert not all(partial.evaluate_expression(check) for check in checks)
+    without_bff = _templar(deploy_agent_components={"api": {"app": "api"}})
+    assert all(without_bff.evaluate_expression(check) for check in checks)

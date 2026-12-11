@@ -27,7 +27,7 @@ import (
 
 const (
 	devQueue     = "ping-test"
-	devNamespace = "default"
+	devNamespace = "factory"
 )
 
 // startDevServer runs a Temporal dev server from the pinned CLI and returns its address.
@@ -39,6 +39,7 @@ func startDevServer(t *testing.T) string {
 	options.ExistingPath = filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEMPORAL_CLI"))
 	options.ClientOptions = new(sdk.Options)
 	options.ClientOptions.Namespace = devNamespace
+	options.ExtraArgs = []string{"--namespace", devNamespace}
 
 	server, err := testsuite.StartDevServer(t.Context(), options)
 	require.NoError(t, err)
@@ -79,7 +80,7 @@ func TestPingWorkflowEndToEnd(t *testing.T) {
 
 	go func() {
 		done <- run(ctx, slog.New(slog.DiscardHandler),
-			[]string{"-address", address, "-namespace", devNamespace, "-task-queue", devQueue})
+			[]string{"-address", address, "-task-queue", devQueue})
 	}()
 
 	rpc, err := sdk.DialContext(t.Context(), clientOptions(address))

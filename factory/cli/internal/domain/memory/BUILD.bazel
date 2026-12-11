@@ -12,6 +12,7 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 go_library(
     name = "memory",
     srcs = [
+        "check.go",
         "index.go",
         "memory.go",
         "redirect.go",
@@ -26,6 +27,7 @@ go_library(
 go_test(
     name = "memory_test",
     srcs = [
+        "check_test.go",
         "index_test.go",
         "redirect_test.go",
     ],

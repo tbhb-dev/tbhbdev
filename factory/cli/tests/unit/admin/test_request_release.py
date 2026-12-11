@@ -14,6 +14,7 @@ fake = admin_fake
 
 RELEASE_ENVIRONMENT = "/repos/tbhb-dev/tbhbdev/environments/go-module-release"
 RELEASE_BRANCH_POLICIES = f"{RELEASE_ENVIRONMENT}/deployment-branch-policies"
+VANITY_STAGING = "/repos/tbhb-dev/tbhbdev/environments/go-vanity-staging"
 RELEASE_RULESET = "/repos/tbhb-dev/tbhbdev/rulesets"
 INSTALLATIONS = "/orgs/tbhb-dev/installations"
 CUSTOM_BRANCHES = {"protected_branches": False, "custom_branch_policies": True}
@@ -137,11 +138,62 @@ def test_release_environment_put_refuses_other_branch_policies(
 
 @pytest.mark.parametrize("stage", ["staging", "production"])
 @pytest.mark.parametrize("existing", [None, CUSTOM_BRANCHES])
-def test_vanity_environment_put_keeps_main_only_policy(
+def test_vanity_environment_put_limits_it_to_main(
     fake: Fake, stage: str, existing: object
 ) -> None:
     path = f"/repos/tbhb-dev/tbhbdev/environments/go-vanity-{stage}"
+    policies = f"{path}/deployment-branch-policies"
     fake.by_path["GET", path] = environment_with(branches=existing)
+    fake.by_path["GET", policies] = httpx2.Response(
+        200, json={"total_count": 0, "branch_policies": []}
+    )
     result = request.call(fake.runtime, "PUT", path, RELEASE_ENVIRONMENT_BODY, "test")
     assert result[0] == 200
-    assert ("PUT", path) in [(req.method, req.url.path) for req in fake.requests]
+    calls = [req for req in fake.requests if "/environments/" in req.url.path]
+    assert [(req.method, req.url.path) for req in calls if req.method != "GET"] == [
+        ("PUT", path),
+        ("POST", policies),
+    ]
+    assert json.loads(calls[-1].content) == {"name": "main", "type": "branch"}
+
+
+def test_vanity_environment_put_refuses_other_branch_policies(fake: Fake) -> None:
+    path = f"{VANITY_STAGING}/deployment-branch-policies"
+    fake.by_path["GET", VANITY_STAGING] = environment_with(branches=CUSTOM_BRANCHES)
+    fake.by_path["GET", path] = httpx2.Response(
+        200,
+        json={"total_count": 1, "branch_policies": [{"name": "dev", "type": "branch"}]},
+    )
+    with pytest.raises(RefusedError, match=r"^protection_weakening$"):
+        request.call(
+            fake.runtime, "PUT", VANITY_STAGING, RELEASE_ENVIRONMENT_BODY, "test"
+        )
+    assert "PUT" not in [req.method for req in fake.requests]
+
+
+@pytest.mark.parametrize(
+    ("existing", "error"), [(None, None), (CUSTOM_BRANCHES, "environment_unreadable")]
+)
+def test_vanity_environment_put_reads_a_missing_policy_list_by_its_policy(
+    fake: Fake, existing: object, error: str | None
+) -> None:
+    policies = f"{VANITY_STAGING}/deployment-branch-policies"
+    fake.by_path["GET", VANITY_STAGING] = environment_with(branches=existing)
+    fake.by_path["GET", policies] = httpx2.Response(404, json={})
+    call = (fake.runtime, "PUT", VANITY_STAGING, RELEASE_ENVIRONMENT_BODY, "test")
+    if error is not None:
+        with pytest.raises(RefusedError, match=rf"^{error}$"):
+            request.call(*call)
+        assert "PUT" not in [req.method for req in fake.requests]
+        return
+    assert request.call(*call)[0] == 200
+    posts = [
+        req
+        for req in fake.requests
+        if "/environments/" in req.url.path and req.method != "GET"
+    ]
+    assert [(req.method, req.url.path) for req in posts] == [
+        ("PUT", VANITY_STAGING),
+        ("POST", policies),
+    ]
+    assert json.loads(posts[1].content) == {"name": "main", "type": "branch"}

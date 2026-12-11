@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -20,10 +19,10 @@ import (
 var version = "dev"
 
 // Serve listens on the BFF port until ctx is canceled, then drains the server.
-func Serve(ctx context.Context, upstream *url.URL) error {
+func Serve(ctx context.Context, cfg Config) error {
 	server := &http.Server{
 		Addr:              ":8080",
-		Handler:           http.MaxBytesHandler(handler(ctx, upstream.String()), 0),
+		Handler:           http.MaxBytesHandler(handler(ctx, cfg), 0),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -46,10 +45,11 @@ func Serve(ctx context.Context, upstream *url.URL) error {
 	return nil
 }
 
-func handler(ctx context.Context, upstream string) http.Handler {
+func handler(ctx context.Context, cfg Config) http.Handler {
+	signIn := newAuth(cfg)
 	client := &apiclient.ClientWithResponses{
 		Client: &apiclient.Client{
-			Server: strings.TrimSuffix(upstream, "/") + "/",
+			Server: strings.TrimSuffix(cfg.Upstream, "/") + "/",
 			Client: &http.Client{Timeout: 3 * time.Second},
 		},
 	}
@@ -82,8 +82,22 @@ func handler(ctx context.Context, upstream string) http.Handler {
 			APIVersion string `json:"apiVersion"`
 		}{version, response.JSON200.Version})
 	})
+	mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
+	mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
+	mux.HandleFunc("POST /auth/logout", signIn.logout)
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})
 	return mux
+}
+
+// providerOnly answers 404 for any sign-in provider but GitHub.
+func providerOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("provider") != "github" {
+			http.NotFound(w, r)
+			return
+		}
+		next(w, r)
+	}
 }

@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+name: github-metrics
+
+services:
+  github-metrics:
+    # The deploy receiver validates the interpolated image reference.
+    image: ${IMAGE:?Set IMAGE to the github-metrics image pinned by SHA-256 digest}
+    # The deploy agent's check URL is http://127.0.0.1:8080/healthz.
+    ports: ["127.0.0.1:8080:8080"]
+    runtime: runsc
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    environment:
+      LISTEN_ADDR: ":8080"
+      STORE_FILE: /var/lib/github-metrics/store.db
+      WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      GITHUB_APP_KEY_FILE: /run/secrets/github_app_key
+    # The env file sets TBHBDEV_GITHUB_METRICS_REPOSITORIES, the repository
+    # scope, and the other private deploy configuration. Compose loads it after
+    # interpolating this file, so the file can't interpolate the scope.
+    env_file: ./.secrets/github-metrics.env
+    volumes:
+      - store:/var/lib/github-metrics
+      # The runsc sandbox can't use Docker's embedded resolver, so the file
+      # lists the upstream resolvers that reach the GitHub API.
+      - ./.secrets/resolv.conf:/etc/resolv.conf:ro
+    secrets:
+      - webhook_secret
+      - github_app_key
+    healthcheck:
+      test: [CMD, /github-metrics, -healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: journald
+      options:
+        tag: github-metrics
+
+secrets:
+  webhook_secret:
+    file: ./.secrets/webhook_secret
+  github_app_key:
+    file: ./.secrets/github_app_key
+
+volumes:
+  store: {}
