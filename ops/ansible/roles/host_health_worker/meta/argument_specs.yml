@@ -4,7 +4,8 @@ argument_specs:
     short_description: Run the host-health worker under its own account on Linux and macOS
     description:
       - >-
-        Builds the worker from factory/host-health on the controller, creates the account and its
+        Takes the released worker binary by version and SHA-256 on the controller, and builds nothing.
+        A wrong checksum stops the play before any host changes. Creates the account and its
         private state folder, and installs a systemd unit on Linux or a LaunchDaemon on macOS.
         Every setting is a flag in the unit or the property list.
     options:
@@ -91,9 +92,20 @@ argument_specs:
         type: path
         default: /volume1
         description: Storage volume that the disk check reports, mounted read-only into the container.
-      host_health_worker_repo:
-        type: path
-        description: Path to the monorepo root on the controller.
+      host_health_worker_version:
+        type: str
+        required: true
+        description: Release version of the worker binary. It names the controller cache folder.
+      host_health_worker_release_url:
+        type: str
+        required: true
+        description: >-
+          URL of the release binary for this host. It may use `host_health_worker_platform`,
+          which is linux-amd64, linux-arm64 or darwin-arm64.
+      host_health_worker_sha256:
+        type: dict
+        required: true
+        description: SHA-256 of the release binary of each platform, as platform to 64 hex digits.
       host_health_worker_run:
         type: bool
         default: true
