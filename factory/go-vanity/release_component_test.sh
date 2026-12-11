@@ -14,14 +14,19 @@ git init -q --bare --initial-branch=main "$origin"
 git clone -q "$origin" "$TEST_TMPDIR/work"
 cd "$TEST_TMPDIR/work"
 
-# Model the tag ruleset: only the release App creates tags and none moves.
+# Model the tag ruleset and the refusal to tag an older workflow revision.
 mkdir -p "$origin/hooks"
 cat >"$origin/hooks/pre-receive" <<'HOOK'
 #!/usr/bin/env bash
 set -euo pipefail
-while read -r old _ ref; do
-  if [[ $ref == refs/tags/* && ( $old =~ [^0] || ${RELEASE_WRITER:-} != yes ) ]]; then
+while read -r old new ref; do
+  [[ $ref == refs/tags/* ]] || continue
+  if [[ $old =~ [^0] || ${RELEASE_WRITER:-} != yes ]]; then
     printf 'Protected tag refused: %s\n' "$ref" >&2
+    exit 1
+  fi
+  if ! git diff --quiet refs/heads/main "$new^{commit}" -- .github/workflows; then
+    printf 'Workflow permission required: %s\n' "$ref" >&2
     exit 1
   fi
 done
@@ -135,6 +140,21 @@ got=$(latest)
 [[ $got == factory/a/v2.1.1 ]]
 got=$(tags)
 [[ $got == *$'\nfactory/b/v0.1.0' && $got != *factory/b/v0.1.1* ]]
+
+# A component change can include a workflow edit that main has since updated.
+mkdir -p .github/workflows
+printf 'name: release\n' >.github/workflows/release.yml
+change factory/a/f.txt 'fix(a): change the component and workflow (#13)'
+change .github/workflows/release.yml 'fix(ci): update the release workflow (#14)'
+tip=$(git rev-parse HEAD)
+release factory/a
+got=$(peeled factory/a/v2.1.2)
+[[ $got == "$tip" ]]
+notes=$(git -C "$origin" tag -l --format='%(contents)' factory/a/v2.1.2)
+[[ $notes == *'- fix(a): change the component and workflow (#13)'* ]]
+[[ $notes != *'update the release workflow'* ]]
+out=$(release factory/a)
+[[ $out == *'No releasable'* ]]
 
 # A checkout that is not origin/main is refused.
 git checkout -q main
