@@ -11,7 +11,10 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/workflows/internal/cli"
 )
 
-const versionLeaf = "version"
+const (
+	versionLeaf = "version"
+	bogusLeaf   = "bogus"
+)
 
 func noEnv(string) string { return "" }
 
@@ -50,7 +53,7 @@ func TestLeafExitCodes(t *testing.T) {
 		{"version with a bad flag", []string{versionLeaf, "--nope"}, 2},
 		{"root with a bad flag", []string{"--nope"}, 2},
 		{"no leaf", nil, 2},
-		{"unknown leaf", []string{"bogus"}, 2},
+		{"unknown leaf", []string{bogusLeaf}, 2},
 	}
 
 	for _, leaf := range tests {
@@ -127,7 +130,7 @@ func TestEnvironmentOutputMode(t *testing.T) {
 			"",
 			"{\"code\":\"failure\",\"exit_class\":1,\"hint\":\"\",\"message\":" +
 				"\"tbhbdev-workflows: unknown leaf \\\"bogus\\\": usage: tbhbdev-workflows version\"}\n",
-			[]string{"bogus"},
+			[]string{bogusLeaf},
 			2,
 		},
 	}
@@ -149,7 +152,7 @@ func TestEnvironmentOutputMode(t *testing.T) {
 func TestPlainDiagnostic(t *testing.T) {
 	t.Parallel()
 
-	code, stdout, stderr := runWithEnv(t.Context(), noEnv, "bogus")
+	code, stdout, stderr := runWithEnv(t.Context(), noEnv, bogusLeaf)
 	want := "tbhbdev-workflows: unknown leaf \"bogus\": usage: tbhbdev-workflows version\n"
 
 	if code != 2 || stdout != "" || stderr != want {
