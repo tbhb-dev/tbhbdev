@@ -12,9 +12,7 @@ from tbhbdev.support.process import Outcome, Result, run
 lazy from tbhbdev.support.json import JSON
 
 SCHEMA_VERSION = 1
-_PACKAGE = Path(__file__).resolve().parent.parent
-SCHEMAS = _PACKAGE / "schemas"
-_ISSUE_SCHEMAS = _PACKAGE / "pm" / "schemas"
+SCHEMAS = Path(__file__).resolve().parents[3] / "schemas"
 _BODY = "{blocks: #Variant.blocks, metrics: #Variant.metrics, ...}"
 WORK_VARIANTS = {
     "chore",
@@ -161,7 +159,7 @@ def _variant_files(schema: Path | None) -> list[str]:
         return []
     sections = schema.with_name("issue-sections.cue")
     if not sections.is_file():
-        sections = _ISSUE_SCHEMAS / sections.name
+        sections = SCHEMAS / sections.name
     return [str(sections.resolve()), str(schema.resolve())]
 
 
@@ -223,7 +221,7 @@ def check(
         kind = variant.casefold()
         if finding := _unfit_variant(metadata, variant, variant_schema):
             return CheckResult((finding,))
-        variant_schema = variant_schema or _ISSUE_SCHEMAS / f"issue.{kind}.cue"
+        variant_schema = variant_schema or SCHEMAS / f"issue.{kind}.cue"
         fields = metadata.get("fields")
         if isinstance(fields, dict) and fields.get("source") == "review":
             metadata = {**metadata, "fields": {**fields, "source": "Review"}}
@@ -293,7 +291,7 @@ def lint(
     if metadata:
         result = check(draft, schemas)
     else:
-        variant = _ISSUE_SCHEMAS / f"issue.{kind}.cue"
+        variant = SCHEMAS / f"issue.{kind}.cue"
         body_schema = "_IncidentBody" if kind == "incident" else _BODY
         result = check(draft, schemas, variant_schema=variant, definition=body_schema)
     return CheckResult(

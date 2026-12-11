@@ -2,9 +2,9 @@
 
 import json
 import re
-from importlib.resources import as_file, files
 from typing import TYPE_CHECKING
 
+from tbhbdev.content.vet import SCHEMAS
 from tbhbdev.support.process import Outcome, run
 
 if TYPE_CHECKING:
@@ -46,24 +46,23 @@ def vet(record: JSON, cue: Path, definition: str = "#PRDraft") -> list[Refusal]:
         SystemExit: The evaluator or the schema is unavailable, or cue timed out.
     """
     try:
-        with as_file(files("tbhbdev").joinpath("schemas")) as schemas:
-            # Fixed schema name and pinned executable. The record goes on stdin.
-            done = run(
-                [
-                    str(cue),
-                    "vet",
-                    "--all-errors",
-                    "-c",
-                    "-d",
-                    definition,
-                    "pull-request.cue",
-                    "json:",
-                    "-",
-                ],
-                timeout=10,
-                stdin=json.dumps(record).encode("utf-8"),
-                cwd=schemas,
-            )
+        # Fixed schema name and pinned executable. The record goes on stdin.
+        done = run(
+            [
+                str(cue),
+                "vet",
+                "--all-errors",
+                "-c",
+                "-d",
+                definition,
+                "pull-request.cue",
+                "json:",
+                "-",
+            ],
+            timeout=10,
+            stdin=json.dumps(record).encode("utf-8"),
+            cwd=SCHEMAS,
+        )
     except OSError as exc:
         message = f"pull request validation could not run: {exc}"
         raise SystemExit(message) from exc

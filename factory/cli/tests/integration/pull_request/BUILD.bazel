@@ -26,7 +26,6 @@ cli_py_test(
         "//:.github/pull-request-sections.toml",
         "//factory/cli:pull_request_examples",
         "//factory/cli:schemas/pull-request.cue",
-        "//factory/cli/src/tbhbdev:schemas/pull-request.cue",
     ],
     imports = ["../.."],
     deps = [

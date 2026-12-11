@@ -1,1 +1,0 @@
-../../../schemas/issue.cue

@@ -15,6 +15,12 @@ def test_comment_posts_from_an_installed_build(tmp_path: Path) -> None:
         ignore=shutil.ignore_patterns("__pycache__", "BUILD.bazel"),
         ignore_dangling_symlinks=True,
     )
+    # The schema folder sits beside the source root, as in the checkout.
+    shutil.copytree(
+        source / "schemas",
+        package.parents[1] / "schemas",
+        ignore=shutil.ignore_patterns("testdata"),
+    )
 
     script = r"""
 from unittest.mock import patch

@@ -1,11 +1,11 @@
 """Validate Markdown pull request reviews against the CUE schema."""
 
 import json
-from importlib.resources import as_file, files
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import cue_runtime
 from tbhbdev.content.model import normalize
+from tbhbdev.content.vet import SCHEMAS
 from tbhbdev.support.process import Outcome, run
 lazy from tbhbdev.support.json import JSON
 
@@ -89,25 +89,24 @@ def check_review(
         return [str(exc)]
     try:
         cue = cue_runtime.resolve(root)
-        with as_file(files("tbhbdev").joinpath("schemas")) as schemas:
-            # Fixed schema names and pinned executable. Draft JSON goes on stdin.
-            done = run(
-                [
-                    str(cue),
-                    "vet",
-                    "-c",
-                    "-d",
-                    definition,
-                    "core.cue",
-                    "issue.cue",
-                    "review.cue",
-                    "json:",
-                    "-",
-                ],
-                timeout=10,
-                stdin=payload.encode("utf-8"),
-                cwd=schemas,
-            )
+        # Fixed schema names and pinned executable. Draft JSON goes on stdin.
+        done = run(
+            [
+                str(cue),
+                "vet",
+                "-c",
+                "-d",
+                definition,
+                "core.cue",
+                "issue.cue",
+                "review.cue",
+                "json:",
+                "-",
+            ],
+            timeout=10,
+            stdin=payload.encode("utf-8"),
+            cwd=SCHEMAS,
+        )
     except (cue_runtime.CUEError, OSError) as exc:
         return [f"Review validation could not run: {exc}"]
     if done.outcome is Outcome.TIMED_OUT:
