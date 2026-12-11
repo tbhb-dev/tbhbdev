@@ -6,8 +6,9 @@ name: db
 x-hardening: &hardening
   # The deploy receiver validates the interpolated image reference.
   image: ${IMAGE:?Set IMAGE to the db image pinned by SHA-256 digest}
-  # The data host requires the runsc sandbox runtime.
-  runtime: runsc
+  # The data host's runsc sandbox cannot use Docker's embedded resolver, so under
+  # it the service could not resolve the postgres service by name.
+  runtime: runc
   mem_limit: 256m
   cpus: 1.0
   pids_limit: 128
