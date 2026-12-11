@@ -227,6 +227,22 @@ def test_jetstream_is_on_for_voters_and_single_only(
         assert ("jetstream {" in text) is expected
 
 
+@pytest.mark.parametrize("limit", ["64MB", 67108864])
+def test_max_memory_store_comes_from_a_variable(
+    tmp_path: Path, trust: dict[str, Any], limit: str | int
+) -> None:
+    config = render(tmp_path, trust, "single", max_memory_store=limit)
+    assert "jetstream {\n  store_dir: " in config.read_text()
+    assert f"\n  max_memory_store: {limit}\n}}\n" in config.read_text()
+    _check_with_the_server(config)
+
+
+def test_max_memory_store_is_left_out_when_unset(
+    tmp_path: Path, trust: dict[str, Any]
+) -> None:
+    assert "max_memory_store:" not in render(tmp_path, trust, "single").read_text()
+
+
 def _check_with_the_server(config: Path) -> None:
     result = subprocess.run(
         [_find_server(), "-t", "-c", config],
