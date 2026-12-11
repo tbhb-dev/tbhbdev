@@ -2,7 +2,7 @@ module go.tbhb.dev/tbhbdev/factory/db
 
 go 1.27
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/fergusstrange/embedded-postgres v1.34.0
