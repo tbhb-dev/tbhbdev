@@ -22,7 +22,7 @@ appends the signal path to each base URL.
 
 On a Temporal host, set `ALLOY_OTLP_GRPC_ADDRESS` to the Docker host-gateway
 address on port 4317 so the Temporal container can send traces over gRPC. The
-Temporal service reaches it as `host.docker.internal`. Alloy needs
+Temporal service sends to it as `host.docker.internal`. Alloy needs
 access to `/var/run/docker.sock` and write access to `/var/lib/alloy/data`
 for its queues and log positions.
 
