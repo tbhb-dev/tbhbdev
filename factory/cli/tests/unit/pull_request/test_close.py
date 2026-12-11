@@ -133,7 +133,7 @@ def test_close_pr_it_opened_comments_the_reason_and_the_trailer(
 def test_close_another_sessions_pr_records_that_in_the_comment(gh: Gh) -> None:
     assert close.main(["pr", "close", "7", "--reason", "stale"], env=ENV) == 0
     assert gh.calls[-1][-1] == (
-        f"Closed by a session other than the opener.\n\nstale\n\n{trailer_line()}\n"
+        f"Closed by a caller other than the opener.\n\nstale\n\n{trailer_line()}\n"
     )
 
 
@@ -187,8 +187,11 @@ def test_a_pr_with_no_readable_author_is_refused_without_asking_gh(
 def test_a_pr_by_another_login_is_refused_after_one_account_lookup(gh: Gh) -> None:
     gh.view["body"] = "Why.\n"
     gh.view["author"] = {"login": "tbhb"}
-    with pytest.raises(SystemExit, match="no Opened-by line"):
+    with pytest.raises(SystemExit) as exc:
         close.main(["pr", "close", "7", "--reason", "x"], env=ENV)
+    assert exc.value.code == (
+        "not closing: the pull request has no Opened-by line (a human's?)"
+    )
     assert [call[0] for call in gh.calls] == ["pr", "api"]
 
 
@@ -221,8 +224,9 @@ def test_an_unreadable_pr_is_refused(gh: Gh) -> None:
 
 
 def test_a_caller_that_is_not_an_agent_is_refused(gh: Gh) -> None:
-    with pytest.raises(SystemExit, match="isn't a recognized agent session"):
+    with pytest.raises(SystemExit) as exc:
         close.main(["pr", "close", "7", "--reason", "x"], env={})
+    assert exc.value.code == "not closing: the caller isn't a recognized agent session"
     assert gh.calls == []
 
 
@@ -586,21 +590,9 @@ def test_without_the_flag_no_list_is_read(gh: Gh) -> None:
     assert all(call[1] != "list" for call in gh.calls)
 
 
-def test_the_refusal_messages_are_exact(gh: Gh) -> None:
-    gh.view["body"] = "Why.\n"
-    gh.view["author"] = {"login": "tbhb"}
-    with pytest.raises(SystemExit) as exc:
-        close.main(["pr", "close", "7", "--reason", "x"], env=ENV)
-    assert exc.value.code == (
-        "not closing: the pull request has no Opened-by line (a human's?)"
-    )
-    with pytest.raises(SystemExit) as exc:
-        close.main(["pr", "close", "7", "--reason", "x"], env={})
-    assert exc.value.code == "not closing: the caller isn't a recognized agent session"
-
-
 WORKER = "/opt/worker/bin/worker"
 ISSUE = ["issue", "close", "3", "--reason", "completed", "--comment", "Done."]
+PR_WORKFLOW = ["pr", "close", "7", "--reason", "Empty diff.", "--worker-workflow"]
 
 
 @dataclass
@@ -613,9 +605,8 @@ class Worker:
 
 
 @pytest.fixture
-def worker(monkeypatch: pytest.MonkeyPatch, gh: Gh) -> Worker:
+def worker(monkeypatch: pytest.MonkeyPatch) -> Worker:
     stub = Worker()
-    gh.view = {"state": "OPEN", "url": "https://github.com/tbhb-dev/tbhbdev/issues/3"}
 
     def refusal(registered: str | None) -> str | None:
         stub.asked.append(registered)
@@ -667,10 +658,13 @@ def test_the_worker_dry_run_prints_the_trailer(
     assert worker.asked == [WORKER]
 
 
-def test_an_unmatched_worker_flag_closes_nothing(gh: Gh, worker: Worker) -> None:
+@pytest.mark.parametrize("args", [[*ISSUE, "--worker-workflow"], PR_WORKFLOW])
+def test_an_unmatched_worker_flag_closes_nothing(
+    gh: Gh, worker: Worker, args: list[str]
+) -> None:
     worker.why = "no ancestor process runs the registered worker /w"
     with pytest.raises(SystemExit) as caught:
-        close.main([*ISSUE, "--worker-workflow", "w"], env={})
+        close.main([*args, "w"], env={})
     assert str(caught.value) == (
         "not closing: --worker-workflow needs the registered worker: "
         "no ancestor process runs the registered worker /w"
@@ -709,11 +703,16 @@ def test_no_session_and_no_flag_is_refused_as_before(gh: Gh, worker: Worker) -> 
     assert gh.calls == []
 
 
+@pytest.mark.parametrize(
+    ("args", "comment"),
+    [([*ISSUE, "--worker-workflow"], "Done."), (PR_WORKFLOW, "Empty diff.")],
+)
 def test_a_harness_session_keeps_its_generated_by_trailer(
-    gh: Gh, worker: Worker
+    gh: Gh, worker: Worker, args: list[str], comment: str
 ) -> None:
-    assert close.main([*ISSUE, "--worker-workflow", "w"], env=ENV) == 0
-    assert gh.calls[-1][-1] == f"Done.\n\n{trailer_line()}\n"
+    opened.record_opened(root(), ["tbhb-dev/tbhbdev#7"])
+    assert close.main([*args, "w"], env=ENV) == 0
+    assert gh.calls[-1][-1] == f"{comment}\n\n{trailer_line()}\n"
     assert worker.asked == []
 
 
@@ -725,16 +724,14 @@ def test_a_harness_session_without_the_flag_is_unchanged(
     assert worker.asked == []
 
 
-def test_a_pr_close_has_no_worker_path(gh: Gh, worker: Worker) -> None:
-    with pytest.raises(SystemExit) as caught:
-        close.build_parser("p").parse_args(
-            ["pr", "close", "7", "--reason", "r", "--worker-workflow", "w"]
-        )
-    assert caught.value.code == 2
-    with pytest.raises(SystemExit, match="isn't a recognized agent session"):
-        close.main(["pr", "close", "7", "--reason", "r"], env={})
-    assert worker.asked == []
-    assert gh.calls == []
+def test_a_registered_worker_closes_a_pr(gh: Gh, worker: Worker) -> None:
+    assert close.main([*PR_WORKFLOW, "plan-sync-worker"], env={}) == 0
+    assert gh.calls[-1][:3] == ["pr", "close", "7"]
+    assert gh.calls[-1][-1] == (
+        "Closed by a caller other than the opener.\n\nEmpty diff.\n\n"
+        "Closed-by: worker/plan-sync-worker\n"
+    )
+    assert worker.asked == [WORKER]
 
 
 def test_the_parser_reads_the_worker_workflow() -> None:

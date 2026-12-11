@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 type BazelShutdown = dict[Path, tuple[str, tuple[int, int] | None]]
 SETUP_STEPS = ("cli_bundle", "worktree", "hooks", "caches", "harness_start")
+GIT_TRACE_FILE = "git.trace"
+TIMEOUT_EXIT = 124
 
 
 @dataclass
@@ -42,6 +44,8 @@ class Run:
     model_seconds: float | None = None
     publication_seconds: float | None = None
     end_reason: tuple[int, str] | None = None
+    # Which step set the exit status: "harness", "wrapper" or "gate".
+    exit_producer: str = "wrapper"
 
     @contextmanager
     def measure_setup(self, step: str) -> Generator[None]:

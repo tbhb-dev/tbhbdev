@@ -30,7 +30,6 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
         "pgbouncer",
         "postgres-exporter",
         "pgbouncer-exporter",
-        "alloy",
         "ts",
     }
     assert set(compose["services"]) == expected_services
@@ -45,6 +44,14 @@ def test_services_are_hardened(compose: dict[str, Any]) -> None:
             assert "no-new-privileges:true" in service["security_opt"]
         if name not in LOCALLY_BUILT_SERVICES:
             assert IMAGE_DIGEST_RE.fullmatch(service["image"])
+
+
+def test_every_service_takes_oom_score_adj_from_a_variable(
+    compose: dict[str, Any],
+) -> None:
+    for name, service in compose["services"].items():
+        prefix = "POSTGRES_" + name.upper().replace("-", "_")
+        assert service["oom_score_adj"] == f"${{{prefix}_OOM_SCORE_ADJ:-0}}", name
 
 
 def test_images_are_pinned_by_real_digest(compose: dict[str, Any]) -> None:
@@ -69,7 +76,7 @@ def test_no_image_pins_an_all_zero_digest(compose: dict[str, Any]) -> None:
 
 def test_postgres_uses_the_locally_built_image_tag(compose: dict[str, Any]) -> None:
     postgres = compose["services"]["postgres"]
-    assert postgres["image"] == "shared-postgres:17"
+    assert postgres["image"] == "shared-postgres:19"
     assert LOCAL_IMAGE_RE.fullmatch(postgres["image"])
     assert "@" not in postgres["image"]
     assert postgres["pull_policy"] == "never"
@@ -125,41 +132,9 @@ def test_exporters_depend_on_their_targets(compose: dict[str, Any]) -> None:
     assert "pgbouncer" in pgb_exporter["depends_on"]
 
 
-def test_alloy_mounts_config(compose: dict[str, Any]) -> None:
-    alloy = compose["services"]["alloy"]
-    assert "./config.alloy:/etc/alloy/config.alloy:ro" in alloy["volumes"]
-    assert (APP / "config.alloy").is_file()
-
-
-def test_alloy_has_a_writable_volume_at_its_storage_path(
-    compose: dict[str, Any],
-) -> None:
-    alloy = compose["services"]["alloy"]
-    storage = next(
-        arg.split("=", 1)[1]
-        for arg in alloy["command"]
-        if arg.startswith("--storage.path=")
-    )
-    mounts = {
-        volume["target"]: volume
-        for volume in alloy["volumes"]
-        if isinstance(volume, dict)
-    }
-    assert storage in mounts
-    assert mounts[storage]["type"] == "volume"
-    assert not mounts[storage].get("read_only")
-    assert mounts[storage]["source"] in compose["volumes"]
-    assert alloy["cap_drop"] == ["ALL"]
-
-
-def test_alloy_runs_as_the_image_owner_of_its_storage(
-    compose: dict[str, Any],
-) -> None:
-    # The image owns its storage directories as 473:473 with mode 0770, and
-    # root cannot override that mode once every capability is dropped.
-    alloy = compose["services"]["alloy"]
-    assert alloy["user"] == "473:473"
-    assert alloy["cap_drop"] == ["ALL"]
+def test_exporters_advertise_their_ports_to_host_alloy(compose: dict[str, Any]) -> None:
+    assert compose["services"]["postgres-exporter"]["expose"] == ["9187"]
+    assert compose["services"]["pgbouncer-exporter"]["expose"] == ["9127"]
 
 
 def test_ts_sidecar_forwards_pgbouncer(compose: dict[str, Any]) -> None:

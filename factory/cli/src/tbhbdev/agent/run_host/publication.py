@@ -1,5 +1,7 @@
 """Verify build publication and publish successful review results."""
 
+import json
+from contextlib import suppress
 from pathlib import Path
 
 import httpx2
@@ -7,7 +9,13 @@ import httpx2
 from tbhbdev.agent import credentials, push, rescue, review_post
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.run_host import publication_plan, republish
-from tbhbdev.agent.run_host.state import Prepared, Run, RunInterruptedError
+from tbhbdev.agent.run_host.state import (
+    GIT_TRACE_FILE,
+    TIMEOUT_EXIT,
+    Prepared,
+    Run,
+    RunInterruptedError,
+)
 from tbhbdev.pull_request.draft import DRAFT
 from tbhbdev.support.github import tls as github_tls
 
@@ -112,10 +120,16 @@ def read_pull_number(run: Run, branch: str) -> str | None:
     return publication_plan.pull_number(record)
 
 
-def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
+def record_pull_request(run: Run, branch: str) -> str | None:
+    """Write the `pr` file: a number, `none` for no PR, `unknown` for a failed read."""
     number = read_pull_number(run, branch)
+    run.files.write("pr", "unknown" if number is None else number or "none")
+    return number
+
+
+def require_pull_request(run: Run, prepared: Prepared, branch: str) -> int:
+    number = record_pull_request(run, branch)
     if number:
-        run.files.write("pr", number)
         return 0
     if number is None:
         reason = f"cannot verify {branch}"
@@ -210,6 +224,67 @@ def _missing_commit_result(run: Run, prepared: Prepared) -> int:
     return NO_COMMIT
 
 
+def report_push_failure(run: Run, prepared: Prepared, rc: int, detail: str) -> int:
+    """Report the last push from this workspace and any affected-tests timeout."""
+    sessions: set[object] = set()
+    latest = None
+    hook = None
+    attempt = "run never pushed"
+    with (
+        suppress(FileNotFoundError),
+        (run.tmpdir / GIT_TRACE_FILE).open(encoding="utf-8", errors="replace") as trace,
+    ):
+        for line in trace:
+            try:
+                row: dict[str, object] = json.loads(line)
+            except json.JSONDecodeError:
+                # Shutdown can interrupt a write to the trace.
+                continue
+            session = row.get("sid")
+            match row.get("event"):
+                case "def_repo" if row.get("worktree") == prepared.paths.worktree:
+                    sessions.add(session)
+                case "cmd_name" if row.get("name") == "push" and session in sessions:
+                    latest, hook = session, None
+                    attempt = "git push did not finish"
+                case "child_start" if (
+                    session == latest and row.get("hook_name") == "pre-push"
+                ):
+                    hook = row.get("child_id")
+                case "child_exit" if (
+                    session == latest
+                    and hook == row.get("child_id")
+                    and row.get("code")
+                ):
+                    attempt = "the guard refused git push"
+                case "exit" if (
+                    session == latest and attempt == "git push did not finish"
+                ):
+                    attempt = (
+                        "git push failed" if row.get("code") else "git push succeeded"
+                    )
+                case _:
+                    continue
+    heading = "run timed out" if rc == TIMEOUT_EXIT else "push failed"
+    reason = f"{heading}: {attempt} ({detail})"
+    stage_status = ""
+    prefix = "preflight: affected-tests "
+    with (
+        suppress(OSError),
+        run.files.path("log").open(encoding="utf-8", errors="replace") as log,
+    ):
+        for line in log:
+            if line.startswith(prefix):
+                stage_status = line.removeprefix(prefix).strip()
+    if stage_status.startswith("timed out") or (
+        rc == TIMEOUT_EXIT and stage_status == "started"
+    ):
+        reason += " (affected-tests timed out)"
+    run.end_reason = (rc, reason)
+    run.files.write("log", f"{reason}\n")
+    return rc
+
+
 def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     head = run.files.path("head")
     # A recorded commit needs its push and pull request even without --expect-commit.
@@ -233,5 +308,4 @@ def require_commit(run: Run, prepared: Prepared, rc: int) -> int:
     ):
         return status
     reason = "cannot verify" if published is None else "build commit missing from"
-    run.files.write("log", f"push failed: {reason} {branch} on origin\n")
-    return NO_PUSH
+    return report_push_failure(run, prepared, NO_PUSH, f"{reason} {branch} on origin")

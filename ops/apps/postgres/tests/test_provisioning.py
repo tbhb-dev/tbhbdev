@@ -13,7 +13,6 @@ APP = Path(__file__).parents[1]
 PROVISION_SQL = APP / "provision.sql"
 PROVISION_SH = APP / "provision.sh"
 PROVISION_ENV = APP / "provision.env"
-VERIFY_SH = APP / "verify-provisioning.sh"
 
 DATABASES = {
     "temporal": ("temporal", ["temporal"]),
@@ -52,6 +51,29 @@ def test_provision_sql_databases_grants_and_revokes() -> None:
         )
 
 
+def test_provision_sql_pins_extensions_and_scopes_graph_search_path() -> None:
+    sql = PROVISION_SQL.read_text(encoding="utf-8")
+    database_sections = re.split(r"^\\connect (\w+)\n", sql, flags=re.MULTILINE)
+    extensions = {}
+    for database, section in zip(
+        database_sections[1::2], database_sections[2::2], strict=True
+    ):
+        statements = re.findall(r"^CREATE EXTENSION .*;$", section, re.MULTILINE)
+        if statements:
+            extensions[database] = statements
+
+    assert extensions == {
+        "graph": [
+            "CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';",
+            "CREATE EXTENSION IF NOT EXISTS pg_textsearch VERSION '1.6.1';",
+        ],
+    }
+    assert re.findall(r"^ALTER ROLE .*search_path.*;$", sql, re.MULTILINE) == [
+        f'ALTER ROLE {role} IN DATABASE graph SET search_path = ag_catalog, "$user", public;'
+        for role in DATABASES["graph"][1]
+    ]
+
+
 def test_provision_sql_logins_limits_timeouts_and_infra() -> None:
     sql = PROVISION_SQL.read_text(encoding="utf-8")
     assert "SET password_encryption = 'scram-sha-256';" in sql
@@ -82,6 +104,29 @@ def test_provision_sql_logins_limits_timeouts_and_infra() -> None:
 
     for client in ("factory", "gateway", "graph"):
         assert re.search(rf"\('{client}_ro',[^)]*,\s*true\)", sql)
+
+
+def test_provision_sql_grants_app_and_ro_roles_on_tables() -> None:
+    sql = PROVISION_SQL.read_text(encoding="utf-8")
+    for client in ("factory", "gateway", "graph"):
+        block = re.search(rf"\\connect {client}\n(.*?)(?=\\connect|\Z)", sql, re.DOTALL)
+        assert block
+        body = block.group(1)
+        owner, app, ro = f"{client}_owner", f"{client}_app", f"{client}_ro"
+        assert f"GRANT USAGE ON SCHEMA public TO {app}, {ro};" in body
+        assert (
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public "
+            f"TO {app};"
+        ) in body
+        assert f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {ro};" in body
+        assert (
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA public "
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {app};"
+        ) in body
+        assert (
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {owner} IN SCHEMA public "
+            f"GRANT SELECT ON TABLES TO {ro};"
+        ) in body
 
 
 def _make_fake_psql(
@@ -199,10 +244,3 @@ def test_provision_sh_does_not_write_userlist_when_psql_fails(tmp_path: Path) ->
 def test_postgres_gitignore_ignores_secrets() -> None:
     gitignore = (APP / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "/.secrets/" in gitignore
-
-
-def test_verify_sh_checks_idempotent_provisioning() -> None:
-    text = VERIFY_SH.read_text(encoding="utf-8")
-    assert "provision.sh" in text
-    assert "pg_database" in text
-    assert "pg_authid" in text

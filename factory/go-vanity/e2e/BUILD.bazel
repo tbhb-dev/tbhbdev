@@ -10,7 +10,10 @@ repo_files(visibility = ["//factory/go-vanity:__pkg__"])
 # The deploys' pre- and post-deploy check against a deployed Worker.
 js_binary(
     name = "check",
-    data = ["check.mjs"],
+    data = [
+        "check.mjs",
+        "//factory/go-vanity:vanity",
+    ],
     entry_point = "main.mjs",
     visibility = ["//factory/go-vanity:__pkg__"],
 )

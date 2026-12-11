@@ -4,10 +4,13 @@
 #   tbhbops play nats-smoke --limit 'nats:nats_storage' --apply
 # It changes the servers, so a check run refuses. It needs the two operator
 # credentials as files in the controller's 1Password: one account user for the
-# messages and one for the backup. Set nats_smoke_op_account, nats_smoke_user_ref
-# and nats_smoke_backup_ref in the inventory. The play takes no credential as an
+# messages and one for the backup. The operator vault holds them, and the apply
+# path's Connect token must not read that vault, so the operator's own session
+# reads them with op. Set nats_smoke_op_account, nats_smoke_user_ref and
+# nats_smoke_backup_ref in the inventory. The play takes no credential as an
 # argument, writes each to a private file on the first voter, and removes the files
-# on every exit path.
+# on every exit path. The health port listens on loopback, so each health check
+# runs on its own server.
 - name: Require every server of the cluster to be healthy
   hosts: nats:nats_storage
   gather_facts: false
@@ -30,7 +33,7 @@
 
     - name: Check the server health
       ansible.builtin.uri:
-        url: http://{{ nats_bind_addr }}:8222/healthz
+        url: http://127.0.0.1:8222/healthz
         status_code: 200
 
 - name: Smoke test the cluster

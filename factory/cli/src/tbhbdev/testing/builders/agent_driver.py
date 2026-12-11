@@ -1,17 +1,25 @@
 """Executable transport fakes; all state belongs to the test directory."""
 
+import io
 import json
 import os
 import shlex
 import subprocess  # nosec B404
 import sys
+import tarfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from tbhbdev import secrets, userconfig, version
 from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
-from tbhbdev.agent.decisions.remote import remote_run
+from tbhbdev.agent.decisions import runfiles_names as files
+from tbhbdev.agent.decisions.remote.remote_shell import (
+    ENSURE_RUN_DIR,
+    owned,
+    socket_root,
+)
+from tbhbdev.agent.decisions.remote_host import program
 from tbhbdev.agent.launch import ship
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.support import ssh
@@ -24,9 +32,11 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Host, Settings
+    from tbhbdev.agent.transport import Inputs
 
 BODY = """\
 import base64
+import io
 import json
 import os
 import shlex
@@ -210,11 +220,43 @@ def send_inputs(
     host: Host,
     run: Run,
     _bundle: bytes,
-    inputs: transport.Inputs,
+    inputs: Inputs,
     timeout: float,
     _scan_config: str,
 ) -> None:
-    transport.stream(config, host, run.name, inputs=inputs, timeout=timeout)
+    # The fake host has no bundle: it claims the name and unpacks the inputs.
+    entries = {files.REQUEST: inputs.request, files.PROMPT: inputs.prompt}
+    if inputs.schema is not None:
+        entries[files.SCHEMA] = inputs.schema
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        for suffix, text in entries.items():
+            info = tarfile.TarInfo(run.name + suffix)
+            info.mode, info.size = 0o600, len(text.encode())
+            archive.addfile(info, io.BytesIO(text.encode()))
+    name = run.name
+    script = (
+        socket_root(config.sockets_dir)
+        + f"""tmux_state has-session ag-{name}
+test "$present" -eq 0 || exit 73
+"""
+        + ENSURE_RUN_DIR
+        + f"""IFS= read -r given || exit 73
+set -C
+for p in "$d/{name}."*; do
+    if test -e "$p" || test -L "$p"; then exit 73; fi
+done
+( printf '%s\\n' "$given" > "$d/{name}{files.OWNER}" ) || exit 73
+tar -xf - -C "$d"
+"""
+    )
+    transport.shell(
+        config,
+        host,
+        script,
+        transport.Stdin(inputs.owner, buffer.getvalue()),
+        timeout=timeout,
+    )
 
 
 def start_run(
@@ -225,8 +267,18 @@ def start_run(
     *,
     steer: bool = False,
 ) -> tuple[str, ...]:
-    host = next(item for item in agent_settings.load().hosts if item.name == host_name)
-    return remote_run.start(name, sockets_dir, host, steer=steer)
+    host = next(h for h in agent_settings.load().hosts if h.name == host_name)
+    command = shlex.join(("agent", "run-host", name, "--host", host_name, "--owned"))
+    if steer:
+        command += " --steer"
+    return (
+        "/bin/sh",
+        "-c",
+        owned(name)
+        + socket_root(sockets_dir)
+        + f'tmux -S "$s/agents" -f /dev/null new-session -d -s ag-{name} '
+        + f"{program(host)} {command}",
+    )
 
 
 def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Remote:

@@ -12,6 +12,11 @@ allow:
 
 vendors:
   cobra: {in: github.com/spf13/cobra}
+  nats:
+    in:
+      - github.com/nats-io/nats.go
+      - github.com/nats-io/nats.go/**
+      - github.com/nats-io/nats-server/v2/server
   support: {in: go.tbhb.dev/tbhbdev/factory/support/**}
 
 components:
@@ -20,19 +25,25 @@ components:
   # Wiring: main and the process binding.
   wiring: {in: [cmd/*, internal/cli]}
   # Command leaves: one package per leaf.
-  leaf: {in: internal/cmd/*}
+  leaf: {in: [internal/cmd/healthcheck, internal/cmd/version]}
+  serve: {in: internal/cmd/serve}
   # Adapters: transport implementations.
   adapter: {in: internal/adapters/httpserver}
   httpin: {in: internal/adapters/httpin}
+  jetstream: {in: internal/adapters/jetstream}
   # Domain: state and policy with no transport.
   domain: {in: internal/domain/health}
   intake: {in: internal/domain/intake}
+  redelivery: {in: internal/domain/redelivery}
 
 deps:
-  wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support]}
+  wiring: {mayDependOn: [wiring, leaf, serve], canUse: [cobra, support]}
   leaf: {mayDependOn: [adapter], canUse: [support]}
+  serve: {mayDependOn: [adapter], canUse: [support]}
   adapter: {mayDependOn: [adapter, domain]}
-  httpin: {mayDependOn: [intake, public]}
+  httpin: {mayDependOn: [intake, public], canUse: [support]}
+  jetstream: {mayDependOn: [domain, intake, public], canUse: [nats]}
   domain: {mayDependOn: [domain]}
-  intake: {mayDependOn: [public]}
+  intake: {mayDependOn: [public], canUse: [support]}
+  redelivery: {mayDependOn: [redelivery]}
   public: {mayDependOn: [public]}

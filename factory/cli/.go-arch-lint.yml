@@ -15,6 +15,13 @@ vendors:
   github_support: {in: go.tbhb.dev/tbhbdev/factory/support/github}
   rapid: {in: pgregory.net/rapid}
   cobra: {in: github.com/spf13/cobra}
+  content:
+    in:
+      - go.tbhb.dev/tbhbdev/factory/content/attribute
+      - go.tbhb.dev/tbhbdev/factory/content/edit
+      - go.tbhb.dev/tbhbdev/factory/content/kind
+      - go.tbhb.dev/tbhbdev/factory/content/ref
+      - go.tbhb.dev/tbhbdev/factory/content/write
   support:
     in:
       - go.tbhb.dev/tbhbdev/factory/support/command
@@ -24,12 +31,16 @@ vendors:
   testkit: {in: go.tbhb.dev/tbhbdev/factory/support/testkit}
 
 components:
+  agent: {in: internal/domain/agent}
   cli: {in: internal/cli}
+  contentports: {in: internal/contentports}
   contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
   cuevet: {in: internal/adapters/cuevet}
+  cmdreview: {in: internal/cmd/review}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
+  githubcontent: {in: internal/adapters/githubcontent}
   githubrepo: {in: internal/adapters/githubrepo}
   gometrics: {in: cmd/gometrics}
   main: {in: cmd/tbhbdev-next}
@@ -38,12 +49,16 @@ components:
   worktree: {in: internal/adapters/worktree}
 
 deps:
-  cli: {mayDependOn: [cli, worktree], canUse: [cobra, support, support_digest]}
+  agent: {mayDependOn: [agent]}
+  cli: {mayDependOn: [cli, contentports, worktree], canUse: [cobra, support, support_digest]}
+  contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
+  cmdreview: {mayDependOn: [cmdreview], canUse: [content]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
   e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
+  githubcontent: {mayDependOn: [githubcontent, contentports], canUse: [github, github_support]}
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   main: {mayDependOn: [main, cli]}

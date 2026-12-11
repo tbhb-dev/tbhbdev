@@ -865,6 +865,280 @@ jobs:
           path: design-report.md
           if-no-files-found: error
 
+  # The TypeScript and web checks run when a change touches the web workspace,
+  # the generated client and its contract, the design system, the shared
+  # TypeScript rules, or the toolchain pins they build with.
+  web-scope:
+    name: web-scope
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.scope.outputs.web }}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide whether the change reaches the web checks
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          base=$(git merge-base -- "$BASE_SHA" "$HEAD_SHA")
+          web=false
+          changed=$(git diff --name-only "$base" "$HEAD_SHA")
+          if grep -Eq \
+            -e '^factory/(web|bff|bff-clients/typescript)/' \
+            -e '^lib/design/' \
+            -e '^lib/rules/(typescript|tokens)/' \
+            -e '^(MODULE\.bazel(\.lock)?|mise\.(toml|lock)|\.bazelrc|\.bazelversion)$' \
+            -e '^\.github/(actions/|workflows/ci\.yml$)' \
+            <<<"$changed"; then
+            web=true
+          fi
+          echo "web=$web" >>"$GITHUB_OUTPUT"
+
+  # Reproducible checks: every input is in the repository, so Bazel caches the
+  # results. The network-backed audit runs apart, in web-audit.
+  web-checks:
+    name: web-checks
+    needs: web-scope
+    if: needs.web-scope.outputs.web == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: ${{ github.event_name == 'merge_group' }}
+          targets: ""
+
+      - name: Use the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+
+      # Each check below runs even when an earlier one failed, so one run
+      # names every broken check.
+      - name: Check that the generated client matches its contract
+        run: |
+          bazel test --config=ci --remote_download_toplevel --test_output=errors \
+            //factory/bff-clients/typescript:schema_diff_test
+
+      - name: Check types
+        if: ${{ !cancelled() }}
+        run: |
+          bazel test --config=ci --remote_download_toplevel --test_output=errors \
+            //factory/bff-clients/typescript:tsc_test \
+            //factory/web:tsc_test
+
+      # Frozen installation fails when a lock no longer matches its manifests.
+      - name: Check the pnpm locks for drift
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          status=0
+          for dir in factory/web factory/bff-clients/typescript lib/design; do
+            bazel run --config=ci -- @pnpm//:pnpm --dir "$GITHUB_WORKSPACE/$dir" \
+              install --frozen-lockfile --lockfile-only || status=1
+          done
+          git diff --exit-code -- '*/pnpm-lock.yaml' || status=1
+          exit "$status"
+
+      - name: Run the lint, unit, and browser tests
+        if: ${{ !cancelled() }}
+        run: |
+          bazel test --config=ci --remote_download_toplevel --test_output=errors \
+            //factory/bff-clients/typescript:vitest_test \
+            //factory/web:biome_test \
+            //factory/web:eslint_test \
+            //factory/web:vitest_test \
+            //factory/web:playwright_test
+
+      # Initial route assets are the unique scripts and stylesheets that the
+      # built index page loads, gzipped at level 9 (web-024).
+      - name: Check the bundle budget
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          REPORT: ${{ runner.temp }}/web-bundle-budget.md
+          JS_LIMIT: "204800"
+          CSS_LIMIT: "51200"
+        run: |
+          bazel build --config=ci --remote_download_toplevel //factory/web:dist
+          dist=$(bazel info --config=ci bazel-bin)/factory/web/dist
+          assets=$(grep -Eo '(src|href)="[^"]+\.(js|css)"' "$dist/index.html" |
+            sed -E 's/^[a-z]+="\/?//; s/"$//' | LC_ALL=C sort -u)
+          if [[ -z $assets ]]; then
+            echo '::error::The built index page loads no script or stylesheet.'
+            exit 1
+          fi
+          js=0 css=0
+          {
+            printf '| Asset | Gzip bytes |\n| --- | ---: |\n'
+            while IFS= read -r asset; do
+              size=$(gzip -9 -n -c "$dist/$asset" | wc -c | tr -d ' ')
+              printf '| %s | %s |\n' "$asset" "$size"
+              case $asset in
+                *.js) js=$((js + size)) ;;
+                *.css) css=$((css + size)) ;;
+              esac
+            done <<<"$assets"
+            printf '\n| Budget | Bytes | Limit |\n| --- | ---: | ---: |\n'
+            printf '| JavaScript | %s | %s |\n| CSS | %s | %s |\n' "$js" "$JS_LIMIT" "$css" "$CSS_LIMIT"
+          } >"$REPORT"
+          cat "$REPORT" >>"$GITHUB_STEP_SUMMARY"
+          if ((js > JS_LIMIT || css > CSS_LIMIT)); then
+            echo "::error::Over budget: $js JavaScript bytes (limit $JS_LIMIT), $css CSS bytes (limit $CSS_LIMIT)."
+            exit 1
+          fi
+
+      - name: Gather the test traces
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          TRACES: ${{ runner.temp }}/web-test-traces
+        run: |
+          testlogs=$(bazel info --config=ci bazel-testlogs)
+          mkdir -p "$TRACES/factory/web" "$TRACES/factory/bff-clients/typescript"
+          cp -RL "$testlogs/factory/web/." "$TRACES/factory/web/" || true
+          cp -RL "$testlogs/factory/bff-clients/typescript/." "$TRACES/factory/bff-clients/typescript/" || true
+
+      - name: Upload the test traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: web-test-traces
+          path: ${{ runner.temp }}/web-test-traces
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload the bundle budget report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: web-bundle-budget
+          path: ${{ runner.temp }}/web-bundle-budget.md
+          retention-days: 7
+          if-no-files-found: error
+
+  # The advisory database changes without any input changing, so the audit
+  # needs the network and its answer is kept apart from the checks above.
+  web-audit:
+    name: web-audit
+    needs: web-scope
+    if: needs.web-scope.outputs.web == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          cache-save: false
+          targets: ""
+
+      - name: Use the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+
+      - name: Audit the locked dependencies
+        shell: bash
+        env:
+          REPORT: ${{ runner.temp }}/web-audit-report.txt
+        run: |
+          for dir in factory/web factory/bff-clients/typescript lib/design; do
+            printf '== %s ==\n' "$dir"
+            bazel run --config=ci @tbhb_rules_typescript//:pnpm_audit -- --dir "$dir" || echo "audit failed: $dir"
+          done 2>&1 | tee "$REPORT"
+          # Any failed audit names its directory in the report.
+          if grep -q '^audit failed: ' "$REPORT"; then
+            exit 1
+          fi
+
+      - name: Upload the audit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: web-audit-report
+          path: ${{ runner.temp }}/web-audit-report.txt
+          retention-days: 7
+          if-no-files-found: error
+
+  otlp-metric:
+    name: otlp-metric
+    # Runs on this repository's own events: a fork has no workload identity.
+    # It is not a conclusion need, so an unreachable Alloy never blocks a merge.
+    if: >-
+      vars.O11Y_OTLP_ENDPOINT != '' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Join the tailnet as tag:ci
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CI_CLIENT_ID }}
+          audience: ${{ vars.TS_CI_AUDIENCE }}
+          tags: tag:ci
+
+      - name: Send one test metric to Alloy
+        env:
+          ENDPOINT: ${{ vars.O11Y_OTLP_ENDPOINT }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          now=$(date +%s)000000000
+          curl --fail --silent --show-error --max-time 30 \
+            --header 'Content-Type: application/json' \
+            --data @- "$ENDPOINT/v1/metrics" <<EOF
+          {"resourceMetrics": [{
+            "resource": {"attributes": [
+              {"key": "service.name", "value": {"stringValue": "ci"}}]},
+            "scopeMetrics": [{"metrics": [{
+              "name": "ci_test_metric",
+              "gauge": {"dataPoints": [{
+                "timeUnixNano": "$now",
+                "asInt": "1",
+                "attributes": [
+                  {"key": "run_id", "value": {"stringValue": "$RUN_ID"}}]}]}}]}]}]}
+          EOF
+
   conclusion:
     name: conclusion
     if: always() && github.event_name != 'push'
@@ -878,6 +1152,9 @@ jobs:
       - pr-size
       - release-assets
       - release-run
+      - web-audit
+      - web-checks
+      - web-scope
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -898,6 +1175,9 @@ jobs:
             (.value.result == "skipped" and (
               (.key == "pr-size" and $event != "pull_request") or
               (.key == "design-report" and $event == "workflow_dispatch") or
+              (.key == "web-scope" and $event == "workflow_dispatch") or
+              ((.key == "web-checks" or .key == "web-audit") and
+                $needs."web-scope".outputs.web != "true") or
               (.key == "cli-coverage" and
                 $needs."affected-targets".outputs.cli != "true")
             ))

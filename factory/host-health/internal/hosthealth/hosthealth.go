@@ -15,6 +15,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
@@ -33,6 +34,7 @@ const (
 	certificateCommand = "certificate"
 	statusCommand      = "status"
 	usage              = "usage: host-health -host NAME [-address HOST:PORT] [-health-address HOST:PORT] " +
+		"[--disk-mount DIR]... [--otel-endpoint URL] [--otel-interval DURATION] " +
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE [-renew-url URL -renew-root FILE]]\n" +
 		"       host-health schedule apply -hosts NAME,NAME... [-path DIR] [-address HOST:PORT] " +
 		"[-tls-ca FILE] [-tls-cert FILE -tls-key FILE]"
@@ -58,6 +60,10 @@ type config struct {
 
 	renewURL  string
 	renewRoot string
+
+	otelEndpoint string
+	diskMounts   []string
+	otelInterval time.Duration
 }
 
 // Run serves until ctx ends, drains within 30 seconds, and returns the process exit code.
@@ -96,6 +102,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	workerFlags.StringVar(&cfg.host, "host", "", "host name that selects the host-health-<host> task queue")
 	workerFlags.StringVar(&cfg.renewURL, "renew-url", "", "renew endpoint of the CA, with -renew-root and -tls-cert")
 	workerFlags.StringVar(&cfg.renewRoot, "renew-root", "", "PEM file of the only root of a renewed chain")
+	workerFlags.StringArrayVar(&cfg.diskMounts, "disk-mount", nil, "additional disk mount to check, repeatable")
+	workerFlags.StringVar(&cfg.otelEndpoint, "otel-endpoint", "", "OpenTelemetry collector base URL for OTLP/HTTP")
+	workerFlags.DurationVar(&cfg.otelInterval, "otel-interval", metricInterval, "OpenTelemetry metric export interval")
 
 	sweepFlags := sweep.Flags()
 	sweepFlags.StringVar(&cfg.hosts, "hosts", "", "comma-separated host names of the sweep")
@@ -156,7 +165,7 @@ func report(writer output.Writer, err error, code int) int {
 }
 
 // parseFlags accepts the single-dash long options used by deployment callers.
-// Every option takes a string, which may itself start with a dash.
+// Every option takes a value, which may itself start with a dash.
 func parseFlags(cmd *cobra.Command, args []string) bool {
 	args = slices.Clone(args)
 	for index := 0; index < len(args); index++ {

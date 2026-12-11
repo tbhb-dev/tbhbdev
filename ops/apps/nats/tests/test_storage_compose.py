@@ -122,11 +122,17 @@ def test_a_writable_or_root_mount_is_found() -> None:
         assert _violations(service) == ["volumes"]
 
 
-def _boot(tmp_path: Path, *, addresses: str, docker_status: int = 0) -> tuple[int, str]:
+def _boot(
+    tmp_path: Path, *, addresses: str, docker_ready_after: int = 0
+) -> tuple[int, str]:
+    calls = tmp_path / "calls"
     for name, body in {
         "ip": f"printf '%s\\n' '{addresses}'",
         "sleep": "exit 0",
-        "docker": f'echo docker "$@" >> {tmp_path}/calls\nexit {docker_status}',
+        "docker": (
+            f'echo docker "$@" >> "{calls}"\n'
+            f'[ "$(wc -l < "{calls}")" -gt {docker_ready_after} ]'
+        ),
     }.items():
         tool = tmp_path / name
         tool.write_text(f"#!/bin/sh\n{body}\n")
@@ -139,8 +145,8 @@ def _boot(tmp_path: Path, *, addresses: str, docker_status: int = 0) -> tuple[in
         capture_output=True,
         text=True,
         check=False,
+        timeout=10,
     )
-    calls = tmp_path / "calls"
     return run.returncode, calls.read_text() if calls.exists() else ""
 
 
@@ -158,6 +164,20 @@ def test_the_boot_script_gives_up_when_the_address_never_appears(
     assert (status, calls) == (1, "")
 
 
+@pytest.mark.parametrize(
+    ("ready_after", "exit_status", "starts"), [(2, 0, 3), (60, 1, 60)]
+)
+def test_the_boot_script_retries_docker_within_the_boot_window(
+    tmp_path: Path, ready_after: int, exit_status: int, starts: int
+) -> None:
+    status, calls = _boot(
+        tmp_path,
+        addresses=f"    inet {ADDRESS}/24 scope global wg0",
+        docker_ready_after=ready_after,
+    )
+    assert (status, calls) == (exit_status, "docker start nats\n" * starts)
+
+
 def test_the_restart_task_restarts_the_container_by_name() -> None:
     tasks = yaml.safe_load((ROLE / "tasks/restart_storage.yml").read_text())
     argv = tasks[0]["ansible.builtin.command"]["argv"]
@@ -166,8 +186,7 @@ def test_the_restart_task_restarts_the_container_by_name() -> None:
 
 
 def _storage_config_vars() -> dict[str, str]:
-    tasks = yaml.safe_load((ROLE / "tasks/storage.yml").read_text())
-    (task,) = (t for t in tasks if t["name"] == "storage | Render the server config")
+    (task,) = yaml.safe_load((ROLE / "tasks/render_storage.yml").read_text())
     return {name: f"{name}-value" for name in task["vars"]} | {
         "routes": [],
         "accounts": {},
@@ -175,11 +194,12 @@ def _storage_config_vars() -> dict[str, str]:
 
 
 def test_the_storage_config_is_private_to_the_container_user() -> None:
-    tasks = yaml.safe_load((ROLE / "tasks/storage.yml").read_text())
-    (task,) = (t for t in tasks if t["name"] == "storage | Render the server config")
+    (task,) = yaml.safe_load((ROLE / "tasks/render_storage.yml").read_text())
     template = task["ansible.builtin.template"]
     assert template["mode"] == "0600"
     assert template["owner"] == "{{ nats_container_id }}"
+    assert task["no_log"] is True
+    assert task["diff"] is False
 
 
 def test_the_storage_config_leaves_logging_to_the_default_stderr_logger() -> None:
@@ -255,3 +275,17 @@ def test_the_single_config_has_jetstream_on_and_no_routes() -> None:
     assert task["vars"]["node_class"] == "single"
     assert task["vars"]["routes"] == []
     assert task["vars"]["store_dir"] == "/data/jetstream"
+
+
+def test_the_ownership_step_uses_the_volume_name_compose_creates() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/single.yml").read_text())
+    (task,) = (
+        t
+        for t in tasks
+        if t["name"] == "single | Give the container user the data volume"
+    )
+    # Compose prefixes a volume with its project name, which is the container name.
+    assert (
+        "{{ nats_container_name }}_{{ nats_container_name }}-data:/data"
+        in task["ansible.builtin.command"]["argv"]
+    )

@@ -10,8 +10,11 @@ allow:
   deepScan: false  # deep scanning runs the go command; the test has none
 
 components:
+  githubapp: {in: githubapp}
   session: {in: session}
 
 deps:
+  githubapp:
+    mayDependOn: [githubapp]
   session:
     mayDependOn: [session]

@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Render and run Caddy for one environment
+    options:
+      caddy_sites_file:
+        type: path
+        required: true
+        description: Controller path to the environment's sites.yaml.
