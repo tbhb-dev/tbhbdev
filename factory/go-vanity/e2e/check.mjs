@@ -8,8 +8,12 @@
 // WORKER_VERSION_ID in Go-Vanity-Worker-Version, so a check that reached the
 // old version fails.
 //
+// Every module the Worker lists must answer its go-import meta.
+//
 // main.mjs runs it; check.test.mjs runs it against the Worker's own entry
 // point.
+
+import { MODULES } from "../src/vanity.ts";
 
 // Runs the check against env's Worker and returns the exit status, writing
 // progress to out.log and failures to out.error.
@@ -67,10 +71,11 @@ export async function run(env, out = console) {
     location: "https://github.com/tbhb-dev",
   });
   await expect("an unknown module is not found", "/nope?go-get=1", 404);
-  await expect("go get finds a module", "/ascm/internal?go-get=1", 200, {
-    contains:
-      '<meta name="go-import" content="go.tbhb.dev/ascm git https://github.com/tbhb-dev/ascm">',
-  });
+  for (const name of MODULES) {
+    await expect(`go get finds ${name}`, `/${name}?go-get=1`, 200, {
+      contains: `<meta name="go-import" content="go.tbhb.dev/${name} git https://github.com/tbhb-dev/${name}">`,
+    });
+  }
   await expect("a package redirects to pkg.go.dev", "/ascm/internal", 302, {
     location: "https://pkg.go.dev/go.tbhb.dev/ascm/internal",
   });

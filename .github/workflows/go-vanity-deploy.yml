@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: go-vanity-deploy
+
+# A merge to main that changes factory/go-vanity deploys the Worker behind the
+# go.tbhb.dev host, so the live module list matches main. Staging deploys
+# first, and its pre- and post-deploy checks request every module in vanity.ts.
+# Production deploys only when staging passes, and fails if a module doesn't
+# answer its go-import meta.
+#
+# Each environment holds its own CLOUDFLARE_ACCOUNT_ID and
+# CLOUDFLARE_API_TOKEN secrets, and its WORKER_URL variable. Restrict both
+# deployment environments to main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - factory/go-vanity/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize the staging and production pair across revisions.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: go-vanity-staging
+    env:
+      DEPLOY_ENV: stg
+    steps: &deploy_steps
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bazel
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          targets: ""
+
+      - name: Configure the deployment target
+        shell: bash
+        working-directory: factory/go-vanity
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        # Build the deployment launcher in the Worker package so it can reuse
+        # the package's config and source list.
+        run: |
+          : "${WORKER_URL:?Set WORKER_URL in the deployment environment}"
+          worker_url=$(jq -n --arg url "$WORKER_URL" '$url')
+          {
+            printf '%s\n\n' 'load("@tbhb_rules_cloudflare//:defs.bzl", "worker_deploy")'
+            cat BUILD.bazel
+            cat <<EOF
+
+          worker_deploy(
+              name = "deploy",
+              srcs = WORKER,
+              env = "$DEPLOY_ENV",
+              url = $worker_url,
+              pre_deploy = ["//factory/go-vanity/e2e:check"],
+              post_deploy = ["//factory/go-vanity/e2e:check"],
+          )
+          EOF
+          } >"$RUNNER_TEMP/go-vanity.BUILD.bazel"
+          mv "$RUNNER_TEMP/go-vanity.BUILD.bazel" BUILD.bazel
+
+      - name: Deploy and test
+        id: deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: bazelisk run --config=ci //factory/go-vanity:deploy
+
+  production:
+    needs: staging
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: go-vanity-production
+    env:
+      DEPLOY_ENV: prd
+    steps: *deploy_steps
