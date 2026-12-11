@@ -8,6 +8,22 @@ services:
     image: ${IMAGE:?Set IMAGE to the web BFF image pinned by SHA-256 digest}
     environment:
       API_URL: http://api:8080
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN to the HTTPS origin of the web name}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?Set GITHUB_CLIENT_ID to the GitHub App client ID}
+      SESSION_KEYS_FILE: /run/secrets/session_keys
+      API_TOKEN_FILE: /run/secrets/api_token
+    # The files must exist as 0400 for uid 65532 before the first start.
+    secrets:
+      - source: session_keys
+        target: session_keys
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+      - source: api_token
+        target: api_token
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
     networks:
       api: {}
       traefik:
@@ -24,6 +40,12 @@ services:
       driver: journald
       options:
         tag: frontend
+
+secrets:
+  session_keys:
+    file: ${BFF_SESSION_KEYS_FILE:-./.secrets/session_keys}
+  api_token:
+    file: ${BFF_API_TOKEN_FILE:-./.secrets/api_token}
 
 networks:
   api:
