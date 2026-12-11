@@ -237,6 +237,70 @@ def test_status_shows_the_last_publication_reason(
     assert "cleanup" not in output
 
 
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        (
+            {".branch": "agent/sample", ".pr": "none", ".publication": "published"},
+            {"branch": "agent/sample", "pr": "none", "publication": "published"},
+        ),
+        ({".pr": "unknown"}, {"branch": None, "pr": "unknown", "publication": None}),
+    ],
+    ids=["no-pr", "failed-lookup"],
+)
+def test_status_json_reports_the_end_fields(
+    remote: Remote,
+    capsys: pytest.CaptureFixture[str],
+    written: dict[str, str],
+    expected: dict[str, str | None],
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    remote.file(".phase", "ended\n")
+    remote.file(".exit_code", "11\n")
+    remote.file(".exit_producer", "harness\n")
+    for suffix, text in written.items():
+        remote.file(suffix, text + "\n")
+    before = len(remote.records("ssh"))
+    assert command("status", "--json") == 0
+    assert len(remote.records("ssh")) == before + 1
+    assert json.loads(capsys.readouterr().out) == {
+        "run": "sample",
+        "phase": "ended",
+        "exit_code": "11",
+        "exit_producer": "harness",
+        **expected,
+    }
+
+
+def test_status_json_reads_a_long_publication_result(
+    remote: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = "kept local: could not publish the run branch: " + "x" * 250
+    assert launch(remote) == 0
+    capsys.readouterr()
+    remote.file(".phase", "ended\n")
+    remote.file(".exit_code", "9\n")
+    remote.file(".publication", result + "\n")
+    assert command("status", "--json") == 0
+    assert json.loads(capsys.readouterr().out)["publication"] == result
+
+
+def test_status_json_of_an_unreachable_host_has_empty_fields(
+    remote: Remote, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert launch(remote) == 0
+    capsys.readouterr()
+    remote.configure(ssh=[{"rc": 255}])
+    assert command("status", "--json") == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "run": "sample",
+        "phase": "unknown",
+        "exit_code": "unknown",
+        **dict.fromkeys(("branch", "pr", "publication", "exit_producer")),
+    }
+
+
 def test_kill_host_rc(remote: Remote) -> None:
     assert launch(remote) == 0
     remote.configure(kill_rc="143\n")
