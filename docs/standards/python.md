@@ -6,7 +6,7 @@ title: Python standard
 description: Pinned, typed, linted Python packages with mirrored tests and explicit subprocess calls.
 status: active
 owner: tools
-updated: "2026-12-08"
+updated: "2026-12-11"
 ---
 
 # Python standard
@@ -20,7 +20,8 @@ Stable rule IDs (`python-NNN`) let reviews, build briefs, and checks cite the sa
 
 ## Scope
 
-This standard applies to all Python source, test, and build files in this repository, including the `tbhbdev` package under `factory/cli/`. The checks named below run over that package.
+This standard applies to all Python source, test, and build files of any first-party Python project, in this repository or another tbhb-dev repository, including the `tbhbdev` package under `factory/cli/`. The checks named below run over that package.
+The standards for [layout](python-layout.md), [testing](python-testing.md), [boundaries](python-boundaries.md), [command-line tools](python-cli.md), [observability](python-observability.md), [security](python-security.md), and [performance](python-performance.md) build on it. The [language choice standard](language-choice.md) decides when to use Python at all.
 
 ## Rules
 
@@ -59,4 +60,12 @@ Reviewers check the rules that cite pull request review. When a check refuses a 
 
 - [Standard for writing standards](standards.md)
 - [Go standard](go.md)
+- [Language choice standard](language-choice.md)
+- [Python layout standard](python-layout.md)
+- [Python testing standard](python-testing.md)
+- [Python boundaries standard](python-boundaries.md)
+- [Python command-line tool standard](python-cli.md)
+- [Python observability standard](python-observability.md)
+- [Python security standard](python-security.md)
+- [Python performance standard](python-performance.md)
 - [Repository instructions](../../AGENTS.md)
