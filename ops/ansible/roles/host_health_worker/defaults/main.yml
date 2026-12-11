@@ -6,7 +6,6 @@ host_health_worker_health_address: 127.0.0.1:8080
 # Both empty leaves renewal off.
 host_health_worker_renew_url: ""
 host_health_worker_renew_root: ""
-host_health_worker_repo: "{{ role_path }}/../../../.."
 host_health_worker_run: true
 # All five empty leaves enrollment off.
 host_health_worker_enroll_ca_url: ""
