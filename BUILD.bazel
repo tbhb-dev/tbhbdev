@@ -87,7 +87,6 @@ exports_files([
     ".github/schemas/pull-request-draft.schema.json",
     ".github/workflows/tier0-approval.yml",
     ".gitignore",
-    ".vale/config/views/TbhbdevCommit.yml",
     ".vale/config/vocabularies/project/accept.txt",
     ".vale/config/vocabularies/project/reject.txt",
     ".vale/config/vocabularies/tbhbdev/accept.txt",

@@ -51,7 +51,6 @@ exports_files(
 
 # Stage monorepo files in the module-relative tree assembled by the lint tests.
 _VALE_STYLES = [
-    ".vale/config/views/TbhbdevCommit.yml",
     ".vale/config/vocabularies/project/accept.txt",
     ".vale/config/vocabularies/project/reject.txt",
     ".vale/config/vocabularies/tbhbdev/accept.txt",
