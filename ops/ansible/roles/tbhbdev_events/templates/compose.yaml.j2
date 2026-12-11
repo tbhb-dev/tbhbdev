@@ -15,16 +15,9 @@ services:
     pids_limit: {{ tbhbdev_events_pids }}
     restart: unless-stopped
     command: [serve, --listen, ":8080"]
-{% if tbhbdev_events_nats_url or tbhbdev_events_tailscale_bind %}
-    environment:
-{% if tbhbdev_events_nats_url %}
-      TBHBDEV_EVENTS_NATS_URL: "{{ tbhbdev_events_nats_url }}"
-      TBHBDEV_EVENTS_NATS_JWT: "{{ tbhbdev_events_nats_jwt }}"
-      TBHBDEV_EVENTS_NATS_SEED: "{{ tbhbdev_events_nats_seed }}"
-{% endif %}
 {% if tbhbdev_events_tailscale_bind %}
+    environment:
       TBHBDEV_EVENTS_TAILSCALE_ROUTES: "{{ tbhbdev_events_tailscale_routes | join(',') }}"
-{% endif %}
 {% endif %}
 {% if tbhbdev_events_tailscale_bind %}
     ports:

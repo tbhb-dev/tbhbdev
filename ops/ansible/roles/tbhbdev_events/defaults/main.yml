@@ -1,9 +1,6 @@
 ---
 tbhbdev_events_container_name: tbhbdev-events
-# The NATS address and credentials, the tunnel route and the Tailscale listener stay off until an inventory sets them.
-tbhbdev_events_nats_url: ""
-tbhbdev_events_nats_jwt: ""
-tbhbdev_events_nats_seed: ""
+# The tunnel route and the Tailscale listener stay off until an inventory sets them.
 tbhbdev_events_tunnel_image: ""
 tbhbdev_events_tunnel_token_file: ""
 tbhbdev_events_tailscale_bind: ""
