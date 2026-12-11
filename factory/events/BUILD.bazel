@@ -45,6 +45,8 @@ GO_TARGETS = [
     "//factory/events/internal/cmd/version",
     "//factory/events/internal/domain/health",
     "//factory/events/internal/domain/intake",
+    "//factory/events/internal/domain/redelivery",
+    "//factory/events/internal/domain/redelivery:redelivery_test",
 ]
 
 golangci_lint_test(
