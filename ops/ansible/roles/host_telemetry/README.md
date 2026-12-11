@@ -31,9 +31,9 @@ The role derives its default endpoint, `http://otlp.<MagicDNS suffix>:4318`, fro
 
 ## Listed log files
 
-`host_telemetry_log_files` lists extra log files. Each entry has a `path` and a `service_name`, and becomes one Loki stream labeled by host. The default list is empty. The [operator Macs play](../../playbooks/operator-macs-telemetry.yml) applies the role to `operator_macs`, and the inventory sets the paths.
+`host_telemetry_log_files` lists extra log files. Each entry has a `path` and a `service_name`, and becomes one Loki stream labeled by host. By default the list is empty. A [play for the operator Macs](../../playbooks/operator-macs-telemetry.yml) applies the role to `operator_macs`, and the inventory sets the paths.
 
-An entry with `format: otel-json` reads each line as a JSON record with the keys `time` (RFC 3339), `severity`, `service_name`, `namespace`, and `body`. The record's time becomes the entry time, its body the line, and the other three become the severity, service name, and namespace of the OpenTelemetry record.
+An entry with `format: otel-json` reads each line as a JSON record with the keys `time` (a timestamp), `severity`, `service_name`, `namespace`, and `body`. The record's time becomes the entry time, its body the line, and the other three become the severity, service name, and namespace of the OpenTelemetry record.
 
 ## Check a run
 
