@@ -87,11 +87,12 @@ CREATE DATABASE scratch;
 CREATE EXTENSION vector VERSION '1.0.0';
 CREATE EXTENSION pg_textsearch VERSION '1.6.1';
 CREATE EXTENSION age VERSION '1.8.0';
+CREATE EXTENSION vectorscale VERSION '0.9.2-dev';
 SELECT extname, extversion FROM pg_extension ORDER BY 1;
 SQL
 )
 printf '%s\n' "${extensions}"
-for expected in 'age|1.8.0' 'pg_textsearch|1.6.1' 'vector|1.0.0'; do
+for expected in 'age|1.8.0' 'pg_textsearch|1.6.1' 'vector|1.0.0' 'vectorscale|0.9.2-dev'; do
   grep -Fxq "${expected}" <<<"${extensions}" || fail "Missing extension ${expected}."
 done
 
@@ -109,6 +110,23 @@ printf '%s\n' "${vector}"
 grep -Fq 'items_embedding_idx' <<<"${vector}" || fail "The vector plan does not use items_embedding_idx."
 last=$(tail -n 1 <<<"${vector}")
 [[ "${last}" == 5 ]] || fail "The vector query did not return 5 rows."
+
+# pgvectorscale: a DiskANN index built on 5000 rows, more rows inserted, and a
+# nearest-neighbor query that uses the index.
+scale=$(psql_run -d scratch <<'SQL'
+CREATE TABLE scale_items (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, embedding vector(3) NOT NULL);
+INSERT INTO scale_items (embedding) SELECT ARRAY[random(), random(), random()]::vector FROM generate_series(1, 5000);
+CREATE INDEX scale_embedding_idx ON scale_items USING diskann (embedding vector_cosine_ops);
+INSERT INTO scale_items (embedding) SELECT ARRAY[random(), random(), random()]::vector FROM generate_series(1, 500);
+SET enable_seqscan = off;
+EXPLAIN (COSTS OFF) SELECT id FROM scale_items ORDER BY embedding <=> '[0.5,0.5,0.5]' LIMIT 5;
+SELECT count(*) FROM (SELECT id FROM scale_items ORDER BY embedding <=> '[0.5,0.5,0.5]' LIMIT 5) s;
+SQL
+)
+printf '%s\n' "${scale}"
+grep -Fq 'scale_embedding_idx' <<<"${scale}" || fail "The vectorscale plan does not use scale_embedding_idx."
+last=$(tail -n 1 <<<"${scale}")
+[[ "${last}" == 5 ]] || fail "The vectorscale query did not return 5 rows."
 
 # pg_textsearch: a BM25 index and a ranked search.
 text=$(psql_run -d scratch <<'SQL'

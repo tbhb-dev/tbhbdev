@@ -19,8 +19,9 @@ VERIFY_SCRIPT = APP / "verify.sh"
 
 def test_dockerfile_pins_postgres_19_and_extensions() -> None:
     text = DOCKERFILE.read_text(encoding="utf-8")
-    builder, runtime = re.findall(r"^FROM (\S+)", text, re.MULTILINE)
+    builder, rust_builder, runtime = re.findall(r"^FROM (\S+)", text, re.MULTILINE)
     assert re.fullmatch(r"postgres:19@sha256:[0-9a-f]{64}", builder)
+    assert rust_builder == builder
     assert runtime == builder
     assert "postgresql-server-dev-19" in text
     assert "postgresql-server-dev-17" not in text
@@ -47,6 +48,22 @@ def test_dockerfile_pins_each_extension_to_a_version_and_commit() -> None:
         'test "$(git -C /usr/src/pg_textsearch rev-parse HEAD)" = '
         "857aa8e74cee744a7893a19d67281517011c64f8" in text
     )
+
+
+def test_dockerfile_pins_pgvectorscale_commit_and_cargo_pgrx() -> None:
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert "cargo install --locked cargo-pgrx --version 0.19.5" in text
+    assert "--features pg19,build_parallel" in text
+    assert "clang" in text
+    assert "libclang-dev" in text
+    assert "https://github.com/timescale/pgvectorscale.git" in text
+    assert "fetch --depth 1 origin refs/pull/287/head" in text
+    assert (
+        'test "$(git -C /usr/src/pgvectorscale rev-parse HEAD)" = '
+        "4791a678df8104e53c622c8833aefc8f0042948a" in text
+    )
+    assert "COPY --from=vectorscale-builder /out/usr/ /usr/" in text
+    assert "vectorscale" not in text.split("shared_preload_libraries")[1]
 
 
 def test_no_file_in_the_app_names_the_17_image() -> None:
@@ -146,6 +163,9 @@ def test_verify_script_proves_each_extension_with_a_query_and_no_load() -> None:
         "CREATE EXTENSION vector VERSION '1.0.0';",
         "CREATE EXTENSION pg_textsearch VERSION '1.6.1';",
         "CREATE EXTENSION age VERSION '1.8.0';",
+        "CREATE EXTENSION vectorscale VERSION '0.9.2-dev';",
+        "USING diskann (embedding vector_cosine_ops)",
+        "ORDER BY embedding <=> '[0.5,0.5,0.5]' LIMIT 5",
         "USING hnsw (embedding vector_l2_ops)",
         "ORDER BY embedding <-> '[0.5,0.5,0.5]' LIMIT 5",
         "USING bm25 (content) WITH (text_config = 'english')",
@@ -156,3 +176,4 @@ def test_verify_script_proves_each_extension_with_a_query_and_no_load() -> None:
     ):
         assert statement in text
     assert "items_embedding_idx" in text
+    assert "scale_embedding_idx" in text
