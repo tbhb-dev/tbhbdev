@@ -6,6 +6,7 @@
 package route
 
 import (
+	"cmp"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -246,7 +247,7 @@ func routingFields(body map[string]any) (map[string]string, []string) {
 		"action": text(body["action"]), "branch": strings.TrimPrefix(text(body["ref"]), "refs/heads/"),
 		"sender":   text(child(body, "sender")["login"]),
 		"head_sha": text(child(child(body, "pull_request"), "head")["sha"]),
-		"number":   number(body), "workflowid": text(body["workflowid"]),
+		"number": cmp.Or(text(body["number"]), text(child(body, "pull_request")["number"])), "workflowid": text(body["workflowid"]),
 		"correlationid": text(body["correlationid"]), "causationid": text(body["causationid"]),
 	}
 	fields := make(map[string]string, len(all))
@@ -284,22 +285,11 @@ func decode(payload []byte) map[string]any {
 }
 
 func child(body map[string]any, name string) map[string]any {
-	value, ok := body[name].(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	return value
-}
-
-// number returns the pull request number. A projected GitHub delivery keeps it
-// only under pull_request, not at the top level.
-func number(body map[string]any) string {
-	if value := text(body["number"]); value != "" {
+	if value, ok := body[name].(map[string]any); ok {
 		return value
 	}
 
-	return text(child(body, "pull_request")["number"])
+	return nil
 }
 
 func scalars(body map[string]any) map[string]string {
@@ -315,12 +305,9 @@ func scalars(body map[string]any) map[string]string {
 }
 
 func text(value any) string {
-	switch typed := value.(type) {
-	case nil:
+	if value == nil {
 		return ""
-	case string:
-		return typed
-	default:
-		return fmt.Sprint(typed)
 	}
+
+	return fmt.Sprint(value)
 }
