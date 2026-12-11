@@ -124,6 +124,7 @@ cli_py_library(
         ":retitle",
         ":sizing",
         ":tools",
+        "//factory/cli/src/tbhbdev:run_log",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/config:host_names",
         "//factory/cli/src/tbhbdev/config:loader",
@@ -313,6 +314,7 @@ cli_py_library(
         ":opened",
         ":publication",
         ":tools",
+        "//factory/cli/src/tbhbdev:run_log",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
     ],
 )
