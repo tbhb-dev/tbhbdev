@@ -17,7 +17,7 @@ The controller downloads the binary into `~/.cache/host-health-worker/<version>/
 ## Inventory
 
 The host-health playbooks target the group `host_health`.
-Each host in it sets the required `host_health_worker_uid`, `_gid`, `_host`, `_address` and `_tls_ca`. The file `meta/argument_specs.yml` lists every other setting.
+Each host in it sets the required `host_health_uid`, `host_health_gid`, `host_health_host`, `host_health_worker_address` and `host_health_worker_tls_ca`. The file `meta/argument_specs.yml` lists every other setting.
 The playbooks read only those settings.
 
 ## Container mode

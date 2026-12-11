@@ -6,7 +6,7 @@ services:
     entrypoint: [{{ host_health_worker_binary }}]
     command:
       - --host
-      - {{ host_health_worker_host }}
+      - {{ host_health_host }}
       - --address
       - {{ host_health_worker_address }}
       - --tls-ca

@@ -26,7 +26,7 @@ CONTEXT = {
     "host_health_worker_account": "temporal-health",
     "host_health_worker_binary": "/usr/local/bin/host-health",
     "host_health_worker_state_dir": "/var/lib/temporal-health",
-    "host_health_worker_host": "host-a",
+    "host_health_host": "host-a",
     "host_health_worker_address": "fake.example:7233",
     "host_health_worker_tls_ca": "/fake/ca.pem",
     "host_health_worker_health_address": "127.0.0.1:8080",
