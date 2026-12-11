@@ -11,16 +11,18 @@ exports_files(
 )
 
 sh_test(
-    name = "postgres17_gate_test",
+    name = "postgres19_gate_test",
     timeout = "eternal",
-    srcs = ["postgres17-gate.sh"],
+    srcs = ["postgres19-gate.sh"],
     data = [
         "compose.yaml",
         "dynamicconfig/docker.yaml",
         "schema-job.sh",
-        "tests/postgres17-ping.Dockerfile",
-        "tests/postgres17_ping.py",
+        "tests/postgres19-ping.Dockerfile",
+        "tests/postgres19_ping.py",
+        "//ops:postgres_image_files",
     ],
+    env_inherit = ["DOCKER_HOST"],
     tags = [
         "ci-only",
         "no-cache",
@@ -37,6 +39,7 @@ py_test(
         "tests/test_compose.py",
         "tests/test_issue_certificates.py",
         "tests/test_namespaces_job.py",
+        "tests/test_postgres_gate.py",
         "tests/test_schema_job.py",
     ],
     args = [
@@ -46,11 +49,16 @@ py_test(
     ],
     data = [
         "compose.yaml",
+        "dynamicconfig/docker.yaml",
         "issue-certificates.py",
         "namespaces-job.sh",
+        "postgres19-gate.sh",
         "schema-job.sh",
         "serve.json",
+        "tests/postgres19-ping.Dockerfile",
+        "tests/postgres19_ping.py",
         "ui-tls.conf",
+        "//ops:postgres_image_files",
     ],
     legacy_create_init = False,
     main_module = "pytest",
