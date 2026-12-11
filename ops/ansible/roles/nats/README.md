@@ -20,7 +20,7 @@ On each storage server, open **Task Scheduler** in DiskStation Manager and choos
 /bin/sh /usr/local/bin/nats-start-on-boot.sh
 ```
 
-After a cold restart of one storage server, check that the task succeeded and run these commands on that server. Use the configured monitor port if it differs from `8222`. Confirm that the route list includes the expected voters before restarting another storage server.
+After a cold restart of one storage server, check that the task succeeded and run these commands on that server. Use the configured port if it differs from `8222`. Confirm that the route list includes the expected voters before restarting another storage server.
 
 ```sh
 curl -fsS http://127.0.0.1:8222/healthz
