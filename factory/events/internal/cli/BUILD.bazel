@@ -15,7 +15,6 @@ go_library(
     deps = [
         "//factory/events/internal/cmd/healthcheck",
         "//factory/events/internal/cmd/serve",
-        "//factory/events/internal/cmd/tail",
         "//factory/events/internal/cmd/version",
         "//factory/support/command",
         "//factory/support/errs",

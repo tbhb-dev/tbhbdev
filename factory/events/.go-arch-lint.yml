@@ -32,7 +32,7 @@ components:
 
 deps:
   wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support]}
-  leaf: {mayDependOn: [adapter, jetstream], canUse: [support]}
+  leaf: {mayDependOn: [adapter], canUse: [support]}
   adapter: {mayDependOn: [adapter, domain]}
   httpin: {mayDependOn: [intake, public]}
   jetstream: {mayDependOn: [domain, intake, public], canUse: [nats]}
