@@ -24,6 +24,7 @@ vendors:
   testkit: {in: go.tbhb.dev/tbhbdev/factory/support/testkit}
 
 components:
+  agent: {in: internal/domain/agent}
   cli: {in: internal/cli}
   contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
@@ -38,6 +39,7 @@ components:
   worktree: {in: internal/adapters/worktree}
 
 deps:
+  agent: {mayDependOn: [agent]}
   cli: {mayDependOn: [cli, worktree], canUse: [cobra, support, support_digest]}
   contentschemas: {mayDependOn: [contentschemas]}
   credential: {mayDependOn: [credential]}
