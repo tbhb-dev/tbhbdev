@@ -178,7 +178,7 @@ func completedCases() []executeCase {
 		},
 		{
 			name: "harness exit is the end record", raw: reqBuild, code: 0,
-			set:  func(f *fake) { published(f); f.harness = new(int) },
+			set: func(f *fake) { published(f); f.harness = new(int) },
 			want: ran(
 				admitted(), setup(),
 				steps("write phase=brief", "harness", "publish 0", "write publication=nothing to publish"),
