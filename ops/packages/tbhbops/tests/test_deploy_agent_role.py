@@ -21,7 +21,6 @@ ROLE_DEFAULTS = LOADER.load_from_file(
 ROLE_VARS = LOADER.load_from_file(str(ROLE / "vars/main.yml"), trusted_as_template=True)
 MAIN = LOADER.load_from_file(str(ROLE / "tasks/main.yml"), trusted_as_template=True)
 COMPONENTS = {
-    "db": {"app": "postgres"},
     "api": {"app": "api", "check": "http://api.dqt.example/v1/version"},
     "events": {"app": "events", "check": "http://events.dqt.example/version"},
     "frontend": {
@@ -83,7 +82,10 @@ def test_a_component_without_a_check_is_refused_except_the_database() -> None:
     )
     checks = MAIN[0]["ansible.builtin.assert"]["that"]
     assert not all(templar.evaluate_expression(check) for check in checks)
-    templar = Templar(loader=LOADER, variables={"deploy_agent_components": COMPONENTS})
+    templar = Templar(
+        loader=LOADER,
+        variables={"deploy_agent_components": {**COMPONENTS, "db": {"app": "db"}}},
+    )
     assert all(templar.evaluate_expression(check) for check in checks)
 
 

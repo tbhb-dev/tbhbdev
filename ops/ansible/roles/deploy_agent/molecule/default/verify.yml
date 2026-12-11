@@ -12,10 +12,10 @@
       ansible.builtin.set_fact:
         deploy_agent_parsed: "{{ deploy_agent_config.content | b64decode | from_json }}"
 
-    - name: Check every component has a Compose file and all but the database a check
+    - name: Check every component has a Compose file and a check
       ansible.builtin.assert:
         that:
-          - deploy_agent_parsed.compose.keys() | sort == ['api', 'db', 'events', 'frontend', 'web']
+          - deploy_agent_parsed.compose.keys() | sort == ['api', 'events', 'frontend', 'web']
           - deploy_agent_parsed.checks.keys() | sort == ['api', 'events', 'frontend', 'web']
           - deploy_agent_parsed.environment == 'dqt'
 

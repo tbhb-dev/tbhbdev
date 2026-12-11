@@ -9,8 +9,6 @@
     deploy_agent_lock_url: http://locks.example/dqt.json
     deploy_agent_run: false
     deploy_agent_components:
-      db:
-        app: postgres
       api:
         app: api
         check: http://api.dqt.example/v1/version

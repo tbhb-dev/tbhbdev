@@ -49,6 +49,10 @@
     mode: "0644"
   notify: Restart the deploy agent
 
+# Restart now so a first provisioning starts the agent once, not again at the end of the play.
+- name: Apply the queued restart before the start task
+  ansible.builtin.meta: flush_handlers
+
 - name: Enable and start the agent
   ansible.builtin.systemd_service:
     name: "{{ deploy_agent_unit }}"
