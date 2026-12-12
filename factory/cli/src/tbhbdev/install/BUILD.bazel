@@ -88,7 +88,6 @@ cli_py_library(
         ":config",
         ":designs",
         ":model",
-        ":next_binary",
         ":session",
         ":shims",
         ":version_check",
@@ -178,6 +177,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
+        ":next_binary",
         ":scripts",
         "//factory/cli/src/tbhbdev/gh_app:shim",
         "//factory/cli/src/tbhbdev/install/git:hooks",
@@ -206,7 +206,6 @@ cli_py_library(
     deps = [
         ":go_asset",
         ":model",
-        "//factory/cli/src/tbhbdev/gh_app:shim",
         "@cli_pip//httpx2",
     ],
 )

@@ -52,7 +52,7 @@ def test_main_fails_when_only_the_statusline_step_fails(
     for name in (
         "install_git_hooks",
         "install_gh_shim",
-        "install_next",
+        "install_next_shim",
         "install_config",
     ):
         monkeypatch.setattr(command, name, step)

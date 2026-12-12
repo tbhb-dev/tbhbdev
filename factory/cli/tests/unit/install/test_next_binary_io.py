@@ -26,7 +26,7 @@ def test_install_puts_the_verified_release_asset_on_the_path(
     path = gh_shim.bin_dir() / "tbhbdev-next"
     digest = json.loads(next_binary.fetch(MANIFEST_URL))["assets"][0]["sha256"]
 
-    assert next_binary.install_next(dry_run=False) == 0
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
 
     assert capsys.readouterr().out == f"next-binary: wrote {path}\n"
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
@@ -38,14 +38,14 @@ def test_second_install_leaves_the_binary_in_place(
 ) -> None:
     del world
     path = gh_shim.bin_dir() / "tbhbdev-next"
-    assert next_binary.install_next(dry_run=False) == 0
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
     first = path.stat()
     fetch = mocker.patch.object(
         next_binary, "fetch", autospec=True, side_effect=next_binary.fetch
     )
     capsys.readouterr()
 
-    assert next_binary.install_next(dry_run=False) == 0
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
 
     assert capsys.readouterr().out == f"next-binary: {path} is up to date\n"
     assert (path.stat().st_ino, path.stat().st_mtime_ns) == (
@@ -60,7 +60,7 @@ def test_dry_run_lists_the_step_and_writes_nothing(
 ) -> None:
     del world
 
-    assert next_binary.install_next(dry_run=True) == 0
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=True) == 0
 
     path = gh_shim.bin_dir() / "tbhbdev-next"
     assert capsys.readouterr().out == f"next-binary: would write {path}\n"
@@ -74,7 +74,7 @@ def test_install_replaces_a_stale_binary(world: World) -> None:
     path.write_bytes(b"old")
     digest = json.loads(next_binary.fetch(MANIFEST_URL))["assets"][0]["sha256"]
 
-    assert next_binary.install_next(dry_run=False) == 0
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
 
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
 
@@ -104,7 +104,7 @@ def test_install_fails_without_writing_a_binary_it_cannot_verify(
 
     mocker.patch.object(next_binary, "fetch", autospec=True, side_effect=fetch)
 
-    assert next_binary.install_next(dry_run=False) == 1
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 1
 
     assert message in capsys.readouterr().err
     assert not (gh_shim.bin_dir() / "tbhbdev-next").exists()

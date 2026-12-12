@@ -1,7 +1,7 @@
-"""Install the pinned `tbhbdev-next` release asset beside the agent shims.
+"""Install the pinned `tbhbdev-next` release asset into a directory on the path.
 
 The release manifest is checked for the host's platform with `go_asset`, and
-the asset is written to the agent-bin directory only after its bytes match the
+the asset is written to the directory only after its bytes match the
 manifest. An install whose binary already has the manifest's digest changes
 nothing.
 """
@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from tbhbdev.gh_app.shim import bin_dir
 from tbhbdev.install import go_asset
 from tbhbdev.install.model import PROG, InstallError
 
@@ -48,9 +47,12 @@ def in_place(path: Path, asset: go_asset.Asset) -> bool:
     )
 
 
-def install_next(*, dry_run: bool) -> int:
-    """Write the release's `tbhbdev-next` for this host unless it is in place."""
-    path = bin_dir() / NAME
+def install_next(directory: Path, *, dry_run: bool) -> int:
+    """Write the release's `tbhbdev-next` for this host into DIRECTORY.
+
+    Nothing changes when the file there already matches the manifest.
+    """
+    path = directory / NAME
     try:
         manifest = fetch(f"{RELEASE_URL}/manifest.json").decode()
         probe = f"{platform.system()} {platform.machine()}"
@@ -62,7 +64,7 @@ def install_next(*, dry_run: bool) -> int:
             print(f"{LABEL}: would write {path}")
             return 0
         staged = go_asset.stage(
-            asset, fetch(f"{RELEASE_URL}/{asset.name}"), path.parent.parent / "go"
+            asset, fetch(f"{RELEASE_URL}/{asset.name}"), directory.parent / "go"
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{NAME}.{os.getpid()}.tmp")
