@@ -5,7 +5,7 @@
 import pytest
 from conftest import SAFE_ENVIRONMENT
 
-from tbhbdev.admin.policy import rules, ruleset
+from tbhbdev.admin.policy import deployment, rules, ruleset
 
 ENVIRONMENT_PATH = "/repos/tbhb-dev/widget/environments/test"
 
@@ -828,7 +828,7 @@ def test_requested_reviewers_lists_each_user_and_team() -> None:
     body: dict[str, object] = {
         "reviewers": [{"type": "User", "id": 1}, {"type": "Team", "id": 2}]
     }
-    assert rules.requested_reviewers(body) == {("User", 1), ("Team", 2)}
+    assert deployment.requested_reviewers(body) == {("User", 1), ("Team", 2)}
 
 
 @pytest.mark.parametrize("value", ["public", "PUBLIC", "Public"])

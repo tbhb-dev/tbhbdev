@@ -22,7 +22,7 @@ from tbhbdev.admin.environment import (
     weakens_environment,
     whole_number,
 )
-from tbhbdev.admin.policy import paths, rules, ruleset
+from tbhbdev.admin.policy import deployment, paths, rules, ruleset
 from tbhbdev.gh_app import api as gh_app_api
 from tbhbdev.gh_app import runtime as gh_app_runtime
 from tbhbdev.support.base_dirs import load_base_dirs
@@ -280,12 +280,14 @@ def branch_policies(environment: str) -> rules.Decision:
 def keep_environment(runtime: Runtime, path: str, body: object, reason: str) -> bool:
     """Preserve existing guards and report whether to add the main branch policy."""
     # The cast string has no runtime effect, so mutating it changes nothing.
-    wanted = rules.requested_reviewers(
+    wanted = deployment.requested_reviewers(
         cast("JSON", body)  # pragma: no mutate
     )
     normalized = rules.normalize(path)
-    release = normalized == rules.RELEASE_ENVIRONMENT and not wanted
-    main_only = bool(rules.MAIN_ONLY_ENVIRONMENT.fullmatch(normalized)) and not wanted
+    release = normalized == deployment.RELEASE_ENVIRONMENT and not wanted
+    main_only = (
+        bool(deployment.MAIN_ONLY_ENVIRONMENT.fullmatch(normalized)) and not wanted
+    )
     current = existing_environment(runtime, path, reason)
     if current is None:
         return main_only
@@ -418,7 +420,7 @@ def call(  # noqa: PLR0913  # Explicit one-call inputs and optional dry run.
     try:
         add_main = (
             method == "PUT"
-            and bool(rules.ENVIRONMENT.fullmatch(decision.path))
+            and bool(deployment.ENVIRONMENT.fullmatch(decision.path))
             and keep_environment(runtime, wire, body, reason)
         )
         status, response, _ = send(
