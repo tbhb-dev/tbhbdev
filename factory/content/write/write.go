@@ -109,6 +109,9 @@ type ApplyOptions struct {
 	Expect Expect
 	// LockHeld says the caller of a local write already holds the store's lock.
 	LockHeld bool
+	// IssueType names the GitHub issue type a created issue gets, such as Decision or Request. Empty
+	// leaves the type unset. A pull request, an edit and a comment ignore it.
+	IssueType string
 }
 
 // Sealed is the payload a transport sends. Only this package builds one.

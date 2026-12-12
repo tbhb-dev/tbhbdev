@@ -202,7 +202,12 @@ func (v *values) run(ctx context.Context, deps Deps, cmd *cobra.Command, name st
 		return err
 	}
 
-	return send(ctx, deps, target, draft, write.ApplyOptions{Expect: expect, LockHeld: false}, v.dryRun)
+	issueType := ""
+	if name == nameCreate {
+		issueType = v.typed.kind
+	}
+
+	return send(ctx, deps, target, draft, write.ApplyOptions{Expect: expect, LockHeld: false, IssueType: issueType}, v.dryRun)
 }
 
 // draft returns the text to send: the typed issue the flags describe, or the draft on standard input.

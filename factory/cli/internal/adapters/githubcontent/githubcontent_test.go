@@ -112,7 +112,7 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "", Base: "", Tag: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
+		Title: "t", Body: "body", Head: "", Base: "", Tag: "", IssueType: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
 	}
 
 	got, err := srv.client.Write(t.Context(), payload)
@@ -123,6 +123,27 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	sent := srv.sentSnapshot()["POST /repos/o/n/issues"]
 	if got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
 		t.Fatalf("sent = %q, result = %+v", sent, got)
+	}
+}
+
+func TestCreateSendsTheIssueType(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+
+	payload := contentports.Payload{
+		Title: "t", Body: "body", Head: "", Base: "", Tag: "", IssueType: "Decision", Op: contentports.OpIssue,
+		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
+	}
+
+	_, err := srv.client.Write(t.Context(), payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := srv.sentSnapshot()["POST /repos/o/n/issues"]
+	if want := "{\"title\":\"t\",\"body\":\"body\",\"type\":\"Decision\"}\n"; sent != want {
+		t.Fatalf("sent = %q, want %q", sent, want)
 	}
 }
 
@@ -187,7 +208,7 @@ func TestCreatePullRequestSendsTheBranches(t *testing.T) {
 	srv := newRig(t, http.StatusOK)
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "topic", Base: "main", Tag: "", Op: contentports.OpPRCreate,
+		Title: "t", Body: "body", Head: "topic", Base: "main", Tag: "", IssueType: "", Op: contentports.OpPRCreate,
 		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
 	}
 
@@ -230,7 +251,7 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 			}
 
 			payload := contentports.Payload{
-				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
+				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", IssueType: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
 			}
 
 			got, err := srv.client.Write(t.Context(), payload)
@@ -366,7 +387,7 @@ func sendRef(t *testing.T, sender write.Sender, reference ref.Ref, body string) 
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 	_, err := sender.Send(t.Context(), reference, patch, write.ApplyOptions{
-		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, IssueType: "",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -467,7 +488,7 @@ func sendRefBody(t *testing.T, sender write.Sender, kind ref.KindName, number in
 		t.Context(),
 		reference,
 		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
-		write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
+		write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, IssueType: ""},
 	)
 	if err != nil {
 		t.Fatal(err)

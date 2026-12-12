@@ -135,8 +135,8 @@ type Courier struct {
 // sealed reference is a release. The title is the first level-1 heading of the sealed body, and
 // the rest of the body is the text. It returns the number of the created or updated issue or pull
 // request, or zero for a release.
-func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
-	result, err := c.Client.Write(ctx, payloadOf(sealed, c.Head, c.Base))
+func (c Courier) Write(ctx context.Context, sealed write.Sealed, options write.ApplyOptions) (int, error) {
+	result, err := c.Client.Write(ctx, payloadOf(sealed, c.Head, c.Base, options.IssueType))
 	if err != nil {
 		return 0, err
 	}
@@ -170,19 +170,20 @@ func withoutTitle(body []byte) []byte {
 // commentKind is the kind of reference whose sealed body is posted as a comment.
 const commentKind = "issue-comment"
 
-func payloadOf(sealed write.Sealed, head, base string) contentports.Payload {
+func payloadOf(sealed write.Sealed, head, base, issueType string) contentports.Payload {
 	reference := sealed.Ref()
 
 	if reference.Kind == commentKind {
 		return contentports.Payload{
-			Title: "",
-			Body:  string(sealed.Body()),
-			Head:  "",
-			Base:  "",
-			Tag:   "",
-			Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
-			Seen:  sealed.Seen(),
-			Op:    contentports.OpComment,
+			Title:     "",
+			Body:      string(sealed.Body()),
+			Head:      "",
+			Base:      "",
+			Tag:       "",
+			IssueType: "",
+			Ref:       contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+			Seen:      sealed.Seen(),
+			Op:        contentports.OpComment,
 		}
 	}
 
@@ -205,14 +206,15 @@ func payloadOf(sealed write.Sealed, head, base string) contentports.Payload {
 	}
 
 	return contentports.Payload{
-		Title: sealed.Title(),
-		Body:  string(body),
-		Head:  head,
-		Base:  base,
-		Tag:   tag,
-		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
-		Seen:  sealed.Seen(),
-		Op:    operation,
+		Title:     sealed.Title(),
+		Body:      string(body),
+		Head:      head,
+		Base:      base,
+		Tag:       tag,
+		IssueType: issueType,
+		Ref:       contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+		Seen:      sealed.Seen(),
+		Op:        operation,
 	}
 }
 
@@ -301,6 +303,10 @@ func (c *Client) writeIssue(ctx context.Context, payload contentports.Payload) (
 		var request github.CreateIssueRequest
 
 		request.Title, request.Body = payload.Title, &payload.Body
+		if payload.IssueType != "" {
+			request.Type = &payload.IssueType
+		}
+
 		issue, resp, err := c.api.Issues.Create(ctx, ref.Owner, ref.Repo, request)
 
 		return issue.GetNumber(), resp, err

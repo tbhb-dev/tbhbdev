@@ -78,10 +78,12 @@ type Payload struct {
 	Head string
 	Base string
 	// Tag names the tag of OpRelease.
-	Tag  string
-	Ref  Ref
-	Seen [32]byte
-	Op   Op
+	Tag string
+	// IssueType names the issue type OpIssue gives a created issue. Empty leaves it unset.
+	IssueType string
+	Ref       Ref
+	Seen      [32]byte
+	Op        Op
 }
 
 // Result names the issue or pull request a write reached.

@@ -38,13 +38,14 @@ type world struct {
 	contenttest.Pass
 
 	sent    []string
+	types   []string
 	audit   bytes.Buffer
 	version int64
 	leak    bool
 }
 
 func newWorld(version int64, leak bool) *world {
-	return &world{Pass: contenttest.Pass{}, sent: nil, audit: bytes.Buffer{}, version: version, leak: leak}
+	return &world{Pass: contenttest.Pass{}, sent: nil, types: nil, audit: bytes.Buffer{}, version: version, leak: leak}
 }
 
 func (w *world) Target(context.Context, ref.Ref) (write.Target, error) {
@@ -62,8 +63,9 @@ func (w *world) Scan(_ context.Context, text []byte, _ ref.Visibility) ([]write.
 	return nil, nil
 }
 
-func (w *world) Write(_ context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
+func (w *world) Write(_ context.Context, sealed write.Sealed, options write.ApplyOptions) (int, error) {
 	w.sent = append(w.sent, string(sealed.Body()))
+	w.types = append(w.types, options.IssueType)
 
 	return 42, nil
 }
@@ -239,11 +241,12 @@ func TestTypedCreate(t *testing.T) {
 
 	for _, row := range []struct {
 		name string
+		kind string
 		want []string
 		args []string
 	}{
 		{
-			"decision",
+			"decision", "Decision",
 			[]string{
 				"## Options\n\n- Use the shared cache\n- Keep per-host caches\n",
 				"## Recommendation\n\nUse the shared cache\n", "## Undo\n\nPoint", "## Decisions checked\n\n- o/r#9\n",
@@ -251,7 +254,7 @@ func TestTypedCreate(t *testing.T) {
 			decisionFlags(reasonText),
 		},
 		{
-			"request",
+			"request", "Request",
 			[]string{"## Question\n\nMay the agent use it?\n"},
 			[]string{flagType, "Request", flagTitle, "Ask about the account", "--question", "May the agent use it?"},
 		},
@@ -264,6 +267,10 @@ func TestTypedCreate(t *testing.T) {
 			stdout, err := run(t, live, "", typedArgs(row.args...)...)
 			if err != nil || stdout != testRepo+"#42\n" || len(live.sent) != 1 {
 				t.Fatalf("run() = %q, %v, sent %d, want one issue", stdout, err, len(live.sent))
+			}
+
+			if live.types[0] != row.kind {
+				t.Errorf("issue type sent = %q, want %q", live.types[0], row.kind)
 			}
 
 			for _, section := range row.want {
