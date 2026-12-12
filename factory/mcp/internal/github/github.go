@@ -121,12 +121,19 @@ func (t *Toolset) Subscribe(ctx context.Context, sub Subscription) (Active, erro
 		subs = append(subs, sub)
 	}
 
-	consumer, err := t.store(ctx, subs)
+	err := t.store(ctx, subs)
 	if err != nil {
 		return Active{}, err
 	}
 
 	if t.consume == nil {
+		var consumer jetstream.Consumer
+
+		consumer, err = t.js.Consumer(ctx, streamName, t.durable)
+		if err != nil {
+			return Active{}, fmt.Errorf("read consumer %s: %w", t.durable, err)
+		}
+
 		t.consume, err = consumer.Consume(t.handle)
 		if err != nil {
 			return Active{}, fmt.Errorf("consume %s: %w", t.durable, err)
@@ -151,7 +158,7 @@ func (t *Toolset) Unsubscribe(ctx context.Context, sub Subscription) (Active, er
 
 	subs := slices.Delete(slices.Clone(t.subs), n, n+1)
 
-	_, err := t.store(ctx, subs)
+	err := t.store(ctx, subs)
 	if err != nil {
 		return Active{}, err
 	}
@@ -210,22 +217,22 @@ func (t *Toolset) stored(ctx context.Context) ([]Subscription, error) {
 }
 
 // store creates or updates the durable consumer with the subscriptions in its metadata.
-func (t *Toolset) store(ctx context.Context, subs []Subscription) (jetstream.Consumer, error) {
+func (t *Toolset) store(ctx context.Context, subs []Subscription) error {
 	raw, err := json.Marshal(subs)
 	if err != nil {
-		return nil, fmt.Errorf("encode subscriptions: %w", err)
+		return fmt.Errorf("encode subscriptions: %w", err)
 	}
 
-	consumer, err := t.js.CreateOrUpdateConsumer(ctx, streamName, jetstream.ConsumerConfig{
+	_, err = t.js.CreateOrUpdateConsumer(ctx, streamName, jetstream.ConsumerConfig{
 		Durable: t.durable, FilterSubject: subject,
 		AckPolicy: jetstream.AckExplicitPolicy, DeliverPolicy: jetstream.DeliverNewPolicy,
 		Metadata: map[string]string{subscriptionsKey: string(raw)},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("store consumer %s: %w", t.durable, err)
+		return fmt.Errorf("store consumer %s: %w", t.durable, err)
 	}
 
-	return consumer, nil
+	return nil
 }
 
 // item is the part of a pull request or issue that the notification keeps.

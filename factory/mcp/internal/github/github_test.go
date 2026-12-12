@@ -224,20 +224,20 @@ func TestRestartRestoresSubscriptionsBeforeBacklog(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	first := github.New(bus, got, logger, "session-4")
 
-	_, err := first.Subscribe(t.Context(), sub(pullRequest, "", "", ""))
+	_, err := first.Subscribe(t.Context(), sub(pullRequest, "", "owner/repo", ""))
 	check(err)
 
-	_, err = first.Subscribe(t.Context(), sub(checkRun, "", "", failure))
+	_, err = first.Subscribe(t.Context(), sub(checkRun, "", "owner/repo", failure))
 	check(err)
 
 	first.Close()
 
-	publish(t, bus, checkRun, `{"action":"completed","check_run":{"conclusion":"failure"}}`)
-	publish(t, bus, pullRequest, `{"action":"opened"}`)
+	publish(t, bus, checkRun, `{"repository":{"full_name":"owner/repo"},"check_run":{"conclusion":"failure"}}`)
+	publish(t, bus, pullRequest, `{"repository":{"full_name":"owner/repo"}}`)
 
 	restarted := github.New(bus, got, logger, "session-4")
 
-	active, err := restarted.Subscribe(t.Context(), sub(pullRequest, "", "", ""))
+	active, err := restarted.Subscribe(t.Context(), sub(pullRequest, "", "owner/repo", ""))
 	if err != nil || len(active.Subscriptions) != 2 {
 		t.Fatalf("Subscribe() = %v, %v", active, err)
 	}
