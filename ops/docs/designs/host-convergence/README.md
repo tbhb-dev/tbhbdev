@@ -20,9 +20,9 @@ decisions_open: 0
 
 ## Summary
 
-Operators run plays by hand, or through the apply controller for each Change. Only the `agent_reconverge` role runs on a schedule, every 15 minutes, and it converges one account's settings. Between plays, hosts drift. Nobody sees the drift until the next play touches the host.
+Controller or SSH failures can leave a Change in Needs info. Today the controller uses SSH to run each Change, even when the target host could apply it locally.
 
-Each host converges itself on a timer. The timer starts `ansible-pull`, which applies the roles and writes one result line. Alloy sends that line to Loki. A Grafana alert watches for drift, failed runs, and missing runs. One canary host per class runs a new ref first.
+On a schedule, each host starts `ansible-pull` to apply its roles and log the result. Alloy sends that line to Loki. Grafana alerts on drift, failure, and silence. One canary per class runs a new ref first.
 
 The operator decided to build convergence first, with `ansible-pull` started by each host's own timer. Deploys stay on the deploy agent, which pulls a signed lock every 30 seconds. After convergence has run for a while, ops judges whether deploys move to `ansible-pull`.
 
@@ -34,39 +34,34 @@ The operator decided to build convergence first, with `ansible-pull` started by 
 | Drift reports without applying | Hosts remain unchanged, which makes it a safe start. | A report corrects nothing. Each row waits for a person to run a play, and that manual step is what this work removes. |
 | `ansible-pull` | Each host fetches and applies its own roles with no inbound SSH. A dead controller doesn't stop any host, and a host that was offline catches up on its next run. | Each host keeps a clone and runs code as root. A bad commit can spread to the hosts that pull it. Results wait on the host until Alloy sends them. |
 
-The design picks `ansible-pull`. It removes most SSH use, which the plan sets as the target, and it fits the later move to Temporal-run agent launches. The canary, the signed ref, and the limited role set (all below) bound its main risk. Drift reports come with it. A run on a converged host leaves it unchanged, so any change in a run is drift.
+The design picks `ansible-pull`. It removes most SSH use and fits the later move to Temporal-run agent launches. The canary, signed ref, and limited set of recurring roles bound its main risk.
 
 ## The run
 
-On Linux a systemd timer starts the run. On macOS a LaunchDaemon does. Both start a run every 30 minutes, with a random delay of up to 5 minutes. The `agent_reconverge` role installs them next to its own units, which keep their 15-minute schedule. Each run does four things in order:
+On Linux a systemd timer starts the run every hour with a random delay of up to five minutes. On macOS a LaunchDaemon starts it every hour. The `host_pull` role installs the schedule alongside the separate 15-minute `agent_reconverge` schedule. Each run does four things in order:
 
 1. It fetches the ref with `ansible-pull`. The run omits `--only-if-changed`, so an unchanged commit still runs and the run undoes a hand edit on the host.
 1. It checks the signature of the commit with `--verify-commit`. An unsigned or unknown commit ends the run with a failure result.
-1. It applies `playbooks/converge-<class>.yml`, which lists the convergence role set in the next section. Each play targets `localhost`.
-1. It writes one JSON line to the result log with these fields: host, class, ref, commit, outcome, count of changed tasks, count of failed tasks, names of changed roles, and duration.
+1. It runs `playbooks/pull-linux.yml` or `playbooks/pull-macos.yml` locally. The entry play converges its roles and then applies eligible Changes.
+1. It writes a JSON line to the result log with the ref, commit, check mode, result, task counts, completed Change IDs, and duration.
 
-A lock file stops overlapping runs. After 20 minutes the timer stops the run and writes a `timeout` result.
+A lock file stops overlapping runs. On Linux, systemd limits the service to 50 minutes.
 
 ## Private inputs for the local plays
 
-Each `converge-<class>` play targets `localhost`, and the controller's inventory isn't loaded for it. The pulled clone is public and stores none of the private inputs. They come from the private companion repository, kept outside this repository. The inventory there defines host groups such as `agent_hosts` and the per-host variables. The trust file for SSH sits next to the inventory. `ssh_host_keys` needs the `agent_hosts` group and finds the trust file through the inventory directory. Roles in the set get their required options from that inventory. `agent_reconverge`, for one, requires `agent_reconverge_clone`, the path of the agent-config clone relative to the account home, and has no default.
+`ansible-pull` uses a single-host inventory named for the local host. Before enabling the timer, render that host's vars to its own file outside the checkout. The wrapper loads the file with `-e` and the local tasks read values from it. Refresh the file when inventory changes. An omitted `host_pull_changes_groups` field selects no Changes.
 
-On each host, a local copy of that private inventory and trust file sits at a fixed path outside the pulled clone, owned by root. It keeps the companion's layout and puts the trust file beside the inventory directory. `ansible-pull` takes the copy as its inventory and loads the per-host variables from it. Roles then see the same groups and values as a controller run.
+## Commit signature verification
 
-Before anyone enables the first pull timer, the controller delivers the copy over SSH as a Change. Onboarding delivers it to a new host. Any later change to the companion's inventory or trust file needs a new delivery to every host, and a host that missed one runs on its old copy. The play's first task asserts the required options and the trust file. If a host lacks its copy or its options, the run ends with a failure result before any role runs, and the failed-run alert reports it. The copy contains references to secrets and no secret values. A host doesn't fetch private data at run time.
+The service runs as the operations account. Its local play escalates privileges. During bootstrap, the role imports the release public key into a dedicated keyring, which `ansible-pull --verify-commit` uses to check each commit before running any tasks. To advance the candidate ref, the workflow signs a commit with the tree from `main`. Stable promotion uses the same signed commit.
 
-## Signer trust for root
+## Which run applies a Change
 
-`ansible-pull` runs as root, from a service that sets its own `GNUPGHOME`. `--verify-commit` checks the signature against the keyring in that directory, not the agent account's keyring and not root's default home keyring. A host pulls two kinds of signed object.
+A canary applies a Change on its first run in apply mode whose signed candidate ref includes the merge. The candidate workflow advances from `main` every six hours or on dispatch. After promotion, the rest of the class applies on its first run in apply mode that pulls a stable ref containing the Change. Promotion requires two successful runs in apply mode on the same commit, with zero changes on the second run. An offline host catches up on its next eligible pull.
 
-- **A merge on `main`.** GitHub signs merges with an OpenPGP key. The signing role configures agents to sign with SSH keys, which `--verify-commit` can't check against a keyring. The service keyring needs GitHub's public key, and the pulled `main` tip must be a merge commit that GitHub made. `--verify-commit` checks a branch commit as a commit.
-- **The `converged-<class>` tag.** The promotion step signs it with the promotion key. The service keyring needs that key as well. Git checks an annotated tag with a separate command from the one for a commit, and the run must verify the object that its ref names.
+At enrollment, put the host's Change groups in `host_pull_changes_groups` in its own rendered vars. Use group names for cohorts and keep the host roster in the inventory. To queue a Change, add an `id` and `group` entry to `host_pull_changes_plan` in the role's `vars/main.yml`. Put the local tasks in `tasks/changes/<id>.yml`. The role reads the plan in order. Check mode skips the queue. Verify the intended result before the task list finishes, and make the tasks safe to retry after a partial failure.
 
-Before anyone enables the first pull timer, a bootstrap step imports both public keys into the keyring at the service's `GNUPGHOME` on each host. The role that installs the timer keeps them in place on every run, and a check in the role confirms that the service reads the keyring containing them. The keys come from this repository, with fingerprints pinned in the role defaults. A host never fetches trust from the network at run time. A run whose commit isn't signed by one of these keys fails before it applies any role. Rotating a key is a Change. It adds the new key first and removes the old key once every host has run clean.
-
-## Which ref a host pulls
-
-The canary pulls `main`. The other hosts of its class pull the signed tag `converged-<class>`. A promotion step moves the tag to the canary's last commit after the canary passes two runs in a row, with at least one of them on that commit. When a canary run fails, the tag stays on the last good commit. To undo a promotion, move the tag back.
+The role writes a local completion marker only after the tasks and notified handlers succeed. Later runs on that host report the receipt again and skip the task list. Keep the plan entry and task list in the published refs until every target has proved completion. Give a rollback or a revised Change its own ID.
 
 ## Classes and canaries
 
@@ -74,14 +69,14 @@ The operator chose one canary per class. The deployment-specifics document, kept
 
 | Class | Canary | Pulls |
 | --- | --- | --- |
-| Linux | `<linux-canary>` | `main` |
-| macOS | `<macos-canary>` | `main` |
+| Linux | `<linux-canary>` | `candidate`, then `stable` for the rest |
+| macOS | `<macos-canary>` | `macos/candidate`, then `macos/stable` for the rest |
 
-A new role version or pinned ref runs on the canary first. The other hosts of the class follow once the canary's run passes. Network-attached storage hosts and Windows hosts are outside this slice. They stay on the controller until the operator picks a canary for them.
+The Linux bootstrap can enroll the storage hosts on the Linux refs. Windows has no pull entry play or schedule in this repository. The watcher keeps the controller timer until every host class that receives Changes has a working pull path.
 
 ## Failure scope per class
 
-The convergence role set holds the roles for the agent account, its settings schedule, the agent command-line tools, SSH trust, and telemetry. Roles for boot, disks, networking, and data stores stay out of the pull. Those roles run from the controller with a Change.
+The recurring Ubuntu and macOS plays converge the agent account, its settings schedule, and the harness. Keep boot, disk, network, and data-store operations outside recurring convergence. Use a reviewed local task list for a supported one-time Change, and keep the operator's recovery access throughout rollout.
 
 A bad run on a Linux host can break:
 
@@ -91,7 +86,7 @@ A bad run on a Linux host can break:
 - Alloy, which silences telemetry and the alert for that host.
 - A tool pin, which stops the agent command-line tool from starting.
 
-The set leaves out boot, disks, the Grand Unified boot loader menu, the virtual-machine bridge, Docker Engine, and the data services. A bad run can't make a host fail to boot or drop it off the network.
+The recurring roles leave boot, disks, the Grand Unified boot loader menu, the virtual-machine bridge, Docker Engine, and the data services alone.
 
 On macOS, a bad run can break:
 
@@ -99,31 +94,30 @@ On macOS, a bad run can break:
 - The agent account, which loses its setup.
 - SSH trust, which locks operators out.
 
-The set has no disk, FileVault, or network role. The daemon runs as root from its own property list and doesn't need a sudo password.
+The set has no disk, FileVault, or network role. The daemon runs as the operations account and the local play uses passwordless sudo.
 
 On both classes the canary meets a fault first. A bad commit that passes the canary still spreads to the class. Recovery then goes through the controller over SSH, which remains available for that purpose. Each class keeps one working operator key path until convergence has run clean for a while. A role that edits SSH trust must keep the access that the pull run itself needs.
 
 ## Drift and run results in Loki
 
-Every run appends its result line to a log on the host. Alloy reads that file with the `otel-json` format that `host_telemetry_log_files` supports, and sends the lines to Loki as service `host-converge` with labels for the host and the class. Linux hosts already run Alloy. For macOS, the inventory adds the log path to the same list.
+The wrapper appends results to `/var/log/host-pull/host-pull.jsonl`. Reapply the host pull bootstrap to install the version that records the `changes` field. On Linux agent hosts, inventory configures Alloy to send that file unchanged to Loki as service `host-pull` with the `host` attribute. Configure the same input for the other hosts before using proof there.
 
-After a host's first clean run, any run with `changed > 0` is drift. Its line lists the changed roles, so a dashboard panel can show what drifted and where. Because the run has already corrected the drift, the alert only tells a person what to look into.
+For proof, run `playbooks/host-pull-proof.yml` with `host_pull_proof_change` and `host_pull_proof_hosts`, a nonempty list of the target names as Alloy reports them. Loki must have a successful run in apply mode with the exact Change ID for each target in the past seven days. A missing receipt leaves proof pending. Each host with evidence receives a `PROOF host-pull PASS` line.
 
 ## Alerts
 
-Grafana provisions the rule group `host-converge` next to the o11y rules, over Loki. It has three rules:
+Grafana provisions the `host-pull` rule group over Loki. It has three rules:
 
-- **Drift:** a host reports `changed > 0` in two runs in a row. One change is a normal rollout. Two in a row means something keeps rewriting a setting. Severity: warning.
-- **Failed run:** a host reports `failed > 0` or an `outcome` other than `ok`. A signature failure counts too. The rule matches on the first such line. Severity: critical for a canary and warning for other hosts.
-- **Silent host:** a host doesn't send a line within 90 minutes, which is three intervals. The rule also covers a dead timer, a dead Alloy, and an offline host. Severity: warning.
-
-The no-data state is Alerting, as in the stack's service-down rule. A silent Loki then matches too.
+- **Drift:** a run reports `changed > 0` at the same commit as its previous run.
+- **Failed run:** a run reports `ok=false` or failed tasks. A signature failure counts too.
+- **Silent host:** a host that reported within the last seven days stops reporting for three hours.
 
 ## Rollout order
 
-1. Land this design. Add the `converge-<class>` playbooks and the result line, and run them on the canaries with `--check --diff`. Read the results in Loki.
-1. Apply on the canaries and watch them for one week.
-1. Turn on the rest of each class, one host at a time.
+1. Bootstrap the canaries in check mode and read their results in Loki. Enable apply mode after their drift reports are clean.
+1. Merge a harmless Change targeting the canary, advance the candidate ref, and check that the next pull applies it. Run the Change's proof from Loki.
+1. Turn on the rest of each class one host at a time. Prove a Change on every controller-managed host before retiring its timer.
+1. Once every class passes, the watcher stops scheduling controller applies and disables the controller timer. Check the watcher log after the switch for the absence of controller timer runs. The watcher and its timer configuration live outside this repository.
 1. Decide whether deploys join.
 
 ## Undo
@@ -132,4 +126,4 @@ Remove the pull timer or LaunchDaemon from a host. The existing `agent_reconverg
 
 ## Verification
 
-An independent review approves this design.
+Use the canary Change and the watcher's first pass after the switch to verify delivery and retirement.

@@ -6,7 +6,9 @@ import configparser
 import json
 import os
 import plistlib
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import jinja2
@@ -19,6 +21,7 @@ PLAYBOOK = ROOT / "ansible/playbooks/pull-linux.yml"
 LINUX_BOOTSTRAP = ROOT / "ansible/playbooks/host-pull-linux.yml"
 MACOS_PLAYBOOK = ROOT / "ansible/playbooks/pull-macos.yml"
 MACOS_BOOTSTRAP = ROOT / "ansible/playbooks/host-pull-macos.yml"
+PROOF = ROOT / "ansible/playbooks/host-pull-proof.yml"
 WRAPPER = ROLE / "files/host-pull.sh"
 GATE_SCRIPT = ROOT / "ansible/scripts/canary-gate.sh"
 DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
@@ -77,7 +80,12 @@ def refusals(playbook: Path) -> list[str]:
         problems += [
             f"{playbook.name}: play key {key}" for key in CROSS_HOST_KEYS & play.keys()
         ]
-        for role in role_names(play):
+        post_roles = [
+            task["ansible.builtin.import_role"]["name"]
+            for task in tasks_of(play.get("post_tasks"))
+            if "ansible.builtin.import_role" in task
+        ]
+        for role in role_names(play) + post_roles:
             texts += [
                 (str(path.relative_to(ROLES)), path.read_text(encoding="utf-8"))
                 for path in sorted((ROLES / role).rglob("*.yml"))
@@ -332,6 +340,181 @@ def test_failed_play_logs_play_counts(tmp_path: Path) -> None:
     )
 
 
+def test_wrapper_reports_completed_change_ids(tmp_path: Path) -> None:
+    _, _, lines = run_wrapper(
+        tmp_path,
+        """cat <<'EOF'
+ok: [canary-a] => {
+    "msg": "host-pull applied first-change"
+}
+ok: [canary-a] => {
+    "msg": "host-pull applied second-change"
+}
+canary-a : ok=2 changed=1 unreachable=0 failed=0
+EOF""",
+    )
+    assert lines[0]["changes"] == ["first-change", "second-change"]
+
+
+def play_locally(
+    playbook: Path, host: str, variables: dict, *flags: str, env: dict | None = None
+) -> subprocess.CompletedProcess[str]:
+    variables = {
+        "ansible_remote_tmp": str(playbook.parent / "ansible-tmp"),
+        "ansible_python_interpreter": sys.executable,
+    } | variables
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ansible.cli.playbook",
+            "-i",
+            f"{host},",
+            str(playbook),
+            "-e",
+            json.dumps(variables),
+            *flags,
+        ],
+        cwd=playbook.parent,
+        env=os.environ | {"ANSIBLE_NOCOLOR": "1"} | (env or {}),
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_only_eligible_apply_runs_complete_and_report_a_change(tmp_path: Path) -> None:
+    role = tmp_path / "roles/host_pull_changes"
+    shutil.copytree(ROLES / "host_pull_changes", role)
+    state = tmp_path / "applied"
+    role_vars = role / "vars/main.yml"
+    role_vars.write_text(
+        yaml.safe_dump(
+            yaml.safe_load(role_vars.read_text())
+            | {
+                "host_pull_changes_state": str(state),
+                "host_pull_changes_plan": [{"id": "canary-test", "group": "canary"}],
+            }
+        )
+    )
+    tasks = role / "tasks/changes/canary-test.yml"
+    tasks.parent.mkdir()
+    destination = tmp_path / "changed"
+    tasks.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "name": "Check the fixture is ready",
+                    "ansible.builtin.assert": {"that": "fixture_ready | bool"},
+                },
+                {
+                    "name": "Write the Change result",
+                    "ansible.builtin.copy": {
+                        "content": "applied",
+                        "dest": str(destination),
+                        "mode": "0600",
+                    },
+                },
+            ]
+        )
+    )
+    playbook = tmp_path / "pull.yml"
+    playbook.write_text(
+        "- hosts: all\n  connection: local\n  gather_facts: false\n"
+        "  roles: [host_pull_changes]\n"
+    )
+
+    def pull(
+        *flags: str, group: str = "canary", ready: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        return play_locally(
+            playbook,
+            "canary-a",
+            {"host_pull_changes_groups": [group], "fixture_ready": ready},
+            *flags,
+        )
+
+    receipt = "host-pull applied canary-test"
+    for skipped in (pull(group="other"), pull("--check")):
+        assert skipped.returncode == 0, skipped.stdout + skipped.stderr
+        assert receipt not in skipped.stdout
+    failed = pull(ready=False)
+    assert failed.returncode != 0
+    assert receipt not in failed.stdout
+    assert not (state / "canary-test").exists()
+    assert not destination.exists()
+
+    applied = pull()
+    assert applied.returncode == 0, applied.stdout + applied.stderr
+    assert receipt in applied.stdout
+    assert destination.read_text() == "applied"
+    assert (state / "canary-test").is_file()
+    output = tmp_path / "apply.stdout"
+    output.write_text(applied.stdout)
+    _, _, lines = run_wrapper(tmp_path, 'cat "' + str(output) + '"')
+    assert lines[0]["changes"] == ["canary-test"]
+
+    destination.unlink()
+    repeated = pull(ready=False)
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert receipt in repeated.stdout
+    assert "changed=0" in repeated.stdout
+    assert not destination.exists()
+
+
+def test_change_proof_requires_a_loki_receipt_for_each_target(tmp_path: Path) -> None:
+    playbook = tmp_path / PROOF.name
+    shutil.copyfile(PROOF, playbook)
+    (tmp_path / "current").mkdir()
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\nexec "$PROOF_PYTHON" "$PROOF_DOCKER" "$@"\n')
+    docker.chmod(0o755)
+    fixture = tmp_path / "docker_fixture.py"
+    fixture.write_text(
+        "import json, sys\n"
+        "from urllib.parse import parse_qs, urlparse\n"
+        "url = urlparse(sys.argv[-1])\n"
+        "assert url.path == '/loki/api/v1/query_range'\n"
+        "query, = parse_qs(url.query)['query']\n"
+        "assert 'service_name=\"host-pull\"' in query\n"
+        "assert 'pull_ok=\"true\"' in query and 'pull_check=\"false\"' in query\n"
+        "assert '\"canary-test\"' in query\n"
+        "assert 'host=\"canary-a\"' in query or 'host=\"other\"' in query\n"
+        "result = [{'values': [['123', 'fixture receipt']]}] if 'host=\"canary-a\"' in query else []\n"
+        "print(json.dumps({'status': 'success', 'data': {'result': result}}))\n"
+    )
+    variables = {
+        "ansible_connection": "local",
+        "ansible_become": False,
+        "o11y_root": str(tmp_path),
+        "host_pull_proof_change": "canary-test",
+    }
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "PROOF_PYTHON": sys.executable,
+        "PROOF_DOCKER": str(fixture),
+    }
+    proved = play_locally(
+        playbook,
+        "o11y",
+        variables | {"host_pull_proof_hosts": ["canary-a"]},
+        "--check",
+        env=env,
+    )
+    assert proved.returncode == 0, proved.stdout + proved.stderr
+    assert "PROOF host-pull PASS canary-test on canary-a" in proved.stdout
+
+    missing = play_locally(
+        playbook,
+        "o11y",
+        variables | {"host_pull_proof_hosts": ["canary-a", "other"]},
+        env=env,
+    )
+    assert missing.returncode != 0
+    assert "PROOF host-pull FAIL canary-test on other" in missing.stdout
+
+
 def test_host_reads_only_its_own_vars_file(tmp_path: Path) -> None:
     _, argv, _ = run_wrapper(tmp_path, "true")
     extra_vars = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-e"]
@@ -359,6 +542,13 @@ def test_other_hosts_values_stay_out_of_the_run(tmp_path: Path) -> None:
 
 def test_entry_playbook_has_no_reboots_or_cross_host_plays() -> None:
     assert refusals(PLAYBOOK) == []
+
+
+def test_linux_and_macos_entry_playbooks_apply_changes_after_converging() -> None:
+    for playbook in (PLAYBOOK, MACOS_PLAYBOOK):
+        (play,) = yaml.safe_load(playbook.read_text(encoding="utf-8"))
+        (task,) = play["post_tasks"]
+        assert task["ansible.builtin.import_role"]["name"] == "host_pull_changes"
 
 
 def test_linux_entry_uses_local_python_and_limits_roles_to_ubuntu() -> None:

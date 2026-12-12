@@ -38,3 +38,8 @@
       vars:
         agy_cli_activate: true
     - agent_harness
+
+  post_tasks:
+    - name: Apply queued Changes for this host
+      ansible.builtin.import_role:
+        name: host_pull_changes

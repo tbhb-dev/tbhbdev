@@ -1,0 +1,10 @@
+---
+argument_specs:
+  main:
+    short_description: Apply queued Changes on the local host
+    options:
+      host_pull_changes_groups:
+        type: list
+        elements: str
+        default: []
+        description: Change target groups from the local host's rendered vars.

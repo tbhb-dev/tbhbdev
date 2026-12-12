@@ -1,0 +1,53 @@
+---
+- name: Prove a Change from each target host's pull result in Loki
+  hosts: o11y
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Require a Change identifier and the complete target list
+      ansible.builtin.assert:
+        that:
+          - host_pull_proof_change is regex('[a-z0-9][a-z0-9-]*', match_type='fullmatch')
+          - (host_pull_proof_hosts | type_debug) == 'list'
+          - host_pull_proof_hosts | length > 0
+        quiet: true
+
+    - name: Find a successful apply-mode receipt for each target
+      vars:
+        host_pull_proof_query: >-
+          {service_name="host-pull"}
+          | json pull_ok="ok", pull_check="check"
+          | pull_ok="true" | pull_check="false" | host={{ item | to_json }}
+          |~ `"changes":\[[^]]*"{{ host_pull_proof_change }}"`
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - exec
+          - -T
+          - grafana
+          - wget
+          - -q
+          - -T
+          - "10"
+          - -O
+          - "-"
+          - "http://loki:3100/loki/api/v1/query_range?limit=1&since=168h&query={{ host_pull_proof_query | urlencode }}"
+        chdir: "{{ o11y_root }}/current"
+      loop: "{{ host_pull_proof_hosts }}"
+      register: host_pull_proof_reads
+      changed_when: false
+      check_mode: false
+
+    - name: Require a receipt from every target host
+      vars:
+        host_pull_proof_response: "{{ item.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - host_pull_proof_response.status == 'success'
+          - host_pull_proof_response.data.result | length > 0
+        success_msg: "PROOF host-pull PASS {{ host_pull_proof_change }} on {{ item.item }}"
+        fail_msg: "PROOF host-pull FAIL {{ host_pull_proof_change }} on {{ item.item }}"
+      loop: "{{ host_pull_proof_reads.results }}"
+      loop_control:
+        label: "{{ item.item }}"

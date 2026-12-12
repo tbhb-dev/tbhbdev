@@ -11,7 +11,9 @@ trap 'rm -f "$out"' EXIT
 # ansible-pull runs in the checkout root, where no ansible.cfg sits. Without
 # this, Ansible finds neither the host_pull role nor the local plugins.
 ANSIBLE_CONFIG="$HOST_PULL_CHECKOUT/ops/ansible/ansible.cfg"
-export ANSIBLE_CONFIG
+ANSIBLE_STDOUT_CALLBACK=default
+ANSIBLE_NOCOLOR=1
+export ANSIBLE_CONFIG ANSIBLE_STDOUT_CALLBACK ANSIBLE_NOCOLOR
 
 check=false
 set -- ansible-pull -U "$HOST_PULL_REPO" -C "$HOST_PULL_REF" -d "$HOST_PULL_CHECKOUT" \
@@ -31,6 +33,12 @@ count() {
 changed=$(count changed)
 failed=$(count failed)
 unreachable=$(count unreachable)
+changes=$(awk '
+  /^[[:space:]]*"msg": "host-pull applied [a-z0-9][a-z0-9-]*"$/ {
+    printf "%s\"%s", separator, $NF
+    separator = ","
+  }
+' "$out")
 
 reason=""
 ok=true
@@ -56,7 +64,7 @@ if [ -n "$commit" ] && [ "$commit" = "$prev_commit" ] && [ "${changed:-0}" -gt 0
   drift=true
 fi
 
-printf '{"run":%s,"commit":"%s","ref":"%s","check":%s,"ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s,"drift":%s}\n' \
+printf '{"run":%s,"commit":"%s","ref":"%s","check":%s,"ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s,"drift":%s,"changes":[%s]}\n' \
   "$start" "$commit" "$HOST_PULL_REF" "$check" "$ok" "${changed:-0}" "${failed:-0}" "${unreachable:-0}" \
-  "$reason" "$((end - start))" "$drift" >>"$HOST_PULL_LOG"
+  "$reason" "$((end - start))" "$drift" "$changes" >>"$HOST_PULL_LOG"
 exit "$status"

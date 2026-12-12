@@ -1,0 +1,5 @@
+---
+host_pull_changes_state: /etc/host-pull/applied
+
+# Keep entries in application order until every target has proved completion.
+host_pull_changes_plan: []
