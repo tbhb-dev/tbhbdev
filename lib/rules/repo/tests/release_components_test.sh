@@ -73,3 +73,27 @@ if [[ $upload == *'bazel-bin'* ]]; then
   echo 'FAIL: "Upload the binary and its checksum" must not read from bazel-bin' >&2
   exit 1
 fi
+
+# V1: image job must push to the internal registry with environment secrets on main.
+job_section() { awk -v j="  $1:" '$0 == j {in_job=1; next} in_job && /^  [a-z]+:$/ {exit} in_job' "$workflow"; }
+require_match() { grep -Fq -- "$2" <<<"$1" || {
+  echo "FAIL: $3" >&2; exit 1
+}; }
+
+image_job=$(job_section image)
+require_match "$image_job" "if: github.ref == 'refs/heads/main'" 'image job must gate on github.ref == refs/heads/main'
+require_match "$image_job" 'environment: component-release' 'image job must use environment component-release'
+require_match "$image_job" 'secrets.INTERNAL_REGISTRY_USERNAME' 'image job must use environment secret INTERNAL_REGISTRY_USERNAME'
+require_match "$image_job" 'secrets.INTERNAL_REGISTRY_PASSWORD' 'image job must use environment secret INTERNAL_REGISTRY_PASSWORD'
+# shellcheck disable=SC2016 # Match the literal workflow source.
+require_match "$image_job" 'REPOSITORY: ${{ vars.INTERNAL_REGISTRY }}/tbhb-dev/tbhbdev-${{ matrix.service }}' 'image job must target the internal registry repository'
+# shellcheck disable=SC2016 # Match the literal workflow source.
+require_match "$image_job" '--repository "${REPOSITORY:-}"' 'image_push must pass --repository "${REPOSITORY:-}"'
+require_match "$image_job" 'tailscale/github-action@' 'image job must join the tailnet via tailscale/github-action'
+
+cleanup_job=$(job_section cleanup)
+require_match "$cleanup_job" "github.event_name == 'workflow_dispatch'" 'cleanup job must only run on workflow_dispatch'
+require_match "$cleanup_job" 'inputs.delete_public_internal_packages' 'cleanup job must require delete_public_internal_packages'
+# shellcheck disable=SC2016 # Match the literal workflow source.
+require_match "$cleanup_job" '/orgs/$OWNER/packages/container/' 'cleanup job must delete internal packages from GHCR once gated'
+require_match "$cleanup_job" 'DELETE' 'cleanup job must delete internal packages from GHCR once gated'

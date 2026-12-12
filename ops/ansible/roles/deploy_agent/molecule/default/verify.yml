@@ -74,3 +74,30 @@
             deploy_agent_database_url_content.content | b64decode ==
             'postgres://factory_app:p%2Fw%3Aexample@pgbouncer:6432/factory\n'
       no_log: true
+
+    - name: Stat the Docker config
+      ansible.builtin.stat:
+        path: /var/lib/tbhbdev-deploy/.docker/config.json
+      register: deploy_agent_docker_config
+
+    - name: Check the Docker config is readable only by root
+      ansible.builtin.assert:
+        that:
+          - deploy_agent_docker_config.stat.exists
+          - deploy_agent_docker_config.stat.mode == '0600'
+          - deploy_agent_docker_config.stat.uid == 0
+
+    - name: Read the Docker config
+      ansible.builtin.slurp:
+        src: /var/lib/tbhbdev-deploy/.docker/config.json
+      register: deploy_agent_docker_config_content
+      no_log: true
+
+    - name: Check the Docker config has credentials for the internal registry and the unit sets DOCKER_CONFIG
+      ansible.builtin.assert:
+        that:
+          - >-
+            (deploy_agent_docker_config_content.content | b64decode | from_json)
+            .auths['registry.example.invalid:5000'].auth | b64decode == 'puller:p/w:example'
+          - "'DOCKER_CONFIG=/var/lib/tbhbdev-deploy/.docker' in deploy_agent_unit.content | b64decode"
+      no_log: true

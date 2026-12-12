@@ -17,6 +17,14 @@ go_library(
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/deploy/cmd/tbhbdev-deploy",
     visibility = ["//visibility:private"],
+    deps = [
+        "//factory/support/command",
+        "//factory/support/errs",
+        "//factory/support/output",
+        "//factory/support/process",
+        "//factory/support/telemetry",
+        "@com_github_spf13_cobra//:cobra",
+    ],
 )
 
 go_binary(
