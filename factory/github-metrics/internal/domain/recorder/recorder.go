@@ -24,6 +24,7 @@ const maxAge = 24 * time.Hour
 
 const (
 	eventPullRequest = "pull_request"
+	eventIssues      = "issues"
 	actionClosed     = "closed"
 	actionCompleted  = "completed"
 	failure          = "failure"
@@ -82,6 +83,8 @@ type Recorder struct {
 	events, merges, conclusions, dropped metric.Int64Counter
 	ciJobFailures                        metric.Int64Counter
 	cycleTime, ciJobQueue, ciJobRun      metric.Float64Histogram
+	issueCycleTime                       metric.Float64Histogram
+	issueEpoch                           time.Time
 	mainRed                              metric.Int64Gauge
 	review                               reviewInstruments
 	headPush                             metric.Float64Histogram
@@ -121,9 +124,20 @@ func JobEventClass(
 	return jobEventClass(branch, defaultBranch)
 }
 
+// Option changes how New builds a Recorder.
+type Option func(*Recorder)
+
+// WithIssueEpoch makes the recorder skip every issue created before the epoch,
+// so bulk-imported history stays out of the issue metrics. A zero epoch counts all issues.
+func WithIssueEpoch(epoch time.Time) Option {
+	return func(r *Recorder) { r.issueEpoch = epoch }
+}
+
 // New creates the instruments used to record deliveries. The ledger claims
 // each milestone before it counts. Push records keep times for head stages.
-func New(meter metric.Meter, ledger Ledger, records PushRecords, log *slog.Logger) (*Recorder, error) {
+func New(
+	meter metric.Meter, ledger Ledger, records PushRecords, log *slog.Logger, options ...Option,
+) (*Recorder, error) {
 	if ledger == nil || records == nil {
 		return nil, ErrNoLedger
 	}
@@ -132,6 +146,10 @@ func New(meter metric.Meter, ledger Ledger, records PushRecords, log *slog.Logge
 
 	recorder.ledger, recorder.pushRecords, recorder.log, recorder.now = ledger, records, log, time.Now
 	recorder.tracer = noop.NewTracerProvider().Tracer("github-metrics")
+
+	for _, option := range options {
+		option(&recorder)
+	}
 
 	for _, counter := range []struct {
 		target *metric.Int64Counter
@@ -215,6 +233,11 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		}
 	}
 
+	err = r.recordIssueClosed(ctx, repository, event, delivery)
+	if err != nil {
+		return err
+	}
+
 	err = r.recordHeadTiming(ctx, repository, event, delivery.headEvent)
 	if err != nil {
 		return err
@@ -232,13 +255,8 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 
 	if event == "check_run" {
 		r.trackCheckRun(repository, delivery.CheckRun)
-		r.recordCheckRun(
-			ctx,
-			attribute.String("repository", repository),
-			delivery.Action,
-			delivery.Repository.DefaultBranch,
-			delivery.CheckRun,
-		)
+		r.recordCheckRun(ctx, attribute.String("repository", repository), delivery.Action,
+			delivery.Repository.DefaultBranch, delivery.CheckRun)
 	}
 
 	return nil
@@ -288,6 +306,7 @@ func (r *Recorder) setupDurations(meter metric.Meter) error {
 		name   string
 	}{
 		{&r.cycleTime, "github.pr.cycle_time"},
+		{&r.issueCycleTime, "github.issue.cycle_time"},
 		{&r.headPush, "github.pr.head.push_seconds"},
 	} {
 		instrument, err := meter.Float64Histogram(histogram.name, metric.WithUnit("s"),

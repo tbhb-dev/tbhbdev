@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 )
 
 func settingsFrom(env map[string]string, flags map[string]any) (Settings, error) {
@@ -60,12 +61,28 @@ func TestLoadSettingsNamesTheInvalidSetting(t *testing.T) {
 		{"bad app id", map[string]string{
 			RepositoriesEnv: allRepositories, appIDEnv: "0", installationIDEnv: "1", appKeyFileEnv: "k",
 		}, appIDEnv},
+		{"bad issue epoch", map[string]string{RepositoriesEnv: allRepositories, issueEpochEnv: "yesterday"}, issueEpochEnv},
 		{"bad backfill", map[string]string{RepositoriesEnv: allRepositories, backfillEnv: "x"}, backfillEnv},
 	} {
 		_, err := settingsFrom(test.env, nil)
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: error = %v, want it to name %s", test.name, err, test.want)
 		}
+	}
+}
+
+func TestLoadSettingsIssueEpoch(t *testing.T) {
+	t.Parallel()
+
+	settings, err := settingsFrom(map[string]string{
+		RepositoriesEnv: allRepositories, issueEpochEnv: "2026-12-20T00:00:00Z",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC); !settings.IssueEpoch.Equal(want) {
+		t.Errorf("issue epoch = %v, want %v", settings.IssueEpoch, want)
 	}
 }
 
