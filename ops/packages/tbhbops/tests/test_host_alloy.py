@@ -74,6 +74,44 @@ def test_postgres_and_pgbouncer_exporters_are_scraped() -> None:
     assert config.count('"instance" = "postgres-prd"') == 2
 
 
+def test_scrapes_keep_the_job_names_the_alerts_and_dashboard_select() -> None:
+    config = _render("config.alloy.j2")
+    for name in ("temporal", "postgres", "pgbouncer"):
+        assert f'job_name   = "prometheus.scrape.{name}"' in config
+    selectors = set(
+        re.findall(
+            r'job="(prometheus\.scrape\.[a-z]+)"',
+            (
+                ANSIBLE.parent
+                / "o11y"
+                / "config"
+                / "grafana"
+                / "provisioning"
+                / "alerting"
+                / "rules.yaml"
+            ).read_text(encoding="utf-8"),
+        )
+    )
+    assert selectors == {"prometheus.scrape.temporal"}
+    assert f'job_name   = "{next(iter(selectors))}"' in config
+
+
+def test_container_logs_keep_the_compose_labels_and_the_volume_keeps_its_name() -> None:
+    config = _render("config.alloy.j2")
+    for label, source in (
+        ("compose_service", "service"),
+        ("compose_project", "project"),
+    ):
+        assert (
+            f'source_labels = ["__meta_docker_container_label_com_docker_compose_{source}"]'
+            in config
+        )
+        assert f'target_label  = "{label}"' in config
+    project = yaml.safe_load(_render("compose.yaml.j2"))
+    assert "alloy-data:/var/lib/alloy/data" in project["services"]["alloy"]["volumes"]
+    assert project["volumes"] == {"alloy-data": None}
+
+
 def test_otlp_and_container_logs_reach_the_stack_with_the_environment() -> None:
     project = yaml.safe_load(_render("compose.yaml.j2"))
     service = project["services"]["alloy"]
