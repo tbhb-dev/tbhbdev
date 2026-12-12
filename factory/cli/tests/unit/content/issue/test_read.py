@@ -11,34 +11,36 @@ if TYPE_CHECKING:
 
 
 def _p(nodes: list[object], **kw: object) -> dict[str, object]:
-    info = {"hasNextPage": kw.get("has_next", False), "endCursor": kw.get("cursor")}
+    info = {"hasNextPage": kw.get("has_next", False), "endCursor": kw.get("c")}
     return {"nodes": nodes, "totalCount": kw.get("total", len(nodes)), "pageInfo": info}
 
 
-def _n(number: int, **kw: object) -> dict[str, object]:
-    base: dict[str, object] = {
-        "id": f"I_{number}",
-        "number": number,
+def _n(
+    num: int, fields: object = None, labels: object = None, **extra: object
+) -> dict[str, object]:
+    return {
+        "id": f"I_{num}",
+        "number": num,
         "title": "T",
         "state": "OPEN",
         "body": "",
         "issueType": {"name": "Task"},
         "updatedAt": "2026-12-12T00:00:00Z",
         "lastEditedAt": None,
-        "issueFieldValues": kw.get("fields", _p([])),
-        "labels": kw.get("labels", _p([])),
+        "issueFieldValues": _p([]) if fields is None else fields,
+        "labels": _p([]) if labels is None else labels,
+        **extra,
     }
-    return base | cast("dict[str, object]", kw.get("extra", {}))
 
 
 def _run(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    graphql: Callable[[object, str, dict[str, object]], dict[str, object]],
+    mp: pytest.MonkeyPatch,
+    cap: pytest.CaptureFixture[str],
+    gql: Callable[[object, str, dict[str, object]], dict[str, object]],
     include: list[str] | None = None,
 ) -> tuple[int, dict[str, object]]:
-    monkeypatch.setattr(read, "GitHubClient", type("C", (), {"graphql": graphql}))
-    keys = ("state", "type", "status", "priority", "label", "run", "pr", "query")
+    mp.setattr(read, "GitHubClient", type("C", (), {"graphql": gql}))
+    k = ("state", "type", "status", "priority", "label", "run", "pr", "query")
     args = argparse.Namespace(
         verb="list",
         repo=["octo/demo"],
@@ -50,52 +52,47 @@ def _run(
         include=include,
         json=True,
         plan=None,
-        **dict.fromkeys(keys),
+        **dict.fromkeys(k),
     )
-    return read.run_if_requested(args) or 0, json.loads(capsys.readouterr().out)
+    return read.run_if_requested(args) or 0, json.loads(cap.readouterr().out)
 
 
-def test_inline_connections_and_pagination(
+def test_inline_and_pagination(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    queries: list[str] = []
-    extra = {
+    qs: list[str] = []
+    ex = {"parent": None} | {
         k: _p([])
         for k in ("comments", "subIssues", "blockedBy", "blocking", "relatesTo")
     }
-    extra["parent"] = None
     id1 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}
     id2 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}
-    n1 = _n(1, fields=_p([id1]), extra=extra)
-    n2 = _n(
-        2,
-        fields=_p([{"field": {"name": "S"}}], has_next=True, cursor="c2", total=2),
-        extra=extra,
-    )
+    n1 = _n(1, _p([id1]), **ex)
+    n2 = _n(2, _p([{"field": {"name": "S"}}], has_next=True, c="c2", total=2), **ex)
 
-    def graphql(_s: object, q: str, _v: dict[str, object]) -> dict[str, object]:
-        queries.append(q)
-        is_repo = "page: issues(" in q
+    def gql(_s: object, q: str, _v: dict[str, object]) -> dict[str, object]:
+        qs.append(q)
+        r = "page: issues(" in q
         return {
             "data": {
-                "repository" if is_repo else "node": {
-                    "page": _p([n1, n2]) if is_repo else _p([id2], total=2)
+                "repository" if r else "node": {
+                    "page": _p([n1, n2]) if r else _p([id2], total=2)
                 }
             }
         }
 
-    code, res = _run(monkeypatch, capsys, graphql, ["notes", "relations"])
+    code, res = _run(monkeypatch, capsys, gql, ["notes", "relations"])
     assert code == 0
     assert res["complete"] is True
-    assert len(queries) == 2
+    assert len(qs) == 2
 
 
-def test_assigns_missing_org_id_and_reports_failures(
+def test_missing_org_id_assignment_and_failures(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assigned: list[dict[str, object]] = []
 
-    def graphql_ok(_s: object, q: str, v: dict[str, object]) -> dict[str, object]:
+    def gql_ok(_s: object, q: str, v: dict[str, object]) -> dict[str, object]:
         if "page: issues(" in q:
             return {"data": {"repository": {"page": _p([_n(84)])}}}
         if "organization(" in q:
@@ -109,26 +106,24 @@ def test_assigns_missing_org_id_and_reports_failures(
         assigned.append(v)
         return {"data": {"setIssueFieldValue": {"issue": {"id": "I_84"}}}}
 
-    code, res = _run(monkeypatch, capsys, graphql_ok)
+    code, res = _run(monkeypatch, capsys, gql_ok)
+    [arg] = cast("list[dict[str, object]]", assigned[0]["fields"])
     assert code == 0
     assert res["complete"] is True
-    [arg] = cast("list[dict[str, object]]", assigned[0]["fields"])
     assert res["issues"][0]["id"] == arg["textValue"]
 
     n_bad = _n(
         86,
-        fields=_p(
-            [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000086"}]
-        ),
-        labels=None,
+        _p([{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000086"}]),
+        None,
     )
 
-    def graphql_err(_s: object, q: str, _v: dict[str, object]) -> dict[str, object]:
+    def gql_err(_s: object, q: str, _v: dict[str, object]) -> dict[str, object]:
         if "page: issues(" in q:
             return {"data": {"repository": {"page": _p([_n(84), n_bad])}}}
         return {"data": {"organization": {"issueFields": {"nodes": []}}}}
 
-    code2, res2 = _run(monkeypatch, capsys, graphql_err)
+    code2, res2 = _run(monkeypatch, capsys, gql_err)
     assert code2 == 2
     assert res2["complete"] is False
     assert res2["problems"] == [
