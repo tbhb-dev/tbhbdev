@@ -45,7 +45,7 @@ Each run uses an App token scoped to this repository. GitHub signs commits made 
 
 ## Designs
 
-- [Renovate bumps for agent harness version pins](harness-pins-design.md) — Pin inventory, manager and post-upgrade task choices, and post-merge host installation runs.
+- [Renovate bumps for harness pins](harness-pins-design.md): pin inventory, manager and post-upgrade task choices, and host installation runs after merge.
 
 ## Import history
 
