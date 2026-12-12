@@ -47,9 +47,7 @@ func marshal(t *testing.T, v any) string {
 func tool(t *testing.T, name, key, value string) string {
 	t.Helper()
 
-	return marshal(t, map[string]any{
-		"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": map[string]string{key: value},
-	})
+	return inDir(t, name, key, value, "")
 }
 
 func inDir(t *testing.T, name, key, value, cwd string) string {
@@ -103,25 +101,10 @@ func TestMemory(t *testing.T) {
 		{"codex shell read", tool(t, "Bash", keyCommand, "cat "+codexMemory), "", hookio.Codex},
 		{"codex shell store edit in worktree", tool(t, "Bash", keyCommand, "echo x > "+treeStore), "", hookio.Codex},
 		{"codex note", tool(t, "add_ad_hoc_note", "note", "x"), wantCreate, hookio.Codex},
-		{
-			"antigravity edit of knowledge item",
-			agy(t, "write_to_file", keyTarget, knowledge),
-			wantCreate,
-			hookio.Antigravity,
-		},
-		{
-			"antigravity edit of store",
-			agy(t, "replace_file_content", keyTarget, mainStore),
-			wantEdit,
-			hookio.Antigravity,
-		},
+		{"antigravity knowledge edit", agy(t, "write_to_file", keyTarget, knowledge), wantCreate, hookio.Antigravity},
+		{"antigravity store edit", agy(t, "replace_file_content", keyTarget, mainStore), wantEdit, hookio.Antigravity},
 		{"antigravity edit elsewhere", agy(t, "write_to_file", keyTarget, "/work/a.go"), "", hookio.Antigravity},
-		{
-			"antigravity shell write",
-			agy(t, "run_command", "CommandLine", "cp a "+mainStore),
-			wantEdit,
-			hookio.Antigravity,
-		},
+		{"antigravity shell", agy(t, "run_command", "CommandLine", "cp a "+mainStore), wantEdit, hookio.Antigravity},
 	}
 
 	for _, row := range tests {
