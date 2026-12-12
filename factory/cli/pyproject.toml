@@ -82,6 +82,7 @@ type = "layers"
 unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli | tbhbdev.testing",
+  "tbhbdev.loops",
   "tbhbdev.admin | tbhbdev.issue | tbhbdev.secret",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.content.issue : tbhbdev.content.issue_client : tbhbdev.content.issues : tbhbdev.content.org_fields : tbhbdev.content.task_parent",

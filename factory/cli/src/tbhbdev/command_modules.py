@@ -20,6 +20,7 @@ from tbhbdev.identity import dispatcher as identity
 from tbhbdev.identity import verify_range
 from tbhbdev.install import command as install
 from tbhbdev.install import version_check
+from tbhbdev.loops import command as loops
 from tbhbdev.merge import command as merge
 from tbhbdev.merge import remove as merge_queue_remove
 from tbhbdev.monorepo import command as monorepo
@@ -44,6 +45,7 @@ __all__ = [
     "host",
     "identity",
     "install",
+    "loops",
     "merge",
     "merge_queue_remove",
     "monorepo",
