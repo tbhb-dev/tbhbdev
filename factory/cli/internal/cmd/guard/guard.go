@@ -54,15 +54,15 @@ func redirect(event hookio.Event) (string, bool) {
 	case event.Tool == noteTool:
 		return createHint, true
 	case isFileTool(event.Tool):
-		return memory.Redirect(event.Path)
+		return memory.Redirect(event.Path, event.Cwd)
 	case event.Tool == patchTool:
 		for _, match := range patchFiles.FindAllStringSubmatch(event.Command, -1) {
-			if message, blocked := memory.Redirect(strings.TrimSpace(match[1])); blocked {
+			if message, blocked := memory.Redirect(strings.TrimSpace(match[1]), event.Cwd); blocked {
 				return message, true
 			}
 		}
 	case isShellTool(event.Tool) && shellWrites.MatchString(event.Command):
-		return memory.Redirect(event.Command)
+		return memory.Redirect(event.Command, event.Cwd)
 	}
 
 	return "", false

@@ -23,6 +23,9 @@ const (
 	treeStore    = "/src/private/.worktrees/run/factory/agent-memories/shared/rules.md"
 	knowledge    = "/home/a/" + dot + "gemini/antigravity/knowledge/k/a.md"
 
+	relStore = "factory/agent-memories/shared/rules.md"
+	treeCwd  = "/src/private/.worktrees/run"
+
 	keyFile    = "file_path"
 	keyCommand = "command"
 	keyTarget  = "TargetFile"
@@ -49,6 +52,14 @@ func tool(t *testing.T, name, key, value string) string {
 	})
 }
 
+func inDir(t *testing.T, name, key, value, cwd string) string {
+	t.Helper()
+
+	return marshal(t, map[string]any{
+		"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": map[string]string{key: value}, "cwd": cwd,
+	})
+}
+
 func agy(t *testing.T, name, key, value string) string {
 	t.Helper()
 
@@ -62,12 +73,22 @@ func TestMemory(t *testing.T) {
 	docPatch := "*** Begin Patch\n*** Update File: docs/a.md\n+see " + codexMemory + "\n*** End Patch"
 	sedStore := "sed -i s/a/b/ " + mainStore
 
+	relPatch := "*** Begin Patch\n*** Update File: " + relStore + "\n@@\n-a\n+b\n*** End Patch"
+
 	tests := []struct {
 		name    string
 		payload string
 		want    string
 		harness hookio.Harness
 	}{
+		{"codex relative patch in worktree", inDir(t, "apply_patch", keyCommand, relPatch, treeCwd), "", hookio.Codex},
+		{
+			"codex relative patch in main checkout",
+			inDir(t, "apply_patch", keyCommand, relPatch, "/src/private"),
+			wantEdit,
+			hookio.Codex,
+		},
+		{"claude relative edit in worktree", inDir(t, "Edit", keyFile, relStore, treeCwd), "", hookio.Claude},
 		{"claude write to memory folder", tool(t, "Write", keyFile, claudeMemory), wantCreate, hookio.Claude},
 		{"claude edit to memory folder", tool(t, "Edit", keyFile, claudeMemory), wantCreate, hookio.Claude},
 		{"claude notebook edit", tool(t, "NotebookEdit", "notebook_path", claudeMemory), wantCreate, hookio.Claude},
