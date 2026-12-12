@@ -114,7 +114,7 @@ def test_the_compose_file_pins_digests_and_limits_the_registry() -> None:
     assert compose["services"]["lego"]["profiles"] == ["cert"]
 
 
-def test_lego_runs_the_image_binary_with_a_separate_data_mount() -> None:
+def test_lego_uses_the_v5_cli_with_a_separate_data_mount() -> None:
     lego = yaml.safe_load(_render("compose.yaml.j2"))["services"]["lego"]
     mounts = [volume.split(":") for volume in lego["volumes"]]
     assert all(target != "/lego" for _, target, *_ in mounts)
@@ -123,10 +123,31 @@ def test_lego_runs_the_image_binary_with_a_separate_data_mount() -> None:
         for source, target, *_ in mounts
         if source == f"{VARS['registry_dir']}/lego"
     )
-    command = shlex.split(lego["command"][0])
-    path_option = command.index("--path")
-    assert command[path_option - 1 : path_option + 2] == ["/lego", "--path", data_path]
-    assert f"crt={data_path}/certificates/{VARS['registry_domain']}" in command
+    command = lego["command"][0]
+    (invocation,) = (
+        line
+        for line in command.replace("\\\n", "").splitlines()
+        if line.startswith("/lego ")
+    )
+    assert shlex.split(invocation) == [
+        "/lego",
+        "run",
+        "--path",
+        data_path,
+        "--accept-tos",
+        "--email",
+        VARS["registry_acme_email"],
+        "--dns",
+        "cloudflare",
+        "--domains",
+        VARS["registry_domain"],
+        "--renew-days",
+        "30",
+    ]
+    assert (
+        f"crt={data_path}/certificates/{VARS['registry_domain']}"
+        in command.splitlines()
+    )
 
 
 def test_no_rendered_file_but_the_htpasswd_holds_a_secret() -> None:
