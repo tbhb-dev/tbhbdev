@@ -5,10 +5,40 @@
   register: agent_account_socat
   check_mode: false
 
+- name: cache-forwarder | Find Homebrew
+  ansible.builtin.stat:
+    path: /opt/homebrew/bin/brew
+  register: agent_account_brew
+  check_mode: false
+  when:
+    - ansible_facts.system == 'Darwin'
+    - not agent_account_socat.stat.exists
+
+# Homebrew refuses to run as root, so the install runs as the account that owns it.
+- name: cache-forwarder | Install socat with Homebrew
+  community.general.homebrew:
+    name: socat
+    path: /opt/homebrew/bin
+    state: present
+  become: true
+  become_user: "{{ agent_account_brew.stat.pw_name }}"
+  when:
+    - ansible_facts.system == 'Darwin'
+    - not agent_account_socat.stat.exists
+    - agent_account_brew.stat.exists
+
+- name: cache-forwarder | Find socat again
+  ansible.builtin.stat:
+    path: "{{ agent_account_bazel_remote_proxy_socat }}"
+  register: agent_account_socat
+  check_mode: false
+
 - name: cache-forwarder | Require socat
   ansible.builtin.assert:
-    that: agent_account_socat.stat.exists
-    fail_msg: "{{ agent_account_bazel_remote_proxy_socat }} is missing; install socat before enabling the remote cache."
+    that: agent_account_socat.stat.exists or ansible_facts.system == 'Darwin' and ansible_check_mode
+    fail_msg: >-
+      {{ agent_account_bazel_remote_proxy_socat }} is missing; install socat
+      (Homebrew on macOS) before enabling the remote cache.
     quiet: true
 
 - name: cache-forwarder | Install the Linux forwarder

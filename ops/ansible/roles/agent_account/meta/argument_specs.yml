@@ -41,7 +41,8 @@ argument_specs:
         type: str
         description: >-
           Absolute path of the socat the forwarder runs. Defaults to the Homebrew path on
-          macOS and /usr/bin/socat elsewhere. The task fails when the file is missing.
+          macOS and /usr/bin/socat elsewhere. macOS hosts install socat with Homebrew when it is
+          missing, and the task fails when the file is still missing, before ~/.bazelrc changes.
       agent_account_chezmoi_version:
         type: str
         default: 2.73.3

@@ -215,6 +215,31 @@ def test_forwarder_tasks_run_only_with_the_remote_cache() -> None:
     )
 
 
+def test_bazelrc_is_written_after_the_forwarder_is_installed() -> None:
+    names = [task["name"] for task in MAIN_TASKS]
+    forwarder = names.index("Forward the Bazel remote cache socket into the sandbox")
+    settings = names.index("Write the agent's Bazel settings")
+    assert forwarder < settings
+    assert all(
+        task.get("ansible.builtin.template", {}).get("src") != "bazelrc.j2"
+        for task in BAZEL_TASKS
+    )
+
+
+def test_macos_installs_socat_before_requiring_it() -> None:
+    names = [task["name"] for task in FORWARDER_TASKS]
+    install = names.index("cache-forwarder | Install socat with Homebrew")
+    require = names.index("cache-forwarder | Require socat")
+    assert (
+        install
+        < require
+        < names.index("cache-forwarder | Install the macOS forwarder launch daemon")
+    )
+    task = FORWARDER_TASKS[install]
+    assert task["community.general.homebrew"]["name"] == "socat"
+    assert "ansible_facts.system == 'Darwin'" in task["when"]
+
+
 def test_credential_helper_prints_json_header_from_token_file(tmp_path: Path) -> None:
     helper = tmp_path / "credential-helper"
     helper.write_text(HELPER_SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
