@@ -114,6 +114,13 @@ ansible_lint_test(
     tags = PROOF_TAGS,
 )
 
+ansible_lint_test(
+    name = "proof_unsupported_option",
+    srcs = CLEAN + ["planted/lint/unsupported_option.yml"],
+    strip_prefix = "ansible",
+    tags = PROOF_TAGS,
+)
+
 ansible_syntax_check_test(
     name = "proof_syntax_error",
     srcs = CLEAN + ["planted/syntax/site.yml"],
@@ -166,6 +173,7 @@ PROOF_REASONS = {
     "proof_lock_mismatch": "ansible\\.posix is pinned at 2\\.2\\.1 but locked at '2\\.2\\.2'",
     "proof_lock_range": "ansible\\.posix: version '>=2\\.0\\.0' is not one exact version",
     "proof_syntax_error": "'rolez' is not a valid attribute for a Play",
+    "proof_unsupported_option": "args\\[module\\]: Unsupported parameters for \\(basic\\.py\\) module: follow",
 }
 
 [
