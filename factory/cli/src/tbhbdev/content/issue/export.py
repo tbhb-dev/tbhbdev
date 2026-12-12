@@ -10,11 +10,8 @@ lazy from collections.abc import Callable
 from tbhbdev import adr_decision_trail
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.journal import IssueJournal
-from tbhbdev.content.issue.read import (
-    _GitHubReader,
-    inline_connection,
-    inline_fields,
-)
+from tbhbdev.content.issue.read import _GitHubReader
+from tbhbdev.content.issue.read_graphql import inline_connection, inline_fields
 from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:

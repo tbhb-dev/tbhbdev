@@ -7,8 +7,20 @@ import re
 import sys
 from contextlib import suppress
 from typing import TYPE_CHECKING, cast
-from uuid import UUID, uuid4
+from uuid import UUID
 
+from tbhbdev.content.issue.read_graphql import (
+    CONNECTION,
+    ENDPOINT,
+    FIELD_KEYS,
+    FIELD_VALUES,
+    ISSUE_FIELDS,
+    NODE,
+    RELATIONS,
+    REPOSITORY,
+    assign_org_id,
+    inline_fields,
+)
 from tbhbdev.content.issue.read_snapshot import (
     SnapshotReadOps,
     issue_repository,
@@ -27,83 +39,6 @@ if TYPE_CHECKING:
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _FILTERS = ("state", "type", "status", "priority", "label", "run", "pr", "query")
 SECTIONS = ("body", "fields", "relations", "notes", "runs")
-_BASE_ISSUE_FIELDS = (
-    "id number title body state issueType { name } updatedAt lastEditedAt"
-)
-_CONNECTION = (
-    "page: %s(first: 100, after: $cursor%s) {"
-    " nodes { %s } totalCount pageInfo { hasNextPage endCursor } }"
-)
-_REPOSITORY = (
-    "query($owner: String!, $name: String!, %s) {"
-    " repository(owner: $owner, name: $name) { %s } }"
-)
-_NODE = "query($id: ID!%s) { node(id: $id) { ... on Issue { %s } } }"
-_ORG_ID_FIELDS_QUERY = (
-    "query($owner: String!) { organization(login: $owner) "
-    "{ issueFields(first: 50) { nodes { ... on IssueFieldText { id name } } } } }"
-)
-_SET_ORG_FIELD_MUTATION = (
-    "mutation($issue: ID!, $fields: [IssueFieldCreateOrUpdateInput!]!) { "
-    "setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) "
-    "{ issue { id } } }"
-)
-_FIELD_TYPES = {
-    "Text": "text: value",
-    "Number": "number: value",
-    "Date": "date: value",
-    "SingleSelect": "selected: name",
-    "MultiSelect": "multi: value",
-}
-_FIELD_NAMES = " ".join(f"... on IssueField{kind} {{ name }}" for kind in _FIELD_TYPES)
-_FIELD_VALUES = " ".join(
-    f"... on IssueField{kind}Value {{ {value} field {{ {_FIELD_NAMES} }} }}"
-    for kind, value in _FIELD_TYPES.items()
-)
-_FIELD_KEYS = ("text", "number", "date", "selected", "multi")
-_ENDPOINT = "number repository { nameWithOwner }"
-_RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
-
-
-def inline_connection(
-    field: str, shape: str, *, first: int = 50, options: str = ""
-) -> str:
-    """Return a GraphQL selection for an inline connection on an Issue node."""
-    return (
-        f"{field}(first: {first}{options}) {{ "
-        f"nodes {{ {shape} }} totalCount pageInfo {{ hasNextPage endCursor }} }}"
-    )
-
-
-_ISSUE_FIELDS = " ".join(
-    [
-        _BASE_ISSUE_FIELDS,
-        inline_connection("issueFieldValues", _FIELD_VALUES, first=20),
-        inline_connection("labels", "name"),
-    ]
-)
-
-
-def inline_fields(
-    sections: Sequence[str],
-    filters: Mapping[str, str] | None = None,
-    *,
-    extra: Sequence[str] = (),
-) -> str:
-    """Build the Issue GraphQL field list for the requested sections and filters."""
-    parts = [_ISSUE_FIELDS]
-    active_filters = filters or {}
-    if ({"notes", "runs"} & set(sections)) or ({"run", "pr"} & set(active_filters)):
-        parts.append(inline_connection("comments", "id body updatedAt"))
-    if "relations" in sections:
-        parts.append(f"parent {{ {_ENDPOINT} }}")
-        parts.extend(
-            inline_connection(field, _ENDPOINT, first=20) for field in _RELATIONS
-        )
-    parts.extend(extra)
-    return " ".join(parts)
-
-
 _REPO = r"[a-z0-9-]+/[a-z0-9_.-]+"
 _RUN_REF = re.compile(
     rf"(?:https://github\.com/{_REPO}/actions/runs/|\brun +)([0-9]+)\b", re.IGNORECASE
@@ -227,9 +162,9 @@ class _GitHubReader:
         options: str = "",
         initial: object = None,
     ) -> list[Json]:
-        connection = _CONNECTION % (field, options, shape)
+        connection = CONNECTION % (field, options, shape)
         return self.pages(
-            _NODE % (", $cursor: String", connection),
+            NODE % (", $cursor: String", connection),
             {"id": issue["node_id"]},
             "node",
             f"{issue['address']} {field}",
@@ -250,43 +185,6 @@ class _GitHubReader:
             return self.related(issue, field, shape, options=options, initial=initial)
         return self.related(issue, field, shape, options=options)
 
-    def _org_id_field(self, owner: str) -> str | None:
-        if owner not in self._org_id_fields:
-            response = self.fetch(_ORG_ID_FIELDS_QUERY, {"owner": owner})
-            nodes = _at(response, "data", "organization", "issueFields", "nodes")
-            field_id = None
-            if isinstance(nodes, list):
-                for node in cast("list[object]", nodes):
-                    if (
-                        isinstance(node, dict)
-                        and node.get("name") == "ID"
-                        and isinstance(node.get("id"), str)
-                    ):
-                        field_id = node["id"]
-                        break
-            self._org_id_fields[owner] = field_id
-        return self._org_id_fields[owner]
-
-    def _assign_org_id(self, row: Json, repo: str) -> str | None:
-        field_id = self._org_id_field(repo.split("/", 1)[0])
-        if field_id is None:
-            return None
-        identifier = str(uuid4())
-        configure = getattr(self.api, "configure", None)
-        if callable(configure):
-            configure(repo, projects=True)
-        try:
-            self.api.graphql(
-                _SET_ORG_FIELD_MUTATION,
-                {
-                    "issue": row["node_id"],
-                    "fields": [{"fieldId": field_id, "textValue": identifier}],
-                },
-            )
-        except OSError, RuntimeError, ValueError, SubprocessError, Refused:
-            return None
-        return identifier
-
     def summary(self, node: Json, repo: str) -> Json:
         address = f"{repo}#{node['number']}"
         self._inline[str(node["id"])] = node
@@ -299,16 +197,18 @@ class _GitHubReader:
         row: Json = {"address": address, "node_id": node["id"]}
         fields = dict(record or {})
         before = len(self.problems)
-        for field in self.connection(row, "issueFieldValues", _FIELD_VALUES):
+        for field in self.connection(row, "issueFieldValues", FIELD_VALUES):
             name = _at(field, "field", "name")
-            value = next((field[key] for key in _FIELD_KEYS if key in field), None)
+            value = next((field[key] for key in FIELD_KEYS if key in field), None)
             if isinstance(name, str) and value is not None:
                 fields[name] = value
             else:
                 self.problems.append(f"{address}: restricted issue field")
         identifier = _uuid(fields.get("ID"))
         if identifier is None and len(self.problems) == before and "ID" not in fields:
-            identifier = self._assign_org_id(row, repo)
+            identifier = assign_org_id(
+                self.api, self.fetch, self._org_id_fields, row["node_id"], repo
+            )
             if identifier is not None:
                 fields["ID"] = identifier
         if identifier is None:
@@ -344,7 +244,7 @@ class _GitHubReader:
         if "pr" in filters:
             opts = ", includeClosedPrs: true"
             linked = self.related(
-                row, "closedByPullRequestsReferences", _ENDPOINT, options=opts
+                row, "closedByPullRequestsReferences", ENDPOINT, options=opts
             )
             row["pull_requests"] = [_endpoint(pr) for pr in linked] + [
                 f"{repo or row['repo']}#{number}"
@@ -357,13 +257,13 @@ class _GitHubReader:
         if isinstance(inline, dict) and "parent" in inline:
             node: object = inline
         else:
-            query = _NODE % ("", f"parent {{ {_ENDPOINT} }}")
+            query = NODE % ("", f"parent {{ {ENDPOINT} }}")
             node = _at(self.fetch(query, {"id": row["node_id"]}), "data", "node")
         parent = _at(node, "parent")
         parent_address = _endpoint(parent) if isinstance(parent, dict) else None
         relations = {
-            field: [_endpoint(edge) for edge in self.connection(row, field, _ENDPOINT)]
-            for field in _RELATIONS
+            field: [_endpoint(edge) for edge in self.connection(row, field, ENDPOINT)]
+            for field in RELATIONS
         }
         if (
             not isinstance(node, dict)
@@ -378,12 +278,12 @@ class _GitHubReader:
         repos: Sequence[str],
         reference: IssueRef | str | None,
         *,
-        fields: str = _ISSUE_FIELDS,
+        fields: str = ISSUE_FIELDS,
     ) -> list[Json]:
         if isinstance(reference, IssueRef):
             owner, name = reference.owner, reference.repo
             variables: Json = {"owner": owner, "name": name, "number": reference.number}
-            query = _REPOSITORY % (
+            query = REPOSITORY % (
                 "$number: Int!",
                 f"issue(number: $number) {{ {fields} }}",
             )
@@ -393,9 +293,9 @@ class _GitHubReader:
                 return [self.summary(node, f"{owner}/{name}".casefold())]
             self.problems.append(f"{reference.issue_id}: restricted or unavailable")
             return []
-        page_query = _REPOSITORY % (
+        page_query = REPOSITORY % (
             "$cursor: String",
-            _CONNECTION % ("issues", ", states: [OPEN, CLOSED]", fields),
+            CONNECTION % ("issues", ", states: [OPEN, CLOSED]", fields),
         )
         rows = []
         for repo in dict.fromkeys(repo.casefold() for repo in repos):

@@ -178,6 +178,7 @@ cli_py_library(
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":read_graphql",
         ":read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:model",
@@ -207,6 +208,7 @@ cli_py_library(
     deps = [
         ":journal",
         ":read",
+        ":read_graphql",
         ":transfer",
         "//factory/cli/src/tbhbdev:adr_decision_trail",
         "//factory/cli/src/tbhbdev/content:model",
@@ -233,6 +235,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":read",
+        ":read_graphql",
         ":read_snapshot",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/support:json",
@@ -304,4 +307,16 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = ["//factory/cli/src/tbhbdev/support:json"],
+)
+
+cli_py_library(
+    name = "read_graphql",
+    srcs = ["read_graphql.py"],
+    imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:model",
+    ],
 )

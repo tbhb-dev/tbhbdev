@@ -7,7 +7,13 @@ lazy from collections.abc import Callable
 
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import read as issue_read
-from tbhbdev.content.issue.read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
+from tbhbdev.content.issue.read import _at, _GitHubReader
+from tbhbdev.content.issue.read_graphql import (
+    CONNECTION as _CONNECTION,
+)
+from tbhbdev.content.issue.read_graphql import (
+    REPOSITORY as _REPOSITORY,
+)
 from tbhbdev.content.issue.read_snapshot import issue_repository
 lazy from tbhbdev.support.json import JSON
 
