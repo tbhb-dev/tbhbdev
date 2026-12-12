@@ -1563,8 +1563,9 @@ groups:
     folder: o11y
     interval: 1m
     rules:
-      # CI target selection posts one mode event per run, and the event
-      # gateway exposes ci_target_selection_total{mode} for Alloy to forward.
+      # The selection-metric job in ci.yml sends one OTLP count per run with
+      # mode selected or fallback. Alloy sums the deltas, and Mimir stores
+      # them as ci_target_selection_total{mode}.
       # The rule fires when fallback runs, those that test every target, are
       # more than 10 percent of all runs in 24 hours. No runs divide by
       # nothing and return no data, which stays quiet. The rule leaves

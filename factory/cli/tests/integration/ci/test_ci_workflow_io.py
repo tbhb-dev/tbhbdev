@@ -448,8 +448,20 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "otlp-metric",
         "publish-go-modules",
         "release-publish",
+        "selection-metric",
     }
     assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
+
+
+def test_ci_selection_metric_reports_both_outcomes_to_the_alert_counter() -> None:
+    job = _mapping(_workflow_jobs()["selection-metric"])
+    assert job["needs"] == "affected-targets"
+    step = next(s for s in _workflow_steps(job) if "run" in s)
+    script = str(step["run"])
+    assert "mode=selected" in script
+    assert "mode=fallback" in script
+    assert '"name": "ci_target_selection"' in script
+    assert "run_id" not in script
 
 
 @pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
