@@ -12,6 +12,7 @@ services:
     group_add: ["{{ host_alloy_docker_socket.stat.gid }}"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    cpus: 1.0
     mem_limit: {{ host_alloy_memory }}
     command:
       - run
