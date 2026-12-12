@@ -5,7 +5,7 @@
 
 import pytest
 
-from tbhbdev.agent.decisions.limits import Reading
+from tbhbdev.agent.decisions.limits import Reading, judge
 from tbhbdev.agent.model import OS, Host
 from tbhbdev.host import pressure
 
@@ -24,7 +24,7 @@ def reading(
 
 
 def read(found: Reading, host: Host = HOST) -> pressure.Pressure:
-    return pressure.read(host, found, 0, 0)
+    return pressure.read(found, judge(host, found, 0, recent=0, ignore=False))
 
 
 @pytest.mark.parametrize(

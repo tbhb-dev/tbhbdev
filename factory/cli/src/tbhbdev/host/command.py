@@ -200,7 +200,8 @@ def load_checks() -> list[Check]:
             detail={"unreadable": found},
         )
     else:
-        now = pressure.read(host, found, memory, recent)
+        decision = limits.judge(host, found, memory, recent=recent, ignore=False)
+        now = pressure.read(found, decision)
         value = (
             f"load {now.load_per_core:g}/core, swap {now.swap_used_percent:g}% used, "
             f"{now.memory_available_kib} KiB available"

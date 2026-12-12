@@ -6,11 +6,8 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent.decisions import limits
-
 if TYPE_CHECKING:
-    from tbhbdev.agent.decisions.limits import Reading
-    from tbhbdev.agent.model import Host
+    from tbhbdev.agent.decisions.limits import Decision, Reading
 
 
 @dataclass(frozen=True)
@@ -28,9 +25,8 @@ class Pressure:
     message: str = ""
 
 
-def read(host: Host, found: Reading, memory_mib: int, recent: int) -> Pressure:
-    """FOUND as the launcher judges it for HOST; nothing else decides HELD."""
-    decision = limits.judge(host, found, memory_mib, recent=recent, ignore=False)
+def read(found: Reading, decision: Decision) -> Pressure:
+    """FOUND with the launcher's DECISION on it; nothing else decides HELD."""
     swap = 100 * found.swap_used / found.swap_total if found.swap_total else 0.0
     return Pressure(
         round(found.load / found.cpus, 2),
