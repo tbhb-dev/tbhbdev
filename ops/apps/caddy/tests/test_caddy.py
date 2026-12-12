@@ -12,6 +12,12 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 APP = Path(__file__).parents[1]
 IMMUTABLE = "public, max-age=31536000, immutable"
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'self'; img-src https://avatars.githubusercontent.com",
+}
 
 
 @pytest.fixture
@@ -40,16 +46,24 @@ def caddyfile(sites_yaml: Path) -> str:
     )
 
 
-@pytest.mark.parametrize("sites_yaml", ["dev", "production"], indirect=True)
+@pytest.mark.parametrize("sites_yaml", ["dqt", "prd"], indirect=True)
 def test_render_environment(caddyfile: str, sites_yaml: Path) -> None:
     assert "admin off" in caddyfile
     assert "auto_https off" in caddyfile
     sites = yaml.safe_load(sites_yaml.read_text())["sites"]
     for site in sites:
-        assert f"http://{site['host']}:8080 {{" in caddyfile
-        assert f"root * /sites/{site['name']}/current" in caddyfile
-    assert caddyfile.count("Cache-Control no-cache") == 2
-    assert caddyfile.count(f'Cache-Control "{IMMUTABLE}"') == 2
+        address = f"http://{site['host']}:8080 {{"
+        assert address in caddyfile
+        site_config = caddyfile.split(address, 1)[1].split("\n}", 1)[0]
+        assert f"root * /sites/{site['name']}/current" in site_config
+        for name, value in SECURITY_HEADERS.items():
+            assert site_config.count(name) == 1
+            assert (
+                f'{name} "{value}"' in site_config or f"{name} {value}" in site_config
+            )
+        assert "header @index Cache-Control no-cache" in site_config
+        assert "header /version.json Cache-Control no-cache" in site_config
+        assert f'Cache-Control "{IMMUTABLE}"' in site_config
     assert caddyfile.count("try_files {path} /index.html") == 1
 
 
@@ -77,12 +91,13 @@ def _docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return result
 
 
-@pytest.mark.parametrize("sites_yaml", ["dev"], indirect=True)
+@pytest.mark.parametrize("sites_yaml", ["dqt"], indirect=True)
 def test_container_serves_the_shared_volume(
     caddyfile: str, tmp_path: Path, sites_yaml: Path
 ) -> None:
     project = f"caddy-test-{uuid4().hex[:12]}"
     domain = yaml.safe_load(sites_yaml.read_text())["sites"][0]["host"]
+    version_json = '{"version":"fixture"}'
     (tmp_path / "Caddyfile").write_text(caddyfile + "\n")
     compose = tmp_path / "compose.yaml"
     compose.write_text((APP / "compose.yaml").read_text())
@@ -127,6 +142,7 @@ def test_container_serves_the_shared_volume(
             "mkdir -p /sites/web/current/assets /sites/docs/current; "
             "echo web > /sites/web/current/index.html; "
             "echo docs > /sites/docs/current/index.html; "
+            f"echo '{version_json}' > /sites/web/current/version.json; "
             "echo hashed > /sites/web/current/assets/app-deadbeef.js; "
             "echo stable > /sites/web/current/assets/app.js",
         )
@@ -140,6 +156,7 @@ def test_container_serves_the_shared_volume(
         assert "cache-control: no-cache" in response.stderr.lower()
         for host, path, body, cache in [
             (domain, "/index.html", "web", "no-cache"),
+            (domain, "/version.json", version_json, "no-cache"),
             (domain, "/client/route", "web", "no-cache"),
             (domain, "/assets/app-deadbeef.js", "hashed", IMMUTABLE),
             (domain, "/assets/missing-deadbeef.js", "web", "no-cache"),
@@ -149,6 +166,8 @@ def test_container_serves_the_shared_volume(
             response = request(host, path)
             assert response.returncode == 0, response.stderr
             assert response.stdout.strip() == body
+            for name, value in SECURITY_HEADERS.items():
+                assert f"{name}: {value}" in response.stderr
             headers = response.stderr.lower()
             assert ("cache-control:" in headers) == bool(cache)
             if cache:
