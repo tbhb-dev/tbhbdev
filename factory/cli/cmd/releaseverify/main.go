@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command releaseverify checks the eight release assets in a directory against
+// Command releaseverify checks the four release assets in a directory against
 // their SHA-256 manifest: the digest, the executable format, the CPU, and the
 // stamped version. It reads the files and runs none of them, so it works on
 // any platform.
@@ -42,26 +42,13 @@ type asset struct {
 	identity string
 }
 
-// assets lists the root binary and the content helper of each platform. The helper is the binary that
-// the root binary runs for the release command, so a release without it cannot run that command.
 func assets() []asset {
-	platforms := []struct{ name, identity string }{
-		{"linux_amd64", "elf ELFCLASS64 EM_X86_64"},
-		{"linux_arm64", "elf ELFCLASS64 EM_AARCH64"},
-		{"darwin_amd64", "macho Exec CpuAmd64"},
-		{"darwin_arm64", "macho Exec CpuArm64"},
+	return []asset{
+		{"tbhbdev-next_linux_amd64", "elf ELFCLASS64 EM_X86_64"},
+		{"tbhbdev-next_linux_arm64", "elf ELFCLASS64 EM_AARCH64"},
+		{"tbhbdev-next_darwin_amd64", "macho Exec CpuAmd64"},
+		{"tbhbdev-next_darwin_arm64", "macho Exec CpuArm64"},
 	}
-
-	binaries := []string{"tbhbdev-next", "tbhbdev-next-content"}
-	out := make([]asset, 0, len(binaries)*len(platforms))
-
-	for _, binary := range binaries {
-		for _, platform := range platforms {
-			out = append(out, asset{binary + "_" + platform.name, platform.identity})
-		}
-	}
-
-	return out
 }
 
 func main() {

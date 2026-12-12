@@ -12,7 +12,6 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 go_library(
     name = "cli",
     srcs = [
-        "delegate.go",
         "exit.go",
         "root.go",
         "stamp.go",
@@ -32,7 +31,6 @@ go_library(
 go_test(
     name = "cli_test",
     srcs = [
-        "delegate_test.go",
         "exit_test.go",
         "export_test.go",
         "root_test.go",

@@ -12,12 +12,10 @@ go_test(
     data = glob(["testdata/**"]) + [
         "//factory/cli/cmd/tbhbdev-next",
         "//factory/cli/cmd/tbhbdev-next:tbhbdev-next-stamped",
-        "//factory/cli/cmd/tbhbdev-next-content",
         "//factory/cli/cmd/tbhbdev-next-e2e",
     ],
     env = {
         "TBHBDEV_NEXT_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next)",
-        "TBHBDEV_NEXT_CONTENT_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next-content)",
         "TBHBDEV_NEXT_E2E_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next-e2e)",
         "TBHBDEV_NEXT_STAMPED_BINARY": "$(rlocationpath //factory/cli/cmd/tbhbdev-next:tbhbdev-next-stamped)",
     },

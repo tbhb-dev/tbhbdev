@@ -3,7 +3,7 @@
 The release workflow runs this before it uploads, and again on the draft before
 it publishes. It fails a stale pin (the Go release the installer pins is not
 the version being published), a tag or draft on another commit, and a draft
-whose assets are not the nine release files, each fully uploaded at its local
+whose assets are not the five release files, each fully uploaded at its local
 size. A retry on the same commit passes at every step. It prints `new`, `draft`
 or `published`.
 """
@@ -27,10 +27,6 @@ ASSETS = frozenset(
         "tbhbdev-next_darwin_arm64",
         "tbhbdev-next_linux_amd64",
         "tbhbdev-next_linux_arm64",
-        "tbhbdev-next-content_darwin_amd64",
-        "tbhbdev-next-content_darwin_arm64",
-        "tbhbdev-next-content_linux_amd64",
-        "tbhbdev-next-content_linux_arm64",
     }
 )
 

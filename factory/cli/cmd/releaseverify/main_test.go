@@ -25,21 +25,18 @@ const (
 	linuxARM64  = "tbhbdev-next_linux_arm64"
 	darwinAMD64 = "tbhbdev-next_darwin_amd64"
 	darwinARM64 = "tbhbdev-next_darwin_arm64"
-	helperARM64 = "tbhbdev-next-content_linux_arm64"
 )
 
 // fake returns the smallest valid ELF or Mach-O 64-bit header for an asset,
 // followed by the stamp.
 func fake(name string) []byte {
-	machines := map[string]elf.Machine{"linux_amd64": elf.EM_X86_64, "linux_arm64": elf.EM_AARCH64}
-	cpus := map[string]macho.Cpu{"darwin_amd64": macho.CpuAmd64, "darwin_arm64": macho.CpuArm64}
+	machines := map[string]elf.Machine{linuxAMD64: elf.EM_X86_64, linuxARM64: elf.EM_AARCH64}
+	cpus := map[string]macho.Cpu{darwinAMD64: macho.CpuAmd64, darwinARM64: macho.CpuArm64}
 
-	_, platform, _ := strings.Cut(name, "_")
-	machine, isELF := machines[platform]
-
+	machine, isELF := machines[name]
 	if !isELF {
 		header := make([]byte, 0, 32+len(stamp))
-		for _, word := range []uint32{macho.Magic64, uint32(cpus[platform]), 0, uint32(macho.TypeExec), 0, 0, 0, 0} {
+		for _, word := range []uint32{macho.Magic64, uint32(cpus[name]), 0, uint32(macho.TypeExec), 0, 0, 0, 0} {
 			header = binary.LittleEndian.AppendUint32(header, word)
 		}
 
@@ -85,7 +82,7 @@ func writeFile(t *testing.T, dir, name string, data []byte) {
 	}
 }
 
-// release writes the eight assets and their manifest. The named asset gets the
+// release writes the four assets and their manifest. The named asset gets the
 // given content instead, and the manifest agrees with it.
 func release(t *testing.T, replace string, content []byte) string {
 	t.Helper()
@@ -130,8 +127,7 @@ func TestVerify(t *testing.T) {
 		mutate func(t *testing.T, dir string)
 		name   string
 	}{
-		{nil, func(*testing.T, string) {}, "all eight verify"},
-		{os.ErrNotExist, remove(helperARM64), "missing helper"},
+		{nil, func(*testing.T, string) {}, "all four verify"},
 		{os.ErrNotExist, remove(darwinAMD64), "missing asset"},
 		{os.ErrNotExist, remove(manifestName), "missing manifest"},
 		{errDigest, func(t *testing.T, dir string) {
