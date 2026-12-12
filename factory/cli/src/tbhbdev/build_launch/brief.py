@@ -314,13 +314,11 @@ def problem_line(text: str, problem: str) -> int:
     if pattern is None:
         return 1
     fixed = [normalize(rule) for rules in FIXED_BY_SECTION.values() for rule in rules]
-    for number, line in enumerate(text.splitlines(), 1):
-        body = normalize(line)
-        for rule in fixed:
-            body = body.replace(rule, PROHIBITION_REPLACEMENT)
-        if re.search(normalize(pattern), body):
-            return number
-    return 1
+    wanted = re.compile(normalize(pattern))
+    bodies = [normalize(line) for line in text.splitlines()]
+    for rule in fixed:
+        bodies = [body.replace(rule, PROHIBITION_REPLACEMENT) for body in bodies]
+    return next((n for n, body in enumerate(bodies, 1) if wanted.search(body)), 1)
 
 
 def check_files(
