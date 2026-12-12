@@ -46,6 +46,10 @@ Operators put the per-host `agent_account_bazel_memory_mb` and `agent_account_ba
 
 Linux CI VM hosts override memory and jobs, because a resident virtual machine takes part of their memory. CPU keeps the `.25` default.
 
+## Private repositories
+
+The role installs a git credential helper at `~/.config/git/tbhb-dev-credential-helper` and a `~/.config/git/config` that sends `https://github.com/tbhb-dev/` URLs to it, so git in the agent account fetches private tbhb-dev repositories, such as a Bazel module that a repository pins, without a prompt. The helper returns the token from `~/.config/git/tbhb-dev-token`, a mode `0600` file that you place before the first run, because the role doesn't write the secret. The token must be read-only and scoped to the tbhb-dev organization. Without the token file the helper returns no credential and git fails as it did before. A run that sets `GIT_CONFIG_GLOBAL` skips this file.
+
 ## Tests
 
 Molecule runs scenarios for a fresh account, migration of an existing account, a user ID clash, and a group ID clash. The existing-account scenario checks that check mode preserves the fixture, convergence migrates it, a repeat run leaves the account unchanged, outside paths and symlink targets keep their old groups, and a shared `devel` group survives. It also checks the rendered Bazel settings and the disk cache directory's ownership and mode.
