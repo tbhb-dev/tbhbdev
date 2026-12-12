@@ -205,3 +205,12 @@ js_test(
     data = ["scripts/refresh_release_digests.mjs"],
     entry_point = "scripts/refresh_release_digests_test.mjs",
 )
+
+filegroup(
+    name = "upstream_image_defaults",
+    srcs = [
+        "roles/actions_runner_pool/defaults/main.yml",
+        "roles/docker_engine/defaults/main.yml",
+    ],
+    visibility = ["//ops:__pkg__"],
+)

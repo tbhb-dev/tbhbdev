@@ -489,7 +489,9 @@ def test_render_opt_in_network(tmp_path: Path, hostname: str, fixed: str) -> Non
             **({"TS_SERVE_CONFIG": "/config/serve.json"} if fixed == "true" else {}),
         }
         assert (
-            sidecar["image"] == "tailscale/tailscale:v1.106.4@sha256:"
+            sidecar["image"]
+            == "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/"
+            "tailscale/tailscale:v1.106.4@sha256:"
             "f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c"
         )
         assert sidecar["mem_limit"] == "256m"
@@ -590,7 +592,7 @@ def test_default_release_bytes(tmp_path: Path) -> None:
     }
     # Snapshot of all rendered bytes and filenames.
     assert hashlib.sha256(model.manifest(files).encode()).hexdigest() == (
-        "e22dca4da2e2d72b31fdb6b93017c75349bcad896ad9a0bd49ddd1878e02d05c"
+        "a7d2964fdb8fc4e2719795ce3c97f918e2e60c22aab1db0fccc0a85019408a16"
     )
 
 
@@ -634,6 +636,11 @@ def test_render_tls_proxy(tmp_path: Path, fixed: str, hostname: str) -> None:
     assert proxy["depends_on"]["grafana"] == expected["grafana_dependency"]
     assert services["grafana"]["healthcheck"]["test"] == expected["probe"]
     for key, value in expected["proxy"].items():
+        if key == "image":
+            value = (
+                "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/library/"
+                + value
+            )
         assert proxy[key] == value
     assert "ports" not in proxy
     assert proxy.get("networks", {}) == (

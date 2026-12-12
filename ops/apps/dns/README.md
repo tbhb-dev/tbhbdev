@@ -68,7 +68,7 @@ Copy reviewed and merged `apps/dns` files to `/srv/example-storage/docker/dns` o
 
 Render `zones/tailnet.zone` from `zones/tailnet.zone.tmpl`, replacing `@NAS-A_TAILNET_IPV4@` and `@NAS-B_TAILNET_IPV4@` with the nodes' `Tailscale` addresses. Render `zones/otlp.example.invalid.zone` and `zones/grafana.example.invalid.zone` from their templates, replacing `@O11Y_TAILNET_IPV4@` with the host-c-o11y node address. Read node addresses from the nodes themselves and keep them out of git. Copy `zones/ca.example.invalid.zone` unchanged. Its Service address is stable.
 
-Write the three environment variables to `.env`.
+Write the three environment variables and `REGISTRY_CACHE_HOST` to `.env`.
 
 Set directories to mode 0755 and `config/Corefile` and the zone files to mode 0644 after rendering. The container drops the capability that overrides file permissions, so restrictive file modes prevent it from reading its configuration.
 

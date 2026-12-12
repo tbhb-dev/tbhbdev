@@ -85,13 +85,12 @@ argument_specs:
         description: ID of the App's installation on the organization.
       actions_runner_pool_image:
         type: str
-        default: ghcr.io/actions/actions-runner@sha256:4ffadc0002b2581327e06101fc8c06cd189232baf79fe561fac9caeb76f5e807
-        description: Runner image, pinned by digest.
+        description: Runner image in the registry cache, pinned by digest.
       actions_runner_pool_dind_image:
         type: str
         default: ""
         description: >-
-          docker:dind image, pinned by digest, for each slot's own Docker daemon. The daemon runs
+          Cached docker:dind image, pinned by digest, for each slot's own Docker daemon. The daemon runs
           as a privileged sidecar under the rootless daemon, on the slot's network, and the job
           reaches it through a socket on a per-slot volume. Empty runs no slot daemon.
       actions_runner_pool_dind_cpus:

@@ -42,6 +42,7 @@ provisioner:
     group_vars:
       all:
         ansible_user: ops
+        registry_cache_host: registry.example.invalid
         actions_runner_pool_org: example-org
         actions_runner_pool_slots: 2
         actions_runner_pool_cpus: "1"

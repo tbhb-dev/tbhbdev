@@ -23,10 +23,13 @@ exporter_name="${container_name}-exporter"
 pgbouncer_name="${container_name}-pgbouncer"
 network_name="${container_name}"
 
-config=$(POSTGRES_DATA_DIR=/tmp POSTGRES_LOG_DIR=/tmp docker compose \
+config=$(REGISTRY_CACHE_HOST=registry.example.invalid POSTGRES_DATA_DIR=/tmp POSTGRES_LOG_DIR=/tmp docker compose \
   -f "${build_script%/*}/compose.yaml" config --no-env-resolution --format json)
 exporter_image=$(jq -er '.services["postgres-exporter"].image' <<<"${config}")
 pgbouncer_image=$(jq -er '.services.pgbouncer.image' <<<"${config}")
+# This CI test pulls the same digests from public registries.
+exporter_image="quay.io/${exporter_image#*/cache/quay/}"
+pgbouncer_image="docker.io/${pgbouncer_image#*/cache/dockerhub/}"
 pgdata=$(jq -er '.services.postgres.environment.PGDATA' <<<"${config}")
 # Start the server with the preload list Compose runs, so the test reads it
 # from compose.yaml and a missing preload entry fails below.

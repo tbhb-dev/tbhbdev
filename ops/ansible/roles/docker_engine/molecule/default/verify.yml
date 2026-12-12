@@ -1,7 +1,8 @@
 ---
 - name: Verify
   hosts: all
-  gather_facts: false
+  gather_facts: true
+  gather_subset: [min]
   become: true
   tasks:
     - name: Read the Docker service's state
@@ -66,3 +67,18 @@
           - docker_engine_config.runtimes.runsc.path == '/usr/bin/runsc'
           - "'runc' not in docker_engine_config.runtimes"
         quiet: true
+
+    - name: Pull a probe through each host file and measure Docker Hub mirror support
+      vars:
+        docker_engine_defaults: "{{ lookup('ansible.builtin.file', '../../defaults/main.yml') | from_yaml }}"
+      ansible.builtin.script:
+        cmd: >-
+          files/cache_probe.py {{ docker_engine_defaults.docker_engine_docker_hub_mirror | ternary('yes', 'no') }}
+          {{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] }}
+        executable: /usr/bin/python3
+      register: docker_engine_cache_probe
+      changed_when: false
+
+    - name: Report the cache probe
+      ansible.builtin.debug:
+        var: docker_engine_cache_probe.stdout_lines

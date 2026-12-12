@@ -26,6 +26,7 @@
 - name: render | Write the Compose environment file
   ansible.builtin.copy:
     content: |
+      REGISTRY_CACHE_HOST={{ registry_cache_host }}
       COMPOSE_PROFILES={{ 'tailscale' if temporal_tailscale_enabled | default(true) | bool else '' }}
       {% if temporal_tailscale_enabled | default(true) | bool %}
       TEMPORAL_OVERLAY_HOST={{ temporal_overlay_host }}

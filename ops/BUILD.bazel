@@ -166,3 +166,26 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+py_test(
+    name = "cached_images_test",
+    srcs = ["tests/test_cached_images.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/tests/test_cached_images.py",
+    ],
+    data = glob([
+        "apps/**/*compose*.y*ml*",
+        "o11y/**/*compose*.y*ml*",
+    ]) + ["//ops/" + pkg + ":repo_files" for pkg in subpackages(include = ["apps/**"])] + [
+        "//factory/github-metrics/deploy:compose.yaml",
+        "//ops/ansible:upstream_image_defaults",
+    ],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = [
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)

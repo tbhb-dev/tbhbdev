@@ -106,6 +106,7 @@
         env_files: [compose.env]
         wait: true
       environment:
+        REGISTRY_CACHE_HOST: "{{ registry_cache_host }}"
         TRAEFIK_CONFIG_DIR: "{{ traefik_project_dir }}/config"
         TRAEFIK_DNS_TOKEN_FILE: "{{ traefik_project_dir }}/secrets/dns-token"
         TRAEFIK_CONFIG_CHECKSUM: "{{ traefik_checksums.results | map(attribute='stat.checksum') | join }}"

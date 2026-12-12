@@ -27,6 +27,7 @@
     argv: ["{{ postgres_root }}/build.sh", "shared-postgres:19"]
     chdir: "{{ postgres_root }}"
   environment:
+    REGISTRY_CACHE_HOST: "{{ registry_cache_host }}"
     SOURCE_COMMIT: "{{ lookup('ansible.builtin.pipe', 'git -C ' + (role_path | quote) + ' rev-parse HEAD') }}"
   changed_when: true
   when: postgres_image.rc != 0

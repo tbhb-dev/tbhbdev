@@ -478,6 +478,10 @@ def test_validate_equal_sign_in_temporary_path() -> None:
 
 def test_validate_release_loads_in_compose(tmp_path: Path) -> None:
     system = cli.real_system()
+    system = replace(
+        system,
+        env=dict(system.env) | {"REGISTRY_CACHE_HOST": "registry.example.invalid"},
+    )
     env = model_validate.docker_environment(system.env)
     if system.runner.run(["docker", "compose", "version"], env, 10).code != 0:
         pytest.skip("Docker Compose is unavailable")
