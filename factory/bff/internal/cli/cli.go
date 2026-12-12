@@ -7,48 +7,74 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tbhb-dev/tbhbdev/factory/auth/session"
 	"go.tbhb.dev/tbhbdev/factory/bff/internal/adapters/httpin"
 )
 
+// signInSettings are the settings that turn sign-in on, all or none.
+var signInSettings = []string{"WEB_ORIGIN", "GITHUB_CLIENT_ID", "SESSION_KEYS_FILE", "API_TOKEN_FILE"}
+
 // Run serves the web BFF until ctx is canceled or serving fails.
 func Run(ctx context.Context, env func(string) string, stderr io.Writer) int {
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	apiURL := env("API_URL")
-	upstream, err := url.ParseRequestURI(apiURL)
-	if err != nil || upstream.Host == "" || (upstream.Scheme != "http" && upstream.Scheme != "https") {
-		logger.ErrorContext(ctx, "API_URL must be an absolute HTTP or HTTPS URL")
-		return 1
-	}
-	origin, err := url.ParseRequestURI(env("WEB_ORIGIN"))
-	if err != nil || origin.Scheme != "https" || origin.Host == "" || origin.Path != "" {
-		logger.ErrorContext(ctx, "WEB_ORIGIN must be an HTTPS origin such as https://factory.example")
-		return 1
-	}
-	keys, err := session.LoadKeys(env("SESSION_KEYS_FILE"))
+	cfg, err := configure(env)
 	if err != nil {
-		logger.ErrorContext(ctx, "Read SESSION_KEYS_FILE", "error", err)
+		logger.ErrorContext(ctx, err.Error())
 		return 1
 	}
-	token, err := os.ReadFile(filepath.Clean(env("API_TOKEN_FILE")))
-	clientID := env("GITHUB_CLIENT_ID")
-	if err != nil || len(bytes.TrimSpace(token)) == 0 || clientID == "" {
-		logger.ErrorContext(ctx, "Set API_TOKEN_FILE to a service token file and GITHUB_CLIENT_ID")
-		return 1
-	}
-	cfg := httpin.Config{
-		Keys: keys, Upstream: apiURL, Token: string(bytes.TrimSpace(token)),
-		GitHubClientID: clientID, Origin: origin.String(),
+	if cfg.Origin == "" {
+		logger.InfoContext(ctx, "Sign-in is off: none of "+strings.Join(signInSettings, ", ")+" is set")
 	}
 	if err := httpin.Serve(ctx, cfg); err != nil {
 		logger.ErrorContext(ctx, "Web frontend backend stopped", "error", err)
 		return 1
 	}
 	return 0
+}
+
+// configure reads the settings. With none of the sign-in settings it leaves sign-in off.
+func configure(env func(string) string) (httpin.Config, error) {
+	apiURL := env("API_URL")
+	upstream, err := url.ParseRequestURI(apiURL)
+	if err != nil || upstream.Host == "" || (upstream.Scheme != "http" && upstream.Scheme != "https") {
+		return httpin.Config{}, errors.New("API_URL must be an absolute HTTP or HTTPS URL")
+	}
+	var missing []string
+	for _, name := range signInSettings {
+		if env(name) == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == len(signInSettings) {
+		return httpin.Config{Upstream: apiURL}, nil
+	}
+	if len(missing) > 0 {
+		return httpin.Config{}, fmt.Errorf("sign-in needs all of its settings; missing %s", strings.Join(missing, ", "))
+	}
+	origin, err := url.ParseRequestURI(env("WEB_ORIGIN"))
+	if err != nil || origin.Scheme != "https" || origin.Host == "" || origin.Path != "" {
+		return httpin.Config{}, errors.New("WEB_ORIGIN must be an HTTPS origin such as https://factory.example")
+	}
+	keys, err := session.LoadKeys(env("SESSION_KEYS_FILE"))
+	if err != nil {
+		return httpin.Config{}, fmt.Errorf("read SESSION_KEYS_FILE: %w", err)
+	}
+	token, err := os.ReadFile(filepath.Clean(env("API_TOKEN_FILE")))
+	if err != nil || len(bytes.TrimSpace(token)) == 0 {
+		return httpin.Config{}, errors.New("API_TOKEN_FILE must be a service token file")
+	}
+
+	return httpin.Config{
+		Keys: keys, Upstream: apiURL, Token: string(bytes.TrimSpace(token)),
+		GitHubClientID: env("GITHUB_CLIENT_ID"), Origin: origin.String(),
+	}, nil
 }
