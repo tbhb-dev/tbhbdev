@@ -147,6 +147,7 @@ func (d Deps) report(sender write.Sender, sealed write.Sealed, pull ref.Ref) err
 // opener adds the Opened-by line to the live trailers of the pull request being created.
 type opener struct {
 	attribute.TrailerSource
+
 	value string
 }
 
@@ -162,6 +163,7 @@ func (o opener) Live(ctx context.Context) ([]attribute.Trailer, error) {
 // numbered remembers the number the courier reports, which Sender does not return.
 type numbered struct {
 	write.Courier
+
 	number *int
 }
 
@@ -216,7 +218,10 @@ func createCommand(ctx context.Context, deps Deps) *cobra.Command {
 		}
 
 		if deps.OpenedBy != "" {
-			sender.Writer.Attribute.Trailers = opener{TrailerSource: sender.Writer.Attribute.Trailers, value: deps.OpenedBy}
+			sender.Writer.Attribute.Trailers = opener{
+				TrailerSource: sender.Writer.Attribute.Trailers,
+				value:         deps.OpenedBy,
+			}
 		}
 
 		var created int

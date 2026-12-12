@@ -115,14 +115,20 @@ func merge(trailers []Trailer) []Trailer {
 	return merged
 }
 
+const (
+	rankOpened = iota
+	rankGenerated
+	rankOther
+)
+
 func rank(line Trailer) int {
 	switch line.Key {
 	case OpenedKey:
-		return 0
+		return rankOpened
 	case generatedKey:
-		return 1
+		return rankGenerated
 	default:
-		return 2
+		return rankOther
 	}
 }
 

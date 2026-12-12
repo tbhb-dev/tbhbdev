@@ -335,7 +335,7 @@ func newKindSender(t *testing.T, srv *rig, audit io.Writer, name ref.KindName) w
 			Kinds: &registry, Transport: live{client: srv.client}, Schema: pass, Linter: pass, Scanner: pass,
 			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
 		},
-		Transport: githubcontent.Courier{Client: srv.client},
+		Transport: githubcontent.Courier{Client: srv.client, Head: "", Base: ""},
 		Audit:     write.LineSink{Out: audit, Now: time.Now},
 		DryRun:    false,
 	}
@@ -427,19 +427,25 @@ func TestSendPullRequestWritesChooseTheirOperation(t *testing.T) {
 			Kind: row.kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
 		}
 
-		_, err := sender.Send(
-			t.Context(),
-			reference,
-			edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
-			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
+		sendBody(t, sender, reference, body)
 
 		if sent := srv.sentSnapshot()[pullKey]; sent != row.want {
 			t.Errorf("%s sent %q, want %q", row.kind, sent, row.want)
 		}
+	}
+}
+
+func sendBody(t *testing.T, sender write.Sender, reference ref.Ref, body string) {
+	t.Helper()
+
+	_, err := sender.Send(
+		t.Context(),
+		reference,
+		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
+		write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -455,15 +461,7 @@ func TestSendNewPullRequestOpensItFromTheCourierBranches(t *testing.T) {
 		Kind: ref.Pull, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 0,
 	}
 
-	_, err := sender.Send(
-		t.Context(),
-		reference,
-		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
-		write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sendBody(t, sender, reference, body)
 
 	want := "{\"title\":\"New title\",\"head\":\"topic\",\"base\":\"main\",\"body\":\"new text\\n\"}\n"
 	if sent := srv.sentSnapshot()["POST /repos/o/n/pulls"]; sent != want {

@@ -37,9 +37,9 @@ const (
 type world struct {
 	contenttest.Pass
 
-	current string
-	sent    []string
 	audit   bytes.Buffer
+	sent    []string
+	current string
 	opened  string
 	head    string
 	base    string
@@ -107,9 +107,9 @@ func run(t *testing.T, live *world, stdin string, args ...string) (string, error
 			return live
 		},
 		OpenedBy: live.opened,
-		Audit:   write.LineSink{Out: &live.audit, Now: time.Now},
-		Stdin:   strings.NewReader(stdin),
-		Stdout:  &out,
+		Audit:    write.LineSink{Out: &live.audit, Now: time.Now},
+		Stdin:    strings.NewReader(stdin),
+		Stdout:   &out,
 	}
 
 	err := pr.Run(t.Context(), deps, args)
@@ -152,12 +152,7 @@ func TestGolden(t *testing.T) {
 				t.Errorf("audit = %q, want one update line", live.audit.String())
 			}
 
-			dry := newWorld(live.current, false)
-
-			stdout, err = run(t, dry, stdin, append(row.args, "--dry-run")...)
-			if err != nil || stdout != want || len(dry.sent) != 0 {
-				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), want)
-			}
+			dryRun(t, newWorld(live.current, false), stdin, want, row.args)
 		})
 	}
 }
@@ -179,15 +174,25 @@ func TestCreate(t *testing.T) {
 	}
 
 	if live.head != "topic" || live.base != "stack" || !strings.Contains(live.audit.String(), `"verb":"create"`) {
-		t.Errorf("head %q, base %q, audit %q, want topic, stack and one create line", live.head, live.base, live.audit.String())
+		t.Errorf(
+			"head %q, base %q, audit %q, want topic, stack and one create line",
+			live.head, live.base, live.audit.String(),
+		)
 	}
 
 	dry := newWorld("", false)
 	dry.fresh, dry.opened = true, live.opened
 
-	stdout, err = run(t, dry, fixture(t, "create.draft.md"), append(args, "--dry-run")...)
-	if err != nil || stdout != want || len(dry.sent) != 0 {
-		t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), want)
+	dryRun(t, dry, fixture(t, "create.draft.md"), want, args)
+}
+
+// dryRun checks that a dry run prints want and sends nothing.
+func dryRun(t *testing.T, live *world, stdin, want string, args []string) {
+	t.Helper()
+
+	stdout, err := run(t, live, stdin, append(args, "--dry-run")...)
+	if err != nil || stdout != want || len(live.sent) != 0 {
+		t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(live.sent), want)
 	}
 }
 
