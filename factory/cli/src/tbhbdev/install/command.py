@@ -4,7 +4,7 @@ import argparse
 import os
 import subprocess  # nosec B404
 
-from tbhbdev.install import cli_build, version_check
+from tbhbdev.install import cli_build, supervise, version_check
 from tbhbdev.install.arguments import build_parser
 from tbhbdev.install.check_tools import install_check_tools
 from tbhbdev.install.config import install_config
@@ -28,10 +28,22 @@ def install_cli(argv: list[str], prog: str) -> int:
     ).returncode
 
 
+def install_supervise(argv: list[str], prog: str) -> int:
+    parser = argparse.ArgumentParser(
+        prog=prog, description="Run a loop, one pass at a time, on the live install."
+    )
+    parser.add_argument("--interval", type=float, default=60, help="seconds")
+    parser.add_argument("command", nargs="+", help="tbhbdev arguments of one pass")
+    args = parser.parse_args(argv)
+    return supervise.run(args.command, args.interval)
+
+
 def main(argv: list[str], prog: str) -> int:
     """Install the hooks, or preview every change for a manual dry run."""
     if argv[:1] == ["cli"]:
         return install_cli(argv[1:], f"{prog} cli")
+    if argv[:1] == ["supervise"]:
+        return install_supervise(argv[1:], f"{prog} supervise")
     parser = build_parser(prog)
     args = parser.parse_args(argv)
     env = os.environ
