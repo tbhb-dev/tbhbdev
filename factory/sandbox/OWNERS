@@ -1,0 +1,3 @@
+# Sandbox-runtime wrapper for Go agent runs.
+# Depends on the Go standard library and lib/rules/go.
+@tbhb
