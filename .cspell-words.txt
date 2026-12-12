@@ -250,6 +250,7 @@ gitdirs
 githubapp
 githubrepo
 gitlink
+gnupghome
 goacme
 gobco
 gochecknoglobals

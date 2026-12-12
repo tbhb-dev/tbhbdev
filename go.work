@@ -18,6 +18,7 @@ use (
 	./factory/github-metrics
 	./factory/host-health
 	./factory/mcp
+	./factory/sandbox
 	./factory/support
 	./factory/workflow-worker
 	./factory/workflows

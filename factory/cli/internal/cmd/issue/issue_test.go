@@ -6,7 +6,10 @@ package issue_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,12 +29,13 @@ import (
 
 // world is the live issue, the courier, and the checks. It records what the courier received.
 const (
-	flagRepo   = "--repo"
-	flagNumber = "--number"
-	cmdCreate  = "create"
-	cmdEdit    = "edit"
-	cmdComment = "comment"
-	testRepo   = "o/r"
+	flagRepo      = "--repo"
+	flagNumber    = "--number"
+	cmdCreate     = "create"
+	cmdEdit       = "edit"
+	cmdComment    = "comment"
+	createdNumber = 42
+	testRepo      = "o/r"
 )
 
 type world struct {
@@ -47,10 +51,10 @@ func newWorld(version int64, leak bool) *world {
 	return &world{Pass: contenttest.Pass{}, sent: nil, audit: bytes.Buffer{}, version: version, leak: leak}
 }
 
-func (w *world) Target(context.Context, ref.Ref) (write.Target, error) {
+func (w *world) Target(_ context.Context, target ref.Ref) (write.Target, error) {
 	return write.Target{
 		Current: doc.Parse([]byte{}, doc.Markdown), Version: w.version, Snapshot: [32]byte{1},
-		Visibility: ref.Public, Exists: w.version != 0,
+		Visibility: ref.Public, Exists: target.Number != 0,
 	}, nil
 }
 
@@ -65,7 +69,11 @@ func (w *world) Scan(_ context.Context, text []byte, _ ref.Visibility) ([]write.
 func (w *world) Write(_ context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
 	w.sent = append(w.sent, string(sealed.Body()))
 
-	return 42, nil
+	if number := sealed.Ref().Number; number != 0 {
+		return number, nil
+	}
+
+	return createdNumber, nil
 }
 
 func run(t *testing.T, live *world, stdin string, args ...string) (string, error) {
@@ -87,6 +95,7 @@ func run(t *testing.T, live *world, stdin string, args ...string) (string, error
 		Audit:   write.LineSink{Out: &live.audit, Now: time.Now},
 		Stdin:   strings.NewReader(stdin),
 		Stdout:  &out,
+		Store:   nil,
 	}
 
 	err = issue.Run(t.Context(), deps, args)
@@ -105,28 +114,32 @@ func fixture(t *testing.T, name string) string {
 	return string(data)
 }
 
-// TestGolden checks that the body the courier receives is the golden fixture, byte for byte, and
-// that a dry run prints the body without the title heading, as the courier sends it, and sends nothing.
+// TestGolden checks the exact sealed bytes and the issue reference reported in the result and audit.
+// A dry run prints the outgoing body and leaves the courier and audit untouched.
 func TestGolden(t *testing.T) {
 	t.Parallel()
 
 	for _, row := range []struct {
 		name   string
-		stdout string
+		kind   string
+		verb   string
 		args   []string
+		number int
 	}{
-		{cmdCreate, testRepo + "#42\n", []string{cmdCreate, flagRepo, testRepo}},
-		{cmdEdit, testRepo + "#42\n", []string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"}},
-		{cmdComment, testRepo + "#42\n", []string{cmdComment, flagRepo, testRepo, flagNumber, "7"}},
+		{cmdCreate, "issue", "create", []string{cmdCreate, flagRepo, testRepo}, createdNumber},
+		{cmdEdit, "issue", "update", []string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"}, 7},
+		{cmdComment, "issue-comment", "update", []string{cmdComment, flagRepo, testRepo, flagNumber, "7"}, 7},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			checkGolden(t, row.name, row.stdout, row.args)
+			checkGolden(t, row.name, row.args, write.Entry{
+				Time: time.Time{}, Verb: row.verb, Repo: testRepo, Kind: row.kind, Digest: "", Number: row.number,
+			})
 		})
 	}
 }
 
-func checkGolden(t *testing.T, name, wantStdout string, args []string) {
+func checkGolden(t *testing.T, name string, args []string, wantAudit write.Entry) {
 	t.Helper()
 
 	ext := ".md"
@@ -136,14 +149,21 @@ func checkGolden(t *testing.T, name, wantStdout string, args []string) {
 
 	want := fixture(t, name+".golden"+ext)
 	live := newWorld(3, false)
+	wantStdout := fmt.Sprintf("%s#%d\n", wantAudit.Repo, wantAudit.Number)
 
 	stdout, err := run(t, live, fixture(t, name+".draft"+ext), args...)
 	if err != nil || stdout != wantStdout || len(live.sent) != 1 || live.sent[0] != want {
 		t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, wantStdout, want)
 	}
 
-	if !strings.Contains(live.audit.String(), `"verb":"`) {
-		t.Errorf("audit = %q, want one line", live.audit.String())
+	var entry write.Entry
+
+	err = json.Unmarshal(live.audit.Bytes(), &entry)
+	wantAudit.Time = entry.Time
+	wantAudit.Digest = fmt.Sprintf("%x", sha256.Sum256([]byte(want)))
+
+	if err != nil || entry != wantAudit {
+		t.Errorf("audit = %q, want %+v", live.audit.String(), wantAudit)
 	}
 
 	dry := newWorld(3, false)
@@ -158,6 +178,10 @@ func checkGolden(t *testing.T, name, wantStdout string, args []string) {
 
 	if err != nil || stdout != wantBody || len(dry.sent) != 0 {
 		t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), wantBody)
+	}
+
+	if dry.audit.Len() != 0 {
+		t.Errorf("dry run audit = %q, want no entry", dry.audit.String())
 	}
 }
 

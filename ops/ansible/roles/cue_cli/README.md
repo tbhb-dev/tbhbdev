@@ -18,7 +18,7 @@ Check mode reports pending directories and the link without installing anything.
 
 ## Hash provenance
 
-`defaults/main.yml` defines the version and hashes. They match the CUE entries in the repository's `mise.toml` and `mise.lock`, so update them together.
+The role reads the pinned version from the repository's `mise.toml` and the archive hashes from `mise.lock`.
 
 ## Verification scope
 
