@@ -20,6 +20,17 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "deployment",
+    srcs = ["deployment.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":paths",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
     name = "graphql",
     srcs = ["graphql.py"],
     imports = ["../../.."],
@@ -51,6 +62,7 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":deployment",
         ":graphql",
         ":paths",
         ":ruleset",

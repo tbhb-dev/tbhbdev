@@ -58,6 +58,7 @@ cli_py_test(
     extra_deps = ["//factory/cli/src/tbhbdev/admin:__init__"],
     imports = ["../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/admin/policy:deployment",
         "//factory/cli/src/tbhbdev/admin/policy:rules",
         "//factory/cli/src/tbhbdev/admin/policy:ruleset",
         "//factory/cli/tests:conftest",

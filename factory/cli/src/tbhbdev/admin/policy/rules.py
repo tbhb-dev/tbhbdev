@@ -2,41 +2,20 @@
 
 import re
 from dataclasses import dataclass
-from typing import cast
 from urllib.parse import unquote, urlsplit
 
-from tbhbdev.admin.policy import graphql, ruleset
+from tbhbdev.admin.policy import deployment, graphql, ruleset
+from tbhbdev.admin.policy.paths import ORG, SELF_REPOSITORY
 from tbhbdev.admin.policy.paths import PART as _PART
 from tbhbdev.admin.policy.paths import REPO as _REPO
 lazy from tbhbdev.support.json import JSON
 
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 OWNER = "tbhb-dev"
-SELF_REPOSITORY = "tbhb-dev/tbhbdev"
-ORG = rf"/orgs/{_PART}"
 OWNED = re.compile(rf"/(?:repos|orgs)/({_PART})(?:/|$)")
 REVIEW = re.compile(rf"{_REPO}/pulls/[0-9]+/reviews(?:/|$)")
 MERGE = re.compile(rf"{_REPO}/pulls/[0-9]+/merge")
-ENVIRONMENT = re.compile(rf"{_REPO}/environments/{_PART}")
-RELEASE_ENVIRONMENT = f"/repos/{SELF_REPOSITORY}/environments/go-module-release"
-# Environments that deploy from main alone and need no reviewer.
-MAIN_ONLY_ENVIRONMENT = re.compile(
-    rf"/repos/{SELF_REPOSITORY}/environments/go-(?:module-release|vanity-(?:staging|production))"
-)
-VANITY_BRANCH_POLICIES = re.compile(
-    rf"/repos/{SELF_REPOSITORY}/environments/go-vanity-(?:staging|production)"
-    r"/deployment-branch-policies"
-)
-MAIN_BRANCH_BODIES = ({"name": "main"}, {"name": "main", "type": "branch"})
-SHARED = re.compile(
-    rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
-)
 PACKAGES = re.compile(rf"{ORG}/packages(?:/{_PART})*")
-RUNNER_GROUP = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+")
-RUNNER_REPOS = re.compile(
-    rf"{ORG}/actions/runner-groups/[0-9]+/repositories(?:/[0-9]+)?"
-)
-RUNNER_MOVE = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+/runners(?:/[0-9]+)?")
 REPO_SETTINGS = re.compile(rf"{_REPO}|{ORG}/repos")
 # The mutant that swaps a-z for A-Z survives: IGNORECASE makes them one set.
 ROUTABLE = re.compile(r"/[a-z0-9_./-]+", re.IGNORECASE | re.ASCII)  # pragma: no mutate
@@ -99,7 +78,7 @@ FAMILIES = (
     (rf"{_REPO}/actions/variables(?:/{_PART})?", "actions_variables"),
     (rf"{_REPO}/actions/runs/[0-9]+/rerun-failed-jobs", "actions"),
     (rf"{_REPO}/environments(?:/{_PART})?", "administration"),
-    (VANITY_BRANCH_POLICIES.pattern, "administration"),
+    (deployment.VANITY_BRANCH_POLICIES.pattern, "administration"),
     # GitHub refuses ``secrets`` and ``actions_variables`` on environment paths.
     (rf"{_REPO}/environments/{_PART}/secrets(?:/{_PART})?", "environments"),
     (rf"{_REPO}/environments/{_PART}/variables(?:/{_PART})?", "environments"),
@@ -262,126 +241,6 @@ def write_refusal(
     return ""
 
 
-REVIEWER_KEYS = {"type", "id"}
-REVIEWER_TYPES = {"User", "Team"}
-
-
-def valid_reviewer(item: object) -> bool:
-    """A reviewer is a User or Team with a positive integer id (not a bool)."""
-    if not isinstance(item, dict):
-        return False
-    reviewer: JSON = item
-    number = reviewer.get("id")
-    return (
-        reviewer.keys() == REVIEWER_KEYS
-        and isinstance(reviewer["type"], str)
-        and reviewer["type"] in REVIEWER_TYPES
-        and isinstance(number, int)
-        and not isinstance(number, bool)
-        and number > 0
-    )
-
-
-def safe_branch_policy(value: object, *, custom: bool = False) -> bool:
-    """Compare by identity, because ``1 == True`` and ``0 == False`` in Python."""
-    if not isinstance(value, dict):
-        return False
-    mapping: JSON = value
-    return (
-        mapping.keys() == {"protected_branches", "custom_branch_policies"}
-        and mapping["protected_branches"] is (not custom)
-        and mapping["custom_branch_policies"] is custom
-    )
-
-
-def weakens_environment(method: str, path: str, body: JSON) -> bool:
-    """Only a PUT that states every guard, safely, passes.
-
-    Who the reviewers are can't be judged here, because the policy performs no
-    I/O. The request layer compares them with the existing environment.
-    """
-    reviewers: object = body.get("reviewers")
-    if method != "PUT" or body.get("can_admins_bypass") is not False:
-        return True
-    branches = body.get("deployment_branch_policy")
-    if MAIN_ONLY_ENVIRONMENT.fullmatch(path) and reviewers == []:
-        return body.keys() != {
-            "reviewers",
-            "can_admins_bypass",
-            "deployment_branch_policy",
-        } or not safe_branch_policy(branches, custom=True)
-    if not isinstance(reviewers, list) or not reviewers:
-        return True
-    items: list[object] = reviewers
-    return (
-        not all(valid_reviewer(item) for item in items)
-        or "wait_timer" in body
-        or body.get("prevent_self_review") is not True
-        or not safe_branch_policy(branches)
-    )
-
-
-def requested_reviewers(body: JSON) -> frozenset[tuple[str, int]]:
-    """Reviewers of a body that weakens_environment already accepted."""
-    # The cast string has no runtime effect, so mutating it changes nothing.
-    items = cast("list[JSON]", body["reviewers"])  # pragma: no mutate
-    return frozenset((str(item["type"]), int(str(item["id"]))) for item in items)
-
-
-def runner_group_broad(method: str, path: str, body: JSON) -> bool:
-    """A new runner group defaults to every repository and every workflow."""
-    created = method == "POST" and path.endswith("/runner-groups")
-    return (
-        bool(body.get("allows_public_repositories"))
-        or "selected_workflows" in body
-        or (
-            "restricted_to_workflows" in body
-            and body["restricted_to_workflows"] is not True
-        )
-        or (created and body.get("restricted_to_workflows") is not True)
-    )
-
-
-def sharing_refusal(method: str, path: str, body: JSON) -> str:
-    """Refuse broad organization sharing of secrets, variables, and runners."""
-    if not SHARED.fullmatch(path):
-        return ""
-    if runner_group_broad(method, path, body):
-        return "broad_visibility"
-    created = method == "POST" and path.endswith("/runner-groups")
-    if "visibility" not in body and not created:
-        return ""
-    if str(body.get("visibility")).lower() != "selected":
-        return "broad_visibility"
-    return ""
-
-
-def deployment_refusal(method: str, path: str, body: JSON) -> str:
-    """Refuse environment changes that drop protection and broad org sharing.
-
-    Moving a runner between groups widens who can use it, so it is refused, and
-    so is deleting a group, which moves its runners to the default group.
-    Changing a group's repositories is refused too, because the tool can't tell
-    whether an existing group admits public repositories or any workflow.
-    Removing a repository narrows the group and passes. A GET never gets here.
-    """
-    if ENVIRONMENT.fullmatch(path) and weakens_environment(method, path, body):
-        return "protection_weakening"
-    if (
-        VANITY_BRANCH_POLICIES.fullmatch(path)
-        and method != "GET"
-        and not (method == "POST" and body in MAIN_BRANCH_BODIES)
-    ):
-        return "endpoint_denied"
-    if (
-        RUNNER_MOVE.fullmatch(path)
-        or (method == "DELETE" and RUNNER_GROUP.fullmatch(path))
-        or (method != "DELETE" and RUNNER_REPOS.fullmatch(path))
-    ):
-        return "broad_visibility"
-    return sharing_refusal(method, path, body)
-
-
 def explicit_refusal(
     method: str,
     path: str,
@@ -406,7 +265,7 @@ def explicit_refusal(
         return ""
     return write_refusal(
         method, path, body, protected, release_app_id
-    ) or deployment_refusal(method, path, body)
+    ) or deployment.deployment_refusal(method, path, body)
 
 
 def permission_for(path: str) -> str:

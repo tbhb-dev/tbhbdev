@@ -2,7 +2,7 @@
 
 from typing import NamedTuple
 
-from tbhbdev.admin.policy import rules
+from tbhbdev.admin.policy import deployment
 
 
 class Environment(NamedTuple):
@@ -39,7 +39,7 @@ def weakens_environment(
     if current.reviewers and current.reviewers != wanted:
         return True
     if (check_branches or current.branches is not None) and not (
-        rules.safe_branch_policy(current.branches, custom=custom)
+        deployment.safe_branch_policy(current.branches, custom=custom)
     ):
         return True
     return current.wait_timer > 0

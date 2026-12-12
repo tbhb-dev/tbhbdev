@@ -45,7 +45,7 @@ cli_py_library(
     srcs = ["environment.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/admin/policy:rules"],
+    deps = ["//factory/cli/src/tbhbdev/admin/policy:deployment"],
 )
 
 cli_py_library(
@@ -59,6 +59,7 @@ cli_py_library(
         ":audit",
         ":environment",
         "//factory/cli/src/tbhbdev:secrets",
+        "//factory/cli/src/tbhbdev/admin/policy:deployment",
         "//factory/cli/src/tbhbdev/admin/policy:paths",
         "//factory/cli/src/tbhbdev/admin/policy:rules",
         "//factory/cli/src/tbhbdev/admin/policy:ruleset",
