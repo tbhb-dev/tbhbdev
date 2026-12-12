@@ -15,6 +15,7 @@ go_library(
         "claim.go",
         "cycle.go",
         "headtiming.go",
+        "issues.go",
         "jobs.go",
         "recorder.go",
         "review.go",

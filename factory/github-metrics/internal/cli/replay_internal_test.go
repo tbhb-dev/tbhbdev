@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
@@ -50,7 +51,7 @@ func process(t *testing.T, path, delivery string, export bool) int {
 	provider := sdkmetric.NewMeterProvider()
 
 	consumer, err := recorder.New(
-		provider.Meter("test"), repo, repo, slog.New(slog.NewJSONHandler(&logs, nil)),
+		provider.Meter("test"), repo, repo, slog.New(slog.NewJSONHandler(&logs, nil)), time.Time{},
 	)
 	if err != nil {
 		t.Fatal(err)

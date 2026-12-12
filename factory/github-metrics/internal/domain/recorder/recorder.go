@@ -5,6 +5,7 @@
 package recorder
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -84,7 +85,8 @@ type Recorder struct {
 	cycleTime, ciJobQueue, ciJobRun      metric.Float64Histogram
 	mainRed                              metric.Int64Gauge
 	review                               reviewInstruments
-	headPush                             metric.Float64Histogram
+	headPush, issueCycle                 metric.Float64Histogram
+	issueEpoch                           time.Time
 	ledger                               Ledger
 	pushRecords                          PushRecords
 	log                                  *slog.Logger
@@ -123,7 +125,13 @@ func JobEventClass(
 
 // New creates the instruments used to record deliveries. The ledger claims
 // each milestone before it counts. Push records keep times for head stages.
-func New(meter metric.Meter, ledger Ledger, records PushRecords, log *slog.Logger) (*Recorder, error) {
+func New(
+	meter metric.Meter,
+	ledger Ledger,
+	records PushRecords,
+	log *slog.Logger,
+	issueEpoch time.Time,
+) (*Recorder, error) {
 	if ledger == nil || records == nil {
 		return nil, ErrNoLedger
 	}
@@ -132,6 +140,7 @@ func New(meter metric.Meter, ledger Ledger, records PushRecords, log *slog.Logge
 
 	recorder.ledger, recorder.pushRecords, recorder.log, recorder.now = ledger, records, log, time.Now
 	recorder.tracer = noop.NewTracerProvider().Tracer("github-metrics")
+	recorder.issueEpoch = issueEpoch
 
 	for _, counter := range []struct {
 		target *metric.Int64Counter
@@ -180,6 +189,7 @@ func New(meter metric.Meter, ledger Ledger, records PushRecords, log *slog.Logge
 }
 
 // Record counts a delivery or a drop before allowing its removal from the queue.
+// It claims milestones before adding measurements so a claim error can be retried.
 func (r *Recorder) Record(ctx context.Context, event string, body []byte) error {
 	if event == "" {
 		r.dropped.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", "empty_event")))
@@ -196,12 +206,13 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 		return nil //nolint:nilerr // Bad data is counted as a drop and may leave the queue.
 	}
 
-	repository := delivery.Repository.FullName
-	if repository == "" {
-		repository = "unknown"
+	repository := cmp.Or(delivery.Repository.FullName, "unknown")
+
+	switch event {
+	case "issues", "issue_comment":
+		return r.recordIssue(ctx, repository, event, delivery.Action, delivery.Issue)
 	}
 
-	// Claim before any Add, so a claim error leaves the retried entry uncounted.
 	if tracksPullRequest(event, delivery.Action) {
 		if delivery.PullRequest.NodeID == "" {
 			r.dropped.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", "no_node_id")))
@@ -232,13 +243,9 @@ func (r *Recorder) Record(ctx context.Context, event string, body []byte) error 
 
 	if event == "check_run" {
 		r.trackCheckRun(repository, delivery.CheckRun)
-		r.recordCheckRun(
-			ctx,
-			attribute.String("repository", repository),
-			delivery.Action,
-			delivery.Repository.DefaultBranch,
-			delivery.CheckRun,
-		)
+
+		repo := attribute.String("repository", repository)
+		r.recordCheckRun(ctx, repo, delivery.Action, delivery.Repository.DefaultBranch, delivery.CheckRun)
 	}
 
 	return nil
@@ -288,6 +295,7 @@ func (r *Recorder) setupDurations(meter metric.Meter) error {
 		name   string
 	}{
 		{&r.cycleTime, "github.pr.cycle_time"},
+		{&r.issueCycle, "github.issue.cycle_time"},
 		{&r.headPush, "github.pr.head.push_seconds"},
 	} {
 		instrument, err := meter.Float64Histogram(histogram.name, metric.WithUnit("s"),

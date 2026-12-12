@@ -1,14 +1,14 @@
 {
   "uid": "o11y-github-activity",
   "title": "GitHub activity",
-  "description": "GitHub deliveries, merges and check results from the github-metrics receiver. Counters are cumulative since the receiver started, so every panel subtracts the value one window earlier, counting a new counter from zero. No title, branch, login or body is exported.",
+  "description": "GitHub deliveries, merges, issue cycle time and check results from the github-metrics receiver. The issue import epoch marks the start of issue metrics.",
   "tags": [
     "o11y",
     "github"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "1m",
   "time": {
     "from": "now-24h",
@@ -16,6 +16,26 @@
   },
   "templating": {
     "list": []
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Issue metrics start",
+        "enable": true,
+        "iconColor": "#FF9830",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "mimir"
+        },
+        "target": {
+          "expr": "max(github_issue_import_epoch) >= (${__from} / 1000) <= (${__to} / 1000)",
+          "instant": true,
+          "range": false,
+          "titleFormat": "Issue metrics start",
+          "useValueForTime": true
+        }
+      }
+    ]
   },
   "panels": [
     {
@@ -495,6 +515,41 @@
           "refId": "A",
           "expr": "sum by (reason) ((increase(github_events_dropped_total[1h]) and (github_events_dropped_total offset 1h)) or (github_events_dropped_total unless (github_events_dropped_total offset 1h)))",
           "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Issue cycle time",
+      "description": "Time from issue creation to its first recorded close.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le, repository) (rate(github_issue_cycle_time_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{repository}} median"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, repository) (rate(github_issue_cycle_time_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{repository}} p95"
         }
       ]
     }

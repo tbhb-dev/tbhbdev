@@ -107,7 +107,7 @@ func serve(
 		return fmt.Errorf("set up telemetry: %w", err)
 	}
 
-	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, settings.Reconcile, scope, meter, repo, log)
+	consumer, loop, client, err := newConsumers(ctx, settings, meter, repo, log)
 	if err != nil {
 		shutdownCtx, cancel := clock.context(ctx)
 		defer cancel()
@@ -320,14 +320,27 @@ func newRecorder(
 	ledger recorder.Ledger,
 	records recorder.PushRecords,
 	log *slog.Logger,
+	issueEpoch time.Time,
 ) (worker.Recorder, error) {
 	if !exporting {
 		return noopRecorder{}, nil
 	}
 
-	consumer, err := recorder.New(meter, ledger, records, log)
+	consumer, err := recorder.New(meter, ledger, records, log, issueEpoch)
 	if err != nil {
 		return nil, fmt.Errorf("create recorder: %w", err)
+	}
+
+	if !issueEpoch.IsZero() {
+		_, err = meter.Int64ObservableGauge("github.issue.import_epoch",
+			metric.WithInt64Callback(func(_ context.Context, observer metric.Int64Observer) error {
+				observer.Observe(issueEpoch.Unix())
+
+				return nil
+			}))
+		if err != nil {
+			return nil, fmt.Errorf("create github.issue.import_epoch gauge: %w", err)
+		}
 	}
 
 	return consumer, nil

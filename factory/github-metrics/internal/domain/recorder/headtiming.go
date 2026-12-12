@@ -34,14 +34,17 @@ func longDurationBuckets() []float64 {
 }
 
 // deliveryBody is the part of a delivery that every event shares.
+//
+//nolint:tagliatelle // GitHub uses these field names.
 type deliveryBody struct {
 	headEvent
 
 	Repository struct {
-		FullName      string `json:"full_name"`      //nolint:tagliatelle // GitHub uses this field name.
-		DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
+		FullName      string `json:"full_name"`
+		DefaultBranch string `json:"default_branch"`
 	} `json:"repository"`
-	WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
+	Issue       issue           `json:"issue"`
+	WorkflowJob json.RawMessage `json:"workflow_job"`
 }
 
 // headEvent holds the fields of one delivery that time a head commit.

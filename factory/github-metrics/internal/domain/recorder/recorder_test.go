@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -60,7 +61,7 @@ func TestRecordCycleTime(t *testing.T) {
 		{"missing created time", pullRequestEvent, closedState, "", ended, trailer + earlier, "", true, 0},
 		{"bad end time", pullRequestEvent, closedState, created, "invalid", "", "", true, 0},
 		{"missing closed time", pullRequestEvent, closedState, created, "", "", "", false, 0},
-		{"open PR", pullRequestEvent, "opened", created, ended, trailer + earlier, "", false, 0},
+		{"open PR", pullRequestEvent, openedAction, created, ended, trailer + earlier, "", false, 0},
 		{"other event", checkRunEvent, closedState, created, ended, trailer + earlier, "", true, 0},
 		{"equal times", pullRequestEvent, closedState, created, created, "", createdSource, true, 0},
 		{"multi-day bucket", pullRequestEvent, closedState, created, "2026-11-18T12:00:00Z", "", createdSource, true, 259200},
@@ -125,6 +126,14 @@ func newRecorderWithLogger(
 ) (*recorder.Recorder, *sdkmetric.ManualReader) {
 	t.Helper()
 
+	return newRecorderWithEpoch(t, ledger, log, time.Time{})
+}
+
+func newRecorderWithEpoch(
+	t *testing.T, ledger *fakeLedger, log *slog.Logger, epoch time.Time,
+) (*recorder.Recorder, *sdkmetric.ManualReader) {
+	t.Helper()
+
 	reader := sdkmetric.NewManualReader()
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 
@@ -135,7 +144,7 @@ func newRecorderWithLogger(
 		}
 	})
 
-	consumer, err := recorder.New(provider.Meter("test"), ledger, ledger, log)
+	consumer, err := recorder.New(provider.Meter("test"), ledger, ledger, log, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,6 +268,8 @@ const (
 	reasonKey         = "reason"
 	droppedName       = "github.events.dropped"
 	closedState       = "closed"
+	openedAction      = "opened"
+	createdAction     = "created"
 	startedAtKey      = "started_at"
 	createdSource     = "pr_created"
 	repositoryName    = "example/widgets"
@@ -364,7 +375,7 @@ func otherDeliveryCases() []deliveryCase {
 				eventsName: {
 					repositoryKey: unknownRepository,
 					eventKey:      checkRunEvent,
-					actionKey:     "created",
+					actionKey:     createdAction,
 				},
 			},
 			"running check",
@@ -439,6 +450,109 @@ func recordCounter(t *testing.T, measurement metricdata.Metrics, got map[string]
 
 		got[measurement.Name] = attrs
 	}
+}
+
+func TestRecordIssueBeforeImportCompletion(t *testing.T) {
+	t.Parallel()
+
+	consumer, reader := newRecorder(t)
+
+	err := consumer.Record(t.Context(), "issues", []byte(
+		`{"repository":{"full_name":"example/widgets"},"action":"opened",`+
+			`"issue":{"created_at":"2026-12-12T12:00:00Z"}}`,
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := collectCounters(t, reader)[eventsName]; len(got) != 0 {
+		t.Fatalf("issue deliveries before import completion = %v, want none", got)
+	}
+}
+
+func TestRecordIssueAfterImport(t *testing.T) {
+	t.Parallel()
+
+	const (
+		cutoff   = "2026-12-12T12:00:00Z"
+		before   = "2026-12-12T11:59:59Z"
+		after    = "2026-12-12T12:01:00Z"
+		imported = "imported"
+		native   = "native"
+		issues   = "issues"
+		comment  = "issue_comment"
+	)
+
+	epoch, err := time.Parse(time.RFC3339, cutoff)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	consumer, reader := newRecorderWithEpoch(t, newLedger(nil), slog.New(slog.DiscardHandler), epoch)
+
+	for _, delivery := range []struct{ event, action, created, id, extra string }{
+		{issues, openedAction, before, imported, ""},
+		{issues, closedState, before, imported, ""},
+		{issues, closedState, cutoff, "boundary", ""},
+		{comment, createdAction, before, imported, ""},
+		{comment, createdAction, before, "pr", `,"pull_request":{}`},
+		{issues, closedState, "", "missing", ""},
+		{issues, openedAction, after, native, ""},
+		{issues, closedState, after, native, ""},
+		{issues, closedState, after, native, ""},
+		{comment, createdAction, after, native, ""},
+	} {
+		body := fmt.Appendf(nil,
+			`{"repository":{"full_name":"example/widgets"},"action":%q,`+
+				`"issue":{"node_id":%q,"created_at":%q,"closed_at":"2026-12-12T13:01:00Z"%s}}`,
+			delivery.action, delivery.id, delivery.created, delivery.extra)
+
+		recordErr := consumer.Record(t.Context(), delivery.event, body)
+		if recordErr != nil {
+			t.Fatal(recordErr)
+		}
+	}
+
+	want := map[string]int64{
+		"action=opened,event=issues,repository=example/widgets":         1,
+		"action=closed,event=issues,repository=example/widgets":         2,
+		"action=created,event=issue_comment,repository=example/widgets": 2,
+	}
+	if got := collectCounters(t, reader)[eventsName]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("issue deliveries = %v, want %v", got, want)
+	}
+
+	checkIssueCycle(t, reader)
+}
+
+func checkIssueCycle(t *testing.T, reader *sdkmetric.ManualReader) {
+	t.Helper()
+
+	var data metricdata.ResourceMetrics
+
+	err := reader.Collect(t.Context(), &data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, scope := range data.ScopeMetrics {
+		for _, measurement := range scope.Metrics {
+			if measurement.Name != "github.issue.cycle_time" {
+				continue
+			}
+
+			cycle, ok := measurement.Data.(metricdata.Histogram[float64])
+			if !ok || len(cycle.DataPoints) != 1 {
+				t.Fatalf("issue cycle time = %v, want one histogram", measurement.Data)
+			}
+
+			checkCycleBuckets(t, cycle.DataPoints[0], 3600)
+
+			return
+		}
+	}
+
+	t.Fatal("missing issue cycle time")
 }
 
 func TestSeriesStartAtZero(t *testing.T) {

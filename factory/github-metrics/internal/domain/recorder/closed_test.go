@@ -551,6 +551,7 @@ func TestNewWithoutLedger(t *testing.T) {
 		nil,
 		nil,
 		slog.New(slog.DiscardHandler),
+		time.Time{},
 	)
 	if !errors.Is(err, recorder.ErrNoLedger) {
 		t.Fatalf("New error = %v, want %v", err, recorder.ErrNoLedger)
@@ -626,7 +627,7 @@ func TestMergeTraceHash(t *testing.T) {
 	}
 
 	closed := closedPR(func(pr *recorder.ClosedPR) {
-		pr.NodeID, pr.Merged, pr.MergedAt, pr.EndedState = "PR_2", false, time.Time{}, "closed"
+		pr.NodeID, pr.Merged, pr.MergedAt, pr.EndedState = "PR_2", false, time.Time{}, closedState
 	})
 
 	_, err := consumer.RecordClosed(t.Context(), closed)

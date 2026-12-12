@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 )
 
 func settingsFrom(env map[string]string, flags map[string]any) (Settings, error) {
@@ -45,6 +46,22 @@ func TestLoadSettingsFlagOverridesEnvironment(t *testing.T) {
 	}
 }
 
+func TestLoadIssueImportEpoch(t *testing.T) {
+	t.Parallel()
+
+	settings, err := settingsFrom(map[string]string{
+		RepositoriesEnv: allRepositories, issueEpochEnv: "2026-12-12T07:00:00-05:00",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	if !settings.IssueImportEpoch.Equal(want) {
+		t.Fatalf("issue import epoch = %v, want %v", settings.IssueImportEpoch, want)
+	}
+}
+
 func TestLoadSettingsNamesTheInvalidSetting(t *testing.T) {
 	t.Parallel()
 
@@ -61,6 +78,9 @@ func TestLoadSettingsNamesTheInvalidSetting(t *testing.T) {
 			RepositoriesEnv: allRepositories, appIDEnv: "0", installationIDEnv: "1", appKeyFileEnv: "k",
 		}, appIDEnv},
 		{"bad backfill", map[string]string{RepositoriesEnv: allRepositories, backfillEnv: "x"}, backfillEnv},
+		{"bad issue import epoch", map[string]string{
+			RepositoriesEnv: allRepositories, "GITHUB_ISSUE_IMPORT_EPOCH": "2026-12-12",
+		}, "GITHUB_ISSUE_IMPORT_EPOCH"},
 	} {
 		_, err := settingsFrom(test.env, nil)
 		if err == nil || !strings.Contains(err.Error(), test.want) {

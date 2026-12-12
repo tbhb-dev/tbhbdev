@@ -91,7 +91,7 @@ func TestLogRepairFloorReadError(t *testing.T) {
 func TestNewRecorderWithoutLedger(t *testing.T) {
 	t.Parallel()
 
-	_, err := newRecorder(true, nil, nil, nil, slog.New(slog.DiscardHandler))
+	_, err := newRecorder(true, nil, nil, nil, slog.New(slog.DiscardHandler), time.Time{})
 	if !errors.Is(err, recorder.ErrNoLedger) {
 		t.Fatalf("newRecorder error = %v, want %v", err, recorder.ErrNoLedger)
 	}
@@ -100,7 +100,7 @@ func TestNewRecorderWithoutLedger(t *testing.T) {
 func TestNewRecorderWithoutExport(t *testing.T) {
 	t.Parallel()
 
-	consumer, err := newRecorder(false, nil, nil, nil, slog.New(slog.DiscardHandler))
+	consumer, err := newRecorder(false, nil, nil, nil, slog.New(slog.DiscardHandler), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,12 +130,15 @@ func TestNewRecorderWithExport(t *testing.T) {
 
 	var ledger stubLedger
 
+	epoch := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+
 	consumer, err := newRecorder(
 		true,
 		provider.Meter("test"),
 		ledger,
 		ledger,
 		slog.New(slog.DiscardHandler),
+		epoch,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -150,10 +153,10 @@ func TestNewRecorderWithExport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkEventCounter(t, reader)
+	checkStartupMetrics(t, reader, epoch)
 }
 
-func checkEventCounter(t *testing.T, reader *sdkmetric.ManualReader) {
+func checkStartupMetrics(t *testing.T, reader *sdkmetric.ManualReader, epoch time.Time) {
 	t.Helper()
 
 	var data metricdata.ResourceMetrics
@@ -174,6 +177,21 @@ func checkEventCounter(t *testing.T, reader *sdkmetric.ManualReader) {
 		sum.DataPoints[0].Value != 1 {
 		t.Fatalf("metric = %v, want one github.events observation", measurement)
 	}
+
+	for _, measurement := range data.ScopeMetrics[0].Metrics {
+		if measurement.Name != "github.issue.import_epoch" {
+			continue
+		}
+
+		gauge, isGauge := measurement.Data.(metricdata.Gauge[int64])
+		if !isGauge || len(gauge.DataPoints) != 1 || gauge.DataPoints[0].Value != epoch.Unix() {
+			t.Fatalf("import epoch gauge = %v, want %v", measurement.Data, epoch)
+		}
+
+		return
+	}
+
+	t.Fatal("missing issue import epoch gauge")
 }
 
 func TestRunWithoutReconciler(t *testing.T) {

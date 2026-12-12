@@ -6,6 +6,7 @@ package cli
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/config"
 	"go.tbhb.dev/tbhbdev/factory/config/load"
@@ -25,6 +26,7 @@ const (
 	storeFileEnv    = "STORE_FILE"
 	floorResetEnv   = "RECONCILE_FLOOR_RESET"
 	backfillEnv     = "GITHUB_CI_BACKFILL"
+	issueEpochEnv   = "GITHUB_ISSUE_IMPORT_EPOCH"
 	otlpEndpointEnv = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	defaultListen   = ":8080"
 )
@@ -47,6 +49,7 @@ func settingBindings() []setting {
 		{"github_metrics.app_key_file", appKeyFileEnv, "", ""},
 		{"github_metrics.api_url", apiURLEnv, "", ""},
 		{"github_metrics.ci_backfill", backfillEnv, "", ""},
+		{"github_metrics.issue_import_epoch", issueEpochEnv, "", ""},
 		{"github_metrics.otlp_endpoint", otlpEndpointEnv, "", ""},
 		{"github_metrics.sdk_disabled", "OTEL_SDK_DISABLED", "", ""},
 		{"github_metrics.telemetry_endpoint", "TBHB_TELEMETRY_ENDPOINT", "", ""},
@@ -57,6 +60,7 @@ func settingBindings() []setting {
 
 // Settings is every startup setting, read once and checked before the service listens.
 type Settings struct {
+	IssueImportEpoch  time.Time
 	Backfill          reconcile.CIConfig
 	Scope             repofilter.Filter
 	Listen            string
@@ -158,7 +162,16 @@ func parseSettings(get func(string) string) (Settings, error) {
 
 	backfill.Scope = scope
 
+	var epoch time.Time
+	if value := get(issueEpochEnv); value != "" {
+		epoch, err = time.Parse(time.RFC3339, value)
+		if err != nil {
+			return Settings{}, fmt.Errorf("%s must be an RFC3339 timestamp: %w", issueEpochEnv, err)
+		}
+	}
+
 	return Settings{
+		IssueImportEpoch:  epoch,
 		Scope:             scope,
 		Metrics:           metrics,
 		Backfill:          backfill,
