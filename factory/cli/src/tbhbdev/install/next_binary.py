@@ -1,8 +1,8 @@
 """Install the pinned `tbhbdev-next` release asset into a directory on the path.
 
-The release manifest is checked for the host's platform with `go_asset`, and
-the asset is written to the directory only after its bytes match the
-manifest. An install whose binary already has the manifest's digest changes
+The release's `SHA256SUMS` is read for the host's platform with `go_asset`,
+and the asset is written to the directory only after its bytes match the
+listed digest. An install whose binary already has that digest changes
 nothing, and an unreachable release skips the step with a warning.
 """
 
@@ -12,6 +12,7 @@ import platform
 import shutil
 import stat
 import sys
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 
 NAME = "tbhbdev-next"
 LABEL = "next-binary"
+SUMS = "SHA256SUMS"
 MODE = 0o755
 RELEASE_URL = (
     f"https://github.com/tbhb-dev/tbhbdev/releases/download/v{go_asset.GO_RELEASE}"
@@ -50,21 +52,22 @@ def in_place(path: Path, asset: go_asset.Asset) -> bool:
 def install_next(directory: Path, *, dry_run: bool) -> int:
     """Write the release's `tbhbdev-next` for this host into DIRECTORY.
 
-    Nothing changes when the file there already matches the manifest.
+    Nothing changes when the file there already matches the listed digest.
     """
     path = directory / NAME
     try:
-        manifest = fetch(f"{RELEASE_URL}/manifest.json").decode()
+        sums = fetch(f"{RELEASE_URL}/{SUMS}").decode()
         probe = f"{platform.system()} {platform.machine()}"
-        asset = go_asset.select(go_asset.parse_manifest(manifest), probe)
+        asset = go_asset.select(go_asset.parse_sums(sums), probe)
         if in_place(path, asset):
             print(f"{LABEL}: {path} is up to date")
             return 0
         if dry_run:
             print(f"{LABEL}: would write {path}")
             return 0
+        data = fetch(f"{RELEASE_URL}/{asset.name}")
         staged = go_asset.stage(
-            asset, fetch(f"{RELEASE_URL}/{asset.name}"), directory.parent / "go"
+            replace(asset, size=len(data)), data, directory.parent / "go"
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{NAME}.{os.getpid()}.tmp")

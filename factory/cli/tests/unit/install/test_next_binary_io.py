@@ -1,7 +1,6 @@
 """Tests for the tbhbdev-next install step."""
 
 import hashlib
-import json
 import stat
 from typing import TYPE_CHECKING
 
@@ -16,7 +15,7 @@ if TYPE_CHECKING:
 
     from tbhbdev.testing.builders.install_world import World
 
-MANIFEST_URL = f"{next_binary.RELEASE_URL}/manifest.json"
+MANIFEST_URL = f"{next_binary.RELEASE_URL}/SHA256SUMS"
 
 
 def test_install_puts_the_verified_release_asset_on_the_path(
@@ -24,7 +23,7 @@ def test_install_puts_the_verified_release_asset_on_the_path(
 ) -> None:
     del world
     path = gh_shim.bin_dir() / "tbhbdev-next"
-    digest = json.loads(next_binary.fetch(MANIFEST_URL))["assets"][0]["sha256"]
+    digest = next_binary.fetch(MANIFEST_URL).decode().split()[0]
 
     assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
 
@@ -72,7 +71,7 @@ def test_install_replaces_a_stale_binary(world: World) -> None:
     path = gh_shim.bin_dir() / "tbhbdev-next"
     path.parent.mkdir(parents=True)
     path.write_bytes(b"old")
-    digest = json.loads(next_binary.fetch(MANIFEST_URL))["assets"][0]["sha256"]
+    digest = next_binary.fetch(MANIFEST_URL).decode().split()[0]
 
     assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
 

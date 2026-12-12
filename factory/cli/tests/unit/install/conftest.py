@@ -1,7 +1,6 @@
 """Temporary repositories and process fixtures for installer tests."""
 
 import hashlib
-import json
 import os
 import platform
 import shutil
@@ -61,20 +60,15 @@ for i, arg in enumerate(args):
 
 
 NEXT_BYTES = b"next-command"
-NEXT_NAME = "tbhbdev-next_fixture"
+NEXT_OS = go_asset.OS_NAMES[platform.system().lower()]
+NEXT_CPU = go_asset.CPU_NAMES[platform.machine().lower()]
+NEXT_NAME = f"tbhbdev-next_{NEXT_OS}_{NEXT_CPU}"
 
 
 def fixture_release(url: str) -> bytes:
-    """The manifest and the one asset of a release that suits this host."""
-    row = {
-        "name": NEXT_NAME,
-        "sha256": hashlib.sha256(NEXT_BYTES).hexdigest(),
-        "size": len(NEXT_BYTES),
-        "os": [platform.system()],
-        "cpu": [platform.machine()],
-    }
-    if url == f"{next_binary.RELEASE_URL}/manifest.json":
-        return json.dumps({"version": go_asset.GO_RELEASE, "assets": [row]}).encode()
+    """The `SHA256SUMS` and the one asset of a release that suits this host."""
+    if url == f"{next_binary.RELEASE_URL}/SHA256SUMS":
+        return f"{hashlib.sha256(NEXT_BYTES).hexdigest()}  {NEXT_NAME}\n".encode()
     if url == f"{next_binary.RELEASE_URL}/{NEXT_NAME}":
         return NEXT_BYTES
     raise FileNotFoundError(url)
