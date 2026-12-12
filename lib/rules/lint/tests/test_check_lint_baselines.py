@@ -402,6 +402,16 @@ def test_renamed_go_project_keeps_its_ceilings(repo: Path) -> None:
     ]
 
 
+def test_moving_only_the_config_reports_the_original_project(repo: Path) -> None:
+    write(repo, GO_CONFIG, GO_LIMITS)
+    write(repo, f"{GO_PROJECT}/file.go", "package example\n")
+    base = commit(repo)
+    (repo / "factory/renamed").mkdir()
+    git_output(repo, "mv", GO_CONFIG, "factory/renamed/go-lint-baselines.toml")
+    head = commit(repo)
+    assert check(repo, base, head) == [f"{GO_CONFIG}: missing from {head}"]
+
+
 def test_force_added_pr_draft_fails(repo: Path) -> None:
     draft = ".github/PULL_REQUEST_DRAFT.md"
     write(repo, ".gitignore", f"{draft}\n")

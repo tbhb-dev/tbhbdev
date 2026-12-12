@@ -335,7 +335,9 @@ def check(root: Path, base: str, head: str) -> list[str]:
     renames = renamed_configs(root, base, head)
     for new, old in renames.items():
         # A renamed project keeps its ceilings; only a new project starts at zero.
-        old_configs[new] = old_configs.pop(old)
+        # The old path stays listed, so files left behind still report its
+        # missing config.
+        old_configs[new] = old_configs[old]
     configs = read_configs(root, head)
     errors = added_draft(root, base, head) + entry_baseline_errors(root, base, head)
     for config in sorted(old_configs.keys() | configs.keys()):
