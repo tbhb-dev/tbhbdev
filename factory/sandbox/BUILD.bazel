@@ -95,6 +95,7 @@ go_mod_tidy_test(
 govulncheck(
     name = "govulncheck",
     srcs = [":sandbox"],
+    data = [":common_policy.json"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@sandbox_go_mod_proxy//:proxy",
@@ -104,6 +105,7 @@ govulncheck_test(
     name = "govulncheck_test",
     srcs = [":sandbox"],
     cacheable = True,
+    data = [":common_policy.json"],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@sandbox_go_mod_proxy//:proxy",
