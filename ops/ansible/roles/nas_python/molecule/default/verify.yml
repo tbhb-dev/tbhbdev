@@ -17,6 +17,12 @@
       register: nas_python_uv
       changed_when: false
 
+    - name: Run the installed Ansible pull
+      ansible.builtin.command:
+        argv: [/home/ops/.local/bin/ansible-pull, --version]
+      register: nas_python_pull
+      changed_when: false
+
     # A wrong digest must stop the install before it puts anything in place.
     - name: Run the install with a wrong checksum in an empty home
       ansible.builtin.command:
@@ -46,5 +52,7 @@
         that:
           - nas_python_version.stdout == '(3, 14)'
           - nas_python_uv.stdout.startswith('uv 0.13.6')
+          - "'[core 2.22.1]' in nas_python_pull.stdout"
+          - nas_python_pull.stdout is search('python version = 3[.]14[.]')
           - nas_python_bad.rc != 0
           - not nas_python_bad_uv.stat.exists

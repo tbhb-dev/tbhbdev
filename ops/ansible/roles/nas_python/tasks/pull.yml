@@ -1,0 +1,15 @@
+---
+- name: pull | Install Ansible Core on the managed Python
+  ansible.builtin.command:
+    argv:
+      - "{{ nas_python_interpreter | dirname }}/uv"
+      - tool
+      - install
+      - --no-python-downloads
+      - --python
+      - "{{ nas_python_interpreter }}"
+      - ansible-core==2.22.1
+  environment:
+    UV_TOOL_BIN_DIR: "{{ nas_python_interpreter | dirname }}"
+  register: nas_python_pull_install
+  changed_when: "'is already installed' not in nas_python_pull_install.stderr"

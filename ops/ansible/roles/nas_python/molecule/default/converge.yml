@@ -8,3 +8,8 @@
     nas_python_interpreter: /home/ops/.local/bin/python3.14
   roles:
     - nas_python
+  tasks:
+    - name: Install Ansible on the managed Python
+      ansible.builtin.import_role:
+        name: nas_python
+        tasks_from: pull

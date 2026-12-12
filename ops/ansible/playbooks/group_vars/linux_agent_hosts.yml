@@ -2,3 +2,6 @@
 # The recorder's installer is outside this repository; its log path and labels are its contract.
 host_telemetry_recorder_log: true
 host_telemetry_run_log_acl: true
+host_telemetry_log_files:
+  - path: /var/log/host-pull/host-pull.jsonl
+    service_name: host-pull

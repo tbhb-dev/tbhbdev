@@ -1,0 +1,33 @@
+---
+- name: Bootstrap the hourly Linux pull
+  hosts: linux_agent_hosts:nas:ci:ci_deploy:o11y:!windows
+  gather_facts: false
+  become: true
+  vars:
+    host_pull_executable: >-
+      {{ (ansible_python_interpreter | dirname) ~ '/ansible-pull'
+      if 'nas' in group_names else 'ansible-pull' }}
+  pre_tasks:
+    - name: Prepare the storage host's pull environment as the connecting account
+      when: "'nas' in group_names"
+      become: false
+      vars:
+        ansible_become_password: ""
+      block:
+        - name: Install the managed Python
+          ansible.builtin.import_role:
+            name: nas_python
+        - name: Defer the remaining preview until the managed Python is present
+          ansible.builtin.meta: end_host
+          when: ansible_check_mode and nas_python_install is changed
+        - name: Install Ansible on the managed Python
+          ansible.builtin.import_role:
+            name: nas_python
+            tasks_from: pull
+
+    - name: Gather the host facts after bootstrap
+      ansible.builtin.setup:
+        gather_subset: [min]
+
+  roles:
+    - host_pull

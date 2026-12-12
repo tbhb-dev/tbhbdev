@@ -50,7 +50,11 @@ def tasks_of(node: object) -> list[dict]:
 
 
 def role_names(play: dict) -> list[str]:
-    return [r if isinstance(r, str) else r["role"] for r in play.get("roles", [])]
+    return [
+        task["ansible.builtin.include_role"]["name"]
+        for task in tasks_of(play.get("tasks"))
+        if "ansible.builtin.include_role" in task
+    ] + [r if isinstance(r, str) else r["role"] for r in play.get("roles", [])]
 
 
 def refusals(playbook: Path) -> list[str]:
@@ -98,10 +102,11 @@ def run_wrapper(
     fake.chmod(0o755)
     log = tmp_path / "host-pull.jsonl"
     env = {
-        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "PATH": os.environ["PATH"],
+        "HOST_PULL_ANSIBLE": str(fake),
         "HOST_PULL_NAME": "canary-a",
         "HOST_PULL_REPO": "https://example.test/repo.git",
-        "HOST_PULL_REF": "candidate",
+        "HOST_PULL_REF": DEFAULTS["host_pull_ref"],
         "HOST_PULL_PLAYBOOK": "ops/ansible/playbooks/pull-linux.yml",
         "HOST_PULL_VARS": str(tmp_path / "canary-a.yml"),
         "HOST_PULL_CHECK": "1" if check else "0",
@@ -120,7 +125,15 @@ def test_timer_runs_the_wrapper_under_flock() -> None:
     service = configparser.ConfigParser(interpolation=None, strict=False)
     service.read_string(render("host-pull.service.j2"))
     assert service["Service"]["execstart"] == (
-        "/usr/bin/flock /run/lock/host-pull.lock /usr/local/sbin/host-pull"
+        "/usr/bin/flock /var/lib/host-pull/lock /usr/local/sbin/host-pull"
+    )
+    assert "HOST_PULL_REF=stable" in render("host-pull.service.j2")
+    assert "HOST_PULL_REF=candidate" in render(
+        "host-pull.service.j2", host_pull_ref="candidate"
+    )
+    executable = "/home/ops/.local/bin/ansible-pull"
+    assert f"HOST_PULL_ANSIBLE={executable}" in render(
+        "host-pull.service.j2", host_pull_executable=executable
     )
     timer = configparser.ConfigParser()
     timer.read_string(render("host-pull.timer.j2"))
@@ -140,7 +153,7 @@ def test_wrapper_pulls_locally_with_full_clone_and_verified_commit(
     assert result.returncode == 0
     assert argv[argv.index("-c") + 1] == "local"
     assert {"--full", "--verify-commit"} <= set(argv)
-    assert argv[argv.index("-C") + 1] == "candidate"
+    assert argv[argv.index("-C") + 1] == "refs/remotes/origin/stable"
     assert "--check" not in argv
     assert argv[-1] == "ops/ansible/playbooks/pull-linux.yml"
     assert (tmp_path / "config").read_text(encoding="utf-8") == str(
@@ -150,6 +163,82 @@ def test_wrapper_pulls_locally_with_full_clone_and_verified_commit(
     assert lines[0]["check"] is False
     assert lines[0]["reason"] == ""
     assert lines[0]["changed"] == 0
+    assert lines[0]["drift"] is False
+    assert {
+        "run",
+        "commit",
+        "ref",
+        "ok",
+        "changed",
+        "failed",
+        "unreachable",
+        "reason",
+        "duration",
+        "drift",
+    } <= lines[0].keys()
+
+
+def test_drift_is_true_only_when_changed_gt_zero_on_same_commit(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "host-pull.jsonl"
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    subprocess.run(["git", "-C", str(checkout), "init", "-q"], check=True)
+    subprocess.run(
+        ["git", "-C", str(checkout), "config", "user.email", "a@example.test"],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(checkout), "config", "user.name", "a"], check=True)
+    (checkout / "f").write_text("1", encoding="utf-8")
+    subprocess.run(["git", "-C", str(checkout), "add", "f"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "commit", "-q", "-m", "c1"], check=True)
+
+    _, _, lines = run_wrapper(
+        tmp_path,
+        'echo "canary-a : ok=1 changed=2 unreachable=0 failed=0"',
+    )
+    assert lines[-1]["drift"] is False
+
+    (checkout / "f").write_text("2", encoding="utf-8")
+    subprocess.run(["git", "-C", str(checkout), "add", "f"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "commit", "-q", "-m", "c2"], check=True)
+    bin_dir = tmp_path / "bin"
+    fake = bin_dir / "ansible-pull"
+    fake.write_text(
+        '#!/bin/sh\necho "canary-a : ok=1 changed=2 unreachable=0 failed=0"\n',
+        encoding="utf-8",
+    )
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "HOST_PULL_NAME": "canary-a",
+        "HOST_PULL_REPO": "https://example.test/repo.git",
+        "HOST_PULL_REF": "candidate",
+        "HOST_PULL_PLAYBOOK": "ops/ansible/playbooks/pull-linux.yml",
+        "HOST_PULL_VARS": str(tmp_path / "canary-a.yml"),
+        "HOST_PULL_CHECK": "0",
+        "HOST_PULL_CHECKOUT": str(checkout),
+        "HOST_PULL_LOG": str(log),
+    }
+    subprocess.run(["sh", str(WRAPPER)], env=env, check=True)
+    lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert lines[-1]["drift"] is False
+
+    fake.write_text(
+        '#!/bin/sh\necho "canary-a : ok=1 changed=0 unreachable=0 failed=0"\n',
+        encoding="utf-8",
+    )
+    subprocess.run(["sh", str(WRAPPER)], env=env, check=True)
+    lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert lines[-1]["drift"] is False
+
+    fake.write_text(
+        '#!/bin/sh\necho "canary-a : ok=1 changed=1 unreachable=0 failed=0"\n',
+        encoding="utf-8",
+    )
+    subprocess.run(["sh", str(WRAPPER)], env=env, check=True)
+    lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert lines[-1]["drift"] is True
 
 
 def test_first_runs_use_check_mode(tmp_path: Path) -> None:
@@ -206,6 +295,27 @@ def test_other_hosts_values_stay_out_of_the_run(tmp_path: Path) -> None:
 
 def test_entry_playbook_has_no_reboots_or_cross_host_plays() -> None:
     assert refusals(PLAYBOOK) == []
+
+
+def test_entry_playbook_runs_only_agent_roles_on_ubuntu() -> None:
+    (play,) = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))
+    assert role_names(play) == ["agent_account", "agent_harness"]
+    assert play["vars"]["ansible_python_interpreter"] == "{{ ansible_playbook_python }}"
+    (agent_tasks,) = play["tasks"]
+    assert agent_tasks["when"] == "ansible_facts.distribution == 'Ubuntu'"
+
+
+def test_storage_bootstraps_python_before_installing_the_timer() -> None:
+    bootstrap = ROOT / "ansible/playbooks/host-pull.yml"
+    (play,) = yaml.safe_load(bootstrap.read_text(encoding="utf-8"))
+    assert play["hosts"].endswith(":!windows")
+    assert play["gather_facts"] is False
+    assert [
+        (role["name"], role.get("tasks_from", "main"))
+        for task in tasks_of(play["pre_tasks"])
+        if (role := task.get("ansible.builtin.import_role"))
+    ] == [("nas_python", "main"), ("nas_python", "pull")]
+    assert play["roles"] == ["host_pull"]
 
 
 def test_refusals_catch_reboots_and_cross_host_plays(tmp_path: Path) -> None:

@@ -7,14 +7,20 @@
       - host_pull_ref is match('^[A-Za-z0-9._/-]+$')
       - host_pull_repo is match('^https://[A-Za-z0-9._/-]+$')
       - host_pull_playbook is match('^[A-Za-z0-9._/-]+$')
+      - host_pull_executable is match('^(?:/[A-Za-z0-9._/-]+/)?ansible-pull$')
     quiet: true
+
+- name: Look up the pull account's primary group
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ host_pull_account }}"
 
 - name: Create the pull directories
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
     owner: "{{ host_pull_account }}"
-    group: "{{ host_pull_account }}"
+    group: "{{ ansible_facts.getent_passwd[host_pull_account][2] }}"
     mode: "{{ item.mode }}"
   loop:
     - {path: /var/lib/host-pull, mode: "0755"}
@@ -34,7 +40,7 @@
     content: "{{ host_pull_signing_key }}"
     dest: /var/lib/host-pull/release-signing-key.asc
     owner: "{{ host_pull_account }}"
-    group: "{{ host_pull_account }}"
+    group: "{{ ansible_facts.getent_passwd[host_pull_account][2] }}"
     mode: "0644"
   register: host_pull_key
 

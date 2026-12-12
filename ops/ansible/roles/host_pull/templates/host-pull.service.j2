@@ -8,10 +8,11 @@ Environment=HOST_PULL_NAME={{ inventory_hostname }}
 Environment=HOST_PULL_REPO={{ host_pull_repo }}
 Environment=HOST_PULL_REF={{ host_pull_ref }}
 Environment=HOST_PULL_PLAYBOOK={{ host_pull_playbook }}
+Environment=HOST_PULL_ANSIBLE={{ host_pull_executable }}
 Environment=HOST_PULL_VARS={{ host_pull_vars_file }}
 Environment=HOST_PULL_CHECK={{ 1 if host_pull_check else 0 }}
 Environment=HOST_PULL_CHECKOUT=/var/lib/host-pull/checkout
 Environment=HOST_PULL_LOG=/var/log/host-pull/host-pull.jsonl
 Environment=GNUPGHOME=/var/lib/host-pull/gnupg
-ExecStart=/usr/bin/flock /run/lock/host-pull.lock /usr/local/sbin/host-pull
+ExecStart=/usr/bin/flock /var/lib/host-pull/lock /usr/local/sbin/host-pull
 TimeoutStartSec=50min

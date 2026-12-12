@@ -1,10 +1,19 @@
 ---
-# Entry playbook of the Linux hosts that pull. ansible-pull runs it with a
-# one-host inventory, so `all` is this host. Add only roles that touch this
-# host: no reboots, and no plays that reach other hosts.
+# ansible-pull uses a one-host inventory, so all is just this host.
 - name: Converge this Linux host from its pulled checkout
   hosts: all
   gather_facts: true
-  become: true
-  roles:
-    - host_pull
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    # DSM uses the pull environment to gather facts. The agent roles target Ubuntu.
+    - name: Converge the Ubuntu agent and harness
+      when: ansible_facts.distribution == 'Ubuntu'
+      become: true
+      block:
+        - name: Configure the agent account
+          ansible.builtin.include_role:
+            name: agent_account
+        - name: Configure the agent harness
+          ansible.builtin.include_role:
+            name: agent_harness
