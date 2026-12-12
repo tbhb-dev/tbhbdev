@@ -18,6 +18,7 @@ import (
 const (
 	cmdCheck    = "check"
 	cmdRelation = "relation"
+	readyOK     = "Ready/ok.md"
 )
 
 func deps(store fs.FS, out io.Writer) issue.Deps {
@@ -36,7 +37,7 @@ func file(front string) *fstest.MapFile {
 // blocked by an unknown ID, and an issue filed in the wrong folder.
 func store() fstest.MapFS {
 	return fstest.MapFS{
-		"Ready/ok.md":       file("issue_id: a1\nstatus: Ready\n"),
+		readyOK:             file("issue_id: a1\nstatus: Ready\n"),
 		"Ready/blocked.md":  file("issue_id: a2\nstatus: Ready\nblocked_by: [a3]\n"),
 		"Ready/missing.md":  file("issue_id: a4\nstatus: Ready\nblocked_by: [zz]\n"),
 		"Draft/draft.md":    file("issue_id: a3\nstatus: Draft\n"),
@@ -77,7 +78,7 @@ func TestChecks(t *testing.T) {
 func TestChecksPassOnCleanStore(t *testing.T) {
 	t.Parallel()
 
-	clean := fstest.MapFS{"Ready/ok.md": file("issue_id: a1\nstatus: Ready\n")}
+	clean := fstest.MapFS{readyOK: file("issue_id: a1\nstatus: Ready\n")}
 
 	for _, args := range [][]string{{"id", cmdCheck}, {cmdRelation, cmdCheck}, {cmdCheck}} {
 		var out bytes.Buffer
@@ -93,7 +94,9 @@ func TestRelationReadsBlockList(t *testing.T) {
 	t.Parallel()
 
 	blocked := fstest.MapFS{
-		"Ready/a.md": file("issue_id: a1\nstatus: Ready\nblocked_by:\n  - a2\n  - owner/repo#12\nrelates_to:\n  - a9\n"),
+		"Ready/a.md": file(
+			"issue_id: a1\nstatus: Ready\nblocked_by:\n  - a2\n  - owner/repo#12\nrelates_to:\n  - a9\n",
+		),
 		"Draft/b.md": file("issue_id: a2\nstatus: Draft\n"),
 	}
 	want := "Ready/a.md: blocked by a2, which is Draft\nReady/a.md: blocked by owner/repo#12, which is missing\n"
@@ -109,7 +112,7 @@ func TestRelationReadsBlockList(t *testing.T) {
 func TestStatusCheckTakesReference(t *testing.T) {
 	t.Parallel()
 
-	clean := fstest.MapFS{"Ready/ok.md": file("issue_id: a1\nstatus: Ready\n")}
+	clean := fstest.MapFS{readyOK: file("issue_id: a1\nstatus: Ready\n")}
 
 	var out bytes.Buffer
 
