@@ -42,6 +42,7 @@ cli_py_test(
         ":issue_create_cases",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/content/issue:relationships",
+        "//factory/cli/src/tbhbdev/content/issue:work_notes",
         "//factory/cli/src/tbhbdev/pull_request:close",
         "//factory/cli/src/tbhbdev/pull_request:repository",
         "//factory/cli/src/tbhbdev/support:json",

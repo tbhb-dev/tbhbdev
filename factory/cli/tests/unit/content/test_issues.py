@@ -12,6 +12,7 @@ from unit.content.issue_create_cases import RECOVERY_CASES, RecoveryClient
 
 from tbhbdev.content import issues as cw
 from tbhbdev.content.issue import relationships as ir
+from tbhbdev.content.issue import work_notes
 from tbhbdev.pull_request import repository as pr_repository
 from tbhbdev.pull_request.close import main as close_main
 from tbhbdev.support.json import Json
@@ -883,3 +884,19 @@ def test_update_comment(scans: list[tuple[str, str]], tmp_path: Path) -> None:
         cw.update_comment(REF, 555, "Again", client=client, caller="check")
     assert client.calls[0][:2] == ("PATCH", "/repos/example/demo/issues/comments/555")
     assert [c[2] for c in client.calls] == [{"body": "Ok"}, {"body": "Again"}]
+
+
+def test_find_comment_by_marker_pages_until_a_match_or_a_short_page() -> None:
+    other: Json = {"id": 1, "body": "other"}
+    wanted: Json = {"id": 2, "body": "marked"}
+    client = Mock()
+    client.rest.side_effect = [[other] * 100, [other, wanted]]
+    assert work_notes.find_comment_by_marker(client, REF, "marked") == wanted
+    assert client.rest.call_args_list[-1].args[1].endswith("per_page=100&page=2")
+
+    client.rest.side_effect = [[other]]
+    assert work_notes.find_comment_by_marker(client, REF, "marked") is None
+
+    client.rest.side_effect = [{}]
+    with pytest.raises(TypeError, match="could not read issue comments"):
+        work_notes.find_comment_by_marker(client, REF, "marked")
