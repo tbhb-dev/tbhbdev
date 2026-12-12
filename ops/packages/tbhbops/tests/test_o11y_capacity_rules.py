@@ -85,7 +85,7 @@ def test_capacity_rules(tmp_path: Path) -> None:
         [],
         [
             assertion(rule, time, firing=False)
-            for time in ("0m", "2m", "10m", "30m", "35m", "40m", "2h", "7d1m")
+            for time in ("0m", "2m", "10m", "30m", "35m", "40m", "2h", "6h1m")
             for rule in rules
         ],
     )
@@ -129,8 +129,95 @@ def test_capacity_rules(tmp_path: Path) -> None:
             assertion(named["stale"], "40m", firing=[{"agent_account": "primary"}]),
         ],
     )
-    assert len(tests) == 38
+    assert len(tests) == 28
     check_promtool(tmp_path, {"tests": tests}, rules=rules)
+
+
+def test_capacity_exhaustion_rules(tmp_path: Path) -> None:
+    exhaustion = translate(
+        next(r for r in GROUP["rules"] if r["uid"] == "o11y-capacity-exhaustion")
+    )
+    assert (exhaustion["for"], exhaustion["labels"]) == (
+        "30m",
+        {"service": "agent-capacity", "severity": "high", "env": "prd"},
+    )
+    tests = []
+
+    def case(
+        name: str, inputs: list[Document], checks: list[Document], interval: str = "1m"
+    ) -> None:
+        tests.append(
+            {
+                "name": name,
+                "interval": interval,
+                "input_series": inputs,
+                "alert_rule_test": checks,
+            }
+        )
+
+    exhaustion_slope_cases(exhaustion, case)
+    case(
+        "missing reset",
+        [series(UTIL, "0+0.003472222222222222x80")],
+        [assertion(exhaustion, "6h", firing=False)],
+        "5m",
+    )
+    case(
+        "model weekly window excluded",
+        [
+            series(UTIL, "0+0.003472222222222222x80", agent_plan_window="7d_opus"),
+            series(RESET, "133200+0x80", agent_plan_window="7d_opus"),
+        ],
+        [assertion(exhaustion, "6h", firing=False)],
+        "5m",
+    )
+    case(
+        "exhaustion pending boundary",
+        [series(UTIL, "0+0.003x288"), series(RESET, "604800+0x288")],
+        [
+            assertion(exhaustion, t, firing=t != "12h24m")
+            for t in ("12h24m", "12h25m", "12h26m")
+        ],
+        "5m",
+    )
+    inputs = []
+    for vendor, window, account, usage, reset in (
+        ("anthropic", "7d", "primary", "0.10+0.002x168", "604800x168"),
+        ("openai", "7d", "primary", "0.50x168", "604800x168"),
+        ("google", "7d", "primary", "0.90-0.002x168", "604800x168"),
+        ("anthropic", "7d", "secondary", "0.20+0.0002x168", "100000x168"),
+        ("anthropic", "5h", "primary", "0.10+0.002x168", "604800x168"),
+    ):
+        inputs.extend(
+            [
+                series(
+                    UTIL,
+                    usage,
+                    agent_plan_vendor=vendor,
+                    agent_plan_window=window,
+                    agent_account=account,
+                ),
+                series(
+                    RESET,
+                    reset,
+                    agent_plan_vendor=vendor,
+                    agent_plan_window=window,
+                    agent_account=account,
+                ),
+            ]
+        )
+    case(
+        "five-hour window and non-exhausting seven-day slopes "
+        "excluded alongside firing weekly window",
+        inputs,
+        [
+            assertion(exhaustion, "10h", firing=False),
+            assertion(exhaustion, "14h", firing=True),
+        ],
+        "5m",
+    )
+    assert len(tests) == 10
+    check_promtool(tmp_path, {"tests": tests}, rules=[exhaustion])
 
 
 def tier_edge_cases(tiers: list[Document], case: Callable[..., None]) -> None:
@@ -160,24 +247,24 @@ def tier_edge_cases(tiers: list[Document], case: Callable[..., None]) -> None:
 
 def exhaustion_slope_cases(exhaustion: Document, case: Callable[..., None]) -> None:
     for direction, values in (
-        (-1, "0.9-0.003x288"),
-        (0, "0.25+0x288"),
-        (1, "0+0.003x288"),
+        (-1, "0.9-0.003x168"),
+        (0, "0.25+0x168"),
+        (1, "0+0.003x168"),
     ):
         case(
             f"slope {direction}",
-            [series(UTIL, values), series(RESET, "604800+0x288")],
-            [assertion(exhaustion, "24h", firing=direction == 1)],
+            [series(UTIL, values), series(RESET, "604800+0x168")],
+            [assertion(exhaustion, "14h", firing=direction == 1)],
             "5m",
         )
     for delta in (-3600, -1, 3600):
         case(
             f"12h margin {delta}",
             [
-                series(UTIL, "0+0.001x288"),
-                series(RESET, f"{343200 + delta}+0x288"),
+                series(UTIL, "0+0.001x168"),
+                series(RESET, f"{343200 + delta}+0x168"),
             ],
-            [assertion(exhaustion, "24h", firing=delta > 0)],
+            [assertion(exhaustion, "14h", firing=delta > 0)],
             "5m",
         )
 
@@ -187,7 +274,7 @@ def capacity_rule_cases(
 ) -> None:
     tiers = [named[k] for k in ("warn", "shed", "stop")]
     tier_edge_cases(tiers, case)
-    stale, exhaustion = named["stale"], named["exhaustion"]
+    stale = named["stale"]
     assert (stale["for"], stale["labels"]) == (
         "5m",
         {
@@ -197,11 +284,7 @@ def capacity_rule_cases(
             "agent_plan_window": "other",
         },
     )
-    assert (exhaustion["for"], exhaustion["labels"]) == (
-        "30m",
-        {"service": "agent-capacity", "severity": "high", "env": "prd"},
-    )
-    case("no capacity series", [], [assertion(r, "24h", firing=False) for r in rules])
+    case("no capacity series", [], [assertion(r, "6h1m", firing=False) for r in rules])
     case(
         "fresh usage suppresses carried usage across hosts",
         [
@@ -248,32 +331,7 @@ def capacity_rule_cases(
             for t in ("29m", "30m", "34m", "35m", "36m")
         ],
     )
-    exhaustion_slope_cases(exhaustion, case)
     source_pin_cases(tiers, stale, case)
-    case(
-        "missing reset",
-        [series(UTIL, "0+0.003472222222222222x80")],
-        [assertion(exhaustion, "6h", firing=False)],
-        "5m",
-    )
-    case(
-        "model weekly window excluded",
-        [
-            series(UTIL, "0+0.003472222222222222x80", agent_plan_window="7d_opus"),
-            series(RESET, "133200+0x80", agent_plan_window="7d_opus"),
-        ],
-        [assertion(exhaustion, "6h", firing=False)],
-        "5m",
-    )
-    case(
-        "exhaustion pending boundary",
-        [series(UTIL, "0+0.003x288"), series(RESET, "604800+0x288")],
-        [
-            assertion(exhaustion, t, firing=t != "12h24m")
-            for t in ("12h24m", "12h25m", "12h26m")
-        ],
-        "5m",
-    )
     capacity_mixed_cases(named, tiers, case)
     case(
         "fresh sample on another window suppresses vendor stale",
@@ -342,7 +400,7 @@ def source_pin_cases(
 def capacity_mixed_cases(
     named: Document, tiers: list[Document], case: Callable[..., None]
 ) -> None:
-    stale, exhaustion = named["stale"], named["exhaustion"]
+    stale = named["stale"]
     identities = [
         {"agent_plan_vendor": v, "agent_plan_window": w}
         for v, w in (("anthropic", "5h"), ("openai", "5h"), ("anthropic", "7d_opus"))
@@ -359,42 +417,6 @@ def capacity_mixed_cases(
         [assertion(r, "1m", firing=False) for r in tiers]
         + [assertion(tiers[2], "2m", firing=[identities[2]])]
         + [assertion(r, "10m", firing=identities[i:]) for i, r in enumerate(tiers)],
-    )
-    inputs = []
-    for vendor, window, account, usage, reset in (
-        ("anthropic", "7d", "primary", "0.10+0.002x288", "604800x288"),
-        ("openai", "7d", "primary", "0.50x288", "604800x288"),
-        ("google", "7d", "primary", "0.90-0.002x288", "604800x288"),
-        ("anthropic", "7d", "secondary", "0.20+0.0002x288", "100000x288"),
-        ("anthropic", "5h", "primary", "0.10+0.002x288", "604800x288"),
-    ):
-        inputs.extend(
-            [
-                series(
-                    UTIL,
-                    usage,
-                    agent_plan_vendor=vendor,
-                    agent_plan_window=window,
-                    agent_account=account,
-                ),
-                series(
-                    RESET,
-                    reset,
-                    agent_plan_vendor=vendor,
-                    agent_plan_window=window,
-                    agent_account=account,
-                ),
-            ]
-        )
-    case(
-        "five-hour window and non-exhausting seven-day slopes "
-        "excluded alongside firing weekly window",
-        inputs,
-        [
-            assertion(exhaustion, "10h", firing=False),
-            assertion(exhaustion, "24h", firing=True),
-        ],
-        "5m",
     )
     case(
         "stale vendors with carried emissions and a stopped collector",

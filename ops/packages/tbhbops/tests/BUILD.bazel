@@ -211,10 +211,22 @@ ops_py_test(
     deps = TEST_DEPS,
 )
 
-OBSERVABILITY_TESTS = glob([
-    "test_grafana_*.py",
-    "test_o11y*.py",
-]) + [
+OBSERVABILITY_CAPACITY_RULES_TESTS = [
+    "test_o11y_capacity_rules.py",
+]
+
+OBSERVABILITY_CAPACITY_TESTS = [
+    "test_o11y_capacity_queries.py",
+    "test_o11y_capacity_smoke.py",
+]
+
+OBSERVABILITY_TESTS = glob(
+    [
+        "test_grafana_*.py",
+        "test_o11y*.py",
+    ],
+    exclude = OBSERVABILITY_CAPACITY_RULES_TESTS + OBSERVABILITY_CAPACITY_TESTS,
+) + [
     "test_agent_capacity.py",
     "test_host_telemetry.py",
     "test_host_telemetry_recorder_block.py",
@@ -224,11 +236,30 @@ OBSERVABILITY_TESTS = glob([
 ]
 
 ops_py_test(
-    name = "observability_test",
-    timeout = "moderate",
-    srcs = OBSERVABILITY_TESTS,
+    name = "observability_capacity_rules_test",
+    size = "small",
+    srcs = OBSERVABILITY_CAPACITY_RULES_TESTS,
     data = TEST_DATA + ["@promtool_test_tool//:promtool"],
     env = {"TBHB_PROMTOOL": "$(rlocationpath @promtool_test_tool//:promtool)"},
+    paths = OBSERVABILITY_CAPACITY_RULES_TESTS,
+    deps = TEST_DEPS,
+)
+
+ops_py_test(
+    name = "observability_capacity_test",
+    size = "small",
+    srcs = OBSERVABILITY_CAPACITY_TESTS,
+    data = TEST_DATA + ["@promtool_test_tool//:promtool"],
+    env = {"TBHB_PROMTOOL": "$(rlocationpath @promtool_test_tool//:promtool)"},
+    paths = OBSERVABILITY_CAPACITY_TESTS,
+    deps = TEST_DEPS,
+)
+
+ops_py_test(
+    name = "observability_test",
+    size = "small",
+    srcs = OBSERVABILITY_TESTS,
+    data = TEST_DATA,
     paths = OBSERVABILITY_TESTS,
     deps = TEST_DEPS,
 )
