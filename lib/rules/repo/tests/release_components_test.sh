@@ -75,53 +75,25 @@ if [[ $upload == *'bazel-bin'* ]]; then
 fi
 
 # V1: image job must push to the internal registry with environment secrets on main.
-image_job=$(awk '
-  /^  image:$/ { in_image = 1; next }
-  in_image && /^  [a-z]+:$/ { exit }
-  in_image { print }
-' "$workflow")
+job_section() { awk -v j="  $1:" '$0 == j {in_job=1; next} in_job && /^  [a-z]+:$/ {exit} in_job' "$workflow"; }
+require_match() { grep -Fq -- "$2" <<<"$1" || {
+  echo "FAIL: $3" >&2; exit 1
+}; }
 
-if ! grep -Fq "if: github.ref == 'refs/heads/main'" <<<"$image_job"; then
-  echo 'FAIL: image job must gate on github.ref == refs/heads/main' >&2
-  exit 1
-fi
-if ! grep -Fq 'environment: component-release' <<<"$image_job"; then
-  echo 'FAIL: image job must use environment component-release' >&2
-  exit 1
-fi
-for secret in INTERNAL_REGISTRY_USERNAME INTERNAL_REGISTRY_PASSWORD; do
-  if ! grep -Fq "secrets.${secret}" <<<"$image_job"; then
-    echo "FAIL: image job must use environment secret ${secret}" >&2
-    exit 1
-  fi
-done
+image_job=$(job_section image)
+require_match "$image_job" "if: github.ref == 'refs/heads/main'" 'image job must gate on github.ref == refs/heads/main'
+require_match "$image_job" 'environment: component-release' 'image job must use environment component-release'
+require_match "$image_job" 'secrets.INTERNAL_REGISTRY_USERNAME' 'image job must use environment secret INTERNAL_REGISTRY_USERNAME'
+require_match "$image_job" 'secrets.INTERNAL_REGISTRY_PASSWORD' 'image job must use environment secret INTERNAL_REGISTRY_PASSWORD'
 # shellcheck disable=SC2016 # Match the literal workflow source.
-if ! grep -Fq 'REPOSITORY: ${{ vars.INTERNAL_REGISTRY }}/tbhb-dev/tbhbdev-${{ matrix.service }}' <<<"$image_job"; then
-  echo 'FAIL: image job must target the internal registry repository' >&2
-  exit 1
-fi
+require_match "$image_job" 'REPOSITORY: ${{ vars.INTERNAL_REGISTRY }}/tbhb-dev/tbhbdev-${{ matrix.service }}' 'image job must target the internal registry repository'
 # shellcheck disable=SC2016 # Match the literal workflow source.
-if ! grep -Fq -- '--repository "${REPOSITORY:-}"' <<<"$image_job"; then
-  # shellcheck disable=SC2016 # Match the literal workflow source.
-  echo 'FAIL: image_push must pass --repository "${REPOSITORY:-}"' >&2
-  exit 1
-fi
-if ! grep -Fq 'tailscale/github-action@' <<<"$image_job"; then
-  echo 'FAIL: image job must join the tailnet via tailscale/github-action' >&2
-  exit 1
-fi
+require_match "$image_job" '--repository "${REPOSITORY:-}"' 'image_push must pass --repository "${REPOSITORY:-}"'
+require_match "$image_job" 'tailscale/github-action@' 'image job must join the tailnet via tailscale/github-action'
 
-cleanup_job=$(awk '
-  /^  cleanup:$/ { in_cleanup = 1; next }
-  in_cleanup && /^  [a-z]+:$/ { exit }
-  in_cleanup { print }
-' "$workflow")
-if ! grep -Fq "github.event_name == 'workflow_dispatch'" <<<"$cleanup_job" || ! grep -Fq 'inputs.delete_public_internal_packages' <<<"$cleanup_job"; then
-  echo 'FAIL: cleanup job must only run on workflow_dispatch with delete_public_internal_packages' >&2
-  exit 1
-fi
+cleanup_job=$(job_section cleanup)
+require_match "$cleanup_job" "github.event_name == 'workflow_dispatch'" 'cleanup job must only run on workflow_dispatch'
+require_match "$cleanup_job" 'inputs.delete_public_internal_packages' 'cleanup job must require delete_public_internal_packages'
 # shellcheck disable=SC2016 # Match the literal workflow source.
-if ! grep -Fq '/orgs/$OWNER/packages/container/' <<<"$cleanup_job" || ! grep -Fq 'DELETE' <<<"$cleanup_job"; then
-  echo 'FAIL: cleanup job must delete internal packages from GHCR once gated' >&2
-  exit 1
-fi
+require_match "$cleanup_job" '/orgs/$OWNER/packages/container/' 'cleanup job must delete internal packages from GHCR once gated'
+require_match "$cleanup_job" 'DELETE' 'cleanup job must delete internal packages from GHCR once gated'

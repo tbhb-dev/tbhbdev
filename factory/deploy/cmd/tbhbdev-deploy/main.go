@@ -98,30 +98,23 @@ func report(writer output.Writer, err error, code int) int {
 	return code
 }
 
-func runAgent(ctx context.Context, configPath string) error {
-	data, err := os.ReadFile(configPath)
+func readJSON(path string, dst any) error {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	a := agent{docker: docker}
-	if err := json.Unmarshal(data, &a.config); err != nil {
-		return err
-	}
-	if len(a.Key) != ed25519.PublicKeySize || a.Environment == "" || a.Listen == "" || a.LockURL == "" {
-		return errors.New("configure a public key, environment, listen address and lock URL")
-	}
-	a.rejectedDir = configPath + ".rejected"
-	if err := os.MkdirAll(a.rejectedDir, 0700); err != nil {
-		return err
-	}
-	server := http.Server{Addr: a.Listen, Handler: a.handler(), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+	return json.Unmarshal(data, dst)
+}
+
+func serveLoop(ctx context.Context, addr string, handler http.Handler, tick func() error) error {
+	server := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		_ = server.Close()
 	}()
 	go func() {
 		for {
-			if err := a.reconcile(); err != nil {
+			if err := tick(); err != nil {
 				log.Print(err)
 			}
 			select {
@@ -137,14 +130,25 @@ func runAgent(ctx context.Context, configPath string) error {
 	return nil
 }
 
-// runPromote serves the signed locks in the configured directory, checks them every 30 seconds and requests the releases list every two minutes.
-func runPromote(ctx context.Context, configPath string) error {
-	data, err := os.ReadFile(configPath)
-	if err != nil {
+func runAgent(ctx context.Context, configPath string) error {
+	a := agent{docker: docker}
+	if err := readJSON(configPath, &a.config); err != nil {
 		return err
 	}
+	if len(a.Key) != ed25519.PublicKeySize || a.Environment == "" || a.Listen == "" || a.LockURL == "" {
+		return errors.New("configure a public key, environment, listen address and lock URL")
+	}
+	a.rejectedDir = configPath + ".rejected"
+	if err := os.MkdirAll(a.rejectedDir, 0700); err != nil {
+		return err
+	}
+	return serveLoop(ctx, a.Listen, a.handler(), a.reconcile)
+}
+
+// runPromote serves the signed locks in the configured directory, checks them every 30 seconds and requests the releases list every two minutes.
+func runPromote(ctx context.Context, configPath string) error {
 	var c promoteConfig
-	if err := json.Unmarshal(data, &c); err != nil {
+	if err := readJSON(configPath, &c); err != nil {
 		return err
 	}
 	if c.Dir == "" || c.Listen == "" || c.ReleasesURL == "" || c.AppliedURL == "" || len(c.Components) == 0 {
@@ -157,37 +161,13 @@ func runPromote(ctx context.Context, configPath string) error {
 	if err := os.MkdirAll(c.Dir, 0700); err != nil {
 		return err
 	}
-	server := http.Server{Addr: c.Listen, Handler: http.FileServer(http.Dir(c.Dir)), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
-	go func() {
-		<-ctx.Done()
-		_ = server.Close()
-	}()
-	go func() {
-		for {
-			if err := p.promote(ctx); err != nil {
-				log.Print(err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(30 * time.Second):
-			}
-		}
-	}()
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return serveLoop(ctx, c.Listen, http.FileServer(http.Dir(c.Dir)), func() error { return p.promote(ctx) })
 }
 
 // runBreakGlass deploys one image by hand: args are the promote configuration, environment, component, image and reason.
 func runBreakGlass(args []string, getenv func(string) string) error {
-	data, err := os.ReadFile(args[0])
-	if err != nil {
-		return err
-	}
 	var c promoteConfig
-	if err := json.Unmarshal(data, &c); err != nil {
+	if err := readJSON(args[0], &c); err != nil {
 		return err
 	}
 	p, err := newPromoter(c)
