@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -213,5 +214,38 @@ func TestUnsubscribe(t *testing.T) {
 	}
 
 	publish(t, bus, "issues", `{"action":"opened"}`)
+	expectNone(t, got)
+}
+
+func TestRestartRestoresSubscriptionsBeforeBacklog(t *testing.T) {
+	t.Parallel()
+
+	bus, got := stream(t), make(recorder, 4)
+	logger := slog.New(slog.DiscardHandler)
+	first := github.New(bus, got, logger, "session-4")
+
+	_, err := first.Subscribe(t.Context(), sub(pullRequest, "", "owner/repo", ""))
+	check(err)
+
+	_, err = first.Subscribe(t.Context(), sub(checkRun, "", "owner/repo", failure))
+	check(err)
+
+	first.Close()
+
+	publish(t, bus, checkRun, `{"repository":{"full_name":"owner/repo"},"check_run":{"conclusion":"failure"}}`)
+	publish(t, bus, pullRequest, `{"repository":{"full_name":"owner/repo"}}`)
+
+	restarted := github.New(bus, got, logger, "session-4")
+
+	active, err := restarted.Subscribe(t.Context(), sub(pullRequest, "", "owner/repo", ""))
+	if err != nil || len(active.Subscriptions) != 2 {
+		t.Fatalf("Subscribe() = %v, %v", active, err)
+	}
+
+	events := []string{receive(t, got).meta["event"], receive(t, got).meta["event"]}
+	if !slices.Contains(events, checkRun) || !slices.Contains(events, pullRequest) {
+		t.Errorf("events = %v", events)
+	}
+
 	expectNone(t, got)
 }
