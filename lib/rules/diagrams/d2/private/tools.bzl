@@ -63,29 +63,29 @@ def _tools_impl(module_ctx):
     http_archive(
         name = "tbhb_rules_resvg_macos_arm64",
         build_file_content = EXPORT.format("resvg"),
-        sha256 = "8155b569f2b93723ba3645b53536eead3b591c8faf62bdaafd3033ba37838837",
-        url = "https://github.com/linebender/resvg/releases/download/v0.50.0/resvg-macos-aarch64.zip",
+        sha256 = "6720c6c1cea5ea65297571a49f765183c3074977a9e84554cdc036296c5c7b57",
+        url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-macos-aarch64.zip",
     )
 
     http_archive(
         name = "tbhb_rules_resvg_linux_x86_64",
         build_file_content = EXPORT.format("resvg"),
-        sha256 = "5d1c9ffd43c82fb802d92cef8100055c612cd3e248d5a787c20079293a456e21",
-        url = "https://github.com/linebender/resvg/releases/download/v0.50.0/resvg-linux-x86_64.tar.gz",
+        sha256 = "e2a3e1fd663fe4d1bb9569b8080dd86115194a47cdf3462c98bdcb2f1c453bb8",
+        url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-linux-x86_64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_resvg_linux_arm64",
         build_file_content = EXPORT.format("resvg"),
-        sha256 = "b197bf704c9da5d572ae565c799727da3067dffacaf32a2476c8143af90e2f9c",
-        url = "https://github.com/linebender/resvg/releases/download/v0.50.0/resvg-linux-aarch64.tar.gz",
+        sha256 = "1446361095f6adec060b7fdab67aa41c3fc223d370fb99e3974d117c5dbe24cd",
+        url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-linux-aarch64.tar.gz",
     )
 
     http_archive(
         name = "tbhb_rules_resvg_windows_x86_64",
         build_file_content = EXPORT.format("resvg.exe"),
-        sha256 = "e4817e40ac63d3eb5c9e5762526cf6cc91f0cc108de38cd09dd60be765184efd",
-        url = "https://github.com/linebender/resvg/releases/download/v0.50.0/resvg-win-x86_64.zip",
+        sha256 = "a8cf69ee6452141d1014db2474de27bdcbcc7c2c3f0985c30006282bce580762",
+        url = "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-win-x86_64.zip",
     )
 
     http_archive(
