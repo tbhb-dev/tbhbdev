@@ -21,12 +21,18 @@ services:
       - /etc/alloy/config.alloy
     # The project publishes no port; containers on the network reach Alloy by name.
     networks: [temporal, postgres_default]
+{% if host_alloy_extra_hosts | default({}) %}
+    extra_hosts:
+{% for name, address in (host_alloy_extra_hosts | default({})).items() %}
+      {{ name }}: {{ address }}
+{% endfor %}
+{% endif %}
     environment:
       ALLOY_CONFIG_SHA256: "{{ lookup('ansible.builtin.template', 'config.alloy.j2') | hash('sha256') }}"
       ALLOY_ENVIRONMENT: "{{ host_alloy_environment }}"
-      ALLOY_MIMIR_OTLP_ENDPOINT: "{{ host_alloy_mimir_otlp_endpoint }}"
-      ALLOY_LOKI_OTLP_ENDPOINT: "{{ host_alloy_loki_otlp_endpoint }}"
-      ALLOY_TEMPO_OTLP_ENDPOINT: "{{ host_alloy_tempo_otlp_endpoint }}"
+      ALLOY_MIMIR_OTLP_ENDPOINT: "{{ host_alloy_container_mimir_otlp_endpoint | default(host_alloy_mimir_otlp_endpoint) }}"
+      ALLOY_LOKI_OTLP_ENDPOINT: "{{ host_alloy_container_loki_otlp_endpoint | default(host_alloy_loki_otlp_endpoint) }}"
+      ALLOY_TEMPO_OTLP_ENDPOINT: "{{ host_alloy_container_tempo_otlp_endpoint | default(host_alloy_tempo_otlp_endpoint) }}"
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro

@@ -28,12 +28,12 @@ INPUTS = {
 }
 
 
-def _render(name: str) -> str:
+def _render(name: str, **overrides: object) -> str:
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
     environment.globals["lookup"] = lambda _plugin, _name: "config"
     environment.filters["hash"] = lambda value, _algorithm: f"sha-{len(value)}"
     template = (ROLE / "templates" / name).read_text(encoding="utf-8")
-    return environment.from_string(template).render(**INPUTS)
+    return environment.from_string(template).render(**{**INPUTS, **overrides})
 
 
 def test_project_joins_the_data_networks_without_publishing_a_port() -> None:
@@ -191,11 +191,54 @@ def test_play_proves_alloy_readiness_and_loki_logs() -> None:
     tasks = proof_block["block"]
     assert "/-/ready" in " ".join(tasks[0]["ansible.builtin.command"]["argv"])
     assert "/loki/api/v1/query_range" in tasks[1]["ansible.builtin.uri"]["url"]
+    assert tasks[1]["failed_when"] is False
     assert tasks[1]["no_log"] is True
+    assert "http_status=" in tasks[2]["ansible.builtin.assert"]["fail_msg"]
+    assert "result_count=" in tasks[2]["ansible.builtin.assert"]["fail_msg"]
     assert tasks[3]["ansible.builtin.debug"]["msg"] == (
         "proof: host alloy ok: ready and logs in loki"
     )
     assert "no_log" not in tasks[3]
+
+
+def test_exporter_endpoints_pin_ipv4_and_avoid_container_loopback() -> None:
+    config = _render("config.alloy.j2")
+    for backend in ("mimir", "loki", "tempo"):
+        assert re.search(
+            rf'otelcol\.exporter\.otlphttp "{backend}" \{{\s*client \{{\s*endpoint = sys\.env\("ALLOY_{backend.upper()}_OTLP_ENDPOINT"\)',
+            config,
+        )
+
+    compose = yaml.safe_load(
+        _render(
+            "compose.yaml.j2",
+            host_alloy_extra_hosts={
+                "loki.example.invalid": "100.64.0.10",
+                "host.docker.internal": "host-gateway",
+            },
+            host_alloy_container_loki_otlp_endpoint="https://loki.example.invalid/otlp",
+            host_alloy_container_mimir_otlp_endpoint="http://host.docker.internal:8080/otlp",
+        )
+    )
+    service = compose["services"]["alloy"]
+    assert service["extra_hosts"] == {
+        "loki.example.invalid": "100.64.0.10",
+        "host.docker.internal": "host-gateway",
+    }
+    for key in (
+        "ALLOY_MIMIR_OTLP_ENDPOINT",
+        "ALLOY_LOKI_OTLP_ENDPOINT",
+        "ALLOY_TEMPO_OTLP_ENDPOINT",
+    ):
+        parsed = urlsplit(service["environment"][key])
+        assert parsed.scheme in {"http", "https"}
+        assert parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+        assert ":" not in (parsed.hostname or "")
+
+    tasks_text = (ROLE / "tasks" / "main.yml").read_text(encoding="utf-8")
+    assert "getent, ahostsv4" in tasks_text
+    assert "host.docker.internal" in tasks_text
+    assert "':' not in" in tasks_text
 
 
 def test_every_temporal_signal_reaches_the_host_alloy_and_its_backend() -> None:

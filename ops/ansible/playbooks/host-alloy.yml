@@ -45,14 +45,21 @@
             status_code: 200
           register: host_alloy_loki_logs
           changed_when: false
+          failed_when: false
           no_log: true
 
         - name: Require at least one log line in Loki
           ansible.builtin.assert:
             that:
-              - (host_alloy_loki_logs.json.status | default('')) == 'success'
-              - (host_alloy_loki_logs.json.data.result | default([]) | length) > 0
-            fail_msg: No recent logs found in Loki for this host.
+              - (host_alloy_loki_logs.status | default(-1)) == 200
+              - ((host_alloy_loki_logs.json | default({})).status | default('')) == 'success'
+              - (((host_alloy_loki_logs.json | default({})).data | default({})).result | default([]) | length) > 0
+            fail_msg: >-
+              No recent logs found in Loki for this host
+              (http_status={{ host_alloy_loki_logs.status | default('none') }},
+              result_count={{
+              ((host_alloy_loki_logs.json | default({})).data | default({})).result
+              | default([]) | length }}).
             quiet: true
 
         - name: Print host Alloy proof line
