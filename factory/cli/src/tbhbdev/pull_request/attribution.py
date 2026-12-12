@@ -36,6 +36,7 @@ from tbhbdev.pull_request.description import (
 from tbhbdev.pull_request.description import (
     description as format_description,
 )
+from tbhbdev.pull_request.metadata import ISSUE_KEY
 from tbhbdev.pull_request.tools import GH, GIT
 
 
@@ -215,4 +216,4 @@ def description(
 def with_issue(text: str, checked: Checked, issue: str) -> str:
     """Append the issue to the trailer paragraph, opening it if necessary."""
     separator = "\n" if text == body_of(checked.rendered) else ""
-    return f"{text}{separator}Issue: {issue}\n"
+    return f"{text}{separator}{ISSUE_KEY}: {issue}\n"

@@ -29,6 +29,7 @@ cli_py_library(
         ":attribution_schema",
         ":description",
         ":github",
+        ":metadata",
         ":opened",
         ":tools",
         "//factory/cli/src/tbhbdev/identity:attribution",

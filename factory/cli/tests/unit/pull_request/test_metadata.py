@@ -67,3 +67,22 @@ def test_a_url_that_is_not_a_github_pr_page_names_nothing(url: object) -> None:
 def test_gh_args_without_metadata() -> None:
     assert pr_metadata.gh_args({}, "main") == ["--base", "main"]
     assert pr_metadata.gh_args({"draft": False}, "main") == ["--base", "main"]
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("Issue: owner/repo#42", "owner/repo#42"),
+        ("Issue: Owner/repo.name#1", "Owner/repo.name#1"),
+        ("Issue: #42", None),
+        ("Issue: owner/repo#0", None),
+        ("Issue: owner/..#42", None),
+        ("Issue: owner/repo#42 extra", None),
+        ("Issue:owner/repo#42", None),
+        ("Not-Issue: owner/repo#42", None),
+    ],
+)
+def test_issue_reference_parses_valid_issue_lines(
+    line: str, expected: str | None
+) -> None:
+    assert pr_metadata.issue_reference(line) == expected

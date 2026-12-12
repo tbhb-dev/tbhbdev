@@ -11,10 +11,12 @@ from tbhbdev.merge.message import (
     check_round_trip,
     check_subject,
     drop_opened,
+    split_issue,
     split_trailers,
 )
 from tbhbdev.pull_request.body import scan
 from tbhbdev.pull_request.description import OPENED_LINE
+from tbhbdev.pull_request.metadata import ISSUE_KEY, issue_reference
 from tbhbdev.testing.builders.merge_examples import ASSIST, GEN, OPENED
 
 
@@ -39,3 +41,32 @@ def test_opened_by_is_removed_from_the_final_trailer_block() -> None:
 def test_subject_validation_uses_the_supplied_problems() -> None:
     with pytest.raises(SystemExit, match="too long; invalid type"):
         check_subject("bad", ["too long", "invalid type"])
+
+
+def test_split_issue_separates_final_issue_before_authorship_scan() -> None:
+    body = f"Why.\n\n{OPENED}\n{GEN}\n{ASSIST}\nIssue: owner/repo#42\n"
+    lines, _ = scan(body.splitlines(), 1)
+    without_issue, issue = split_issue(
+        lines, LINE, OPENED_LINE, ISSUE_KEY, issue_reference
+    )
+    rest, trailers = split_trailers(drop_opened(without_issue, LINE, OPENED_LINE), LINE)
+    assert issue == "Issue: owner/repo#42"
+    assert [line.text for line in rest] == ["Why.", ""]
+    assert [(line.no, line.raw) for line in trailers] == [(4, GEN), (5, ASSIST)]
+
+
+def test_split_issue_ignores_fenced_code_and_middle_lines() -> None:
+    fenced, _ = scan("Why.\n\n```\nIssue: owner/repo#42\n```\n".splitlines(), 1)
+    rest, issue = split_issue(fenced, LINE, OPENED_LINE, ISSUE_KEY, issue_reference)
+    assert issue is None
+    assert len(rest) == len(fenced)
+
+
+def test_split_issue_refuses_invalid_or_duplicate_issue_lines() -> None:
+    bad, _ = scan(f"Why.\n\n{GEN}\nIssue: #42\n".splitlines(), 1)
+    with pytest.raises(SystemExit, match="invalid Issue trailer"):
+        split_issue(bad, LINE, OPENED_LINE, ISSUE_KEY, issue_reference)
+
+    dup, _ = scan("Why.\n\nIssue: owner/repo#1\nIssue: owner/repo#2\n".splitlines(), 1)
+    with pytest.raises(SystemExit, match="only one Issue"):
+        split_issue(dup, LINE, OPENED_LINE, ISSUE_KEY, issue_reference)

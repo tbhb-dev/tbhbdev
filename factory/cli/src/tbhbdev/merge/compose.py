@@ -14,6 +14,7 @@ from tbhbdev.merge.message import (
     check_round_trip,
     check_subject,
     drop_opened,
+    split_issue,
     split_trailers,
 )
 from tbhbdev.pull_request.body import (
@@ -26,6 +27,7 @@ from tbhbdev.pull_request.body import (
     trailer_problems,
 )
 from tbhbdev.pull_request.description import OPENED_LINE
+from tbhbdev.pull_request.metadata import ISSUE_KEY, issue_reference
 from tbhbdev.pull_request.prose import title_problems
 from tbhbdev.support.tools import GIT, find_tool, run
 
@@ -94,12 +96,16 @@ def build_message(title: str, number: int, body: str, *, kind: str) -> Message:
     raw = body.splitlines()
     lines, _ = scan(raw, 1)
     _, unclosed = fence_flags(raw)
-    rest, final = split_trailers(drop_opened(lines, LINE, OPENED_LINE), LINE)
+    without_issue, issue = split_issue(
+        lines, LINE, OPENED_LINE, ISSUE_KEY, issue_reference
+    )
+    rest, final = split_trailers(drop_opened(without_issue, LINE, OPENED_LINE), LINE)
     trailers = [line.raw.rstrip() for line in final]
+    final_trailers = [*trailers, *([issue] if issue else [])]
     stray = trailer_problems(rest, LINE)
     preamble, blocks, _ = split_blocks(rest)
     sections = [("", preamble), *((block.heading, block.lines) for block in blocks)]
-    message = assemble(subject, render_body(sections, SYNTAX), trailers)
+    message = assemble(subject, render_body(sections, SYNTAX), final_trailers)
     _, original, _ = split_blocks(lines)
     fences = [] if unclosed is None else [unclosed + 1]
     record: JSON = {
@@ -134,10 +140,10 @@ def build_message(title: str, number: int, body: str, *, kind: str) -> Message:
         )
         raise SystemExit(error)
     check_trailers(refusals, stray, final)
-    if trailers:
+    if final_trailers:
         done = run(
             [find_tool(GIT), "interpret-trailers", "--parse"], stdin=message.text()
         )
-        check_round_trip(done.stdout if done.returncode == 0 else "", trailers)
+        check_round_trip(done.stdout if done.returncode == 0 else "", final_trailers)
     require_final_body(refusals, number)
     return message

@@ -110,6 +110,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity/commit:grammar",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:description",
+        "//factory/cli/src/tbhbdev/pull_request:metadata",
         "//factory/cli/src/tbhbdev/pull_request:prose",
         "//factory/cli/src/tbhbdev/support:tools",
     ],

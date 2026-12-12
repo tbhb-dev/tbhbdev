@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from tbhbdev.merge.body import MarkdownLine
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from re import Pattern
 
 
@@ -54,6 +54,43 @@ def drop_opened[T: MarkdownLine](
         for index, line in enumerate(lines)
         if not (start <= index and opened.match(line.text))
     ]
+
+
+def split_issue[T: MarkdownLine](
+    lines: Sequence[T],
+    trailer: Pattern[str],
+    opened: Pattern[str],
+    issue_key: str,
+    parse_issue: Callable[[str], str | None],
+) -> tuple[list[T], str | None]:
+    """Validate and separate one final Issue reference from the body lines.
+
+    Only a line in the final trailer paragraph (or its own final paragraph) is
+    treated as an Issue trailer; prose and fenced code are left untouched.
+    """
+    end = len(lines)
+    while end and is_blank(lines[end - 1]):
+        end -= 1
+    if not end or lines[end - 1].code:
+        return list(lines), None
+    last = lines[end - 1]
+    prefix = f"{issue_key}:"
+    if not last.text.startswith(prefix):
+        return list(lines), None
+    if end > 1:
+        prev = lines[end - 2]
+        if not prev.code and prev.text.startswith(prefix):
+            error = f"invalid Issue trailer: only one {issue_key} line is allowed"
+            raise SystemExit(error)
+        if not is_blank(prev) and (
+            prev.code or not (trailer.match(prev.text) or opened.match(prev.text))
+        ):
+            return list(lines), None
+    ref = parse_issue(last.text)
+    if ref is None:
+        error = f"invalid Issue trailer: must be {issue_key}: OWNER/REPO#N"
+        raise SystemExit(error)
+    return list(lines[: end - 1]), f"{issue_key}: {ref}"
 
 
 def split_trailers[T: MarkdownLine](
