@@ -21,7 +21,10 @@ components:
   wiring: {in: [cmd/*, internal/cli, internal/e2e]}
   # Command leaves: one package per leaf.
   leaf: {in: internal/cmd/*}
+  # The GitHub App client of the PR activities.
+  github: {in: internal/github}
 
 deps:
   wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support, temporal, testify]}
   leaf: {canUse: [support, temporal]}
+  github: {canUse: []}
