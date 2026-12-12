@@ -22,6 +22,9 @@ oci_image(
     name = "image",
     base = "@distroless_static",
     entrypoint = ["/tbhbdev-workflows"],
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tbhb-dev/tbhbdev",
+    },
     tars = [":binary"],
     user = "65532:65532",
 )
@@ -79,6 +82,7 @@ write_file(
         "check = unittest.TestCase()",
         "check.assertEqual(config[\"Entrypoint\"], [\"/tbhbdev-workflows\"])",
         "check.assertEqual(config[\"User\"], \"65532:65532\")",
+        "check.assertEqual(config[\"Labels\"][\"org.opencontainers.image.source\"], \"https://github.com/tbhb-dev/tbhbdev\")",
         "check.assertFalse(config.get(\"Volumes\"))",
     ],
 )

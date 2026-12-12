@@ -298,6 +298,66 @@ def test_paid_segments_are_readable(path: str, permission: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "code", "permission"),
+    [
+        ("GET", "/orgs/tbhb-dev/packages", "allowed", "packages"),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages?package_type=container",
+            "allowed",
+            "packages",
+        ),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events",
+            "allowed",
+            "packages",
+        ),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events/versions",
+            "allowed",
+            "packages",
+        ),
+        (
+            "DELETE",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events",
+            "endpoint_denied",
+            "",
+        ),
+        (
+            "POST",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events/restore",
+            "endpoint_denied",
+            "",
+        ),
+        ("GET", "/orgs/tbhb-dev/packages/npm/tbhbdev-events", "endpoint_denied", ""),
+        (
+            "GET",
+            "/orgs/tbhb-dev/packages/container/tbhbdev-events/other",
+            "endpoint_denied",
+            "",
+        ),
+        (
+            "GET",
+            "/orgs/other-org/packages/container/tbhbdev-events",
+            "foreign_owner",
+            "",
+        ),
+    ],
+)
+def test_org_container_packages_are_readable_only(
+    method: str, path: str, code: str, permission: str
+) -> None:
+    decision = rules.check(method, path)
+    assert (decision.allowed, decision.code, decision.permission) == (
+        code == "allowed",
+        code,
+        permission,
+    )
+
+
 @pytest.mark.parametrize("path", VANITY_ENVIRONMENTS)
 @pytest.mark.parametrize(
     ("method", "suffix", "body"),

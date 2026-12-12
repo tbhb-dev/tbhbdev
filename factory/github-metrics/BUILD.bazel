@@ -19,9 +19,9 @@ repo_files(visibility = [
 # Keep test-only packages in the scope alongside the service entry point.
 GO_TARGETS = [
     "//factory/github-metrics/cmd/github-metrics:github-metrics",
-    "//factory/github-metrics/cmd/github-metrics:github-metrics_test",
     "//factory/github-metrics/deploy:deploy_test",
     "//factory/github-metrics/internal/backfill:backfill_test",
+    "//factory/github-metrics/internal/cli:cli_test",
     "//factory/github-metrics/internal/adapters/ghclient:ghclient_test",
     "//factory/github-metrics/internal/adapters/receiver:receiver_test",
     "//factory/github-metrics/internal/domain/reconcile:reconcile_test",
@@ -45,7 +45,10 @@ go_arch_lint_test(
     srcs = GO_TARGETS,
     config = ":.go-arch-lint.yml",
     go_mod = ":go.mod",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_deadcode_test(
@@ -64,31 +67,42 @@ go_fix_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_mod_scan_test(
     name = "go_mod_scan_test",
     srcs = [
         ":repo_files",
+        "//factory/config:module_files",
         "//factory/support:module_files",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
     srcs = [
         ":repo_files",
+        "//factory/config:module_files",
         "//factory/support:module_files",
     ],
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 govulncheck(
@@ -98,7 +112,10 @@ govulncheck(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 # The bazel job runs this scan and caches it until an input changes.
@@ -110,7 +127,10 @@ govulncheck_test(
     go_mod = ":go.mod",
     go_sum = ":go.sum",
     proxy = "@github_metrics_go_mod_proxy//:proxy",
-    siblings = ["//factory/support:go.mod"],
+    siblings = [
+        "//factory/config:go.mod",
+        "//factory/support:go.mod",
+    ],
 )
 
 # Run by hand; the scheduled run uses store_mutation_nightly_test.

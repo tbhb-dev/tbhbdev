@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@radix-ui/react-separator": "1.2.1",
+    "@radix-ui/react-separator": "1.2.2",
     "@tbhb-dev/bff-client": "file:../bff-clients/typescript",
     "@tbhb-dev/components": "link:../../lib/design/packages/components",
     "@tbhb-dev/tokens-css": "link:../../lib/design/packages/tokens-css",

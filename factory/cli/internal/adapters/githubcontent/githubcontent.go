@@ -20,9 +20,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
-	"go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
 
+	contentref "go.tbhb.dev/tbhbdev/factory/content/ref"
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
@@ -129,9 +129,10 @@ type Courier struct {
 	Client *Client
 }
 
-// Write sends a sealed issue, or a draft release when the sealed reference is a release. The
-// title is the first level-1 heading of the sealed body, and the rest of the body is the text.
-// It returns the number of the created or updated issue, or zero for a release.
+// Write sends a sealed issue, a pull request edit or title change, or a draft release when the
+// sealed reference is a release. The title is the first level-1 heading of the sealed body, and
+// the rest of the body is the text. It returns the number of the created or updated issue or pull
+// request, or zero for a release.
 func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
 	result, err := c.Client.Write(ctx, payloadOf(sealed))
 	if err != nil {
@@ -164,14 +165,37 @@ func withoutTitle(body []byte) []byte {
 	return body
 }
 
-func payloadOf(sealed write.Sealed) contentports.Payload {
-	body := withoutTitle(sealed.Body())
+// commentKind is the kind of reference whose sealed body is posted as a comment.
+const commentKind = "issue-comment"
 
+func payloadOf(sealed write.Sealed) contentports.Payload {
 	reference := sealed.Ref()
 
+	if reference.Kind == commentKind {
+		return contentports.Payload{
+			Title: "",
+			Body:  string(sealed.Body()),
+			Head:  "",
+			Base:  "",
+			Tag:   "",
+			Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+			Seen:  sealed.Seen(),
+			Op:    contentports.OpComment,
+		}
+	}
+
+	body := withoutTitle(sealed.Body())
+
 	operation, tag, commit := contentports.OpIssue, "", ""
-	if reference.Kind == ref.Release {
+
+	switch reference.Kind {
+	case contentref.Pull:
+		operation = contentports.OpPREdit
+	case contentref.PullTitle:
+		operation = contentports.OpPRTitle
+	case contentref.Release:
 		operation, tag, commit = contentports.OpRelease, reference.ID, reference.Commit
+	case contentref.Repository, contentref.Issue, contentref.Run, contentref.Commit, contentref.File:
 	}
 
 	return contentports.Payload{
