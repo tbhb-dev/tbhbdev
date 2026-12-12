@@ -7,40 +7,7 @@ import re
 import sys
 from typing import TYPE_CHECKING, cast
 
-from tbhbdev.content.issue.read_graphql import (
-    ENDPOINT as _ENDPOINT,
-)
-from tbhbdev.content.issue.read_graphql import (
-    FIELD_VALUES as _FIELD_VALUES,
-)
-from tbhbdev.content.issue.read_graphql import (
-    ISSUE_FIELDS as _ISSUE_FIELDS,
-)
-from tbhbdev.content.issue.read_graphql import (
-    RELATIONS as _RELATIONS,
-)
-from tbhbdev.content.issue.read_graphql import (
-    assign_org_id,
-    inline_fields,
-)
-from tbhbdev.content.issue.read_graphql import (
-    at as _at,
-)
-from tbhbdev.content.issue.read_graphql import (
-    endpoint as _endpoint,
-)
-from tbhbdev.content.issue.read_graphql import (
-    matches_filters as _matches,
-)
-from tbhbdev.content.issue.read_graphql import (
-    parse_uuid as _uuid,
-)
-from tbhbdev.content.issue.read_graphql import (
-    resolve_reference as _resolve_reference,
-)
-from tbhbdev.content.issue.read_graphql import (
-    view_issue as _view_issue,
-)
+from tbhbdev.content.issue import read_graphql
 from tbhbdev.content.issue.read_snapshot import (
     SnapshotReadOps,
     issue_repository,
@@ -69,6 +36,9 @@ _REPOSITORY = (
 )
 _NODE = "query($id: ID!%s) { node(id: $id) { ... on Issue { %s } } }"
 _FIELD_KEYS = ("text", "number", "date", "selected", "multi")
+_at = read_graphql.at
+_uuid = read_graphql.parse_uuid
+_endpoint = read_graphql.endpoint
 _REPO = r"[a-z0-9-]+/[a-z0-9_.-]+"
 _RUN_REF = re.compile(
     rf"(?:https://github\.com/{_REPO}/actions/runs/|\brun +)([0-9]+)\b", re.IGNORECASE
@@ -208,7 +178,9 @@ class _GitHubReader:
         row: Json = {"address": address, "node_id": node["id"]}
         fields = dict(record or {})
         before = len(self.problems)
-        for field in self.connection(row, "issueFieldValues", _FIELD_VALUES):
+        for field in self.connection(
+            row, "issueFieldValues", read_graphql.FIELD_VALUES
+        ):
             name = _at(field, "field", "name")
             value = next((field[key] for key in _FIELD_KEYS if key in field), None)
             if isinstance(name, str) and value is not None:
@@ -217,7 +189,7 @@ class _GitHubReader:
                 self.problems.append(f"{address}: restricted issue field")
         identifier = _uuid(fields.get("ID"))
         if identifier is None and len(self.problems) == before and "ID" not in fields:
-            identifier = assign_org_id(
+            identifier = read_graphql.assign_org_id(
                 self.api, self.fetch, self._org_id_fields, row["node_id"], repo
             )
             if identifier is not None:
@@ -255,7 +227,10 @@ class _GitHubReader:
         if "pr" in filters:
             opts = ", includeClosedPrs: true"
             linked = self.related(
-                row, "closedByPullRequestsReferences", _ENDPOINT, options=opts
+                row,
+                "closedByPullRequestsReferences",
+                read_graphql.ENDPOINT,
+                options=opts,
             )
             row["pull_requests"] = [_endpoint(pr) for pr in linked] + [
                 f"{repo or row['repo']}#{number}"
@@ -268,13 +243,16 @@ class _GitHubReader:
         if isinstance(inline, dict) and "parent" in inline:
             node: object = inline
         else:
-            query = _NODE % ("", f"parent {{ {_ENDPOINT} }}")
+            query = _NODE % ("", f"parent {{ {read_graphql.ENDPOINT} }}")
             node = _at(self.fetch(query, {"id": row["node_id"]}), "data", "node")
         parent = _at(node, "parent")
         parent_address = _endpoint(parent) if isinstance(parent, dict) else None
         relations = {
-            field: [_endpoint(edge) for edge in self.connection(row, field, _ENDPOINT)]
-            for field in _RELATIONS
+            field: [
+                _endpoint(edge)
+                for edge in self.connection(row, field, read_graphql.ENDPOINT)
+            ]
+            for field in read_graphql.RELATIONS
         }
         if (
             not isinstance(node, dict)
@@ -289,7 +267,7 @@ class _GitHubReader:
         repos: Sequence[str],
         reference: IssueRef | str | None,
         *,
-        fields: str = _ISSUE_FIELDS,
+        fields: str = read_graphql.ISSUE_FIELDS,
     ) -> list[Json]:
         if isinstance(reference, IssueRef):
             owner, name = reference.owner, reference.repo
@@ -326,15 +304,15 @@ def _read_github_issues(
 ) -> tuple[list[Json], list[str]]:
     """Read visible GitHub issues and report any gaps in the result."""
     reader = _GitHubReader()
-    fields = inline_fields(sections, filters)
+    fields = read_graphql.inline_fields(sections, filters)
     rows = reader.summaries(repos, reference, fields=fields)
     if isinstance(reference, str):
-        rows = _resolve_reference(rows, reference)
+        rows = read_graphql.resolve_reference(rows, reference)
         if len(rows) <= 1 and reader.problems:
             return [], reader.problems
     if reference is None or len(rows) == 1:
         detailed = (reader.details(row, sections, filters) for row in rows)
-        rows = [row for row in detailed if _matches(row, filters)]
+        rows = [row for row in detailed if read_graphql.matches_filters(row, filters)]
     keep = {"id", "address", "repo", "title", "state", "type", "revisions", "labels"}
     keep.update(sections)
     rows.sort(key=lambda row: (row["id"] is None, str(row["id"]), str(row["address"])))
@@ -426,9 +404,9 @@ def _run(
     if args.offline or args.snapshot or isinstance(cursor, str):
         ops = SnapshotReadOps(
             validate_repo=issue_repository,
-            resolve_reference=_resolve_reference,
-            view_issue=_view_issue,
-            matches=_matches,
+            resolve_reference=read_graphql.resolve_reference,
+            view_issue=read_graphql.view_issue,
+            matches=read_graphql.matches_filters,
             emit=_emit_result,
         )
         return run_snapshot_read(args, filters, ref, ops)
@@ -437,7 +415,7 @@ def _run(
     rows, problems = _read_github_issues(repos, ref, sections, filters)
     result: Json = {"schema_version": 1, "complete": not problems, "problems": problems}
     if ref is not None:
-        result["issue"] = _view_issue(rows, problems, ref)
+        result["issue"] = read_graphql.view_issue(rows, problems, ref)
     else:
         offset = cast("int", args.cursor)
         end = offset + args.limit if args.limit is not None else len(rows)
