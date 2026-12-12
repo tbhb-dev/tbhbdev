@@ -27,6 +27,9 @@ oci_image(
         "AGENT_CAPACITY_SPOOL_DIR": "/spool",
         "CODEX_HOME": "/codex",
     },
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tbhb-dev/tbhbdev",
+    },
     tars = [":binary"],
     user = "65532:65532",
 )
