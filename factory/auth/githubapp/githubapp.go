@@ -18,6 +18,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/google/go-github/v93/github"
 )
 
 const (
@@ -79,6 +81,15 @@ type Tokens struct {
 	RefreshToken   string
 }
 
+// ErrBadCode reports that GitHub rejected the authorization code.
+var ErrBadCode = errors.New("github app: bad_verification_code")
+
+// ErrClientCredentials reports that GitHub rejected the App credentials.
+var ErrClientCredentials = errors.New("github app: incorrect_client_credentials")
+
+// ErrNotMember indicates GitHub did not confirm active organization membership.
+var ErrNotMember = errors.New("github app: no active membership")
+
 // Exchange trades the callback code and its PKCE verifier for a token pair.
 func (c *Client) Exchange(ctx context.Context, code, verifier string, now time.Time) (Tokens, error) {
 	return c.requestTokens(ctx, url.Values{
@@ -86,6 +97,27 @@ func (c *Client) Exchange(ctx context.Context, code, verifier string, now time.T
 		"code_verifier": {verifier},
 		"redirect_uri":  {c.redirectURI},
 	}, now)
+}
+
+// Identity reads the token owner's profile and checks their organization membership.
+func (c *Client) Identity(ctx context.Context, accessToken, org string) (int64, string, error) {
+	client, err := github.NewClient(github.WithHTTPClient(c.http), github.WithAuthToken(accessToken))
+	if err != nil {
+		return 0, "", ErrInvalidResponse
+	}
+
+	user, response, err := client.Users.Get(ctx, "")
+	if err != nil || response == nil || response.StatusCode != http.StatusOK || user.GetID() <= 0 ||
+		user.GetLogin() == "" {
+		return 0, "", ErrInvalidResponse
+	}
+
+	membership, response, err := client.Organizations.GetOrgMembership(ctx, "", url.PathEscape(org))
+	if err != nil || response == nil || response.StatusCode != http.StatusOK || membership.GetState() != "active" {
+		return 0, "", ErrNotMember
+	}
+
+	return user.GetID(), user.GetLogin(), nil
 }
 
 // Refresh trades the current refresh token for a new pair. Store both returned
@@ -164,8 +196,13 @@ func (c *Client) requestTokens(ctx context.Context, form url.Values, now time.Ti
 	})
 	closeErr := resp.Body.Close()
 
-	if err == nil && replyError == "bad_refresh_token" {
-		return Tokens{}, ErrBadRefreshToken
+	known := map[string]error{
+		"bad_refresh_token":            ErrBadRefreshToken,
+		"bad_verification_code":        ErrBadCode,
+		"incorrect_client_credentials": ErrClientCredentials,
+	}[replyError]
+	if err == nil && known != nil {
+		return Tokens{}, known
 	}
 
 	if resp.StatusCode != http.StatusOK || err != nil || replyError != "" ||

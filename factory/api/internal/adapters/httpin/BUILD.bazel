@@ -12,15 +12,28 @@ go_library(
     srcs = [
         "caller.go",
         "httpin.go",
+        "sessions.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/adapters/httpin",
     visibility = ["//factory/api:__subpackages__"],
-    deps = ["//factory/api/internal/gen"],
+    deps = [
+        "//factory/api/internal/adapters/database",
+        "//factory/api/internal/gen",
+        "//factory/auth/githubapp",
+        "//factory/auth/session",
+    ],
 )
 
 go_test(
     name = "httpin_test",
-    srcs = ["httpin_internal_test.go"],
+    srcs = [
+        "httpin_internal_test.go",
+        "sessions_internal_test.go",
+    ],
     embed = [":httpin"],
     visibility = ["//factory/api:__pkg__"],
+    deps = [
+        "//factory/api/internal/adapters/database",
+        "//factory/auth/session",
+    ],
 )

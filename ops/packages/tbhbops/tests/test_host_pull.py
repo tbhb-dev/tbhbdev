@@ -16,6 +16,7 @@ ROOT = next(path for path in Path(__file__).parents if (path / "ansible").is_dir
 ROLE = ROOT / "ansible/roles/host_pull"
 ROLES = ROOT / "ansible/roles"
 PLAYBOOK = ROOT / "ansible/playbooks/pull-linux.yml"
+LINUX_BOOTSTRAP = ROOT / "ansible/playbooks/host-pull-linux.yml"
 MACOS_PLAYBOOK = ROOT / "ansible/playbooks/pull-macos.yml"
 MACOS_BOOTSTRAP = ROOT / "ansible/playbooks/host-pull-macos.yml"
 WRAPPER = ROLE / "files/host-pull.sh"
@@ -36,9 +37,13 @@ def render(name: str, **variables: object) -> str:
     environment = jinja2.Environment(
         undefined=jinja2.StrictUndefined, keep_trailing_newline=True
     )
+    environment.filters["dirname"] = os.path.dirname
     template = (ROLE / "templates" / name).read_text(encoding="utf-8")
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text(encoding="utf-8"))
-    inputs = {"ansible_facts": {"system": "Linux"}, "inventory_hostname": "canary-a"}
+    inputs = {
+        "ansible_facts": {"system": "Linux", "hostname": "canary-a"},
+        "group_names": [],
+    }
     values = DEFAULTS | role_vars | inputs | variables
     for key, value in values.items():
         if isinstance(value, str):
@@ -127,7 +132,7 @@ def test_timer_runs_the_wrapper_under_flock() -> None:
     service = configparser.ConfigParser(interpolation=None, strict=False)
     service.read_string(render("host-pull.service.j2"))
     assert service["Service"]["execstart"] == (
-        "/usr/bin/flock /run/lock/host-pull.lock /usr/local/sbin/host-pull"
+        "/usr/bin/flock /var/lib/host-pull/run.lock /usr/local/sbin/host-pull"
     )
     timer = configparser.ConfigParser()
     timer.read_string(render("host-pull.timer.j2"))
@@ -136,6 +141,35 @@ def test_timer_runs_the_wrapper_under_flock() -> None:
         "randomizeddelaysec": "300",
         "persistent": "true",
     }
+
+
+def test_linux_timer_defaults_to_stable_and_canary_can_pull_candidate() -> None:
+    assert "Environment=HOST_PULL_REF=stable\n" in render("host-pull.service.j2")
+    assert "Environment=HOST_PULL_REF=candidate\n" in render(
+        "host-pull.service.j2", host_pull_ref="candidate"
+    )
+
+
+def test_storage_timer_uses_managed_python_even_for_git_checkout() -> None:
+    python = "/home/ops/.local/bin/python3.14"
+    unit = render(
+        "host-pull.service.j2", group_names=["nas"], ansible_python_interpreter=python
+    )
+    assert 'Environment="PATH=/home/ops/.local/bin:' in unit
+    assert f'Environment="ANSIBLE_PYTHON_INTERPRETER={python}"' in unit
+
+
+def test_storage_bootstraps_ansible_before_installing_the_schedule() -> None:
+    (play,) = yaml.safe_load(LINUX_BOOTSTRAP.read_text(encoding="utf-8"))
+    assert play["gather_facts"] is False
+    storage, setup, schedule = play["tasks"]
+    assert storage["ansible.builtin.include_role"] == {
+        "name": "nas_python",
+        "tasks_from": "pull.yml",
+    }
+    assert storage["when"] == "'nas' in group_names"
+    assert "ansible.builtin.setup" in setup
+    assert schedule["ansible.builtin.include_role"]["name"] == "host_pull"
 
 
 def test_macos_daemon_runs_the_wrapper_hourly_as_ops() -> None:
@@ -325,6 +359,28 @@ def test_other_hosts_values_stay_out_of_the_run(tmp_path: Path) -> None:
 
 def test_entry_playbook_has_no_reboots_or_cross_host_plays() -> None:
     assert refusals(PLAYBOOK) == []
+
+
+def test_linux_entry_uses_local_python_and_limits_roles_to_ubuntu() -> None:
+    (play,) = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))
+    assert play["connection"] == "local"
+    assert play["vars"]["ansible_python_interpreter"] == "{{ ansible_playbook_python }}"
+    assert play["gather_facts"] is False
+    (setup,) = play["pre_tasks"]
+    assert "ansible.builtin.setup" in setup
+    assert setup["become"] is False
+    assert role_names(play) == [
+        "agent_account",
+        "agent_reconverge",
+        "codex_cli",
+        "cue_cli",
+        "claude_code",
+        "agy_cli",
+        "agent_harness",
+    ]
+    assert {role["when"] for role in play["roles"]} == {
+        "ansible_facts.distribution == 'Ubuntu'"
+    }
 
 
 def test_refusals_catch_reboots_and_cross_host_plays(tmp_path: Path) -> None:

@@ -52,6 +52,18 @@ func TestServeUsesTheFactoryDatabase(t *testing.T) {
 	}
 	t.Setenv("TBHBDEV_API_DATABASE_URL_FILE", urlFile)
 	t.Setenv("TBHBDEV_API_ENVIRONMENT", "test")
+	t.Setenv("TBHBDEV_API_GITHUB_ORG", "example")
+	for env, content := range map[string]string{
+		"TBHBDEV_API_GITHUB_CLIENT_ID_FILE":     "test-id",
+		"TBHBDEV_API_GITHUB_CLIENT_SECRET_FILE": "test-secret",
+		"TBHBDEV_API_TOKEN_KEYS_FILE":           "test-key:" + strings.Repeat("ff", 32),
+	} {
+		path := filepath.Join(t.TempDir(), "secret")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(env, path)
+	}
 	t.Setenv("TBHBDEV_API_CALLERS", fmt.Sprintf(`{"cli":"%x"}`, sha256.Sum256([]byte(callerToken))))
 
 	address := freeAddress(t)

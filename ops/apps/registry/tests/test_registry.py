@@ -12,6 +12,7 @@ ROOT = next(Path(os.environ["TEST_SRCDIR"]).glob("*/ops"))
 APP = ROOT / "apps/registry"
 ROLE = ROOT / "ansible/roles/registry"
 PROOF = ROOT / "ansible/playbooks/registry-proof.yml"
+DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
 HASHES = {"pusher": "$2y$05$pushhash", "puller": "$2y$05$pullhash"}
 SECRETS = [*HASHES.values(), "tskey-auth-secret", "dns-token-secret"]
 VARS: dict[str, Any] = {
@@ -42,12 +43,12 @@ VARS: dict[str, Any] = {
 
 def _render(name: str, **overrides: Any) -> str:
     env = jinja2.Environment(
-        loader=jinja2.FileSystemLoader(APP),
+        loader=jinja2.FileSystemLoader([APP, ROLE / "templates"]),
         undefined=jinja2.StrictUndefined,
         trim_blocks=True,
         keep_trailing_newline=True,
     )
-    return env.get_template(name).render(VARS | overrides)
+    return env.get_template(name).render(DEFAULTS | VARS | overrides)
 
 
 def _config(**overrides: Any) -> dict[str, Any]:
@@ -113,7 +114,14 @@ def test_the_compose_file_pins_digests_and_limits_the_registry() -> None:
 
 
 def test_no_rendered_file_but_the_htpasswd_holds_a_secret() -> None:
-    for name in ("compose.yaml.j2", "zot.json.j2", "serve.json.j2", "renew.sh.j2"):
+    for name in (
+        "compose.yaml.j2",
+        "zot.json.j2",
+        "serve.json.j2",
+        "renew.sh.j2",
+        "registry-renew.service.j2",
+        "registry-renew.timer.j2",
+    ):
         text = _render(name)
         assert [s for s in SECRETS if s in text] == [], name
     assert _render("htpasswd.j2") == "pusher:$2y$05$pushhash\npuller:$2y$05$pullhash\n"
@@ -127,8 +135,20 @@ def test_the_tasks_write_secret_files_privately_and_hide_them() -> None:
         module = task.get("ansible.builtin.copy") or task["ansible.builtin.template"]
         assert task["no_log"] is True
         assert module["mode"] == "0600"
-    (cron,) = (t for t in tasks if "ansible.builtin.cron" in t)
-    assert cron["ansible.builtin.cron"]["weekday"] == "{{ registry_renew_weekday }}"
+
+
+def test_the_renewal_units_render_the_script_and_weekly_schedule() -> None:
+    service = _render("registry-renew.service.j2", registry_dir="/volume1/my registry")
+    assert "Type=oneshot\n" in service
+    assert 'ExecStart="/volume1/my registry/renew.sh"\n' in service
+
+    default_timer = _render("registry-renew.timer.j2")
+    assert "OnCalendar=Sun *-*-* 03:00:00\n" in default_timer
+    assert "WantedBy=timers.target\n" in default_timer
+    override_timer = _render(
+        "registry-renew.timer.j2", registry_renew_weekday="6", registry_renew_hour="23"
+    )
+    assert "OnCalendar=Sat *-*-* 23:00:00\n" in override_timer
 
 
 def _proof_tasks() -> list[dict[str, Any]]:

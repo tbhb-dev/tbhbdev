@@ -66,6 +66,17 @@ def test_ops_inventory() -> None:
     assert a.VIEWER == "viewer@example.invalid"
 
 
+def test_settings_job_rules_are_required_by_smoke() -> None:
+    uids = {"settings-memory-fault", "settings-job-silent"}
+    response = [{"uid": uid} for uid in a.RULES]
+    assert uids <= set(a.RULES)
+    assert a.identifiers(packed(response), a.RULES)
+    for missing in uids:
+        assert not a.identifiers(
+            packed([rule for rule in response if rule["uid"] != missing]), a.RULES
+        )
+
+
 def test_folder_checkpoint_exact_membership() -> None:
     assert a.dashboard_checkpoint(dashboards())
 

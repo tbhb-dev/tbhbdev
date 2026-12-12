@@ -13,7 +13,10 @@ py_test(
     ],
     data = glob(["*.j2"]) + [
         "//ops/ansible:playbooks/registry-proof.yml",
+        "//ops/ansible:roles/registry/defaults/main.yml",
         "//ops/ansible:roles/registry/tasks/main.yml",
+        "//ops/ansible:roles/registry/templates/registry-renew.service.j2",
+        "//ops/ansible:roles/registry/templates/registry-renew.timer.j2",
     ],
     legacy_create_init = False,
     main_module = "pytest",

@@ -9,3 +9,4 @@ registry_read_only: false
 registry_follow_url: ""
 registry_poll_interval: 1h
 registry_renew_weekday: "0"
+registry_renew_hour: "3"
