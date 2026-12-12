@@ -3,5 +3,6 @@
   ansible.builtin.command:
     argv: [docker, compose, restart, zot]
     chdir: "{{ registry_dir }}"
+  environment: "{{ registry_path_env }}"
   changed_when: true
   when: not ansible_check_mode

@@ -1,5 +1,7 @@
 ---
 registry_dir: /volume1/docker/registry
+registry_path_env:
+  PATH: /usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 registry_memory_max: 2G
 registry_pids: 512
 registry_upstreams: []
