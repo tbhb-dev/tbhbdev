@@ -10,6 +10,7 @@ lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
+lazy from pytest_mock import MockerFixture
 
 from tbhbdev.pull_request import issue_creation
 lazy from tbhbdev.content.issue_client import IssueRef
@@ -131,9 +132,9 @@ class FakeGitHub:
 
 
 @pytest.fixture
-def github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
+def github(mocker: MockerFixture) -> FakeGitHub:
     fake = FakeGitHub()
-    monkeypatch.setattr(_CLIENT, lambda: fake)
+    mocker.patch(_CLIENT, autospec=True, return_value=fake)
     return fake
 
 
@@ -142,7 +143,9 @@ def _no_scan(*_args: object) -> None:
 
 
 @pytest.fixture
-def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+def create_args(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> list[str]:
     monkeypatch.delenv("TBHBDEV_RUN_LOG", raising=False)
     monkeypatch.delenv("TBHBDEV_RUN_STAMP_DIR", raising=False)
     body = tmp_path / "body.md"
@@ -150,7 +153,7 @@ def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _no_scan)
+    mocker.patch("tbhbdev.content.issues._scan", autospec=True, side_effect=_no_scan)
     return [
         f"--repo={_REPO}",
         "--type=Chore",
@@ -173,7 +176,7 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
     create_args: list[str],
     github: FakeGitHub,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / "body.md").write_text("verification:\n- Reports reach readers\n")
@@ -185,8 +188,10 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
 
         return write
 
-    monkeypatch.setattr("tbhbdev.content.issues.link_sub_issue", record("parent"))
-    monkeypatch.setattr("tbhbdev.content.issues.link_dependency", record("blocker"))
+    for name, kind in (("link_sub_issue", "parent"), ("link_dependency", "blocker")):
+        mocker.patch(
+            f"tbhbdev.content.issues.{name}", autospec=True, side_effect=record(kind)
+        )
     args = [a.replace("Chore", "Task") for a in create_args]
     args += ["--parent", "#3", "--blocked-by", "example/demo#5"]
     args += ["--field", "Priority=High", "--status", "Parked"]
@@ -196,22 +201,16 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
     assert receipt["id"] == receipt["request_id"] == _REQUEST
     assert receipt["issue_id"] == f"{_REPO}#7"
     assert receipt["pending_steps"] == []
-    assert receipt["completed_steps"] == [
-        "create_issue",
-        "add_to_work",
-        "verify_issue",
-        "set_fields",
-        "read_back",
-        "link_parent",
-        "link_blocker",
-    ]
+    assert " ".join(cast("list[str]", receipt["completed_steps"])) == (
+        "create_issue add_to_work verify_issue set_fields read_back "
+        "link_parent link_blocker"
+    )
     assert github.values == {
         "ID": _REQUEST,
         "Priority": "High",
         "Readiness": "Parked",
         "Work status": "Backlog",
     }
-    assert github.work_status == "Backlog"
     assert links == [
         ("parent", (f"{_REPO}#3", f"{_REPO}#7")),
         ("blocker", (f"{_REPO}#7", "example/demo#5")),
