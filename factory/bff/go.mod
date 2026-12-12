@@ -9,5 +9,11 @@ require (
 	go.tbhb.dev/tbhbdev/factory/api-clients/go v0.0.0
 )
 
+require (
+	github.com/google/go-github/v93 v93.0.0 // indirect
+	github.com/google/go-querystring v1.2.0 // indirect
+)
+
 replace go.tbhb.dev/tbhbdev/factory/api-clients/go => ../api-clients/go
+
 replace github.com/tbhb-dev/tbhbdev/factory/auth => ../auth

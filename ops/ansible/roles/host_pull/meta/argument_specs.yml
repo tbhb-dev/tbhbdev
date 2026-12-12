@@ -17,7 +17,7 @@ argument_specs:
         description: Repository to pull.
       host_pull_ref:
         type: str
-        description: Ref the host pulls. Defaults to candidate on Linux and macos/stable on macOS.
+        description: Ref the host pulls. Defaults to stable on Linux and macos/stable on macOS.
       host_pull_playbook:
         type: str
         description: Entry playbook inside the checkout. Defaults to the entry playbook for the platform.

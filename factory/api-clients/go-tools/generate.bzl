@@ -44,7 +44,7 @@ sed -e '/^\\/\\/ ClientWithResponsesInterface is/,/^}$/d' \\
     -e 's/builds on ClientInterface/builds on Client/' \\
     "$templates/client-with-responses.tmpl" >"$scratch/client-with-responses.tmpl"
 "$go" -C "$scratch" tool oapi-codegen -config "$config" "$contract" >"$scratch/raw.go"
-# Newer generators decode responses with the oapi-codegen runtime module. The client keeps
+# Newer generators encode bodies and decode responses with the oapi-codegen runtime. The client keeps
 # encoding/json so it stays free of third-party imports.
 awk '
 /^\\t"github.com\\/oapi-codegen\\/runtime"$/ { drop = 1; next }
@@ -55,6 +55,7 @@ awk '
     }
     if ($0 == "") { pending = 1; next }
     gsub(/runtime\\.JSONUnmarshal/, "json.Unmarshal")
+    gsub(/runtime\\.JSONMarshal/, "json.Marshal")
     print
     if ($0 ~ /^\\t"context"$/) print "\\t\\"encoding/json\\""
 }

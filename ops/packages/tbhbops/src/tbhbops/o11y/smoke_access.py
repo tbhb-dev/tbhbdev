@@ -71,6 +71,8 @@ RULES = (
     "o11y-rustfs-memory",
     "o11y-service-down",
     "run-time-limit-end",
+    "settings-job-silent",
+    "settings-memory-fault",
     "temporal-dev-down",
     "temporal-persistence-latency-high",
     "temporal-server-down",

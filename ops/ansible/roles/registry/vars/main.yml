@@ -8,4 +8,3 @@ registry_compose_sha256:
 registry_compose_plugin: /usr/local/lib/docker/cli-plugins/docker-compose
 # The container user owns the data, TLS and auth directories.
 registry_uid: 65532
-registry_renew_hour: "3"
