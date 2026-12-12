@@ -891,67 +891,42 @@ def test_check_accepts_a_fenced_quote_of_a_branch_update() -> None:
     assert brief.check(quoting(f"```issue\n{QUOTED_PUSH}\n```")) == []
 
 
-def _broken(old: str, new: str) -> str:
-    return FILLED.replace(old, new, 1)
+WORKTREE = "Step 1 lacks a git worktree add .worktrees/ line"
+HARD_RULE = "missing hard rule: - Touch only your worktree and `$TMPDIR`."
+FIELD = f"missing value for {brief.EXPECTED_SIZE}"
+BROKEN = [
+    ((FILLED.split("\n")[0] + "\n", ""), "", f"missing template marker: {MARKER_HINT}"),
+    (("## Final report", "## Report"), "", "missing heading: ## Final report"),
+    (("lines): 280", "lines):"), "Expected", FIELD),
+    (("worktree add .worktrees/", "worktree add "), "", WORKTREE),
+    (("- Touch only your worktree", "- Touch"), "", HARD_RULE),
+    (("Completed", "{LEFT}"), "{LEFT}", "unfilled placeholder: {LEFT}"),
+    (("Completed", "prek install"), "prek", "forbidden instruction: prek install"),
+    (
+        ("Completed", "git push -f x"),
+        "-f x",
+        "forbidden instruction: git push force option",
+    ),
+]
 
 
-@pytest.mark.parametrize(
-    ("text", "needle", "message"),
-    [
-        (FILLED.split("\n", 1)[1], "", f"missing template marker: {MARKER_HINT}"),
-        (
-            _broken("## Final report", "## Report"),
-            "",
-            "missing heading: ## Final report",
-        ),
-        (
-            _broken("size (code lines): 280", "size (code lines):"),
-            "Expected size",
-            "missing value for Expected size (code lines)",
-        ),
-        (
-            _broken("worktree add .worktrees/", "worktree add "),
-            "",
-            "Step 1 lacks a git worktree add .worktrees/ line",
-        ),
-        (
-            _broken("- Touch only your worktree", "- Touch"),
-            "",
-            "missing hard rule: - Touch only your worktree and `$TMPDIR`.",
-        ),
-        (
-            _broken("Completed", "{LEFT}"),
-            "{LEFT}",
-            "unfilled placeholder: {LEFT}",
-        ),
-        (
-            _broken("Completed", "Run prek install."),
-            "Run prek install",
-            "forbidden instruction: prek install",
-        ),
-        (
-            _broken("Completed", "Run git push --force x."),
-            "--force",
-            "forbidden instruction: git push force option",
-        ),
-    ],
-)
+@pytest.mark.parametrize(("change", "needle", "message"), BROKEN)
 def test_check_prints_each_broken_rule_with_its_line(
-    text: str,
+    change: tuple[str, str],
     needle: str,
     message: str,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    lines = text.splitlines()
-    line = next((n for n, each in enumerate(lines, 1) if needle in each), 1)
+    text = FILLED.replace(*change, 1)
+    line = next((n for n, x in enumerate(text.splitlines(), 1) if needle in x), 1)
     file = tmp_path / "brief.md"
     file.write_text(text, encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 1
     assert capsys.readouterr().out == f"{file}:{line}: {message}\n"
 
 
-def test_check_accepts_the_pre_launch_flags(
+def test_check_takes_the_pre_launch_flags(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     file = tmp_path / "brief.md"
@@ -959,10 +934,7 @@ def test_check_accepts_the_pre_launch_flags(
     argv = ["check", "--profile", "build", "--start-branch", "agent/pr-12", str(file)]
     assert brief.main(argv, PROG) == 0
     assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
-
-
-def test_start_branch_allows_a_branch_update_for_a_build() -> None:
-    text = _broken("Completed", "Update agent/other-pr then.")
+    text = FILLED.replace("Completed", "Update agent/other-pr then.", 1)
     update = "the brief asks to update a PR branch"
     assert any(update in p for p in brief.check(text))
     assert not any(update in p for p in brief.check(text, brief.Profile.BUILD, "x"))
