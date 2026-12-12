@@ -1,6 +1,0 @@
-
-Dafny program verifier finished with 14 verified, 0 errors
-Results File: /tmp/pr_verify.csv
-real 1.44
-user 1.55
-sys 0.16

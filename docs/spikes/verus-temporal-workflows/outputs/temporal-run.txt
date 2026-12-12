@@ -1,8 +1,0 @@
-Started PrWorkflow, run_id=Some("01a26b4e-b4e4-71cc-b9d5-492ffc93f873")
-[activity] run_ci head=1 -> false
-[activity] run_fix head=1 -> 2
-[activity] run_ci head=2 -> true
-[activity] run_review head=2 reviewer=r1 -> approved=true
-[activity] run_review head=2 reviewer=r2 -> approved=true
-[activity] enqueue_pr head=2 -> merged=true
-PrWorkflow completed: PrStatus { head: 2, tier: 2, merged: true, merged_head: 2, escalated: false, fixes: 1 }

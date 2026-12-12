@@ -299,7 +299,7 @@ def test_every_dsm_tool_call_uses_the_full_path_and_become() -> None:
         calls += 1
         assert command["argv"][0] in (f"{TOOLS}/synogroup", f"{TOOLS}/synouser")
         assert task["become"] is True
-    assert calls == 4
+    assert calls == 5
     # Check mode only prints predictions, so no task names a bare tool there.
     for task in _tasks("dsm_account.yml"):
         if "ansible.builtin.debug" in task:
@@ -568,3 +568,149 @@ def test_a_wrong_checksum_fails_and_leaves_no_binary(tmp_path: Path) -> None:
     assert run.returncode != 0
     assert "checksum" in (run.stdout + run.stderr).lower()
     assert not binary.exists()
+
+
+_DSM_ACTION = """
+import base64
+import json
+from pathlib import Path
+from ansible.plugins.action import ActionBase
+
+class ActionModule(ActionBase):
+    def run(self, tmp=None, task_vars=None):
+        path = Path(task_vars["dsm_fixture_state"])
+        state = json.loads(path.read_text())
+        kind = self._task.args["kind"]
+        params = self._task.args["params"]
+        if kind == "slurp":
+            src = params["src"]
+            line = (
+                "temporal-health:x:1038:65538::/var/lib/temporal-health:/usr/sbin/nologin\\n"
+                if src == "/etc/passwd"
+                else "temporal-health:x:65538:\\n"
+            )
+            return {"content": base64.b64encode(line.encode()).decode(), "changed": False}
+        assert self._task.become is True
+        argv = params["argv"]
+        event = argv[1]
+        state["events"].append(event)
+        if event == "--get":
+            members = "".join(f"{i}:[{m}]\\n" for i, m in enumerate(state["members"]))
+            result = {
+                "rc": state.get("get_rc", 0),
+                "stdout": (
+                    "Group Name: [temporal-health]\\n"
+                    "Group Type: [AUTH_LOCAL]\\n"
+                    "Group ID:   [65538]\\n"
+                    "Group Members: \\n" + members
+                ),
+                "stderr": "",
+                "changed": False,
+            }
+        elif event == "--memberadd":
+            assert not self._task.check_mode
+            if state["add_succeeds"] and "temporal-health" not in state["members"]:
+                state["members"].append("temporal-health")
+            result = {"rc": state["add_rc"], "stdout": "", "stderr": "", "changed": True}
+        else:
+            raise AssertionError(f"unexpected DSM command: {argv}")
+        path.write_text(json.dumps(state))
+        return result
+"""
+
+
+def _run_dsm_account(
+    tmp_path: Path, *, members: list[str], add_rc: int, add_succeeds: bool
+) -> tuple[subprocess.CompletedProcess[str], dict]:
+    """Run dsm_account.yml with simulated slurp and synogroup calls."""
+    actions = tmp_path / "actions"
+    actions.mkdir(exist_ok=True)
+    (actions / "dsm_fixture.py").write_text(_DSM_ACTION, encoding="utf-8")
+    for filename in ("dsm_account.yml", "dsm_account_read.yml"):
+        tasks = _tasks(filename)
+        for task in tasks:
+            for kind in ("command", "slurp"):
+                module = f"ansible.builtin.{kind}"
+                if module in task:
+                    task["dsm_fixture"] = {"kind": kind, "params": task.pop(module)}
+        (tmp_path / filename).write_text(yaml.safe_dump(tasks), encoding="utf-8")
+    config = tmp_path / "ansible.cfg"
+    config.write_text(
+        f"[defaults]\naction_plugins={actions}\n"
+        f"local_tmp={tmp_path / 'local'}\nretry_files_enabled=False\n",
+        encoding="utf-8",
+    )
+    state_path = tmp_path / "state.json"
+    state_path.write_text(
+        json.dumps(
+            {
+                "members": list(members),
+                "events": [],
+                "add_rc": add_rc,
+                "add_succeeds": add_succeeds,
+            }
+        ),
+        encoding="utf-8",
+    )
+    play = tmp_path / "play.yml"
+    play.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "localhost",
+                    "connection": "local",
+                    "gather_facts": False,
+                    "vars": {
+                        "host_health_worker_account": "temporal-health",
+                        "host_health_worker_dsm_tools": "/usr/syno/sbin",
+                        "dsm_fixture_state": str(state_path),
+                    },
+                    "tasks": [{"ansible.builtin.include_tasks": "dsm_account.yml"}],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    env = {
+        "HOME": str(tmp_path),
+        "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin",
+        "ANSIBLE_CONFIG": str(config),
+        "ANSIBLE_HOME": str(tmp_path / "home"),
+        "ANSIBLE_REMOTE_TMP": str(tmp_path / "tmp"),
+        "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp"),
+        "PYTHONPATH": os.pathsep.join(sys.path),
+    }
+    run = subprocess.run(
+        [sys.executable, "-m", "ansible", "playbook", "-i", "localhost,", str(play)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return run, json.loads(state_path.read_text(encoding="utf-8"))
+
+
+def test_dsm_memberadd_succeeds_when_synogroup_exits_one_and_read_back_lists_member(
+    tmp_path: Path,
+) -> None:
+    run, state = _run_dsm_account(tmp_path, members=[], add_rc=1, add_succeeds=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "changed=1" in run.stdout
+    assert state["events"] == ["--get", "--memberadd", "--get"]
+    assert "temporal-health" in state["members"]
+
+
+def test_dsm_memberadd_fails_when_read_back_omits_member(tmp_path: Path) -> None:
+    run, state = _run_dsm_account(tmp_path, members=[], add_rc=1, add_succeeds=False)
+    assert run.returncode != 0
+    assert state["events"] == ["--get", "--memberadd", "--get"]
+
+
+def test_dsm_memberadd_second_apply_reports_no_changes(tmp_path: Path) -> None:
+    run, state = _run_dsm_account(
+        tmp_path, members=["temporal-health"], add_rc=0, add_succeeds=True
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert state["events"] == ["--get"]
+    assert "changed=0" in run.stdout
