@@ -54,7 +54,10 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const visit = async (fulfill) => {
+    const visit = async (
+      fulfill,
+      me = (route) => route.fulfill({ status: 401 }),
+    ) => {
       const page = await browser.newPage();
       const problems = [];
       page.on("console", (message) => {
@@ -63,6 +66,7 @@ try {
       });
       page.on("pageerror", (error) => problems.push(error.message));
       await page.route(`${origin}/api/v1/version`, fulfill);
+      await page.route(`${origin}/api/v1/me`, me);
       const response = await page.goto(`${origin}/`);
       assert.equal(response.status(), 200);
       assert.equal(response.headers()["content-security-policy"], csp);
@@ -80,6 +84,48 @@ try {
     }
     await ok.page.getByRole("button", { name: "Refresh" }).click();
     assert.deepEqual(ok.problems, []);
+
+    // Without a session the page links to sign-in and sends no logout form.
+    const link = ok.page.getByRole("link", { name: "Log in" });
+    assert.equal(await link.getAttribute("href"), "/auth/login/github");
+    assert.equal(
+      await ok.page.getByRole("button", { name: "Log out" }).count(),
+      0,
+    );
+
+    // A signed-in page reads the login with the cookie and posts the logout.
+    let cookie;
+    let signedIn = true;
+    const session = await visit(
+      (route) => route.fulfill({ json: { version: "b", apiVersion: "a" } }),
+      async (route) => {
+        cookie = (await route.request().allHeaders()).cookie;
+        return signedIn
+          ? route.fulfill({ json: { id: "u1", login: "octocat" } })
+          : route.fulfill({ status: 401 });
+      },
+    );
+    // The stub origin is plain HTTP, so the cookie drops the __Host- prefix.
+    await session.page
+      .context()
+      .addCookies([{ name: "session", value: "sealed", url: origin }]);
+    await session.page.reload();
+    await session.page.getByText("octocat", { exact: true }).waitFor();
+    assert.match(cookie, /session=sealed/);
+    await session.page.route(`${origin}/auth/logout`, (route) => {
+      signedIn = false;
+      return route.fulfill({
+        status: 303,
+        headers: { location: "/" },
+      });
+    });
+    const [logout] = await Promise.all([
+      session.page.waitForRequest(`${origin}/auth/logout`),
+      session.page.getByRole("button", { name: "Log out" }).click(),
+    ]);
+    assert.equal(logout.method(), "POST");
+    await session.page.getByRole("link", { name: "Log in" }).waitFor();
+    assert.deepEqual(session.problems, []);
 
     // The contract's 502 keeps the web version and marks the rest unavailable.
     const failed = await visit((route) => route.fulfill({ status: 502 }));

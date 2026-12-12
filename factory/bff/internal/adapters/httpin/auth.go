@@ -134,6 +134,21 @@ func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// me answers with the signed-in user, or 401 without a live session.
+func (a *auth) me(w http.ResponseWriter, r *http.Request) {
+	current, ok := a.opened(r)
+	if !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(struct {
+		ID    string `json:"id"`
+		Login string `json:"login"`
+	}{current.UserID, current.Login})
+}
+
 func (a *auth) opened(r *http.Request) (session.Session, bool) {
 	cookie, err := r.Cookie(session.CookieName)
 	if err != nil {
