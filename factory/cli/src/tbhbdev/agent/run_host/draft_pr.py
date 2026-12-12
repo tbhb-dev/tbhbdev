@@ -7,10 +7,11 @@ from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 import httpx2
 
-from tbhbdev.agent import credentials, push, runfiles
+from tbhbdev.agent import credentials, push
 from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.decisions import repo
 from tbhbdev.agent.decisions.runfiles_names import FETCHED_BASES, PR
@@ -30,12 +31,10 @@ if TYPE_CHECKING:
 
     from tbhbdev.agent.run_host.state import Run
 
-SAVE = "rescue: save failed run work"
+SAVE = "chore(agent): rescue the saved work of a failed run"
 NO_TITLE = "no run commit has a valid pull request title"
 TIME_LIMIT = 124
 IO_SECONDS = 5
-# The launch passes the path of the issue note the run fixes under this key.
-NOTE_ATTRIBUTE = "tbhb.run.issue_note"
 
 
 class DraftTitleError(ValueError):
@@ -64,26 +63,19 @@ def title(subjects: Sequence[str], directory: Path) -> str | None:
     )
 
 
-def body(
-    rc: int, checks: Sequence[str], *, saved: bool, note: str | None = None
-) -> str:
-    """Describe the fault, checks and review status, then the issue note path."""
-    fault = "hit the time limit" if rc == TIME_LIMIT else "ended"
-    checked = (
-        f"Recorded passing pre-push checks were {', '.join(checks)}."
-        if checks
-        else "There is no record of a pre-push check."
+def body(branch_runs: str) -> str:
+    """Return the fixed draft text, with the raw failure output linked."""
+    return (
+        f"{UNFINISHED_MARK}\n\n"
+        "The run stopped before it finished, and the last commit saves its "
+        "unfinished work.\n\n"
+        "The branch hasn't passed review. Read the raw output of the failed run "
+        f"in the [workflow runs for this branch]({branch_runs})."
     )
-    save = "The last commit is an automatic save of unfinished work. " if saved else ""
-    text = (
-        f"{UNFINISHED_MARK}\n\nThe run {fault} (exit_code={rc}).\n\n{checked}\n\n"
-        f"{save}The branch has not passed review."
-    )
-    return f"{text}\n\nIssue note `{note}`" if note else text
 
 
-def open_draft(run: Run, workspace: Path, rc: int, publication: str) -> None:
-    """Try once after publication. The fault's recorded exit code is final."""
+def open_draft(run: Run, workspace: Path, publication: str) -> None:
+    """Try once after publication."""
     if publication not in ("published", "nothing to publish"):
         return
     result = "not opened: draft attempt failed"
@@ -96,7 +88,7 @@ def open_draft(run: Run, workspace: Path, rc: int, publication: str) -> None:
             result = (
                 f"not opened: {NO_TITLE}"
                 if base == tip
-                else _attempt(run, workspace, rc, base, tip)
+                else _attempt(run, workspace, base, tip)
             )
         except DraftTitleError as exc:
             result = f"not opened: {exc}"
@@ -107,7 +99,7 @@ def open_draft(run: Run, workspace: Path, rc: int, publication: str) -> None:
             run.files.write("log", f"draft pull request: {result}\n")
 
 
-def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
+def _attempt(run: Run, workspace: Path, base: str, tip: str) -> str:
     branch = branch_name(run.files.name, run.request.start_ref)
     host, owner, name = repo.parts(run.request.repo)
     target = f"{owner}/{name}"
@@ -160,9 +152,9 @@ def _attempt(run: Run, workspace: Path, rc: int, base: str, tip: str) -> str:
             f"^{default_tip[1]}",
             *_fetched_exclusions(run),
         )
-        note = dict(run.request.attributes).get(NOTE_ATTRIBUTE)
-        subject, checks, saved = _draft_content(workspace, directory, base, records)
-        text = body(rc, checks, saved=saved, note=note)
+        subject = _draft_title(directory, base, records)
+        query = quote(f"branch:{branch}", safe="")
+        text = body(f"https://github.com/{target}/actions?query={query}")
         base_tree, tip_tree = git(
             "rev-parse", f"{default_tip[1]}^{{tree}}", f"{tip}^{{tree}}"
         ).splitlines()
@@ -201,15 +193,13 @@ def _fetched_exclusions(run: Run) -> list[str]:
     return [f"^{commit}" for commit in fetched_bases.read_text().split()]
 
 
-def _draft_content(
-    workspace: Path, directory: Path, base: str, records: str
-) -> tuple[str, list[str], bool]:
-    subjects, checks = _history(workspace, records)
+def _draft_title(directory: Path, base: str, records: str) -> str:
+    subjects = [line.split(" ", 2)[2] for line in records.split("\n")[:-1]]
     for config in ("mise.toml", "cog.toml"):
         _copy_policy(directory, base, config)
     if (subject := title(subjects, directory)) is None:
         raise DraftTitleError(NO_TITLE)
-    return subject, checks, SAVE in subjects
+    return subject
 
 
 def _keep_found(run: Run, pull: object) -> None:
@@ -229,21 +219,6 @@ def _record(run: Run, reply: httpx2.Response, target: str, root: str | None) -> 
             opened.record_opened(root, [f"{target}#{number}"])
         return f"opened {number}"
     return f"opened {number} (recording failed)"
-
-
-def _history(workspace: Path, records: str) -> tuple[list[str], list[str]]:
-    """Collect subjects and passing stages recorded for these commit trees."""
-    subjects: list[str] = []
-    checks: set[str] = set()
-    for line in records.split("\n")[:-1]:
-        commit, tree, subject = line.split(" ", 2)
-        subjects.append(subject)
-        path = workspace / ".git/tbhbdev-preflight" / f"{commit}.stages"
-        with suppress(OSError, ValueError):
-            record = runfiles.read_owned(path, 16 * 1024, "preflight stages")
-            if record.startswith(f"tree {tree}\n"):  # Match PR 225's stage records.
-                checks.update(re.findall(r"^([a-z0-9-]+) PASS$", record, re.MULTILINE))
-    return subjects, sorted(checks)
 
 
 def _scan(directory: Path, base: str, subject: str, text: str) -> None:

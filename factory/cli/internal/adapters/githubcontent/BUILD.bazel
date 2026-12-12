@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//factory/cli/internal/contentports",
         "//factory/content/doc",
+        "//factory/content/ref",
         "//factory/content/write",
         "//factory/support/github",
         "@com_github_google_go_github_v93//github",

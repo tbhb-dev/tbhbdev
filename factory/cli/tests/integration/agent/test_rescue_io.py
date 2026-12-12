@@ -507,8 +507,7 @@ def test_fault_draft(
         assert payload["draft"] is True
         assert run.files.path("pr").read_text().strip() == "31"
         assert "draft pull request: opened 31" in log
-        if change == "dirty with commit":
-            assert "gazelle" in payload["body"]
+        assert "/actions?query=branch%3Aagent%2Fexample)" in payload["body"]
 
 
 def prepare_fault_draft_checkout(
@@ -531,12 +530,7 @@ def prepare_fault_draft_checkout(
         monkeypatch.setattr(draft_pr.attribution, "opened_by", constant(("root", None)))
         monkeypatch.setattr(draft_pr.opened, "record_opened", Mock(side_effect=error))
     if change == "dirty with commit":
-        staged = workspace / ".git/tbhbdev-preflight" / f"{tip}.stages"
-        staged.parent.mkdir()
-        tree = git(workspace, "rev-parse", "HEAD^{tree}")
-        staged.write_text(f"tree {tree}\ngazelle PASS\n")
-        second = commit(workspace, "next change")
-        (staged.parent / f"{second}.stages").touch()
+        commit(workspace, "next change")
         (workspace / "tracked").write_text("unfinished\n")
     return tip, subject
 
@@ -616,7 +610,7 @@ def test_run_end_publishes_unpublished_head(
     assert [request.method for request in requests] == ["GET", "POST"]
     payload = json.loads(requests[1].content)
     assert payload["draft"] is True
-    assert f"exit_code={rc}" in payload["body"]
+    assert "exit_code" not in payload["body"]
 
 
 @pytest.mark.parametrize(
