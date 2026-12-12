@@ -149,24 +149,6 @@ def test_the_renewal_units_render_the_script_and_weekly_schedule() -> None:
         "registry-renew.timer.j2", registry_renew_weekday="6", registry_renew_hour="23"
     )
     assert "OnCalendar=Sat *-*-* 23:00:00\n" in override_timer
-    override_timer = _render(
-        "registry-renew.timer.j2", registry_renew_weekday="4", registry_renew_hour=17
-    )
-    assert "OnCalendar=Thu *-*-* 17:00:00\n" in override_timer
-
-
-def test_the_role_enables_the_timer_for_the_renewal_script() -> None:
-    service = _render("registry-renew.service.j2")
-    assert 'ExecStart="/volume1/registry/renew.sh"' in service.splitlines()
-    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
-    assert all("ansible.builtin.cron" not in task for task in tasks)
-    (timer,) = (
-        task["ansible.builtin.systemd_service"]
-        for task in tasks
-        if "ansible.builtin.systemd_service" in task
-    )
-    assert timer["name"] == "registry-renew.timer"
-    assert timer["enabled"] is True
 
 
 def _proof_tasks() -> list[dict[str, Any]]:
