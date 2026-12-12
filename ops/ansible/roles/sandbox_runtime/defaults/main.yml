@@ -1,0 +1,32 @@
+---
+# sandbox-runtime (srt), installed once per host for the agent account to run.
+# files/package.json and files/package-lock.json are the pins: Renovate's npm
+# manager bumps the version and the lock's integrity digests in one pull
+# request, and `npm ci` refuses any tarball whose digest differs.
+sandbox_runtime_account: agent
+# The directory holding the manifest and lock. A copy of the lock with another
+# digest is how the role's refusal is proved.
+sandbox_runtime_source_dir: "{{ role_path }}/files"
+sandbox_runtime_version: >-
+  {{ (lookup('ansible.builtin.file', sandbox_runtime_source_dir ~ '/package.json') | from_json)
+  .dependencies['@anthropic-ai/sandbox-runtime'] }}
+# Each locked dependency set unpacks into its own directory beside the others,
+# outside every write root of a run and owned by root, so the agent account can
+# run srt but never change it. The directory name carries a digest of the
+# manifest and lock, so a lock-only refresh installs beside the active set and
+# never into it.
+sandbox_runtime_root: /opt/tbhbdev/sandbox-runtime
+sandbox_runtime_pin_digest: >-
+  {{ ((lookup('ansible.builtin.file', sandbox_runtime_source_dir ~ '/package.json')
+  ~ lookup('ansible.builtin.file', sandbox_runtime_source_dir ~ '/package-lock.json'))
+  | hash('sha256'))[:12] }}
+sandbox_runtime_dir: "{{ sandbox_runtime_root }}/{{ sandbox_runtime_version }}-{{ sandbox_runtime_pin_digest }}"
+sandbox_runtime_link: "{{ sandbox_runtime_root }}/current"
+sandbox_runtime_bin: /usr/local/bin/srt
+# Linux needs these, each named by absolute path in the sandbox policy. srt
+# checks no dependency on macOS.
+sandbox_runtime_linux_dependencies:
+  bwrap: /usr/bin/bwrap
+  socat: /usr/bin/socat
+  ripgrep: /usr/bin/rg
+sandbox_runtime_path: /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
