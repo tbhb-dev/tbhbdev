@@ -35,8 +35,8 @@ const head = "0123456789abcdef0123456789abcdef01234567"
 
 // recorder holds the requests the handler goroutine saw, safe to read from the test goroutine.
 type recorder struct {
-	mu    sync.Mutex
 	calls []call
+	mu    sync.Mutex
 }
 
 func (r *recorder) add(c call) {
@@ -57,7 +57,7 @@ func (r *recorder) all() []call {
 func serve(t *testing.T, replies map[string]string) (*github.Client, *recorder) {
 	t.Helper()
 
-	calls := &recorder{}
+	calls := new(recorder)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(req.Body)

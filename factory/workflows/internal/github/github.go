@@ -35,7 +35,8 @@ const (
 	maxReplyBytes = 1 << 20
 	jwtLifetime   = 9 * time.Minute
 	jwtSkew       = time.Minute
-	enqueueQuery  = "mutation($id: ID!, $head: GitObjectID) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { clientMutationId } }"
+	enqueueQuery  = "mutation($id: ID!, $head: GitObjectID) { " +
+		"enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { clientMutationId } }"
 )
 
 // TokenSource returns the bearer token for one request.
