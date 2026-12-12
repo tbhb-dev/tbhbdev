@@ -7,3 +7,54 @@
   become: true
   roles:
     - host_alloy
+  post_tasks:
+    - name: Prove host Alloy is ready and its logs reach Loki
+      when: not ansible_check_mode
+      block:
+        - name: Check Alloy readiness endpoint
+          ansible.builtin.command:
+            argv:
+              - docker
+              - compose
+              - exec
+              - -T
+              - alloy
+              - /bin/bash
+              - -c
+              - >-
+                exec 3<>/dev/tcp/127.0.0.1/12345 &&
+                printf 'GET /-/ready HTTP/1.0\r\n\r\n' >&3 &&
+                read -r status <&3 &&
+                [[ $status == *" 200 "* ]]
+            chdir: "{{ host_alloy_root }}"
+          changed_when: false
+
+        - name: Query Loki for recent logs from this host
+          vars:
+            host_alloy_loki_base: >-
+              {{ host_alloy_loki_otlp_endpoint
+              | regex_replace('/otlp/?$', '')
+              | regex_replace('/$', '') }}
+            host_alloy_loki_query: >-
+              {service_name=~".+"} | environment={{ host_alloy_environment | to_json }}
+          ansible.builtin.uri:
+            url: >-
+              {{ host_alloy_loki_base }}/loki/api/v1/query_range?limit=1&since=10m&query={{
+              host_alloy_loki_query | urlencode }}
+            return_content: true
+            status_code: 200
+          register: host_alloy_loki_logs
+          changed_when: false
+          no_log: true
+
+        - name: Require at least one log line in Loki
+          ansible.builtin.assert:
+            that:
+              - (host_alloy_loki_logs.json.status | default('')) == 'success'
+              - (host_alloy_loki_logs.json.data.result | default([]) | length) > 0
+            fail_msg: No recent logs found in Loki for this host.
+            quiet: true
+
+        - name: Print host Alloy proof line
+          ansible.builtin.debug:
+            msg: "proof: host alloy ok: ready and logs in loki"

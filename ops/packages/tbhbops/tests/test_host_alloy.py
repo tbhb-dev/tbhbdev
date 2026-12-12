@@ -182,6 +182,22 @@ def test_play_runs_the_role_on_the_placeholder_group() -> None:
     assert play["roles"] == ["host_alloy"]
 
 
+def test_play_proves_alloy_readiness_and_loki_logs() -> None:
+    play = yaml.safe_load((ANSIBLE / "playbooks" / "host-alloy.yml").read_text())[0]
+    post_tasks = play["post_tasks"]
+    assert len(post_tasks) == 1
+    proof_block = post_tasks[0]
+    assert proof_block["when"] == "not ansible_check_mode"
+    tasks = proof_block["block"]
+    assert "/-/ready" in " ".join(tasks[0]["ansible.builtin.command"]["argv"])
+    assert "/loki/api/v1/query_range" in tasks[1]["ansible.builtin.uri"]["url"]
+    assert tasks[1]["no_log"] is True
+    assert tasks[3]["ansible.builtin.debug"]["msg"] == (
+        "proof: host alloy ok: ready and logs in loki"
+    )
+    assert "no_log" not in tasks[3]
+
+
 def test_every_temporal_signal_reaches_the_host_alloy_and_its_backend() -> None:
     temporal = yaml.safe_load(TEMPORAL_COMPOSE.read_text(encoding="utf-8"))
     server = temporal["services"]["temporal"]
