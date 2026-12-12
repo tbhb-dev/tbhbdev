@@ -554,6 +554,9 @@ def test_nats_rules_report_a_down_server_and_lost_quorum() -> None:
         assert query["datasourceUid"] == "mimir"
         assert threshold["model"]["conditions"][0]["evaluator"]["type"] == comparison
     assert down["data"][1]["model"]["conditions"][0]["evaluator"]["params"] == [0]
+    down_expr = " ".join(down["data"][0]["model"]["expr"].split())
+    assert 'last_over_time(gnatsd_healthz_status{job="nats"}[2d])' in down_expr
+    assert "unless on (host_name)" in down_expr
     quorum_query, quorum_threshold = quorum["data"]
     assert 'jetstream_server_jetstream_disabled{job="nats"} == 0' in " ".join(
         quorum_query["model"]["expr"].split()

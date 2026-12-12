@@ -1242,8 +1242,9 @@ groups:
         annotations:
           summary: "NATS server {{ $labels.host_name }} has been down for 5 minutes."
           description: >-
-            Its health check fails, or no server has sent a sample for 90
-            seconds. Check the nats service and the exporter on the host.
+            Its health check fails, or the host sent a sample in the last 2
+            days but none for 90 seconds. Check the nats service and the
+            exporter on the host.
         data:
           - refId: A
             datasourceUid: mimir
@@ -1254,10 +1255,9 @@ groups:
               expr: >-
                 max by (host_name) (gnatsd_healthz_status{job="nats"}
                   and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
-                or label_replace(vector(1)
-                  unless on() (gnatsd_healthz_status{job="nats"}
-                    and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90),
-                  "host_name", "all", "", "")
+                or (max by (host_name) (last_over_time(gnatsd_healthz_status{job="nats"}[2d])) * 0 + 1)
+                  unless on (host_name) (gnatsd_healthz_status{job="nats"}
+                    and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
           - refId: C
             datasourceUid: __expr__
             model:
