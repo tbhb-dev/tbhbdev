@@ -1,0 +1,74 @@
+"""Install the pinned `tbhbdev-next` release asset beside the agent shims.
+
+The release manifest is checked for the host's platform with `go_asset`, and
+the asset is written to the agent-bin directory only after its bytes match the
+manifest. An install whose binary already has the manifest's digest changes
+nothing.
+"""
+
+import hashlib
+import os
+import platform
+import shutil
+import stat
+import sys
+import urllib.request
+from typing import TYPE_CHECKING
+
+from tbhbdev.gh_app.shim import bin_dir
+from tbhbdev.install import go_asset
+from tbhbdev.install.model import PROG, InstallError
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+NAME = "tbhbdev-next"
+LABEL = "next-binary"
+MODE = 0o755
+RELEASE_URL = (
+    f"https://github.com/tbhb-dev/tbhbdev/releases/download/v{go_asset.GO_RELEASE}"
+)
+TIMEOUT = 60
+
+
+def fetch(url: str) -> bytes:
+    """The bytes at the release URL."""
+    with urllib.request.urlopen(url, timeout=TIMEOUT) as response:  # noqa: S310  # nosec B310
+        return bytes(response.read())
+
+
+def in_place(path: Path, asset: go_asset.Asset) -> bool:
+    """Whether PATH already holds ASSET with its executable mode."""
+    return (
+        path.is_file()
+        and stat.S_IMODE(path.stat().st_mode) == MODE
+        and hashlib.sha256(path.read_bytes()).hexdigest() == asset.sha256
+    )
+
+
+def install_next(*, dry_run: bool) -> int:
+    """Write the release's `tbhbdev-next` for this host unless it is in place."""
+    path = bin_dir() / NAME
+    try:
+        manifest = fetch(f"{RELEASE_URL}/manifest.json").decode()
+        probe = f"{platform.system()} {platform.machine()}"
+        asset = go_asset.select(go_asset.parse_manifest(manifest), probe)
+        if in_place(path, asset):
+            print(f"{LABEL}: {path} is up to date")
+            return 0
+        if dry_run:
+            print(f"{LABEL}: would write {path}")
+            return 0
+        staged = go_asset.stage(
+            asset, fetch(f"{RELEASE_URL}/{asset.name}"), path.parent.parent / "go"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{NAME}.{os.getpid()}.tmp")
+        shutil.copyfile(staged.source, tmp)
+        tmp.chmod(MODE)
+        tmp.replace(path)
+    except (InstallError, OSError, ValueError) as exc:
+        print(f"{PROG}: {LABEL}: cannot install {path}: {exc}", file=sys.stderr)
+        return 1
+    print(f"{LABEL}: wrote {path}")
+    return 0

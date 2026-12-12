@@ -88,6 +88,7 @@ cli_py_library(
         ":config",
         ":designs",
         ":model",
+        ":next_binary",
         ":session",
         ":shims",
         ":version_check",
@@ -194,6 +195,18 @@ cli_py_library(
     deps = [
         ":hooks",
         ":model",
+    ],
+)
+
+cli_py_library(
+    name = "next_binary",
+    srcs = ["next_binary.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":go_asset",
+        ":model",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
     ],
 )
 

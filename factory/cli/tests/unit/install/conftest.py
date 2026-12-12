@@ -1,6 +1,9 @@
 """Temporary repositories and process fixtures for installer tests."""
 
+import hashlib
+import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -9,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 from fake_tool import link_git, write_fake
 
+from tbhbdev.install import go_asset, next_binary
 from tbhbdev.testing.builders.install_world import World, make_repo
 
 if TYPE_CHECKING:
@@ -56,6 +60,26 @@ for i, arg in enumerate(args):
 """
 
 
+NEXT_BYTES = b"next-command"
+NEXT_NAME = "tbhbdev-next_fixture"
+
+
+def fixture_release(url: str) -> bytes:
+    """The manifest and the one asset of a release that suits this host."""
+    row = {
+        "name": NEXT_NAME,
+        "sha256": hashlib.sha256(NEXT_BYTES).hexdigest(),
+        "size": len(NEXT_BYTES),
+        "os": [platform.system()],
+        "cpu": [platform.machine()],
+    }
+    if url == f"{next_binary.RELEASE_URL}/manifest.json":
+        return json.dumps({"version": go_asset.GO_RELEASE, "assets": [row]}).encode()
+    if url == f"{next_binary.RELEASE_URL}/{NEXT_NAME}":
+        return NEXT_BYTES
+    raise FileNotFoundError(url)
+
+
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     prefixes = ("CLAUDE", "CODEX", "ANTIGRAVITY", "GIT_", "PREK", "TBHB_", "TBHBDEV_")
@@ -79,6 +103,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     (tmp_path / "shim_bin").mkdir()
     for name in ("tr", "grep"):
         (tmp_path / "shim_bin" / name).symlink_to(shutil.which(name) or name)
+    monkeypatch.setattr(next_binary, "fetch", fixture_release)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{tmp_path / 'git_dir'}")
     # Keep the generated hook shebang short under Bazel's runfiles tree.
     python = tmp_path / "python"
