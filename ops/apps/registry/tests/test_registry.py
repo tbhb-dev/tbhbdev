@@ -271,6 +271,21 @@ def test_the_proof_play_pulls_by_digest_and_through_each_cache() -> None:
     assert "sha256:[0-9a-f]{64}" in digest
 
 
+def test_the_proof_play_builds_a_layer_without_attestations() -> None:
+    tasks = {t["name"]: t for t in _proof_tasks()}
+    build = tasks["Build the proof image"]["ansible.builtin.command"]
+    argv = build["argv"]
+    assert "--provenance=false" in argv
+    assert "--sbom=false" in argv
+    instructions = [
+        line.strip().split()[0]
+        for line in build["stdin"].splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert "FROM" in instructions
+    assert any(inst in {"COPY", "ADD"} for inst in instructions)
+
+
 def _renew(tmp_path: Path, *, issued: str) -> list[str]:
     tls = tmp_path / "tls"
     tls.mkdir()

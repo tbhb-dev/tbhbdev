@@ -111,11 +111,16 @@
               - --config
               - "{{ registry_proof_config.path }}"
               - build
+              - --provenance=false
+              - --sbom=false
               - --tag
               - "{{ registry_proof_repository }}:proof"
               - "-"
             stdin: |
               FROM scratch
+              COPY <<EOF /proof
+              registry-proof
+              EOF
               LABEL purpose=registry-proof
           changed_when: false
           check_mode: false
