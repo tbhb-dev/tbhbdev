@@ -445,11 +445,26 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
     } | {"web-audit", "web-checks", "web-scope"}
     assert set(jobs) == required | {
         "conclusion",
+        "host-health-release",
         "otlp-metric",
         "publish-go-modules",
         "release-publish",
     }
     assert set(_list(_mapping(jobs["conclusion"])["needs"])) == required
+
+
+def test_ci_host_health_release_rehearses_before_it_publishes() -> None:
+    job = _mapping(_workflow_jobs()["host-health-release"])
+    assert job["if"] == (
+        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+    )
+    steps = {s["name"]: s for s in _workflow_steps(job)}
+    build = str(steps["Build the assets and check their checksums"]["run"])
+    assert "//factory/host-health:release_assets" in build
+    assert "sha256sum --check" in build
+    publish = steps["Tag and publish"]
+    assert "env.PUBLISH == 'true'" in str(publish["if"])
+    assert "git push origin" in str(publish["run"])
 
 
 @pytest.mark.parametrize(("bypass", "status"), [("always", 0), ("never", 1)])
