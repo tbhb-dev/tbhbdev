@@ -90,6 +90,7 @@ cli_py_library(
         ":model",
         ":session",
         ":shims",
+        ":supervise",
         ":version_check",
         "//factory/cli/src/tbhbdev/install/git:hooks",
         "//factory/cli/src/tbhbdev/install/statusline:pin",
@@ -183,6 +184,13 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:hook_input",
     ],
+)
+
+cli_py_library(
+    name = "supervise",
+    srcs = ["supervise.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
 )
 
 cli_py_library(
