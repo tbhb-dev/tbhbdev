@@ -1,0 +1,22 @@
+---
+- name: Bootstrap the Linux signed pull schedule
+  hosts: linux_agent_hosts:nas:ci:ci_deploy:o11y:deploy_agent:postgres:temporal:nats:!windows
+  remote_user: ops
+  gather_facts: false
+  tasks:
+    - name: Build the storage host's Ansible environment
+      ansible.builtin.include_role:
+        name: nas_python
+        tasks_from: pull.yml
+      when: "'nas' in group_names"
+
+    - name: Gather host facts
+      ansible.builtin.setup:
+      when: not (ansible_check_mode and 'nas' in group_names and nas_python_install is changed)
+
+    - name: Install the Linux pull schedule
+      ansible.builtin.include_role:
+        name: host_pull
+        apply:
+          become: true
+      when: ansible_facts.system is defined
