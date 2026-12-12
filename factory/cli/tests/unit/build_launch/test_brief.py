@@ -496,7 +496,7 @@ def test_sections_preserve_preamble_empty_and_repeated_headings() -> None:
             (
                 "usage: example brief check [-h] "
                 "[--profile {build,review,read,scratch}]\n"
-                "                           [--start-branch BRANCH]\n"
+                "                           [--start-branch BRANCH] [--fetch-ref REF]\n"
                 "                           FILE [FILE ...]\n\n"
                 "positional arguments:\n"
                 "  FILE\n\n"
@@ -504,6 +504,7 @@ def test_sections_preserve_preamble_empty_and_repeated_headings() -> None:
                 "  -h, --help            show this help message and exit\n"
                 "  --profile {build,review,read,scratch}\n"
                 "  --start-branch BRANCH\n"
+                "  --fetch-ref REF\n"
             ),
         ),
     ],
@@ -934,3 +935,13 @@ def test_check_takes_the_pre_launch_flags(
     assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
     text = FILLED.replace("Completed", "Update agent/other-pr then.", 1)
     assert len(brief.check(text)) == len(brief.check(text, start_branch="x")) + 1
+
+
+def test_check_accepts_the_launch_fetch_refs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ref = "refs/heads/agent/pr-12"
+    (file := tmp_path / "brief.md").write_text(FILLED + f"\nSee {ref}.\n")
+    assert brief.main(["check", str(file)], PROG) == 1
+    assert f"Add `--fetch-ref {ref}`" in capsys.readouterr().out
+    assert brief.main(["check", "--fetch-ref", ref, str(file)], PROG) == 0

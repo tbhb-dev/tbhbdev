@@ -24,7 +24,7 @@ Rendering a brief stays with the caller.
 The check reads the template name and version from the first line and reports a missing or malformed marker.
 Each problem prints as `FILE:LINE: RULE`, and a rule the brief lacks points at line 1.
 The command exits 1 if any file has a problem.
-`--profile PROFILE` (default `build`) and `--start-branch BRANCH` give the check the launch's profile and start branch, so it checks the brief as the launcher does.
+`--profile PROFILE` (default `build`), `--start-branch BRANCH` and each `--fetch-ref REF` give the check the launch's profile, start branch and fetched refs, so it checks the brief as the launcher does.
 Use `--branch` and `--base` to override the worktree defaults.
 `--push --scan-command CMD` includes the required outgoing scan command supplied by the operator.
 The command must be non-empty and contain no newline or backtick.

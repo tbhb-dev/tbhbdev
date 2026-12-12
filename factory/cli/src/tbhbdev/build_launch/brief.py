@@ -248,7 +248,10 @@ def template_of(text: str) -> tuple[str, str] | None:
 
 
 def check(
-    text: str, profile: Profile = Profile.BUILD, start_branch: str | None = None
+    text: str,
+    profile: Profile = Profile.BUILD,
+    start_branch: str | None = None,
+    fetch_refs: list[str] | None = None,
 ) -> list[str]:
     """Return missing safeguards, placeholders and forbidden instructions."""
     found = sections(text)
@@ -290,7 +293,8 @@ def check(
     )
     problems.extend(check_forbidden(text, found))
     # The launcher refuses these briefs, so the check refuses them first.
-    problems.extend(prompt_launch_problems(text, profile, [], start_branch))
+    refs = fetch_refs or []
+    problems.extend(prompt_launch_problems(text, profile, refs, start_branch))
     return problems
 
 
@@ -320,7 +324,10 @@ def problem_line(text: str, problem: str) -> int:
 
 
 def check_files(
-    files: list[str], profile: Profile = Profile.BUILD, start_branch: str | None = None
+    files: list[str],
+    profile: Profile = Profile.BUILD,
+    start_branch: str | None = None,
+    fetch_refs: list[str] | None = None,
 ) -> int:
     status = 0
     for filename in files:
@@ -332,7 +339,7 @@ def check_files(
             continue
         for warning in branch_warnings(text):
             print(f"warning: {filename}: {warning}")
-        problems = check(text, profile, start_branch)
+        problems = check(text, profile, start_branch, fetch_refs)
         for problem in problems:
             print(f"{filename}:{problem_line(text, problem)}: {problem}")
         if problems:
@@ -401,10 +408,11 @@ def main(argv: list[str], prog: str) -> int:
         "--profile", type=Profile, choices=list(Profile), default=Profile.BUILD
     )
     lint.add_argument("--start-branch", metavar="BRANCH")
+    lint.add_argument("--fetch-ref", action="append", default=[], metavar="REF")
     lint.add_argument("files", nargs="+", metavar="FILE")
     args = parser.parse_args(argv)
     if args.command == "check":
-        return check_files(args.files, args.profile, args.start_branch)
+        return check_files(args.files, args.profile, args.start_branch, args.fetch_ref)
     validate_new_args(args, parser)
     text = render(
         args.run,
