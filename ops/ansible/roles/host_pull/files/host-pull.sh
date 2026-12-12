@@ -13,9 +13,11 @@ trap 'rm -f "$out"' EXIT
 ANSIBLE_CONFIG="$HOST_PULL_CHECKOUT/ops/ansible/ansible.cfg"
 export ANSIBLE_CONFIG
 
+check=false
 set -- ansible-pull -U "$HOST_PULL_REPO" -C "$HOST_PULL_REF" -d "$HOST_PULL_CHECKOUT" \
   -c local -i "$HOST_PULL_NAME," --full --verify-commit -e "@$HOST_PULL_VARS"
 if [ "$HOST_PULL_CHECK" = 1 ]; then
+  check=true
   set -- "$@" --check --diff
 fi
 "$@" "$HOST_PULL_PLAYBOOK" >"$out" 2>&1
@@ -45,7 +47,7 @@ fi
 end=$(date +%s)
 commit=$(git -C "$HOST_PULL_CHECKOUT" rev-parse HEAD 2>/dev/null || true)
 
-printf '{"run":%s,"commit":"%s","ref":"%s","ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s}\n' \
-  "$start" "$commit" "$HOST_PULL_REF" "$ok" "${changed:-0}" "${failed:-0}" "${unreachable:-0}" \
+printf '{"run":%s,"commit":"%s","ref":"%s","check":%s,"ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s}\n' \
+  "$start" "$commit" "$HOST_PULL_REF" "$check" "$ok" "${changed:-0}" "${failed:-0}" "${unreachable:-0}" \
   "$reason" "$((end - start))" >>"$HOST_PULL_LOG"
 exit "$status"

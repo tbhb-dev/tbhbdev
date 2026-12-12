@@ -348,7 +348,7 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
     assert command.main([], "p") == 0
     out = capsys.readouterr().out
     assert f"claude: {settings} is up to date\n" in out
-    assert f"codex: 12 hooks already trusted in {config}\n" in out
+    assert f"codex: 13 hooks already trusted in {config}\n" in out
     assert "wrote" not in out
     assert snapshot == {
         p: (p.read_bytes(), p.stat().st_mtime_ns)
@@ -396,7 +396,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
         for at, group in enumerate(groups)
         for one in group["hooks"]
     ]
-    assert len(ours) == 12
+    assert len(ours) == 13
     state = parsed["hooks"]["state"]
     for event, at, one in ours:
         assert one["timeout"] == hooks.CODEX_TIMEOUT
@@ -448,7 +448,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
     }
     assert command.main([], "p") == 0
     out = capsys.readouterr().out
-    assert f"codex: 12 hooks already trusted in {config}\n" in out
+    assert f"codex: 13 hooks already trusted in {config}\n" in out
     assert "wrote" not in out
     assert config.read_bytes() == first
     assert snapshot == {

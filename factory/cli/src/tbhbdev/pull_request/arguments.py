@@ -35,6 +35,9 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     sub.add_parser(
         "reopen", help="reopen N: reopen a closed pull request"
     ).add_argument("pr", type=int)
+    sub.add_parser(
+        "update-branch", help="update-branch N: merge the base into the PR branch"
+    ).add_argument("pr", type=int)
     sub.add_parser("checks").add_argument("pr", type=int)
     # `tbhbdev pr close` runs in close.py before this parser sees it, so
     # this entry only lists the verb in --help.

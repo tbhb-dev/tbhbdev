@@ -120,7 +120,6 @@ factory/cli/tests/unit/support/test_resolve.py
 factory/cli/tests/unit/support/test_tools_io.py
 factory/cli/tests/unit/test_issue_check.py
 factory/cli/tests/unit/test_issue_export.py
-factory/cli/tests/unit/test_issue_move_touches.py
 factory/cli/tests/unit/test_issue_plan.py
 factory/cli/tests/unit/test_issue_status.py
 factory/cli/tests/unit/test_issue_transfer.py

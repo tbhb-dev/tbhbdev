@@ -25,7 +25,13 @@ from tbhbdev.merge.github import (
     queue_state,
     verify_head,
 )
-from tbhbdev.merge.options import build_parser, edit_args, merge_args, preview
+from tbhbdev.merge.options import (
+    build_parser,
+    disarm_args,
+    edit_args,
+    merge_args,
+    preview,
+)
 from tbhbdev.merge.queue import queue_removal, queue_result
 from tbhbdev.merge.renovate import renovate_body
 from tbhbdev.merge.review_gate import approving_review, caller_refusal, check_run_ids
@@ -37,6 +43,7 @@ from tbhbdev.support.tools import GH
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Sequence
 
     from tbhbdev.merge.evidence import PullRequest
@@ -148,6 +155,25 @@ def set_body(target: str, number: int, body: str) -> int:
     return edited.returncode
 
 
+def disarm(target: str, number: int) -> int:
+    """Turn auto-merge off so the merge queue sees the PR again."""
+    off = write.gh_write("merge-rearm", (target, number), disarm_args(number))
+    if off.returncode:
+        print(off.stdout, end="")
+        print(off.stderr, end="", file=sys.stderr)
+    return off.returncode
+
+
+def check_flags(args: argparse.Namespace) -> None:
+    """Refuse a flag combination that cannot work."""
+    if args.bypass and not args.expect_head:
+        error = f"{REFUSAL}--bypass needs --expect-head"
+        raise SystemExit(error)
+    if args.bypass and args.rearm:
+        error = f"{REFUSAL}--rearm cannot go with --bypass"
+        raise SystemExit(error)
+
+
 def dry_run_text(
     number: int, gh_args: Sequence[str], message: Message, new_body: str | None
 ) -> str:
@@ -188,9 +214,7 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
         "--bypass", action="store_true", help="merge around the queue (--expect-head)"
     )
     args = parser.parse_args(argv)
-    if args.bypass and not args.expect_head:
-        error = f"{REFUSAL}--bypass needs --expect-head"
-        raise SystemExit(error)
+    check_flags(args)
     if not require_git_hooks(os.environ):
         return 1
     number = args.number
@@ -219,5 +243,7 @@ def main(argv: Sequence[str] | None = None, prog: str | None = None) -> int:
         return bypass_merge(request, target, number, caller, message)
     removal = previous_removal if queued else None
     if new_body is not None and (failed := set_body(target, number, new_body)):
+        return failed
+    if args.rearm and (failed := disarm(target, number)):
         return failed
     return write_merge(target, number, gh_args, message, removal)
