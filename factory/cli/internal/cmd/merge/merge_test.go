@@ -6,11 +6,13 @@ package merge_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/tbhbdev/factory/content/attribute"
 	"go.tbhb.dev/tbhbdev/factory/content/kind"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
@@ -56,10 +58,49 @@ func message(t *testing.T, fake *world, title, body string) (write.Sealed, error
 
 	writer := write.Writer{
 		Kinds: &registry, Transport: fake, Schema: nil, Linter: fake, Scanner: fake,
+		Attribute: attribute.Ports{Identity: nil, Trailers: nil},
 	}
-	pull := merge.Pull{Repo: ref.Repo{Owner: "o", Name: "r"}, Number: 7, Title: title, Body: body}
+	pull := merge.Pull{Repo: ref.Repo{Owner: "o", Name: "r"}, Title: title, Body: body, Number: 7}
 
-	return merge.Message(t.Context(), writer, pull)
+	sealed, err := merge.Message(t.Context(), writer, pull)
+	if err != nil {
+		return write.Sealed{}, fmt.Errorf("message: %w", err)
+	}
+
+	return sealed, nil
+}
+
+func golden(t *testing.T, input string) {
+	t.Helper()
+
+	body, err := os.ReadFile(filepath.Clean(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want, err := os.ReadFile(filepath.Clean(strings.TrimSuffix(input, ".body.txt") + ".golden.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fake := new(world)
+
+	sealed, err := message(t, fake, title, string(body))
+	if err != nil {
+		t.Fatalf("Message() error = %v", err)
+	}
+
+	if got := string(sealed.Body()); got != string(want) {
+		t.Errorf("Message() = %q, want %q", got, want)
+	}
+
+	if len(fake.linted) != 1 || strings.Contains(fake.linted[0], "Generated-by") {
+		t.Errorf("lint read %q, want one text without the trailer block", fake.linted)
+	}
+
+	if len(fake.scanned) != 1 || fake.scanned[0] != string(sealed.Body()) {
+		t.Errorf("scan read %q, want the sealed message", fake.scanned)
+	}
 }
 
 func TestMessageGolden(t *testing.T) {
@@ -71,39 +112,9 @@ func TestMessageGolden(t *testing.T) {
 	}
 
 	for _, input := range inputs {
-		name := strings.TrimSuffix(filepath.Base(input), ".body.txt")
-
-		t.Run(name, func(t *testing.T) {
+		t.Run(strings.TrimSuffix(filepath.Base(input), ".body.txt"), func(t *testing.T) {
 			t.Parallel()
-
-			body, err := os.ReadFile(input)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			want, err := os.ReadFile(strings.TrimSuffix(input, ".body.txt") + ".golden.txt")
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			fake := new(world)
-
-			sealed, err := message(t, fake, title, string(body))
-			if err != nil {
-				t.Fatalf("Message() error = %v", err)
-			}
-
-			if got := string(sealed.Body()); got != string(want) {
-				t.Errorf("Message() = %q, want %q", got, want)
-			}
-
-			if len(fake.linted) != 1 || strings.Contains(fake.linted[0], "Generated-by") {
-				t.Errorf("lint read %q, want one text without the trailer block", fake.linted)
-			}
-
-			if len(fake.scanned) != 1 || fake.scanned[0] != string(sealed.Body()) {
-				t.Errorf("scan read %q, want the sealed message", fake.scanned)
-			}
+			golden(t, input)
 		})
 	}
 }

@@ -29,6 +29,7 @@ go_test(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":merge",
+        "//factory/content/attribute",
         "//factory/content/kind",
         "//factory/content/ref",
         "//factory/content/write",

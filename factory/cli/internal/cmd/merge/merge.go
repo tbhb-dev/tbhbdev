@@ -28,12 +28,12 @@ var (
 
 // Pull is the pull request a merge message is built from.
 type Pull struct {
-	Repo   ref.Repo
-	Number int
-	Title  string
+	Repo  ref.Repo
+	Title string
 	// Body is the text of the message body, with the pull request's attribution trailers as its
 	// final paragraph.
-	Body string
+	Body   string
+	Number int
 }
 
 // Message returns the sealed message for merging pull: the title and number as the subject, the
