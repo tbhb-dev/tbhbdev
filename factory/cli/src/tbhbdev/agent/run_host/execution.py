@@ -190,6 +190,7 @@ def prepare_brief(
         if kind == "build" or any(
             line.startswith("Touches:") for line in text.splitlines()
         ):
+            # Only literal path suggestions inform Go brief selection.
             paths.extend(path.partition(":")[0] for path in parse_touches(text))
         prompt += go_sections.render(kind, workspace, paths, tracked.split("\0"))
     if run.request.profile is Profile.REVIEW:
