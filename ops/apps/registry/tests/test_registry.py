@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import stat
 import subprocess
 from pathlib import Path
@@ -111,6 +112,20 @@ def test_the_compose_file_pins_digests_and_limits_the_registry() -> None:
     assert zot["cap_drop"] == ["ALL"]
     assert "ports" not in zot
     assert compose["services"]["lego"]["profiles"] == ["cert"]
+
+
+def test_lego_mounts_its_data_away_from_the_image_binary() -> None:
+    lego = yaml.safe_load(_render("compose.yaml.j2"))["services"]["lego"]
+    mounts = [volume.split(":") for volume in lego["volumes"]]
+    assert all(target != "/lego" for _, target, *_ in mounts)
+    (data_path,) = (
+        target
+        for source, target, *_ in mounts
+        if source == f"{VARS['registry_dir']}/lego"
+    )
+    command = shlex.split(lego["command"][0])
+    assert command[command.index("--path") + 1] == data_path
+    assert f"crt={data_path}/certificates/{VARS['registry_domain']}" in command
 
 
 def test_no_rendered_file_but_the_htpasswd_holds_a_secret() -> None:
