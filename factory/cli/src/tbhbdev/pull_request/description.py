@@ -12,6 +12,7 @@ from tbhbdev.identity.trailers import (
     merge_pr_trailers,
     replace_trailer_fields,
 )
+from tbhbdev.pull_request.metadata import valid_issue_reference
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -28,6 +29,15 @@ OPENED_LINE = re.compile(rf"{OPENED_KEY}: ")
 
 # The line that names the issue note a pull request fixes.
 NOTE_LINE = re.compile(r"Issue note `[^`\n]+`")
+
+ISSUE_KEY = "Issue"
+ISSUE_LINE = re.compile(rf"^{ISSUE_KEY}:[ \t]+(\S+)[ \t]*$")
+
+
+def issue_reference(line: str) -> str | None:
+    """The validated ``owner/repo#N`` from an ``Issue:`` line, or None."""
+    found = ISSUE_LINE.fullmatch(line)
+    return found[1] if found and valid_issue_reference(found[1]) else None
 
 
 def body_of(rendered: Sequence[str]) -> str:

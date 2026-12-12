@@ -29,7 +29,6 @@ cli_py_library(
         ":attribution_schema",
         ":description",
         ":github",
-        ":metadata",
         ":opened",
         ":tools",
         "//factory/cli/src/tbhbdev/identity:attribution",
@@ -175,6 +174,7 @@ cli_py_library(
     pyi_deps = [":draft"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":metadata",
         "//factory/cli/src/tbhbdev/identity:records",
         "//factory/cli/src/tbhbdev/identity:trailers",
         "//factory/cli/src/tbhbdev/identity/commit:grammar",

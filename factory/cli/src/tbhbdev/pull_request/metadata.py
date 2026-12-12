@@ -25,9 +25,6 @@ GITHUB_REMOTE = re.compile(
 
 PR_PAGE = re.compile(rf"https://github\.com/({REPO})/pull/[0-9]+")
 
-ISSUE_KEY = "Issue"
-ISSUE_LINE = re.compile(rf"^{ISSUE_KEY}:[ \t]+(\S+)[ \t]*$")
-
 
 def valid_issue_reference(value: str) -> bool:
     """Check for a qualified GitHub issue reference with a positive number."""
@@ -35,12 +32,6 @@ def valid_issue_reference(value: str) -> bool:
     return bool(
         NAME_WITH_OWNER.fullmatch(repo) and re.fullmatch(r"[1-9][0-9]*", number)
     )
-
-
-def issue_reference(line: str) -> str | None:
-    """The validated ``owner/repo#N`` from an ``Issue:`` line, or None."""
-    found = ISSUE_LINE.fullmatch(line)
-    return found[1] if found and valid_issue_reference(found[1]) else None
 
 
 def target_of_pr(url: object) -> str:

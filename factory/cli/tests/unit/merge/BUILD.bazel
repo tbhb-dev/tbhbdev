@@ -154,7 +154,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/merge:message",
         "//factory/cli/src/tbhbdev/pull_request:body",
         "//factory/cli/src/tbhbdev/pull_request:description",
-        "//factory/cli/src/tbhbdev/pull_request:metadata",
         "//factory/cli/src/tbhbdev/testing/builders:merge_examples",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

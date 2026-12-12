@@ -187,3 +187,22 @@ def test_the_four_parts_are_accepted(part: str) -> None:
         checked, None, [("Generated-by", SONNET)], None, runs
     )
     assert part_of(got, "Generated-by") == part
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("Issue: owner/repo#42", "owner/repo#42"),
+        ("Issue: Owner/repo.name#1", "Owner/repo.name#1"),
+        ("Issue: #42", None),
+        ("Issue: owner/repo#0", None),
+        ("Issue: owner/..#42", None),
+        ("Issue: owner/repo#42 extra", None),
+        ("Issue:owner/repo#42", None),
+        ("Not-Issue: owner/repo#42", None),
+    ],
+)
+def test_issue_reference_parses_valid_issue_lines(
+    line: str, expected: str | None
+) -> None:
+    assert pr_description.issue_reference(line) == expected

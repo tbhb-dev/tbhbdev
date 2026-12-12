@@ -15,8 +15,7 @@ from tbhbdev.merge.message import (
     split_trailers,
 )
 from tbhbdev.pull_request.body import scan
-from tbhbdev.pull_request.description import OPENED_LINE
-from tbhbdev.pull_request.metadata import ISSUE_KEY, issue_reference
+from tbhbdev.pull_request.description import ISSUE_KEY, OPENED_LINE, issue_reference
 from tbhbdev.testing.builders.merge_examples import ASSIST, GEN, OPENED
 
 
@@ -60,6 +59,16 @@ def test_split_issue_ignores_fenced_code_and_middle_lines() -> None:
     rest, issue = split_issue(fenced, LINE, OPENED_LINE, ISSUE_KEY, issue_reference)
     assert issue is None
     assert len(rest) == len(fenced)
+
+    prose, _ = scan("Why.\nIssue: owner/repo#42\n".splitlines(), 1)
+    rest, issue = split_issue(prose, LINE, OPENED_LINE, ISSUE_KEY, issue_reference)
+    assert issue is None
+    assert len(rest) == len(prose)
+
+    only_issue, _ = scan("Issue: owner/repo#42\n".splitlines(), 1)
+    rest, issue = split_issue(only_issue, LINE, OPENED_LINE, ISSUE_KEY, issue_reference)
+    assert issue == "Issue: owner/repo#42"
+    assert rest == []
 
 
 def test_split_issue_refuses_invalid_or_duplicate_issue_lines() -> None:

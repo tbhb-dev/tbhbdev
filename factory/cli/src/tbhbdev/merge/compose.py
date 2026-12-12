@@ -26,8 +26,7 @@ from tbhbdev.pull_request.body import (
     split_blocks,
     trailer_problems,
 )
-from tbhbdev.pull_request.description import OPENED_LINE
-from tbhbdev.pull_request.metadata import ISSUE_KEY, issue_reference
+from tbhbdev.pull_request.description import ISSUE_KEY, OPENED_LINE, issue_reference
 from tbhbdev.pull_request.prose import title_problems
 from tbhbdev.support.tools import GIT, find_tool, run
 

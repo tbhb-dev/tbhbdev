@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.description import (
+    ISSUE_KEY,
     OPENED_KEY,
     body_of,
     commit_messages,
@@ -36,7 +37,6 @@ from tbhbdev.pull_request.description import (
 from tbhbdev.pull_request.description import (
     description as format_description,
 )
-from tbhbdev.pull_request.metadata import ISSUE_KEY
 from tbhbdev.pull_request.tools import GH, GIT
 
 
