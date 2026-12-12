@@ -32,6 +32,7 @@ go_library(
 go_test(
     name = "cli_test",
     srcs = [
+        "delegate_test.go",
         "exit_test.go",
         "export_test.go",
         "root_test.go",
