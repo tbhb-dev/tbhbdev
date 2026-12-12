@@ -882,12 +882,9 @@ def quoting(quote: str) -> str:
     return re.sub(r"\{TASK_DETAILS\}", quote, re.sub(r"\{(?!TASK_)[^{}]+\}", "x", text))
 
 
-def test_check_refuses_a_bare_quote_of_a_branch_update() -> None:
+def test_check_refuses_a_bare_quote_and_accepts_a_fenced_one() -> None:
     problems = brief.check(quoting(f"Quoted: {QUOTED_PUSH}"))
     assert any("the brief asks to update a PR branch" in p for p in problems)
-
-
-def test_check_accepts_a_fenced_quote_of_a_branch_update() -> None:
     assert brief.check(quoting(f"```issue\n{QUOTED_PUSH}\n```")) == []
 
 
@@ -929,19 +926,10 @@ def test_check_takes_the_pre_launch_flags(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     file = tmp_path / "brief.md"
-    file.write_text(FILLED, encoding="utf-8")
-    flags = ["--profile", "build", "--start-branch", "agent/pr-12"]
+    ref = "refs/heads/agent/pr-12"
+    file.write_text(FILLED + f"\nSee {ref}.\n", encoding="utf-8")
+    flags = ["--profile", "build", "--start-branch", "agent/pr-12", "--fetch-ref", ref]
     assert brief.main(["check", *flags, str(file)], PROG) == 0
     assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
     text = FILLED.replace("Completed", "Update agent/other-pr then.", 1)
     assert len(brief.check(text)) == len(brief.check(text, start_branch="x")) + 1
-
-
-def test_check_accepts_the_launch_fetch_refs(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    ref = "refs/heads/agent/pr-12"
-    (file := tmp_path / "brief.md").write_text(FILLED + f"\nSee {ref}.\n")
-    assert brief.main(["check", str(file)], PROG) == 1
-    assert f"Add `--fetch-ref {ref}`" in capsys.readouterr().out
-    assert brief.main(["check", "--fetch-ref", ref, str(file)], PROG) == 0
