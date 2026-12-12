@@ -2,9 +2,11 @@
 description: Environment variable bindings, defaults, owners, secret flags, and planned ports generated from the schema registry.
 generated:
   - role: generated
-    harness: codex
+    harness: codex:0.177.1
     model: openai:gpt-6.2-sol
-    at: "2026-12-11T03:06:37Z"
+    surface: exec
+    session: sha-256-64:9ffd10260487cfc6
+    at: "2026-12-12T20:09:24Z"
 status: stable
 tags: [config, environment]
 title: Environment reference
@@ -119,6 +121,7 @@ type: Reference
 | `TBHBDEV_BAZEL_REAL` | `runtime.bazel_real` | `runtime` | executable path | required | Bazel wrapper | `environment` | No | active |
 | `TBHBDEV_CLI_BUNDLE_SECONDS` | `runtime.cli_bundle_seconds` | `runtime` | seconds | unavailable | agent run handoff | `environment` | No | active |
 | `TBHBDEV_IDENTITY_MODEL` | `runtime.identity_model` | `runtime` | model name | use detected model | identity hook | `environment` | No | active |
+| `TBHBDEV_ISSUE` | `runtime.issue` | `runtime` | qualified issue reference | no issue trailer unless passed by flag | pr create | `environment` | No | active |
 | `TBHBDEV_REQUIRE_IDENTITY` | `runtime.require_identity` | `runtime` | 1 marker | off | identity hook | `environment` | No | active |
 | `TBHBDEV_RUN_LOG` | `runtime.run_log` | `runtime` | path | no run log | hook, pr, command-line tool | `environment` | No | active |
 | `TBHBDEV_RUN_NAME` | `runtime.run_name` | `runtime` | name | no named run | pre-push guard, `gh` shim | `environment` | No | active |

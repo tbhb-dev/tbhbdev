@@ -381,6 +381,75 @@ def test_dry_run_prints_argv_and_body(
     assert not ledgers(world).exists()
 
 
+@pytest.mark.parametrize("flag", [(), ("--issue", "Owner/repo.name#42")])
+def test_create_appends_issue_after_attribution(
+    world: World,
+    capsys: pytest.CaptureFixture[str],
+    agent: dict[str, str],
+    flag: tuple[str, ...],
+) -> None:
+    write_draft(world)
+    env = {**agent, "TBHBDEV_ISSUE": "other/repo#7"}
+    assert run_main("create", "--dry-run", *flag, env=env) == 0
+    issue = "Owner/repo.name#42" if flag else "other/repo#7"
+    assert capsys.readouterr().out.endswith(
+        f"{OPENER}\nAssisted-by: {built(POSTING)}\nIssue: {issue}\n"
+    )
+
+
+def test_create_writes_a_trailer_paragraph_without_attribution(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_draft(world)
+    assert run_main("create", "--dry-run", "--issue", "owner/repo#42") == 0
+    assert capsys.readouterr().out.endswith(
+        "## Verification\n\nv\n\nIssue: owner/repo#42\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("flag", "env"),
+    [
+        (("--issue", "#42"), {"TBHBDEV_ISSUE": "owner/repo#42"}),
+        ((), {"TBHBDEV_ISSUE": "owner/repo#0"}),
+        (("--issue", "owner/..#42"), {}),
+        (("--issue", "owner/repo#42\nInjected: true"), {}),
+    ],
+)
+def test_create_rejects_invalid_issue(
+    world: World,
+    capsys: pytest.CaptureFixture[str],
+    flag: tuple[str, ...],
+    env: dict[str, str],
+) -> None:
+    write_draft(world)
+    assert run_main("create", *flag, env=env) == 1
+    assert "--issue or TBHBDEV_ISSUE must be OWNER/REPO#N" in capsys.readouterr().err
+    assert world.calls("gh") == []
+
+
+@pytest.mark.parametrize("verb", ["check", "create"])
+@pytest.mark.parametrize(
+    "closing",
+    [
+        "fIXes #42",
+        "RESOLVED: Owner/repo.name#7",
+        "Closes https://github.com/a/b/issues/1",
+    ],
+)
+def test_pr_reports_the_closing_reference_line(
+    world: World, capsys: pytest.CaptureFixture[str], verb: str, closing: str
+) -> None:
+    path = write_draft(
+        world, "---\nbase: main\n---\n" + replace_once(BASE, "\nw\n", f"\n{closing}\n")
+    )
+    assert run_main(verb, str(path)) == 1
+    assert (
+        f"{path}:8: GitHub closing references are forbidden" in capsys.readouterr().out
+    )
+    assert world.calls("gh") == []
+
+
 def test_edit(world: World, capsys: pytest.CaptureFixture[str]) -> None:
     write_draft(
         world, "---\nlabels: [bug, docs]\ndraft: true\nbase: main\n---\n" + BASE

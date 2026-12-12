@@ -16,6 +16,7 @@ from tbhbdev.pull_request.body import (
     Problem,
     Section,
     body_facts,
+    closing_ref_problems,
     count_words,
     heading_of,
     is_blank,
@@ -226,7 +227,9 @@ def check_body(
         "facts": {name: [no for no, _ in hits] for name, hits in facts.items() if hits},
     }
     refusals = schema_vet.vet(record, "#PRDraft")
-    return schema_problems(refusals, facts, (blocks, sections, anchor))
+    return schema_problems(
+        refusals, facts, (blocks, sections, anchor)
+    ) + closing_ref_problems(body)
 
 
 def checked_draft(head: DraftHead, problems: Sequence[Problem]) -> Checked:

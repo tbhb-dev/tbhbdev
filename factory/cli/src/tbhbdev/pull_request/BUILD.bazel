@@ -69,7 +69,10 @@ cli_py_library(
     imports = ["../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:fence"],
+    deps = [
+        ":metadata",
+        "//factory/cli/src/tbhbdev/support:fence",
+    ],
 )
 
 cli_py_library(
@@ -103,6 +106,7 @@ cli_py_library(
     name = "command",
     srcs = ["command.py"],
     imports = ["../.."],
+    pyi_deps = [":draft"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":arguments",

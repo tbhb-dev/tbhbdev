@@ -50,6 +50,11 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
             one.add_argument("draft", nargs="?", type=Path, default=DRAFT)
         if name == "create":
             one.add_argument("--dry-run", action="store_true")
+            one.add_argument(
+                "--issue",
+                metavar="OWNER/REPO#N",
+                help="link an issue without closing it (default: TBHBDEV_ISSUE)",
+            )
         if name == "edit":
             one.add_argument("--pr", type=int, required=True)
     return parser
