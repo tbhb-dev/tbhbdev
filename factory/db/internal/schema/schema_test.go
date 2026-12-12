@@ -56,7 +56,9 @@ var (
 	errStatus = errors.New("unexpected status")
 	errDigest = errors.New("digest mismatch")
 
-	imagePin = regexp.MustCompile(`(?m)^FROM \$\{POSTGRES_UPSTREAM\}/library/postgres:19@(sha256:[0-9a-f]{64}) AS builder$`)
+	imagePin = regexp.MustCompile(
+		`(?m)^FROM \$\{POSTGRES_UPSTREAM\}/library/postgres:19@(sha256:[0-9a-f]{64}) AS builder$`,
+	)
 	// The image's own C library and loader stay out: the host supplies them.
 	hostLibs = regexp.MustCompile(`^(ld-linux|lib(c|m|dl|pthread|rt|resolv|util|nsl|nss_[a-z]+))[.-]`)
 )
