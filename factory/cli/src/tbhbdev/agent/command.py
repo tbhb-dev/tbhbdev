@@ -11,7 +11,7 @@ from tbhbdev.agent.driver import dispatch as coordinator
 from tbhbdev.agent.driver.decisions.steering import CLAUDE_UNAVAILABLE
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
-from tbhbdev.agent.run_host import configuration, dispatcher
+from tbhbdev.agent.run_host import configuration
 from tbhbdev.support import arguments as parsing
 
 if TYPE_CHECKING:
@@ -22,7 +22,6 @@ def main(argv: list[str], prog: str) -> int:
     host_commands = {
         "launch": launch_command.main,
         "run": run.main,
-        "run-host": dispatcher.main,
         "send-host": app_server.main,
         "ssh-serve": ssh_serve.main,
         "check-slot": admission.main,
