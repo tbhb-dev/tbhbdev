@@ -136,6 +136,36 @@
         mode: '0700'
       when: agent_account_bazel_remote_cache
 
+# The token file is placed separately, as for the remote cache. Without it the
+# helper stays silent and git fails as it did before.
+- name: Configure git for private tbhb-dev repositories
+  when: not (ansible_check_mode and agent_account_new_user)
+  block:
+    - name: Create the git config directory
+      ansible.builtin.file:
+        path: "{{ agent_account_home }}/.config/git"
+        state: directory
+        owner: '24368'
+        group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+        mode: '0700'
+        follow: false
+
+    - name: Install the tbhb-dev git credential helper
+      ansible.builtin.copy:
+        src: git-credential-helper.sh
+        dest: "{{ agent_account_home }}/.config/git/tbhb-dev-credential-helper"
+        owner: '24368'
+        group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+        mode: '0700'
+
+    - name: Route tbhb-dev HTTPS git credentials to the helper
+      ansible.builtin.template:
+        src: git-config.j2
+        dest: "{{ agent_account_home }}/.config/git/config"
+        owner: '24368'
+        group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+        mode: '0600'
+
 - name: Require single-line agent exec launch public keys
   ansible.builtin.assert:
     that:

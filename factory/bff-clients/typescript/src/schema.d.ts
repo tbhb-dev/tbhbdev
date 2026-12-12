@@ -40,6 +40,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Me: {
+            id: string;
+            login: string;
+        };
         Version: {
             version: string;
             apiVersion: string;
@@ -89,6 +93,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The signed-in user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
             /** @description A session is required. */
             401: {
                 headers: {

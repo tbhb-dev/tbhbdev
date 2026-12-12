@@ -5,7 +5,7 @@
 # codex_cli_activate is true. Never delete an old version here; point
 # the link back at it to roll back.
 codex_cli_account: agent
-codex_cli_version: 0.177.1
+codex_cli_version: 0.177.3
 codex_cli_activate: false
 # The release is openai/codex rust-v<version>. Each key is a release asset's
 # platform: codex-<key>.tar.gz holds one executable, codex-<key>. The digests
@@ -14,17 +14,17 @@ codex_cli_activate: false
 # archives. Trust on the release API: on 2026-12-12 in UTC, the release API
 # digests were read for the rust-v0.177.1 assets (published 2026-12-11).
 codex_cli_sha256:
-  aarch64-apple-darwin: fa0640e9c260af6d9165c773e521c1644d62b9a922eed4c3d4604ba97b9dbc7c
-  x86_64-unknown-linux-musl: 0304e5c3ff83b47a2aa6ba64799b9c5fcbb94ade19c6129afa10b64900e154d5
-  aarch64-unknown-linux-musl: e62e2d1610d6d98aed7885e88f7042f9d77f94dcd4dbf44f6fde35b9ebd58186
+  aarch64-apple-darwin: f6b0aa9a547a3e51c160103e7bc75d5070842e8986d9b134b52d25ee4b70ba34
+  x86_64-unknown-linux-musl: bd983f2a0525cef736287e86eccc741b51867252eea891ecc2967ad6c83e191a
+  aarch64-unknown-linux-musl: 88db59695c8cf9637ae9ac9978e037d969d11c1d862f7e26847af44803746080
 # The release's second asset, codex-code-mode-host-<key>.tar.gz, holds one
 # executable, codex-code-mode-host-<key>. Codex runs it from beside its own
 # executable under the unsuffixed name, so it is pinned and installed with the
 # same version, with a codex-code-mode-host link beside it.
 codex_cli_host_sha256:
-  aarch64-apple-darwin: c9e3fd6ac5d3c0be745680dfeb396dc8ee031296659b49a7bc626da46eefdae8
-  x86_64-unknown-linux-musl: bb7b732c395abb83a985245cd522b42d4c21bbbf6a8efdf236137d211eb6b135
-  aarch64-unknown-linux-musl: 01f0e5dd1dbe0468f259d9069e2cef024edfbc7c0ff1f6bc88469b93b6673b05
+  aarch64-apple-darwin: 088606fb46287cc3e1ee976e4ec15f31c6c9b6e260d7823cc72bd00a5f744cd6
+  x86_64-unknown-linux-musl: f3a06d6cbb093796a7bb05e4fd5bf49830f4f4f7c1ad1370bf3d6a19132512ce
+  aarch64-unknown-linux-musl: 2e90adae0a2d48c4527bb0d66a6cd7cf7d9597ec6c84141777370033cd014dbe
 codex_cli_platform: >-
   {{ 'aarch64-apple-darwin'
   if ansible_facts['system'] == 'Darwin' and ansible_facts['architecture'] in ['arm64', 'aarch64']

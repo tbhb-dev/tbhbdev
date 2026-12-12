@@ -149,6 +149,7 @@ ops_py_test(
 
 HOST_AND_SERVICES_TESTS = [
     "test_agent_account_bazel_remote_cache.py",
+    "test_agent_account_git_credentials.py",
     "test_agent_account_sweep_schedule.py",
     "test_agent_reconverge.py",
     "test_agent_workspace_clone.py",

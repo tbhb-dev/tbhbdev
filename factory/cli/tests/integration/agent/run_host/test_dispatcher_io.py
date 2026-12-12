@@ -51,6 +51,7 @@ def test_run_host_refuses_when_host_has_zero_slots(config_file: Path) -> None:
     arguments = ["example", "--host", "example-linux"]
     assert host_dispatcher.main(arguments, "run-host") == 200
     assert files.path("exit_code").read_text() == "200\n"
+    assert files.path("phase").read_text() == "ended"
     assert "max_concurrent_runs=0" in files.path("log").read_text()
 
 
