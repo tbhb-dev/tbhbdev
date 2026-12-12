@@ -11,7 +11,7 @@ WORKSPACE = next(
 )
 
 
-def _condition(job: dict) -> str:
+def _condition(job: dict[str, object]) -> str:
     return " ".join(str(job["if"]).split())
 
 
