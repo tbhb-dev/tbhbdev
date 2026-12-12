@@ -1,0 +1,39 @@
+---
+- name: apply | Check the Change ID
+  ansible.builtin.assert:
+    that: host_changes_entry.id is match('^[a-z0-9][a-z0-9-]*$')
+    quiet: true
+
+- name: apply | Check for a completion marker
+  ansible.builtin.stat:
+    path: "{{ host_changes_state_dir }}/{{ host_changes_entry.id }}"
+  register: host_changes_marker
+
+- name: apply | Apply an unfinished Change
+  when: not host_changes_marker.stat.exists
+  block:
+    - name: apply | Run the Change tasks
+      ansible.builtin.include_tasks: "changes/{{ host_changes_entry.id }}.yml"
+
+    - name: apply | Finish the Change handlers
+      ansible.builtin.meta: flush_handlers
+
+    - name: apply | Record completion after applying the Change
+      when: not ansible_check_mode
+      block:
+        - name: apply | Create the Change marker directory
+          ansible.builtin.file:
+            path: "{{ host_changes_state_dir }}"
+            state: directory
+            mode: "0700"
+
+        - name: apply | Write the Change marker
+          ansible.builtin.copy:
+            dest: "{{ host_changes_state_dir }}/{{ host_changes_entry.id }}"
+            content: ""
+            mode: "0600"
+
+- name: apply | Report Change completion to the pull wrapper
+  ansible.builtin.debug:
+    msg: "host-pull change complete {{ host_changes_entry.id }}"
+  when: not ansible_check_mode

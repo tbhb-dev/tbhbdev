@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Apply queued one-time Changes on the local host
+    options:
+      host_changes_targets:
+        type: list
+        elements: str
+        description: Change targets for this host. Defaults to linux or macos.

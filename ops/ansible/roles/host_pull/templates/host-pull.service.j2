@@ -4,7 +4,7 @@ Description=Pull the signed {{ host_pull_ref }} ref and converge this host
 [Service]
 Type=oneshot
 User={{ host_pull_account }}
-Environment=HOST_PULL_NAME={{ inventory_hostname }}
+Environment=HOST_PULL_NAME={{ ansible_facts.hostname }}
 Environment=HOST_PULL_REPO={{ host_pull_repo }}
 Environment=HOST_PULL_REF={{ host_pull_ref }}
 Environment=HOST_PULL_PLAYBOOK={{ host_pull_playbook }}
@@ -13,5 +13,9 @@ Environment=HOST_PULL_CHECK={{ 1 if host_pull_check else 0 }}
 Environment=HOST_PULL_CHECKOUT=/var/lib/host-pull/checkout
 Environment=HOST_PULL_LOG=/var/log/host-pull/host-pull.jsonl
 Environment=GNUPGHOME=/var/lib/host-pull/gnupg
-ExecStart=/usr/bin/flock /run/lock/host-pull.lock /usr/local/sbin/host-pull
+{% if 'nas' in group_names %}
+Environment="PATH={{ ansible_python_interpreter | dirname }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment="ANSIBLE_PYTHON_INTERPRETER={{ ansible_python_interpreter }}"
+{% endif %}
+ExecStart=/usr/bin/flock {{ host_pull_state_dir }}/run.lock {{ host_pull_wrapper_dir }}/host-pull
 TimeoutStartSec=50min

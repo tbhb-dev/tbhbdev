@@ -1,0 +1,3 @@
+---
+host_changes_queue: []
+host_changes_state_dir: "{{ '/var/db' if ansible_facts.system == 'Darwin' else '/var/lib' }}/host-changes"

@@ -1,10 +1,39 @@
 ---
-# Entry playbook of the Linux hosts that pull. ansible-pull runs it with a
-# one-host inventory, so `all` is this host. Add only roles that touch this
-# host: no reboots, and no plays that reach other hosts.
 - name: Converge this Linux host from its pulled checkout
   hosts: all
-  gather_facts: true
+  connection: local
+  gather_facts: false
   become: true
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  pre_tasks:
+    - name: Gather local facts without escalating privileges
+      ansible.builtin.setup:
+      become: false
+
   roles:
-    - host_pull
+    # DSM uses the managed interpreter for fact gathering. The agent roles
+    # require Ubuntu and run on the servers and service VMs.
+    - role: agent_account
+      when: ansible_facts.distribution == 'Ubuntu'
+    - role: agent_reconverge
+      when: ansible_facts.distribution == 'Ubuntu'
+    - role: codex_cli
+      vars:
+        codex_cli_activate: true
+      when: ansible_facts.distribution == 'Ubuntu'
+    - role: cue_cli
+      when: ansible_facts.distribution == 'Ubuntu'
+    - role: claude_code
+      when: ansible_facts.distribution == 'Ubuntu'
+    - role: agy_cli
+      vars:
+        agy_cli_activate: true
+      when: ansible_facts.distribution == 'Ubuntu'
+    - role: agent_harness
+      when: ansible_facts.distribution == 'Ubuntu'
+
+  post_tasks:
+    - name: Apply one-time host Changes
+      ansible.builtin.import_role:
+        name: host_changes

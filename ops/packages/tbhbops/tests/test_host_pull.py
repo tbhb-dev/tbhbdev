@@ -6,8 +6,11 @@ import configparser
 import json
 import os
 import plistlib
+import shutil
 import subprocess
+import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import jinja2
 import yaml
@@ -16,8 +19,10 @@ ROOT = next(path for path in Path(__file__).parents if (path / "ansible").is_dir
 ROLE = ROOT / "ansible/roles/host_pull"
 ROLES = ROOT / "ansible/roles"
 PLAYBOOK = ROOT / "ansible/playbooks/pull-linux.yml"
+LINUX_BOOTSTRAP = ROOT / "ansible/playbooks/host-pull-linux.yml"
 MACOS_PLAYBOOK = ROOT / "ansible/playbooks/pull-macos.yml"
 MACOS_BOOTSTRAP = ROOT / "ansible/playbooks/host-pull-macos.yml"
+CHANGE_PROOF = ROOT / "ansible/playbooks/change-proof.yml"
 WRAPPER = ROLE / "files/host-pull.sh"
 GATE_SCRIPT = ROOT / "ansible/scripts/canary-gate.sh"
 DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
@@ -36,9 +41,13 @@ def render(name: str, **variables: object) -> str:
     environment = jinja2.Environment(
         undefined=jinja2.StrictUndefined, keep_trailing_newline=True
     )
+    environment.filters["dirname"] = os.path.dirname
     template = (ROLE / "templates" / name).read_text(encoding="utf-8")
     role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text(encoding="utf-8"))
-    inputs = {"ansible_facts": {"system": "Linux"}, "inventory_hostname": "canary-a"}
+    inputs = {
+        "ansible_facts": {"system": "Linux", "hostname": "canary-a"},
+        "group_names": [],
+    }
     values = DEFAULTS | role_vars | inputs | variables
     for key, value in values.items():
         if isinstance(value, str):
@@ -72,7 +81,12 @@ def refusals(playbook: Path) -> list[str]:
         problems += [
             f"{playbook.name}: play key {key}" for key in CROSS_HOST_KEYS & play.keys()
         ]
-        for role in role_names(play):
+        post_roles = [
+            task["ansible.builtin.import_role"]["name"]
+            for task in tasks_of(play.get("post_tasks"))
+            if "ansible.builtin.import_role" in task
+        ]
+        for role in role_names(play) + post_roles:
             texts += [
                 (str(path.relative_to(ROLES)), path.read_text(encoding="utf-8"))
                 for path in sorted((ROLES / role).rglob("*.yml"))
@@ -127,7 +141,7 @@ def test_timer_runs_the_wrapper_under_flock() -> None:
     service = configparser.ConfigParser(interpolation=None, strict=False)
     service.read_string(render("host-pull.service.j2"))
     assert service["Service"]["execstart"] == (
-        "/usr/bin/flock /run/lock/host-pull.lock /usr/local/sbin/host-pull"
+        "/usr/bin/flock /var/lib/host-pull/run.lock /usr/local/sbin/host-pull"
     )
     timer = configparser.ConfigParser()
     timer.read_string(render("host-pull.timer.j2"))
@@ -136,6 +150,35 @@ def test_timer_runs_the_wrapper_under_flock() -> None:
         "randomizeddelaysec": "300",
         "persistent": "true",
     }
+
+
+def test_linux_timer_defaults_to_stable_and_canary_can_pull_candidate() -> None:
+    assert "Environment=HOST_PULL_REF=stable\n" in render("host-pull.service.j2")
+    assert "Environment=HOST_PULL_REF=candidate\n" in render(
+        "host-pull.service.j2", host_pull_ref="candidate"
+    )
+
+
+def test_storage_timer_uses_managed_python_even_for_git_checkout() -> None:
+    python = "/home/ops/.local/bin/python3.14"
+    unit = render(
+        "host-pull.service.j2", group_names=["nas"], ansible_python_interpreter=python
+    )
+    assert 'Environment="PATH=/home/ops/.local/bin:' in unit
+    assert f'Environment="ANSIBLE_PYTHON_INTERPRETER={python}"' in unit
+
+
+def test_storage_bootstraps_ansible_before_installing_the_schedule() -> None:
+    (play,) = yaml.safe_load(LINUX_BOOTSTRAP.read_text(encoding="utf-8"))
+    assert play["gather_facts"] is False
+    storage, setup, schedule = play["tasks"]
+    assert storage["ansible.builtin.include_role"] == {
+        "name": "nas_python",
+        "tasks_from": "pull.yml",
+    }
+    assert storage["when"] == "'nas' in group_names"
+    assert "ansible.builtin.setup" in setup
+    assert schedule["ansible.builtin.include_role"]["name"] == "host_pull"
 
 
 def test_macos_daemon_runs_the_wrapper_hourly_as_ops() -> None:
@@ -168,7 +211,6 @@ def test_macos_plays_guard_the_invoker_before_gathering_facts() -> None:
 
 
 def test_macos_entry_playbook_limits_convergence_to_agent_and_harness() -> None:
-    assert refusals(MACOS_PLAYBOOK) == []
     (play,) = yaml.safe_load(MACOS_PLAYBOOK.read_text(encoding="utf-8"))
     expected = "agent_account agent_reconverge codex_cli cue_cli claude_code agy_cli agent_harness"
     assert role_names(play) == expected.split()
@@ -298,6 +340,181 @@ def test_failed_play_logs_play_counts(tmp_path: Path) -> None:
     )
 
 
+def test_wrapper_reports_completed_changes_only_for_a_successful_apply(
+    tmp_path: Path,
+) -> None:
+    output = (
+        """echo '    "msg": "host-pull change complete sample-change"'\n"""
+        """echo '    "msg": "host-pull change complete second-change"'\n"""
+        'echo "canary-a : ok=3 changed=1 unreachable=0 failed=0"'
+    )
+    for key, check, status, expected in (
+        ("apply", False, 0, ["sample-change", "second-change"]),
+        ("preview", True, 0, []),
+        ("failure", False, 2, []),
+    ):
+        run_dir = tmp_path / key
+        run_dir.mkdir()
+        _, _, lines = run_wrapper(run_dir, f"{output}\nexit {status}", check=check)
+        assert lines[0]["changes"] == expected
+
+
+def test_change_retries_until_complete_and_runs_once_per_target(tmp_path: Path) -> None:
+    role = tmp_path / "roles/host_changes"
+    shutil.copytree(ROLES / "host_changes", role)
+    (role / "vars/main.yml").write_text(
+        "host_changes_queue:\n  - id: sample-change\n    targets: [canary]\n",
+        encoding="utf-8",
+    )
+    tasks = role / "tasks/changes"
+    tasks.mkdir()
+    (tasks / "sample-change.yml").write_text(
+        """- name: Apply the test change
+  ansible.builtin.copy:
+    content: applied
+    dest: "{{ test_change_result }}"
+    mode: '0600'
+- name: Verify the test change
+  ansible.builtin.assert:
+    that: test_change_ready
+""",
+        encoding="utf-8",
+    )
+    playbook = tmp_path / "pull.yml"
+    playbook.write_text(
+        "- hosts: all\n  gather_facts: false\n  roles: [host_changes]\n",
+        encoding="utf-8",
+    )
+    result = tmp_path / "result"
+    state = tmp_path / "state"
+    marker = state / "sample-change"
+
+    def pull(target: str, *, ready: bool = True, preview: bool = False) -> str:
+        extra_vars = {
+            "ansible_python_interpreter": sys.executable,
+            "host_changes_targets": [target],
+            "host_changes_state_dir": str(state),
+            "test_change_result": str(result),
+            "test_change_ready": ready,
+        }
+        run = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "ansible.cli.playbook",
+                "-i",
+                "test-host,",
+                "-c",
+                "local",
+                "-e",
+                json.dumps(extra_vars),
+                *(["--check"] if preview else []),
+                str(playbook),
+            ],
+            cwd=tmp_path,
+            env=os.environ
+            | {
+                "ANSIBLE_CONFIG": str(ROOT / "ansible/ansible.cfg"),
+                "ANSIBLE_LOCAL_TEMP": str(tmp_path / "local-tmp"),
+                "ANSIBLE_REMOTE_TEMP": str(tmp_path / "remote-tmp"),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (run.returncode == 0) is ready, run.stdout + run.stderr
+        return run.stdout
+
+    proof = '    "msg": "host-pull change complete sample-change"'
+    assert proof not in pull("stable")
+    assert proof not in pull("canary", preview=True)
+    assert not result.exists()
+    assert proof not in pull("canary", ready=False)
+    assert result.read_text(encoding="utf-8") == "applied"
+    assert not marker.exists()
+    assert proof in pull("canary")
+    assert marker.is_file()
+    result.unlink()
+    assert proof in pull("canary")
+    assert not result.exists()
+
+
+def test_change_proof_queries_loki_for_every_target(tmp_path: Path) -> None:
+    inventory = tmp_path / "inventory"
+    inventory.write_text("[o11y]\nproof-host\n", encoding="utf-8")
+    docker = tmp_path / "docker"
+    docker.write_text(
+        "#!/bin/sh\n"
+        "for arg do url=$arg; done\n"
+        'printf "%s\\n" "$url" >>"$PROOF_QUERIES"\n'
+        'case "$url" in\n'
+        '  *other-host*) printf "%s\\n" "$OTHER_HOST_RESULT";;\n'
+        '  *) printf "%s\\n" "$TARGET_HOST_RESULT";;\n'
+        "esac\n",
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    queries = tmp_path / "queries"
+    start = "2026-12-12T00:00:00Z"
+    response = json.dumps(
+        {"data": {"result": [{"values": [["42", '{"commit":"sample-commit"}']]}]}}
+    )
+    extra_vars = {
+        "ansible_become": False,
+        "ansible_python_interpreter": sys.executable,
+        "change_proof_hosts": ["target-host", "other-host"],
+        "change_proof_id": "sample-change",
+        "change_proof_since": start,
+        "o11y_root": str(tmp_path),
+    }
+    (tmp_path / "current").mkdir()
+    cmd = [
+        sys.executable,
+        "-m",
+        "ansible.cli.playbook",
+        "-i",
+        str(inventory),
+        "-c",
+        "local",
+        "-e",
+        json.dumps(extra_vars),
+        "--check",
+        str(CHANGE_PROOF),
+    ]
+    env = os.environ | {
+        "ANSIBLE_CONFIG": str(ROOT / "ansible/ansible.cfg"),
+        "ANSIBLE_LOCAL_TEMP": str(tmp_path / "local-tmp"),
+        "ANSIBLE_REMOTE_TEMP": str(tmp_path / "remote-tmp"),
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "PROOF_QUERIES": str(queries),
+        "TARGET_HOST_RESULT": response,
+    }
+    for other_response, expected_status in (
+        (response, 0),
+        ('{"data":{"result":[]}}', 2),
+    ):
+        run = subprocess.run(
+            cmd,
+            env=env | {"OTHER_HOST_RESULT": other_response},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert run.returncode == expected_status, run.stdout + run.stderr
+        assert "PROOF change PASS sample-change target-host" in run.stdout
+    assert "PROOF change FAIL sample-change other-host" in run.stdout
+    urls = queries.read_text(encoding="utf-8").splitlines()
+    assert len(urls) == 4
+    for host, url in zip(("target-host", "other-host") * 2, urls, strict=True):
+        assert url.startswith("http://loki:3100/loki/api/v1/query_range?")
+        params = parse_qs(urlparse(url).query)
+        assert params["start"] == [start]
+        (query,) = params["query"]
+        assert f'| host="{host}"' in query
+        assert '| pull_ok="true" | pull_check="false"' in query
+        assert '| change_ids=~`.*"sample-change".*`' in query
+
+
 def test_host_reads_only_its_own_vars_file(tmp_path: Path) -> None:
     _, argv, _ = run_wrapper(tmp_path, "true")
     extra_vars = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-e"]
@@ -324,7 +541,33 @@ def test_other_hosts_values_stay_out_of_the_run(tmp_path: Path) -> None:
 
 
 def test_entry_playbook_has_no_reboots_or_cross_host_plays() -> None:
-    assert refusals(PLAYBOOK) == []
+    for entry in (PLAYBOOK, MACOS_PLAYBOOK):
+        assert refusals(entry) == []
+        (play,) = yaml.safe_load(entry.read_text(encoding="utf-8"))
+        (apply_changes,) = play["post_tasks"]
+        assert apply_changes["ansible.builtin.import_role"] == {"name": "host_changes"}
+
+
+def test_linux_entry_uses_local_python_and_limits_roles_to_ubuntu() -> None:
+    (play,) = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))
+    assert play["connection"] == "local"
+    assert play["vars"]["ansible_python_interpreter"] == "{{ ansible_playbook_python }}"
+    assert play["gather_facts"] is False
+    (setup,) = play["pre_tasks"]
+    assert "ansible.builtin.setup" in setup
+    assert setup["become"] is False
+    assert role_names(play) == [
+        "agent_account",
+        "agent_reconverge",
+        "codex_cli",
+        "cue_cli",
+        "claude_code",
+        "agy_cli",
+        "agent_harness",
+    ]
+    assert {role["when"] for role in play["roles"]} == {
+        "ansible_facts.distribution == 'Ubuntu'"
+    }
 
 
 def test_refusals_catch_reboots_and_cross_host_plays(tmp_path: Path) -> None:

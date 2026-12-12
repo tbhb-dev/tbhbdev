@@ -56,7 +56,19 @@ if [ -n "$commit" ] && [ "$commit" = "$prev_commit" ] && [ "${changed:-0}" -gt 0
   drift=true
 fi
 
-printf '{"run":%s,"commit":"%s","ref":"%s","check":%s,"ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s,"drift":%s}\n' \
+changes=""
+if [ "$ok" = true ] && [ "$check" = false ]; then
+  changes=$(awk '
+    /^[[:space:]]*"msg": "host-pull change complete [a-z0-9][a-z0-9-]*"$/ {
+      sub(/.* complete /, "")
+      sub(/"$/, "")
+      printf "%s\"%s\"", separator, $0
+      separator = ","
+    }
+  ' "$out")
+fi
+
+printf '{"run":%s,"commit":"%s","ref":"%s","check":%s,"ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s,"drift":%s,"changes":[%s]}\n' \
   "$start" "$commit" "$HOST_PULL_REF" "$check" "$ok" "${changed:-0}" "${failed:-0}" "${unreachable:-0}" \
-  "$reason" "$((end - start))" "$drift" >>"$HOST_PULL_LOG"
+  "$reason" "$((end - start))" "$drift" "$changes" >>"$HOST_PULL_LOG"
 exit "$status"

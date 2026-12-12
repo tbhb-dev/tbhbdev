@@ -1,0 +1,8 @@
+---
+- name: Process Changes targeting this host
+  ansible.builtin.include_tasks: apply.yml
+  loop: "{{ host_changes_queue }}"
+  loop_control:
+    loop_var: host_changes_entry
+    label: "{{ host_changes_entry.id }}"
+  when: host_changes_entry.targets | intersect(host_changes_targets) | length > 0

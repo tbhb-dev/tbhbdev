@@ -1,0 +1,2 @@
+---
+host_changes_targets: "{{ ['macos' if ansible_facts.system == 'Darwin' else 'linux'] }}"

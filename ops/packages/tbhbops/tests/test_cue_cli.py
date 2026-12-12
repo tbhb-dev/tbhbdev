@@ -18,6 +18,7 @@ AGENT_PLAYBOOKS = [
     "agent-accounts.yml",
     "lab-hosts.yml",
     "lab-macos.yml",
+    "pull-linux.yml",
     "pull-macos.yml",
 ]
 PLATFORMS = {"darwin_arm64", "linux_amd64", "linux_arm64"}

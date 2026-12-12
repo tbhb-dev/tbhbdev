@@ -5,7 +5,7 @@
   gather_facts: false
   become: true
   pre_tasks:
-    - name: Require operations to manage only the local agent account
+    - name: Require ops and limit account convergence to the local agent
       ansible.builtin.assert:
         that:
           - lookup('ansible.builtin.pipe', '/usr/bin/id -un') == 'ops'
@@ -20,7 +20,7 @@
           - cue_cli_account | default('agent') == 'agent'
           - claude_code_account | default('agent') == 'agent'
           - agy_cli_account | default('agent') == 'agent'
-        fail_msg: Run this play as ops for the local agent account only.
+        fail_msg: Run as ops with the local agent account as the convergence target.
         quiet: true
 
     - name: Gather host facts
@@ -38,3 +38,8 @@
       vars:
         agy_cli_activate: true
     - agent_harness
+
+  post_tasks:
+    - name: Apply one-time host Changes
+      ansible.builtin.import_role:
+        name: host_changes
