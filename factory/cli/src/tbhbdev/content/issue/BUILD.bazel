@@ -235,7 +235,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":read",
-        ":read_graphql",
         ":read_snapshot",
         "//factory/cli/src/tbhbdev/content:issues",
         "//factory/cli/src/tbhbdev/support:json",
