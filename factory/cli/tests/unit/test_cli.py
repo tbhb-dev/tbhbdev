@@ -443,7 +443,6 @@ def test_vault_write_without_request_id_preserves_previous_id(
     [
         pytest.param(("update", "title", True), id="title-vale"),
         pytest.param(("update", "title", False), id="title-secret"),
-        pytest.param(("comment", "body", False), id="body-secret"),
     ],
 )
 def test_vault_refuses_text_before_writing(
@@ -469,7 +468,7 @@ def test_vault_refuses_text_before_writing(
     assert cli.main(["issue", verb, "2", f"--{field}", text, "--if-sha", digest]) == 1
     assert "Issue text refused." in capsys.readouterr().err
     assert note.read_bytes() == before
-    vale.assert_called_once_with(text if field == "title" else None)
+    vale.assert_called_once_with(text)
     if vale_refusal:
         scan.assert_not_called()
     else:
@@ -505,7 +504,6 @@ def test_github_close_dry_run_validates_without_patching(
     "case",
     [
         ("update", ["--title", "Renamed"], b'title: "Renamed"\r\nstate: closed'),
-        ("comment", ["--body", "One comment"], b"One comment"),
         ("reopen", [], b"state: open\r\n"),
     ],
 )
@@ -531,9 +529,6 @@ def test_writer_selects_one_store(
     mocker.patch("tbhbdev.issue_title.visibility", autospec=True, return_value="PUBLIC")
     mocker.patch("tbhbdev.issue_title.content.check_text", autospec=True)
     mocker.patch("tbhbdev.issue_title.pr_prose.lint", autospec=True, return_value=[])
-    comment = mocker.patch(
-        "tbhbdev.issue.content.add_comment", autospec=True, return_value={"id": 7}
-    )
     client.rest.return_value = {"state": "closed"}
     command = ["issue", verb, issue_id, *flags]
 
@@ -544,7 +539,6 @@ def test_writer_selects_one_store(
     assert note.read_bytes() == before
     assert flock.call_count == 2
     client.rest.assert_not_called()
-    comment.assert_not_called()
 
     digest = sha256(before).hexdigest()
     checked = [*command, "--if-sha", digest, "--request-id", "req-1"]
@@ -564,11 +558,8 @@ def test_writer_selects_one_store(
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
     assert cli.main(command) == 0
     assert note.read_bytes() == after
-    if verb == "comment":
-        comment.assert_called_once()
-    else:
-        payload = {"title": "Renamed"} if verb == "update" else {"state": "open"}
-        client.rest.assert_any_call("PATCH", "/repos/example/demo/issues/2", payload)
+    payload = {"title": "Renamed"} if verb == "update" else {"state": "open"}
+    client.rest.assert_any_call("PATCH", "/repos/example/demo/issues/2", payload)
 
 
 def test_github_title_update_refuses_a_vale_error_before_any_request(
