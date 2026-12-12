@@ -4,8 +4,7 @@ from typing import TYPE_CHECKING
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cli
-from tbhbdev.issue import command as issue
+from tbhbdev import cli, issue
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue.decision_validity import Change

@@ -3,8 +3,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tbhbdev import cli
-from tbhbdev.issue import command as issue
+from tbhbdev import cli, issue
 
 if TYPE_CHECKING:
     from pathlib import Path

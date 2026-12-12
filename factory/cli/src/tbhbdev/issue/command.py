@@ -14,8 +14,7 @@ from tempfile import TemporaryDirectory
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
-from tbhbdev import userconfig
-from tbhbdev.content import issue_check, issue_import, issue_status
+from tbhbdev import issue_check, issue_import, issue_status, userconfig
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet

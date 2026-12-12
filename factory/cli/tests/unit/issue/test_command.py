@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cli
-from tbhbdev.content import issue_import
+from tbhbdev import cli, issue_import
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -10,7 +10,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 
-from tbhbdev.content import issue_status
+from tbhbdev import issue_status
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:

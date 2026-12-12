@@ -83,14 +83,12 @@ unmatched_ignore_imports_alerting = "error"
 layers = [
   "tbhbdev.cli | tbhbdev.testing",
   "tbhbdev.admin | tbhbdev.issue | tbhbdev.secret",
-  "tbhbdev.content.issue_check",
   "tbhbdev.agent | tbhbdev.bazel | tbhbdev.build_launch | tbhbdev.gh_app | tbhbdev.guard | tbhbdev.host | tbhbdev.identity | tbhbdev.install | tbhbdev.merge | tbhbdev.monorepo | tbhbdev.pull_request | tbhbdev.repo | tbhbdev.review | tbhbdev.run_telemetry | tbhbdev.scan_config | tbhbdev.secrets | tbhbdev.session_archive",
   "tbhbdev.content.issue : tbhbdev.content.issue_client : tbhbdev.content.issues : tbhbdev.content.org_fields : tbhbdev.content.task_parent",
   "tbhbdev.adr_decision",
   "tbhbdev.config",
   "tbhbdev.run_log | tbhbdev.runner | tbhbdev.userconfig | tbhbdev.secrets_connect | tbhbdev.telemetry | tbhbdev.gh_agent | tbhbdev.plugins | tbhbdev.content.decision_record | tbhbdev.content.pull_request | tbhbdev.content.review | tbhbdev.content.vet | tbhbdev.cue_runtime",
-  "tbhbdev.version | tbhbdev.content.issue_import | tbhbdev.content.issue_link | tbhbdev.pinned_tools | tbhbdev.userconfig_model",
-  "tbhbdev.content.issue_status",
+  "tbhbdev.version | tbhbdev.issue_import | tbhbdev.pinned_tools | tbhbdev.userconfig_model",
   "tbhbdev.content.model",
   "tbhbdev.support",
 ]
@@ -234,7 +232,7 @@ ignore_imports = [
   "tbhbdev.pull_request.hook -> tbhbdev.identity.codex.payload",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.models",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.payload",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.content.issue_check",
+  "tbhbdev.pull_request.issue_creation -> tbhbdev.issue_check",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.antigravity.session",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.attribution",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.models",
@@ -739,8 +737,6 @@ max-complexity = 15
 "tests/unit/agent/test_shims.py" = ["TID251"]
 "tests/unit/agent/test_sweep_io.py" = ["TID251"]
 "tests/unit/content/test_decision_record.py" = ["TID251"]
-"tests/unit/content/test_issue_check.py" = ["TID251"]
-"tests/unit/content/test_issue_status.py" = ["TID251"]
 "tests/unit/content/test_issues.py" = ["TID251"]
 "tests/unit/content/test_org_fields.py" = ["TID251"]
 "tests/unit/guard/gh_pr/test_command.py" = ["TID251"]
@@ -761,7 +757,9 @@ max-complexity = 15
 "tests/unit/support/test_ssh.py" = ["TID251"]
 "tests/unit/test_cli.py" = ["TID251"]
 "tests/unit/test_command.py" = ["TID251"]
+"tests/unit/test_issue_check.py" = ["TID251"]
 "tests/unit/test_issue_export.py" = ["TID251"]
+"tests/unit/test_issue_status.py" = ["TID251"]
 "tests/unit/test_issue_transfer.py" = ["TID251"]
 "tests/unit/test_secrets.py" = ["TID251"]
 "tests/unit/test_telemetry.py" = ["TID251"]

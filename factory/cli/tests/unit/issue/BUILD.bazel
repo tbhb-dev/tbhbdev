@@ -40,7 +40,7 @@ cli_py_test(
     imports = ["../.."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:issue_import",
+        "//factory/cli/src/tbhbdev:issue_import",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
@@ -64,6 +64,7 @@ cli_py_test(
     name = "test_move_touches",
     srcs = ["test_move_touches.py"],
     imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
         "//factory/cli/src/tbhbdev/content:issue_client",

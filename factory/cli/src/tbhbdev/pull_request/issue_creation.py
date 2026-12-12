@@ -8,8 +8,9 @@ import sys
 from typing import cast
 from uuid import UUID, uuid4
 
-from tbhbdev.content import issue_check, task_parent
+from tbhbdev import issue_check
 from tbhbdev.content import issues as content
+from tbhbdev.content import task_parent
 from tbhbdev.content.issue_client import GitHubClient, visibility
 from tbhbdev.content.issues import _outgoing_body, issue_create, issue_journal
 from tbhbdev.pull_request import close

@@ -8,8 +8,8 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from tbhbdev import cli
-from tbhbdev.content import issue_client, issue_status, issues
+from tbhbdev import cli, issue_status
+from tbhbdev.content import issue_client, issues
 from tbhbdev.content.issue import link_checks as checks
 from tbhbdev.content.model import Refused
 lazy from tbhbdev.support.json import Json
@@ -237,7 +237,7 @@ merged-pr: 1
 def test_live_issue_reads(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = Path(__file__).resolve().parents[1] / "testdata" / "issue_reads.json"
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
     fixture = json.loads(path.read_text(encoding="utf-8"))
     replies: dict[str, dict[str, object]] = fixture["replies"]
     cases: list[

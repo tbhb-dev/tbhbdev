@@ -23,25 +23,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "issue_check",
-    srcs = ["issue_check.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_client",
-        ":issues",
-        ":org_fields",
-        ":vet",
-        "//factory/cli/src/tbhbdev/content/issue:read",
-        "//factory/cli/src/tbhbdev/identity:trailers",
-        "//factory/cli/src/tbhbdev/pull_request:attribution",
-        "//factory/cli/src/tbhbdev/pull_request:frontmatter",
-        "//factory/cli/src/tbhbdev/pull_request:prose",
-        "//factory/cli/src/tbhbdev/support:json",
-    ],
-)
-
-cli_py_library(
     name = "issue_client",
     srcs = ["issue_client.py"],
     imports = ["../.."],
@@ -54,32 +35,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:model",
         "//factory/cli/src/tbhbdev/support:vale",
     ],
-)
-
-cli_py_library(
-    name = "issue_import",
-    srcs = ["issue_import.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":issue_status",
-        "//factory/cli/src/tbhbdev/support:json",
-    ],
-)
-
-cli_py_library(
-    name = "issue_link",
-    srcs = ["issue_link.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "issue_status",
-    srcs = ["issue_status.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/support:json"],
 )
 
 cli_py_library(

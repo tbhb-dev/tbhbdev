@@ -1,28 +1,50 @@
 from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
 from tbhbdev import cli
 from tbhbdev.content import issue_client, issues
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
-@pytest.fixture(autouse=True)
-def _no_vale(monkeypatch: pytest.MonkeyPatch) -> None:
-    def no_errors(_text: str) -> list[tuple[int, str]]:
-        return []
-
-    monkeypatch.setattr("tbhbdev.content.issue_client.vale_errors", no_errors)
-
-
-def _noop_scan(*_args: object, **_kwargs: object) -> None:
-    return None
+    from pytest_mock import MockerFixture
 
 
 @pytest.fixture(autouse=True)
-def _stub_prose_lint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr("tbhbdev.issue.move_touches.root", lambda: tmp_path)
-    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", lambda *_a, **_k: [])
+def vale_stub(mocker: MockerFixture) -> object:
+    return mocker.patch.object(
+        issue_client, "vale_errors", autospec=True, return_value=[]
+    )
+
+
+@pytest.fixture(autouse=True)
+def prose_lint_stub(mocker: MockerFixture, tmp_path: Path) -> object:
+    mocker.patch(
+        "tbhbdev.issue.move_touches.root", autospec=True, return_value=tmp_path
+    )
+    return mocker.patch(
+        "tbhbdev.pull_request.prose.lint", autospec=True, return_value=[]
+    )
+
+
+@pytest.fixture
+def setup_move_touches(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Callable[[type], object]:
+    def _setup(client_cls: type) -> object:
+        client = mocker.patch(
+            "tbhbdev.issue.move_touches.GitHubClient",
+            autospec=True,
+            side_effect=client_cls,
+        )
+        mocker.patch.object(issues, "_scan", autospec=True, return_value=None)
+        monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+        monkeypatch.setenv("HOME", str(tmp_path))
+        return client
+
+    return _setup
 
 
 def _make_move_touches_client(
@@ -77,7 +99,8 @@ def _make_move_touches_client(
 
 
 def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    setup_move_touches: Callable[[type], object],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     record = (
         '\n\n```json tbhbdev-record\n{\n  "version": 1,\n'
@@ -114,10 +137,7 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    setup_move_touches(client_cls)
 
     assert cli.main(["issue", "move-touches", "o/r#1", "o/r#2", "o/r#3", "o/r#7"]) == 0
     out = capsys.readouterr().out
@@ -140,7 +160,8 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
 
 
 def test_move_touches_skips_and_lists_human_edited_issues(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    setup_move_touches: Callable[[type], object],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     issues_by_number: dict[int, dict[str, object]] = {
         4: {
@@ -165,10 +186,7 @@ def test_move_touches_skips_and_lists_human_edited_issues(
         5: [{"editor": {"login": "tbhbdev[bot]", "__typename": "Bot"}}],
     }
     client_cls = _make_move_touches_client(issues_by_number, edits_by_number)
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    setup_move_touches(client_cls)
 
     assert cli.main(["issue", "move-touches", "o/r#4", "o/r#5"]) == 0
     out = capsys.readouterr().out
@@ -179,7 +197,8 @@ def test_move_touches_skips_and_lists_human_edited_issues(
 
 
 def test_move_touches_dry_run_on_repo(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    setup_move_touches: Callable[[type], object],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     issues_by_number: dict[int, dict[str, object]] = {
         6: {
@@ -190,10 +209,7 @@ def test_move_touches_dry_run_on_repo(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    setup_move_touches(client_cls)
 
     assert cli.main(["issue", "move-touches", "o/r", "--dry-run"]) == 0
     out = capsys.readouterr().out
@@ -202,7 +218,7 @@ def test_move_touches_dry_run_on_repo(
 
 
 def test_move_touches_error_exits(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    setup_move_touches: Callable[[type], object],
 ) -> None:
     issues_by_number: dict[int, dict[str, object]] = {
         8: {
@@ -228,10 +244,7 @@ def test_move_touches_error_exits(
                 return res
             return super().rest(method, path, payload)
 
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", StaleClient)
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    client_mock = setup_move_touches(StaleClient)
 
     assert cli.main(["issue", "move-touches", "bad-target"]) == 64
     assert cli.main(["issue", "move-touches", "o/r#8"]) == 1
@@ -241,14 +254,14 @@ def test_move_touches_error_exits(
             msg = "boom"
             raise OSError(msg)
 
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", ErrorClient)
+    client_mock.side_effect = ErrorClient  # type: ignore[attr-defined]
     assert cli.main(["issue", "move-touches", "o/r#8"]) == 2
 
 
 @pytest.mark.parametrize("extra", [[], ["--dry-run"]], ids=["write", "dry-run"])
 def test_move_touches_refuses_body_with_vale_error_before_any_write(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    setup_move_touches: Callable[[type], object],
+    prose_lint_stub: object,
     capsys: pytest.CaptureFixture[str],
     extra: list[str],
 ) -> None:
@@ -269,11 +282,8 @@ def test_move_touches_refuses_body_with_vale_error_before_any_write(
         checked.append(lines)
         return [(3, "Vale.Error")]
 
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", refuse)
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    setup_move_touches(client_cls)
+    prose_lint_stub.side_effect = refuse  # type: ignore[attr-defined]
 
     assert cli.main(["issue", "move-touches", "o/r#9", *extra]) == 1
     assert "line 3: Vale.Error" in capsys.readouterr().err
@@ -282,7 +292,8 @@ def test_move_touches_refuses_body_with_vale_error_before_any_write(
 
 
 def test_move_touches_lints_context_first_body_as_issue_with_vale_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    setup_move_touches: Callable[[type], object],
+    prose_lint_stub: object,
 ) -> None:
     issues_by_number: dict[int, dict[str, object]] = {
         10: {
@@ -299,11 +310,8 @@ def test_move_touches_lints_context_first_body_as_issue_with_vale_only(
         calls.append((lines, first, kwargs))
         return []
 
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setattr("tbhbdev.pull_request.prose.lint", record)
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    setup_move_touches(client_cls)
+    prose_lint_stub.side_effect = record  # type: ignore[attr-defined]
 
     assert cli.main(["issue", "move-touches", "o/r#10"]) == 0
     assert calls == [
@@ -321,7 +329,7 @@ def test_move_touches_lints_context_first_body_as_issue_with_vale_only(
 
 
 def test_move_touches_keeps_touches_outside_four_backtick_fence(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    setup_move_touches: Callable[[type], object],
 ) -> None:
     issues_by_number: dict[int, dict[str, object]] = {
         9: {
@@ -337,10 +345,7 @@ def test_move_touches_keeps_touches_outside_four_backtick_fence(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setenv("HOME", str(tmp_path))
+    setup_move_touches(client_cls)
 
     assert cli.main(["issue", "move-touches", "o/r#9"]) == 0
     assert client_cls.patched["/repos/o/r/issues/9"]["body"] == (
@@ -352,7 +357,8 @@ def test_move_touches_keeps_touches_outside_four_backtick_fence(
 
 
 def test_vale_error_refuses_each_issue_writer_before_any_request(
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    vale_stub: object,
 ) -> None:
     def errors(_text: str) -> list[tuple[int, str]]:
         return [(2, "project.Rule: Avoid it.")]
@@ -366,8 +372,8 @@ def test_vale_error_refuses_each_issue_writer_before_any_request(
             self.sent.append(path)
             return {}
 
-    monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
-    monkeypatch.setattr("tbhbdev.content.issue_client.vale_errors", errors)
+    mocker.patch.object(issues, "_scan", autospec=True, return_value=None)
+    vale_stub.side_effect = errors  # type: ignore[attr-defined]
     ref = issues.IssueRef("o", "r", 1)
     api = Client()
     writes = (
@@ -386,11 +392,11 @@ def test_vale_error_refuses_each_issue_writer_before_any_request(
 
 
 def test_unavailable_vale_refuses_prose_without_echoing_text(
-    monkeypatch: pytest.MonkeyPatch,
+    vale_stub: object,
 ) -> None:
     def missing(_text: str) -> list[tuple[int, str]]:
         raise FileNotFoundError
 
-    monkeypatch.setattr("tbhbdev.content.issue_client.vale_errors", missing)
+    vale_stub.side_effect = missing  # type: ignore[attr-defined]
     with pytest.raises(issues.Refused, match=r"^cannot check issue body for prose$"):
         issue_client.check_private_and_prose("Secret text", "issue body", "PUBLIC")
