@@ -114,7 +114,7 @@ def test_the_compose_file_pins_digests_and_limits_the_registry() -> None:
     assert compose["services"]["lego"]["profiles"] == ["cert"]
 
 
-def test_lego_mounts_its_data_away_from_the_image_binary() -> None:
+def test_lego_runs_the_image_binary_with_a_separate_data_mount() -> None:
     lego = yaml.safe_load(_render("compose.yaml.j2"))["services"]["lego"]
     mounts = [volume.split(":") for volume in lego["volumes"]]
     assert all(target != "/lego" for _, target, *_ in mounts)
@@ -124,7 +124,8 @@ def test_lego_mounts_its_data_away_from_the_image_binary() -> None:
         if source == f"{VARS['registry_dir']}/lego"
     )
     command = shlex.split(lego["command"][0])
-    assert command[command.index("--path") + 1] == data_path
+    path_option = command.index("--path")
+    assert command[path_option - 1 : path_option + 2] == ["/lego", "--path", data_path]
     assert f"crt={data_path}/certificates/{VARS['registry_domain']}" in command
 
 

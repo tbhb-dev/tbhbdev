@@ -37,6 +37,7 @@ gitleaks
 gobco
 gomutants
 govulncheck
+lego
 mutmut
 npm
 oxipng
