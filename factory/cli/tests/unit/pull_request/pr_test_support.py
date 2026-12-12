@@ -471,3 +471,93 @@ def pin_vale(world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> P
     pinned = tmp_path / "mise" / "installs" / "vale" / "3.28.1" / "vale"
     pinned.parent.mkdir(parents=True)
     return pinned
+
+
+def make_issue_create_graphql(
+    request_id: str | None = None,
+    *,
+    status: str = "Draft",
+    mismatches: dict[str, bool] | None = None,
+    state: tuple[dict[str, str], dict[str, str]] | None = None,
+) -> object:
+    """Return a fake GraphQL handler for issue-create Work and org ID calls."""
+    org_vals, work_vals = state if state is not None else ({}, {})
+    flags = mismatches if mismatches is not None else {}
+    opts = [{"id": "OPT_draft", "name": "Draft"}, {"id": "OPT_ready", "name": "Ready"}]
+    st_f = {
+        "id": "PVTF_status",
+        "name": "Status",
+        "dataType": "SINGLE_SELECT",
+        "options": opts,
+    }
+    work = {"id": "PVT_work", "title": "Work", "fields": {"nodes": [st_f]}}
+    id_f = {"id": "IF_id", "name": "ID", "dataType": "TEXT", "visibility": "ALL"}
+
+    def graphql(query: str, variables: dict[str, object]) -> dict[str, object]:
+        reply: dict[str, object] | None = None
+        if "projectsV2(" in query:
+            pv2 = {
+                "nodes": [work],
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+            }
+            reply = {"data": {"organization": {"projectsV2": pv2}}}
+        elif "issueFields(" in query:
+            reply = {"data": {"organization": {"issueFields": {"nodes": [id_f]}}}}
+        elif "node(id: $project)" in query:
+            reply = {"data": {"node": {"id": "PVT_work", "public": False}}}
+        elif "addProjectV2ItemById" in query:
+            reply = {"data": {"addProjectV2ItemById": {"item": {"id": "PVTI_7"}}}}
+        elif "updateProjectV2ItemFieldValue" in query:
+            val = cast("dict[str, object]", variables["value"])
+            work_vals["Status"] = (
+                "Ready" if val.get("singleSelectOptionId") == "OPT_ready" else "Draft"
+            )
+            reply = {
+                "data": {
+                    "updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "PVTI_7"}}
+                }
+            }
+        elif "setIssueFieldValue" in query:
+            org_vals["ID"] = str(
+                cast("list[dict[str, object]]", variables["fields"])[0]["textValue"]
+            )
+            reply = {"data": {"setIssueFieldValue": {"issue": {"id": "I_7"}}}}
+        elif "issueFieldValues(" in query:
+            val = (
+                "wrong"
+                if flags.pop("id", False)
+                else (request_id or org_vals.get("ID", ""))
+            )
+            reply = (
+                {
+                    "data": {
+                        "repository": {
+                            "issue": {
+                                "issueFieldValues": {
+                                    "nodes": [{"text": val, "field": {"name": "ID"}}]
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        elif "projectItems(" in query:
+            st = (
+                "Wrong"
+                if flags.pop("status", False)
+                else work_vals.get("Status", status)
+            )
+            item = {
+                "id": "PVTI_7",
+                "project": {"id": "PVT_work"},
+                "fieldValues": {"nodes": [{"name": st, "field": {"name": "Status"}}]},
+            }
+            reply = {
+                "data": {"repository": {"issue": {"projectItems": {"nodes": [item]}}}}
+            }
+        if reply is None:
+            msg = f"unexpected graphql: {query}"
+            raise AssertionError(msg)
+        return reply
+
+    return graphql

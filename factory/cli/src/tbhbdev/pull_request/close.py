@@ -393,6 +393,7 @@ def add_creation_arguments(creating: argparse.ArgumentParser) -> None:
     creating.add_argument("--title", required=True)
     creating.add_argument("--body-file", required=True, type=Path, metavar="FILE")
     creating.add_argument("--label", action="append", default=[])
+    creating.add_argument("--status", default="Draft", type=non_blank)
     for flag in ("--parent", "--blocked-by"):
         creating.add_argument(
             flag, type=issue_link.local_reference, metavar=issue_link.REFERENCE

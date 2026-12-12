@@ -7,6 +7,7 @@ from typing import cast
 from unittest.mock import Mock, call
 
 import pytest
+from unit.pull_request.pr_test_support import make_issue_create_graphql
 
 from tbhbdev import cli, issue_status
 from tbhbdev.content import issue_client, issues
@@ -339,13 +340,21 @@ def test_create_github_reserves_and_verifies_issue(
             created.update(
                 payload,
                 number=7,
+                node_id="I_7",
                 type={"name": "Chore"},
                 labels=[{"name": "delivery"}, {"name": "reports"}],
             )
-            return {"number": 7}
+            return {"number": 7, "node_id": "I_7"}
         return created | mutation
 
-    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=Mock(rest=rest)))
+    monkeypatch.setattr(
+        _CREATE_CLIENT,
+        Mock(
+            return_value=Mock(
+                rest=rest, graphql=make_issue_create_graphql(_CREATE_REQUEST)
+            )
+        ),
+    )
     command = [
         *create_args,
         "--reason",
@@ -362,6 +371,9 @@ def test_create_github_reserves_and_verifies_issue(
         ("GET", base),
         ("POST", f"{base}/issues"),
         ("GET", f"{base}/issues/7"),
+        ("GET", f"{base}/issues/7"),
+        ("GET", base),
+        ("GET", f"{base}/issues/7"),
     ]
     assert receipt["request_id"] == _CREATE_REQUEST
     assert receipt["issue_id"] == f"{_CREATE_REPO}#7"
@@ -369,7 +381,9 @@ def test_create_github_reserves_and_verifies_issue(
         assert receipt["status"] == "completed"
         assert receipt["pending_steps"] == []
         assert captured.err == ""
-        audit = json.loads((tmp_path / "audit.jsonl").read_text(encoding="utf-8"))
+        audit = json.loads(
+            (tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()[0]
+        )
         assert audit["caller"] == "tbhbdev issue create: Track delivery"
     else:
         assert receipt["status"] == "pending"
@@ -418,7 +432,7 @@ def test_create_dry_run(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    client = Mock()
+    client = Mock(graphql=make_issue_create_graphql(_CREATE_REQUEST))
     client.rest.return_value = {"full_name": _CREATE_REPO, "visibility": "public"}
     monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
     assert cli.main([*create_args, "--dry-run", *flags]) == 0
@@ -440,11 +454,14 @@ def test_create_task_links_parent_and_blocker_and_prints_issue(
         "verification:\n- Reports reach readers\n", encoding="utf-8"
     )
     marker = f"<!-- tbhbdev-issue-id:{_CREATE_REQUEST} -->"
-    client = Mock()
+    client = Mock(graphql=make_issue_create_graphql(_CREATE_REQUEST))
     client.rest.side_effect = [
         {"full_name": _CREATE_REPO, "visibility": "public"},
         {"type": {"name": "Feature"}},
-        {"number": 7},
+        {"number": 7, "node_id": "I_7"},
+        {"number": 7, "node_id": "I_7"},
+        {"number": 7, "node_id": "I_7"},
+        {"full_name": _CREATE_REPO, "visibility": "public"},
         {
             "title": "Send reports to readers",
             "type": {"name": "Task"},

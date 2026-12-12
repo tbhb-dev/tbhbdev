@@ -150,6 +150,7 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/content/issue:link_checks",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/tests:conftest",
+        "//factory/cli/tests/unit/pull_request:pr_test_support",
         "@cli_pip//pytest",
     ],
 )
