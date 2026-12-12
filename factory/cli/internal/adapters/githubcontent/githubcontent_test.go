@@ -112,7 +112,7 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "", Base: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
+		Title: "t", Body: "body", Head: "", Base: "", Tag: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
 	}
 
 	got, err := srv.client.Write(t.Context(), payload)
@@ -187,7 +187,7 @@ func TestCreatePullRequestSendsTheBranches(t *testing.T) {
 	srv := newRig(t, http.StatusOK)
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "topic", Base: "main", Op: contentports.OpPRCreate,
+		Title: "t", Body: "body", Head: "topic", Base: "main", Tag: "", Op: contentports.OpPRCreate,
 		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
 	}
 
@@ -230,7 +230,7 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 			}
 
 			payload := contentports.Payload{
-				Title: "t2", Body: "b2", Head: "", Base: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
+				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
 			}
 
 			got, err := srv.client.Write(t.Context(), payload)
@@ -350,9 +350,19 @@ func sendIssue(t *testing.T, sender write.Sender, number int) {
 func sendBody(t *testing.T, sender write.Sender, number int, body string) {
 	t.Helper()
 
-	reference := ref.Ref{
+	sendRef(t, sender, ref.Ref{
 		Kind: ref.Issue, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: number,
-	}
+	}, body)
+}
+
+// targetRef is a reference to a target of the given kind in the repository o/n.
+func targetRef(kind ref.KindName, id string, number int) ref.Ref {
+	return ref.Ref{Kind: kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: id, Commit: "", Path: "", Number: number}
+}
+
+func sendRef(t *testing.T, sender write.Sender, reference ref.Ref, body string) {
+	t.Helper()
+
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 	_, err := sender.Send(t.Context(), reference, patch, write.ApplyOptions{
@@ -405,6 +415,21 @@ func TestSendIssueKeepsFrontMatterAndDropsOnlyTheTitle(t *testing.T) {
 
 	want := "{\"title\":\"New title\",\"body\":\"---\\nrelates_to:\\n  - o/n#1\\n---\\nnew text\\n\"}\n"
 	if sent := srv.sentSnapshot()["PATCH "+issuePath]; sent != want {
+		t.Fatalf("sent = %q, want %q", sent, want)
+	}
+}
+
+func TestSendCreatesADraftRelease(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+
+	sender := newKindSender(t, srv, io.Discard, ref.Release)
+
+	sendRef(t, sender, targetRef(ref.Release, "v1.2.3", 0), "# v1.2.3\n\nSkeleton release 1.2.3.\n")
+
+	want := "{\"tag_name\":\"v1.2.3\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
+	if sent := srv.sentSnapshot()["POST /repos/o/n/releases"]; sent != want {
 		t.Fatalf("sent = %q, want %q", sent, want)
 	}
 }
@@ -468,18 +493,7 @@ func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
 	t.Parallel()
 
 	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
-	reference := ref.Ref{
-		Kind: commentKind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
-	}
-	body := "# Heading\n\ntext\n"
-	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
-
-	_, err := newKindSender(t, srv, io.Discard, commentKind).Send(t.Context(), reference, patch, write.ApplyOptions{
-		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sendRef(t, newKindSender(t, srv, io.Discard, commentKind), targetRef(commentKind, "", 7), "# Heading\n\ntext\n")
 
 	sent := srv.sentSnapshot()
 	if got := sent["POST "+issuePath+"/comments"]; got != "{\"body\":\"# Heading\\n\\ntext\\n\"}\n" ||

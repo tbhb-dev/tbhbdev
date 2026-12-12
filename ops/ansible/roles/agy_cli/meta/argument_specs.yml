@@ -9,11 +9,11 @@ argument_specs:
         description: The agent account is the only installation target.
       agy_cli_version:
         type: str
-        default: 1.5.19
+        default: 1.5.29
         description: The release version.
       agy_cli_build:
         type: str
-        default: "4821414830800896"
+        default: "4984632496750592"
         description: The vendor build number for the release.
       agy_cli_activate:
         type: bool

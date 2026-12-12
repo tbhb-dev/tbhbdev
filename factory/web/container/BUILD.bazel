@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@bazel_skylib//rules:native_binary.bzl", "native_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_push")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@tbhb_rules_python//:defs.bzl", "python_tool")
 
 repo_files(visibility = ["//factory/web:__pkg__"])
 
@@ -30,6 +33,9 @@ ARCHITECTURES = [
         ],
         entrypoint = ["/bin/busybox"],
         exposed_ports = ["3000/tcp"],
+        labels = {
+            "org.opencontainers.image.source": "https://github.com/tbhb-dev/tbhbdev",
+        },
         tars = [":site"],
         user = "65532:65532",
     )
@@ -45,4 +51,51 @@ oci_push(
     name = "image_push",
     image = ":image_multiarch",
     repository = "ghcr.io/tbhb-dev/tbhbdev-web",
+)
+
+write_file(
+    name = "image_config_source",
+    out = "image_config_test.py",
+    content = [
+        "# SPDX-License-Identifier: Apache-2.0",
+        "# Copyright Tony Burns",
+        "",
+        "\"\"\"Check the OCI entrypoint, user and source label of the built image.\"\"\"",
+        "",
+        "import json",
+        "from pathlib import Path",
+        "import sys",
+        "import unittest",
+        "",
+        "",
+        "check = unittest.TestCase()",
+        "for argument in sys.argv[1:]:",
+        "    layout = Path(argument)",
+        "    index = json.loads((layout / \"index.json\").read_text())",
+        "    digest = index[\"manifests\"][0][\"digest\"].split(\":\", 1)",
+        "    manifest = json.loads((layout / \"blobs\" / digest[0] / digest[1]).read_text())",
+        "    digest = manifest[\"config\"][\"digest\"].split(\":\", 1)",
+        "    config = json.loads((layout / \"blobs\" / digest[0] / digest[1]).read_text())[\"config\"]",
+        "    check.assertEqual(config[\"Entrypoint\"], [\"/bin/busybox\"])",
+        "    check.assertEqual(config[\"User\"], \"65532:65532\")",
+        "    check.assertEqual(config[\"Labels\"][\"org.opencontainers.image.source\"], \"https://github.com/tbhb-dev/tbhbdev\")",
+    ],
+)
+
+python_tool(
+    name = "image_config_check",
+    main = "image_config_test.py",
+)
+
+native_test(
+    name = "image_config_test",
+    src = ":image_config_check",
+    args = [
+        "$(rootpath :image_amd64)",
+        "$(rootpath :image_arm64_v8)",
+    ],
+    data = [
+        ":image_amd64",
+        ":image_arm64_v8",
+    ],
 )
