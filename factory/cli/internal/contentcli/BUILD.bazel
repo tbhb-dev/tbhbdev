@@ -32,6 +32,6 @@ go_library(
 go_test(
     name = "contentcli_test",
     srcs = ["contentcli_test.go"],
-    embed = [":contentcli"],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = [":contentcli"],
 )

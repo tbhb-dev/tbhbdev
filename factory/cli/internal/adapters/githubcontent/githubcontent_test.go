@@ -112,7 +112,8 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "", Base: "", Tag: "", Commit: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
+		Title: "t", Body: "body", Head: "", Base: "", Tag: "", Commit: "", Op: contentports.OpIssue, Ref: ref,
+		Seen: [32]byte{},
 	}
 
 	got, err := srv.client.Write(t.Context(), payload)

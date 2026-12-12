@@ -52,9 +52,10 @@ func assets() []asset {
 		{"darwin_arm64", "macho Exec CpuArm64"},
 	}
 
-	out := make([]asset, 0, 2*len(platforms))
+	binaries := []string{"tbhbdev-next", "tbhbdev-next-content"}
+	out := make([]asset, 0, len(binaries)*len(platforms))
 
-	for _, binary := range []string{"tbhbdev-next", "tbhbdev-next-content"} {
+	for _, binary := range binaries {
 		for _, platform := range platforms {
 			out = append(out, asset{binary + "_" + platform.name, platform.identity})
 		}

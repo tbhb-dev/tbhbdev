@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package contentcli
+package contentcli_test
 
 import (
 	"slices"
 	"testing"
+
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentcli"
 )
 
 func TestGHEnvKeepsTheCredentialKeysAndTheWholePath(t *testing.T) {
@@ -26,8 +28,8 @@ func TestGHEnvKeepsTheCredentialKeysAndTheWholePath(t *testing.T) {
 		"PATH=shim-dir:real-dir",
 	}
 
-	got := ghEnv(environ)
+	got := contentcli.GHEnv(environ)
 	if !slices.Equal(got, want) {
-		t.Fatalf("ghEnv() = %v, want %v", got, want)
+		t.Fatalf("GHEnv() = %v, want %v", got, want)
 	}
 }

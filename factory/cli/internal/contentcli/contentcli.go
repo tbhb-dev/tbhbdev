@@ -58,7 +58,7 @@ func releaseDeps(command cli.CommandInvocation, environ []string) (release.Deps,
 		return release.Deps{}, fmt.Errorf("load the system certificates: %w", err)
 	}
 
-	env := ghEnv(environ)
+	env := GHEnv(environ)
 
 	client, err := githubcontent.New(githubOrigin, pool,
 		func(context.Context) error { return nil },
@@ -90,9 +90,9 @@ func releaseDeps(command cli.CommandInvocation, environ []string) (release.Deps,
 	}, nil
 }
 
-// ghEnv is the environment of the gh child, taken from environ. It keeps the registered home and config keys,
+// GHEnv is the environment of the gh child, taken from environ. It keeps the registered home and config keys,
 // the run-local credential directory, and the whole search path. Token walks that path past the shim to the real gh.
-func ghEnv(environ []string) []string {
+func GHEnv(environ []string) []string {
 	ghEnvKeys := []string{"HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "PATH"}
 
 	var env []string
