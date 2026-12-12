@@ -32,8 +32,7 @@
         - name: Query Loki for recent logs from this host
           vars:
             host_alloy_loki_base: >-
-              {{ host_alloy_loki_otlp_endpoint
-              | regex_replace('/otlp/?$', '')
+              {{ host_alloy_loki_query_url
               | regex_replace('/$', '') }}
             host_alloy_loki_query: >-
               {service_name=~".+"} | environment={{ host_alloy_environment | to_json }}
@@ -43,9 +42,17 @@
               host_alloy_loki_query | urlencode }}
             return_content: true
             status_code: 200
+            timeout: 10
           register: host_alloy_loki_logs
           changed_when: false
           failed_when: false
+          until:
+            - (host_alloy_loki_logs.status | default(-1)) == 200
+            - ((host_alloy_loki_logs.json | default({})).status | default('')) == 'success'
+            - (((host_alloy_loki_logs.json | default({})).data | default({})).result | default([]) | length) > 0
+          retries: 12
+          delay: 10
+          ignore_errors: true
           no_log: true
 
         - name: Require at least one log line in Loki

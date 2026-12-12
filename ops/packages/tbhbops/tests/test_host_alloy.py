@@ -190,8 +190,15 @@ def test_play_proves_alloy_readiness_and_loki_logs() -> None:
     assert proof_block["when"] == "not ansible_check_mode"
     tasks = proof_block["block"]
     assert "/-/ready" in " ".join(tasks[0]["ansible.builtin.command"]["argv"])
+    assert "host_alloy_loki_query_url" in tasks[1]["vars"]["host_alloy_loki_base"]
+    assert (
+        "host_alloy_loki_otlp_endpoint" not in tasks[1]["vars"]["host_alloy_loki_base"]
+    )
     assert "/loki/api/v1/query_range" in tasks[1]["ansible.builtin.uri"]["url"]
     assert tasks[1]["failed_when"] is False
+    assert tasks[1]["ignore_errors"] is True
+    assert tasks[1]["retries"] * tasks[1]["delay"] == 120
+    assert len(tasks[1]["until"]) == 3
     assert tasks[1]["no_log"] is True
     assert "http_status=" in tasks[2]["ansible.builtin.assert"]["fail_msg"]
     assert "result_count=" in tasks[2]["ansible.builtin.assert"]["fail_msg"]
@@ -199,6 +206,22 @@ def test_play_proves_alloy_readiness_and_loki_logs() -> None:
         "proof: host alloy ok: ready and logs in loki"
     )
     assert "no_log" not in tasks[3]
+
+
+def test_loki_query_url_has_example_default_and_validation() -> None:
+    defaults = yaml.safe_load(
+        (ROLE / "defaults" / "main.yml").read_text(encoding="utf-8")
+    )
+    specs = yaml.safe_load(
+        (ROLE / "meta" / "argument_specs.yml").read_text(encoding="utf-8")
+    )
+    option = specs["argument_specs"]["main"]["options"]["host_alloy_loki_query_url"]
+    assert defaults["host_alloy_loki_query_url"] == "https://loki.example.invalid"
+    assert option["default"] == "https://loki.example.invalid"
+    assert "required" not in option
+    tasks_text = (ROLE / "tasks" / "main.yml").read_text(encoding="utf-8")
+    assert "host_alloy_loki_query_url is match(" in tasks_text
+    assert "host_alloy_loki_query_url | urlsplit('hostname')" in tasks_text
 
 
 def test_exporter_endpoints_pin_ipv4_and_avoid_container_loopback() -> None:

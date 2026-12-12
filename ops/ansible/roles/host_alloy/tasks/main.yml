@@ -12,12 +12,15 @@
       - host_alloy_mimir_otlp_endpoint is match('^https?://[^\s"]+\Z')
       - host_alloy_loki_otlp_endpoint is match('^https?://[^\s"]+\Z')
       - host_alloy_tempo_otlp_endpoint is match('^https?://[^\s"]+\Z')
+      - host_alloy_loki_query_url is match('^https?://[^\s"]+\Z')
       - (host_alloy_mimir_otlp_endpoint | urlsplit('hostname')) is not none
       - (host_alloy_loki_otlp_endpoint | urlsplit('hostname')) is not none
       - (host_alloy_tempo_otlp_endpoint | urlsplit('hostname')) is not none
+      - (host_alloy_loki_query_url | urlsplit('hostname')) is not none
       - "':' not in (host_alloy_mimir_otlp_endpoint | urlsplit('hostname'))"
       - "':' not in (host_alloy_loki_otlp_endpoint | urlsplit('hostname'))"
       - "':' not in (host_alloy_tempo_otlp_endpoint | urlsplit('hostname'))"
+      - "':' not in (host_alloy_loki_query_url | urlsplit('hostname'))"
     quiet: true
 
 - name: Collect OTLP endpoint hostnames
