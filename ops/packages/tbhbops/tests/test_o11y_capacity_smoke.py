@@ -166,7 +166,7 @@ def prefer_fresh_checks(bucket: str, projection: float) -> list[Document]:
     checks = [
         {
             "expr": target["expr"],
-            "eval_time": "24h",
+            "eval_time": "6h",
             "exp_samples": [
                 {
                     "labels": window_labels
@@ -182,7 +182,7 @@ def prefer_fresh_checks(bucket: str, projection: float) -> list[Document]:
     checks.extend(
         {
             "expr": PANELS[panel]["targets"][0]["expr"],
-            "eval_time": "24h",
+            "eval_time": "6h",
             "exp_samples": [
                 {
                     "labels": window_labels
@@ -201,7 +201,7 @@ def prefer_fresh_checks(bucket: str, projection: float) -> list[Document]:
     checks.extend(
         {
             "expr": rule["data"][1]["model"]["expr"],
-            "eval_time": "24h",
+            "eval_time": "6h",
             "exp_samples": [
                 {
                     "labels": (
@@ -236,11 +236,11 @@ def test_capacity_prefer_fresh(tmp_path: Path, bucket: str, same_host: bool) -> 
             ("fresh", "codex_probe", 0.82, 300),
             ("carried", "codex_rollout", carried, 0),
         ):
-            for metric, reading in ((UTIL, value), (AGE, age), (RESET, 172800)):
+            for metric, reading in ((UTIL, value), (AGE, age), (RESET, 108000)):
                 inputs.append(
                     series(
                         metric,
-                        f"{reading}x1440",
+                        f"{reading}x360",
                         **labels,
                         agent_capacity_source=source,
                         agent_capacity_freshness=freshness,
@@ -262,7 +262,7 @@ def test_capacity_prefer_fresh(tmp_path: Path, bucket: str, same_host: bool) -> 
                 "alert_rule_test": [
                     assertion(
                         rule,
-                        "24h",
+                        "6h",
                         firing=[
                             {
                                 k: v
