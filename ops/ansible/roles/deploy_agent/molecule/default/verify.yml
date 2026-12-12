@@ -26,6 +26,19 @@
       failed_when: not deploy_agent_compose.stat.exists
       loop: "{{ deploy_agent_parsed.compose.keys() | list }}"
 
+    - name: Stat the agent binary
+      ansible.builtin.stat:
+        path: /usr/local/bin/tbhbdev-deploy
+        checksum_algorithm: sha256
+      register: deploy_agent_binary
+
+    - name: Check the binary is the pinned release asset
+      ansible.builtin.assert:
+        that:
+          - deploy_agent_binary.stat.exists
+          - deploy_agent_binary.stat.mode == '0755'
+          - deploy_agent_binary.stat.checksum == 'd8c1b458df24943cc4ca20b8fc498f6bfb2e90383726bc0fd1a1de923121f9dd'
+
     - name: Read the unit
       ansible.builtin.slurp:
         src: /etc/systemd/system/tbhbdev-deploy.service
