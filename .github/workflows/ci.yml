@@ -742,12 +742,48 @@ jobs:
   # locally, and the release and the tag are never read or written, so a later
   # publish from a newer commit of main is not blocked by a rehearsal draft.
   # A retry on the same commit resumes.
-  host-health-release:
-    name: host-health-release
+  #
+  # The release job's concurrency group keeps only the newest pending run, so a
+  # push that leaves the worker alone must never reach it: it could replace a
+  # pending release and then skip. The `host-health-changes` job, which has no
+  # concurrency group, filters those pushes out first.
+  host-health-changes:
+    name: host-health-changes
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.component == 'host-health'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    env:
+      BEFORE: ${{ github.event.before }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check whether the worker changed
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed=true
+          # A push that leaves the worker alone has nothing to release.
+          if [[ $GITHUB_EVENT_NAME == push ]] && git diff --quiet "$BEFORE" HEAD -- factory/host-health; then
+            changed=false
+          fi
+          echo "changed=$changed" >>"$GITHUB_OUTPUT"
+
+  host-health-release:
+    name: host-health-release
+    needs: host-health-changes
+    if: needs.host-health-changes.outputs.changed == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -758,7 +794,6 @@ jobs:
     env:
       TAG: host-health-v0.1.0
       PUBLISH: ${{ github.event_name == 'push' || inputs.host_health_release }}
-      BEFORE: ${{ github.event.before }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
@@ -772,10 +807,6 @@ jobs:
         run: |
           set -euo pipefail
           skip=false
-          # A push that leaves the worker alone has nothing to release.
-          if [[ $GITHUB_EVENT_NAME == push ]] && git diff --quiet "$BEFORE" HEAD -- factory/host-health; then
-            skip=true
-          fi
           # A published version is out for good: skip it.
           if [[ $PUBLISH == true ]]; then
             draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)

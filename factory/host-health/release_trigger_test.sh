@@ -3,9 +3,11 @@
 # Copyright Tony Burns
 
 # Checks that a push to main publishes the host-health release only when the
-# worker changed and its version is not already out. Runs the workflow's
-# "Decide whether to publish" script against a temporary repository, with the
-# GitHub CLI replaced by a stub. Run from the repository root, or from Bazel
+# worker changed and its version is not already out. A push that leaves the
+# worker alone must never reach the release job, whose concurrency group would
+# let it replace a pending release. Runs the workflow's "Check whether the
+# worker changed" and "Decide whether to publish" scripts against a temporary
+# repository, with the GitHub CLI replaced by a stub. Run from the repository root, or from Bazel
 # runfiles with WORKFLOW_RLOCATIONPATH set.
 set -euo pipefail
 
@@ -19,21 +21,38 @@ fail() {
   exit 1
 }
 
-# The job's own lines: from its key to the next job.
-job=$(awk '
-  $0 == "  host-health-release:" { in_job = 1; next }
-  in_job && /^  [a-z]/ { exit }
-  in_job { print }
-' "$workflow")
-grep -q "github.ref == 'refs/heads/main'" <<<"$job" || fail 'the release job must run on main'
-grep -q "github.event_name == 'push'" <<<"$job" || fail 'the release job must run on a push'
+# job NAME prints the job's own lines: from its key to the next job.
+job() {
+  awk -v key="  $1:" '
+    $0 == key { in_job = 1; next }
+    in_job && /^  [a-z]/ { exit }
+    in_job { print }
+  ' "$workflow"
+}
+# step JOB STEP prints the run script of a step in a job.
+step() {
+  job "$1" | awk -v name="      - name: $2" '
+    $0 == name { in_step = 1; next }
+    in_step && /^      - name:/ { exit }
+    in_step && /^        run: \|$/ { in_run = 1; next }
+    in_run { sub(/^          /, ""); print }
+  '
+}
 
-script=$(awk '
-  $0 == "      - name: Decide whether to publish" { in_step = 1; next }
-  in_step && /^      - name:/ { exit }
-  in_step && /^        run: \|$/ { in_run = 1; next }
-  in_run { sub(/^          /, ""); print }
-' "$workflow")
+changes_job=$(job host-health-changes)
+grep -q "github.ref == 'refs/heads/main'" <<<"$changes_job" || fail 'the change check must run on main'
+grep -q "github.event_name == 'push'" <<<"$changes_job" || fail 'the change check must run on a push'
+! grep -q 'concurrency:' <<<"$changes_job" || fail 'the change check must not share the release concurrency group'
+
+release_job=$(job host-health-release)
+grep -q 'needs: host-health-changes' <<<"$release_job" || fail 'the release job must wait for the change check'
+grep -q "needs.host-health-changes.outputs.changed == 'true'" <<<"$release_job" ||
+  fail 'the release job must run only when the worker changed'
+grep -q 'group: host-health-release' <<<"$release_job" || fail 'the release job must serialise on its group'
+
+changes_script=$(step host-health-changes 'Check whether the worker changed')
+[[ -n $changes_script ]] || fail 'the workflow has no "Check whether the worker changed" script'
+script=$(step host-health-release 'Decide whether to publish')
 [[ -n $script ]] || fail 'the workflow has no "Decide whether to publish" script'
 
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEMPLATE_DIR=
@@ -64,23 +83,45 @@ esac
 STUB
 chmod +x "$tmp/bin/gh"
 
-# decide EVENT PUBLISH BEFORE STATE prints the SKIP value the script exports.
+# changed EVENT BEFORE prints the `changed` output of the change check.
+changed() {
+  : >"$tmp/out"
+  GITHUB_EVENT_NAME=$1 BEFORE=$2 GITHUB_OUTPUT=$tmp/out bash -c "$changes_script" >/dev/null
+  sed -n 's/^changed=//p' "$tmp/out"
+}
+
+expect_changed() {
+  local got
+  got=$(changed "$1" "$2")
+  [[ $got == "$3" ]] || fail "$1: expected changed=$3, got '$got'"
+}
+
+# decide EVENT PUBLISH STATE prints the SKIP value the script exports.
 decide() {
   : >"$tmp/env"
-  PATH=$tmp/bin:$PATH GITHUB_EVENT_NAME=$1 PUBLISH=$2 BEFORE=$3 RELEASE_STATE=$4 \
+  PATH=$tmp/bin:$PATH GITHUB_EVENT_NAME=$1 PUBLISH=$2 RELEASE_STATE=$3 \
     TAG=host-health-v0.1.0 GITHUB_ENV=$tmp/env bash -c "$script" >/dev/null
   sed -n 's/^SKIP=//p' "$tmp/env"
 }
 
 expect() {
   local got
-  got=$(decide "$1" "$2" "$3" "$4")
-  [[ $got == "$5" ]] || fail "$1 publish=$2 release=$4: expected SKIP=$5, got '$got'"
+  got=$(decide "$1" "$2" "$3")
+  [[ $got == "$4" ]] || fail "$1 publish=$2 release=$3: expected SKIP=$4, got '$got'"
 }
 
-expect push true "$before" none false
-expect push true "$before" draft false
-expect push true "$before" published true
-expect push true "$tip" none true
-expect workflow_dispatch false "$before" none false
-expect workflow_dispatch true "$before" published true
+# An unrelated push never reaches the release job.
+other=$(git rev-parse HEAD)
+printf 'x\n' >>factory/other/f.txt
+git commit -qam 'change something else'
+expect_changed push "$before" true
+expect_changed push "$other" false
+expect_changed push "$tip" false
+expect_changed workflow_dispatch "$before" true
+expect_changed workflow_dispatch "$tip" true
+
+expect push true none false
+expect push true draft false
+expect push true published true
+expect workflow_dispatch false none false
+expect workflow_dispatch true published true

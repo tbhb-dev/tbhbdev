@@ -21,7 +21,7 @@ def test_each_release_runs_only_on_its_own_dispatch() -> None:
     jobs = workflow["jobs"]
     assert "inputs.component == 'skeleton'" in _condition(jobs["release-publish"])
     assert "inputs.component == 'host-health'" in _condition(
-        jobs["host-health-release"]
+        jobs["host-health-changes"]
     )
     # The `on` key loads as True under YAML 1.1.
     options = (workflow.get("on") or workflow[True])["workflow_dispatch"]["inputs"][
@@ -48,12 +48,19 @@ def test_release_publish_checks_and_routes_drafts_before_uploading() -> None:
 
 def test_host_health_release_rehearses_before_it_publishes() -> None:
     path = WORKSPACE / ".github/workflows/ci.yml"
-    job = yaml.safe_load(path.read_text())["jobs"]["host-health-release"]
-    assert _condition(job) == (
+    jobs = yaml.safe_load(path.read_text())["jobs"]
+    # The gate has no concurrency group, so an unrelated push cannot replace a
+    # pending release before the path check.
+    gate = jobs["host-health-changes"]
+    assert "concurrency" not in gate
+    assert _condition(gate) == (
         "github.ref == 'refs/heads/main' && (github.event_name == 'push' ||"
         " (github.event_name == 'workflow_dispatch' &&"
         " inputs.component == 'host-health'))"
     )
+    job = jobs["host-health-release"]
+    assert job["needs"] == "host-health-changes"
+    assert _condition(job) == "needs.host-health-changes.outputs.changed == 'true'"
     steps = {s["name"]: s for s in job["steps"]}
     build = str(steps["Build the assets and check their checksums"]["run"])
     assert "//factory/host-health:release_assets" in build
