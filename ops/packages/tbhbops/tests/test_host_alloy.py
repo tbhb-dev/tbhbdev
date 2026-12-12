@@ -122,14 +122,31 @@ def test_otlp_and_container_logs_reach_the_stack_with_the_environment() -> None:
     assert 'loki.source.docker "local"' in config
     assert "/var/run/docker.sock:/var/run/docker.sock:ro" in service["volumes"]
     assert service["environment"]["ALLOY_ENVIRONMENT"] == "prd"
-    assert 'key    = "environment"' in config
+    environment = re.search(
+        r'otelcol\.processor\.attributes "environment" \{(.*?)\n\}', config, re.DOTALL
+    )
+    assert environment is not None
+    assert 'key    = "environment"' in environment[1]
+    batch = re.search(
+        r'otelcol\.processor\.batch "default" \{(.*?)\n\}', config, re.DOTALL
+    )
+    assert batch is not None, "OTLP HTTP exports need a batch processor"
+    exporter_input = r"\botelcol\.exporter\.otlphttp\.\w+\.input\b"
+    assert re.findall(exporter_input, config) == re.findall(exporter_input, batch[1]), (
+        "Every OTLP HTTP exporter input must be wired from the batch processor"
+    )
     for signal, backend in (
         ("metrics", "mimir"),
         ("logs", "loki"),
         ("traces", "tempo"),
     ):
         assert re.search(
-            rf"{signal}\s*= \[otelcol\.exporter\.otlphttp\.{backend}\.input\]", config
+            rf"{signal}\s*= \[otelcol\.processor\.batch\.default\.input\]",
+            environment[1],
+        )
+        assert re.search(
+            rf"{signal}\s*= \[otelcol\.exporter\.otlphttp\.{backend}\.input\]",
+            batch[1],
         )
         assert service["environment"][f"ALLOY_{backend.upper()}_OTLP_ENDPOINT"]
 
