@@ -100,12 +100,14 @@
   ansible.builtin.command:
     argv: ["{{ registry_dir }}/renew.sh"]
     creates: "{{ registry_dir }}/tls/tls.crt"
+  environment: "{{ registry_path_env }}"
   when: not ansible_check_mode
 
 - name: Start the Compose project
   ansible.builtin.command:
     argv: [docker, compose, up, --detach, --remove-orphans]
     chdir: "{{ registry_dir }}"
+  environment: "{{ registry_path_env }}"
   register: registry_up
   changed_when: registry_up.stderr is search('Created|Recreated|Started')
   when: not ansible_check_mode
