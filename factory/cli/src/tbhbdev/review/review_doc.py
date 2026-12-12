@@ -387,17 +387,19 @@ def dismiss(
 
 def reply(
     api: ReviewAPI,
-    repo: str,
-    pr: int,
-    review_id: int,
+    target: tuple[str, int, int],
     text: str,
+    *,
+    identity_value: str | None,
 ) -> int:
     """Post a PR issue comment and return its ID.
 
-    Use the review's head to format `Re review <id> (head <sha8>): <text>`
-    followed by a separate `<!-- tbhb-reply v1 review=<id> -->` marker line.
-
+    Use the review's head to format `Re review <id> (head <sha8>): <text>`,
+    then the posting agent's `Generated-by` trailer, then a separate
+    `<!-- tbhb-reply v1 review=<id> -->` marker line.
     """
+    repo, pr, review_id = target
+    trailer = attribution(identity_value)
     if _MARKER_SYNTAX.search(text):
         message = "reply text must not contain markers"
         raise ReviewError(message)
@@ -411,7 +413,7 @@ def reply(
             raise ReviewError(message)
     if problems := lint_post(body):
         raise ReviewError("\n".join(problems))
-    body += f"<!-- tbhb-reply v1 review={review_id} -->"
+    body += f"{trailer}\n<!-- tbhb-reply v1 review={review_id} -->"
     response = api.request("POST", f"repos/{repo}/issues/{pr}/comments", {"body": body})
     match cast("JSON | None", response):  # pragma: no mutate -- cast
         case {"id": int(comment_id)}:

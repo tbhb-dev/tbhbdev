@@ -546,6 +546,7 @@ def test_dismiss_cli_and_idempotence(
     assert capsys.readouterr().err.startswith("review 942: expected a submitted review")
 
 
+@pytest.mark.usefixtures("posting")
 def test_reply_cli(mocker: MockerFixture, capsys: pytest.CaptureFixture[str]) -> None:
     api = FakeAPI({"commit_id": HEAD}, {"id": 12})
     mocker.patch.object(cli, "GhApi", autospec=True, return_value=api)
@@ -554,7 +555,10 @@ def test_reply_cli(mocker: MockerFixture, capsys: pytest.CaptureFixture[str]) ->
     )
     assert cli.main(["reply", "384", "1", "--text", "Retested."], "review") == 0
     assert capsys.readouterr() == ("replied 12\n", "")
-    body = "Re review 1 (head 01234567): Retested.\n<!-- tbhb-reply v1 review=1 -->"
+    body = (
+        "Re review 1 (head 01234567): Retested.\n"
+        f"{TRAILER}\n<!-- tbhb-reply v1 review=1 -->"
+    )
     assert api.calls == [
         ("GET", f"{REVIEWS}/1", None),
         ("POST", f"repos/{REPO}/issues/384/comments", {"body": body}),
@@ -572,7 +576,7 @@ def test_reply_cli(mocker: MockerFixture, capsys: pytest.CaptureFixture[str]) ->
 def test_reply_refusals(text: str, responses: tuple[object, ...], problem: str) -> None:
     api = FakeAPI(*responses)
     with pytest.raises(review.ReviewError, match=f"^{problem}$"):
-        review.reply(api, REPO, DOC.pr, 942, text)
+        review.reply(api, (REPO, DOC.pr, 942), text, identity_value=IDENTITY)
     assert len(api.calls) == len(responses)
 
 
@@ -612,13 +616,20 @@ def test_dismiss_lints_only_the_added_line_not_the_trailer(
     ]
 
 
+def test_reply_refuses_without_an_agent_identity() -> None:
+    api = FakeAPI()
+    with pytest.raises(review.ReviewError, match="recognized agent session"):
+        review.reply(api, (REPO, DOC.pr, 942), "Retested.", identity_value=None)
+    assert api.calls == []
+
+
 def test_reply_refuses_a_vale_error_before_the_write(mocker: MockerFixture) -> None:
     lint = mocker.patch.object(
         review, "lint_post", autospec=True, return_value=["line 1: Vale refused"]
     )
     api = FakeAPI({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match=r"^line 1: Vale refused$"):
-        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+        review.reply(api, (REPO, DOC.pr, 942), "Retested.", identity_value=IDENTITY)
     lint.assert_called_once_with("Re review 942 (head 01234567): Retested.\n")
     assert api.calls == [("GET", f"{REVIEWS}/942", None)]
 
@@ -640,7 +651,7 @@ def test_scan_post_refuses_a_flagged_reply_before_any_request(
     flag_secret(stub_gitleaks)
     api = FakeAPI({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match="rule canary on line 3"):
-        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+        review.reply(api, (REPO, DOC.pr, 942), "Retested.", identity_value=IDENTITY)
     assert api.calls == []
 
 
@@ -686,7 +697,7 @@ def test_scan_post_refuses_when_the_scanner_fails(
     stub_gitleaks.side_effect = failure
     api = FakeAPI({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match=r"gitleaks not found|cannot scan"):
-        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+        review.reply(api, (REPO, DOC.pr, 942), "Retested.", identity_value=IDENTITY)
     assert api.calls == []
 
 
@@ -694,5 +705,5 @@ def test_scan_post_refuses_when_the_scanner_is_missing() -> None:
     cast("MockType", pr_tools.find_tool).side_effect = SystemExit("no gitleaks")
     api = FakeAPI({"commit_id": HEAD})
     with pytest.raises(review.ReviewError, match="no gitleaks"):
-        review.reply(api, REPO, DOC.pr, 942, "Retested.")
+        review.reply(api, (REPO, DOC.pr, 942), "Retested.", identity_value=IDENTITY)
     assert api.calls == []
