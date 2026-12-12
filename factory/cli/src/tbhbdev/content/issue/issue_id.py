@@ -1,6 +1,5 @@
 """Assign a missing organization issue ID with the issues App."""
 
-import re
 from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
@@ -29,7 +28,6 @@ _SET_ID = """mutation($issue: ID!, $fields: [IssueFieldCreateOrUpdateInput!]!) {
     }
   }
 }"""
-_MARKER = re.compile(r"^<!-- tbhbdev-issue-id:([0-9a-f-]+) -->$", re.MULTILINE)
 
 
 def issue_uuid(value: object) -> str | None:
@@ -81,10 +79,7 @@ def ensure_issue_id(
         if not isinstance(field_id, str):
             msg = "cannot locate the organization's ID field"
             raise Refused(msg)
-        marker = _MARKER.search(str(node["body"]))
-        value = (
-            identifier or (issue_uuid(marker[1]) if marker else None) or str(uuid4())
-        )
+        value = identifier or str(uuid4())
         result = api.graphql_as_writer(
             _SET_ID,
             {

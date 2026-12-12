@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Mapping
 
 
 _ISSUE_FIELDS = "id number title body state issueType { name } updatedAt lastEditedAt"
@@ -45,6 +45,12 @@ def at(value: object, *path: str) -> object:
     for key in path:
         value = value.get(key) if isinstance(value, dict) else None
     return value
+
+
+def endpoint_address(value: Mapping[str, object]) -> str:
+    repo = at(value, "repository", "nameWithOwner")
+    number = value.get("number")
+    return f"{repo}#{number}" if repo and type(number) is int else "restricted"
 
 
 def inventory_query(sections: Collection[str], filters: Collection[str]) -> str:

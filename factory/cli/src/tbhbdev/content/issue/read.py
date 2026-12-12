@@ -20,6 +20,7 @@ from tbhbdev.content.issue.live_query import (
     _QUALIFIED_ISSUE,
     _RELATIONS,
     at,
+    endpoint_address,
     inventory_query,
 )
 from tbhbdev.content.issue.read_snapshot import (
@@ -76,12 +77,6 @@ def qualified_ref(source: str) -> IssueRef | None:
     if match := _REFERENCE.fullmatch(source):
         return IssueRef(match["owner"], match["repo"], int(match["number"]))
     return None
-
-
-def _endpoint(value: Json) -> str:
-    repo = at(value, "repository", "nameWithOwner")
-    number = value.get("number")
-    return f"{repo}#{number}" if repo and type(number) is int else "restricted"
 
 
 class _GitHubReader:
@@ -219,7 +214,7 @@ class _GitHubReader:
             linked = self.related(
                 row, "closedByPullRequestsReferences", _ENDPOINT, options=_PULL_REQUESTS
             )
-            row["pull_requests"] = [_endpoint(pr) for pr in linked] + [
+            row["pull_requests"] = [endpoint_address(pr) for pr in linked] + [
                 f"{repo or row['repo']}#{number}"
                 for repo, number in _PR_REF.findall(text)
             ]
@@ -231,9 +226,11 @@ class _GitHubReader:
         if not isinstance(node, dict) or "parent" not in node:
             node = at(self.fetch(query, {"id": row["node_id"]}), "data", "node")
         parent = at(node, "parent")
-        parent_address = _endpoint(parent) if isinstance(parent, dict) else None
+        parent_address = endpoint_address(parent) if isinstance(parent, dict) else None
         relations = {
-            field: [_endpoint(node) for node in self.related(row, field, _ENDPOINT)]
+            field: [
+                endpoint_address(node) for node in self.related(row, field, _ENDPOINT)
+            ]
             for field in _RELATIONS
         }
         if (

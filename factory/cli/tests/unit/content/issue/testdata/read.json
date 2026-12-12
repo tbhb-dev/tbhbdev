@@ -12,7 +12,7 @@
   },
   "cases": [
     ["new", "", ["unset", "definition", "saved"], 0, "after"],
-    ["creation marker", "<!-- tbhbdev-issue-id:12345678-1234-4234-8234-123456789abc -->", ["unset", "definition", "saved"], 0, "after"],
+    ["record ID", "\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"ID\": \"12345678-1234-4234-8234-123456789abc\"}}\n```\n", ["unset", "definition", "saved"], 0, "after"],
     ["already assigned", "", ["assigned"], 0, "before"],
     ["invalid ID", "", ["malformed"], 2, null],
     ["restricted read", "", ["restricted"], 2, null],

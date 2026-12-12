@@ -62,7 +62,7 @@ def test_fresh_list_assigns_missing_org_id(
         query = payloads[0]["query"]
         assert "issueFieldValues(first:" in query
         assert "labels(first:" in query
-        if name == "creation marker":
+        if name == "record ID":
             new_id.assert_not_called()
         [row] = output["issues"]
         if revision:
