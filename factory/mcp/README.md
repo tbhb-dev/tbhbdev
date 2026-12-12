@@ -21,6 +21,5 @@ Each notification appends a send row (time, key hash, class, every id) to the sh
 `internal/github` reads GitHub envelopes from the `EVENTS` stream of JetStream through a durable consumer per session key.
 `github_subscribe` and `github_unsubscribe` filter on event, action, repository, and conclusion. An empty field matches any value.
 The consumer starts at the first subscription with the events that follow it. Each matching event is one channel notification with a compact payload, which `Notify` clips. A failed send leaves the event for redelivery.
-The consumer stores the subscriptions in its metadata, and the first `github_subscribe` after a restart restores them before it reads the backlog.
 
 Licensed under the [Apache License 2.0](../../LICENSE).

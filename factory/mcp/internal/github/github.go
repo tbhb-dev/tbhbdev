@@ -32,8 +32,6 @@ const (
 	subject       = "events.github.*"
 	eventHeader   = "Event-Name"
 	notifyTimeout = 10 * time.Second
-	// subscriptionsKey names the consumer metadata that holds the subscriptions as JSON.
-	subscriptionsKey = "subscriptions"
 )
 
 // errUnknownSubscription is returned, wrapped with the active subscriptions, for one that is not active.
@@ -58,8 +56,7 @@ type Sender interface {
 }
 
 // Toolset subscribes one session key to GitHub events through a durable consumer named for the key.
-// The consumer starts at the first subscription, keeps the subscriptions in its metadata,
-// and resumes after the last acknowledged event with the subscriptions restored.
+// The consumer starts at the first subscription and resumes after the last acknowledged event.
 type Toolset struct {
 	js      jetstream.JetStream
 	sender  Sender
@@ -100,38 +97,17 @@ func (t *Toolset) Register(server *mcp.Server, _ *channel.Notifier) {
 }
 
 // Subscribe adds the subscription, starts the consumer if none runs, and returns the active subscriptions.
-// The subscriptions are stored with the durable consumer. The first Subscribe of a process restores the stored ones
-// before the consumer reads, so that a restart does not acknowledge the backlog of a subscription not yet renewed.
 func (t *Toolset) Subscribe(ctx context.Context, sub Subscription) (Active, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	subs := slices.Clone(t.subs)
-
 	if t.consume == nil {
-		stored, err := t.stored(ctx)
+		consumer, err := t.js.CreateOrUpdateConsumer(ctx, streamName, jetstream.ConsumerConfig{
+			Durable: t.durable, FilterSubject: subject,
+			AckPolicy: jetstream.AckExplicitPolicy, DeliverPolicy: jetstream.DeliverNewPolicy,
+		})
 		if err != nil {
-			return Active{}, err
-		}
-
-		subs = stored
-	}
-
-	if !slices.Contains(subs, sub) {
-		subs = append(subs, sub)
-	}
-
-	err := t.store(ctx, subs)
-	if err != nil {
-		return Active{}, err
-	}
-
-	if t.consume == nil {
-		var consumer jetstream.Consumer
-
-		consumer, err = t.js.Consumer(ctx, streamName, t.durable)
-		if err != nil {
-			return Active{}, fmt.Errorf("read consumer %s: %w", t.durable, err)
+			return Active{}, fmt.Errorf("create consumer %s: %w", t.durable, err)
 		}
 
 		t.consume, err = consumer.Consume(t.handle)
@@ -140,14 +116,16 @@ func (t *Toolset) Subscribe(ctx context.Context, sub Subscription) (Active, erro
 		}
 	}
 
-	t.subs = subs
+	if !slices.Contains(t.subs, sub) {
+		t.subs = append(t.subs, sub)
+	}
 
 	return Active{Subscriptions: slices.Clone(t.subs)}, nil
 }
 
 // Unsubscribe removes the subscription and stops the consumer when none is left.
 // It refuses an unknown subscription and returns the active ones.
-func (t *Toolset) Unsubscribe(ctx context.Context, sub Subscription) (Active, error) {
+func (t *Toolset) Unsubscribe(_ context.Context, sub Subscription) (Active, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
@@ -156,83 +134,13 @@ func (t *Toolset) Unsubscribe(ctx context.Context, sub Subscription) (Active, er
 		return Active{}, fmt.Errorf("%w %+v; active: %+v", errUnknownSubscription, sub, t.subs)
 	}
 
-	subs := slices.Delete(slices.Clone(t.subs), n, n+1)
-
-	err := t.store(ctx, subs)
-	if err != nil {
-		return Active{}, err
-	}
-
-	t.subs = subs
+	t.subs = slices.Delete(t.subs, n, n+1)
 	if len(t.subs) == 0 {
 		t.consume.Stop()
 		t.consume = nil
 	}
 
 	return Active{Subscriptions: slices.Clone(t.subs)}, nil
-}
-
-// Close stops reading and keeps the stored subscriptions for the next process of the session.
-func (t *Toolset) Close() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
-	if t.consume != nil {
-		t.consume.Stop()
-		t.consume = nil
-	}
-
-	t.subs = nil
-}
-
-// stored returns the subscriptions that the durable consumer holds, none when it does not exist.
-func (t *Toolset) stored(ctx context.Context) ([]Subscription, error) {
-	consumer, err := t.js.Consumer(ctx, streamName, t.durable)
-	if errors.Is(err, jetstream.ErrConsumerNotFound) {
-		return nil, nil
-	}
-
-	if err != nil {
-		return nil, fmt.Errorf("read consumer %s: %w", t.durable, err)
-	}
-
-	info, err := consumer.Info(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read consumer %s: %w", t.durable, err)
-	}
-
-	raw := info.Config.Metadata[subscriptionsKey]
-	if raw == "" {
-		return nil, nil
-	}
-
-	var subs []Subscription
-
-	err = json.Unmarshal([]byte(raw), &subs)
-	if err != nil {
-		return nil, fmt.Errorf("decode stored subscriptions of %s: %w", t.durable, err)
-	}
-
-	return subs, nil
-}
-
-// store creates or updates the durable consumer with the subscriptions in its metadata.
-func (t *Toolset) store(ctx context.Context, subs []Subscription) error {
-	raw, err := json.Marshal(subs)
-	if err != nil {
-		return fmt.Errorf("encode subscriptions: %w", err)
-	}
-
-	_, err = t.js.CreateOrUpdateConsumer(ctx, streamName, jetstream.ConsumerConfig{
-		Durable: t.durable, FilterSubject: subject,
-		AckPolicy: jetstream.AckExplicitPolicy, DeliverPolicy: jetstream.DeliverNewPolicy,
-		Metadata: map[string]string{subscriptionsKey: string(raw)},
-	})
-	if err != nil {
-		return fmt.Errorf("store consumer %s: %w", t.durable, err)
-	}
-
-	return nil
 }
 
 // item is the part of a pull request or issue that the notification keeps.
