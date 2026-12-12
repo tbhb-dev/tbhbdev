@@ -34,10 +34,10 @@ class FakeGitHub:
     def __init__(self) -> None:
         self.calls: list[str] = []
         self.issue: Json = {}
+        self.issue_overrides: Json = {}
         self.values: dict[str, str] = {}
         self.work_status: str | None = None
         self.fail_set = False
-        self.stale_title: str | None = None
         self.stale_id: str | None = None
         self.stale_status: str | None = None
         self.work_title = "Work"
@@ -64,9 +64,7 @@ class FakeGitHub:
                 ],
             }
             return {"number": 7}
-        if self.stale_title is not None:
-            return {**self.issue, "title": self.stale_title}
-        return self.issue
+        return {**self.issue, **self.issue_overrides}
 
     def graphql(self, query: str, variables: Json) -> Json:
         handlers = {
@@ -245,7 +243,7 @@ def test_create_prints_the_issue_and_records_the_caller_reason(
 def test_create_refuses_an_issue_with_a_mismatched_title(
     create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    github.stale_title = "Unexpected title"
+    github.issue_overrides["title"] = "Unexpected title"
     assert issue_creation.main(create_args, _PROG) == 1
     captured = capsys.readouterr()
     receipt = json.loads(captured.out)
@@ -255,6 +253,62 @@ def test_create_refuses_an_issue_with_a_mismatched_title(
     assert receipt["completed_steps"] == ["create_issue", "add_to_work"]
     assert receipt["pending_steps"] == ["verify_issue", "set_fields", "read_back"]
     assert not github.values
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("type", {"name": "Feature"}, "type"),
+        ("labels", None, "labels"),
+        ("labels", ["reports", "delivery"], "labels"),
+        ("labels", [{"name": "reports"}], "labels"),
+        ("body", None, "UUID"),
+        ("body", "Missing the issue ID marker", "UUID"),
+    ],
+)
+def test_create_stays_pending_when_issue_verification_fails(
+    create_args: list[str],
+    github: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, object, str],
+) -> None:
+    field, value, mismatch = case
+    github.issue_overrides[field] = value
+    assert issue_creation.main(create_args, _PROG) == 1
+    captured = capsys.readouterr()
+    receipt = json.loads(captured.out)
+    assert receipt["issue_id"] == f"{_REPO}#7"
+    assert receipt["status"] == "pending"
+    assert receipt["completed_steps"] == ["create_issue", "add_to_work"]
+    assert receipt["pending_steps"] == ["verify_issue", "set_fields", "read_back"]
+    assert f"GitHub issue verification failed for {mismatch}" in captured.err
+    assert github.values == {}
+
+
+def test_create_passes_the_explicit_reason_to_the_caller(
+    create_args: list[str], github: FakeGitHub, mocker: MockerFixture
+) -> None:
+    set_fields = mocker.spy(issue_creation.org_fields, "set_org_fields")
+    assert (
+        issue_creation.main([*create_args, "--reason", "Restore delivery"], _PROG) == 0
+    )
+    set_fields.assert_any_call(
+        IssueRef("tbhb-dev", "tbhbdev", 7),
+        {"ID": _REQUEST},
+        client=github,
+        caller="tbhbdev issue create: Restore delivery",
+    )
+
+
+def test_create_prints_the_issue_url_and_number_without_json(
+    create_args: list[str], github: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert issue_creation.main(create_args[:-1], _PROG) == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"https://github.com/{_REPO}/issues/7\n7\n"
+    assert captured.err == ""
+    assert github.values["ID"] == _REQUEST
+    assert github.work_status == "Backlog"
 
 
 @pytest.mark.parametrize(
