@@ -14,6 +14,7 @@ import (
 const (
 	dot        = "."
 	wantCreate = "memory create"
+	wantEdit   = "memory edit shared/rules.md"
 	mainStore  = "/src/private/factory/agent-memories/shared/rules.md"
 	treeRole   = "/w/.worktrees/a/factory/agent-memories/role/x.md"
 	mainRole   = "/m/factory/agent-memories/role/y.md"
@@ -35,15 +36,15 @@ func TestRedirect(t *testing.T) {
 		{"codex folder", "/home/a/" + dot + "codex/memories/note.md", "", wantCreate, true},
 		{"codex extension", "~/" + dot + "codex/memories_extensions/x/note.md", "", wantCreate, true},
 		{"antigravity knowledge", "/home/a/" + dot + "gemini/antigravity/knowledge/k/note.md", "", wantCreate, true},
-		{"store in main checkout", mainStore, "", "memory edit shared/rules.md", true},
+		{"store in main checkout", mainStore, "", wantEdit, true},
 		{"store in worktree", "/src/private/.worktrees/run/factory/agent-memories/shared/rules.md", "", "", false},
 		{"store index file", "/src/private/factory/agent-memories/README.md", "", "", false},
 		{"worktree path before main path", treeRole + " " + mainRole, "", "memory edit role/y.md", true},
 		{"claude project without memory", "/home/a/" + dot + "claude/projects/-work-repo/session.jsonl", "", "", false},
 		{"empty", "", "", "", false},
 		{"relative store path in worktree", relStore, treeCwd, "", false},
-		{"relative store path in main checkout", relStore, "/m", "memory edit shared/rules.md", true},
-		{"relative store path without cwd", relStore, "", "memory edit shared/rules.md", true},
+		{"relative store path in main checkout", relStore, "/m", wantEdit, true},
+		{"relative store path without cwd", relStore, "", wantEdit, true},
 		{"parent store path in worktree", "../../" + relStore, treeCwd + "/sub", "", false},
 		{"relative redirect in worktree", "echo x >" + relStore, treeCwd, "", false},
 	}
