@@ -118,4 +118,34 @@
   when:
     - not ansible_check_mode
     - host_health_worker_dsm_member_needed
-  changed_when: host_health_worker_dsm_member_add.rc == 0
+  changed_when: true
+  failed_when: false
+
+- name: dsm_account | Read back the group membership after adding the user
+  ansible.builtin.command:
+    argv: ["{{ host_health_worker_dsm_tools }}/synogroup", --get, "{{ host_health_worker_account }}"]
+  become: true
+  register: host_health_worker_dsm_group_read_after
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - not ansible_check_mode
+    - host_health_worker_dsm_member_needed
+
+- name: dsm_account | Require the user to be a member after adding it
+  ansible.builtin.assert:
+    that:
+      - host_health_worker_dsm_group_read_after.rc == 0
+      - host_health_worker_dsm_group_read_after.stdout.split('Group Members:') | length == 2
+      - >-
+        host_health_worker_account in
+        host_health_worker_dsm_group_read_after.stdout.split('Group Members:')[1]
+        | regex_findall('(?m)^\s*[0-9]+:\[([^\]\r\n]+)\]\s*$')
+    fail_msg: >-
+      DSM group {{ host_health_worker_account }} still does not list {{ host_health_worker_account }}
+      after synogroup --memberadd (exit {{ host_health_worker_dsm_member_add.rc }}).
+    quiet: true
+  when:
+    - not ansible_check_mode
+    - host_health_worker_dsm_member_needed
