@@ -6,14 +6,30 @@ package issue_test
 import (
 	"bytes"
 	"errors"
+	"io"
+	"io/fs"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/issue"
 )
 
+const (
+	cmdCheck    = "check"
+	cmdRelation = "relation"
+)
+
+func deps(store fs.FS, out io.Writer) issue.Deps {
+	var got issue.Deps
+
+	got.Store, got.Stdout = store, out
+
+	return got
+}
+
 func file(front string) *fstest.MapFile {
-	return &fstest.MapFile{Data: []byte("---\n" + front + "---\n\n# Title\n")}
+	return &fstest.MapFile{Data: []byte("---\n" + front + "---\n\n# Title\n"), Mode: 0, ModTime: time.Time{}, Sys: nil}
 }
 
 // store has one fault per leaf: an issue with no ID, a Ready issue blocked by a Draft, a Ready issue
@@ -34,22 +50,23 @@ func TestChecks(t *testing.T) {
 
 	for _, row := range []struct {
 		name string
-		args []string
 		want string
+		args []string
 	}{
-		{"id", []string{"id", "check"}, "Draft/noid.md: no issue_id\n"},
+		{"id", "Draft/noid.md: no issue_id\n", []string{"id", cmdCheck}},
 		{
-			"relation", []string{"relation", "check"},
+			"relation",
 			"Ready/blocked.md: blocked by a3, which is Draft\nReady/missing.md: blocked by zz, which is missing\n",
+			[]string{cmdRelation, cmdCheck},
 		},
-		{"status", []string{"check"}, "Draft/misfiled.md: status Ready disagrees with folder Draft\n"},
+		{"status", "Draft/misfiled.md: status Ready disagrees with folder Draft\n", []string{cmdCheck}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
 			var out bytes.Buffer
 
-			err := issue.Run(t.Context(), issue.Deps{Store: store(), Stdout: &out}, row.args)
+			err := issue.Run(t.Context(), deps(store(), &out), row.args)
 			if !errors.Is(err, issue.ErrFaults) || out.String() != row.want {
 				t.Errorf("Run(%v) = %q, %v, want %q and ErrFaults", row.args, out.String(), err, row.want)
 			}
@@ -62,10 +79,10 @@ func TestChecksPassOnCleanStore(t *testing.T) {
 
 	clean := fstest.MapFS{"Ready/ok.md": file("issue_id: a1\nstatus: Ready\n")}
 
-	for _, args := range [][]string{{"id", "check"}, {"relation", "check"}, {"check"}} {
+	for _, args := range [][]string{{"id", cmdCheck}, {cmdRelation, cmdCheck}, {cmdCheck}} {
 		var out bytes.Buffer
 
-		err := issue.Run(t.Context(), issue.Deps{Store: clean, Stdout: &out}, args)
+		err := issue.Run(t.Context(), deps(clean, &out), args)
 		if err != nil || out.Len() != 0 {
 			t.Errorf("Run(%v) = %q, %v, want no output and no error", args, out.String(), err)
 		}

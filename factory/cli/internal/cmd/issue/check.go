@@ -17,7 +17,10 @@ import (
 // ErrFaults reports that a check found at least one fault. The faults are on standard output.
 var ErrFaults = errors.New("the store has faults")
 
-const statusReady = "Ready"
+const (
+	statusReady = "Ready"
+	nameCheck   = "check"
+)
 
 // record is one issue file in the store: <folder>/<name>.md with front matter keys issue_id, status
 // and blocked_by.
@@ -25,6 +28,9 @@ type record struct {
 	path, folder, id, status string
 	blockedBy                []string
 }
+
+// isListPunctuation reports the characters that separate the IDs of a blocked_by list.
+func isListPunctuation(char rune) bool { return strings.ContainsRune("[], ", char) }
 
 // load reads every issue file one folder below the store root. It changes nothing.
 func load(store fs.FS) ([]record, error) {
@@ -36,12 +42,12 @@ func load(store fs.FS) ([]record, error) {
 	records := make([]record, 0, len(paths))
 
 	for _, name := range paths {
-		raw, err := fs.ReadFile(store, name)
-		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", name, err)
+		raw, readErr := fs.ReadFile(store, name)
+		if readErr != nil {
+			return nil, fmt.Errorf("read %s: %w", name, readErr)
 		}
 
-		found := record{path: name, folder: path.Dir(name)}
+		found := record{path: name, folder: path.Dir(name), id: "", status: "", blockedBy: nil}
 
 		for line := range strings.Lines(string(doc.Parse(raw, doc.Markdown).FrontMatter())) {
 			key, value, _ := strings.Cut(strings.TrimSpace(line), ":")
@@ -53,7 +59,7 @@ func load(store fs.FS) ([]record, error) {
 			case "status":
 				found.status = value
 			case "blocked_by":
-				found.blockedBy = strings.FieldsFunc(value, func(r rune) bool { return strings.ContainsRune("[], ", r) })
+				found.blockedBy = strings.FieldsFunc(value, isListPunctuation)
 			}
 		}
 
@@ -68,6 +74,7 @@ func load(store fs.FS) ([]record, error) {
 func checkCommand(deps Deps, use, short string, fault func([]record) []string) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short, cmd.Args = use, short, cobra.NoArgs
+
 	cmd.RunE = func(*cobra.Command, []string) error {
 		records, err := load(deps.Store)
 		if err != nil {
@@ -95,9 +102,9 @@ func checkCommand(deps Deps, use, short string, fault func([]record) []string) *
 func missingIDs(records []record) []string {
 	var lines []string
 
-	for _, r := range records {
-		if r.id == "" {
-			lines = append(lines, r.path+": no issue_id")
+	for _, item := range records {
+		if item.id == "" {
+			lines = append(lines, item.path+": no issue_id")
 		}
 	}
 
@@ -106,25 +113,25 @@ func missingIDs(records []record) []string {
 
 func unreadyBlockers(records []record) []string {
 	status := map[string]string{}
-	for _, r := range records {
-		status[r.id] = r.status
+	for _, item := range records {
+		status[item.id] = item.status
 	}
 
 	var lines []string
 
-	for _, r := range records {
-		if r.status != statusReady {
+	for _, item := range records {
+		if item.status != statusReady {
 			continue
 		}
 
-		for _, id := range r.blockedBy {
-			got, known := status[id]
+		for _, blocker := range item.blockedBy {
+			got, known := status[blocker]
 			if !known {
 				got = "missing"
 			}
 
 			if got != statusReady {
-				lines = append(lines, fmt.Sprintf("%s: blocked by %s, which is %s", r.path, id, got))
+				lines = append(lines, fmt.Sprintf("%s: blocked by %s, which is %s", item.path, blocker, got))
 			}
 		}
 	}
@@ -135,22 +142,36 @@ func unreadyBlockers(records []record) []string {
 func misfiled(records []record) []string {
 	var lines []string
 
-	for _, r := range records {
-		if !strings.EqualFold(r.status, r.folder) {
-			lines = append(lines, fmt.Sprintf("%s: status %s disagrees with folder %s", r.path, r.status, r.folder))
+	for _, item := range records {
+		if !strings.EqualFold(item.status, item.folder) {
+			lines = append(
+				lines,
+				fmt.Sprintf("%s: status %s disagrees with folder %s", item.path, item.status, item.folder),
+			)
 		}
 	}
 
 	return lines
 }
 
+// group returns a command that only holds subcommands.
+func group(use, short string, children ...*cobra.Command) *cobra.Command {
+	cmd := new(cobra.Command)
+	cmd.Use, cmd.Short = use, short
+	cmd.AddCommand(children...)
+
+	return cmd
+}
+
 // checkCommands returns the id, relation and status checks over deps.Store.
 func checkCommands(deps Deps) []*cobra.Command {
-	id := &cobra.Command{Use: "id", Short: "Check issue IDs"}
-	id.AddCommand(checkCommand(deps, "check", "Report each issue with no ID", missingIDs))
+	const relation = "Report each Ready issue blocked by an issue that is not Ready"
 
-	relation := &cobra.Command{Use: "relation", Short: "Check issue relations"}
-	relation.AddCommand(checkCommand(deps, "check", "Report each Ready issue blocked by an issue that is not Ready", unreadyBlockers))
-
-	return []*cobra.Command{id, relation, checkCommand(deps, "check", "Report each issue whose status disagrees with its folder", misfiled)}
+	return []*cobra.Command{
+		group("id", "Check issue IDs",
+			checkCommand(deps, nameCheck, "Report each issue with no ID", missingIDs)),
+		group("relation", "Check issue relations",
+			checkCommand(deps, nameCheck, relation, unreadyBlockers)),
+		checkCommand(deps, nameCheck, "Report each issue whose status disagrees with its folder", misfiled),
+	}
 }
