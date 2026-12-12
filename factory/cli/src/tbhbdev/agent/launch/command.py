@@ -13,6 +13,7 @@ from tbhbdev.agent import (
     cli_bundle,
     design_context,
     metadata,
+    runs,
     settings,
     transport,
 )
@@ -38,7 +39,7 @@ _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _NO_HOST = 3
-_REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
+_STOPPED = "factory-stopped"
 
 
 def duration(text: str) -> int:
@@ -194,19 +195,53 @@ def _execute(args: argparse.Namespace) -> int:
         return startup.unconfirmed(loaded, run, "unreachable")
 
 
+def _answered(key: str, result: int) -> runs.LaunchAnswer:
+    if result == 0:
+        return runs.Started(key)
+    if result in _REFUSED_EXITS:
+        return runs.Refused(key, _REFUSED_EXITS[result], result)
+    return runs.Failed(key, f"exit {result}", result)
+
+
+def launch(args: argparse.Namespace) -> runs.LaunchAnswer:
+    """Launch the run named ARGS.name, or adopt the run that already holds it.
+
+    ARGS comes from `build_parser`. A refusal or failure that reported nothing
+    carries no code, so the caller reports its reason.
+    """
+    key = args.name
+    try:
+        if (stopped := dispatch.refuse_while_stopped()) is not None:
+            return runs.Refused(key, _STOPPED, stopped)
+        if metadata.metadata_path(key).exists():
+            return runs.Adopted(key)
+        result = _execute(args)
+    except hosts.NoHostError as exc:
+        return runs.Wait(key, str(exc))
+    except (userconfig.ConfigError, ValueError) as exc:
+        return runs.Refused(key, str(exc))
+    except (OSError, pkg.PackageNotFoundError) as exc:
+        return runs.Failed(key, str(exc))
+    return _answered(key, result)
+
+
 def main(argv: list[str], prog: str) -> int:
     args = arguments.parse(build_parser(prog), argv)
     if isinstance(args, int):
         return args
-    try:
-        stopped = dispatch.refuse_while_stopped()
-        result = _execute(args) if stopped is None else stopped
-    except hosts.NoHostError as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
+    answer = launch(args)
+    if isinstance(answer, runs.Wait):
+        print(f"{prog}: {answer.reason}", file=sys.stderr)
         return _NO_HOST
-    except _REFUSALS as exc:
-        raise Invalid(str(exc)) from exc
-    if stopped is None:
+    if isinstance(answer, runs.Adopted):
+        raise Invalid(plan.exists_message(answer.key))
+    if isinstance(answer, runs.Started):
+        result = 0
+    elif answer.code is None:
+        raise Invalid(answer.reason)
+    else:
+        result = answer.code
+    if not (isinstance(answer, runs.Refused) and answer.reason == _STOPPED):
         outcome = {"tbhb.agent.outcome": "ok" if result == 0 else "failed"}
         if result in _REFUSED_EXITS:
             outcome = {

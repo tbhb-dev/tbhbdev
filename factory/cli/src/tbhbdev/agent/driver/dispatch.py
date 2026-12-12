@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
 from tbhbdev.agent import lifecycle as life
-from tbhbdev.agent import metadata, runfiles, transport
+from tbhbdev.agent import metadata, runfiles, runs, transport
 from tbhbdev.agent.cleanup import clean, clean_archived, keep
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.inspection import export_patch, inspect
@@ -17,6 +17,7 @@ from tbhbdev.agent.model import Invalid
 if TYPE_CHECKING:
     import argparse
 
+    from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import Settings
 
 # One fixed path, so no config can hide the stop.
@@ -48,6 +49,20 @@ def refuse_while_stopped() -> int | None:
     return 1
 
 
+def _kill(_settings: Settings, run: Run) -> int:
+    return _stop(run.name)
+
+
+def _stop(name: str) -> int:
+    """Stop the run NAME and return the exit status its answer maps to."""
+    answer = runs.stop(name)
+    if isinstance(answer, runs.Stopped):
+        return 0
+    if answer.code is None:
+        raise Invalid(answer.reason)
+    return answer.code
+
+
 def dispatch(settings: Settings, args: argparse.Namespace) -> int:
     version_heal.reset()
     if args.verb == "heal":
@@ -56,7 +71,11 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
         run = metadata.load(settings, args.name)
     except FileNotFoundError as missing:
         return dispatch_without_record(settings, args, missing)
-    verbs = {"wait": life.wait, "kill": life.kill, "keep": keep}
+    verbs = {
+        "wait": life.wait,
+        "keep": keep,
+        "kill": _kill,
+    }
     try:
         if args.verb == "diff" and args.patch:
             result = export_patch(run)
@@ -84,10 +103,10 @@ def dispatch_without_record(
     match args.verb:
         case "clean":
             return clean_archived(settings, args.name, force=args.force)
-        case "kill" | "status":
+        case "kill":
+            return _stop(args.name)
+        case "status":
             files = runfiles.RunFiles(metadata.directory(), args.name)
-            if args.verb == "kill":
-                return life.kill_local(files, settings.launch_wait_seconds)
             return life.status_local(files, as_json=args.json)
         case "send":
             message = f"{args.name}: unknown run"

@@ -26,6 +26,10 @@ COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 CLAUDE_MODEL = "claude-"
 
 
+def exists_message(name: str) -> str:
+    return f"run metadata already exists. Run `tbhbdev agent clean --force {name}`"
+
+
 def check(
     run: RunRequest,
     settings: Settings,
@@ -35,11 +39,7 @@ def check(
     ref: str | None,
 ) -> RunRequest:
     if existing_name is not None:
-        message = (
-            "run metadata already exists. "
-            f"Run `tbhbdev agent clean --force {existing_name}`"
-        )
-        raise Invalid(message)
+        raise Invalid(exists_message(existing_name))
     if ref is not None and run.profile is Profile.BUILD:
         message = (
             "--ref applies only to a review or read run. "

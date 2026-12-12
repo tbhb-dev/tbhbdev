@@ -178,16 +178,27 @@ def process_lost(settings: Settings, run: Run, reading: transport.Reading) -> bo
     ) and transport.log_idle(settings, run.host, (run.name, run.owner))
 
 
+def observe(
+    settings: Settings, run: Run, *, as_json: bool = False
+) -> tuple[transport.Reading, bool]:
+    """Read RUN's state from its host, and whether the host lost its process.
+
+    Raises:
+        ssh.TransportError: The host could not be reached.
+    """
+    reading = transport.read(
+        settings,
+        run.host,
+        (run.name, run.owner),
+        reason=not as_json,
+        end_fields=as_json,
+    )
+    return reading, process_lost(settings, run, reading)
+
+
 def status(settings: Settings, run: Run, *, as_json: bool = False) -> int:
     try:
-        reading = transport.read(
-            settings,
-            run.host,
-            (run.name, run.owner),
-            reason=not as_json,
-            end_fields=as_json,
-        )
-        dead = process_lost(settings, run, reading)
+        reading, dead = observe(settings, run, as_json=as_json)
     except ssh.TransportError:
         if as_json:
             _print_json(run.name, "unknown", "unknown", dict.fromkeys(END_FIELDS))
