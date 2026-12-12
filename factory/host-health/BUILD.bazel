@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@rules_go//go:def.bzl", "go_cross_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@tbhb_rules//format:defs.bzl", "format_test")
 load("@tbhb_rules//repo:defs.bzl", "repo_files")
 load(
@@ -106,4 +108,55 @@ format_test(
     srcs = [":repo_files"],
     formatters = ["@tbhb_rules_go//:golangci_fmt"],
     strip_prefix = "factory/host-health",
+)
+
+RELEASE_PLATFORMS = [
+    "linux_amd64",
+    "linux_arm64",
+    "darwin_amd64",
+    "darwin_arm64",
+]
+
+[
+    go_cross_binary(
+        name = "host-health_" + platform,
+        platform = "@rules_go//go/toolchain:" + platform,
+        tags = ["manual"],
+        target = "//factory/host-health/cmd/host-health",
+    )
+    for platform in RELEASE_PLATFORMS
+]
+
+# One `digest  name` checksum file beside each asset, for `sha256sum --check`.
+[
+    genrule(
+        name = "host-health_" + platform + "_sha256",
+        srcs = [":host-health_" + platform],
+        outs = ["host-health_" + platform + ".sha256"],
+        cmd = "echo \"$$( (sha256sum $< 2>/dev/null || shasum -a 256 $<) | cut -d' ' -f1)  host-health_" + platform + "\" > $@",
+        tags = ["manual"],
+    )
+    for platform in RELEASE_PLATFORMS
+]
+
+# The four release assets and their checksum files, which the release job uploads.
+filegroup(
+    name = "release_assets",
+    srcs = [
+        ":host-health_" + platform + suffix
+        for platform in RELEASE_PLATFORMS
+        for suffix in [
+            "",
+            "_sha256",
+        ]
+    ],
+    tags = ["manual"],
+)
+
+sh_test(
+    name = "release_checksums_test",
+    size = "small",
+    srcs = ["release_checksums_test.sh"],
+    args = ["$(rootpaths :release_assets)"],
+    data = [":release_assets"],
 )

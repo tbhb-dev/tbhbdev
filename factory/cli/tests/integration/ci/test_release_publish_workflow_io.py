@@ -11,6 +11,25 @@ WORKSPACE = next(
 )
 
 
+def _condition(job: dict[str, object]) -> str:
+    return " ".join(str(job["if"]).split())
+
+
+def test_each_release_runs_only_on_its_own_dispatch() -> None:
+    path = WORKSPACE / ".github/workflows/ci.yml"
+    workflow = yaml.safe_load(path.read_text())
+    jobs = workflow["jobs"]
+    assert "inputs.component == 'skeleton'" in _condition(jobs["release-publish"])
+    assert "inputs.component == 'host-health'" in _condition(
+        jobs["host-health-release"]
+    )
+    # The `on` key loads as True under YAML 1.1.
+    options = (workflow.get("on") or workflow[True])["workflow_dispatch"]["inputs"][
+        "component"
+    ]["options"]
+    assert {"skeleton", "host-health"} <= set(options)
+
+
 def test_release_publish_checks_and_routes_drafts_before_uploading() -> None:
     path = WORKSPACE / ".github/workflows/ci.yml"
     steps = yaml.safe_load(path.read_text())["jobs"]["release-publish"]["steps"]
@@ -25,3 +44,26 @@ def test_release_publish_checks_and_routes_drafts_before_uploading() -> None:
     guard = run[check:create]
     assert "$GITHUB_SHA" in guard
     assert "exit 1" in guard
+
+
+def test_host_health_release_rehearses_before_it_publishes() -> None:
+    path = WORKSPACE / ".github/workflows/ci.yml"
+    job = yaml.safe_load(path.read_text())["jobs"]["host-health-release"]
+    assert _condition(job) == (
+        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+        " && inputs.component == 'host-health'"
+    )
+    steps = {s["name"]: s for s in job["steps"]}
+    build = str(steps["Build the assets and check their checksums"]["run"])
+    assert "//factory/host-health:release_assets" in build
+    assert "sha256sum --check" in build
+    for name in ("Check the tag", "Upload the draft"):
+        assert steps[name]["if"] == "env.PUBLISH == 'true'"
+    upload = str(steps["Upload the draft"]["run"])
+    guard = upload[upload.index("targetCommitish") : upload.index("gh release upload")]
+    assert "$GITHUB_SHA" in guard
+    assert "exit 1" in guard
+    assert '--target "$GITHUB_SHA"' in upload
+    publish = steps["Tag and publish"]
+    assert "env.PUBLISH == 'true'" in str(publish["if"])
+    assert "git push origin" in str(publish["run"])

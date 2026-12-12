@@ -18,8 +18,19 @@ on:
         description: Base commit to compare against. Defaults to the dispatched commit's first parent.
         required: false
         type: string
+      component:
+        description: Release job to run. One per dispatch, so a rehearsal never touches the other draft.
+        required: false
+        default: skeleton
+        type: choice
+        options: [skeleton, host-health, none]
       release:
         description: Publish the skeleton release from this commit of main. Leave off to rehearse with a draft.
+        required: false
+        default: false
+        type: boolean
+      host_health_release:
+        description: Publish the host-health release from this commit of main. Leave off to rehearse with a draft.
         required: false
         default: false
         type: boolean
@@ -624,12 +635,14 @@ jobs:
 
   # Publishes the skeleton release as an immutable release: the four stamped
   # assets and their manifest, uploaded to a draft, gated, tagged, then
-  # published. A manual dispatch on main only. Without `release`, it rehearses:
+  # published. A manual dispatch on main with `component` skeleton only. Without `release`, it rehearses:
   # the draft is built, checked and run, and nothing is tagged or published.
   # A retry on the same commit resumes; any other commit fails at the gate.
   release-publish:
     name: release-publish
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.component == 'skeleton'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -719,6 +732,101 @@ jobs:
             git tag -a "v$VERSION" -m "tbhbdev $VERSION" "$GITHUB_SHA"
           git push origin "refs/tags/v$VERSION"
           gh release edit "v$VERSION" --draft=false
+
+  # Publishes the host-health worker as a release the role can pin: linux and
+  # macOS builds, each with a SHA-256 checksum file, uploaded to a draft and then
+  # tagged and published. A manual dispatch on main with `component` host-health
+  # only, so a rehearsal never runs the skeleton job. Without
+  # `host_health_release`, it rehearses: the assets are built and checked
+  # locally, and the release and the tag are never read or written, so a later
+  # publish from a newer commit of main is not blocked by a rehearsal draft.
+  # A retry on the same commit resumes.
+  host-health-release:
+    name: host-health-release
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.component == 'host-health'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: host-health-release
+      cancel-in-progress: false
+    env:
+      TAG: host-health-v0.1.0
+      PUBLISH: ${{ inputs.host_health_release }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up Bazel for CI
+        uses: ./.github/actions/setup-bazel-ci
+        with:
+          disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
+          targets: ""
+
+      - name: Build the assets and check their checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          bazelisk build //factory/host-health:release_assets
+          mkdir release
+          root=$(bazelisk info execution_root 2>/dev/null)
+          bazelisk cquery --output=files //factory/host-health:release_assets 2>/dev/null |
+            while read -r file; do cp "$root/$file" release/; done
+          chmod -R u+w release
+          assets=(release/*)
+          [[ ${#assets[@]} -eq 8 ]]
+          (cd release && sha256sum --check --strict ./*.sha256)
+
+      - name: Check the tag
+        if: env.PUBLISH == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A tag from an earlier attempt must be on this commit.
+          if tagged=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}"); then
+            [[ $tagged == "$GITHUB_SHA" ]]
+          fi
+
+      - name: Upload the draft
+        if: env.PUBLISH == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
+            draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+            # An earlier draft must target this commit before it is touched.
+            target=$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)
+            if [[ $target != "$GITHUB_SHA" ]]; then
+              echo "::error::release $TAG targets $target, not $GITHUB_SHA" >&2
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
+              --notes "Host-health worker release."
+            draft=true
+          fi
+          # A published release is immutable: a retry only checks it.
+          [[ $draft == true ]] && gh release upload "$TAG" release/* --clobber
+          echo "state=$([[ $draft == true ]] && echo draft || echo published)" >>"$GITHUB_ENV"
+
+      - name: Tag and publish
+        if: env.PUBLISH == 'true' && env.state == 'draft'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null ||
+            git tag -a "$TAG" -m "host-health worker" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          gh release edit "$TAG" --draft=false
 
   pr-size:
     name: pr-size

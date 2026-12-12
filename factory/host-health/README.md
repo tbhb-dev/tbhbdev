@@ -49,3 +49,9 @@ Use `--otel-interval` to change the interval.
 `wrong` means a mismatched key, a chain that fails to verify against the root alone, or a leaf for the URI of another host.
 
 Licensed under the [Apache License 2.0](../../LICENSE).
+
+## Release
+
+The `host-health-release` job in the CI workflow builds the worker for `linux` and macOS on `amd64` and `arm64`.
+Each asset `host-health_<os>_<arch>` has a `host-health_<os>_<arch>.sha256` checksum file, which `sha256sum --check` reads.
+Dispatch the workflow on main with `component` set to `host-health`. That job runs alone, and the skeleton draft is unchanged. A rehearsal builds and checks the assets on the runner. It leaves the release and the tag alone, so a later publish from a newer commit isn't blocked. Set `host_health_release` to tag `host-health-v0.1.0` and publish.
