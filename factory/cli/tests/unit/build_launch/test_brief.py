@@ -891,53 +891,60 @@ def test_check_accepts_a_fenced_quote_of_a_branch_update() -> None:
     assert brief.check(quoting(f"```issue\n{QUOTED_PUSH}\n```")) == []
 
 
-def _failing(rule: str) -> str:
-    """Break one rule of a passing brief."""
-    broken = {
-        "marker": FILLED.split("\n", 1)[1],
-        "heading": FILLED.replace("## Final report", "## Report"),
-        "field": FILLED.replace(
-            "Expected size (code lines): 280", "Expected size (code lines):"
-        ),
-        "worktree": FILLED.replace("git worktree add .worktrees/", "git worktree add "),
-        "hard rule": FILLED.replace("- Touch only your worktree and `$TMPDIR`.", ""),
-        "placeholder": FILLED.replace("Completed", "{LEFT}", 1),
-        "forbidden": FILLED.replace("Completed", "Run prek install.", 1),
-        "regex": FILLED.replace("Completed", "Run git push --force origin x.", 1),
-        "ref": FILLED.replace("Completed", "Update agent/other-pr then.", 1),
-    }
-    return broken[rule]
+def _broken(old: str, new: str) -> str:
+    return FILLED.replace(old, new, 1)
 
 
 @pytest.mark.parametrize(
-    ("rule", "needle", "message"),
+    ("text", "needle", "message"),
     [
-        ("marker", "", f"missing template marker: {MARKER_HINT}"),
-        ("heading", "", "missing heading: ## Final report"),
-        ("field", "Expected size", "missing value for Expected size (code lines)"),
-        ("worktree", "", "Step 1 lacks a git worktree add .worktrees/ line"),
+        (FILLED.split("\n", 1)[1], "", f"missing template marker: {MARKER_HINT}"),
         (
-            "hard rule",
+            _broken("## Final report", "## Report"),
+            "",
+            "missing heading: ## Final report",
+        ),
+        (
+            _broken("size (code lines): 280", "size (code lines):"),
+            "Expected size",
+            "missing value for Expected size (code lines)",
+        ),
+        (
+            _broken("worktree add .worktrees/", "worktree add "),
+            "",
+            "Step 1 lacks a git worktree add .worktrees/ line",
+        ),
+        (
+            _broken("- Touch only your worktree", "- Touch"),
             "",
             "missing hard rule: - Touch only your worktree and `$TMPDIR`.",
         ),
-        ("placeholder", "{LEFT}", "unfilled placeholder: {LEFT}"),
-        ("forbidden", "prek install", "forbidden instruction: prek install"),
-        ("regex", "--force", "forbidden instruction: git push force option"),
+        (
+            _broken("Completed", "{LEFT}"),
+            "{LEFT}",
+            "unfilled placeholder: {LEFT}",
+        ),
+        (
+            _broken("Completed", "Run prek install."),
+            "Run prek install",
+            "forbidden instruction: prek install",
+        ),
+        (
+            _broken("Completed", "Run git push --force x."),
+            "--force",
+            "forbidden instruction: git push force option",
+        ),
     ],
 )
 def test_check_prints_each_broken_rule_with_its_line(
-    rule: str,
+    text: str,
     needle: str,
     message: str,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    text = _failing(rule)
-    line = next(
-        (n for n, text_line in enumerate(text.splitlines(), 1) if needle in text_line),
-        1,
-    )
+    lines = text.splitlines()
+    line = next((n for n, each in enumerate(lines, 1) if needle in each), 1)
     file = tmp_path / "brief.md"
     file.write_text(text, encoding="utf-8")
     assert brief.main(["check", str(file)], PROG) == 1
@@ -954,10 +961,8 @@ def test_check_accepts_the_pre_launch_flags(
     assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
 
 
-def test_start_branch_allows_a_branch_update_for_a_build(tmp_path: Path) -> None:
-    text = _failing("ref")
-    file = tmp_path / "brief.md"
-    file.write_text(text, encoding="utf-8")
+def test_start_branch_allows_a_branch_update_for_a_build() -> None:
+    text = _broken("Completed", "Update agent/other-pr then.")
     update = "the brief asks to update a PR branch"
-    assert any(update in p for p in brief.check(text, brief.Profile.BUILD, None))
+    assert any(update in p for p in brief.check(text))
     assert not any(update in p for p in brief.check(text, brief.Profile.BUILD, "x"))
