@@ -40,6 +40,7 @@ BUNDLE = b"packed-cli-archive"
 QUIET = "0.5 4 33554432 16777216 100 0 - -"
 BUSY = "9 4 33554432 16777216 100 0 0.75 -\n3 1"
 SCAN_TEXT = '[[rules]]\nid = "tbhb-private-canary"\n\n[[rules]]\nid = "other"\n'
+STEPS = ("prepare", "admit", "ship", "start", "poll")
 READING = limits.AdmissionReading(9.0, 4, 16_777_216, 0.75, 1, 3)
 
 
@@ -184,9 +185,13 @@ def test_launch_resolves_the_harness_from_the_model(
     def fake_send(_cfg: object, _host: object, run: Run, *_rest: object) -> None:
         shipped.append(run.request.harness.value)
 
+    recorded = mocker.spy(telemetry, "attributes")
     _launch_with(mocker, fake_send)
     assert command.main(launch_argv(brief, *extra), PROG) == 0
     assert shipped == [harness]
+    # The launch log carries how long each step took.
+    steps = [k for c in recorded.call_args_list for k in c.kwargs if ".launch." in k]
+    assert steps == [f"tbhb.run.launch.{n}_seconds" for n in STEPS]
 
 
 def test_launch_refuses_codex_for_a_claude_model_before_host_work(

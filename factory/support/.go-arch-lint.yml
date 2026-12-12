@@ -50,7 +50,7 @@ deps:
   files: {mayDependOn: [files, digest]}
   digest: {mayDependOn: [digest], canUse: [rapid]}
   filestest: {mayDependOn: [filestest]}
-  process: {mayDependOn: [process]}
+  process: {mayDependOn: [process], canUse: [otel]}
   processtest: {mayDependOn: [process, processtest]}
   ssh: {mayDependOn: [ssh, process, sshtest]}
   sshtest: {mayDependOn: [sshtest]}

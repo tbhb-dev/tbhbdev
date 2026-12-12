@@ -2,7 +2,9 @@ exec env
 stdout 'TERM=dumb'
 stdout 'NO_COLOR=1'
 stdout 'TESTKIT_CUSTOM=ok'
-! stdout 'HOME=/sentinel/home'
+! stdout 'TESTKIT_HOST_SECRET='
+exec sh -c 'test ! -e "$HOME/testkit-host-file"'
+exec sh -c '! command -v testkit-host-tool'
 exists $HOME
 exists $XDG_CACHE_HOME
 exists $XDG_CONFIG_HOME

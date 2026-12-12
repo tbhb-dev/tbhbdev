@@ -12,11 +12,15 @@ go_library(
     srcs = ["process.go"],
     importpath = "go.tbhb.dev/tbhbdev/factory/support/process",
     visibility = ["//factory:__subpackages__"],
+    deps = ["@io_opentelemetry_go_otel_trace//:trace"],
 )
 
 go_test(
     name = "process_test",
     srcs = ["process_test.go"],
     visibility = ["//factory/support:__pkg__"],
-    deps = [":process"],
+    deps = [
+        ":process",
+        "@io_opentelemetry_go_otel_trace//:trace",
+    ],
 )

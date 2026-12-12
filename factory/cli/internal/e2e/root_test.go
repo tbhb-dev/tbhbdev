@@ -6,6 +6,7 @@ package e2e_test
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -30,6 +31,7 @@ func TestRootBinary(t *testing.T) {
 	binary := os.Getenv("TBHBDEV_NEXT_BINARY")
 	e2eBinary := os.Getenv("TBHBDEV_NEXT_E2E_BINARY")
 	stampedBinary := os.Getenv("TBHBDEV_NEXT_STAMPED_BINARY")
+	buildBinary := binary == "" || e2eBinary == "" || stampedBinary == ""
 
 	module, err := filepath.Abs("../..")
 	if err != nil {
@@ -40,7 +42,7 @@ func TestRootBinary(t *testing.T) {
 
 	params.Dir = "testdata"
 	params.Condition = func(name string) (bool, error) {
-		return name == "build-binary" && (binary == "" || e2eBinary == "" || stampedBinary == ""), nil
+		return name == "build-binary" && buildBinary, nil
 	}
 	params.Setup = func(env *testscript.Env) error {
 		setupErr := testkit.Setup(env)
@@ -51,6 +53,15 @@ func TestRootBinary(t *testing.T) {
 		setBinaryEnv(env, module, binary, "CLI_BINARY", "tbhbdev-next.exe")
 		setBinaryEnv(env, module, e2eBinary, "E2E_BINARY", "tbhbdev-next-e2e.exe")
 		setBinaryEnv(env, module, stampedBinary, "STAMPED_BINARY", "tbhbdev-next-stamped.exe")
+
+		if buildBinary {
+			goTool, lookupErr := exec.LookPath("go")
+			if lookupErr != nil {
+				return fmt.Errorf("find Go for the CLI script: %w", lookupErr)
+			}
+
+			env.Setenv("GO_TOOL", goTool)
+		}
 
 		return nil
 	}

@@ -1,18 +1,16 @@
 """Decide how to interpret and act on run state."""
 
+from tbhbdev.agent.decisions.run_state import SETUP_PHASES
 from tbhbdev.agent.model import Invalid
 
 
-def launch(rc: int | None, *, launched: bool, expired: bool) -> str:
+def launch(rc: int | None, *, launched: bool, phase: str, expired: bool) -> str:
+    """A run the host reserved a slot for is launched, whatever its setup is doing."""
     if rc is not None:
         return "finished"
-    if launched:
+    if launched or phase in SETUP_PHASES:
         return "launched"
     return "deadline" if expired else "poll"
-
-
-def launch_deadline(phase: str, deadline: float, shim_seconds: int) -> float:
-    return deadline + shim_seconds if phase == "shims" else deadline
 
 
 def state(rc: int | None, *, session: bool) -> str:

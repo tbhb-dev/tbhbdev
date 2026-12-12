@@ -100,7 +100,7 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
         assert name == ("sample", metadata.load(CONFIG, "sample").owner)
         timeouts.append(timeout)
         return transport.Reading(
-            "running", None, launched=next(outcomes), session=True, text=""
+            "unknown", None, launched=next(outcomes), session=True, text=""
         )
 
     mocker.patch.object(transport, "read", autospec=True, side_effect=read)
@@ -109,38 +109,21 @@ def test_launch_poll_interval_and_budget(remote: Remote, mocker: MockerFixture) 
     assert sleeps == [0.5]
 
 
-@pytest.mark.parametrize("launched", [True, False])
-def test_shims_extend_launch_poll_budget(
-    remote: Remote,
-    mocker: MockerFixture,
-    launched: bool,
+def test_launch_returns_while_host_setup_runs(
+    remote: Remote, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert launch(remote) == 0
     run = metadata.load(CONFIG, "sample")
-    ticks = iter([119, 120, 121, 720])
     sleeps: list[float] = []
-    clock = {"monotonic": lambda: next(ticks), "sleep": sleeps.append}
-    phases = [
-        transport.Reading("shims", None, launched=False, session=True, text=""),
-        transport.Reading(
-            "running" if launched else "shims",
-            None,
-            launched=launched,
-            session=True,
-            text="",
-        ),
-    ]
-    read = mocker.patch.object(transport, "read", autospec=True, side_effect=phases)
-    unconfirmed = mocker.patch.object(
-        startup, "unconfirmed", autospec=True, return_value=1
-    )
-    assert startup.poll_launch(CONFIG, run, 120, **clock) == (0 if launched else 1)
-    assert [call.kwargs["timeout"] for call in read.call_args_list] == [1, 599]
-    assert sleeps == [0.5]
-    if launched:
-        unconfirmed.assert_not_called()
-    else:
-        unconfirmed.assert_called_once_with(CONFIG, run, "shims")
+    clock = {"monotonic": lambda: 0.0, "sleep": sleeps.append}
+    slow = transport.Reading("shims", None, launched=False, session=True, text="")
+    read = mocker.patch.object(transport, "read", autospec=True, return_value=slow)
+    unconfirmed = mocker.patch.object(startup, "unconfirmed", autospec=True)
+    assert startup.poll_launch(CONFIG, run, 120, **clock) == 0
+    assert read.call_count == 1
+    assert sleeps == []
+    unconfirmed.assert_not_called()
+    assert "launched" in capsys.readouterr().out
 
 
 def test_owner_lost_during_launch_poll(

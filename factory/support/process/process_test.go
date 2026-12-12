@@ -8,9 +8,12 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 
 	"go.tbhb.dev/tbhbdev/factory/support/process"
 )
@@ -46,6 +49,71 @@ func TestRunStreams(t *testing.T) {
 
 	if got, want := stderr.String(), "diagnostic\n"; got != want {
 		t.Errorf("stderr = %q, want %q", got, want)
+	}
+}
+
+func TestRunTraceParent(t *testing.T) {
+	const (
+		stale   = "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-00"
+		active  = "00-01000000000000000000000000000000-0200000000000000-01"
+		inspect = `printf '%s\n' "$TRACEPARENT" "$RUNNER_FIXTURE"`
+	)
+
+	var cfg trace.SpanContextConfig
+
+	cfg.TraceID = trace.TraceID{1}
+	cfg.SpanID = trace.SpanID{2}
+	cfg.TraceFlags = trace.FlagsSampled
+	span := trace.NewSpanContext(cfg)
+	entries := []string{"TRACEPARENT=older", "RUNNER_FIXTURE=explicit", "TRACEPARENT=" + stale, "spare"}
+	original := slices.Clone(entries)
+	explicit := entries[:len(entries)-1]
+
+	for _, testCase := range []struct {
+		name     string
+		want     string
+		env      []string
+		withSpan bool
+	}{
+		{name: "inherited", want: active + "\ninherited\n", env: nil, withSpan: true},
+		{name: "explicit", want: active + "\nexplicit\n", env: explicit, withSpan: true},
+		{name: "empty", want: active + "\n\n", env: []string{}, withSpan: true},
+		{name: "inherited without span", want: stale + "\ninherited\n", env: nil, withSpan: false},
+		{name: "explicit without span", want: stale + "\nexplicit\n", env: explicit, withSpan: false},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Setenv("TRACEPARENT", stale)
+			t.Setenv("RUNNER_FIXTURE", "inherited")
+
+			ctx := t.Context()
+			if testCase.withSpan {
+				ctx = trace.ContextWithSpanContext(ctx, span)
+			}
+
+			var stdout bytes.Buffer
+
+			command := process.Command{
+				Path:   shellPath,
+				Args:   []string{"-c", inspect},
+				Env:    testCase.env,
+				Stdin:  nil,
+				Stdout: &stdout,
+				Stderr: nil,
+			}
+
+			err := (process.Runner{}).Run(ctx, command)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := stdout.String(); got != testCase.want {
+				t.Errorf("child environment values = %q, want %q", got, testCase.want)
+			}
+		})
+	}
+
+	if !slices.Equal(entries, original) {
+		t.Errorf("caller environment storage = %q, want %q", entries, original)
 	}
 }
 
