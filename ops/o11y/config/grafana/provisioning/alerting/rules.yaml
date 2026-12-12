@@ -1786,3 +1786,83 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+  - orgId: 1
+    name: settings-job
+    folder: o11y
+    interval: 1m
+    rules:
+      # The job reports memory status every 15 minutes. Rank every recent
+      # status report by its log timestamp before matching faults, so a
+      # healthy or unknown report interrupts a streak.
+      - uid: settings-memory-fault
+        title: Settings job reports consecutive memory faults
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: settings-job, severity: warning, env: prd}
+        annotations:
+          summary: The two latest memory reports show a fault.
+          description: Check the settings job log for a stale fetch or repeated drift.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 2700, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                count by (host_name) (
+                  topk by (host_name) (2,
+                    max_over_time({service_name="settings-job"}
+                      | logfmt | fresh!="" | host!=""
+                      | label_format host_name=host, report=`{{ (__timestamp__).UnixNano }}`,
+                        report_order=`{{ (__timestamp__).UnixNano }}`
+                      | unwrap report_order | __error__="" [45m]) by (host_name, report))
+                  and on (host_name, report)
+                  sum by (host_name, report) (count_over_time({service_name="settings-job"}
+                    | logfmt | fresh!="" | fresh!="unknown" | (fresh="stale" or drift > 0)
+                    | label_format host_name=host, report=`{{ (__timestamp__).UnixNano }}`
+                    | __error__="" [45m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [1]}
+
+      # A memory report in the last seven days establishes enrollment.
+      # Any settings job log from the host keeps the silence alert quiet.
+      - uid: settings-job-silent
+        title: Settings job silent for 45 minutes
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: settings-job, severity: warning, env: prd}
+        annotations:
+          summary: The settings job has sent no logs for 45 minutes.
+          description: Check the settings job schedule and log delivery.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 2700, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host_name) (count_over_time({service_name="settings-job"}
+                  | logfmt | fresh!="" | host!="" | label_format host_name=host | __error__="" [7d]))
+                unless on (host_name) sum by (host_name) (count_over_time({service_name="settings-job"}
+                  | label_format host_name=host [45m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
