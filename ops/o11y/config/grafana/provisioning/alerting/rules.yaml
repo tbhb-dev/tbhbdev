@@ -1224,6 +1224,83 @@ groups:
               conditions:
                 - evaluator: {type: gt, params: [0]}
 
+  # Both nats rules read the exporter's health status, where 0 passes and 1
+  # fails, and ignore samples older than 90 seconds. A voter is a server with
+  # JetStream enabled. With three voters, two keep the meta group's quorum.
+  - orgId: 1
+    name: nats
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: nats-node-down
+        title: NATS server down
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: "NATS server {{ $labels.host_name }} has been down for 5 minutes."
+          description: >-
+            Its health check fails, or no server has sent a sample for 90
+            seconds. Check the nats service and the exporter on the host.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (host_name) (gnatsd_healthz_status{job="nats"}
+                  and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
+                or label_replace(vector(1)
+                  unless on() (gnatsd_healthz_status{job="nats"}
+                    and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90),
+                  "host_name", "all", "", "")
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: nats-quorum-lost
+        title: NATS quorum lost
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: Fewer than 2 NATS voters have answered for 5 minutes.
+          description: >-
+            JetStream needs two of its three voters. Check which voters pass
+            their health check and restore one at once.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                count((gnatsd_healthz_status{job="nats"} == 0
+                  and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
+                  and on (host_name) (jetstream_server_jetstream_disabled{job="nats"} == 0
+                  and time() - timestamp(jetstream_server_jetstream_disabled{job="nats"}) < 90))
+                or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [2]}
+
   # These queries assume OpenTelemetry host metrics with host_name and,
   # for filesystems, mountpoint. Memory availability includes reclaimable pages.
   - orgId: 1

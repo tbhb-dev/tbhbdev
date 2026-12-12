@@ -533,6 +533,34 @@ def test_temporal_task_backlog_rule_needs_growth_and_no_pollers() -> None:
     ]
 
 
+def nats_rule(uid: str) -> dict[str, Any]:
+    rules = yaml.safe_load(
+        (repo_tree() / "config/grafana/provisioning/alerting/rules.yaml").read_text()
+    )
+    group = next(g for g in rules["groups"] if g["name"] == "nats")
+    return next(rule for rule in group["rules"] if rule["uid"] == uid)
+
+
+def test_nats_rules_report_a_down_server_and_lost_quorum() -> None:
+    down = nats_rule("nats-node-down")
+    quorum = nats_rule("nats-quorum-lost")
+    for rule, comparison in ((down, "gt"), (quorum, "lt")):
+        query, threshold = rule["data"]
+        expr = " ".join(query["model"]["expr"].split())
+        assert (rule["for"], rule["noDataState"]) == ("5m", "Alerting")
+        assert 'gnatsd_healthz_status{job="nats"}' in expr
+        assert "time() - timestamp(" in expr
+        assert "< 90" in expr
+        assert query["datasourceUid"] == "mimir"
+        assert threshold["model"]["conditions"][0]["evaluator"]["type"] == comparison
+    assert down["data"][1]["model"]["conditions"][0]["evaluator"]["params"] == [0]
+    quorum_query, quorum_threshold = quorum["data"]
+    assert 'jetstream_server_jetstream_disabled{job="nats"} == 0' in " ".join(
+        quorum_query["model"]["expr"].split()
+    )
+    assert quorum_threshold["model"]["conditions"][0]["evaluator"]["params"] == [2]
+
+
 def test_removed_gateway_alert_is_deleted_from_provisioned_groups() -> None:
     *_, rules = real_inputs()
     document = yaml.safe_load(rules)
