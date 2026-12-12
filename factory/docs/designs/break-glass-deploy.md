@@ -28,29 +28,29 @@ The break-glass path skips the first two steps. The operator supplies an image r
 
 - **Who:** the operator runs it on the machine that serves locks, from the account that can read the lock-signing key.
 - **What it takes:** the promote configuration file, the environment (`dqt` or `prd`) and a component name from that file. It also takes an image reference pinned with `@sha256:`, plus a reason in words.
-- **What it leaves:** a line in `break-glass.jsonl` in the lock directory that records the time, the operator, the environment, the component, the image, and the reason. It also creates `hold-ENVIRONMENT` with a copy of that line, so `promote` stops replacing that environment's lock. After the backport merges, the operator deletes the hold and promotion resumes from the newest releases.
+- **What it leaves:** a line in `break-glass.jsonl` in the lock directory with the time, operator, environment, component, image and reason. It also creates `hold-ENVIRONMENT` with a copy of that line, so `promote` stops replacing that environment's lock. After the backport merges, the operator deletes the hold and promotion resumes from the newest releases.
 
 A break-glass lock covers one component. Agents skip the components a lock leaves out, so nothing else changes.
 
 ## Faults tree
 
-Top event: a defect fix can't reach a host.
+Top event: a host keeps running the defective build.
 
 - The PR workflow can't merge the fix.
-  - The PR workflow has a defect, so the fix waits behind itself. **Break-glass:** deploy a build of the fix by hand.
-  - The Temporal service is down. **Break-glass:** the same command, which needs no workflow.
-- The release can't be published.
+  - The PR workflow has a defect and the fix waits behind it. **Break-glass:** deploy a build of the fix by hand.
+  - The Temporal service is down. **Break-glass:** the same command, which runs without a workflow.
+- The release workflow fails to publish.
   - The release workflow has a defect. **Break-glass:** the same command.
   - The registry has no image for the fix. **Not covered:** push the image first, as the runbook says.
-- The lock can't be signed.
-  - The signing key is not readable by the operator. **Not covered:** the key holder runs the command.
+- Signing fails.
+  - The signing key is unreadable by the operator. **Not covered:** the key holder runs the command.
 - The agent rejects the lock.
   - The image isn't pinned by digest. **Refused by the command** before it signs.
   - The component has no Compose entry or check URL. **Refused by the agent**, with the missing name in its log.
   - The health check fails. **The agent rolls back** and the result shows in `GET /v1/applied`.
 - Promotion overwrites the fix.
   - `promote` writes a newer lock. **Prevented by the hold** the command creates.
-- The record is lost.
+- The record goes missing.
   - Nobody notes the deploy. **Covered by `break-glass.jsonl`**, which the runbook has the operator copy into the backport pull request.
 
 ## Not in scope
