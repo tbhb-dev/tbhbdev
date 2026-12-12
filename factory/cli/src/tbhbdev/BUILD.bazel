@@ -105,6 +105,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":issue_check",
+        ":issue_edit",
         ":issue_help",
         ":issue_ids",
         ":issue_import",
@@ -125,6 +126,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:restore",
         "//factory/cli/src/tbhbdev/content/issue:ruling",
         "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:locks",
     ],
@@ -148,6 +150,20 @@ cli_py_library(
     deps = [
         "//factory/cli/src/tbhbdev/content:model",
         "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "issue_edit",
+    srcs = ["issue_edit.py"],
+    imports = [".."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content/issue:edit",
+        "//factory/cli/src/tbhbdev/content/issue:read",
+        "//factory/cli/src/tbhbdev/support:exit_codes",
     ],
 )
 

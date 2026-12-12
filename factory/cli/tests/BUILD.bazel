@@ -202,6 +202,7 @@ filegroup(
         exclude = ["BUILD.bazel"],
     ) + [
         "//factory/cli/tests/integration:test_content_review.py",
+        "//factory/cli/tests/integration:test_issue.py",
         "//factory/cli/tests/integration/agent:package_files",
         "//factory/cli/tests/integration/agent/decisions:package_files",
         "//factory/cli/tests/integration/agent/run_host:package_files",
@@ -271,6 +272,7 @@ filegroup(
         ":package_files",
         "//factory/cli/tests/integration/support:package_files",
         "//factory/cli/tests/unit:test_issue_check.py",
+        "//factory/cli/tests/unit:test_issue_edit.py",
         "//factory/cli/tests/unit:test_issue_export.py",
         "//factory/cli/tests/unit:test_issue_move_touches.py",
         "//factory/cli/tests/unit:test_issue_plan.py",

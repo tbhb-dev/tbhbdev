@@ -1,16 +1,13 @@
 import json
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 lazy from pytest_mock import MockerFixture
 
 from tbhbdev import cli, issue
-from tbhbdev.content.issue import work_notes
-from tbhbdev.content.issue_client import IssueRef
 
 if TYPE_CHECKING:
     from tbhbdev.content.issue.decision_validity import Change
-    from tbhbdev.content.issue_client import Client
 
 RULING = "example/demo#7"
 SUCCESSOR = "example/demo#9"
@@ -73,35 +70,3 @@ def test_decision_verbs_refuse_bad_input_before_any_write(
         issue.content, "change_decision", autospec=True, side_effect=refuse
     )
     assert cli.main(["issue", *argv]) == code
-
-
-class _Pages:
-    def __init__(self, *pages: object) -> None:
-        self.pages = list(pages)
-        self.paths: list[str] = []
-
-    def rest(self, method: str, path: str) -> object:
-        assert method == "GET"
-        self.paths.append(path)
-        return self.pages.pop(0)
-
-
-def test_find_comment_by_marker_pages_until_a_match_or_a_short_page() -> None:
-    ref = IssueRef("example", "demo", 7)
-    other = {"id": 1, "body": "other"}
-    wanted = {"id": 2, "body": "marked"}
-    paged = _Pages([other] * 100, [other, wanted])
-    assert (
-        work_notes.find_comment_by_marker(cast("Client", paged), ref, "marked")
-        == wanted
-    )
-    assert paged.paths[-1].endswith("per_page=100&page=2")
-
-    short = _Pages([other])
-    assert (
-        work_notes.find_comment_by_marker(cast("Client", short), ref, "marked") is None
-    )
-
-    broken = _Pages({})
-    with pytest.raises(TypeError, match="could not read issue comments"):
-        work_notes.find_comment_by_marker(cast("Client", broken), ref, "marked")

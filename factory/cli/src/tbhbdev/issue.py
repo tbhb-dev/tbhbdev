@@ -12,9 +12,11 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NoReturn, cast, override
+from uuid import uuid4
 
 from tbhbdev import (
     issue_check,
+    issue_edit,
     issue_help,
     issue_ids,
     issue_import,
@@ -33,7 +35,7 @@ from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
 from tbhbdev.support import locks
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
-lazy from tbhbdev.pull_request import close
+lazy from tbhbdev.pull_request import close, issue_creation
 lazy from tbhbdev.support.json import JSON
 
 _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOTALL)
@@ -41,7 +43,7 @@ _NOTE = re.compile(r"\A---(\r?\n)(.*?)^---[ \t]*(?=\r?$)", re.MULTILINE | re.DOT
 EXIT_STALE = 75
 
 READ_VERBS = frozenset({"list", "show", "render"})
-NEW_VERBS = READ_VERBS | {"update", "reopen", "view", "move", "export"}
+NEW_VERBS = READ_VERBS | {"update", "comment", "reopen", "view", "move", "export"}
 
 
 class _UsageError(Exception):
@@ -118,8 +120,14 @@ def _build_new_parser(prog: str) -> _Parser:
     update = sub.add_parser("update", help="Update an existing issue.")
     update.add_argument("--title", type=_non_blank, default=None)
     update.add_argument("--state", choices=("open", "closed"), default=None)
+    comment = sub.add_parser("comment", help="Append a note to owner/repo#N.")
+    comment.add_argument("--body", required=True, type=_non_blank)
+    comment.add_argument("--kind", choices=content.WORK_NOTE_KINDS)
+    comment.add_argument("--corrects", type=_positive_int, metavar="COMMENT_ID")
+    comment.add_argument("--original-author", type=_non_blank)
+    comment.add_argument("--original-time", type=_non_blank)
     reopen = sub.add_parser("reopen", help="Reopen a closed issue.")
-    for writer in (update, reopen):
+    for writer in (update, comment, reopen):
         writer.add_argument("id", type=_non_blank)
         _add_write_flags(writer)
 
@@ -171,6 +179,12 @@ def _run_read(args: argparse.Namespace) -> str:
 
 
 def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
+    if args.verb == "comment":
+        args.request_id = args.request_id or uuid4().hex
+        original = (args.original_author, args.original_time)
+        request = (args.request_id, args.if_version)
+        note = content.WorkNote(args.body, args.kind, args.corrects, original, request)
+        return json.dumps(content.add_comment(ref, note, dry_run=args.dry_run))
     issue_title.refuse_vale(getattr(args, "title", None))
     api = GitHubClient()
     current = api.rest("GET", ref.path)
@@ -189,11 +203,16 @@ def _run_github(args: argparse.Namespace, ref: IssueRef) -> str:
 def _run_write(args: argparse.Namespace) -> str:
     writer = userconfig.load_issue().writer
     ref = read.qualified_ref(args.id)
-    if writer == "github":
+    if writer == "github" or (writer is None and args.verb == "comment" and ref):
         if ref is None or args.if_sha is not None or args.lock_held:
             msg = "GitHub writes require owner/repo#N and accept no vault flags"
             raise _UsageError(msg)
         return _run_github(args, ref)
+    if args.verb == "comment" and any(
+        (args.kind, args.corrects, args.original_author, args.original_time)
+    ):
+        msg = "work notes require a live issue reference (owner/repo#N)"
+        raise _UsageError(msg)
     if writer != "vault":
         msg = "set TBHBDEV_ISSUE_WRITER to vault or github to write an issue"
         raise _UsageError(msg)
@@ -237,8 +256,9 @@ def _run_vault(args: argparse.Namespace, vault: Path) -> str:
             raise _StaleNote(msg)
         edited = _edit_note(args, raw.decode())
         issue_title.refuse_vale(getattr(args, "title", None))
-        if title := getattr(args, "title", None):
-            content.scan_secrets(title, "issue title", "PUBLIC")
+        for field in ("title", "body"):
+            if text := getattr(args, field, None):
+                content.scan_secrets(text, f"issue {field}", "PUBLIC")
         if not args.dry_run:
             with TemporaryDirectory(dir=note.parent) as directory:
                 temporary = Path(directory) / note.name
@@ -270,7 +290,10 @@ def _edit_note(args: argparse.Namespace, text: str) -> str:
         header, replaced = re.subn(pattern, lambda _, line=line: line, header)
         if not replaced:
             header += line + newline
-    return text[: match.start(2)] + header + text[match.end(2) :]
+    edited = text[: match.start(2)] + header + text[match.end(2) :]
+    if args.verb == "comment":
+        edited += f"{newline}{newline}## Comment{newline}{newline}{args.body}{newline}"
+    return edited
 
 
 def _run_new(argv: list[str], prog: str) -> int:
@@ -436,12 +459,12 @@ def main(argv: list[str], prog: str) -> int:
     """Dispatch issue commands to their implementations."""
     if argv[:1] in (["-h"], ["--help"]):
         issue_help.run(argv, prog)
-    if argv[:1] == ["decision"]:
-        return read_snapshot.main(argv[1:], prog)
-    if argv[:1] in (["refresh"], ["rehearse"]):
-        refresh = argv[0] == "refresh"
-        run = read_snapshot.refresh_main if refresh else issue_rehearse.main
-        return run(argv[1:], prog)
+    if argv[:1] in (["create"], ["decision"]):
+        command = issue_creation if argv[0] == "create" else read_snapshot
+        return command.main(argv[1:], prog)
+    if argv[:1] in (["edit"], ["refresh"], ["rehearse"]):
+        run = {"edit": issue_edit.main, "refresh": read_snapshot.refresh_main}
+        return run.get(argv[0], issue_rehearse.main)(argv[1:], prog)
     if argv and argv[0] in issue_help.STAGED:
         return _run_staged(argv, prog)
     if argv and argv[0] in NEW_VERBS | {"restore"} | ruling.VERBS:

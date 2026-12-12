@@ -54,6 +54,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/content/issue:relationships",
         "//factory/cli/src/tbhbdev/content/issue:roll_up",
         "//factory/cli/src/tbhbdev/content/issue:transitions",
+        "//factory/cli/src/tbhbdev/content/issue:work_notes",
         "//factory/cli/src/tbhbdev/guard:secret_scan",
         "//factory/cli/src/tbhbdev/support:git",
         "//factory/cli/src/tbhbdev/support:json",

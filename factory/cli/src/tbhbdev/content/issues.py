@@ -17,8 +17,10 @@ from tbhbdev.content.issue import projects as issue_projects
 from tbhbdev.content.issue import relationships as issue_relationships
 from tbhbdev.content.issue import roll_up as issue_roll_up
 from tbhbdev.content.issue import transitions as issue_transitions
+from tbhbdev.content.issue import work_notes as issue_work_notes
 from tbhbdev.content.issue.projects import ProjectFields
 from tbhbdev.content.issue.transitions import OPEN_WORK_STATUSES, TransitionContext
+from tbhbdev.content.issue.work_notes import WORK_NOTE_KINDS, WorkNote
 from tbhbdev.content.issue_client import (
     Client,
     GitHubClient,
@@ -28,7 +30,7 @@ from tbhbdev.content.issue_client import (
 from tbhbdev.content.issue_client import audit as _audit
 from tbhbdev.content.issue_client import visibility as _visibility
 from tbhbdev.content.model import Refused, normalize, split_issue_record
-from tbhbdev.content.vet import check_close, format_refusal
+from tbhbdev.content.vet import check, check_close, format_refusal
 from tbhbdev.guard import secret_scan
 from tbhbdev.support.git import git
 from tbhbdev.support.resolve import resolve
@@ -41,6 +43,7 @@ __all__ = [
     "ADD_ITEM",
     "OPEN_WORK_STATUSES",
     "SET_FIELD",
+    "WORK_NOTE_KINDS",
     "Client",
     "Edge",
     "EdgeKind",
@@ -49,6 +52,7 @@ __all__ = [
     "ProjectFields",
     "Refused",
     "TransitionContext",
+    "WorkNote",
     "add_comment",
     "add_to_project",
     "change_decision",
@@ -203,15 +207,19 @@ def create_issue(  # noqa: PLR0913 -- Public plugin interface.
 
 def add_comment(
     ref: IssueRef,
-    text: str,
+    text: str | WorkNote,
     *,
     client: Client | None = None,
     caller: str = "tbhbdev",
     dry_run: bool = False,
 ) -> Json | None:
-    """Scan and audit an issue comment."""
+    """Scan and audit an issue comment, with a durable ID for a work note."""
     api = _client(client, f"{ref.owner}/{ref.repo}")
-    return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
+    if isinstance(text, str):
+        return _write_text(ref, (api, caller), text, None, dry_run=dry_run)
+    return issue_work_notes.add_work_note(
+        ref, text, (api, caller), (_check_text, check), dry_run=dry_run
+    )
 
 
 def update_comment(

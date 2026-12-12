@@ -267,6 +267,268 @@ def test_live_issue_reads(
         assert next(responses, None) is None, argv
 
 
+_CREATE_REPO = "tbhb-dev/tbhbdev"
+_CREATE_REQUEST = "12345678-1234-4234-8234-123456789abc"
+_CREATE_CLIENT = "tbhbdev.pull_request.issue_creation.GitHubClient"
+
+
+@pytest.fixture
+def create_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    monkeypatch.delenv("TBHBDEV_RUN_LOG", raising=False)
+    monkeypatch.delenv("TBHBDEV_RUN_STAMP_DIR", raising=False)
+    body = tmp_path / "body.md"
+    body.write_text("criteria:\n- Reports reach readers\n", encoding="utf-8")
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
+    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
+    return [
+        "issue",
+        "create",
+        f"--repo={_CREATE_REPO}",
+        "--type=Chore",
+        "--title=Send reports to readers",
+        "--body-file",
+        str(body),
+        "--label=reports",
+        "--label=delivery",
+    ]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (None, {}),
+        ("title", {"title": "wrong"}),
+        ("type", {"type": "wrong"}),
+        ("labels", {"labels": [{"name": "delivery"}, {"name": "wrong"}]}),
+        ("labels", {"labels": ["reports", {"name": "delivery"}]}),
+        ("labels", {"labels": None}),
+        ("UUID", {"body": "wrong"}),
+        ("UUID", {"body": None}),
+    ],
+)
+def test_create_github_reserves_and_verifies_issue(
+    create_args: list[str],
+    case: tuple[str | None, dict[str, object]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    field, mutation = case
+    base = f"/repos/{_CREATE_REPO}"
+    calls: list[tuple[str, str]] = []
+    created: dict[str, object] = {}
+
+    def rest(
+        method: str, path: str, payload: dict[str, object] | None = None
+    ) -> dict[str, object]:
+        calls.append((method, path))
+        if path == base:
+            return {"full_name": _CREATE_REPO, "visibility": "public"}
+        if method == "POST":
+            assert payload is not None
+            assert payload["title"] == "Send reports to readers"
+            assert payload["type"] == "Chore"
+            assert payload["labels"] == ["reports", "delivery"]
+            assert _CREATE_REQUEST in str(payload["body"])
+            [reservation] = (tmp_path / "journal").glob("req-*.json")
+            record = json.loads(reservation.read_text(encoding="utf-8"))
+            assert record["request_id"] == _CREATE_REQUEST
+            assert record["status"] == "pending"
+            created.update(
+                payload,
+                number=7,
+                type={"name": "Chore"},
+                labels=[{"name": "delivery"}, {"name": "reports"}],
+            )
+            return {"number": 7}
+        return created | mutation
+
+    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=Mock(rest=rest)))
+    command = [
+        *create_args,
+        "--reason",
+        "Track delivery",
+        "--request-id",
+        _CREATE_REQUEST,
+        "--json",
+    ]
+
+    assert cli.main(command) == (0 if field is None else 1)
+    captured = capsys.readouterr()
+    receipt = json.loads(captured.out)
+    assert calls == [
+        ("GET", base),
+        ("POST", f"{base}/issues"),
+        ("GET", f"{base}/issues/7"),
+    ]
+    assert receipt["request_id"] == _CREATE_REQUEST
+    assert receipt["issue_id"] == f"{_CREATE_REPO}#7"
+    if field is None:
+        assert receipt["status"] == "completed"
+        assert receipt["pending_steps"] == []
+        assert captured.err == ""
+        audit = json.loads((tmp_path / "audit.jsonl").read_text(encoding="utf-8"))
+        assert audit["caller"] == "tbhbdev issue create: Track delivery"
+    else:
+        assert receipt["status"] == "pending"
+        assert receipt["pending_steps"] == ["verify_issue"]
+        assert f"verification failed for {field}" in captured.err
+
+    calls.clear()
+    mutation = dict[str, object]()
+    assert cli.main(command) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "completed"
+    assert calls == [("GET", base), ("GET", f"{base}/issues/7")]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [("vault", [], "local vault"), ("github", ["--type", "Incident"], "separate app")],
+)
+def test_create_refuses_before_opening_github_client(
+    create_args: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[str, list[str], str],
+) -> None:
+    writer, flags, error = case
+    monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
+    client = Mock()
+    monkeypatch.setattr(_CREATE_CLIENT, client)
+
+    assert (
+        cli.main([*create_args, *flags, "--request-id", _CREATE_REQUEST, "--json"]) == 1
+    )
+    client.assert_not_called()
+    captured = capsys.readouterr()
+    receipt = json.loads(captured.out)
+    assert receipt["request_id"] == _CREATE_REQUEST
+    assert receipt["issue_id"] is None
+    assert receipt["pending_steps"][0] == "create_issue"
+    assert error in captured.err
+
+
+@pytest.mark.parametrize("flags", [[], ["--json"]])
+def test_create_dry_run(
+    create_args: list[str],
+    flags: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = Mock()
+    client.rest.return_value = {"full_name": _CREATE_REPO, "visibility": "public"}
+    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
+    assert cli.main([*create_args, "--dry-run", *flags]) == 0
+    output = json.loads(capsys.readouterr().out)
+    preview = output["preview"] if flags else output
+    assert preview["type"] == "Chore"
+    assert "<!-- tbhbdev-issue-id:" in preview["body"]
+    client.rest.assert_called_once_with("GET", f"/repos/{_CREATE_REPO}")
+    assert not (tmp_path / "journal").exists()
+
+
+def test_create_task_links_parent_and_blocker_and_prints_issue(
+    create_args: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "body.md").write_text(
+        "verification:\n- Reports reach readers\n", encoding="utf-8"
+    )
+    marker = f"<!-- tbhbdev-issue-id:{_CREATE_REQUEST} -->"
+    client = Mock()
+    client.rest.side_effect = [
+        {"full_name": _CREATE_REPO, "visibility": "public"},
+        {"type": {"name": "Feature"}},
+        {"number": 7},
+        {
+            "title": "Send reports to readers",
+            "type": {"name": "Task"},
+            "labels": [{"name": "reports"}, {"name": "delivery"}],
+            "body": marker,
+        },
+    ]
+    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
+    link = Mock()
+    monkeypatch.setattr("tbhbdev.content.issues.link_sub_issue", link)
+    block = Mock()
+    monkeypatch.setattr("tbhbdev.content.issues.link_dependency", block)
+    assert (
+        cli.main(
+            [
+                *create_args,
+                "--type",
+                "Task",
+                "--parent",
+                "#3",
+                "--blocked-by",
+                "example/demo#5",
+                "--request-id",
+                _CREATE_REQUEST,
+            ]
+        )
+        == 0
+    )
+    client.rest.assert_any_call("GET", f"/repos/{_CREATE_REPO}/issues/3")
+    link.assert_called_once()
+    assert [ref.issue_id for ref in link.call_args.args] == [
+        f"{_CREATE_REPO}#3",
+        f"{_CREATE_REPO}#7",
+    ]
+    block.assert_called_once()
+    assert [ref.issue_id for ref in block.call_args.args] == [
+        f"{_CREATE_REPO}#7",
+        "example/demo#5",
+    ]
+    assert capsys.readouterr().out == f"https://github.com/{_CREATE_REPO}/issues/7\n7\n"
+
+
+@pytest.mark.parametrize(
+    ("flags", "error"),
+    [
+        (["--repo", "example/demo", "--json"], "require --repo"),
+        (["--request-id", "12345678-1234-1234-8234-123456789abc"], "UUID v4 or v7"),
+    ],
+)
+def test_create_rejects_invalid_flags(
+    create_args: list[str],
+    flags: list[str],
+    error: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit, match=r"^2$"):
+        cli.main([*create_args, *flags])
+    assert error in capsys.readouterr().err
+
+
+def test_create_other_repo_uses_existing_writer(
+    create_args: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trailer = Mock()
+    write = Mock(return_value=0)
+    monkeypatch.setattr("tbhbdev.pull_request.close.trailer", trailer)
+    monkeypatch.setattr("tbhbdev.pull_request.close.write_issue", write)
+    assert cli.main([*create_args, "--repo", "example/demo"]) == 0
+    trailer.assert_called_once()
+    assert write.call_args.args[0].repo == "example/demo"
+
+
+def test_create_reports_github_command_failure(
+    create_args: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = Mock()
+    client.rest.side_effect = subprocess.CalledProcessError(3, "gh", stderr="denied\n")
+    monkeypatch.setattr(_CREATE_CLIENT, Mock(return_value=client))
+    assert cli.main(create_args) == 3
+    assert capsys.readouterr() == ("", "denied\n")
+
+
 LINK_ISSUE = "/repos/example/demo/issues/7"
 LINK_TARGET = "/repos/example/other/issues/9"
 
