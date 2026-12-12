@@ -1224,6 +1224,87 @@ groups:
               conditions:
                 - evaluator: {type: gt, params: [0]}
 
+  # Both nats rules ignore samples older than 90 seconds. The down rule reads
+  # the exporter's health status, where 0 passes and 1 fails. The quorum rule
+  # counts clustered servers with JetStream enabled that name a meta leader.
+  # With three voters, two keep the meta group's quorum.
+  - orgId: 1
+    name: nats
+    folder: o11y
+    interval: 1m
+    rules:
+      - uid: nats-node-down
+        title: NATS server down
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: "NATS server {{ $labels.host_name }} has been down for 5 minutes."
+          description: >-
+            Its health check fails, or the host sent a sample in the last 2
+            days but none for 90 seconds. Check the nats service and the
+            exporter on the host.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                max by (host_name) (gnatsd_healthz_status{job="nats"}
+                  and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
+                or (max by (host_name) (last_over_time(gnatsd_healthz_status{job="nats"}[2d])) * 0 + 1)
+                  unless on (host_name) (gnatsd_healthz_status{job="nats"}
+                    and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: nats-quorum-lost
+        title: NATS quorum lost
+        condition: C
+        for: 5m
+        noDataState: Alerting
+        execErrState: KeepLast
+        labels: {}
+        annotations:
+          summary: Fewer than 2 NATS voters have reported a meta leader for 5 minutes.
+          description: >-
+            JetStream needs two of its three voters to agree on a meta
+            leader. The count uses clustered voters that name a leader in
+            samples under 90 seconds old, so isolated voters that answer
+            health checks do not count, and stream catch-up does not trip it.
+            Check the routes between the voters and restore one at once.
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: {from: 600, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                count(jetstream_server_jetstream_disabled{job="nats", cluster!="", meta_leader!=""} == 0
+                  and time()
+                    - timestamp(jetstream_server_jetstream_disabled{job="nats", cluster!="", meta_leader!=""})
+                    < 90)
+                or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [2]}
+
   # These queries assume OpenTelemetry host metrics with host_name and,
   # for filesystems, mountpoint. Memory availability includes reclaimable pages.
   - orgId: 1
