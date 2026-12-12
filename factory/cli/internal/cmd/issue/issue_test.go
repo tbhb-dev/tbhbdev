@@ -30,6 +30,7 @@ const (
 	flagNumber = "--number"
 	cmdCreate  = "create"
 	cmdEdit    = "edit"
+	cmdComment = "comment"
 	testRepo   = "o/r"
 )
 
@@ -116,32 +117,47 @@ func TestGolden(t *testing.T) {
 	}{
 		{cmdCreate, testRepo + "#42\n", []string{cmdCreate, flagRepo, testRepo}},
 		{cmdEdit, testRepo + "#42\n", []string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"}},
+		{cmdComment, testRepo + "#42\n", []string{cmdComment, flagRepo, testRepo, flagNumber, "7"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-
-			want := fixture(t, row.name+".golden.md")
-			live := newWorld(3, false)
-
-			stdout, err := run(t, live, fixture(t, row.name+".draft.md"), row.args...)
-			if err != nil || stdout != row.stdout || len(live.sent) != 1 || live.sent[0] != want {
-				t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, row.stdout, want)
-			}
-
-			if !strings.Contains(live.audit.String(), `"verb":"`) {
-				t.Errorf("audit = %q, want one line", live.audit.String())
-			}
-
-			dry := newWorld(3, false)
-
-			stdout, err = run(t, dry, fixture(t, row.name+".draft.md"), append(row.args, "--dry-run")...)
-			_, wantBody, _ := strings.Cut(want, "\n")
-			wantBody = strings.TrimLeft(wantBody, "\r\n")
-
-			if err != nil || stdout != wantBody || len(dry.sent) != 0 {
-				t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), wantBody)
-			}
+			checkGolden(t, row.name, row.stdout, row.args)
 		})
+	}
+}
+
+func checkGolden(t *testing.T, name, wantStdout string, args []string) {
+	t.Helper()
+
+	ext := ".md"
+	if name == cmdComment {
+		ext = ".txt"
+	}
+
+	want := fixture(t, name+".golden"+ext)
+	live := newWorld(3, false)
+
+	stdout, err := run(t, live, fixture(t, name+".draft"+ext), args...)
+	if err != nil || stdout != wantStdout || len(live.sent) != 1 || live.sent[0] != want {
+		t.Errorf("run() = %q, %v, sent %q, want %q and body %q", stdout, err, live.sent, wantStdout, want)
+	}
+
+	if !strings.Contains(live.audit.String(), `"verb":"`) {
+		t.Errorf("audit = %q, want one line", live.audit.String())
+	}
+
+	dry := newWorld(3, false)
+
+	stdout, err = run(t, dry, fixture(t, name+".draft"+ext), append(args, "--dry-run")...)
+	wantBody := want
+
+	if name != cmdComment {
+		_, wantBody, _ = strings.Cut(want, "\n")
+		wantBody = strings.TrimLeft(wantBody, "\r\n")
+	}
+
+	if err != nil || stdout != wantBody || len(dry.sent) != 0 {
+		t.Errorf("dry run = %q, %v, sent %d, want %q and nothing sent", stdout, err, len(dry.sent), wantBody)
 	}
 }
 
@@ -151,6 +167,7 @@ func TestExitClasses(t *testing.T) {
 	t.Parallel()
 
 	secret := "# Title\n\nthe key is ghp_" + strings.Repeat("a", 36) + "\n"
+	commentArgs := []string{cmdComment, flagRepo, testRepo, flagNumber, "7"}
 
 	for _, row := range []struct {
 		name  string
@@ -164,6 +181,7 @@ func TestExitClasses(t *testing.T) {
 			[]string{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-version", "3"},
 		},
 		{"secret", newWorld(0, true), secret, contentports.CodeSecret, []string{cmdCreate, flagRepo, testRepo}},
+		{"comment secret", newWorld(3, true), secret, contentports.CodeSecret, commentArgs},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
@@ -185,6 +203,7 @@ func TestBadFlags(t *testing.T) {
 		{cmdCreate, flagRepo, "nope"},
 		{cmdEdit, flagRepo, testRepo, flagNumber, "7", "--if-snapshot", "zz"},
 		{cmdEdit, flagRepo, testRepo},
+		{cmdComment, flagRepo, testRepo},
 	} {
 		_, err := run(t, newWorld(0, false), "# T\n", args...)
 		if !errors.Is(err, issue.ErrRepo) && !errors.Is(err, issue.ErrSnapshot) && !errors.Is(err, issue.ErrNumber) {
