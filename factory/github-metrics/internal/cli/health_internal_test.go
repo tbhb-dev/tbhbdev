@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package cli
 
 import (
 	"bytes"
@@ -44,7 +44,7 @@ func TestHealthcheckDiagnostics(t *testing.T) {
 
 			var stderr bytes.Buffer
 
-			code := runHealthcheck(test.addr, &stderr)
+			code := runHealthcheck(t.Context(), test.addr, &stderr)
 			if code != test.wantCode {
 				t.Errorf("runHealthcheck(%q) = %d, want %d", test.addr, code, test.wantCode)
 			}

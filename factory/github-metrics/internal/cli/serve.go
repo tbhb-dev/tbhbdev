@@ -1,28 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package serve is the service serve leaf: it runs the webhook receiver, queue worker and optional
-// reconciler until a signal drains them.
-//
-// WEBHOOK_SECRET_FILE names a file that contains the App's webhook secret.
-//
-// STORE_FILE names the store file for the webhook queue and dedupe table.
-//
-// OTEL_EXPORTER_OTLP_ENDPOINT opts in to metric and log export. Each log
-// record goes to standard output as JSON and to the collector as an OTLP log. OTEL_SDK_DISABLED can
-// disable export, and TBHB_TELEMETRY_ALLOW_HOSTS allows non-loopback collectors.
-// Reconciliation requires enabled metric export.
-// GITHUB_APP_ID and GITHUB_INSTALLATION_ID are positive integers that identify
-// the GitHub App and its installation. GITHUB_APP_KEY_FILE names the App's
-// private key file. Set all three to configure reconciliation.
-// GITHUB_API_URL is the GitHub API base and defaults to https://api.github.com.
-//
-// TBHBDEV_GITHUB_METRICS_REPOSITORIES and the --repositories flag, which
-// overrides it, list the repositories the service acts on, in the shared
-// repofilter syntax. The webhook receiver, the reconcile walk and the CI
-// backfill ignore every other repository. An unset, empty or invalid list
-// stops the service from starting.
-package serve
+package cli
 
 import (
 	"bytes"
@@ -35,15 +14,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
-	"go.tbhb.dev/tbhbdev/factory/support/repofilter"
-
-	sharedtelemetry "go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/ghclient"
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/receiver"
@@ -55,25 +30,23 @@ import (
 )
 
 const (
-	// RepositoriesEnv names the setting that lists the repositories the service acts on.
-	RepositoriesEnv = "TBHBDEV_GITHUB_METRICS_REPOSITORIES"
 	shutdownTimeout = 10 * time.Second
 	pollInterval    = time.Second
 )
 
 var (
-	errNoSecretFile = errors.New("WEBHOOK_SECRET_FILE is not set")
+	errNoSecretFile = errors.New(webhookFileEnv + " is not set")
 	errEmptySecret  = errors.New("webhook secret file is empty")
-	errNoStoreFile  = errors.New("STORE_FILE is not set")
+	errNoStoreFile  = errors.New(storeFileEnv + " is not set")
 	errNoRecorder   = errors.New("no recorder is configured")
 )
 
-// Run serves until ctx ends or a component fails, logging JSON records to stdout. A failure is
+// serveService serves until ctx ends or a component fails, logging JSON records to stdout. A failure is
 // logged as an exit record and returned.
-func Run(ctx context.Context, addr, repositories, version string, stdout io.Writer) error {
+func serveService(ctx context.Context, settings Settings, version string, stdout io.Writer) error {
 	log := slog.New(slog.NewJSONHandler(stdout, nil))
 
-	err := run(ctx, addr, repositories, version, log)
+	err := run(ctx, settings, version, log)
 	if err != nil {
 		log.ErrorContext(ctx, "exit", "error", err)
 	}
@@ -81,50 +54,20 @@ func Run(ctx context.Context, addr, repositories, version string, stdout io.Writ
 	return err
 }
 
-func run(ctx context.Context, addr, repositories, version string, log *slog.Logger) error {
-	scope, scopeErr := repofilter.Parse(repositories)
-	if scopeErr != nil {
-		return fmt.Errorf("configure --repositories or %s: %w", RepositoriesEnv, scopeErr)
-	}
-
-	var metrics telemetry.Settings
-
-	if strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "" {
-		var options sharedtelemetry.Options
-
-		resolved, err := sharedtelemetry.Resolve(options)
-		if err != nil {
-			return fmt.Errorf("resolve telemetry: %w", err)
-		}
-
-		metrics = telemetry.Settings{Endpoint: resolved.Endpoint, Enabled: !resolved.Disabled && resolved.Allowed}
-	}
-
-	cfg, err := reconcilerConfig(os.Getenv)
+func run(ctx context.Context, settings Settings, version string, log *slog.Logger) error {
+	secret, err := webhookSecret(settings.WebhookSecretFile)
 	if err != nil {
 		return err
 	}
 
-	backfillCfg, err := ciBackfillConfig(os.Getenv)
-	if err != nil {
-		return err
-	}
-
-	backfillCfg.Scope = scope
-
-	secret, err := webhookSecret()
-	if err != nil {
-		return err
-	}
-
-	repo, err := openStore()
+	repo, err := openStore(settings)
 	if err != nil {
 		return err
 	}
 
 	stdout := log
 
-	log, shutdownLogs, err := telemetry.NewLogger(ctx, "github-metrics", version, metrics, stdout.Handler())
+	log, shutdownLogs, err := telemetry.NewLogger(ctx, "github-metrics", version, settings.Metrics, stdout.Handler())
 	if err != nil {
 		return errors.Join(err, repo.Close())
 	}
@@ -138,9 +81,9 @@ func run(ctx context.Context, addr, repositories, version string, log *slog.Logg
 		return errors.Join(err, repo.Close())
 	}
 
-	srv := receiver.NewServer(addr, receiver.Handler(secret, repo, scope, log))
+	srv := receiver.NewServer(settings.Listen, receiver.Handler(secret, repo, settings.Scope, log))
 
-	return errors.Join(serve(ctx, clock, srv, repo, log, cfg, scope, backfillCfg, metrics, version), repo.Close())
+	return errors.Join(serve(ctx, clock, srv, repo, log, settings, version), repo.Close())
 }
 
 func serve(
@@ -149,12 +92,11 @@ func serve(
 	srv *http.Server,
 	repo *store.Bolt,
 	log *slog.Logger,
-	cfg reconcileConfig,
-	scope repofilter.Filter,
-	backfillCfg reconcile.CIConfig,
-	metrics telemetry.Settings,
+	settings Settings,
 	version string,
 ) error {
+	metrics, scope := settings.Metrics, settings.Scope
+
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 
@@ -165,7 +107,7 @@ func serve(
 		return fmt.Errorf("set up telemetry: %w", err)
 	}
 
-	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, cfg, scope, meter, repo, log)
+	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, settings.Reconcile, scope, meter, repo, log)
 	if err != nil {
 		shutdownCtx, cancel := clock.context(ctx)
 		defer cancel()
@@ -183,7 +125,7 @@ func serve(
 
 	log.InfoContext(ctx, "listening")
 
-	backfillDone := startBackfill(ctx, client, repo, log, backfillCfg)
+	backfillDone := startBackfill(ctx, client, repo, log, settings.Backfill)
 
 	select {
 	case err = <-serveErr:
@@ -315,8 +257,7 @@ func startBackfill(
 	return done
 }
 
-func webhookSecret() ([]byte, error) {
-	file := os.Getenv("WEBHOOK_SECRET_FILE")
+func webhookSecret(file string) ([]byte, error) {
 	if file == "" {
 		return nil, errNoSecretFile
 	}
@@ -348,15 +289,12 @@ func readConfiguredFile(path string) ([]byte, error) {
 	return data, errors.Join(err, root.Close())
 }
 
-func openStore() (*store.Bolt, error) {
-	file := os.Getenv("STORE_FILE")
-	if file == "" {
+func openStore(settings Settings) (*store.Bolt, error) {
+	if settings.StoreFile == "" {
 		return nil, errNoStoreFile
 	}
 
-	resetFloor := os.Getenv("RECONCILE_FLOOR_RESET") == "1"
-
-	repo, err := store.Open(file, store.WithFloorReset(resetFloor))
+	repo, err := store.Open(settings.StoreFile, store.WithFloorReset(settings.FloorReset))
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}
