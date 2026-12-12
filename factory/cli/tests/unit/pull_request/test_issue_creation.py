@@ -6,7 +6,6 @@
 import json
 from typing import cast
 from uuid import UUID
-lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
@@ -40,6 +39,8 @@ class FakeGitHub:
         self.fail_set = False
         self.stale_id: str | None = None
         self.stale_status: str | None = None
+        self.work_title = "Work"
+        self.backlog_option = "Backlog"
 
     def configure(self, *_args: object, **_kwargs: object) -> None:
         """Accept the repository and Projects access like the real client."""
@@ -123,11 +124,11 @@ class FakeGitHub:
         ]
         return {"data": {"organization": {"issueFields": {"nodes": nodes}}}}
 
-    @staticmethod
-    def _work_project(_variables: Json) -> Json:
-        backlog = {"id": "O_BACKLOG", "name": "Backlog"}
+    def _work_project(self, _variables: Json) -> Json:
+        backlog = {"id": "O_BACKLOG", "name": self.backlog_option}
         status = {"id": "F_STATUS", "name": "Status", "options": [backlog]}
-        project = {"id": "PVT_work", "title": "Work", "fields": {"nodes": [status]}}
+        fields: Json = {"nodes": [{"name": "Readiness"}, status]}
+        project = {"id": "PVT_work", "title": self.work_title, "fields": fields}
         return {"data": {"organization": {"projectsV2": {"nodes": [project]}}}}
 
 
@@ -136,10 +137,6 @@ def github(mocker: MockerFixture) -> FakeGitHub:
     fake = FakeGitHub()
     mocker.patch(_CLIENT, autospec=True, return_value=fake)
     return fake
-
-
-def _no_scan(*_args: object) -> None:
-    """Skip the secret scan, which needs the repository tools."""
 
 
 @pytest.fixture
@@ -153,7 +150,7 @@ def create_args(
     monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    mocker.patch("tbhbdev.content.issues._scan", autospec=True, side_effect=_no_scan)
+    mocker.patch("tbhbdev.content.issues._scan", autospec=True, return_value=None)
     return [
         f"--repo={_REPO}",
         "--type=Chore",
@@ -180,18 +177,8 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     (tmp_path / "body.md").write_text("verification:\n- Reports reach readers\n")
-    links: list[tuple[str, tuple[str, ...]]] = []
-
-    def record(kind: str) -> Callable[..., None]:
-        def write(*refs: IssueRef, **_kwargs: object) -> None:
-            links.append((kind, tuple(ref.issue_id for ref in refs)))
-
-        return write
-
-    for name, kind in (("link_sub_issue", "parent"), ("link_dependency", "blocker")):
-        mocker.patch(
-            f"tbhbdev.content.issues.{name}", autospec=True, side_effect=record(kind)
-        )
+    link_parent = mocker.patch("tbhbdev.content.issues.link_sub_issue", autospec=True)
+    link_blocker = mocker.patch("tbhbdev.content.issues.link_dependency", autospec=True)
     args = [a.replace("Chore", "Task") for a in create_args]
     args += ["--parent", "#3", "--blocked-by", "example/demo#5"]
     args += ["--field", "Priority=High", "--status", "Parked"]
@@ -211,10 +198,14 @@ def test_create_sets_the_id_and_files_the_issue_under_work(
         "Readiness": "Parked",
         "Work status": "Backlog",
     }
-    assert links == [
-        ("parent", (f"{_REPO}#3", f"{_REPO}#7")),
-        ("blocker", (f"{_REPO}#7", "example/demo#5")),
-    ]
+    issue = IssueRef("tbhb-dev", "tbhbdev", 7)
+    caller = "tbhbdev issue create"
+    link_parent.assert_called_once_with(
+        IssueRef("tbhb-dev", "tbhbdev", 3), issue, client=github, caller=caller
+    )
+    link_blocker.assert_called_once_with(
+        issue, IssueRef("example", "demo", 5), client=github, caller=caller
+    )
 
 
 def test_create_reserves_a_version_7_id_by_default(
@@ -264,7 +255,7 @@ def test_resumed_create_finishes_the_pending_steps(
     assert github.values["ID"] == _REQUEST
 
 
-@pytest.mark.parametrize("flags", [[], ["--json"]])
+@pytest.mark.parametrize("flags", [["--dry-run"], ["--dry-run", "--json"]])
 def test_create_dry_run_prints_the_planned_writes(
     create_args: list[str],
     flags: list[str],
@@ -272,10 +263,9 @@ def test_create_dry_run_prints_the_planned_writes(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    args = [a for a in create_args if a != "--json"]
-    assert issue_creation.main([*args, "--dry-run", *flags], _PROG) == 0
+    assert issue_creation.main([*create_args[:-1], *flags], _PROG) == 0
     output = json.loads(capsys.readouterr().out)
-    preview = output["preview"] if flags else output
+    preview = output["preview"] if "--json" in flags else output
     assert (preview["org_fields"], preview["status"]) == ({"ID": _REQUEST}, "Draft")
     work = preview["work"]
     assert work["add_item"]["variables"]["project"] == "PVT_work"
@@ -285,11 +275,36 @@ def test_create_dry_run_prints_the_planned_writes(
     assert not (tmp_path / "journal").exists()
 
 
-@pytest.mark.usefixtures("github")
-def test_create_status_and_field_need_the_public_repository(
-    create_args: list[str], capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("setting", "message"),
+    [("work_title", "no Work project"), ("backlog_option", "no Status option")],
+)
+def test_create_refuses_missing_work_configuration(
+    create_args: list[str],
+    github: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+    setting: str,
+    message: str,
 ) -> None:
-    args = [*create_args, "--repo", "example/demo", "--status", "Parked"]
+    setattr(github, setting, "Other")
+    assert issue_creation.main(create_args, _PROG) == 1
+    assert message in capsys.readouterr().err
+    assert "POST /issues" not in github.calls
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--repo", "example/demo", "--status", "Parked"], "require --repo"),
+        (["--field", "Priority"], "expected NAME=VALUE"),
+    ],
+)
+def test_create_refuses_invalid_options(
+    create_args: list[str],
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    message: str,
+) -> None:
     with pytest.raises(SystemExit, match=r"^2$"):
-        issue_creation.main(args, _PROG)
-    assert "require --repo" in capsys.readouterr().err
+        issue_creation.main([*create_args, *flags], _PROG)
+    assert message in capsys.readouterr().err

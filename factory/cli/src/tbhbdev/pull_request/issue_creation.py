@@ -58,6 +58,7 @@ def _verify_created_issue(current: Json, payload: Json, marker: str) -> None:
 
 def _work_target(api: GitHubClient) -> tuple[str, dict[str, Json]]:
     """Find the Work project and the field write that files a new item in Backlog."""
+    api.configure(_PUBLIC_REPO, projects=True)
     owner = _PUBLIC_REPO.partition("/")[0]
     data = cast("Json", api.graphql(_WORK_QUERY, {"owner": owner})["data"])
     found = cast("Json", cast("Json", data["organization"])["projectsV2"])
@@ -94,32 +95,14 @@ def _verify_work(
         ),
         None,
     )
-    mismatch = [
-        name
-        for name, matches in (
-            ("ID", stored is not None and stored.value == request_id),
-            (
-                "Status",
-                isinstance(work_status, str)
-                and org_fields.read_vault_status(ref, work_status, client=api)
-                == status,
-            ),
-        )
-        if not matches
-    ]
-    if mismatch:
-        msg = f"GitHub issue read-back failed for {', '.join(mismatch)}"
+    checks = {
+        "ID": stored is not None and stored.value == request_id,
+        "Status": isinstance(work_status, str)
+        and org_fields.read_vault_status(ref, work_status, client=api) == status,
+    }
+    if mismatch := ", ".join(name for name, matches in checks.items() if not matches):
+        msg = f"GitHub issue read-back failed for {mismatch}"
         raise content.Refused(msg)
-
-
-def _field_values(
-    api: GitHubClient, named: list[tuple[str, str]], request_id: str, visibility: str
-) -> dict[str, str]:
-    """Return the organization fields to set; the ID always comes from the request."""
-    values = {**dict(named), "ID": request_id}
-    for text in values.values():
-        content.check_text(api, text, "issue field", visibility, repo=_PUBLIC_REPO)
-    return values
 
 
 def _print_plan(args: argparse.Namespace, receipt: Json, plan: Json) -> None:
@@ -163,8 +146,9 @@ def _create_on_github(args: argparse.Namespace, receipt: Json) -> None:
         task_parent.check_task_parent(parent, client=api)
     request_id = cast("str", receipt["request_id"])
     status = args.status or "Draft"
-    values = _field_values(api, args.field, request_id, visibility_name)
-    api.configure(_PUBLIC_REPO, projects=True)
+    values = {**dict(args.field), "ID": request_id}
+    for text in values.values():
+        content.check_text(api, text, "issue field", visibility_name, repo=_PUBLIC_REPO)
     project, work_fields = _work_target(api)
     if args.dry_run:
         plan: Json = {
@@ -248,13 +232,7 @@ def main(argv: list[str], prog: str) -> int:
     request_id = args.request_id or uuid7()
     if request_id.version not in (4, 7):
         parser.error("--request-id must be a UUID v4 or v7")
-    pending = [
-        "create_issue",
-        "add_to_work",
-        "verify_issue",
-        "set_fields",
-        "read_back",
-    ]
+    pending = ["create_issue", "add_to_work", "verify_issue", "set_fields", "read_back"]
     if args.parent is not None:
         pending.append("link_parent")
     if args.blocked_by is not None:
