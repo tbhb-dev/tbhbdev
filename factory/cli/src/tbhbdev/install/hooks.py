@@ -58,6 +58,11 @@ def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON
     return {"Stop": [stop if harness == "antigravity" else group(None, stop)]}
 
 
+def memory_guard(harness: str, timeout: int | None = None) -> JSON:
+    """The handler that redirects native memory writes to the memory commands."""
+    return handler(f"guard memory {harness}", timeout, program="tbhbdev-next")
+
+
 def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]]:
     """A run's private session, Stop and git hook guard registrations.
 
@@ -106,6 +111,10 @@ def claude_hooks() -> dict[str, list[JSON]]:
             group("Bash|Write|Edit", guard),
             group("Bash", handler("guard-gh-config-dir")),
             group("Agent", handler("guard-agent-model")),
+            group(
+                "Write|Edit|MultiEdit|NotebookEdit|Bash",
+                memory_guard("claude", HARNESS_TIMEOUT),
+            ),
         ],
         "PostToolUse": [
             group("Write|Edit|MultiEdit|NotebookEdit|Bash", record),
@@ -135,6 +144,7 @@ def codex_hooks() -> dict[str, list[JSON]]:
             group("^(Bash|shell)$", handler("guard-op", CODEX_TIMEOUT)),
             group("apply_patch", handler("guard-op", CODEX_TIMEOUT)),
             group("^Bash$", handler("guard-gh-config-dir", CODEX_TIMEOUT)),
+            group("^(apply_patch|Bash|shell)$", memory_guard("codex", CODEX_TIMEOUT)),
         ],
     }
 
@@ -167,6 +177,14 @@ def agy_hooks() -> JSON:
         "tbhbdev-gh-config-dir": {
             "PreToolUse": [
                 group("run_command", handler("guard-gh-config-dir", AGY_TIMEOUT))
+            ],
+        },
+        "tbhbdev-memory": {
+            "PreToolUse": [
+                group(
+                    f"run_command|add_ad_hoc_note|{AGY_EDITS}",
+                    memory_guard("antigravity", AGY_TIMEOUT),
+                )
             ],
         },
         "tbhbdev-scripts": {
