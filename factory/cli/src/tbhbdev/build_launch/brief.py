@@ -103,6 +103,9 @@ FIX_HEADING = "## Fix"
 STRUCTURE_DOC = "factory/cli/docs/design/structure.md"
 EXPECTED_SIZE = "Expected size (code lines)"
 FAILING_LINE = "Failing file and line"
+TEMPLATE_NAME = "peer-run"
+TEMPLATE_VERSION = "v1"
+TEMPLATE_MARKER = re.compile(r"<!-- template: (\S+) (v\d+) -->")
 
 
 def render(  # noqa: PLR0913 -- Explicit template fields and worktree options.
@@ -144,6 +147,7 @@ def render(  # noqa: PLR0913 -- Explicit template fields and worktree options.
         )
     return "\n\n".join(
         (
+            f"<!-- template: {TEMPLATE_NAME} {TEMPLATE_VERSION} -->",
             f"# {{TASK}} ({repo}, {run})",
             step,
             "## Task\n\n{TASK_DETAILS}",
@@ -237,10 +241,26 @@ def check_forbidden(text: str, found: dict[str, str]) -> list[str]:
     return problems
 
 
-def check(text: str) -> list[str]:
+def template_of(text: str) -> tuple[str, str] | None:
+    """Read the template name and version from the brief's first line."""
+    match = TEMPLATE_MARKER.fullmatch(text.split("\n", 1)[0].strip())
+    return (match[1], match[2]) if match else None
+
+
+def check(
+    text: str,
+    profile: Profile = Profile.BUILD,
+    start_branch: str | None = None,
+    fetch_refs: list[str] | None = None,
+) -> list[str]:
     """Return missing safeguards, placeholders and forbidden instructions."""
     found = sections(text)
-    problems = [
+    problems = (
+        []
+        if template_of(text)
+        else ["missing template marker: <!-- template: NAME VERSION --> on line 1"]
+    )
+    problems += [
         f"missing heading: {heading}"
         for heading in REQUIRED_HEADINGS
         if heading not in found
@@ -273,27 +293,58 @@ def check(text: str) -> list[str]:
     )
     problems.extend(check_forbidden(text, found))
     # The launcher refuses these briefs, so the check refuses them first.
-    problems.extend(prompt_launch_problems(text, Profile.BUILD, [], None))
+    refs = fetch_refs or []
+    problems.extend(prompt_launch_problems(text, profile, refs, start_branch))
     return problems
 
 
-def check_files(files: list[str]) -> int:
+def problem_line(text: str, problem: str) -> int:
+    """Find the line a problem points at, or line 1 for a missing rule."""
+    kind, _, detail = problem.partition(": ")
+    pattern = {
+        "forbidden instruction": dict(FORBIDDEN_REGEX).get(detail, re.escape(detail)),
+        "unfilled placeholder": re.escape(detail),
+    }.get(kind)
+    for pattern_text in (
+        r"the brief names (\S+?)\. Add",
+        r"missing value for (.*)",
+    ):
+        named = re.match(pattern_text, problem)
+        pattern = re.escape(named[1]) if named else pattern
+    if pattern is None:
+        return 1
+    fixed = [normalize(rule) for rules in FIXED_BY_SECTION.values() for rule in rules]
+    wanted = re.compile(normalize(pattern))
+    bodies = [normalize(line) for line in text.splitlines()]
+    for rule in fixed:
+        bodies = [body.replace(rule, PROHIBITION_REPLACEMENT) for body in bodies]
+    return next((n for n, body in enumerate(bodies, 1) if wanted.search(body)), 1)
+
+
+def check_files(
+    files: list[str],
+    profile: Profile = Profile.BUILD,
+    start_branch: str | None = None,
+    fetch_refs: list[str] | None = None,
+) -> int:
     status = 0
     for filename in files:
         try:
             text = Path(filename).read_bytes().decode()
         except (OSError, UnicodeError) as exc:
-            problems = [str(exc)]
-        else:
-            problems = check(text)
-            for warning in branch_warnings(text):
-                print(f"warning: {filename}: {warning}")
+            status = 1
+            print(f"{filename}: {exc}")
+            continue
+        for warning in branch_warnings(text):
+            print(f"warning: {filename}: {warning}")
+        problems = check(text, profile, start_branch, fetch_refs)
+        for problem in problems:
+            print(f"{filename}:{problem_line(text, problem)}: {problem}")
         if problems:
             status = 1
-            for problem in problems:
-                print(f"{filename}: {problem}")
         else:
-            print(f"OK: {filename}")
+            name, version = template_of(text) or ("", "")
+            print(f"OK: {filename} (template {name} {version})")
     return status
 
 
@@ -350,11 +401,16 @@ def main(argv: list[str], prog: str) -> int:
     )
     new.add_argument("--proven-fix", type=field_value, help="fix evidence")
     new.add_argument("-o", metavar="FILE")
-    lint = commands.add_parser("check", help="check completed peer-run briefs")
+    lint = commands.add_parser("check", help="check peer-run briefs")
+    lint.add_argument(
+        "--profile", type=Profile, choices=list(Profile), default=Profile.BUILD
+    )
+    lint.add_argument("--start-branch", metavar="BRANCH")
+    lint.add_argument("--fetch-ref", action="append", default=[], metavar="REF")
     lint.add_argument("files", nargs="+", metavar="FILE")
     args = parser.parse_args(argv)
     if args.command == "check":
-        return check_files(args.files)
+        return check_files(args.files, args.profile, args.start_branch, args.fetch_ref)
     validate_new_args(args, parser)
     text = render(
         args.run,
