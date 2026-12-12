@@ -4,6 +4,7 @@
 
 import os
 import sys
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from tbhbdev import userconfig
@@ -36,6 +37,7 @@ from tbhbdev.pull_request.rebase import rebase
 from tbhbdev.pull_request.reopen import reopen
 from tbhbdev.pull_request.repository import repo_visibility
 from tbhbdev.pull_request.rerun import rerun, rerun_stuck
+from tbhbdev.pull_request.retitle import retitle
 from tbhbdev.pull_request.tools import (
     COG,
     GH,
@@ -154,6 +156,8 @@ def main(
         "rebase": rebase,
         "reopen": reopen,
     }
+    if args.command == "retitle":
+        by_pr["retitle"] = partial(retitle, title=args.title)
     if args.command in by_pr:
         return by_pr[args.command](args.pr)
     try:

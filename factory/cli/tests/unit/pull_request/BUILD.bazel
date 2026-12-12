@@ -399,6 +399,19 @@ cli_py_test(
 )
 
 cli_py_test(
+    name = "test_retitle_io",
+    srcs = ["test_retitle_io.py"],
+    data = ["//:cli_check_inputs"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest"],
+    deps = [
+        ":pr_test_support",
+        "//factory/cli/tests:conftest",
+        "//factory/cli/tests:fake_tool",
+    ],
+)
+
+cli_py_test(
     name = "test_rebase_io",
     srcs = ["test_rebase_io.py"],
     data = ["//:cli_check_inputs"],

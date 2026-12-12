@@ -121,6 +121,7 @@ cli_py_library(
         ":reopen",
         ":repository",
         ":rerun",
+        ":retitle",
         ":sizing",
         ":tools",
         "//factory/cli/src/tbhbdev:run_log",
@@ -379,6 +380,20 @@ cli_py_library(
         ":run_results",
         ":tools",
         "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "retitle",
+    srcs = ["retitle.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":github",
+        ":prose",
+        ":publish",
+        ":repository",
+        ":tools",
     ],
 )
 
