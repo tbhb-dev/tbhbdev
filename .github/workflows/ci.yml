@@ -735,27 +735,67 @@ jobs:
 
   # Publishes the host-health worker as a release the role can pin: linux and
   # macOS builds, each with a SHA-256 checksum file, uploaded to a draft and then
-  # tagged and published. A manual dispatch on main with `component` host-health
-  # only, so a rehearsal never runs the skeleton job. Without
-  # `host_health_release`, it rehearses: the assets are built and checked
+  # tagged and published. A push to main publishes it when the push changed the
+  # worker and its version is not already out. A manual dispatch on main with
+  # `component` host-health does the same on demand, so a rehearsal never runs
+  # the skeleton job. Without `host_health_release`, a dispatch rehearses: the assets are built and checked
   # locally, and the release and the tag are never read or written, so a later
   # publish from a newer commit of main is not blocked by a rehearsal draft.
   # A retry on the same commit resumes.
+  #
+  # The release job's concurrency group keeps only the newest pending run, so a
+  # push that leaves the worker alone must never reach it: it could replace a
+  # pending release and then skip. The `host-health-changes` job, which has no
+  # concurrency group, filters those pushes out first.
+  host-health-changes:
+    name: host-health-changes
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.component == 'host-health'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    env:
+      BEFORE: ${{ github.event.before }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check whether the worker changed
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed=true
+          # A push that leaves the worker alone has nothing to release.
+          if [[ $GITHUB_EVENT_NAME == push ]] && git diff --quiet "$BEFORE" HEAD -- factory/host-health; then
+            changed=false
+          fi
+          echo "changed=$changed" >>"$GITHUB_OUTPUT"
+
   host-health-release:
     name: host-health-release
-    if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      inputs.component == 'host-health'
+    needs: host-health-changes
+    if: needs.host-health-changes.outputs.changed == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: write
     concurrency:
-      group: host-health-release
+      # A rehearsal writes nothing, so it queues apart from the publishes: it can
+      # neither evict a pending publish nor wait behind one.
+      group: host-health-release${{ github.event_name != 'push' && !inputs.host_health_release && '-rehearsal' || '' }}
       cancel-in-progress: false
     env:
       TAG: host-health-v0.1.0
-      PUBLISH: ${{ inputs.host_health_release }}
+      PUBLISH: ${{ github.event_name == 'push' || inputs.host_health_release }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
@@ -764,13 +804,27 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
+      - name: Decide whether to publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          skip=false
+          # A published version is out for good: skip it.
+          if [[ $PUBLISH == true ]]; then
+            draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)
+            [[ $draft == false ]] && skip=true
+          fi
+          echo "SKIP=$skip" >>"$GITHUB_ENV"
+
       - name: Set up Bazel for CI
+        if: env.SKIP != 'true'
         uses: ./.github/actions/setup-bazel-ci
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
           targets: ""
 
       - name: Build the assets and check their checksums
+        if: env.SKIP != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -785,7 +839,7 @@ jobs:
           (cd release && sha256sum --check --strict ./*.sha256)
 
       - name: Check the tag
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.SKIP != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -795,17 +849,24 @@ jobs:
           fi
 
       - name: Upload the draft
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.SKIP != 'true'
         shell: bash
         run: |
           set -euo pipefail
           if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
             draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
-            # An earlier draft must target this commit before it is touched.
             target=$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)
             if [[ $target != "$GITHUB_SHA" ]]; then
-              echo "::error::release $TAG targets $target, not $GITHUB_SHA" >&2
-              exit 1
+              # A published release is never touched. A draft from an earlier
+              # commit was never published and has no tag, so replace it with one
+              # for this commit instead of leaving the version stranded.
+              if [[ $draft != true ]]; then
+                echo "::error::release $TAG targets $target, not $GITHUB_SHA" >&2
+                exit 1
+              fi
+              gh release delete "$TAG" --yes
+              gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
+                --notes "Host-health worker release."
             fi
           else
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
@@ -817,15 +878,13 @@ jobs:
           echo "state=$([[ $draft == true ]] && echo draft || echo published)" >>"$GITHUB_ENV"
 
       - name: Tag and publish
-        if: env.PUBLISH == 'true' && env.state == 'draft'
+        if: env.PUBLISH == 'true' && env.SKIP != 'true' && env.state == 'draft'
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null ||
-            git tag -a "$TAG" -m "host-health worker" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
+          # Publishing creates the tag at the draft's target commit on the server.
+          # A contents-only token cannot push a tag when main has since edited a
+          # workflow file, and a rejected push would strand the draft.
           gh release edit "$TAG" --draft=false
 
   pr-size:
