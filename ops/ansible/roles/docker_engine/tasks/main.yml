@@ -124,6 +124,38 @@
     group: root
     mode: "0755"
 
+- name: Configure containerd registry hosts
+  vars:
+    docker_engine_cache_prefix: "https://{{ registry_cache_host }}/v2/cache"
+    docker_engine_upstreams:
+      docker.io: dockerhub
+      ghcr.io: ghcr
+      quay.io: quay
+      gcr.io: gcr
+  block:
+    - name: Create the containerd registry host directories
+      ansible.builtin.file:
+        path: "/etc/containerd/certs.d/{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop: "{{ docker_engine_upstreams.keys() | list }}"
+      register: docker_engine_registry_directories
+
+    - name: Install the containerd registry host files
+      ansible.builtin.copy:
+        dest: "/etc/containerd/certs.d/{{ item.key }}/hosts.toml"
+        content: |
+          server = {{ (docker_engine_cache_prefix ~ '/' ~ item.value) | to_json }}
+          capabilities = ["pull", "resolve"]
+          override_path = true
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ docker_engine_upstreams | dict2items }}"
+      when: not ansible_check_mode or not docker_engine_registry_directories.changed
+
 # runc is built in and the daemon rejects a runtime entry named runc, so only
 # runsc is registered. The daemon keeps runc for runtime runc.
 - name: Configure the Docker daemon
@@ -147,7 +179,11 @@
         runsc: {path: /usr/bin/runsc}
   ansible.builtin.copy:
     dest: /etc/docker/daemon.json
-    content: "{{ docker_engine_daemon | to_nice_json(indent=2) }}\n"
+    content: |
+      {{ docker_engine_daemon | combine(
+          {'registry-mirrors': ['https://' ~ registry_cache_host ~ '/cache/dockerhub']}
+          if docker_engine_docker_hub_mirror else {}
+      ) | to_nice_json(indent=2) }}
     owner: root
     group: root
     mode: "0644"

@@ -374,7 +374,14 @@ def stability(code: int, output: str, flag: str) -> str | None:
 def docker_environment(inherited: Mapping[str, str]) -> dict[str, str]:
     return {
         key: inherited[key]
-        for key in ("PATH", "HOME", "TMPDIR", "DOCKER_CONFIG", "DOCKER_CONTEXT")
+        for key in (
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "DOCKER_CONFIG",
+            "DOCKER_CONTEXT",
+            "REGISTRY_CACHE_HOST",
+        )
         if key in inherited
     }
 

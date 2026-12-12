@@ -130,7 +130,10 @@ def service_command(compose_text: str, staging: Path) -> tuple[str, list[str]]:
         loaded,
     )
     service = model["services"]["coredns"]
-    image = service["image"]
+    # The smoke test can pull the production pin without access to the cache.
+    image = service["image"].replace(
+        "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/", "docker.io/"
+    )
     if re.fullmatch(r"[^@]+@sha256:[a-f0-9]{64}", image) is None:
         msg = "CoreDNS image must be digest-pinned"
         raise SmokeError(msg)

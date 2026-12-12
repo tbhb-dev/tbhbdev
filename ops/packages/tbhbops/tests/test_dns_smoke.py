@@ -219,7 +219,8 @@ def test_compose_settings_and_no_image_version_coupling() -> None:
             f"-v {STAGE}/zones:/zones:ro {image} -conf /etc/coredns/Corefile"
         ).split()
     )
-    assert image == yaml.safe_load(COMPOSE)["services"]["coredns"]["image"]
+    configured = yaml.safe_load(COMPOSE)["services"]["coredns"]["image"]
+    assert image == "docker.io/" + configured.split("/cache/dockerhub/", 1)[1]
     changed = (
         COMPOSE.replace("read_only: true", "read_only: false")
         .replace("NET_BIND_SERVICE", "CHOWN")

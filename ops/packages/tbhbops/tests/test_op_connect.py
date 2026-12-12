@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from pytest_mock import MockerFixture
 
 from tbhbops import op_connect as oc
@@ -15,6 +16,10 @@ COMPOSE_FILE = next(
     if (path / "apps" / "op-connect" / "compose.yaml").is_file()
 )
 COMPOSE_TEXT = COMPOSE_FILE.read_text(encoding="utf-8")
+REGISTRY = "registry.example.invalid"
+STAGED_COMPOSE = COMPOSE_TEXT.replace(
+    "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}", REGISTRY
+)
 DIR = "/srv/op-connect"
 ENV = {oc.DIR_ENV: DIR}
 COMPOSE_PREFIX = [
@@ -56,6 +61,7 @@ def run_main(
         "OP_CONNECT_DEPLOY_ACCOUNT": "account.example.invalid",
         "OP_CONNECT_DEPLOY_VAULT": "example-vault",
         "OP_CONNECT_DEPLOY_ITEM": "Example credentials document",
+        "REGISTRY_CACHE_HOST": REGISTRY,
         **(ENV if env is None else env),
     }
     status = oc.main(list(argv), settings, COMPOSE_TEXT, fake, out)
@@ -64,9 +70,8 @@ def run_main(
 
 def test_the_compose_file_pins_every_image_by_digest() -> None:
     images = [
-        line.split()[1]
-        for line in COMPOSE_TEXT.splitlines()
-        if line.strip().startswith("image:")
+        service["image"]
+        for service in yaml.safe_load(STAGED_COMPOSE)["services"].values()
     ]
     assert len(images) == 3
     assert all("@sha256:" in image for image in images)
@@ -77,8 +82,9 @@ def test_the_compose_file_publishes_no_port() -> None:
 
 
 def test_ts_image_reads_the_pinned_tailscale_image() -> None:
-    assert oc.ts_image(COMPOSE_TEXT).startswith("tailscale/tailscale:v")
-    assert oc.ts_image(COMPOSE_TEXT).count("@sha256:") == 1
+    image = oc.ts_image(STAGED_COMPOSE)
+    assert image.startswith(f"{REGISTRY}/cache/dockerhub/tailscale/tailscale:v")
+    assert image.count("@sha256:") == 1
 
 
 def test_ts_image_needs_a_tailscale_image() -> None:
@@ -271,13 +277,13 @@ def test_stage_makes_the_directory_then_sends_the_compose_file() -> None:
     assert status == 0
     assert out == "staged compose.yaml in /srv/op-connect\n"
     mkdir, stage = fake.calls
-    image = oc.ts_image(COMPOSE_TEXT)
+    image = oc.ts_image(STAGED_COMPOSE)
     assert remote(mkdir) == oc.utility(
         "/srv", image, oc.MKDIR_SCRIPT, "sh", "op-connect"
     )
     assert mkdir[1] is None
     assert remote(stage) == oc.utility(DIR, image, oc.STAGE_SCRIPT)
-    assert stage[1] == COMPOSE_TEXT.encode()
+    assert stage[1] == STAGED_COMPOSE.encode()
 
 
 def test_stage_refuses_a_bad_directory_before_touching_the_host() -> None:
@@ -310,7 +316,9 @@ def test_secrets_pipe_the_document_from_op_to_the_host() -> None:
         ],
         None,
     )
-    assert remote(put) == oc.utility(DIR, oc.ts_image(COMPOSE_TEXT), oc.SECRETS_SCRIPT)
+    assert remote(put) == oc.utility(
+        DIR, oc.ts_image(STAGED_COMPOSE), oc.SECRETS_SCRIPT
+    )
     assert put[1] == document
     assert b"salt" not in put[0][2].encode()
 

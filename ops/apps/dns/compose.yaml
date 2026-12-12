@@ -7,7 +7,8 @@ services:
   coredns:
     # Release 1.15.0 from https://hub.docker.com/r/coredns/coredns/tags?name=1.15
     # (the design needs 1.14.5 or later, for DNS over HTTPS in forward).
-    image: coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26"
     command: ["-conf", "/etc/coredns/Corefile"]
     network_mode: host
     # The image runs as root and has no shell. Keep only the capability that

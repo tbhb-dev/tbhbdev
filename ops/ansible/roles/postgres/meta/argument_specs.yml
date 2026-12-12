@@ -8,6 +8,10 @@ argument_specs:
           and secret files, starts the Compose project, and creates the roles and databases. The role holds no value
           of any host, so the caller sets every variable.
     options:
+      registry_cache_host:
+        type: str
+        required: true
+        description: Registry cache host and optional port.
       postgres_root:
         type: path
         required: true

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS builder
+ARG POSTGRES_UPSTREAM=docker.io
+FROM ${POSTGRES_UPSTREAM}/library/postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS builder
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -24,10 +25,12 @@ RUN git clone --depth 1 --branch v1.6.1 https://github.com/timescale/pg_textsear
     && make -C /usr/src/pg_textsearch PG_CONFIG=/usr/bin/pg_config \
     && make -C /usr/src/pg_textsearch PG_CONFIG=/usr/bin/pg_config install DESTDIR=/staging
 
-FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS vectorscale-builder
+FROM ${POSTGRES_UPSTREAM}/library/rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376 AS rust
 
-COPY --from=rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376 /usr/local/rustup /usr/local/rustup
-COPY --from=rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376 /usr/local/cargo /usr/local/cargo
+FROM ${POSTGRES_UPSTREAM}/library/postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS vectorscale-builder
+
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+COPY --from=rust /usr/local/cargo /usr/local/cargo
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:${PATH}
@@ -59,7 +62,7 @@ RUN cargo pgrx init --pg19 /usr/bin/pg_config \
     && cargo pgrx package --pg-config /usr/bin/pg_config --no-default-features \
         --features pg19,build_parallel --out-dir /out
 
-FROM postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+FROM ${POSTGRES_UPSTREAM}/library/postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 
 ARG SOURCE_COMMIT=unknown
 LABEL org.opencontainers.image.title="shared-postgres" \

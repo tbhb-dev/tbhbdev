@@ -18,3 +18,8 @@ go_test(
     ],
     visibility = ["//factory/github-metrics:__pkg__"],
 )
+
+exports_files(
+    ["compose.yaml"],
+    visibility = ["//ops:__pkg__"],
+)

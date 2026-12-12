@@ -4,7 +4,7 @@
 ---
 # Start this Compose project with deploy/up.sh, which sets GITHUB_METRICS_IMAGE
 # to an image digest and RECEIVER_RESOLV_CONF to the checked resolver file.
-# METRICS_NETWORK names the existing Docker network that reaches the collector.
+# Set REGISTRY_CACHE_HOST and METRICS_NETWORK in .env beside this file.
 #
 # The webhook secret and tunnel token are files in secrets/. The App private key
 # reaches the receiver only through secrets/runtime/github_app_key, the copy
@@ -53,7 +53,8 @@ services:
         max-file: "3"
 
   tunnel:
-    image: cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      cloudflare/cloudflared:2026.9.3@sha256:072c067d25ccbe61d46e18f0d0723255f2bb5304f7317caa95b27031520ff92c"
     user: "65532:65532"
     read_only: true
     cap_drop: [ALL]

@@ -5,9 +5,18 @@
 {% if not registry_read_only %}
 {% set policies = policies + [{"users": [registry_push_user], "actions": push}] %}
 {% endif %}
+{% set cache_prefixes = {
+  "https://registry-1.docker.io": "dockerhub",
+  "https://index.docker.io": "dockerhub",
+  "https://ghcr.io": "ghcr",
+  "https://quay.io": "quay",
+  "https://gcr.io": "gcr"
+} %}
 {% set ns = namespace(sync=[]) %}
 {% for url in registry_upstreams %}
-{% set ns.sync = ns.sync + [{"urls": [url], "onDemand": true, "tlsVerify": true, "content": [{"prefix": "**"}]}] %}
+{% set prefix = cache_prefixes.get(url.rstrip('/')) %}
+{% set content = {"prefix": "**", "destination": "/cache/" ~ prefix} if prefix else {"prefix": "**"} %}
+{% set ns.sync = ns.sync + [{"urls": [url], "onDemand": true, "tlsVerify": true, "content": [content]}] %}
 {% endfor %}
 {% if registry_read_only %}
 {% set ns.sync = ns.sync + [{"urls": [registry_follow_url], "onDemand": false, "pollInterval": registry_poll_interval, "tlsVerify": true, "content": [{"prefix": repository}]}] %}
@@ -25,7 +34,10 @@
     "port": "5000",
     "tls": {"cert": "/tls/tls.crt", "key": "/tls/tls.key"},
     "auth": {"htpasswd": {"path": "/run/registry/htpasswd"}},
-    "accessControl": {"repositories": {repository: {"defaultPolicy": [], "policies": policies}}}
+    "accessControl": {"repositories": {
+      repository: {"defaultPolicy": [], "policies": policies},
+      "cache/**": {"anonymousPolicy": ["read"], "defaultPolicy": ["read"]}
+    }}
   },
   "log": {"level": "info"},
   "extensions": {"sync": {"registries": ns.sync}} if ns.sync else {}
