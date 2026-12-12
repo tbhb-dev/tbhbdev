@@ -427,7 +427,7 @@ func TestSendPullRequestWritesChooseTheirOperation(t *testing.T) {
 			Kind: row.kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
 		}
 
-		sendBody(t, sender, reference, body)
+		sendRefBody(t, sender, reference, body)
 
 		if sent := srv.sentSnapshot()[pullKey]; sent != row.want {
 			t.Errorf("%s sent %q, want %q", row.kind, sent, row.want)
@@ -435,7 +435,7 @@ func TestSendPullRequestWritesChooseTheirOperation(t *testing.T) {
 	}
 }
 
-func sendBody(t *testing.T, sender write.Sender, reference ref.Ref, body string) {
+func sendRefBody(t *testing.T, sender write.Sender, reference ref.Ref, body string) {
 	t.Helper()
 
 	_, err := sender.Send(
@@ -461,7 +461,7 @@ func TestSendNewPullRequestOpensItFromTheCourierBranches(t *testing.T) {
 		Kind: ref.Pull, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 0,
 	}
 
-	sendBody(t, sender, reference, body)
+	sendRefBody(t, sender, reference, body)
 
 	want := "{\"title\":\"New title\",\"head\":\"topic\",\"base\":\"main\",\"body\":\"new text\\n\"}\n"
 	if sent := srv.sentSnapshot()["POST /repos/o/n/pulls"]; sent != want {
