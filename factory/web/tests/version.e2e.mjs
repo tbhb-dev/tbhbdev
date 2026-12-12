@@ -98,8 +98,8 @@ try {
     let signedIn = true;
     const session = await visit(
       (route) => route.fulfill({ json: { version: "b", apiVersion: "a" } }),
-      (route) => {
-        cookie = route.request().headers().cookie;
+      async (route) => {
+        cookie = (await route.request().allHeaders()).cookie;
         return signedIn
           ? route.fulfill({ json: { id: "u1", login: "octocat" } })
           : route.fulfill({ status: 401 });
