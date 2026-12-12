@@ -35,7 +35,7 @@ The active version is the symlink `~/.local/bin/codex`. By default the role leav
 
 ## Hash provenance
 
-`defaults/main.yml` defines the version and hashes. Update the hashes with the version. The pins are trust on first download: on 2026-11-29 in Coordinated Universal Time, @tbhb's agent read the digests the GitHub release API publishes for the `rust-v0.171.0` assets and hashed the x86_64 Linux code-mode host archive from `https://github.com/openai/codex/releases/download/rust-v0.171.0/`, which matched.
+`defaults/main.yml` defines the version and hashes. Update the hashes with the version. The pins trust the release API: on 2026-12-12 in Coordinated Universal Time, @tbhb's agent read the digests the GitHub release API publishes for the `rust-v0.177.1` assets.
 
 ## Installing for another account by hand
 
