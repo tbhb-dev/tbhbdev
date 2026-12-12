@@ -60,11 +60,9 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-          set -f
           crt=/acme-data/certificates/{{ registry_domain }}
-          if [ -f "$$crt.crt" ]; then action="renew --days 30"; else action=run; fi
-          /lego --path /acme-data --accept-tos --email '{{ registry_acme_email }}' --dns cloudflare \
-            --domains '{{ registry_domain }}' $$action
+          /lego run --path /acme-data --accept-tos --email '{{ registry_acme_email }}' --dns cloudflare \
+            --domains '{{ registry_domain }}' --renew-days 30
           umask 077
           cp "$$crt.crt" /tls/tls.crt.tmp
           cp "$$crt.key" /tls/tls.key.tmp
