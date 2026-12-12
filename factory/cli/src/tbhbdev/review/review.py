@@ -302,7 +302,12 @@ def edit_review(args: argparse.Namespace) -> int:
             review_doc.dismiss(*target, args.reason)
             result = f"superseded {args.review_id}"
         else:
-            comment = review_doc.reply(*target, args.text)
+            comment = review_doc.reply(
+                target[0],
+                target[1:],
+                args.text,
+                identity_value=pr_attribution.posting_value(os.environ),
+            )
             result = f"replied {comment}"
     except (OSError, SystemExit, review_doc.ReviewError) as exc:
         print(f"review {args.review_id}: {exc}", file=sys.stderr)
