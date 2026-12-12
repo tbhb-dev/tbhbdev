@@ -194,3 +194,20 @@ def test_an_otel_json_record_maps_to_time_severity_service_namespace_and_body() 
         'set(resource.attributes["service.namespace"], attributes["service_namespace"])'
     ) in config
     assert 'set(severity_text, attributes["severity"])' in config
+
+
+def test_host_pull_log_file_ships_as_host_pull_service() -> None:
+    config = render(
+        host_telemetry_recorder_log=False,
+        host_telemetry_log_files=[
+            {
+                "path": "/var/log/host-pull/host-pull.jsonl",
+                "service_name": "host-pull",
+            }
+        ],
+    )
+    block = listed_block(config, "listed_1")
+    assert '__path__     = "/var/log/host-pull/host-pull.jsonl",' in block
+    assert 'service_name = "host-pull",' in block
+    assert "host         = constants.hostname," in block
+    assert "forward_to = [otelcol.receiver.loki.default.receiver]" in block

@@ -44,8 +44,17 @@ if [ "$status" -ne 0 ]; then
 fi
 end=$(date +%s)
 commit=$(git -C "$HOST_PULL_CHECKOUT" rev-parse HEAD 2>/dev/null || true)
+prev_commit=""
+if [ -s "$HOST_PULL_LOG" ]; then
+  last_line=$(tail -n 1 "$HOST_PULL_LOG")
+  prev_commit=$(printf '%s' "$last_line" | sed -n 's/.*"commit":"\([^"]*\)".*/\1/p')
+fi
+drift=false
+if [ -n "$commit" ] && [ "$commit" = "$prev_commit" ] && [ "${changed:-0}" -gt 0 ]; then
+  drift=true
+fi
 
-printf '{"run":%s,"commit":"%s","ref":"%s","ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s}\n' \
+printf '{"run":%s,"commit":"%s","ref":"%s","ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s,"drift":%s}\n' \
   "$start" "$commit" "$HOST_PULL_REF" "$ok" "${changed:-0}" "${failed:-0}" "${unreachable:-0}" \
-  "$reason" "$((end - start))" >>"$HOST_PULL_LOG"
+  "$reason" "$((end - start))" "$drift" >>"$HOST_PULL_LOG"
 exit "$status"

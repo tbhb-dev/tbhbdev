@@ -148,6 +148,82 @@ def test_wrapper_pulls_locally_with_full_clone_and_verified_commit(
     assert lines[0]["ok"] is True
     assert lines[0]["reason"] == ""
     assert lines[0]["changed"] == 0
+    assert lines[0]["drift"] is False
+    assert {
+        "run",
+        "commit",
+        "ref",
+        "ok",
+        "changed",
+        "failed",
+        "unreachable",
+        "reason",
+        "duration",
+        "drift",
+    } <= lines[0].keys()
+
+
+def test_drift_is_true_only_when_changed_gt_zero_on_same_commit(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "host-pull.jsonl"
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    subprocess.run(["git", "-C", str(checkout), "init", "-q"], check=True)
+    subprocess.run(
+        ["git", "-C", str(checkout), "config", "user.email", "a@example.test"],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(checkout), "config", "user.name", "a"], check=True)
+    (checkout / "f").write_text("1", encoding="utf-8")
+    subprocess.run(["git", "-C", str(checkout), "add", "f"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "commit", "-q", "-m", "c1"], check=True)
+
+    _, _, lines = run_wrapper(
+        tmp_path,
+        'echo "canary-a : ok=1 changed=2 unreachable=0 failed=0"',
+    )
+    assert lines[-1]["drift"] is False
+
+    (checkout / "f").write_text("2", encoding="utf-8")
+    subprocess.run(["git", "-C", str(checkout), "add", "f"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "commit", "-q", "-m", "c2"], check=True)
+    bin_dir = tmp_path / "bin"
+    fake = bin_dir / "ansible-pull"
+    fake.write_text(
+        '#!/bin/sh\necho "canary-a : ok=1 changed=2 unreachable=0 failed=0"\n',
+        encoding="utf-8",
+    )
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "HOST_PULL_NAME": "canary-a",
+        "HOST_PULL_REPO": "https://example.test/repo.git",
+        "HOST_PULL_REF": "candidate",
+        "HOST_PULL_PLAYBOOK": "ops/ansible/playbooks/pull-linux.yml",
+        "HOST_PULL_VARS": str(tmp_path / "canary-a.yml"),
+        "HOST_PULL_CHECK": "0",
+        "HOST_PULL_CHECKOUT": str(checkout),
+        "HOST_PULL_LOG": str(log),
+    }
+    subprocess.run(["sh", str(WRAPPER)], env=env, check=True)
+    lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert lines[-1]["drift"] is False
+
+    fake.write_text(
+        '#!/bin/sh\necho "canary-a : ok=1 changed=0 unreachable=0 failed=0"\n',
+        encoding="utf-8",
+    )
+    subprocess.run(["sh", str(WRAPPER)], env=env, check=True)
+    lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert lines[-1]["drift"] is False
+
+    fake.write_text(
+        '#!/bin/sh\necho "canary-a : ok=1 changed=1 unreachable=0 failed=0"\n',
+        encoding="utf-8",
+    )
+    subprocess.run(["sh", str(WRAPPER)], env=env, check=True)
+    lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert lines[-1]["drift"] is True
 
 
 def test_first_runs_use_check_mode(tmp_path: Path) -> None:

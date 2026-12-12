@@ -1602,3 +1602,106 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0.1]}
+
+  - orgId: 1
+    name: host-pull
+    folder: o11y
+    interval: 1m
+    rules:
+      # Each pull run appends one JSON line to host-pull.jsonl, shipped to Loki
+      # as service_name="host-pull". These rules leave notification_settings
+      # out, so the default policy routes them to event-gateway (opening a
+      # Trackers row) and the o11y contact point.
+      - uid: host-pull-failed
+        title: Host pull failed
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: host-pull, severity: high, env: prd}
+        annotations:
+          summary: "Host pull failed on {{ $labels.host }} ({{ $labels.ref }}): {{ $labels.reason }}."
+          description: >-
+            A host-pull run on {{ $labels.host }} for ref {{ $labels.ref }}
+            failed with reason {{ $labels.reason }}.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host, ref, reason) (count_over_time({service_name="host-pull"}
+                | json | ok="false" or failed > 0 [1h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: host-pull-drift
+        title: Host pull detected drift
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: host-pull, severity: warning, env: prd}
+        annotations:
+          summary: "Host pull detected drift on {{ $labels.host }} ({{ $labels.ref }})."
+          description: >-
+            A host-pull run on {{ $labels.host }} reported changed > 0 on commit
+            {{ $labels.commit }}, matching the previous run's commit.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host, ref, commit) (count_over_time({service_name="host-pull"}
+                | json | drift="true" [1h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: host-pull-missing
+        title: Host pull missing for 3 hours
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: host-pull, severity: warning, env: prd}
+        annotations:
+          summary: "Host pull has written no line on {{ $labels.host }} for 3 hours."
+          description: >-
+            {{ $labels.host }} reported host-pull runs in the last 7 days but
+            has written no line in the last 3 hours. Check host-pull.timer and
+            Alloy.
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: {from: 10800, to: 0}
+            model:
+              refId: A
+              queryType: instant
+              expr: >-
+                sum by (host) (count_over_time({service_name="host-pull"}[7d]))
+                unless sum by (host) (count_over_time({service_name="host-pull"}[3h]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
