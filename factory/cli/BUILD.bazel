@@ -158,6 +158,7 @@ filegroup(
         "//factory/cli/src/tbhbdev/agent/launch:package_files",
         "//factory/cli/src/tbhbdev/agent/launch/decisions:package_files",
         "//factory/cli/src/tbhbdev/agent/run_host:package_files",
+        "//factory/cli/src/tbhbdev/agent/sandbox_policy:package_files",
         "//factory/cli/src/tbhbdev/agent/worktree:package_files",
         "//factory/cli/src/tbhbdev/bazel:package_files",
         "//factory/cli/src/tbhbdev/build_launch:package_files",
