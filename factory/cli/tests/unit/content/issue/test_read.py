@@ -59,38 +59,19 @@ def test_inline_connections_and_pagination(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     queries: list[str] = []
-    extra = {
-        "comments": _page(
-            [{"id": "C_1", "body": "N", "updatedAt": "2026-12-12T00:00:00Z"}]
-        ),
-        "parent": None,
-        "subIssues": _page([]),
-        "blockedBy": _page([]),
-        "blocking": _page([]),
-        "relatesTo": _page([]),
-    }
+    extra = {k: _page([]) for k in ("subIssues", "blockedBy", "blocking", "relatesTo")}
+    extra |= {"comments": _page([]), "parent": None}
     id1 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}
     id2 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}
     n1 = _node(1, fields=_page([id1]), extra=extra)
-    n2 = _node(
-        2,
-        fields=_page(
-            [{"field": {"name": "S"}, "selected": "R"}],
-            has_next=True,
-            cursor="c2",
-            total=2,
-        ),
-        extra=extra,
-    )
+    f2 = _page([{"field": {"name": "S"}}], has_next=True, cursor="c2", total=2)
+    n2 = _node(2, fields=f2, extra=extra)
 
     def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
         queries.append(query)
-        page = _page([n1, n2]) if "page: issues(" in query else _page([id2], total=2)
-        return {
-            "data": {
-                "repository" if "page: issues(" in query else "node": {"page": page}
-            }
-        }
+        is_repo = "page: issues(" in query
+        page = _page([n1, n2]) if is_repo else _page([id2], total=2)
+        return {"data": {"repository" if is_repo else "node": {"page": page}}}
 
     code, result = _run(monkeypatch, capsys, graphql, ["notes", "relations"])
     assert code == 0

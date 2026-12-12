@@ -19,18 +19,18 @@ _FIELD_TYPES = {
     "SingleSelect": "selected: name",
     "MultiSelect": "multi: value",
 }
-_FIELD_NAMES = " ".join(f"... on IssueField{kind} {{ name }}" for kind in _FIELD_TYPES)
+_FIELD_NAMES = " ".join(f"... on IssueField{k} {{ name }}" for k in _FIELD_TYPES)
 FIELD_VALUES = " ".join(
-    f"... on IssueField{kind}Value {{ {value} field {{ {_FIELD_NAMES} }} }}"
-    for kind, value in _FIELD_TYPES.items()
+    f"... on IssueField{k}Value {{ {v} field {{ {_FIELD_NAMES} }} }}"
+    for k, v in _FIELD_TYPES.items()
 )
 ENDPOINT = "number repository { nameWithOwner }"
 RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
-_ORG_ID_FIELDS_QUERY = (
+_ORG_FIELDS = (
     "query($owner: String!) { organization(login: $owner) "
     "{ issueFields(first: 50) { nodes { ... on IssueFieldText { id name } } } } }"
 )
-_SET_ORG_FIELD_MUTATION = (
+_SET_FIELD = (
     "mutation($issue: ID!, $fields: [IssueFieldCreateOrUpdateInput!]!) { "
     "setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) "
     "{ issue { id } } }"
@@ -41,10 +41,8 @@ def inline_connection(
     field: str, shape: str, *, first: int = 50, options: str = ""
 ) -> str:
     """Return a GraphQL selection for an inline connection on an Issue node."""
-    return (
-        f"{field}(first: {first}{options}) {{ "
-        f"nodes {{ {shape} }} totalCount pageInfo {{ hasNextPage endCursor }} }}"
-    )
+    page = f"nodes {{ {shape} }} totalCount pageInfo {{ hasNextPage endCursor }}"
+    return f"{field}(first: {first}{options}) {{ {page} }}"
 
 
 ISSUE_FIELDS = " ".join(
@@ -64,16 +62,12 @@ def inline_fields(
 ) -> str:
     """Build the Issue GraphQL field list for the requested sections and filters."""
     parts = [ISSUE_FIELDS]
-    active_filters = filters or {}
-    if ({"notes", "runs"} & set(sections)) or ({"run", "pr"} & set(active_filters)):
+    if ({"notes", "runs"} & set(sections)) or ({"run", "pr"} & set(filters or {})):
         parts.append(inline_connection("comments", "id body updatedAt"))
     if "relations" in sections:
         parts.append(f"parent {{ {ENDPOINT} }}")
-        parts.extend(
-            inline_connection(field, ENDPOINT, first=20) for field in RELATIONS
-        )
-    parts.extend(extra)
-    return " ".join(parts)
+        parts.extend(inline_connection(f, ENDPOINT, first=20) for f in RELATIONS)
+    return " ".join([*parts, *extra])
 
 
 def assign_org_id(
@@ -86,33 +80,33 @@ def assign_org_id(
     """Assign a new UUID to an issue's `ID` organization field."""
     owner = repo.split("/", 1)[0]
     if owner not in cache:
-        response = fetch(_ORG_ID_FIELDS_QUERY, {"owner": owner})
-        data = response.get("data")
-        org = data.get("organization") if isinstance(data, dict) else None
-        issue_fields = org.get("issueFields") if isinstance(org, dict) else None
-        nodes = issue_fields.get("nodes") if isinstance(issue_fields, dict) else None
+        resp = fetch(_ORG_FIELDS, {"owner": owner})
+        nodes = (
+            (resp.get("data") or {})
+            .get("organization", {})
+            .get("issueFields", {})
+            .get("nodes")
+        )
         cache[owner] = next(
             (
-                node["id"]
-                for node in (
+                n["id"]
+                for n in (
                     cast("list[object]", nodes) if isinstance(nodes, list) else []
                 )
-                if isinstance(node, dict)
-                and node.get("name") == "ID"
-                and isinstance(node.get("id"), str)
+                if isinstance(n, dict)
+                and n.get("name") == "ID"
+                and isinstance(n.get("id"), str)
             ),
             None,
         )
-    field_id = cache[owner]
-    if field_id is None:
+    if (field_id := cache[owner]) is None:
         return None
     identifier = str(uuid4())
-    configure = getattr(api, "configure", None)
-    if callable(configure):
+    if callable(configure := getattr(api, "configure", None)):
         configure(repo, projects=True)
     try:
         api.graphql(
-            _SET_ORG_FIELD_MUTATION,
+            _SET_FIELD,
             {
                 "issue": node_id,
                 "fields": [{"fieldId": field_id, "textValue": identifier}],
