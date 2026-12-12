@@ -20,33 +20,26 @@ const (
 	noteTool   = "add_ad_hoc_note"
 	patchTool  = "apply_patch"
 	createHint = `Do not save notes with the harness; run: printf '%s\n' "<memory text>" | tbhbdev-next memory create`
-	exitDeny   = 2
 )
 
 var errHookUsage = errors.New("usage: tbhbdev-next hook memory run <claude|codex|antigravity>")
 
-// Run routes a classified hook invocation and reports failures to the harness.
-func Run(args []string, input io.Reader, stdout, stderr io.Writer) int {
-	err := errHookUsage
-
-	if len(args) == 3 && args[0] == "memory" && args[1] == "run" {
-		switch args[2] {
-		case "claude":
-			err = Memory(hookio.Claude, input, stdout)
-		case "codex":
-			err = Memory(hookio.Codex, input, stdout)
-		case "antigravity":
-			err = Memory(hookio.Antigravity, input, stdout)
-		}
+// Run routes a classified hook invocation to the guard for the named harness.
+func Run(args []string, input io.Reader, stdout io.Writer) error {
+	if len(args) != 3 || args[0] != "memory" || args[1] != "run" {
+		return errHookUsage
 	}
 
-	if err == nil {
-		return 0
+	switch args[2] {
+	case "claude":
+		return Memory(hookio.Claude, input, stdout)
+	case "codex":
+		return Memory(hookio.Codex, input, stdout)
+	case "antigravity":
+		return Memory(hookio.Antigravity, input, stdout)
+	default:
+		return errHookUsage
 	}
-
-	fmt.Fprintln(stderr, err) //nolint:errcheck // A closed diagnostic stream still denies the hook.
-
-	return exitDeny
 }
 
 // Memory reads one hook payload from in. When the call writes a harness memory file or edits a

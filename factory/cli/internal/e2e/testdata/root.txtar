@@ -45,6 +45,10 @@ exec $CLI_BINARY hook memory run antigravity
 stdout '^\{"decision":"deny","reason":'
 cmp stderr empty.txt
 
+! exec $CLI_BINARY hook memory run unsupported
+cmp stdout empty.txt
+stderr '^usage: tbhbdev-next hook memory run <claude\|codex\|antigravity>$'
+
 ! exec $CLI_BINARY --does-not-exist
 cmp stdout empty.txt
 cmp stderr bad-flag.txt

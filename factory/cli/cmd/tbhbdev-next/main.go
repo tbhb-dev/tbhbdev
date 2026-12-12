@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,8 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/guard"
 )
+
+const exitHookFailure = 2
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -27,7 +30,14 @@ func main() {
 		"hook": func(_ context.Context, call cli.CommandInvocation) int {
 			inv := call.Invocation
 
-			return guard.Run(inv.Args, inv.Stdin, inv.Stdout, inv.Stderr)
+			err := guard.Run(inv.Args, inv.Stdin, inv.Stdout)
+			if err != nil {
+				log.New(inv.Stderr, "", 0).Print(err)
+
+				return exitHookFailure
+			}
+
+			return 0
 		},
 	})
 
