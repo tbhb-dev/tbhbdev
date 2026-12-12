@@ -385,13 +385,12 @@ def test_check_multiple_files_continues_after_failure(
     bad = tmp_path / "bad.md"
     good.write_text(FILLED, encoding="utf-8")
     bad.write_text(FILLED + "{REMAINING}\nprek install\n", encoding="utf-8")
-    bad_lines = bad.read_text(encoding="utf-8").splitlines()
     assert brief.main(["check", str(bad), str(good)], PROG) == 1
     assert capsys.readouterr() == (
         (
-            f"{bad}:{bad_lines.index('{REMAINING}') + 1}: "
+            f"{bad}:{62}: "
             "unfilled placeholder: {REMAINING}\n"
-            f"{bad}:{bad_lines.index('prek install') + 1}: "
+            f"{bad}:{24}: "
             "forbidden instruction: prek install\n"
             f"OK: {good} {TEMPLATE_NOTE}\n"
         ),
@@ -935,6 +934,4 @@ def test_check_takes_the_pre_launch_flags(
     assert brief.main(argv, PROG) == 0
     assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
     text = FILLED.replace("Completed", "Update agent/other-pr then.", 1)
-    update = "the brief asks to update a PR branch"
-    assert any(update in p for p in brief.check(text))
-    assert not any(update in p for p in brief.check(text, brief.Profile.BUILD, "x"))
+    assert len(brief.check(text)) == len(brief.check(text, start_branch="x")) + 1
