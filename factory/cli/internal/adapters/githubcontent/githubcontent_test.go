@@ -231,7 +231,8 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 			}
 
 			payload := contentports.Payload{
-				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", Commit: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
+				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", Commit: "", Op: scenario.op, Ref: ref,
+				Seen: target.Snapshot,
 			}
 
 			got, err := srv.client.Write(t.Context(), payload)
