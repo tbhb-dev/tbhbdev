@@ -39,7 +39,7 @@ go_library(
 go_test(
     name = "sandbox_test",
     srcs = ["policy_test.go"],
-    embed = [":sandbox"],
+    deps = [":sandbox"],
 )
 
 SANDBOX_GO_TARGETS = [
