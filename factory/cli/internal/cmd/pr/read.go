@@ -105,8 +105,7 @@ func listCommand(ctx context.Context, deps Deps) *cobra.Command {
 }
 
 func readFlags(cmd *cobra.Command) (*string, *bool) {
-	return cmd.Flags().String("repo", "", "repository as owner/name"),
-		cmd.Flags().Bool("json", false, "write JSON")
+	return cmd.Flags().String("repo", "", "repository as owner/name"), cmd.Flags().Bool("json", false, "write JSON")
 }
 
 func writeJSON(out io.Writer, value any) error {

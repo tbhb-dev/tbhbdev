@@ -41,10 +41,9 @@ func (c *Client) PullRequest(ctx context.Context, owner, repo string, number int
 		files = append(files, file.GetFilename())
 	}
 
-	if len(files) != pull.GetChangedFiles() {
-		return contentports.PullView{}, fmt.Errorf(
-			"%w: got %d of %d files", ErrIncompleteFiles, len(files), pull.GetChangedFiles(),
-		)
+	count := pull.GetChangedFiles()
+	if len(files) != count {
+		return contentports.PullView{}, fmt.Errorf("%w: got %d of %d files", ErrIncompleteFiles, len(files), count)
 	}
 
 	return contentports.PullView{
