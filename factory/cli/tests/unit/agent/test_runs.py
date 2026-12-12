@@ -6,6 +6,7 @@ import pytest
 
 from tbhbdev.agent import lifecycle, metadata, runs, transport
 from tbhbdev.agent import settings as agent_settings
+from tbhbdev.agent.driver import dispatch, hosts
 from tbhbdev.agent.driver.launch import prepare
 from tbhbdev.agent.launch import command as launch_command
 from tbhbdev.agent.model import Invalid
@@ -73,3 +74,43 @@ def test_stop_without_a_record_kills_the_local_run(mocker: MockerFixture) -> Non
     assert runs.stop("sample") == runs.Stopped("sample")
     assert runs.stop("sample") == runs.Failed("sample", "exit 3", 3)
     assert kill.call_count == 2
+
+
+def _launch() -> runs.LaunchAnswer:
+    args = launch_command.build_parser("agent").parse_args(
+        launch_arguments("brief.md")[1:]
+    )
+    return launch_command.launch(args)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "answer"),
+    [
+        (0, runs.Started("sample")),
+        (hosts.NoHostError("none free"), runs.Wait("sample", "none free")),
+        (200, runs.Refused("sample", "slot-full", 200)),
+        (201, runs.Refused("sample", "reserve", 201)),
+        (Invalid("bad commit"), runs.Refused("sample", "bad commit")),
+        (75, runs.Failed("sample", "exit 75", 75)),
+        (OSError("unreadable"), runs.Failed("sample", "unreadable")),
+    ],
+)
+@pytest.mark.usefixtures("isolated_home")
+def test_launch_answers_by_what_the_pipeline_did(
+    mocker: MockerFixture, outcome: int | Exception, answer: runs.LaunchAnswer
+) -> None:
+    mocker.patch.object(launch_command, "_execute", side_effect=[outcome])
+    assert _launch() == answer
+
+
+@pytest.mark.usefixtures("saved")
+def test_launch_adopts_the_run_that_holds_the_key(mocker: MockerFixture) -> None:
+    execute = mocker.patch.object(launch_command, "_execute")
+    assert _launch() == runs.Adopted("sample")
+    execute.assert_not_called()
+
+
+@pytest.mark.usefixtures("isolated_home")
+def test_launch_refuses_while_the_factory_is_stopped(mocker: MockerFixture) -> None:
+    mocker.patch.object(dispatch, "refuse_while_stopped", return_value=1)
+    assert _launch() == runs.Refused("sample", "factory-stopped", 1)

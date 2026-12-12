@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, NoReturn
 import pytest
 
 from tbhbdev import secrets, telemetry, userconfig
-from tbhbdev.agent import cli_bundle, metadata, runs, transport
+from tbhbdev.agent import cli_bundle, metadata, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.decisions import limits
 from tbhbdev.agent.driver import hosts, launch, startup, version_heal
@@ -961,68 +961,3 @@ def test_duration() -> None:
         str(caught.value)
         == "must be bare seconds or a number ending in s, m or h, up to 7 days"
     )
-
-
-def _answer(brief: Path) -> runs.LaunchAnswer:
-    return command.launch(command.build_parser(PROG).parse_args(launch_argv(brief)))
-
-
-def test_launch_answers_started_then_adopted_for_the_same_run_key(
-    brief: Path, admitting: dict[str, object]
-) -> None:
-    assert not admitting
-    assert _answer(brief) == runs.Started("sample")
-    assert metadata.metadata_path("sample").exists()
-    assert _answer(brief) == runs.Adopted("sample")
-
-
-def test_launch_answers_wait_when_no_host_is_free(
-    brief: Path, admitting: dict[str, object], mocker: MockerFixture
-) -> None:
-    assert not admitting
-    busy = dataclasses.replace(LINUX, name="busy", auto_select=True)
-    cfg = dataclasses.replace(settings(), hosts=(LINUX, busy))
-    _patch(mocker, agent_settings, "load", side_effect=lambda: cfg)
-    probe(mocker, BUSY)
-    args = command.build_parser(PROG).parse_args(launch_argv(brief)[2:])
-    answer = command.launch(args)
-    assert isinstance(answer, runs.Wait)
-    assert "busy" in answer.reason
-
-
-@pytest.mark.parametrize(
-    ("code", "answer"),
-    [
-        (200, runs.Refused("sample", "slot-full", 200)),
-        (201, runs.Refused("sample", "reserve", 201)),
-        (75, runs.Failed("sample", "exit 75", 75)),
-    ],
-)
-def test_launch_answers_refused_or_failed_with_the_reported_exit(
-    brief: Path, mocker: MockerFixture, code: int, answer: runs.LaunchAnswer
-) -> None:
-    mocker.patch.object(command, "_execute", return_value=code)
-    assert _answer(brief) == answer
-
-
-@pytest.mark.parametrize(
-    ("error", "answer"),
-    [
-        (Invalid("bad commit"), runs.Refused("sample", "bad commit")),
-        (OSError("unreadable"), runs.Failed("sample", "unreadable")),
-    ],
-)
-def test_launch_answers_an_error_with_its_reason_and_no_exit(
-    brief: Path, mocker: MockerFixture, error: Exception, answer: runs.LaunchAnswer
-) -> None:
-    mocker.patch.object(command, "_execute", side_effect=error)
-    assert _answer(brief) == answer
-
-
-@pytest.mark.usefixtures("stop_config")
-def test_launch_answers_refused_while_the_stop_switch_exists(
-    brief: Path, stop_switch: Path
-) -> None:
-    stop_switch.parent.mkdir()
-    stop_switch.touch()
-    assert _answer(brief) == runs.Refused("sample", "factory-stopped", 1)

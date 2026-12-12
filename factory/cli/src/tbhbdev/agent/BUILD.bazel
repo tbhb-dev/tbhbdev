@@ -61,7 +61,6 @@ cli_py_library(
     name = "runs",
     srcs = ["runs.py"],
     imports = ["../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":lifecycle",
