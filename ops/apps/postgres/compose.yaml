@@ -1,8 +1,8 @@
 ---
 name: postgres
 
-# The data host's default runtime is runsc, a sandbox that cannot use Docker's
-# embedded resolver at 127.0.0.11, so no service resolves another by name.
+# Keep Docker service names working under runc. See
+# docs/decisions/0001-postgres-runtime.md for the runsc DNS trials.
 x-hardening: &hardening
   runtime: runc
   cap_drop: [ALL]
