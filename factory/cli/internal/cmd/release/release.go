@@ -116,7 +116,7 @@ func draft(ctx context.Context, deps Deps) *cobra.Command {
 		patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 		_, err = sender.Send(ctx, reference, patch, write.ApplyOptions{
-			Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+			Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, IssueType: "",
 		})
 		if err != nil {
 			return fmt.Errorf("send the release: %w", err)

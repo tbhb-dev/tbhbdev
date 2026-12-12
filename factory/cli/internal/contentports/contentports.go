@@ -81,9 +81,11 @@ type Payload struct {
 	Tag string
 	// Commit names the commit OpRelease targets.
 	Commit string
-	Ref    Ref
-	Seen   [32]byte
-	Op     Op
+	// IssueType names the issue type OpIssue gives a created issue. Empty leaves it unset.
+	IssueType string
+	Ref       Ref
+	Seen      [32]byte
+	Op        Op
 }
 
 // Result names the issue or pull request a write reached.
