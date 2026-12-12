@@ -206,7 +206,7 @@ func New(
 
 	own := &Client{base: base, http: nil, budget: lim, tokens: tokens, etags: etags}
 
-	shared, err := supportgithub.New(supportgithub.Config{
+	shared, err := supportgithub.NewReader(supportgithub.Config{
 		Roots:      nil,
 		Transport:  transport,
 		Token:      own.token,
