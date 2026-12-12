@@ -158,7 +158,7 @@ def _execute(args: argparse.Namespace) -> int:
         return _launch(args, steps)
     finally:
         telemetry.attributes(
-            **{f"tbhb.agent.launch.{n}_seconds": f"{t:.1f}" for n, t in steps.items()}
+            **{f"tbhb.run.launch.{n}_seconds": round(t, 1) for n, t in steps.items()}
         )
 
 

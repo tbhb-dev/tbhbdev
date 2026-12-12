@@ -191,7 +191,7 @@ def test_launch_resolves_the_harness_from_the_model(
     assert shipped == [harness]
     # The launch log carries how long each step took.
     steps = [k for c in recorded.call_args_list for k in c.kwargs if ".launch." in k]
-    assert steps == [f"tbhb.agent.launch.{n}_seconds" for n in STEPS]
+    assert steps == [f"tbhb.run.launch.{n}_seconds" for n in STEPS]
 
 
 def test_launch_refuses_codex_for_a_claude_model_before_host_work(
