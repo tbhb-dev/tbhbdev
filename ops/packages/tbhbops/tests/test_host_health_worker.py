@@ -285,6 +285,27 @@ def test_dsm_hosts_make_the_group_and_user_with_synogroup_and_synouser() -> None
     assert "ansible.builtin.group:" not in text and "ansible.builtin.user:" not in text
 
 
+TOOLS = "{{ host_health_worker_dsm_tools }}"
+
+
+def test_every_dsm_tool_call_uses_the_full_path_and_become() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text("utf-8"))
+    assert defaults["host_health_worker_dsm_tools"] == "/usr/syno/sbin"
+    calls = 0
+    for task in _tasks("dsm_account.yml") + _tasks("dsm_account_read.yml"):
+        command = task.get("ansible.builtin.command")
+        if command is None:
+            continue
+        calls += 1
+        assert command["argv"][0] in (f"{TOOLS}/synogroup", f"{TOOLS}/synouser")
+        assert task["become"] is True
+    assert calls == 4
+    # Check mode only prints predictions, so no task names a bare tool there.
+    for task in _tasks("dsm_account.yml"):
+        if "ansible.builtin.debug" in task:
+            assert "ansible.builtin.command" not in task
+
+
 def test_dsm_account_creation_checks_first_and_reports_changes_accurately() -> None:
     tasks = {t["name"]: t for t in _tasks("dsm_account.yml")}
     for name, tool, flag, missing in (
@@ -293,16 +314,22 @@ def test_dsm_account_creation_checks_first_and_reports_changes_accurately() -> N
     ):
         task = tasks[name]
         argv = task["ansible.builtin.command"]["argv"]
-        assert argv[:2] == [tool, flag]
+        assert argv[:2] == [f"{TOOLS}/{tool}", flag]
         assert task["become"] is True
         assert f"host_health_worker_dsm_{missing} | length == 0" in task["when"]
         assert "not ansible_check_mode" in task["when"]
         assert ".rc == 0" in task["changed_when"]
     assert tasks["dsm_account | Create the DSM user"]["no_log"] is True
     member = tasks["dsm_account | Add the user to its group"]
-    assert member["ansible.builtin.command"]["argv"][:2] == ["synogroup", "--memberadd"]
+    assert member["ansible.builtin.command"]["argv"][:2] == [
+        f"{TOOLS}/synogroup",
+        "--memberadd",
+    ]
+    assert member["become"] is True
     assert "host_health_worker_dsm_member_needed" in member["when"]
     read = tasks["dsm_account | Read the group membership"]
+    assert read["ansible.builtin.command"]["argv"][0] == f"{TOOLS}/synogroup"
+    assert read["become"] is True
     assert read["changed_when"] is False
     assert read["check_mode"] is False
     # Check mode reports each change that a real run would make.

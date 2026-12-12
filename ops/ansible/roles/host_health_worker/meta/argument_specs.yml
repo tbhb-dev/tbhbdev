@@ -30,6 +30,12 @@ argument_specs:
         type: str
         required: true
         description: Temporal frontend address as HOST:PORT.
+      host_health_worker_dsm_tools:
+        type: path
+        default: /usr/syno/sbin
+        description: >-
+          Folder of synogroup and synouser on a DSM host. It is root-only and off the ops login PATH,
+          so the role calls both tools by full path.
       host_health_worker_tls_ca:
         type: path
         default: ""
