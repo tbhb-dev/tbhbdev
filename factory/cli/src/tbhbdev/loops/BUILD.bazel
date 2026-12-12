@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli:python.bzl", "cli_py_library")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "heartbeat",
+    srcs = ["heartbeat.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:timestamps"],
+)
+
+cli_py_library(
+    name = "supervise",
+    srcs = ["supervise.py"],
+    imports = ["../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/support:process"],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:timestamps"],
+)
+
+cli_py_library(
+    name = "command",
+    srcs = ["command.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":heartbeat",
+        ":supervise",
+        "//factory/cli/src/tbhbdev/support:process",
+    ],
+)

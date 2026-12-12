@@ -45,6 +45,7 @@ COMMAND_MODULES = {
     "agent": ("tbhbdev.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.agent.run_stop_hook", "main"),
     "brief": ("tbhbdev.build_launch.brief", "main"),
+    "loops": ("tbhbdev.loops.command", "main"),
 }
 
 

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["*.py"]),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_command",
+    srcs = ["test_command.py"],
+    imports = ["../.."],
+    pyi_deps = ["@cli_pip//pytest_mock"],
+    deps = [
+        "//factory/cli/src/tbhbdev/loops:command",
+        "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_heartbeat",
+    srcs = ["test_heartbeat.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loops:heartbeat",
+        "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_supervise",
+    srcs = ["test_supervise.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev/loops:supervise",
+        "//factory/cli/src/tbhbdev/support:process",
+        "//factory/cli/tests:conftest",
+    ],
+)
