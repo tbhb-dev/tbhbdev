@@ -48,7 +48,7 @@ Linux CI VM hosts override memory and jobs, because a resident virtual machine t
 
 ## Private repositories
 
-The role installs a git credential helper at `~/.config/git/tbhb-dev-credential-helper` and a `~/.config/git/config` that routes only `https://github.com/tbhb-dev/` URLs to it, so git in the agent account fetches private tbhb-dev repositories, such as a Bazel module pinned by a repository, without a prompt. The helper answers with the token in `~/.config/git/tbhb-dev-token`. Because this role doesn't write the secret, place a mode `0600` token file there that is read-only and scoped to the tbhb-dev organization. Without the file the helper stays silent and git fails as before. A run that sets `GIT_CONFIG_GLOBAL` skips this file.
+The role installs a git credential helper at `~/.config/git/tbhb-dev-credential-helper` and a `~/.config/git/config` that sends `https://github.com/tbhb-dev/` URLs to it, so git in the agent account fetches private tbhb-dev repositories, such as a Bazel module that a repository pins, without a prompt. The helper returns the token from `~/.config/git/tbhb-dev-token`, a mode `0600` file that you place before the first run, because the role doesn't write the secret. The token must be read-only and scoped to the tbhb-dev organization. Without the token file the helper returns no credential and git fails as it did before. A run that sets `GIT_CONFIG_GLOBAL` skips this file.
 
 ## Tests
 
