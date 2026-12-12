@@ -318,13 +318,20 @@ def test_each_voter_restarts_with_its_own_service_manager() -> None:
     assert any(start in task.get("always", []) for task in SMOKE_VOTER)
 
 
-def test_the_credentials_are_read_with_the_operator_session_not_connect() -> None:
+def test_the_credentials_are_read_through_the_controller_secret_route() -> None:
     read = _smoke_task(SMOKE_TASKS, "Read the credentials from 1Password")
     assert read["no_log"] is True
     for fact in read["ansible.builtin.set_fact"].values():
-        assert "op read --no-newline --account" in fact
-        assert "nats_smoke_op_account" in fact
-        assert "tbhbdev secret read" not in fact
+        assert "nats_smoke_lookup_command" in fact
+        assert "op read" not in fact
+        assert "--account" not in fact
+    assert "nats_smoke_op_account" not in SMOKE.read_text()
+
+
+def test_a_passing_smoke_run_ends_with_the_proof_line() -> None:
+    last = SMOKE_TASKS[-1]
+    assert last["name"] == "Report the smoke proof"
+    assert last["ansible.builtin.debug"]["msg"] == "smoke proof OK"
 
 
 def test_route_rotation_restarts_storage_before_voters_and_stops_on_failure() -> None:
