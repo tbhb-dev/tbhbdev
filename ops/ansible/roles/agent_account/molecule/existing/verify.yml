@@ -58,6 +58,7 @@
           build --disk_cache=/srv/agent/.cache/bazel-disk
           build --experimental_disk_cache_gc_max_size=50G
           build --experimental_disk_cache_gc_max_age=7d
+          common --repo_env=GIT_CONFIG_GLOBAL
     - name: Check migrated paths and untouched outside targets
       ansible.builtin.command:
         argv:
