@@ -38,6 +38,8 @@ provisioner:
         ansible_user: ops
         # No LVM in the container, so no logical volume.
         docker_engine_data_size: ""
+        registry_cache_host: 127.0.0.1:18090
+        docker_engine_docker_hub_mirror: true
 verifier:
   name: ansible
 scenario:

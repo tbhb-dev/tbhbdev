@@ -29,6 +29,9 @@ docker compose up -d --force-recreate pgbouncer
 
 ## Apply and prove on the data host
 
+Set `registry_cache_host` in inventory to the registry authority. For a manual
+build and Compose run, set `REGISTRY_CACHE_HOST` in the shell environment.
+
 `ansible/playbooks/postgres.yml` renders the environment and secret files and
 starts the Compose project. A final step pipes `provision.sql` into `psql` in
 the `postgres` container, which creates the roles and databases on an empty

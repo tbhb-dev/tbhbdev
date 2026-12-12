@@ -54,7 +54,7 @@ def _environment(service: Mapping) -> Mapping:
 def test_object_store_compose() -> None:
     rustfs = _rustfs()
     environment = _environment(rustfs)
-    image = _text(rustfs["image"])
+    image = _text(rustfs["image"]).split("/cache/dockerhub/", 1)[1]
     assert re.fullmatch(r"rustfs/rustfs:1\.\d+\.\d+@sha256:[0-9a-f]{64}", image)
     assert rustfs["cap_drop"] == ["ALL"]
     assert rustfs.get("cap_add", []) == []
@@ -107,7 +107,7 @@ def test_lego_image_pattern(image: str, accepted: bool) -> None:
 
 def test_certificate_service_compose() -> None:
     lego = _services()["lego"]
-    image = _text(lego["image"])
+    image = _text(lego["image"]).split("/cache/dockerhub/", 1)[1]
     assert re.fullmatch(LEGO_IMAGE, image)
     assert lego["profiles"] == ["cert"]
     assert lego["cap_drop"] == ["ALL"]

@@ -100,7 +100,14 @@ def test_container_serves_the_shared_volume(
     version_json = '{"version":"fixture"}'
     (tmp_path / "Caddyfile").write_text(caddyfile + "\n")
     compose = tmp_path / "compose.yaml"
-    compose.write_text((APP / "compose.yaml").read_text())
+    compose.write_text(
+        (APP / "compose.yaml")
+        .read_text()
+        .replace(
+            "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/",
+            "docker.io/",
+        )
+    )
     override = tmp_path / "override.yaml"
     override.write_text(
         f"networks: {{web-ingress: {{name: {project}}}}}\n"

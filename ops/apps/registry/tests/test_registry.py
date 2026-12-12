@@ -60,7 +60,8 @@ def _config(**overrides: Any) -> dict[str, Any]:
 def test_the_config_gives_push_to_one_user_and_read_to_the_pull_users() -> None:
     config = _config()
     rules = config["http"]["accessControl"]["repositories"]
-    assert list(rules) == ["tbhb-dev/**"]
+    assert set(rules) == {"tbhb-dev/**", "cache/**"}
+    assert rules["cache/**"] == {"anonymousPolicy": ["read"], "defaultPolicy": ["read"]}
     assert rules["tbhb-dev/**"]["defaultPolicy"] == []
     assert rules["tbhb-dev/**"]["policies"] == [
         {"users": ["puller"], "actions": ["read"]},
@@ -78,6 +79,19 @@ def test_the_config_keeps_retention_and_the_upstreams() -> None:
     (upstream,) = config["extensions"]["sync"]["registries"]
     assert upstream["urls"] == ["https://upstream.example.invalid"]
     assert upstream["onDemand"] is True
+
+
+def test_public_upstreams_have_separate_cache_prefixes() -> None:
+    config = _config(registry_upstreams=DEFAULTS["registry_upstreams"])
+    assert {
+        upstream["urls"][0]: upstream["content"][0]["destination"]
+        for upstream in config["extensions"]["sync"]["registries"]
+    } == {
+        "https://registry-1.docker.io": "/cache/dockerhub",
+        "https://ghcr.io": "/cache/ghcr",
+        "https://quay.io": "/cache/quay",
+        "https://gcr.io": "/cache/gcr",
+    }
 
 
 def test_the_read_only_mode_polls_another_registry_and_takes_no_push() -> None:
@@ -269,6 +283,21 @@ def test_the_proof_play_pulls_by_digest_and_through_each_cache() -> None:
         "registry_proof_digest"
     ]
     assert "sha256:[0-9a-f]{64}" in digest
+
+
+def test_the_proof_play_builds_a_layer_without_attestations() -> None:
+    tasks = {t["name"]: t for t in _proof_tasks()}
+    build = tasks["Build the proof image"]["ansible.builtin.command"]
+    argv = build["argv"]
+    assert "--provenance=false" in argv
+    assert "--sbom=false" in argv
+    instructions = [
+        line.strip().split()[0]
+        for line in build["stdin"].splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert "FROM" in instructions
+    assert any(inst in {"COPY", "ADD"} for inst in instructions)
 
 
 def _renew(tmp_path: Path, *, issued: str) -> list[str]:

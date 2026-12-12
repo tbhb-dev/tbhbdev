@@ -19,7 +19,9 @@ VERIFY_SCRIPT = APP / "verify.sh"
 
 def test_dockerfile_pins_postgres_19_and_extensions() -> None:
     text = DOCKERFILE.read_text(encoding="utf-8")
-    builder, rust_builder, runtime = re.findall(r"^FROM (\S+)", text, re.MULTILINE)
+    builder, rust_builder, runtime = re.findall(
+        r"^FROM \$\{POSTGRES_UPSTREAM\}/library/(postgres:\S+)", text, re.MULTILINE
+    )
     assert re.fullmatch(r"postgres:19@sha256:[0-9a-f]{64}", builder)
     assert rust_builder == builder
     assert runtime == builder
@@ -54,11 +56,12 @@ def test_dockerfile_pins_pgvectorscale_commit_and_cargo_pgrx() -> None:
     text = DOCKERFILE.read_text(encoding="utf-8")
     assert "cargo install --locked cargo-pgrx --version 0.19.5" in text
     assert "--features pg19,build_parallel" in text
-    rust_images = re.findall(r"^COPY --from=(rust:\S+) ", text, re.MULTILINE)
-    assert rust_images == [
-        "rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376",
-        "rust:1.96-trixie@sha256:1f0dbad1df66647807e6952d1db85d0b2bda7606cb2139d82517e4f009967376",
-    ]
+    assert re.search(
+        r"^FROM \$\{POSTGRES_UPSTREAM\}/library/rust:1\.96-trixie@sha256:[0-9a-f]{64} AS rust$",
+        text,
+        re.MULTILINE,
+    )
+    assert text.count("COPY --from=rust ") == 2
     assert "clang" in text
     assert "libclang-dev" in text
     assert "https://github.com/timescale/pgvectorscale.git" in text
@@ -125,6 +128,7 @@ def test_build_script_tags_and_logs_the_built_image(
 
     env = os.environ.copy()
     env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["REGISTRY_CACHE_HOST"] = "registry.example.invalid"
     env.pop("SOURCE_COMMIT", None)
 
     result = subprocess.run(
@@ -144,6 +148,7 @@ def test_build_script_tags_and_logs_the_built_image(
     assert docker_calls == [
         (
             "build --build-arg SOURCE_COMMIT=deadbeef1234567890deadbeef1234567890abcd "
+            "--build-arg POSTGRES_UPSTREAM=registry.example.invalid/cache/dockerhub "
             f"--tag {image_tag} -"
         ),
         f"image inspect --format {{{{.Id}}}} {image_tag}",

@@ -59,8 +59,8 @@ def test_images_are_pinned_by_real_digest(compose: dict[str, Any]) -> None:
         if name in LOCALLY_BUILT_SERVICES:
             continue
         match = re.fullmatch(
-            r"[^:@]+(?::\d+)?[^:@]*:[A-Za-z0-9_.-]+@sha256:([0-9a-f]{64})",
-            service["image"],
+            r"[^:@]+:[A-Za-z0-9_.-]+@sha256:([0-9a-f]{64})",
+            service["image"].split("}", 1)[1],
         )
         assert match, f"{name} image must be name:tag@sha256:<64 hex>"
         assert set(match.group(1)) != {"0"}, f"{name} uses a placeholder digest"

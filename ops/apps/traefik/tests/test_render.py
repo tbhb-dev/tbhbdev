@@ -58,6 +58,8 @@ def _routes(tmp_path: Path, environment: str) -> dict[str, Any]:
 
 
 def _interpolate(text: str, env: dict[str, str]) -> str:
+    env = {"REGISTRY_CACHE_HOST": "registry.example.invalid", **env}
+
     def value(match: re.Match[str]) -> str:
         name, operator, rest = match["name"], match["op"], match["rest"]
         if name in env:
@@ -274,7 +276,10 @@ def test_the_service_is_limited_and_hardened(tmp_path: Path, environment: str) -
     assert service["cap_drop"] == ["ALL"]
     assert "cap_add" not in service
     assert "no-new-privileges:true" in service["security_opt"]
-    assert re.fullmatch(r"traefik:[^@]+@sha256:[0-9a-f]{64}", service["image"])
+    assert re.fullmatch(
+        r"traefik:[^@]+@sha256:[0-9a-f]{64}",
+        service["image"].split("/cache/dockerhub/library/", 1)[1],
+    )
     assert service["volumes"][0].endswith(":/etc/traefik:ro")
 
 

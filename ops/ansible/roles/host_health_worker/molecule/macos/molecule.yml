@@ -1,0 +1,28 @@
+---
+# Run on a fresh, disposable macOS VM with passwordless sudo. Install the
+# Ansible collections and set ANSIBLE_COLLECTIONS_PATH to their location.
+# From the role directory, run:
+# ANSIBLE_ROLES_PATH="$PWD/.." MOLECULE_GLOB=molecule/macos/molecule.yml \
+#   uv run --project ../.. molecule test -s macos
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: default
+  options:
+    managed: false
+platforms:
+  - name: localhost
+prerun: false
+provisioner:
+  name: ansible
+  connection_options:
+    ansible_connection: local
+  inventory:
+    group_vars:
+      all:
+        host_health_worker_account: host-health-molecule
+        host_health_uid: 24401
+        host_health_gid: 24402
+scenario:
+  test_sequence: [syntax, converge, idempotence, verify, destroy]

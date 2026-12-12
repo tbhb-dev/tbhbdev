@@ -852,11 +852,11 @@
   "writes": {
     "/output/again/release/compose.yaml": [
       384,
-      "1ba20eefbeea8e46a1e9739260834befe8613dc0b12574366cb7c028e05c5eaa"
+      "7466be46554e2a1dadeb44f7e43c95ff48402cd59bcb15bf5898ad7b6cf9d20c"
     ],
     "/output/again/release/compose.tools.yaml": [
       384,
-      "d67951e342438d477281b5c0a5ba955f4ff2de00158d586b28fa268aa6b1c5bd"
+      "957c17ccbfdcb27db65e667a61a77859682f167bdaecadf9bfb1987fd72f3087"
     ],
     "/output/again/release/dummy-s3.env": [
       384,
@@ -872,7 +872,7 @@
     ],
     "/output/again/release/MANIFEST.sha256": [
       384,
-      "69ede317987968140fe068aa3a75b41b00d56d2d622f6f6fe3cbd39f94d3ff77"
+      "2510d4ec23145ff8cbc0bb9a0154fbab6739aa697cf8bd552089a514b964c179"
     ],
     "/output/up.log": [
       384,
@@ -880,11 +880,11 @@
     ],
     "/output/src/compose.tools.yaml": [
       384,
-      "d67951e342438d477281b5c0a5ba955f4ff2de00158d586b28fa268aa6b1c5bd"
+      "957c17ccbfdcb27db65e667a61a77859682f167bdaecadf9bfb1987fd72f3087"
     ],
     "/output/src/compose.yaml": [
       384,
-      "4f3cf06b59a7b04e0072c2e8da7431a161ae9320614b626b5a6ed5b08ed10a9b"
+      "a747b81a3ba2f97d8eeaad7830ff767f6b419890bdd690abc187140316bf9f22"
     ],
     "/output/src/config/alloy/config.alloy": [
       384,
@@ -1028,11 +1028,11 @@
     ],
     "/output/release/compose.yaml": [
       384,
-      "1ba20eefbeea8e46a1e9739260834befe8613dc0b12574366cb7c028e05c5eaa"
+      "7466be46554e2a1dadeb44f7e43c95ff48402cd59bcb15bf5898ad7b6cf9d20c"
     ],
     "/output/release/compose.tools.yaml": [
       384,
-      "d67951e342438d477281b5c0a5ba955f4ff2de00158d586b28fa268aa6b1c5bd"
+      "957c17ccbfdcb27db65e667a61a77859682f167bdaecadf9bfb1987fd72f3087"
     ],
     "/output/release/dummy-s3.env": [
       384,
@@ -1048,7 +1048,7 @@
     ],
     "/output/release/MANIFEST.sha256": [
       384,
-      "6c0689b576a2ab73e8977cdcb5c5fabfe178aa9696d5ab1b89ef2925fa9e320f"
+      "e65056915c8c0f78766856cc00c6a0468c31cdf8de44aad179ab72ddee8e8026"
     ]
   },
   "files": {
