@@ -462,6 +462,37 @@ def test_rumdl_line_length_is_off_for_drafts() -> None:
     )
 
 
+@pytest.mark.skipif(shutil.which("vale") is None, reason="vale is not installed")
+def test_a_bot_close_note_passes_vales_terms_check(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    vocab = tmp_path / ".vale/config/vocabularies/project"
+    vocab.mkdir(parents=True)
+    (vocab / "accept.txt").write_text("Renovate\n")
+    (tmp_path / ".vale.ini").write_text(
+        "StylesPath = .vale\nVocab = project\nIgnoredScopes = code, tt\n"
+        "[*.md]\nBasedOnStyles = Vale\nVale.Spelling = NO\n"
+    )
+    mocker.patch.object(pr_prose.pr_tools, "root", autospec=True, return_value=tmp_path)
+    mocker.patch.object(
+        pr_prose.pr_tools, "find_tool", autospec=True, return_value="vale"
+    )
+    mocker.patch.object(close, "agent_author", autospec=True, return_value=None)
+    data = {"author": {"is_bot": True, "login": "tbhb-dev-renovate[bot]"}}
+    note = close.opener_note(data, ENV)
+
+    assert (
+        pr_prose.lint(
+            f"{note}Conflicts with main.".splitlines(),
+            1,
+            path=close.CLOSE_COMMENT_PATH,
+            vale_only=True,
+            drop=frozenset(),
+        )
+        == []
+    )
+
+
 def test_a_failing_close_returns_gh_exit_code(gh: Gh) -> None:
     opened.record_opened(root(), ["tbhb-dev/tbhbdev#7"])
     gh.close_rc = 4

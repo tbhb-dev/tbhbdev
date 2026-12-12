@@ -175,7 +175,7 @@ def opener_note(data: Mapping[str, object], env: Mapping[str, str]) -> str:
             message = "not closing: the pull request has no Opened-by line (a human's?)"
             raise SystemExit(message)
         return (
-            f"Closed on the basis that its GitHub author is the bot account {login}"
+            f"Closed on the basis that its GitHub author is the bot account `{login}`"
             " and it has no Opened-by line.\n\n"
         )
     ident = opened.opener(env)
