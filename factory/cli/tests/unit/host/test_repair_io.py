@@ -26,7 +26,7 @@ OFF_PIN = hc.Check("tools", ok=False, value="off pin", limit="", repair="install
 def checks(mocker: MockerFixture) -> dict[str, MockType]:
     """Healthy defaults for every check; a test sets what it needs on these."""
     doubles: dict[str, MockType] = {}
-    for name in ("cli", "disk", "inode", "tools"):
+    for name in ("cli", "disk", "inode", "tools", "accounts", "expected_tools"):
         verdict = hc.Check(name, ok=True, value="ok", limit="-")
         doubles[name] = mocker.patch.object(
             hc, f"{name}_check", autospec=True, return_value=verdict
