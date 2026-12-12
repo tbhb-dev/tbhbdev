@@ -11,6 +11,7 @@ allow:
 
 components:
   channel: {in: internal/channel}
+  debounce: {in: internal/debounce}
   escalations: {in: internal/escalations}
 
 vendors:
@@ -19,6 +20,8 @@ vendors:
   support_files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
 
 deps:
+  debounce:
+    mayDependOn: [debounce]
   channel:
     mayDependOn: [channel]
     canUse: [mcp]
