@@ -727,8 +727,10 @@ jobs:
   # Publishes the host-health worker as a release the role can pin: linux and
   # macOS builds, each with a SHA-256 checksum file, uploaded to a draft and then
   # tagged and published. A manual dispatch on main only. Without
-  # `host_health_release`, it rehearses: the draft is built and checked, and
-  # nothing is tagged or published. A retry on the same commit resumes.
+  # `host_health_release`, it rehearses: the assets are built and checked
+  # locally, and the release and the tag are never read or written, so a later
+  # publish from a newer commit of main is not blocked by a rehearsal draft.
+  # A retry on the same commit resumes.
   host-health-release:
     name: host-health-release
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -771,6 +773,7 @@ jobs:
           (cd release && sha256sum --check --strict ./*.sha256)
 
       - name: Check the tag
+        if: env.PUBLISH == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -780,6 +783,7 @@ jobs:
           fi
 
       - name: Upload the draft
+        if: env.PUBLISH == 'true'
         shell: bash
         run: |
           set -euo pipefail

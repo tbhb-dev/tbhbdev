@@ -35,6 +35,13 @@ def test_host_health_release_rehearses_before_it_publishes() -> None:
     build = str(steps["Build the assets and check their checksums"]["run"])
     assert "//factory/host-health:release_assets" in build
     assert "sha256sum --check" in build
+    for name in ("Check the tag", "Upload the draft"):
+        assert steps[name]["if"] == "env.PUBLISH == 'true'"
+    upload = str(steps["Upload the draft"]["run"])
+    guard = upload[upload.index("targetCommitish") : upload.index("gh release upload")]
+    assert "$GITHUB_SHA" in guard
+    assert "exit 1" in guard
+    assert '--target "$GITHUB_SHA"' in upload
     publish = steps["Tag and publish"]
     assert "env.PUBLISH == 'true'" in str(publish["if"])
     assert "git push origin" in str(publish["run"])
