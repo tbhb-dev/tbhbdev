@@ -546,12 +546,12 @@ def test_nats_rules_report_a_down_server_and_lost_quorum() -> None:
     quorum = nats_rule("nats-quorum-lost")
     for rule, comparison, metric in (
         (down, "gt", "gnatsd_healthz_status"),
-        (quorum, "lt", "gnatsd_healthz_js_server_only_status"),
+        (quorum, "lt", "jetstream_server_jetstream_disabled"),
     ):
         query, threshold = rule["data"]
         expr = " ".join(query["model"]["expr"].split())
         assert (rule["for"], rule["noDataState"]) == ("5m", "Alerting")
-        assert f'{metric}{{job="nats"}}' in expr
+        assert f'{metric}{{job="nats"' in expr
         assert "time() - timestamp(" in expr
         assert "< 90" in expr
         assert query["datasourceUid"] == "mimir"
@@ -561,9 +561,8 @@ def test_nats_rules_report_a_down_server_and_lost_quorum() -> None:
     assert 'last_over_time(gnatsd_healthz_status{job="nats"}[2d])' in down_expr
     assert "unless on (host_name)" in down_expr
     quorum_query, quorum_threshold = quorum["data"]
-    assert 'jetstream_server_jetstream_disabled{job="nats"} == 0' in " ".join(
-        quorum_query["model"]["expr"].split()
-    )
+    assert 'cluster!=""' in " ".join(quorum_query["model"]["expr"].split())
+    assert 'meta_leader!=""' in " ".join(quorum_query["model"]["expr"].split())
     assert quorum_threshold["model"]["conditions"][0]["evaluator"]["params"] == [2]
     assert 'gnatsd_healthz_status{job="nats"}' not in " ".join(
         quorum_query["model"]["expr"].split()

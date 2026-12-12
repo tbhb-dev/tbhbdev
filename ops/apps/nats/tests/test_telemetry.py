@@ -49,7 +49,7 @@ def test_the_exporter_binds_loopback_and_reads_jetstream_and_health() -> None:
     args = line.split()
     assert args[0] == "/usr/local/bin/prometheus-nats-exporter"
     assert args[args.index("-addr") + 1] == "127.0.0.1"
-    assert {"-healthz", "-healthz_js_server_only", "-jsz=all"} <= set(args)
+    assert {"-healthz", "-jsz=all"} <= set(args)
     assert args[-1] == "http://127.0.0.1:8222"
 
 

@@ -1224,9 +1224,10 @@ groups:
               conditions:
                 - evaluator: {type: gt, params: [0]}
 
-  # Both nats rules read the exporter's health status, where 0 passes and 1
-  # fails, and ignore samples older than 90 seconds. A voter is a server with
-  # JetStream enabled. With three voters, two keep the meta group's quorum.
+  # Both nats rules ignore samples older than 90 seconds. The down rule reads
+  # the exporter's health status, where 0 passes and 1 fails. The quorum rule
+  # counts clustered servers with JetStream enabled that name a meta leader.
+  # With three voters, two keep the meta group's quorum.
   - orgId: 1
     name: nats
     folder: o11y
@@ -1275,11 +1276,13 @@ groups:
         execErrState: KeepLast
         labels: {}
         annotations:
-          summary: Fewer than 2 NATS voters have answered for 5 minutes.
+          summary: Fewer than 2 NATS voters have reported a meta leader for 5 minutes.
           description: >-
-            JetStream needs two of its three voters. The count uses each
-            voter's meta group health, which ignores stream catch-up. Check
-            which voters pass it and restore one at once.
+            JetStream needs two of its three voters to agree on a meta
+            leader. The count uses clustered voters that name a leader in
+            samples under 90 seconds old, so isolated voters that answer
+            health checks do not count, and stream catch-up does not trip it.
+            Check the routes between the voters and restore one at once.
         data:
           - refId: A
             datasourceUid: mimir
@@ -1288,10 +1291,10 @@ groups:
               refId: A
               instant: true
               expr: >-
-                count((gnatsd_healthz_js_server_only_status{job="nats"} == 0
-                  and time() - timestamp(gnatsd_healthz_js_server_only_status{job="nats"}) < 90)
-                  and on (host_name) (jetstream_server_jetstream_disabled{job="nats"} == 0
-                  and time() - timestamp(jetstream_server_jetstream_disabled{job="nats"}) < 90))
+                count(jetstream_server_jetstream_disabled{job="nats", cluster!="", meta_leader!=""} == 0
+                  and time()
+                    - timestamp(jetstream_server_jetstream_disabled{job="nats", cluster!="", meta_leader!=""})
+                    < 90)
                 or vector(0)
           - refId: C
             datasourceUid: __expr__
