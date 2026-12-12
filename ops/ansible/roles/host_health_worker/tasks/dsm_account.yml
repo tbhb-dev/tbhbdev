@@ -3,6 +3,7 @@
 # DSM has neither groupadd nor useradd. synogroup and synouser make the account, as in dsm_accounts, and
 # neither takes an ID, so DSM picks them. The role then owns the state folder by those IDs, and
 # host_health_uid and host_health_gid go unused here. Each step reads first and changes only what is missing.
+# The tools sit in /usr/syno/sbin, root-only and off the ops login PATH, so every call uses the full path and become.
 - name: dsm_account | Read the account database before any change
   ansible.builtin.include_tasks: dsm_account_read.yml
 
@@ -16,7 +17,7 @@
 
 - name: dsm_account | Create the DSM group
   ansible.builtin.command:
-    argv: [synogroup, --add, "{{ host_health_worker_account }}"]
+    argv: ["{{ host_health_worker_dsm_tools }}/synogroup", --add, "{{ host_health_worker_account }}"]
   become: true
   register: host_health_worker_dsm_group_add
   when:
@@ -39,7 +40,7 @@
 - name: dsm_account | Create the DSM user
   ansible.builtin.command:
     argv:
-      - synouser
+      - "{{ host_health_worker_dsm_tools }}/synouser"
       - --add
       - "{{ host_health_worker_account }}"
       - "{{ lookup('ansible.builtin.password', '/dev/null length=40 chars=ascii_letters,digits') }}"
@@ -72,7 +73,7 @@
 # DSM keeps group membership of its own, so synogroup --get is the read, as for the log group.
 - name: dsm_account | Read the group membership
   ansible.builtin.command:
-    argv: [synogroup, --get, "{{ host_health_worker_account }}"]
+    argv: ["{{ host_health_worker_dsm_tools }}/synogroup", --get, "{{ host_health_worker_account }}"]
   become: true
   register: host_health_worker_dsm_group_read
   changed_when: false
@@ -107,7 +108,11 @@
 
 - name: dsm_account | Add the user to its group
   ansible.builtin.command:
-    argv: [synogroup, --memberadd, "{{ host_health_worker_account }}", "{{ host_health_worker_account }}"]
+    argv:
+      - "{{ host_health_worker_dsm_tools }}/synogroup"
+      - --memberadd
+      - "{{ host_health_worker_account }}"
+      - "{{ host_health_worker_account }}"
   become: true
   register: host_health_worker_dsm_member_add
   when:
