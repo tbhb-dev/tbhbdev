@@ -22,7 +22,7 @@ func main() {
 		Stderr:      os.Stderr,
 		RunLog:      os.Getenv("TBHBDEV_RUN_LOG"),
 		RunStampDir: os.Getenv("TBHBDEV_RUN_STAMP_DIR"),
-	}, nil)
+	}, cli.Commands())
 
 	stop()
 	os.Exit(code)

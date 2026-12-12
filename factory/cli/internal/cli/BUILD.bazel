@@ -12,6 +12,7 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 go_library(
     name = "cli",
     srcs = [
+        "commands.go",
         "exit.go",
         "root.go",
         "stamp.go",
@@ -20,7 +21,9 @@ go_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/internal/adapters/worktree",
+        "//factory/cli/internal/cmd/guard",
         "//factory/cli/internal/contentports",
+        "//factory/cli/internal/hookio",
         "//factory/support/command",
         "//factory/support/files/digest",
         "//factory/support/output",
@@ -31,6 +34,7 @@ go_library(
 go_test(
     name = "cli_test",
     srcs = [
+        "commands_test.go",
         "exit_test.go",
         "export_test.go",
         "root_test.go",
