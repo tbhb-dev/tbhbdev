@@ -93,7 +93,7 @@ cli_py_test(
     pyi_deps = ["//factory/cli/src/tbhbdev/content/issue:decision_validity"],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/issue:__init__",
+        "//factory/cli/src/tbhbdev/issue:command",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
