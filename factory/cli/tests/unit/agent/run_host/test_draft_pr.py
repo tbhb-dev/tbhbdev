@@ -1,5 +1,6 @@
 """Describe the state of a build at its fault exit."""
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -14,7 +15,7 @@ from tbhbdev.pull_request.body import UNFINISHED_MARK
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-SAVE = "rescue: save failed run work"
+SAVE = "chore(agent): rescue the saved work of a failed run"
 
 
 def test_title_uses_the_first_valid_work_subject(
@@ -58,25 +59,19 @@ def test_title_shortens_subjects_that_are_all_too_long(
     assert shortened.endswith("...")
 
 
-def test_body() -> None:
-    saved = draft_pr.body(124, ["gazelle", "lint"], saved=True).lower()
-    unfinished = "the last commit is an automatic save of unfinished work"
-    assert saved.startswith(UNFINISHED_MARK.lower())
-    assert saved.index("hit the time limit") < saved.index("gazelle, lint")
-    assert saved.index("gazelle, lint") < saved.index(unfinished)
-    assert saved.index(unfinished) < saved.index("has not passed review")
-    for rc in (0, 9, 11, 143):
-        other = draft_pr.body(rc, [], saved=False).lower()
-        assert f"exit_code={rc}" in other
-        assert "no record of a pre-push check" in other
-        assert unfinished not in other
+def test_the_save_subject_is_a_conventional_commit_subject() -> None:
+    assert draft_pr.SAVE == SAVE
+    assert re.fullmatch(r"chore\(agent\): rescue \S.*", SAVE)
+    assert len(SAVE) <= 72
 
 
-def test_body_names_the_issue_note() -> None:
-    note = "Issues/demo/example-slug.md"
-    noted = draft_pr.body(1, [], saved=False, note=note)
-    assert noted.endswith(f"\n\nIssue note `{note}`")
-    assert "Issue note" not in draft_pr.body(1, [], saved=False)
+def test_body_is_a_fixed_template_that_names_the_host_failure_output() -> None:
+    text = draft_pr.body()
+    assert text.startswith(UNFINISHED_MARK)
+    assert "`out` and `log` files" in text
+    assert "/actions" not in text
+    assert "exit_code" not in text
+    assert "Issue note" not in text
 
 
 def test_open_draft_skips_kept_local_publication(mocker: MockerFixture) -> None:
@@ -90,7 +85,6 @@ def test_open_draft_skips_kept_local_publication(mocker: MockerFixture) -> None:
     draft_pr.open_draft(
         run,
         Path("workspace"),
-        9,
         "kept local: secret scan found a secret",
     )
     assert written == []
@@ -131,7 +125,7 @@ def test_open_draft_skips_a_run_without_new_work(
 ) -> None:
     run, written = draft_run(mocker, tmp_path, "tbhb-dev/tbhbdev", head, base or "aaa")
 
-    draft_pr.open_draft(run, tmp_path, 1, "published")
+    draft_pr.open_draft(run, tmp_path, "published")
 
     expected = (
         [("log", f"draft pull request: not opened: {draft_pr.NO_TITLE}\n")]
@@ -146,7 +140,7 @@ def test_open_draft_logs_an_unsupported_repository(
 ) -> None:
     run, written = draft_run(mocker, tmp_path, "example.com/org/repo", "bbb")
 
-    draft_pr.open_draft(run, tmp_path, 1, "published")
+    draft_pr.open_draft(run, tmp_path, "published")
 
     assert written == [
         ("log", "draft pull request: not opened: unsupported repository\n")
@@ -174,7 +168,7 @@ def test_open_draft_records_the_pull_request_the_branch_already_has(
     )
     mocker.patch.object(draft_pr.push, "publication", autospec=True)
 
-    draft_pr.open_draft(run, tmp_path, 1, "published")
+    draft_pr.open_draft(run, tmp_path, "published")
 
     client.get.assert_called_once()
     assert written == recorded

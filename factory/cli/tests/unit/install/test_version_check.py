@@ -403,6 +403,34 @@ def test_go_bad_manifest_fails(text: str) -> None:
         go_asset.parse_manifest(text)
 
 
+def test_go_sums_list_one_asset_per_platform() -> None:
+    digest = "a" * 64
+    text = "".join(
+        f"{digest}  tbhbdev-next_{os}_{cpu}\n"
+        for os in ("linux", "darwin")
+        for cpu in ("amd64", "arm64")
+    )
+
+    assets = go_asset.parse_sums(text)
+
+    assert go_asset.select(assets, "Darwin arm64").name == "tbhbdev-next_darwin_arm64"
+    assert go_asset.select(assets, "Linux x86_64").name == "tbhbdev-next_linux_amd64"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "short  tbhbdev-next_linux_amd64\n",
+        f"{'a' * 64}  other_linux_amd64\n",
+        f"{'a' * 64}  tbhbdev-next_plan9_amd64\n",
+        f"{'a' * 64}  tbhbdev-next_linux_riscv64\n",
+    ],
+)
+def test_go_bad_sums_fail(text: str) -> None:
+    with pytest.raises(InstallError):
+        go_asset.parse_sums(text)
+
+
 def test_go_stage_caches_verified_bytes_and_describes_the_transfer(
     tmp_path: Path,
 ) -> None:

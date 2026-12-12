@@ -46,7 +46,6 @@ func Serve(ctx context.Context, cfg Config) error {
 }
 
 func handler(ctx context.Context, cfg Config) http.Handler {
-	signIn := newAuth(cfg)
 	client := &apiclient.ClientWithResponses{
 		Client: &apiclient.Client{
 			Server: strings.TrimSuffix(cfg.Upstream, "/") + "/",
@@ -82,9 +81,12 @@ func handler(ctx context.Context, cfg Config) http.Handler {
 			APIVersion string `json:"apiVersion"`
 		}{version, response.JSON200.Version})
 	})
-	mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
-	mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
-	mux.HandleFunc("POST /auth/logout", signIn.logout)
+	if cfg.Origin != "" {
+		signIn := newAuth(cfg)
+		mux.HandleFunc("GET /auth/login/{provider}", providerOnly(signIn.login))
+		mux.HandleFunc("GET /auth/callback/{provider}", providerOnly(signIn.callback))
+		mux.HandleFunc("POST /auth/logout", signIn.logout)
+	}
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})

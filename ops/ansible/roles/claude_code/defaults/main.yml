@@ -1,14 +1,14 @@
 ---
 # Versions stay beside each other; activating one switches only the link.
 claude_code_account: agent
-claude_code_version: 2.1.330
+claude_code_version: 2.1.346
 claude_code_activate: true
 # Published manifest.json checksums, verified against each downloaded binary
-# on 2026-11-23. See README.md for the signed manifest and release provenance.
+# on 2026-12-12. See README.md for the signed manifest and release provenance.
 claude_code_sha256:
-  darwin-arm64: f7c5093b9dd6560d08af28bc27b123fb55091deae3180ac39df199522da86815
-  linux-x64: f390eaa0814e6a1bff74cbb47acb74cb9c89d30ced809fe0af5af00c7bfe8ebb
-  linux-arm64: 6016f90cac783e367fb1aa97c768a2efb94a0128a5b46b70fb3d8fcbbd9dd444
+  darwin-arm64: 65f4f3b6c732e4207d2aec33a56242f7d56174de531c76ac7ac5af402dc62136
+  linux-x64: b76dfbed1b73751a5485bb8d44ea15325854909ac82010a77143b6210c220d06
+  linux-arm64: da5e5a2b886c5d1322ceaeb7f187007f7fb43bed5420e570d8de7f136d2f9efb
 claude_code_platform: >-
   {{ 'darwin-arm64'
   if ansible_facts['system'] == 'Darwin' and ansible_facts['architecture'] in ['arm64', 'aarch64']

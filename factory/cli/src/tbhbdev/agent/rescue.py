@@ -17,8 +17,9 @@ if TYPE_CHECKING:
     from tbhbdev.agent import runfiles
     from tbhbdev.agent.model import RunRequest, Settings
 
-# The subject of the commit that saves a failed run's dirty checkout.
-SAVE = "rescue: save failed run work"
+# The subject of the commit that saves a failed run's dirty checkout. It is a
+# conventional subject, so the commit subject check accepts it.
+SAVE = "chore(agent): rescue the saved work of a failed run"
 FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 FINDING = 3
 SCAN_SECONDS = 60

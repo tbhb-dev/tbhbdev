@@ -239,7 +239,7 @@ def test_finish_opens_a_draft_for_the_rescue_result(
     if result is None:
         open_draft.assert_not_called()
     else:
-        open_draft.assert_called_once_with(run, workspace, 7, result)
+        open_draft.assert_called_once_with(run, workspace, result)
 
 
 @pytest.mark.parametrize(
@@ -264,7 +264,7 @@ def test_finish_skips_draft_pr_only_for_mech_fix(
 
     on_fault.assert_called_once_with(run, workspace, 7)
     if opens:
-        open_draft.assert_called_once_with(run, workspace, 7, "published")
+        open_draft.assert_called_once_with(run, workspace, "published")
     else:
         open_draft.assert_not_called()
 

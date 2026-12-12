@@ -11,6 +11,7 @@ from tbhbdev.agent import cli_bundle, transport
 from tbhbdev.agent import settings as agent_settings
 from tbhbdev.agent.driver import startup
 from tbhbdev.agent.launch import ship
+from tbhbdev.install import command as install_command
 from tbhbdev.testing.builders.agent import LINUX, noop, settings
 from tbhbdev.testing.builders.install_world import make_repo
 
@@ -38,6 +39,11 @@ def _record_spans(monkeypatch: pytest.MonkeyPatch) -> list[ReadableSpan]:
 
 def _scan_text(_reference: str, **_kwargs: object) -> str:
     return '[[rules]]\nid = "tbhb-private-canary"\n'
+
+
+def offline_install(*, dry_run: bool) -> int:
+    assert not dry_run
+    return 0
 
 
 def _quiet(*_args: object, **_kwargs: object) -> str:
@@ -69,6 +75,7 @@ def test_launch_command_exports_span(
         (designs / "sample.md").write_text("Sample design\n", encoding="utf-8")
         prompt.write_text("See `Designs/sample.md`.\n", encoding="utf-8")
         assert not config.exists()
+        monkeypatch.setattr(install_command, "install_next_shim", offline_install)
         assert cli.main(["install"]) == 0
         expected_designs = '{"sample.md": "Sample design\\n"}'
     config.parent.mkdir(parents=True, exist_ok=True)

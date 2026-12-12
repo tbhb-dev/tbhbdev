@@ -127,13 +127,16 @@ func (c *Client) Target(ctx context.Context, ref contentports.Ref) (contentports
 // cannot do itself because its own Write takes a Payload.
 type Courier struct {
 	Client *Client
+	// Head and Base name the branches of a new pull request. Other writes ignore them.
+	Head, Base string
 }
 
-// Write sends a sealed issue, or a pull request edit or title change. The title is the first
-// level-1 heading of the sealed body, and the rest of the body is the text. It returns the number
-// of the created or updated issue or pull request.
+// Write sends a sealed issue, a pull request edit or title change, or a draft release when the
+// sealed reference is a release. The title is the first level-1 heading of the sealed body, and
+// the rest of the body is the text. It returns the number of the created or updated issue or pull
+// request, or zero for a release.
 func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
-	result, err := c.Client.Write(ctx, payloadOf(sealed))
+	result, err := c.Client.Write(ctx, payloadOf(sealed, c.Head, c.Base))
 	if err != nil {
 		return 0, err
 	}
@@ -167,7 +170,7 @@ func withoutTitle(body []byte) []byte {
 // commentKind is the kind of reference whose sealed body is posted as a comment.
 const commentKind = "issue-comment"
 
-func payloadOf(sealed write.Sealed) contentports.Payload {
+func payloadOf(sealed write.Sealed, head, base string) contentports.Payload {
 	reference := sealed.Ref()
 
 	if reference.Kind == commentKind {
@@ -176,6 +179,7 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 			Body:  string(sealed.Body()),
 			Head:  "",
 			Base:  "",
+			Tag:   "",
 			Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
 			Seen:  sealed.Seen(),
 			Op:    contentports.OpComment,
@@ -184,21 +188,28 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 
 	body := withoutTitle(sealed.Body())
 
-	operation := contentports.OpIssue
+	operation, tag := contentports.OpIssue, ""
 
 	switch reference.Kind {
 	case contentref.Pull:
 		operation = contentports.OpPREdit
+
+		if sealed.Op() == write.Create {
+			operation = contentports.OpPRCreate
+		}
 	case contentref.PullTitle:
 		operation = contentports.OpPRTitle
+	case contentref.Release:
+		operation, tag = contentports.OpRelease, reference.ID
 	case contentref.Repository, contentref.Issue, contentref.Run, contentref.Commit, contentref.File:
 	}
 
 	return contentports.Payload{
 		Title: sealed.Title(),
 		Body:  string(body),
-		Head:  "",
-		Base:  "",
+		Head:  head,
+		Base:  base,
+		Tag:   tag,
 		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
 		Seen:  sealed.Seen(),
 		Op:    operation,
@@ -247,6 +258,8 @@ func (c *Client) send(ctx context.Context, payload contentports.Payload) (int, *
 		return c.editPull(ctx, payload)
 	case contentports.OpIssue:
 		return c.writeIssue(ctx, payload)
+	case contentports.OpRelease:
+		return c.release(ctx, payload)
 	}
 
 	return 0, nil, fmt.Errorf("%w: %d", ErrUnknownOp, payload.Op)
@@ -265,6 +278,20 @@ func (c *Client) comment(ctx context.Context, payload contentports.Payload) (int
 	}
 
 	return ref.Number, resp, nil
+}
+
+// release creates a draft release. A release has no number, so the number it returns is zero.
+func (c *Client) release(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
+	var request github.CreateReleaseRequest
+
+	request.TagName, request.Name, request.Body, request.Draft = payload.Tag, &payload.Title, &payload.Body, new(true)
+
+	_, resp, err := c.api.Repositories.CreateRelease(ctx, payload.Ref.Owner, payload.Ref.Repo, request)
+	if err != nil {
+		return 0, resp, fmt.Errorf("create release: %w", err)
+	}
+
+	return 0, resp, nil
 }
 
 func (c *Client) writeIssue(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
