@@ -178,6 +178,7 @@ cli_py_test(
     srcs = ["test_next_binary_io.py"],
     imports = ["../.."],
     pyi_deps = [
+        "@cli_pip//pytest",
         "@cli_pip//pytest_mock",
         "//factory/cli/src/tbhbdev/testing/builders:install_world",
     ],
@@ -187,7 +188,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:next_binary",
         "//factory/cli/tests:conftest",
         "@cli_pip//httpx2",
-        "@cli_pip//pytest",
     ],
 )
 
