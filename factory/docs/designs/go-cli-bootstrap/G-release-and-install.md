@@ -29,7 +29,7 @@ Dispatch the command-line tool workflow on a reviewed main commit and version. I
 | macOS | arm64, amd64 | `tbhbdev-next_darwin_arm64`, `tbhbdev-next_darwin_amd64`, `tbhbdev-next-content_darwin_arm64`, `tbhbdev-next-content_darwin_amd64` |
 | Linux | arm64, amd64 | `tbhbdev-next_linux_arm64`, `tbhbdev-next_linux_amd64`, `tbhbdev-next-content_linux_arm64`, `tbhbdev-next-content_linux_amd64` |
 
-The `tbhbdev-next-content` helper runs the command leaves that link the GitHub client, such as `release`. The root binary looks for it by the name `tbhbdev-next-content` in its own directory, so an install places it beside `tbhbdev-next`.
+The `tbhbdev-next-content` helper runs the command leaves that link the GitHub client, such as `release`. The root binary looks for it by the name `tbhbdev-next-content` in its own directory. An install places it beside `tbhbdev-next`.
 
 Build the pure Go `go_binary` for all four `rules_go` target platforms from the peeled commit, including its workspace config source. See `factory/agent-capacity/cmd/agent-capacity/BUILD.bazel` and `MODULE.bazel`. Use a release-only workspace status command with stable tag version and full commit keys, `--stamp` and `rules_go` `x_defs`. Set both marked strings with linker `-X` through `x_defs` and strip with `-s`. Build each target twice from the same inputs in independent output bases with the same stable stamp and paths. Compare `go tool buildid` and `SHA-256` for both artifacts and fail a mismatch. Link delimited `TBHB_VERSION=<tag>;` and `TBHB_COMMIT=<sha>;` strings. Parse them for the Factory and require exactly one complete matching pair in the stripped Intel image. Local unstamped builds report `dev` and `unknown`. The binary never runs Git at startup.
 
