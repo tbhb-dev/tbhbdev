@@ -7,6 +7,7 @@ import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from tbhbdev.pull_request.metadata import REPO
 from tbhbdev.support.fence import next_fence
 
 if TYPE_CHECKING:
@@ -38,6 +39,12 @@ BARE_REF = re.compile(r"(?<![\w./&-])#(\d+)\b")
 BARE_REF_MESSAGE = (
     "#{number} links to this repository's #{number}; "
     "write owner/repo#{number}, even for this repository"
+)
+
+CLOSING_REF = re.compile(
+    rf"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)(?:\s*:\s*|\s+)"
+    rf"(?:https://github\.com/{REPO}/issues/|(?:{REPO})?#)[0-9]+\b",
+    re.IGNORECASE | re.ASCII,
 )
 
 
@@ -265,6 +272,18 @@ def ref_problems(lines: Sequence[Line]) -> list[Problem]:
             for number in BARE_REF.findall(text)
         ]
     return problems
+
+
+def closing_ref_problems(lines: Sequence[Line]) -> list[Problem]:
+    """Flag closing keywords followed by a GitHub issue reference."""
+    text = "\n".join(line.raw for line in lines)
+    return [
+        (
+            lines[text.count("\n", 0, match.start())].no,
+            "GitHub closing references are forbidden; remove the closing keyword",
+        )
+        for match in CLOSING_REF.finditer(text)
+    ]
 
 
 def body_facts(

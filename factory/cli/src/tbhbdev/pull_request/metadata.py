@@ -26,6 +26,14 @@ GITHUB_REMOTE = re.compile(
 PR_PAGE = re.compile(rf"https://github\.com/({REPO})/pull/[0-9]+")
 
 
+def valid_issue_reference(value: str) -> bool:
+    """Check for a qualified GitHub issue reference with a positive number."""
+    repo, _, number = value.partition("#")
+    return bool(
+        NAME_WITH_OWNER.fullmatch(repo) and re.fullmatch(r"[1-9][0-9]*", number)
+    )
+
+
 def target_of_pr(url: object) -> str:
     """The ``owner/name`` in a pull request's github.com URL, or "".
 
