@@ -153,12 +153,7 @@ def assign_org_id(
     owner = repo.split("/", 1)[0]
     if owner not in cache:
         resp = fetch(_ORG_FIELDS, {"owner": owner})
-        nodes = (
-            (resp.get("data") or {})
-            .get("organization", {})
-            .get("issueFields", {})
-            .get("nodes")
-        )
+        nodes = at(resp, "data", "organization", "issueFields", "nodes")
         cache[owner] = next(
             (
                 n["id"]
