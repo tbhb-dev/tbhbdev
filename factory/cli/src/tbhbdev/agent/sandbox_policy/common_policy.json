@@ -44,5 +44,16 @@
       "{workspace}/.git/hooks",
       "{workspace}/.git/config"
     ]
+  },
+  "tempRoots": {
+    "linux": [
+      "/tmp",
+      "/var/tmp",
+      "/dev/shm"
+    ],
+    "macos": [
+      "/private/tmp",
+      "/private/var/folders"
+    ]
   }
 }

@@ -8,15 +8,11 @@ inputs.
 
 import json
 from dataclasses import dataclass
+from functools import reduce
 from importlib.resources import files
 from pathlib import PurePosixPath
 
 from tbhbdev.agent.model import OS, Harness, Invalid
-
-_TEMP_ROOTS = {
-    OS.LINUX: ("/tmp", "/var/tmp", "/dev/shm"),  # noqa: S108 -- the policy's own temp roots
-    OS.MACOS: ("/private/tmp", "/private/var/folders"),
-}
 
 
 @dataclass(frozen=True)
@@ -72,12 +68,7 @@ def render(inputs: Inputs) -> str:
     }
 
     def fill(entries: list[str]) -> list[str]:
-        filled: list[str] = []
-        for entry in entries:
-            for token, value in names.items():
-                entry = entry.replace(token, value)  # noqa: PLW2901 -- fill in place
-            filled.append(entry)
-        return filled
+        return [reduce(lambda e, kv: e.replace(*kv), names.items(), x) for x in entries]
 
     template = json.loads(
         files("tbhbdev.agent.sandbox_policy")
@@ -90,7 +81,7 @@ def render(inputs: Inputs) -> str:
         inputs.run_log,
         inputs.steering_dir,
         *inputs.caches,
-        *_TEMP_ROOTS[inputs.os],
+        *template.pop("tempRoots")[inputs.os.value],
     ]
     _refuse(inputs, run, allow_write)
     deny_read = fill(filesystem["denyRead"])

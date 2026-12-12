@@ -17,6 +17,7 @@ cli_py_test(
     srcs = ["test_render.py"],
     imports = ["../../.."],
     deps = [
+        "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/sandbox_policy:render",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",

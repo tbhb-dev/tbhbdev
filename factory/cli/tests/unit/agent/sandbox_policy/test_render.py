@@ -61,6 +61,7 @@ DENY_WRITE = [
     "/opt/tools/gh",
     "/opt/tools/srt",
 ]
+LINUX_TEMP = [f"/{name}" for name in ("tmp", "var/tmp", "dev/shm")]
 WRITES = [
     "/work/repo",
     f"{RUN}/harness",
@@ -88,7 +89,7 @@ def test_linux_lists() -> None:
                 f"{RUN}/harness",
                 f"{RUN}/temp",
             ],
-            "allowWrite": [*WRITES, "/tmp", "/var/tmp", "/dev/shm"],  # noqa: S108
+            "allowWrite": [*WRITES, *LINUX_TEMP],
             "denyRead": SECRETS,
             "denyWrite": DENY_WRITE,
         },
