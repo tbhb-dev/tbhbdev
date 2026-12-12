@@ -27,4 +27,4 @@ components:
 deps:
   wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support, temporal, testify]}
   leaf: {canUse: [support, temporal]}
-  github: {canUse: []}
+  github: {mayDependOn: [github], canUse: [testify]}

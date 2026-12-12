@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"go.tbhb.dev/tbhbdev/factory/workflows/internal/github"
@@ -26,7 +27,7 @@ const (
 )
 
 type call struct {
-	method, path, auth, body string
+	request, auth, body string
 }
 
 // serve records each request and answers from replies keyed by "METHOD path".
@@ -35,20 +36,21 @@ func serve(t *testing.T, replies map[string]string) (*github.Client, *[]call) {
 
 	var calls []call
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
+	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		assert.NoError(t, err)
 
-		calls = append(calls, call{r.Method, r.URL.Path, r.Header.Get("Authorization"), string(body)})
+		calls = append(calls, call{req.Method + " " + req.URL.Path, req.Header.Get("Authorization"), string(body)})
 
-		reply, ok := replies[r.Method+" "+r.URL.Path]
+		reply, ok := replies[req.Method+" "+req.URL.Path]
 		if !ok {
-			http.Error(w, `{"message":"nope"}`, http.StatusUnprocessableEntity)
+			http.Error(writer, `{"message":"nope"}`, http.StatusUnprocessableEntity)
 
 			return
 		}
 
-		_, _ = io.WriteString(w, reply)
+		_, err = io.WriteString(writer, reply)
+		assert.NoError(t, err)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -94,7 +96,9 @@ func TestEnqueueResolvesNodeIDThenQueues(t *testing.T) {
 	require.Len(t, *calls, 2)
 
 	var gql struct {
-		Variables struct{ ID string } `json:"variables"`
+		Variables struct {
+			ID string `json:"id"`
+		} `json:"variables"`
 	}
 
 	require.NoError(t, json.Unmarshal([]byte((*calls)[1].body), &gql))
@@ -118,19 +122,21 @@ func TestAppTokenSignsJWTAndExchangesIt(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		bearer := r.Header.Get("Authorization")
-		require.True(t, strings.HasPrefix(bearer, "Bearer "))
-
+	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		bearer := req.Header.Get("Authorization")
 		parts := strings.Split(strings.TrimPrefix(bearer, "Bearer "), ".")
-		require.Len(t, parts, 3)
+
+		if !assert.Len(t, parts, 3) {
+			return
+		}
 
 		claims, decodeErr := base64.RawURLEncoding.DecodeString(parts[1])
-		require.NoError(t, decodeErr)
-		require.Contains(t, string(claims), `"iss":"12"`)
-		require.Equal(t, "/app/installations/99/access_tokens", r.URL.Path)
+		assert.NoError(t, decodeErr)
+		assert.Contains(t, string(claims), `"iss":"12"`)
+		assert.Equal(t, "/app/installations/99/access_tokens", req.URL.Path)
 
-		_, _ = io.WriteString(w, `{"token":"inst-token"}`)
+		_, writeErr := io.WriteString(writer, `{"token":"inst-token"}`)
+		assert.NoError(t, writeErr)
 	}))
 	t.Cleanup(srv.Close)
 

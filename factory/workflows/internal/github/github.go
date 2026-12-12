@@ -20,6 +20,15 @@ import (
 	"time"
 )
 
+var (
+	// ErrStatus marks a reply with a non-success HTTP status.
+	ErrStatus = errors.New("unexpected status")
+	// ErrDecode marks a reply that is not the expected JSON.
+	ErrDecode = errors.New("decode reply")
+	// ErrEnqueue marks a merge queue refusal reported by GraphQL.
+	ErrEnqueue = errors.New("enqueue refused")
+)
+
 const (
 	maxReplyBytes = 1 << 20
 	jwtLifetime   = 9 * time.Minute
@@ -32,14 +41,14 @@ type TokenSource func(ctx context.Context) (string, error)
 
 // Client calls the GitHub REST and GraphQL APIs as a GitHub App installation.
 type Client struct {
-	base  string
 	http  *http.Client
 	token TokenSource
+	base  string
 }
 
 // New returns a client for the API at base that authenticates each call with token.
 func New(base string, httpClient *http.Client, token TokenSource) *Client {
-	return &Client{base: base, http: httpClient, token: token}
+	return &Client{http: httpClient, token: token, base: base}
 }
 
 // Review posts a review with the event (APPROVE, REQUEST_CHANGES or COMMENT) and body on a pull request.
@@ -59,7 +68,7 @@ func (c *Client) Merge(ctx context.Context, repo string, number int, method stri
 // Enqueue adds a pull request to the merge queue.
 func (c *Client) Enqueue(ctx context.Context, repo string, number int) error {
 	var pull struct {
-		NodeID string `json:"node_id"`
+		NodeID string `json:"node_id"` //nolint:tagliatelle // GitHub names the field in snake case.
 	}
 
 	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", repo, number), nil, &pull)
@@ -81,7 +90,7 @@ func (c *Client) Enqueue(ctx context.Context, repo string, number int) error {
 	}
 
 	if len(reply.Errors) > 0 {
-		return fmt.Errorf("enqueue %s#%d: %s", repo, number, reply.Errors[0].Message)
+		return fmt.Errorf("%w: %s#%d: %s", ErrEnqueue, repo, number, reply.Errors[0].Message)
 	}
 
 	return nil
@@ -136,20 +145,20 @@ func signJWT(issuer string, key *rsa.PrivateKey, now time.Time) (string, error) 
 	return signing + "." + enc.EncodeToString(sig), nil
 }
 
-func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+func (c *Client) do(ctx context.Context, method, path string, payload, out any) error {
 	token, err := c.token(ctx)
 	if err != nil {
 		return fmt.Errorf("token for %s %s: %w", method, path, err)
 	}
 
-	return c.send(ctx, method, path, token, in, out)
+	return c.send(ctx, method, path, token, payload, out)
 }
 
-func (c *Client) send(ctx context.Context, method, path, token string, in, out any) error {
+func (c *Client) send(ctx context.Context, method, path, token string, payload, out any) error {
 	var body io.Reader
 
-	if in != nil {
-		raw, err := json.Marshal(in)
+	if payload != nil {
+		raw, err := json.Marshal(payload)
 		if err != nil {
 			return fmt.Errorf("encode %s %s: %w", method, path, err)
 		}
@@ -178,15 +187,16 @@ func (c *Client) send(ctx context.Context, method, path, token string, in, out a
 	}
 
 	if resp.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, bytes.TrimSpace(reply))
+		return fmt.Errorf("%w: %s %s: %d %s", ErrStatus, method, path, resp.StatusCode, bytes.TrimSpace(reply))
 	}
 
 	if out == nil {
 		return nil
 	}
 
-	if err := json.Unmarshal(reply, out); err != nil {
-		return errors.Join(fmt.Errorf("decode %s %s", method, path), err)
+	err = json.Unmarshal(reply, out)
+	if err != nil {
+		return fmt.Errorf("%w: %s %s: %w", ErrDecode, method, path, err)
 	}
 
 	return nil

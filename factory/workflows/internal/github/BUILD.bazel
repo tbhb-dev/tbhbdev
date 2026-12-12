@@ -20,6 +20,7 @@ go_test(
     visibility = ["//factory/workflows:__pkg__"],
     deps = [
         ":github",
+        "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",
     ],
 )
