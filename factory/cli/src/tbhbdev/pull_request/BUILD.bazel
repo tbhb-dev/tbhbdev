@@ -124,6 +124,7 @@ cli_py_library(
         ":retitle",
         ":sizing",
         ":tools",
+        ":update_branch",
         "//factory/cli/src/tbhbdev:run_log",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev/config:host_names",
@@ -361,6 +362,17 @@ cli_py_library(
 cli_py_library(
     name = "reopen",
     srcs = ["reopen.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":github",
+        ":tools",
+    ],
+)
+
+cli_py_library(
+    name = "update_branch",
+    srcs = ["update_branch.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [

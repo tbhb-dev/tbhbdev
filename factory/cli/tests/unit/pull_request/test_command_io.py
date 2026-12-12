@@ -618,6 +618,19 @@ def test_reopen_reopens_the_closed_pull_request(
     assert all(call["stdin"] == "" for call in calls)
 
 
+@pytest.mark.parametrize("rc", [0, 3])
+def test_update_branch_updates_the_branch_through_gh(
+    world: World, capsys: pytest.CaptureFixture[str], rc: int
+) -> None:
+    world.fake("gh", rc=rc, stdout="out\n", stderr="err\n")
+    assert run_main("update-branch", "45") == rc
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("out\n", "err\n")
+    calls = world.calls("gh")
+    assert [call["argv"] for call in calls] == [["pr", "update-branch", "45"]]
+    assert all(call["stdin"] == "" for call in calls)
+
+
 def test_help_lists_the_reopen_command(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         run_main("--help")

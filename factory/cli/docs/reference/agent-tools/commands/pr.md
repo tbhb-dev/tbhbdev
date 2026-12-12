@@ -32,6 +32,9 @@ It refuses `main`, invalid names, protected branches, a branch whose tip isn't `
 It ticks the rebase checkbox only for pull requests from the Renovate bot and preserves the rest of each body.
 It skips checked boxes and stops at the first failure.
 
+`tbhbdev pr update-branch N` merges the base branch into the head branch of any pull request through the GitHub API, and prints gh's result.
+Unlike `pr rebase`, it isn't limited to Renovate pull requests.
+
 `tbhbdev pr check` and `pr create` count lines added by `HEAD` after linting the draft. They run a bundled copy of the rules size counter through Bash and `scc` 4.1.0, without starting Bazel. The commands refresh the required remote-tracking refs on `origin` together and use local refs during a dry run. They report added code and raw line counts against limits of 400 code lines and 1,500 raw lines. If either count exceeds its limit, the check fails with a message to split the change into stacked pull requests. When both counts exceed their limits, the problem reports the code count. If the counter is unavailable or returns an error or invalid JSON, the check fails with `size count unavailable: <reason>`, and `pr create` refuses to open the pull request.
 
 The counter compares `HEAD` with the merge base of `HEAD` and the draft's base branch. For a draft based on a different branch from the default, the counter finds each branch's merge base with `HEAD` and merges those two commits. It compares the resulting tree with `HEAD`. If the merge conflicts, the counter uses the common ancestor of `HEAD` and the default branch. If `origin`'s default branch is unknown, the counter uses the draft's explicit base alone.
