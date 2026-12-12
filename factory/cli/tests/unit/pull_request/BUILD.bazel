@@ -330,6 +330,7 @@ cli_py_test(
     path_tools = [
         "@tbhb_rules_cog//:cog",
         "@tbhb_rules_gitleaks//:gitleaks",
+        "@tbhb_rules_vale//:vale",
     ],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
