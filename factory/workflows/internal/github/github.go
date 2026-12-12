@@ -67,16 +67,19 @@ func (c *Client) Merge(ctx context.Context, repo string, number int, method stri
 
 // Enqueue adds a pull request to the merge queue.
 func (c *Client) Enqueue(ctx context.Context, repo string, number int) error {
-	var pull struct {
-		NodeID string `json:"node_id"` //nolint:tagliatelle // GitHub names the field in snake case.
-	}
+	var pull map[string]any
 
 	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", repo, number), nil, &pull)
 	if err != nil {
 		return err
 	}
 
-	request := map[string]any{"query": enqueueQuery, "variables": map[string]string{"id": pull.NodeID}}
+	nodeID, ok := pull["node_id"].(string)
+	if !ok || nodeID == "" {
+		return fmt.Errorf("%w: %s#%d: no node_id in the pull request", ErrDecode, repo, number)
+	}
+
+	request := map[string]any{"query": enqueueQuery, "variables": map[string]string{"id": nodeID}}
 
 	var reply struct {
 		Errors []struct {
