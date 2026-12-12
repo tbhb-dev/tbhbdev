@@ -23,6 +23,7 @@ filegroup(
         "tasks/**",
     ]) + [
         "ansible.cfg",
+        "scripts/canary-gate.sh",
         "scripts/first-run-macos.sh",
     ],
     visibility = ["//ops:__pkg__"],
