@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/command"
 	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/output"
+	"go.tbhb.dev/tbhbdev/factory/support/telemetry"
 
 	servecmd "go.tbhb.dev/tbhbdev/factory/workflows/internal/cmd/serve"
 	versioncmd "go.tbhb.dev/tbhbdev/factory/workflows/internal/cmd/version"
@@ -130,16 +131,51 @@ func versionCommand(writer *output.Writer) *cobra.Command {
 	return leaf
 }
 
-// serveCommand returns the serve leaf. It answers the HTTP version check until ctx is canceled.
+// serveCommand returns the serve leaf. It runs the HTTP server and the Temporal worker until ctx is canceled, and
+// exports the run as a span.
 func serveCommand(ctx context.Context, listen string) *cobra.Command {
+	var options servecmd.Options
+
+	options.Version = version
+
 	leaf := new(cobra.Command)
 	leaf.Use = "serve"
-	leaf.Short = "Answer the HTTP version check until a signal drains the service"
+	leaf.Short = "Run the Temporal worker and answer health checks until a signal drains the service"
+	leaf.Long = "Without --deployment-name and --build-id, serve answers HTTP only and runs no worker."
 	leaf.Args = cobra.NoArgs
 
-	address := leaf.Flags().String("listen", listen, "address of the service (env: "+listenEnv+")")
+	flags := leaf.Flags()
+	flags.StringVar(&options.Listen, "listen", listen, "address of the service (env: "+listenEnv+")")
+	flags.StringVar(&options.Address, "address", "localhost:7233", "Temporal frontend address")
+	flags.StringVar(&options.Namespace, "namespace", "default", "Temporal namespace")
+	flags.StringVar(&options.DeploymentName, "deployment-name", "", "Temporal worker deployment name")
+	flags.StringVar(&options.BuildID, "build-id", "", "build ID of this image")
+	flags.StringVar(&options.TLSCA, "tls-ca", "", "CA certificate file that signs the Temporal server certificate")
+	flags.StringVar(&options.TLSCert, "tls-cert", "", "client certificate file for mutual TLS")
+	flags.StringVar(&options.TLSKey, "tls-key", "", "client private key file for mutual TLS")
+	flags.StringVar(&options.TLSServerName, "tls-server-name", "", "server name to verify in the Temporal certificate")
+
 	leaf.RunE = func(*cobra.Command, []string) error {
-		return servecmd.Run(ctx, *address, version)
+		if (options.DeploymentName == "") != (options.BuildID == "") {
+			return &errs.FlagError{Err: errNoBuild}
+		}
+
+		var runErr error
+
+		telemetry.NewExporter("tbhbdev-workflows").Observe(ctx, "serve", func(observed context.Context) int {
+			runErr = servecmd.Run(observed, options)
+			if runErr != nil {
+				return errs.ExitFailure.Int()
+			}
+
+			return 0
+		})
+
+		if runErr != nil {
+			return fmt.Errorf("serve: %w", runErr)
+		}
+
+		return nil
 	}
 
 	return leaf

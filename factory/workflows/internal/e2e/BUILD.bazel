@@ -11,7 +11,10 @@ go_test(
     # The Temporal dev server starts in this test, so it keeps the moderate class beside the worker test.
     size = "medium",
     timeout = "moderate",
-    srcs = ["versioncheck_test.go"],
+    srcs = [
+        "serve_test.go",
+        "versioncheck_test.go",
+    ],
     data = ["//factory/workflow-worker/cmd/tbhbdev-workflow-worker:temporal_cli"],
     env = {"TEMPORAL_CLI": "$(rlocationpath //factory/workflow-worker/cmd/tbhbdev-workflow-worker:temporal_cli)"},
     visibility = ["//factory/workflows:__pkg__"],
