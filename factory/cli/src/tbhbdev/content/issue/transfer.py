@@ -7,7 +7,8 @@ lazy from collections.abc import Callable
 
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import read as issue_read
-from tbhbdev.content.issue.read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
+from tbhbdev.content.issue import read_queries as queries
+from tbhbdev.content.issue.read import _at, _GitHubReader
 from tbhbdev.content.issue.read_snapshot import issue_repository
 lazy from tbhbdev.support.json import JSON
 
@@ -47,7 +48,10 @@ def _audience(reader: _GitHubReader, repo: str) -> tuple[str, set[object]]:
     if visibility == "PUBLIC":
         return visibility, set()
     owner, name = repo.split("/")
-    query = _REPOSITORY % ("$cursor: String", _CONNECTION % ("collaborators", "", "id"))
+    query = queries.REPOSITORY % (
+        "$cursor: String",
+        queries.CONNECTION % ("collaborators", "", "id"),
+    )
     rows = reader.pages(query, {"owner": owner, "name": name}, "repository", repo)
     if reader.problems or any(not isinstance(row.get("id"), str) for row in rows):
         msg = f"cannot verify repository audience for {repo}"
@@ -106,7 +110,7 @@ def _history(reader: _GitHubReader, row: JSON, body: str, milestone: object) -> 
         "... on RenamedTitleEvent { previousTitle currentTitle }",
         options=", itemTypes: [RENAMED_TITLE_EVENT]",
     )
-    connection = _CONNECTION % ("userContentEdits", "", "diff deletedAt")
+    connection = queries.CONNECTION % ("userContentEdits", "", "diff deletedAt")
     query = (
         "query($id: ID!, $cursor: String) { node(id: $id) {"
         f" ... on Issue {{ {connection} }} ... on IssueComment {{ {connection} }} }} }}"
