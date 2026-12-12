@@ -5,6 +5,8 @@ registry_path_env:
 registry_memory_max: 2G
 registry_pids: 512
 registry_upstreams: []
+# Where the host reaches the registry itself: 127.0.0.1 on this port, under registry_domain.
+registry_loopback_port: 5443
 registry_retention_count: 20
 registry_retention_pulled_hours: 720
 registry_read_only: false

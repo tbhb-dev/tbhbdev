@@ -22,6 +22,11 @@ services:
     mem_limit: 256m
     pids_limit: 256
     tmpfs: [/tmp]
+    # The sidecar owns the registry's network, so this is how the host itself
+    # reaches the registry: its resolver doesn't know the Service name and the
+    # tailnet doesn't route the host to its own Service.
+    ports:
+      - 127.0.0.1:{{ registry_loopback_port }}:5000
     environment:
       TS_USERSPACE: "true"
       TS_STATE_DIR: /var/lib/tailscale

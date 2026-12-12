@@ -2,10 +2,13 @@
 # Proves the registry after `registry.yml`: the push user pushes one small image
 # and pulls it back by digest, and one image comes through each cache in
 # registry_upstreams. It changes nothing on the registry but the proof image.
-# The registry URL is registry_domain and the caches are registry_upstreams, the
-# role inputs. The caller passes the push user's password from the vault with
-# -e or inventory, and maps each upstream URL to a small repository:tag in
-# registry_proof_cache_images.
+# The play runs on the registry host, which can't resolve registry_domain or
+# reach its own Service through the tailnet. The registry role points that name
+# at 127.0.0.1 and publishes the registry on registry_loopback_port, so every
+# request goes to registry_domain:<port>. The certificate still covers the name.
+# The caches are registry_upstreams, a role input. The caller passes the push
+# user's password from the vault with -e or inventory, and maps each upstream URL
+# to a small repository:tag in registry_proof_cache_images.
 # Docker logs in from a private config directory that the play removes, and every
 # task that touches the password has no_log, so no credential reaches the output.
 # The play pushes an image, so it does nothing in check mode (the `tbhbops play`
@@ -22,7 +25,24 @@
   vars:
     registry_path_env:
       PATH: /usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
-    registry_proof_repository: "{{ registry_domain }}/tbhb-dev/registry-proof"
+    # The play does not load the role defaults, so the port repeats registry_loopback_port's.
+    registry_proof_endpoint: "{{ registry_domain }}:{{ registry_loopback_port | default(5443) }}"
+    registry_proof_repository: "{{ registry_proof_endpoint }}/tbhb-dev/registry-proof"
+    # The parts of docker's login error that name a cause and hold no secret: a
+    # resolver or connection error, a certificate error, or an HTTP status.
+    registry_proof_login_causes:
+      - 'lookup [^ ]+ on [^ ]+: (no such host|server misbehaving|i/o timeout)'
+      - >-
+        dial tcp [^ ]+: (connect: )?(connection refused|network is unreachable|no route to host|i/o timeout)
+      - TLS handshake timeout
+      - context deadline exceeded
+      - 'x509: [^"\n]{0,80}'
+      - 'status: [0-9]{3}'
+      - unauthorized
+    registry_proof_login_cause_pattern: "{{ registry_proof_login_causes | join('|') }}"
+    registry_proof_login_cause: >-
+      {{ registry_proof_login.stderr | default('') | regex_search(registry_proof_login_cause_pattern)
+      | default('no known cause in docker output', true) }}
     # The play does not load the role defaults, so an unset list is empty.
     registry_proof_upstreams: "{{ registry_upstreams | default([]) }}"
   tasks:
@@ -30,6 +50,7 @@
       ansible.builtin.assert:
         that:
           - registry_domain is match('^[A-Za-z0-9.-]+\Z')
+          - (registry_loopback_port | default(5443) | string) is match('^[0-9]{2,5}\Z')
           - registry_push_user is defined
           - registry_push_password is defined
           - registry_proof_upstreams | difference((registry_proof_cache_images | default({})).keys()) | length == 0
@@ -64,11 +85,24 @@
               - --username
               - "{{ registry_push_user }}"
               - --password-stdin
-              - "{{ registry_domain }}"
+              - "{{ registry_proof_endpoint }}"
             stdin: "{{ registry_push_password }}"
+          register: registry_proof_login
           changed_when: false
+          failed_when: false
           check_mode: false
           no_log: true
+
+        # no_log hides the whole login result, so this names the cause from the
+        # allowed parts of docker's error. The password and the raw output never
+        # reach the log.
+        - name: Require the login to succeed
+          ansible.builtin.assert:
+            that: registry_proof_login.rc == 0
+            fail_msg: >-
+              docker login to {{ registry_proof_endpoint }} failed
+              (exit {{ registry_proof_login.rc }}): {{ registry_proof_login_cause }}
+            quiet: true
 
         - name: Build the proof image
           ansible.builtin.command:
@@ -125,7 +159,8 @@
         # list is read without a manifest request, which would trigger the sync.
         - name: Read the tags the registry already holds for each cache image
           ansible.builtin.uri:
-            url: "https://{{ registry_domain }}/v2/{{ registry_proof_cache_images[item].rsplit(':', 1)[0] }}/tags/list"
+            url: "https://{{ registry_proof_endpoint }}/v2/\
+              {{ registry_proof_cache_images[item].rsplit(':', 1)[0] }}/tags/list"
             url_username: "{{ registry_push_user }}"
             url_password: "{{ registry_push_password }}"
             force_basic_auth: true
@@ -158,7 +193,7 @@
               - --config
               - "{{ registry_proof_config.path }}"
               - pull
-              - "{{ registry_domain }}/{{ registry_proof_cache_images[item] }}"
+              - "{{ registry_proof_endpoint }}/{{ registry_proof_cache_images[item] }}"
           loop: "{{ registry_proof_upstreams }}"
           changed_when: false
           check_mode: false

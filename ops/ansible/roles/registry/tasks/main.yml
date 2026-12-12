@@ -12,6 +12,16 @@
       - (registry_renew_hour | string) is match('^(0?[0-9]|1[0-9]|2[0-3])$')
     quiet: true
 
+# The host's resolver lacks the private Service name, and the host can't reach
+# its own Service through the tailnet, so the name points at the loopback port
+# that the sidecar publishes. TLS still verifies against registry_domain.
+- name: Point the registry name at the loopback port
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^\S+\s+{{ registry_domain | regex_escape }}(\s|$)'
+    line: "127.0.0.1 {{ registry_domain }} # managed by the registry role"
+    follow: true
+
 - name: Install the Compose plugin
   ansible.builtin.get_url:
     url: >-
