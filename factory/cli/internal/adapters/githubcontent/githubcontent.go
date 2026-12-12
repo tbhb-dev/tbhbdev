@@ -175,20 +175,21 @@ func payloadOf(sealed write.Sealed, head, base string) contentports.Payload {
 
 	if reference.Kind == commentKind {
 		return contentports.Payload{
-			Title: "",
-			Body:  string(sealed.Body()),
-			Head:  "",
-			Base:  "",
-			Tag:   "",
-			Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
-			Seen:  sealed.Seen(),
-			Op:    contentports.OpComment,
+			Title:  "",
+			Body:   string(sealed.Body()),
+			Head:   "",
+			Base:   "",
+			Tag:    "",
+			Commit: "",
+			Ref:    contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+			Seen:   sealed.Seen(),
+			Op:     contentports.OpComment,
 		}
 	}
 
 	body := withoutTitle(sealed.Body())
 
-	operation, tag := contentports.OpIssue, ""
+	operation, tag, commit := contentports.OpIssue, "", ""
 
 	switch reference.Kind {
 	case contentref.Pull:
@@ -200,19 +201,20 @@ func payloadOf(sealed write.Sealed, head, base string) contentports.Payload {
 	case contentref.PullTitle:
 		operation = contentports.OpPRTitle
 	case contentref.Release:
-		operation, tag = contentports.OpRelease, reference.ID
+		operation, tag, commit = contentports.OpRelease, reference.ID, reference.Commit
 	case contentref.Repository, contentref.Issue, contentref.Run, contentref.Commit, contentref.File:
 	}
 
 	return contentports.Payload{
-		Title: sealed.Title(),
-		Body:  string(body),
-		Head:  head,
-		Base:  base,
-		Tag:   tag,
-		Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
-		Seen:  sealed.Seen(),
-		Op:    operation,
+		Title:  sealed.Title(),
+		Body:   string(body),
+		Head:   head,
+		Base:   base,
+		Tag:    tag,
+		Commit: commit,
+		Ref:    contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+		Seen:   sealed.Seen(),
+		Op:     operation,
 	}
 }
 
@@ -280,11 +282,12 @@ func (c *Client) comment(ctx context.Context, payload contentports.Payload) (int
 	return ref.Number, resp, nil
 }
 
-// release creates a draft release. A release has no number, so the number it returns is zero.
+// release creates a draft release on payload.Commit. A release has no number, so it returns zero.
 func (c *Client) release(ctx context.Context, payload contentports.Payload) (int, *github.Response, error) {
 	var request github.CreateReleaseRequest
 
-	request.TagName, request.Name, request.Body, request.Draft = payload.Tag, &payload.Title, &payload.Body, new(true)
+	request.TagName, request.TargetCommitish = payload.Tag, &payload.Commit
+	request.Name, request.Body, request.Draft = &payload.Title, &payload.Body, new(true)
 
 	_, resp, err := c.api.Repositories.CreateRelease(ctx, payload.Ref.Owner, payload.Ref.Repo, request)
 	if err != nil {

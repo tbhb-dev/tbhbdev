@@ -42,35 +42,37 @@ def test_playbooks_that_install_codex_install_cue() -> None:
     assert codex == set(AGENT_PLAYBOOKS)
 
 
-def test_cue_is_pinned_at_every_platform() -> None:
-    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
-    assert defaults["cue_cli_version"] == "0.18.0"
-    assert set(defaults["cue_cli_sha256"]) == PLATFORMS
-    for digest in defaults["cue_cli_sha256"].values():
-        assert re.fullmatch("[0-9a-f]{64}", digest)
-
-
 def _locked_cue() -> dict[str, dict[str, str]]:
     lock = tomllib.loads((REPO / "mise.lock").read_text("utf-8"))
     (entry,) = lock["tools"]["cue"]
     return entry
 
 
-def test_cue_role_matches_mise_pin() -> None:
+def test_cue_defaults_do_not_duplicate_mise_pin() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
+    assert "cue_cli_version" not in defaults
+    assert "cue_cli_sha256" not in defaults
+
+
+def test_cue_role_reads_mise_pin_and_lock() -> None:
+    tasks_text = (ROLE / "tasks/main.yml").read_text("utf-8")
+    assert "mise.toml" in tasks_text
+    assert "mise.lock" in tasks_text
     locked = _locked_cue()
-    assert defaults["cue_cli_version"] == locked["version"]
-    assert defaults["cue_cli_sha256"] == {
-        "darwin_arm64": locked["platforms.macos-arm64"]["checksum"].removeprefix(
-            "sha256:"
-        ),
-        "linux_amd64": locked["platforms.linux-x64"]["checksum"].removeprefix(
-            "sha256:"
-        ),
-        "linux_arm64": locked["platforms.linux-arm64"]["checksum"].removeprefix(
-            "sha256:"
-        ),
-    }
+    mise_text = (REPO / "mise.toml").read_text("utf-8")
+    lock_text = (REPO / "mise.lock").read_text("utf-8")
+    version_match = re.search(r'(?m)^cue = "([0-9]+\.[0-9]+\.[0-9]+)"$', mise_text)
+    assert version_match is not None
+    assert version_match.group(1) == locked["version"]
+    for lock_key in ("macos-arm64", "linux-x64", "linux-arm64"):
+        checksum_match = re.search(
+            rf'(?m)^\[tools\.cue\."platforms\.{lock_key}"\]\nchecksum = "sha256:([0-9a-f]{{64}})"$',
+            lock_text,
+        )
+        assert checksum_match is not None
+        assert checksum_match.group(1) == locked[f"platforms.{lock_key}"][
+            "checksum"
+        ].removeprefix("sha256:")
 
 
 def test_mise_cue_matches_the_lock() -> None:

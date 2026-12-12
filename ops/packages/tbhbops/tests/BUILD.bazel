@@ -225,7 +225,7 @@ OBSERVABILITY_TESTS = glob([
 
 ops_py_test(
     name = "observability_test",
-    timeout = "moderate",
+    size = "small",
     srcs = OBSERVABILITY_TESTS,
     data = TEST_DATA + ["@promtool_test_tool//:promtool"],
     env = {"TBHB_PROMTOOL": "$(rlocationpath @promtool_test_tool//:promtool)"},

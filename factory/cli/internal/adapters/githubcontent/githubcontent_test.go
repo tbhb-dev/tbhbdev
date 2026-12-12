@@ -112,7 +112,8 @@ func TestCreateSendsTheIssue(t *testing.T) {
 	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "", Base: "", Tag: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
+		Title: "t", Body: "body", Head: "", Base: "", Tag: "", Commit: "", Op: contentports.OpIssue, Ref: ref,
+		Seen: [32]byte{},
 	}
 
 	got, err := srv.client.Write(t.Context(), payload)
@@ -187,7 +188,7 @@ func TestCreatePullRequestSendsTheBranches(t *testing.T) {
 	srv := newRig(t, http.StatusOK)
 
 	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "topic", Base: "main", Tag: "", Op: contentports.OpPRCreate,
+		Title: "t", Body: "body", Head: "topic", Base: "main", Tag: "", Commit: "", Op: contentports.OpPRCreate,
 		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
 	}
 
@@ -230,7 +231,8 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 			}
 
 			payload := contentports.Payload{
-				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
+				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", Commit: "", Op: scenario.op, Ref: ref,
+				Seen: target.Snapshot,
 			}
 
 			got, err := srv.client.Write(t.Context(), payload)
@@ -426,9 +428,13 @@ func TestSendCreatesADraftRelease(t *testing.T) {
 
 	sender := newKindSender(t, srv, io.Discard, ref.Release)
 
-	sendRef(t, sender, targetRef(ref.Release, "v1.2.3", 0), "# v1.2.3\n\nSkeleton release 1.2.3.\n")
+	reference := targetRef(ref.Release, "v1.2.3", 0)
+	reference.Commit = "abc123"
 
-	want := "{\"tag_name\":\"v1.2.3\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
+	sendRef(t, sender, reference, "# v1.2.3\n\nSkeleton release 1.2.3.\n")
+
+	want := "{\"tag_name\":\"v1.2.3\",\"target_commitish\":\"abc123\",\"name\":\"v1.2.3\"," +
+		"\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
 	if sent := srv.sentSnapshot()["POST /repos/o/n/releases"]; sent != want {
 		t.Fatalf("sent = %q, want %q", sent, want)
 	}
