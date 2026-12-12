@@ -2,8 +2,6 @@
 
 Deploys read `deploy/compose.yaml` and `deploy/up.sh` from `factory/metrics/deploy/`, never from another repository.
 
-A host that deployed from `factory/github-metrics/deploy/` needs its ignored local files `.env` and `secrets/` moved to `factory/metrics/deploy/` before `deploy/up.sh` runs, because the rename leaves them behind and the launcher reads them beside the script. Keep the modes and owners of `secrets/`. Set the `RELEASE_COMPONENTS` repository variable to name `factory/metrics` in place of `factory/github-metrics`.
-
 On the production container host, Compose runs the service and the tunnel connector and mounts the webhook secret, the App private key, and the tunnel token. A volume stores the queue. The receiver reads `GITHUB_APP_KEY_FILE`.
 
 | Element | Setting |
@@ -36,6 +34,10 @@ Set `RECEIVER_RESOLV_CONF`, which `up.sh` requires, to the path of an existing, 
 Mounting this file in the receiver replaces Docker's embedded DNS for that container. Set the receiver's collector endpoint to an IP address so the receiver can send metrics to the collector.
 
 With `GITHUB_METRICS_IMAGE` and `METRICS_NETWORK` also set, run `docker compose -f deploy/compose.yaml config` to review the mount and environment settings without reading the key. Check that only the receiver mounts `github_app_key`, that its source ends in `secrets/runtime/github_app_key`, and that `GITHUB_APP_KEY_FILE` names `/run/secrets/github_app_key`. This command checks configuration, not file access. Run the helper on the deployment host before starting the containers.
+
+## Moving a host from the old path
+
+A host that deployed from `factory/github-metrics/deploy/` needs its ignored local files `.env` and `secrets/` moved to `factory/metrics/deploy/` before `deploy/up.sh` runs, because the rename leaves them behind and the launcher reads them beside the script. Keep the modes and owners of `secrets/`. Set the `RELEASE_COMPONENTS` repository variable to name `factory/metrics` in place of `factory/github-metrics`.
 
 ## Service configuration
 
