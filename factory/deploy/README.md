@@ -40,7 +40,9 @@ Each 30-second pass writes `prd.json` after `applied_url`, the `dqt` agent's `GE
 
 ## Break-glass
 
-Run `tbhbdev-deploy break-glass CONFIG.json ENVIRONMENT COMPONENT IMAGE REASON` on the machine that serves locks, with the `promote` configuration. `ENVIRONMENT` is `dqt` or `prd`, `COMPONENT` is a key of `components`, and `IMAGE` ends in `@sha256:` and a digest. It signs a lock for that one component and creates `hold-ENVIRONMENT`, so promote stops replacing the lock. It also appends the time, operator, environment, component, image and reason to `break-glass.jsonl` in `dir`. It never requests the releases list. Delete the hold after the backport. The [runbook](../../docs/runbooks/break-glass-deploy.md) has the steps.
+Run `tbhbdev-deploy break-glass CONFIG.json ENVIRONMENT COMPONENT IMAGE REASON` on the machine that serves locks, with the `promote` configuration. `ENVIRONMENT` is `dqt` or `prd`, `COMPONENT` is a key of `components`, and `IMAGE` ends in `@sha256:` and a digest.
+
+The command signs a lock for that one component and creates `hold-ENVIRONMENT`, so promote stops replacing the lock. It appends the time, operator, environment, component, image and reason to `break-glass.jsonl` in `dir`, and it never requests the releases list. Delete the hold after the backport. The [runbook](../../docs/runbooks/break-glass-deploy.md) has the steps.
 
 ```sh
 bazelisk test //factory/deploy/cmd/tbhbdev-deploy:tbhbdev-deploy_test

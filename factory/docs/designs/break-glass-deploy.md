@@ -16,7 +16,7 @@ decisions_open: 0
 
 ## Problem
 
-The pull request and release workflows run on Temporal, and they deploy the `factory/workflows` container. A defect in the PR workflow blocks its own fix, and the deploy agents never receive a lock for it.
+The pull request and release workflows run on Temporal, and they deploy the `factory/workflows` container. A defect in the PR workflow blocks its own fix.
 
 ## Release path and the break-glass path
 
@@ -26,11 +26,11 @@ The break-glass path skips the first two steps. The operator supplies an image r
 
 ## Who runs it, what it takes, what it leaves
 
-- **Who:** the operator, on the machine that serves locks, as the account that can read the lock-signing key. No other account can sign.
-- **What it takes:** the promote configuration file, the environment (`dqt` or `prd`), a component name from that file, an image reference pinned with `@sha256:`, and a reason in words.
-- **What it leaves:** a line in `break-glass.jsonl` in the lock directory with the time, the operator, the environment, the component, the image and the reason. It also creates `hold-ENVIRONMENT` holding the same line, so `promote` stops replacing that environment's lock. The operator deletes the hold after the backport lands, and promotion resumes from the newest releases.
+- **Who:** the operator runs it on the machine that serves locks, from the account that can read the lock-signing key.
+- **What it takes:** the promote configuration file, the environment (`dqt` or `prd`) and a component name from that file. It also takes an image reference pinned with `@sha256:`, plus a reason in words.
+- **What it leaves:** a line in `break-glass.jsonl` in the lock directory that records the time, the operator, the environment, the component, the image, and the reason. It also creates `hold-ENVIRONMENT` with a copy of that line, so `promote` stops replacing that environment's lock. After the backport merges, the operator deletes the hold and promotion resumes from the newest releases.
 
-The lock names only the one component. Agents skip the components a lock leaves out, so nothing else changes.
+A break-glass lock covers one component. Agents skip the components a lock leaves out, so nothing else changes.
 
 ## Faults tree
 
