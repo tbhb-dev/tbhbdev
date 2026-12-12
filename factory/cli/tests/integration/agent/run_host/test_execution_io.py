@@ -87,6 +87,7 @@ def test_execute_records_slot_refusal(
 
     assert host_execution.execute(run, "example") == rc
     assert run.files.path("exit_code").read_text() == f"{rc}\n"
+    assert run.files.path("phase").read_text() == "ended"
     assert run.files.path("log").read_text() == f"run refused: {message}\n"
     assert not run.files.path("launched").exists()
 
