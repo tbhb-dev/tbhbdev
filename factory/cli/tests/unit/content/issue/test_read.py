@@ -90,13 +90,8 @@ def test_assigns_missing_org_id(
         if "page: issues(" in query:
             return {"data": {"repository": {"page": _page([_node(84)])}}}
         if "organization(" in query:
-            return {
-                "data": {
-                    "organization": {
-                        "issueFields": {"nodes": [{"id": "F", "name": "ID"}]}
-                    }
-                }
-            }
+            fields = {"nodes": [{"id": "F", "name": "ID"}]}
+            return {"data": {"organization": {"issueFields": fields}}}
         assigned.append(variables)
         return {"data": {"setIssueFieldValue": {"issue": {"id": "Issue_84"}}}}
 
@@ -110,20 +105,13 @@ def test_assigns_missing_org_id(
 def test_incomplete_on_id_and_inline_failures(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    n_bad = _node(
-        86,
-        fields=_page(
-            [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000086"}]
-        ),
-        labels=None,
-    )
+    id86 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000086"}
+    n_bad = _node(86, fields=_page([id86]), labels=None)
 
     def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
         if "page: issues(" in query:
             return {"data": {"repository": {"page": _page([_node(84), n_bad])}}}
-        if "organization(" in query:
-            return {"data": {"organization": {"issueFields": {"nodes": []}}}}
-        return {}
+        return {"data": {"organization": {"issueFields": {"nodes": []}}}}
 
     code, result = _run(monkeypatch, capsys, graphql)
     assert code == 2
