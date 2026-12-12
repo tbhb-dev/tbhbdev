@@ -21,8 +21,17 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     healthcheck:
-      # Only the server and its files, so a rollback to an older image passes.
-      test: [CMD, /bin/busybox, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/version.json"]
+      # Healthy when `current` names this image's digest and port 3000 serves the files. The test
+      # is inline, so it also runs in an older image. An image that doesn't publish leaves `current`
+      # on the other release, so it fails instead of passing while Caddy serves that release.
+      test:
+        - CMD
+        - /bin/busybox
+        - sh
+        - -c
+        - >-
+          [ "$$(/bin/busybox readlink /sites/factory/current)" = "$${IMAGE##*@sha256:}" ] &&
+          /bin/busybox wget -q -O /dev/null http://127.0.0.1:3000/version.json
       interval: 30s
       timeout: 5s
       retries: 3
