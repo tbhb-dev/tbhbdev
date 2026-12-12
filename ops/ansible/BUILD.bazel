@@ -125,6 +125,7 @@ ansible_syntax_check_test(
         "playbooks/ops-tbhbdev.yml",
         "playbooks/postgres-proof.yml",
         "playbooks/postgres.yml",
+        "playbooks/pull-linux.yml",
         "playbooks/registry-proof.yml",
         "playbooks/registry.yml",
         "playbooks/retire-temporal-worker.yml",
