@@ -116,11 +116,10 @@ def test_run_heartbeat_falls_back_to_unknown_build_identity(
     timer = threading.Timer(0.05, os.kill, args=(os.getpid(), signal.SIGINT))
     timer.start()
     try:
-        assert (
-            command.main(["run", "heartbeat", "--interval", "60"], "tbhbdev loops") == 0
-        )
+        code = command.main(["run", "heartbeat", "--interval", "60"], "tbhbdev loops")
     finally:
         timer.cancel()
+    assert code == 0
     assert json.loads(capsys.readouterr().out.splitlines()[0])["build"] == "unknown"
 
 
