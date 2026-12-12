@@ -12,7 +12,7 @@
     "dependency-cruiser": "18.9.0",
     "eslint": "10.16.0",
     "eslint-plugin-sonarjs": "4.2.3",
-    "eslint-plugin-storybook": "11.0.2",
+    "eslint-plugin-storybook": "11.0.3",
     "knip": "6.53.0",
     "pnpm": "12.27.0",
     "typescript": "6.0.3",
