@@ -14,7 +14,6 @@ from tbhbdev import command as command_registry
 from tbhbdev.command_table import Command, CommandTable
 lazy from tbhbdev import (
     cue_runtime,
-    issue,
     secret,
     telemetry,
     version,
@@ -22,6 +21,7 @@ lazy from tbhbdev import (
 lazy from tbhbdev.admin import command as admin_command
 lazy from tbhbdev.agent.bundle import stamp
 lazy from tbhbdev.bazel import wrapper as bazel_wrapper
+lazy from tbhbdev.issue import command as issue_command
 lazy from tbhbdev.run_telemetry import tool_calls
 lazy from tbhbdev.session_archive import fetch
 
@@ -36,7 +36,7 @@ TOOLS: MutableMapping[str, Tool] = CommandTable(
         "admin": lambda: admin_command.main,
         "bazel-wrapper": lambda: bazel_wrapper.main,
         "cue": lambda: cue_runtime.main,
-        "issue": lambda: issue.main,
+        "issue": lambda: issue_command.main,
         "secret": lambda: secret.main,
         "session-archive": lambda: fetch.main,
         "tool-call": lambda: tool_calls.main,

@@ -360,7 +360,7 @@ def test_writer_rejects_invalid_routing(
         monkeypatch.delenv("TBHBDEV_ISSUE_WRITER", raising=False)
     else:
         monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", writer)
-    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True)
+    client = mocker.patch("tbhbdev.issue.command.GitHubClient", autospec=True)
 
     assert cli.main(["issue", "reopen", issue_id, *flags]) == 64
     assert error in capsys.readouterr().err
@@ -456,7 +456,7 @@ def test_vault_refuses_text_before_writing(
     verb, field, vale_refusal = case
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
-    vale = mocker.patch("tbhbdev.issue_title.refuse_vale", autospec=True)
+    vale = mocker.patch("tbhbdev.issue.title.refuse_vale", autospec=True)
     scan = mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
     guard = vale if vale_refusal else scan
     guard.side_effect = issues.Refused("Issue text refused.")
@@ -482,9 +482,13 @@ def test_github_close_dry_run_validates_without_patching(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    client = mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True
+    ).return_value
     client.rest.return_value = {"state": "open"}
-    close_issue = mocker.patch("tbhbdev.issue.content.close_issue", autospec=True)
+    close_issue = mocker.patch(
+        "tbhbdev.issue.command.content.close_issue", autospec=True
+    )
     issue_id = "example/demo#2"
 
     command = ["issue", "update", issue_id, "--state", "closed", "--dry-run"]
@@ -526,13 +530,17 @@ def test_writer_selects_one_store(
     monkeypatch.setenv("TBHBDEV_ISSUE_STORE", str(tmp_path))
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "vault")
     mocker.patch("tbhbdev.content.issues.scan_secrets", autospec=True)
-    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    client = mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True
+    ).return_value
     mocker.patch("tbhbdev.content.issue_client.audit", autospec=True)
-    mocker.patch("tbhbdev.issue_title.visibility", autospec=True, return_value="PUBLIC")
-    mocker.patch("tbhbdev.issue_title.content.check_text", autospec=True)
-    mocker.patch("tbhbdev.issue_title.pr_prose.lint", autospec=True, return_value=[])
+    mocker.patch("tbhbdev.issue.title.visibility", autospec=True, return_value="PUBLIC")
+    mocker.patch("tbhbdev.issue.title.content.check_text", autospec=True)
+    mocker.patch("tbhbdev.issue.title.pr_prose.lint", autospec=True, return_value=[])
     comment = mocker.patch(
-        "tbhbdev.issue.content.add_comment", autospec=True, return_value={"id": 7}
+        "tbhbdev.issue.command.content.add_comment",
+        autospec=True,
+        return_value={"id": 7},
     )
     client.rest.return_value = {"state": "closed"}
     command = ["issue", verb, issue_id, *flags]
@@ -577,9 +585,11 @@ def test_github_title_update_refuses_a_vale_error_before_any_request(
     mocker: MockerFixture,
 ) -> None:
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    client = mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True
+    ).return_value
     lint = mocker.patch(
-        "tbhbdev.issue_title.pr_prose.lint",
+        "tbhbdev.issue.title.pr_prose.lint",
         autospec=True,
         return_value=[(1, "vale Vale.Avoid: do not use this")],
     )
@@ -597,9 +607,11 @@ def test_github_title_update_refuses_when_vale_cannot_run(
     mocker: MockerFixture,
 ) -> None:
     monkeypatch.setenv("TBHBDEV_ISSUE_WRITER", "github")
-    client = mocker.patch("tbhbdev.issue.GitHubClient", autospec=True).return_value
+    client = mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True
+    ).return_value
     mocker.patch(
-        "tbhbdev.issue_title.pr_prose.lint",
+        "tbhbdev.issue.title.pr_prose.lint",
         autospec=True,
         side_effect=SystemExit("no vale"),
     )

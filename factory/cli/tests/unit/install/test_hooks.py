@@ -59,8 +59,16 @@ def test_every_command_is_marked_and_runs_tbhbdev_from_path() -> None:
             )
     assert every
     for text in every:
-        assert text.startswith("tbhbdev ")
+        assert text.startswith(("tbhbdev ", "tbhbdev-next guard memory "))
         assert text.endswith(f" {hooks.MARK}")
+
+
+def memory(harness: str, timeout: int) -> JSON:
+    return {
+        "type": "command",
+        "command": f"tbhbdev-next guard memory {harness} {hooks.MARK}",
+        "timeout": timeout,
+    }
 
 
 def test_claude_hooks() -> None:
@@ -139,6 +147,10 @@ def test_claude_hooks() -> None:
                     {"type": "command", "command": hooks.command("guard-agent-model")}
                 ],
             },
+            {
+                "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+                "hooks": [memory("claude", 10)],
+            },
         ],
         "PostToolUse": [
             {"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash", "hooks": [record]},
@@ -194,6 +206,10 @@ def test_codex_hooks() -> None:
             {"matcher": "^(Bash|shell)$", "hooks": [one("guard-op")]},
             {"matcher": "apply_patch", "hooks": [one("guard-op")]},
             {"matcher": "^Bash$", "hooks": [one("guard-gh-config-dir")]},
+            {
+                "matcher": "^(apply_patch|Bash|shell)$",
+                "hooks": [memory("codex", 600)],
+            },
         ],
     }
 
@@ -291,6 +307,14 @@ def test_agy_hooks() -> None:
                 }
             ],
         },
+        "tbhbdev-memory": {
+            "PreToolUse": [
+                {
+                    "matcher": f"run_command|add_ad_hoc_note|{edits}",
+                    "hooks": [memory("antigravity", 30)],
+                }
+            ],
+        },
         "tbhbdev-scripts": {
             "PreToolUse": [
                 {
@@ -368,3 +392,26 @@ def test_private_run_hooks_record_sessions_and_guard_git_hooks() -> None:
             "hooks": [{"type": "command", "command": hooks.command("guard-gh-poll")}],
         }
     ]
+
+
+@pytest.mark.parametrize("harness", ["claude", "codex"])
+def test_the_memory_guard_joins_other_hooks_and_a_rerun_replaces_it(
+    harness: str,
+) -> None:
+    theirs: JSON = {"type": "command", "command": "theirs"}
+    old: JSON = {
+        "model": "x",
+        "hooks": {"PreToolUse": [{"matcher": "Write", "hooks": [theirs]}]},
+    }
+    once = settings.merged_config(harness, old)
+    again = settings.merged_config(harness, once)
+    assert again == once
+    assert once["model"] == "x"
+    groups = cast("dict[str, list[JSON]]", once["hooks"])["PreToolUse"]
+    assert groups[0] == {"matcher": "Write", "hooks": [theirs]}
+    guards = [
+        g
+        for g in groups
+        if any("guard memory" in cast("str", h["command"]) for h in g["hooks"])  # type: ignore[attr-defined]
+    ]
+    assert len(guards) == 1

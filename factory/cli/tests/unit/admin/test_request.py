@@ -129,7 +129,7 @@ def fake(tmp_path: Path, config_file: Path) -> Fake:
         (
             "PATCH",
             "/repos/tbhb-dev/widget",
-            {"visibility": "public"},
+            {"visibility": "internal"},
             "public_visibility",
         ),
         ("GET", "/graphql", None, "endpoint_denied"),
@@ -294,9 +294,12 @@ def test_failures_are_safe(
     assert entry["status"] is None
 
 
-def test_dry_run(fake: Fake) -> None:
+@pytest.mark.parametrize(
+    ("method", "body"), [("GET", None), ("PATCH", {"visibility": "public"})]
+)
+def test_dry_run(fake: Fake, method: str, body: object) -> None:
     assert request.call(
-        fake.runtime, "GET", "/repos/tbhb-dev/widget", None, "test", dry_run=True
+        fake.runtime, method, "/repos/tbhb-dev/widget", body, "test", dry_run=True
     ) == (0, "")
     assert fake.reads == fake.requests == []
 

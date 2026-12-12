@@ -36,6 +36,26 @@ def test_archive_only_patch_is_allowed() -> None:
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
+        ("POST", "/orgs/tbhb-dev/repos", {"name": "widget", "visibility": "public"}),
+        ("POST", "/orgs/tbhb-dev/repos", {"name": "widget", "private": False}),
+        ("POST", "/orgs/tbhb-dev/repos", {"name": "widget"}),
+        ("PATCH", "/repos/tbhb-dev/widget", {"visibility": "public"}),
+        ("PATCH", "/REPOS/TBHB-DEV/%77idget/", {"visibility": "Public"}),
+        ("PATCH", "/repos/tbhb-dev/other", {"private": False}),
+    ],
+)
+def test_repository_visibility_allowed(method: str, path: str, body: object) -> None:
+    assert rules.check(method, path, body) == rules.Decision(
+        allowed=True,
+        code="allowed",
+        path=rules.normalize(path),
+        permission="administration",
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
         ("PATCH", "/repos/tbhb-dev/widget", {"archived": False}),
         ("PATCH", "/repos/tbhb-dev/widget", {"archived": "true"}),
         ("PATCH", "/repos/tbhb-dev/widget", {"archived": 1}),

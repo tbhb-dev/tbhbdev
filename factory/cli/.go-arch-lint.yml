@@ -53,16 +53,17 @@ components:
   hookio: {in: internal/hookio}
   main: {in: cmd/tbhbdev-next}
   memory: {in: internal/domain/memory}
+  pr: {in: internal/domain/pr}
   releaseverify: {in: cmd/releaseverify}
   repo: {in: internal/domain/repo}
   worktree: {in: internal/adapters/worktree}
 
 deps:
   agent: {mayDependOn: [agent]}
-  cli: {mayDependOn: [cli, contentports, worktree], canUse: [cobra, support, support_digest]}
+  cli: {mayDependOn: [cli, cmdguard, contentports, worktree], canUse: [cobra, support, support_digest]}
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
-  cmdguard: {mayDependOn: [cmdguard, hookio, memory]}
+  cmdguard: {mayDependOn: [cmdguard, hookio]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
   cmdpr: {mayDependOn: [cmdpr, contentports], canUse: [cobra, content]}
   cmdrelease: {mayDependOn: [cmdrelease, contentports], canUse: [cobra, content]}
@@ -73,11 +74,12 @@ deps:
   e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
   githubcontent: {mayDependOn: [githubcontent, contentports], canUse: [content, github, github_support]}
-  githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}
+  githubrepo: {mayDependOn: [githubrepo, repo, pr], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   hookio: {mayDependOn: [hookio]}
   main: {mayDependOn: [main, cli]}
   memory: {mayDependOn: [memory]}
+  pr: {mayDependOn: [pr]}
   releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
   worktree: {mayDependOn: [worktree], canUse: [testscript, testkit]}

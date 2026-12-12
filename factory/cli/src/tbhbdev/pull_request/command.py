@@ -45,6 +45,7 @@ from tbhbdev.pull_request.tools import (
     GITLEAKS,
     SCC,
 )
+from tbhbdev.pull_request.update_branch import update_branch
 from tbhbdev.support import preflight_gate
 
 
@@ -155,6 +156,7 @@ def main(
         "ready": ready,
         "rebase": rebase,
         "reopen": reopen,
+        "update-branch": update_branch,
     }
     if args.command == "retitle":
         by_pr["retitle"] = partial(retitle, title=args.title)

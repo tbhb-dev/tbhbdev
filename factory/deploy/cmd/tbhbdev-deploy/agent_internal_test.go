@@ -15,6 +15,44 @@ import (
 	"testing"
 )
 
+func TestApplyDatabase(t *testing.T) {
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	migration := "compose -f db.yaml up --exit-code-from db --no-deps db"
+	check := "compose -f db.yaml run --rm --no-deps check"
+	failed := errors.New("container exited with status 1")
+	for _, tc := range []struct {
+		name    string
+		fail    string
+		want    []string
+		wantErr error
+	}{
+		{"success", "", []string{migration, check}, nil},
+		{"migration fails", migration, []string{migration}, failed},
+		{"check fails", check, []string{migration, check}, failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			a := agent{
+				config: config{Compose: map[string]string{"db": "db.yaml"}},
+				docker: func(ref string, args ...string) ([]byte, error) {
+					if ref != image {
+						t.Errorf("Docker image = %q, want %q", ref, image)
+					}
+					call := strings.Join(args, " ")
+					calls = append(calls, call)
+					if slices.Contains(args, "--wait") || call == tc.fail {
+						return nil, failed
+					}
+					return nil, nil
+				},
+			}
+			if err := a.apply("db", image); !errors.Is(err, tc.wantErr) || !slices.Equal(calls, tc.want) {
+				t.Fatalf("apply() = %v, calls = %q, want %v and %q", err, calls, tc.wantErr, tc.want)
+			}
+		})
+	}
+}
+
 func TestRollout(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	image := "test/image@sha256:" + strings.Repeat("a", 64)

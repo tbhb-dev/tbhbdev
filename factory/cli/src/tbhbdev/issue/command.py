@@ -14,24 +14,19 @@ from tempfile import TemporaryDirectory
 from typing import NoReturn, cast, override
 from uuid import uuid4
 
-from tbhbdev import (
-    issue_check,
-    issue_edit,
-    issue_help,
-    issue_ids,
-    issue_import,
-    issue_move_touches,
-    issue_record_audit,
-    issue_rehearse,
-    issue_status,
-    issue_title,
-    userconfig,
-)
+from tbhbdev import issue_check, issue_import, issue_status, userconfig
 from tbhbdev.content import issue_client as client
 from tbhbdev.content import issues as content
 from tbhbdev.content import vet as content_vet
 from tbhbdev.content.issue import plans, read, relations, restore
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
+from tbhbdev.issue import edit as issue_edit
+from tbhbdev.issue import help as issue_help
+from tbhbdev.issue import ids as issue_ids
+from tbhbdev.issue import move_touches as issue_move_touches
+from tbhbdev.issue import record_audit as issue_record_audit
+from tbhbdev.issue import rehearse as issue_rehearse
+from tbhbdev.issue import title as issue_title
 from tbhbdev.support import locks
 from tbhbdev.userconfig_model import ConfigError
 lazy from tbhbdev.content.issue import read_snapshot, ruling
