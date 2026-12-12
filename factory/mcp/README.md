@@ -19,7 +19,7 @@ Processes with one key share the cursor under a lock on the state file (mode 060
 Each notification appends a send row (time, key hash, class, every id) to the shared send log.
 
 `internal/debounce` is the batching core of the events toolset. `Batcher.Add` groups events by repository, item, and kind.
-A batch goes out after 10 seconds of quiet, or 60 seconds after its first event. The batcher holds at most 1000 open keys. A new key past that sends the oldest batch.
+A batch goes out after 10 seconds of quiet, or 60 seconds after its first event. The `Batcher` holds at most 1000 open keys. A new key past that sends the oldest batch.
 A window of 0 and a closed pull request go out at once and send the key's open batch first. A batch lists up to 50 earlier events and counts the rest.
 `Cursor` never passes the first event of an open batch. Callers pass the time in, so tests use a fake clock.
 The NATS consumer, the tools, the `awrel` import and `check_delivery` follow in a later change.
