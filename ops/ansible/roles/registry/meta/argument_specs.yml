@@ -44,6 +44,13 @@ argument_specs:
         type: str
         required: true
         description: Name of the Service, which the certificate covers.
+      registry_loopback_port:
+        type: int
+        required: false
+        default: 5443
+        description: >-
+          Port on the host's 127.0.0.1 that reaches the registry. The role also maps registry_domain
+          to 127.0.0.1 in /etc/hosts, so the host reaches its own registry as registry_domain:<port>.
       registry_acme_email:
         type: str
         required: true

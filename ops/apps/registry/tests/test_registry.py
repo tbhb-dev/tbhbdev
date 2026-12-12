@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -112,6 +113,27 @@ def test_the_compose_file_pins_digests_and_limits_the_registry() -> None:
     assert zot["cap_drop"] == ["ALL"]
     assert "ports" not in zot
     assert compose["services"]["lego"]["profiles"] == ["cert"]
+
+
+def test_the_host_reaches_the_registry_on_a_loopback_port_under_its_own_name() -> None:
+    compose = yaml.safe_load(_render("compose.yaml.j2", registry_loopback_port=5444))
+    # zot shares the sidecar's network, so the sidecar publishes the port, on loopback only.
+    assert compose["services"]["tailscale"]["ports"] == ["127.0.0.1:5444:5000"]
+    assert json.loads(_render("zot.json.j2"))["http"]["port"] == "5000"
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    (task,) = (t for t in tasks if "/etc/hosts" in str(t))
+    hosts = task["ansible.builtin.lineinfile"]
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    env.filters["regex_escape"] = re.escape
+    line = env.from_string(hosts["line"]).render(VARS)
+    regexp = env.from_string(hosts["regexp"]).render(VARS)
+    assert line.split()[:2] == ["127.0.0.1", "registry.example.invalid"]
+    # A line that maps the name elsewhere is replaced; other names are left alone.
+    assert re.search(regexp, "100.64.0.9\tregistry.example.invalid\n")
+    assert re.search(regexp, "100.64.0.9 registry.example.invalid")
+    assert not re.search(regexp, "100.64.0.9 other-registry.example.invalid")
+    assert not re.search(regexp, "100.64.0.9 registry.example.invalid.test")
+    assert not re.search(regexp, "127.0.0.1 localhost")
 
 
 def test_lego_uses_the_v5_cli_with_a_separate_data_mount() -> None:
@@ -279,3 +301,80 @@ def test_the_renewal_restarts_the_registry_only_when_the_certificate_changed(
     again = tmp_path / "again"
     again.mkdir()
     assert _renew(again, issued="old") == ["compose --profile cert run --rm lego"]
+
+
+def test_the_proof_play_reaches_the_registry_through_the_loopback_endpoint() -> None:
+    (play,) = yaml.safe_load(PROOF.read_text())
+    endpoint = play["vars"]["registry_proof_endpoint"]
+    assert endpoint.startswith("{{ registry_domain }}:")
+    # The play does not load the role defaults, so its fallback port has to match.
+    assert f"default({DEFAULTS['registry_loopback_port']})" in endpoint
+    # Every request names the endpoint; none reaches registry_domain on port 443.
+    requests = [
+        t
+        for t in _proof_tasks()
+        if "ansible.builtin.command" in t or "ansible.builtin.uri" in t
+    ]
+    body = yaml.safe_dump(requests) + play["vars"]["registry_proof_repository"]
+    assert "registry_domain" not in body
+    assert body.count("registry_proof_endpoint") >= 4
+
+
+def _login_failure(stderr: str) -> str:
+    (play,) = yaml.safe_load(PROOF.read_text())
+    (check,) = (
+        t for t in _proof_tasks() if t["name"] == "Require the login to succeed"
+    )
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    env.filters["regex_search"] = lambda text, pattern: (
+        m.group(0) if (m := re.search(pattern, text)) else None
+    )
+    login = {"rc": 1, "stderr": stderr}
+    context = (
+        {"registry_domain": "registry.example.invalid", "registry_loopback_port": 5443}
+        | {"registry_proof_login": login}
+        | {
+            k: v
+            for k, v in play["vars"].items()
+            if k.startswith("registry_proof_login")
+        }
+    )
+    # Render the vars the way Ansible does: each one is a template of the others.
+    for _ in range(3):
+        for key in (
+            "registry_proof_endpoint",
+            "registry_proof_login_cause_pattern",
+            "registry_proof_login_cause",
+        ):
+            context[key] = env.from_string(play["vars"][key]).render(context)
+    return env.from_string(check["ansible.builtin.assert"]["fail_msg"]).render(context)
+
+
+def test_a_failed_login_names_the_cause_and_never_the_password() -> None:
+    (login,) = (t for t in _proof_tasks() if t["name"] == "Log in as the push user")
+    assert login["no_log"] is True
+    assert login["failed_when"] is False
+    assert login["register"] == "registry_proof_login"
+    secret = "hunter2-secret"
+    resolver = (
+        'Error response from daemon: Get "https://registry.example.invalid:5443/v2/": '
+        f"dial tcp: lookup registry.example.invalid on 1.1.1.1:53: no such host\n{secret}"
+    )
+    message = _login_failure(resolver)
+    assert message == (
+        "docker login to registry.example.invalid:5443 failed (exit 1): "
+        "lookup registry.example.invalid on 1.1.1.1:53: no such host"
+    )
+    status = _login_failure(
+        "Error response from daemon: login attempt to https://x/v2/ failed with "
+        f"status: 401 Unauthorized\n{secret}"
+    )
+    assert status.endswith("(exit 1): status: 401")
+    refused = _login_failure(
+        "Error response from daemon: Get https://x/v2/: dial tcp 127.0.0.1:5443: "
+        f"connect: connection refused\n{secret}"
+    )
+    assert refused.endswith("dial tcp 127.0.0.1:5443: connect: connection refused")
+    unknown = _login_failure(f"something unexpected {secret}")
+    assert "no known cause" in unknown
+    assert all(secret not in m for m in (message, status, refused, unknown))
