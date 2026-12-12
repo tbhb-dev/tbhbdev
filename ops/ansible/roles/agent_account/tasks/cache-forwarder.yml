@@ -14,7 +14,7 @@
 - name: cache-forwarder | Install the Linux forwarder
   when: ansible_facts.system == 'Linux'
   block:
-    - name: bazel-cache-forwarder | Install the Linux forwarder user unit
+    - name: cache-forwarder | Install the Linux forwarder user unit
       ansible.builtin.template:
         src: cache-forwarder.service.j2
         dest: "{{ agent_account_home }}/.config/systemd/user/bazel-cache-forwarder.service"
@@ -23,7 +23,7 @@
         mode: '0644'
       notify: Restart the Bazel cache forwarder
 
-    - name: bazel-cache-forwarder | Enable and start the Linux forwarder
+    - name: cache-forwarder | Enable and start the Linux forwarder
       become: true
       become_user: agent
       environment:
