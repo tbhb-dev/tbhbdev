@@ -1,15 +1,16 @@
-"""The driver entry point for a bundled agent launch."""
+"""Launch a bundled agent run in process or from the command line."""
 
 import argparse
 import json
 import sys
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from importlib import metadata as pkg
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from tbhbdev import secrets, telemetry, userconfig
 from tbhbdev.agent import (
+    admission,
     cli_bundle,
     design_context,
     metadata,
@@ -23,6 +24,7 @@ from tbhbdev.agent.driver import launch as driver_launch
 from tbhbdev.agent.launch import ship, usage
 from tbhbdev.agent.launch.decisions import bootstrap
 from tbhbdev.agent.launch.decisions import launch as plan
+from tbhbdev.agent.launch.decisions.launch import LaunchOptions
 from tbhbdev.agent.model import OS, Invalid, Profile, Settings
 from tbhbdev.agent.run_host.publication import REVIEW_RESERVE, SLOT_FULL
 from tbhbdev.config import agent as config
@@ -38,7 +40,16 @@ _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
 _EXTRA = ("--unsandboxed", "--schema", "--variant", "--role", "--job-kind")
 _REFUSED_EXITS = {SLOT_FULL: "slot-full", REVIEW_RESERVE: "reserve"}
 _NO_HOST = 3
-_REFUSALS = (userconfig.ConfigError, OSError, ValueError, pkg.PackageNotFoundError)
+
+type LaunchOutcome = Literal["started", "adopted", "wait", "refused", "failed"]
+
+
+@dataclass(frozen=True)
+class LaunchResult:
+    outcome: LaunchOutcome
+    exit_code: int
+    run: Run | None = None
+    error: Exception | None = None
 
 
 def duration(text: str) -> int:
@@ -74,7 +85,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     return p
 
 
-def _refuse_host_names(args: argparse.Namespace, loaded: Settings) -> None:
+def _refuse_host_names(args: LaunchOptions, loaded: Settings) -> None:
     known = settings.known_host_names(loaded)
     if host_names.contains_host_name(args.name, known):
         message = "run name contains a host name"
@@ -108,9 +119,7 @@ def _scan_config(profile: Profile) -> source.ScanConfig:
     return scan
 
 
-def _admit(
-    loaded: Settings, args: argparse.Namespace, run: Run, deadline: float
-) -> None:
+def _admit(loaded: Settings, args: LaunchOptions, run: Run, deadline: float) -> None:
     host, run.admission = hosts.admit_launch_host(loaded, args, run, deadline)
     if host is not run.host:
         # A host filled during the review lookup; the resolved commit stays.
@@ -124,23 +133,17 @@ def _admit(
         driver_launch.launch_attributes(run)
 
 
-def _execute(args: argparse.Namespace) -> int:
-    loaded = settings.load()
-    _refuse_host_names(args, loaded)
-    plan.check_steer(args)
-    plan.check_repo(args)
-    if args.profile == "review" and not args.ref:
-        args.ref = "HEAD"
-    args.attr = reviews.with_brief_name(args.attr, args.profile, args.prompt_file)
+def _execute(loaded: Settings, args: LaunchOptions) -> LaunchResult:
+    attrs = reviews.with_brief_name(list(args.attr), args.profile, args.prompt_file)
     chosen = None
     if args.host is None:
         wait = time.monotonic() + loaded.launch_wait_seconds
         chosen, _ = hosts.launch_host(loaded, args, None, wait, heal=False)
     run = driver_launch.prepare(loaded, args, host=chosen)
-    run.request = plan.with_attributes(run.request, args.attr)
+    run.request = plan.with_attributes(run.request, attrs)
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
-    if review:
+    if review and args.ref is not None:
         # The run host's account can't read a private repository; this one can.
         listed = plan.COMMIT.fullmatch(args.ref) is None
         refs = driver_launch.listing(run.request.repo, args.ref) if listed else ""
@@ -159,6 +162,8 @@ def _execute(args: argparse.Namespace) -> int:
     _admit(loaded, args, run, deadline)
     telemetry.attributes(**hosts.reading_attributes(run.admission))
     with metadata.launch_lock():
+        if (existing := metadata.lookup(loaded, run.name)) is not None:
+            return LaunchResult("adopted", 0, existing)
         if review:
             reviews.refuse_live_duplicate(loaded, run)
         reviews.refuse_live_duplicate_build(loaded, run)
@@ -185,33 +190,73 @@ def _execute(args: argparse.Namespace) -> int:
         metadata.archive_metadata(metadata.metadata_path(run.name), run.started)
         raise
     except ssh.TransportError as exc:
-        return startup.start_error(loaded, run, exc)
+        return LaunchResult("failed", startup.start_error(loaded, run, exc), run)
     try:
-        return startup.poll_launch(loaded, run, deadline)
+        code = startup.poll_launch(loaded, run, deadline)
     except transport.CollisionError:
         metadata.not_owner(run)
     except ssh.TransportError:
-        return startup.unconfirmed(loaded, run, "unreachable")
+        code = startup.unconfirmed(loaded, run, "unreachable")
+    if code == 0:
+        return LaunchResult("started", code, run)
+    outcome = "wait" if code in _REFUSED_EXITS else "failed"
+    return LaunchResult(outcome, code, run)
+
+
+def launch(options: LaunchOptions) -> LaunchResult:
+    """Start a run or adopt the coordinator record already using its key."""
+    try:
+        if dispatch.refuse_while_stopped() is not None:
+            return LaunchResult("refused", 1)
+        loaded = settings.load()
+        _refuse_host_names(options, loaded)
+        existing = metadata.lookup(loaded, options.name)
+        if existing is not None:
+            return LaunchResult("adopted", 0, existing)
+        plan.check_steer(options)
+        plan.check_repo(options)
+        if options.profile == "review" and not options.ref:
+            options = replace(options, ref="HEAD")
+        result = _execute(loaded, options)
+    except hosts.NoHostError as exc:
+        return LaunchResult("wait", _NO_HOST, error=exc)
+    except ValueError as exc:
+        retry = isinstance(exc, admission.SlotFullError) or (
+            isinstance(exc, hosts.RefusalError)
+            and exc.reason in {"load", "memory", "pressure"}
+        )
+        return LaunchResult("wait" if retry else "refused", 1, error=exc)
+    except (userconfig.ConfigError, OSError, pkg.PackageNotFoundError) as exc:
+        return LaunchResult("failed", 1, error=exc)
+    if reason := _REFUSED_EXITS.get(result.exit_code):
+        telemetry.attributes(
+            **{
+                "tbhb.agent.outcome": "refused",
+                "tbhb.agent.reason": reason,
+            }
+        )
+    elif result.outcome != "adopted":
+        telemetry.attributes(
+            **{"tbhb.agent.outcome": "ok" if result.exit_code == 0 else "failed"}
+        )
+    return result
 
 
 def main(argv: list[str], prog: str) -> int:
     args = arguments.parse(build_parser(prog), argv)
     if isinstance(args, int):
         return args
-    try:
-        stopped = dispatch.refuse_while_stopped()
-        result = _execute(args) if stopped is None else stopped
-    except hosts.NoHostError as exc:
-        print(f"{prog}: {exc}", file=sys.stderr)
-        return _NO_HOST
-    except _REFUSALS as exc:
-        raise Invalid(str(exc)) from exc
-    if stopped is None:
-        outcome = {"tbhb.agent.outcome": "ok" if result == 0 else "failed"}
-        if result in _REFUSED_EXITS:
-            outcome = {
-                "tbhb.agent.outcome": "refused",
-                "tbhb.agent.reason": _REFUSED_EXITS[result],
-            }
-        telemetry.attributes(**outcome)
-    return result
+    args.attr = tuple(args.attr)
+    args.fetch_ref = tuple(args.fetch_ref)
+    result = launch(LaunchOptions(**vars(args)))
+    if result.outcome == "adopted":
+        message = (
+            "run metadata already exists. "
+            f"Run `tbhbdev agent clean --force {args.name}`"
+        )
+        raise Invalid(message)
+    if result.exit_code == _NO_HOST and result.error is not None:
+        print(f"{prog}: {result.error}", file=sys.stderr)
+    elif result.error is not None:
+        raise Invalid(str(result.error)) from result.error
+    return result.exit_code

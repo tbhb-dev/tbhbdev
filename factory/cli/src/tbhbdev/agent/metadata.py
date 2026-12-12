@@ -2,6 +2,7 @@
 
 import json
 import os
+import tempfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,10 +39,14 @@ def save(run: Run) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     path.parent.chmod(0o700)
     record = record_fields(run)
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w") as output:
+    with tempfile.NamedTemporaryFile(
+        mode="w", dir=path.parent, delete_on_close=False
+    ) as output:
         json.dump(record, output)
         output.write("\n")
+        output.flush()
+        # Publish a complete record without replacing another launch's claim.
+        os.link(output.name, path)
 
 
 def load(settings: Settings, name: str, *, archived: Path | None = None) -> Run:
@@ -53,6 +58,14 @@ def load(settings: Settings, name: str, *, archived: Path | None = None) -> Run:
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         message = f"{path}: invalid run metadata"
         raise Invalid(message) from exc
+
+
+def lookup(settings: Settings, run_key: str) -> Run | None:
+    """Find the current coordinator record under this run key."""
+    try:
+        return load(settings, run_key)
+    except FileNotFoundError:
+        return None
 
 
 @contextmanager

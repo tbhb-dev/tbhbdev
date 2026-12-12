@@ -7,37 +7,16 @@ import pytest
 from tbhbdev.agent.launch.decisions import launch
 from tbhbdev.agent.model import Harness, Invalid, Profile
 from tbhbdev.identity.models import AGY_MODELS
-from tbhbdev.testing.builders.agent import LINUX, settings
+from tbhbdev.testing.builders.agent import settings
 from tbhbdev.testing.builders.driver_run import BUILD
 
 CONFIG = settings()
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
-@pytest.mark.parametrize(
-    ("existing_name", "ref", "message"),
-    [
-        (
-            "example",
-            None,
-            ("run metadata already exists. Run `tbhbdev agent clean --force example`"),
-        ),
-        (
-            None,
-            "main",
-            (
-                "--ref applies only to a review or read run. "
-                "For a build run use --fetch-ref REF --start-ref REF"
-            ),
-        ),
-    ],
-)
-def test_check_refuses(
-    existing_name: str | None, ref: str | None, message: str
-) -> None:
-    with pytest.raises(Invalid) as caught:
-        launch.check(BUILD, CONFIG, LINUX, existing_name=existing_name, ref=ref)
-    assert str(caught.value) == message
+def test_build_refuses_a_review_ref() -> None:
+    with pytest.raises(Invalid, match="--ref applies only to a review or read run"):
+        launch.check(BUILD, CONFIG, ref="main")
 
 
 @pytest.mark.parametrize("profile", [None, "Primary", "primary"])
@@ -45,27 +24,27 @@ def test_profile(profile: str | None) -> None:
     run = dataclasses.replace(
         BUILD, harness=Harness.CLAUDE, reason="example", claude_profile=profile
     )
-    assert launch.check(
-        run, CONFIG, LINUX, existing_name=None, ref=None
-    ) == dataclasses.replace(run, claude_profile="primary")
+    assert launch.check(run, CONFIG, ref=None) == dataclasses.replace(
+        run, claude_profile="primary"
+    )
 
 
 def test_unknown_profile() -> None:
     run = dataclasses.replace(BUILD, harness=Harness.CLAUDE, claude_profile="Missing")
     with pytest.raises(Invalid, match="claude profile 'Missing' isn't defined"):
-        launch.check(run, CONFIG, LINUX, existing_name=None, ref=None)
+        launch.check(run, CONFIG, ref=None)
 
 
 def test_review_requires_a_ref() -> None:
     run = dataclasses.replace(BUILD, profile=Profile.REVIEW)
     with pytest.raises(Invalid, match="a review run needs --ref"):
-        launch.check(run, CONFIG, LINUX, existing_name=None, ref=None)
+        launch.check(run, CONFIG, ref=None)
 
 
 def test_review_ref_allowed() -> None:
     run = dataclasses.replace(BUILD, profile=Profile.REVIEW, commit=COMMIT)
-    assert launch.check(run, CONFIG, LINUX, existing_name=None, ref="topic") == run
-    assert launch.check(BUILD, CONFIG, LINUX, existing_name=None, ref=None) == BUILD
+    assert launch.check(run, CONFIG, ref="topic") == run
+    assert launch.check(BUILD, CONFIG, ref=None) == BUILD
 
 
 @pytest.mark.parametrize(
@@ -144,4 +123,4 @@ def test_ref_branch_and_tag_may_share_a_commit() -> None:
 
 def test_a_read_run_needs_no_ref_and_pins_a_commit() -> None:
     run = dataclasses.replace(BUILD, profile=Profile.READ, commit="0" * 40)
-    assert launch.check(run, CONFIG, LINUX, existing_name=None, ref=None) == run
+    assert launch.check(run, CONFIG, ref=None) == run

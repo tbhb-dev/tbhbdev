@@ -19,9 +19,6 @@ from tbhbdev.agent.launch.decisions import launch as plan
 from tbhbdev.agent.launch.decisions.hosts import select_host
 from tbhbdev.agent.launch.decisions.launcher import check as check_launcher
 from tbhbdev.agent.launch.decisions.metadata import Run, check_name
-from tbhbdev.agent.metadata import (
-    metadata_path,
-)
 from tbhbdev.agent.model import Invalid, Profile
 from tbhbdev.agent.worktree import errors as worktree_errors
 from tbhbdev.support import process, ssh
@@ -29,6 +26,7 @@ from tbhbdev.support import process, ssh
 if TYPE_CHECKING:
     import argparse
 
+    from tbhbdev.agent.launch.decisions.launch import LaunchOptions
     from tbhbdev.agent.model import Host, Settings
 
 
@@ -107,7 +105,10 @@ def run_slug(name: str, run_id: str) -> str:
 
 
 def prepare(
-    settings: Settings, args: argparse.Namespace, *, host: Host | None = None
+    settings: Settings,
+    args: LaunchOptions | argparse.Namespace,
+    *,
+    host: Host | None = None,
 ) -> Run:
     check_name(args.name)
     if host is None:
@@ -117,13 +118,7 @@ def prepare(
     if reviewer:
         check_launcher(launched_by[0])
     run = plan.launch_request(settings, args, host)
-    run = plan.check(
-        run,
-        settings,
-        host,
-        existing_name=args.name if metadata_path(args.name).exists() else None,
-        ref=args.ref,
-    )
+    run = plan.check(run, settings, ref=args.ref)
     usage.check_launch_usage(run)
     result = Run(
         args.name,

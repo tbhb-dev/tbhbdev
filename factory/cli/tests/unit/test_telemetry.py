@@ -534,9 +534,10 @@ def test_resolver_failure_preserves_launch(
     capsys: pytest.CaptureFixture[str],
     outcome: int,
 ) -> None:
-    def launch(*_args: object) -> int:
+    def launch(*_args: object) -> launch_command.LaunchResult:
         print("launch")  # noqa: T201 -- exercise the CLI's standard output
-        return outcome
+        status = "failed" if outcome else "started"
+        return launch_command.LaunchResult(status, outcome)
 
     monkeypatch.setattr(telemetry, "_resolve_settings", broken)
     monkeypatch.setattr(agent_settings, "load", settings)

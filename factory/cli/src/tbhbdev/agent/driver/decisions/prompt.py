@@ -13,6 +13,8 @@ from tbhbdev.support import preflight_policy
 if TYPE_CHECKING:
     import argparse
 
+    from tbhbdev.agent.launch.decisions.launch import LaunchOptions
+
 
 COMMAND_ARGS = r"[^`\n;&|]*"
 
@@ -298,7 +300,7 @@ def check_schema(schema: str) -> None:
 # against these: CI checks commit messages and runs gitleaks on every PR. A run
 # that follows such a brief is caught only after it commits or pushes. Undo:
 # revert the merge of #732 (18d13220).
-def check_brief(prompt: str, args: argparse.Namespace) -> list[str]:
+def check_brief(prompt: str, args: LaunchOptions | argparse.Namespace) -> list[str]:
     check_secret(prompt, "brief")
     pinned_refs = (args.ref,) if args.ref and args.ref.startswith("refs/") else ()
     available_refs = [*args.fetch_ref, *pinned_refs]

@@ -6,7 +6,7 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from tbhbdev.agent import process_group, runfiles, transport
+from tbhbdev.agent import metadata, process_group, runfiles, transport
 from tbhbdev.agent.decisions import run_state
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.decisions.runfiles_names import END_FIELD_BYTES, END_FIELDS
@@ -178,7 +178,12 @@ def process_lost(settings: Settings, run: Run, reading: transport.Reading) -> bo
     ) and transport.log_idle(settings, run.host, (run.name, run.owner))
 
 
-def status(settings: Settings, run: Run, *, as_json: bool = False) -> int:
+def status(settings: Settings, run_key: str, *, as_json: bool = False) -> int:
+    run = metadata.lookup(settings, run_key)
+    if run is None:
+        return status_local(
+            runfiles.RunFiles(metadata.directory(), run_key), as_json=as_json
+        )
     try:
         reading = transport.read(
             settings,
@@ -188,6 +193,8 @@ def status(settings: Settings, run: Run, *, as_json: bool = False) -> int:
             end_fields=as_json,
         )
         dead = process_lost(settings, run, reading)
+    except transport.CollisionError:
+        metadata.not_owner(run)
     except ssh.TransportError:
         if as_json:
             _print_json(run.name, "unknown", "unknown", dict.fromkeys(END_FIELDS))
@@ -295,3 +302,16 @@ def kill(settings: Settings, run: Run) -> int:
         message = f"{run.name}: session still exists; return code left to run-host"
         raise Invalid(message)
     return 0
+
+
+def stop(settings: Settings, run_key: str) -> None:
+    """Stop the run owned by this key, raising if the stop cannot be confirmed."""
+    run = metadata.lookup(settings, run_key)
+    if run is None:
+        files = runfiles.RunFiles(metadata.directory(), run_key)
+        kill_local(files, settings.launch_wait_seconds)
+        return
+    try:
+        kill(settings, run)
+    except transport.CollisionError:
+        metadata.not_owner(run)

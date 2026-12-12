@@ -27,7 +27,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent:lifecycle",
         "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent:runfiles",
         "//factory/cli/src/tbhbdev/agent:transport",
     ],
 )
@@ -36,7 +35,10 @@ cli_py_library(
     name = "hosts",
     srcs = ["hosts.py"],
     imports = ["../../.."],
-    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:metadata"],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:launch",
+        "//factory/cli/src/tbhbdev/agent/launch/decisions:metadata",
+    ],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":version_heal",
@@ -55,6 +57,7 @@ cli_py_library(
     name = "inputs",
     srcs = ["inputs.py"],
     imports = ["../../.."],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent/launch/decisions:launch"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":version_heal",
@@ -86,7 +89,6 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/src/tbhbdev:telemetry",
-        "//factory/cli/src/tbhbdev/agent:metadata",
         "//factory/cli/src/tbhbdev/agent:model",
         "//factory/cli/src/tbhbdev/agent/decisions:repo",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_shell",

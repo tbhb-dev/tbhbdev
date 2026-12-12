@@ -301,10 +301,14 @@ def test_status_json_of_an_unreachable_host_has_empty_fields(
     }
 
 
-def test_kill_host_rc(remote: Remote) -> None:
+@pytest.mark.parametrize("in_process", [False, True])
+def test_kill_host_rc(remote: Remote, in_process: bool) -> None:
     assert launch(remote) == 0
     remote.configure(kill_rc="143\n")
-    assert command("kill") == 0
+    if in_process:
+        assert lifecycle.stop(CONFIG, "sample") is None
+    else:
+        assert command("kill") == 0
     assert (remote.state / "sample.exit_code").read_text() == "143\n"
     assert not (remote.state / "sample.exit_code.pending").exists()
     assert not any(

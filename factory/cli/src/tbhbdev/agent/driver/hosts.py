@@ -16,6 +16,7 @@ from tbhbdev.support import ssh
 if TYPE_CHECKING:
     import argparse
 
+    from tbhbdev.agent.launch.decisions.launch import LaunchOptions
     from tbhbdev.agent.launch.decisions.metadata import Run
     from tbhbdev.agent.model import OS, Host, Settings
 
@@ -168,7 +169,7 @@ def _read(
 def usable_hosts(
     settings: Settings,
     system: OS,
-    args: argparse.Namespace,
+    args: LaunchOptions | argparse.Namespace,
     deadline: float,
     *,
     exclude: str | None = None,
@@ -181,7 +182,7 @@ def usable_hosts(
 def rank_hosts(
     settings: Settings,
     eligible: list[Host],
-    args: argparse.Namespace,
+    args: LaunchOptions | argparse.Namespace,
     deadline: float,
     *,
     heal: bool,
@@ -240,7 +241,7 @@ def rank_hosts(
 
 def _no_host(
     settings: Settings,
-    args: argparse.Namespace,
+    args: LaunchOptions | argparse.Namespace,
     causes: list[str],
     refusal: Probe | None,
 ) -> NoHostError:
@@ -263,7 +264,7 @@ def _no_host(
 
 def select_launch_host(
     settings: Settings,
-    args: argparse.Namespace,
+    args: LaunchOptions | argparse.Namespace,
     deadline: float,
     *,
     heal: bool = True,
@@ -296,12 +297,12 @@ def check_slot(settings: Settings, run: Run, deadline: float) -> None:
         min(30, deadline - time.monotonic()),
     ):
         message = f"{run.host.name}: no free slot"
-        raise Invalid(message)
+        raise admission.SlotFullError(message)
 
 
 def check_named_host(
     settings: Settings,
-    args: argparse.Namespace,
+    args: LaunchOptions | argparse.Namespace,
     run: Run,
     deadline: float,
     *,
@@ -348,7 +349,7 @@ def reading_attributes(
 
 def launch_host(
     settings: Settings,
-    args: argparse.Namespace,
+    args: LaunchOptions | argparse.Namespace,
     run: Run | None,
     deadline: float,
     *,
@@ -372,7 +373,10 @@ def launch_host(
 
 
 def admit_launch_host(
-    settings: Settings, args: argparse.Namespace, run: Run, deadline: float
+    settings: Settings,
+    args: LaunchOptions | argparse.Namespace,
+    run: Run,
+    deadline: float,
 ) -> tuple[Host, limits.AdmissionReading | None]:
     """Admit the launch host without healing; an automatic pick may be replaced.
 

@@ -15,8 +15,10 @@ from tbhbdev.agent.model import Invalid
 if TYPE_CHECKING:
     import argparse
 
+    from tbhbdev.agent.launch.decisions.launch import LaunchOptions
 
-def checked_prompt(args: argparse.Namespace) -> str:
+
+def checked_prompt(args: LaunchOptions | argparse.Namespace) -> str:
     prompt = Path(args.prompt_file).read_text()
     if not prompt and version_heal.retrying():
         message = f"{args.prompt_file}: brief is empty after the driver restarted"
@@ -33,7 +35,7 @@ def checked_prompt(args: argparse.Namespace) -> str:
     return prompt
 
 
-def checked_schema(args: argparse.Namespace) -> str | None:
+def checked_schema(args: LaunchOptions | argparse.Namespace) -> str | None:
     if args.schema is None:
         return None
     schema = Path(args.schema).read_text()

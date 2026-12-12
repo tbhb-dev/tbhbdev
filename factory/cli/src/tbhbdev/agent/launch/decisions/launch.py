@@ -1,12 +1,13 @@
 """Plan and validate launch requests from the available facts."""
 
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from tbhbdev.agent.decisions import request
 from tbhbdev.agent.launch.decisions.launcher import is_reviewer
 from tbhbdev.agent.model import (
+    OS,
     Harness,
     Invalid,
     Profile,
@@ -26,20 +27,46 @@ COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 CLAUDE_MODEL = "claude-"
 
 
+@dataclass(frozen=True, kw_only=True)
+class LaunchOptions:
+    """Coordinator launch inputs. The run name is its stable key."""
+
+    name: str
+    prompt_file: str
+    model: str
+    effort: str
+    profile: str
+    host: str | None = None
+    os: OS = OS.LINUX
+    repo: str | None = None
+    ref: str | None = None
+    start_ref: str | None = None
+    reason: str | None = None
+    claude_profile: str | None = None
+    unsandboxed: str | None = None
+    schema: str | None = None
+    variant: str | None = None
+    role: str | None = None
+    job_kind: str | None = None
+    allow_non_gemini: bool = False
+    ignore_limits: bool = False
+    steer: bool = False
+    harness: str | None = None
+    fetch_ref: tuple[str, ...] = ()
+    attr: tuple[str, ...] = ()
+    expect_commit: bool | None = None
+    account: str | None = None
+    timeout: int | None = None
+    class_: str | None = None
+    worker_workflow: str | None = None
+
+
 def check(
     run: RunRequest,
     settings: Settings,
-    _host: Host,
     *,
-    existing_name: str | None,
     ref: str | None,
 ) -> RunRequest:
-    if existing_name is not None:
-        message = (
-            "run metadata already exists. "
-            f"Run `tbhbdev agent clean --force {existing_name}`"
-        )
-        raise Invalid(message)
     if ref is not None and run.profile is Profile.BUILD:
         message = (
             "--ref applies only to a review or read run. "
@@ -91,7 +118,7 @@ def resolve_ref(ref: str, text: str) -> str:
     return commits.pop()
 
 
-def harness_for(args: argparse.Namespace) -> Harness:
+def harness_for(args: LaunchOptions | argparse.Namespace) -> Harness:
     """The harness named by --harness, else Claude for a claude-* model, else Codex."""
     if args.harness is not None:
         return Harness(args.harness)
@@ -123,7 +150,7 @@ def agy_timeout(settings: Settings, harness: Harness, profile: Profile) -> int |
     return settings.agy_timeout_seconds
 
 
-def check_steer(args: argparse.Namespace) -> None:
+def check_steer(args: LaunchOptions) -> None:
     if args.steer and (harness_for(args), args.profile, args.schema) != (
         Harness.CODEX,
         Profile.BUILD,
@@ -133,7 +160,7 @@ def check_steer(args: argparse.Namespace) -> None:
         raise Invalid(message)
 
 
-def check_repo(args: argparse.Namespace) -> None:
+def check_repo(args: LaunchOptions) -> None:
     """Refuse a repository option on a scratch run, and a repository run without one."""
     if args.profile != Profile.SCRATCH:
         if not args.repo:
@@ -148,7 +175,7 @@ def check_repo(args: argparse.Namespace) -> None:
         raise Invalid(message)
 
 
-def check_options(args: argparse.Namespace, profile: Profile) -> bool:
+def check_options(args: LaunchOptions | argparse.Namespace, profile: Profile) -> bool:
     if profile is Profile.REVIEW and args.expect_commit is not None:
         message = "request expect_commit applies only to a build run"
         raise Invalid(message)
@@ -174,7 +201,7 @@ def with_attributes(run: RunRequest, items: list[str]) -> RunRequest:
 
 
 def launch_request(
-    settings: Settings, args: argparse.Namespace, host: Host
+    settings: Settings, args: LaunchOptions | argparse.Namespace, host: Host
 ) -> RunRequest:
     harness = harness_for(args)
     profile = Profile(args.profile)

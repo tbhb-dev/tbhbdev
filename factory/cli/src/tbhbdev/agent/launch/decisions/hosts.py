@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from tbhbdev.agent.model import Settings
 
 
-def select_host(settings: Settings, name: str, account: str | None) -> Host:
+def select_host(settings: Settings, name: str | None, account: str | None) -> Host:
     for host in settings.hosts:
         if host.name == name:
             chosen = host.account if account is None else account

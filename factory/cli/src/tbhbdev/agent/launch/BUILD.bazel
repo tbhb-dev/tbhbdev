@@ -32,6 +32,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev:secrets",
         "//factory/cli/src/tbhbdev:telemetry",
         "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev/agent:admission",
         "//factory/cli/src/tbhbdev/agent:cli_bundle",
         "//factory/cli/src/tbhbdev/agent:design_context",
         "//factory/cli/src/tbhbdev/agent:metadata",

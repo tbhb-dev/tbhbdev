@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev import telemetry
 from tbhbdev.agent import lifecycle as life
-from tbhbdev.agent import metadata, runfiles, transport
+from tbhbdev.agent import metadata, transport
 from tbhbdev.agent.cleanup import clean, clean_archived, keep
 from tbhbdev.agent.driver import version_heal
 from tbhbdev.agent.driver.inspection import export_patch, inspect
@@ -52,11 +52,16 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
     version_heal.reset()
     if args.verb == "heal":
         return version_heal.heal_hosts(settings, args.hosts)
+    if args.verb == "kill":
+        life.stop(settings, args.name)
+        return 0
+    if args.verb == "status":
+        return life.status(settings, args.name, as_json=args.json)
     try:
         run = metadata.load(settings, args.name)
     except FileNotFoundError as missing:
         return dispatch_without_record(settings, args, missing)
-    verbs = {"wait": life.wait, "kill": life.kill, "keep": keep}
+    verbs = {"wait": life.wait, "keep": keep}
     try:
         if args.verb == "diff" and args.patch:
             result = export_patch(run)
@@ -68,8 +73,6 @@ def dispatch(settings: Settings, args: argparse.Namespace) -> int:
             result = 0
         elif args.verb == "send":
             result = send(settings, run, args.message)
-        elif args.verb == "status":
-            result = life.status(settings, run, as_json=args.json)
         else:
             result = verbs[args.verb](settings, run)
     except transport.CollisionError:
@@ -84,11 +87,6 @@ def dispatch_without_record(
     match args.verb:
         case "clean":
             return clean_archived(settings, args.name, force=args.force)
-        case "kill" | "status":
-            files = runfiles.RunFiles(metadata.directory(), args.name)
-            if args.verb == "kill":
-                return life.kill_local(files, settings.launch_wait_seconds)
-            return life.status_local(files, as_json=args.json)
         case "send":
             message = f"{args.name}: unknown run"
             raise Invalid(message) from None

@@ -597,7 +597,8 @@ def test_launch_starts_once_the_stop_switch_is_removed(
 ) -> None:
     stop_switch.parent.mkdir()
     stop_switch.touch()
-    execute = mocker.patch.object(command, "_execute", autospec=True, return_value=0)
+    execute = mocker.patch.object(command, "_execute", autospec=True)
+    execute.return_value = command.LaunchResult("started", 0)
     assert command.main(launch_argv(brief), PROG) == 1
     execute.assert_not_called()
     stop_switch.unlink()
@@ -612,7 +613,7 @@ def test_launch_refuses_when_the_stop_switch_cannot_be_read(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     stop_switch.parent.write_text("a file, so the switch's folder is not one")
-    execute = mocker.patch.object(command, "_execute", autospec=True, return_value=0)
+    execute = mocker.patch.object(command, "_execute", autospec=True)
     assert command.main(launch_argv(brief), PROG) == 1
     assert "can't be read" in capsys.readouterr().err
     execute.assert_not_called()
