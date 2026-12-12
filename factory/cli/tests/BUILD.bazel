@@ -150,7 +150,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:command",
         "//factory/cli/src/tbhbdev/agent:run_stop_hook",
         "//factory/cli/src/tbhbdev/agent:ssh_serve",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/build_launch:brief",
         "//factory/cli/src/tbhbdev/gh_app:command",
         "//factory/cli/src/tbhbdev/guard:agent_model",
