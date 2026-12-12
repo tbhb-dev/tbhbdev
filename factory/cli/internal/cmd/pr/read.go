@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"iter"
 
 	"github.com/spf13/cobra"
 	"go.tbhb.dev/tbhbdev/factory/content/ref"
@@ -16,12 +15,6 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/repo"
 )
-
-// PullReader reads pull requests and yields open ones without prefetching later pages.
-type PullReader interface {
-	PullRequest(ctx context.Context, owner, repo string, number int) (contentports.PullView, error)
-	OpenPullRequests(ctx context.Context, owner, repo, author, label string) iter.Seq2[contentports.PullSummary, error]
-}
 
 func viewCommand(ctx context.Context, deps Deps) *cobra.Command {
 	cmd := new(cobra.Command)
@@ -36,7 +29,7 @@ func viewCommand(ctx context.Context, deps Deps) *cobra.Command {
 			return err
 		}
 
-		view, err := deps.Reader.PullRequest(ctx, pull.Repo.Owner, pull.Repo.Name, pull.Number)
+		view, err := deps.PullRequest(ctx, pull.Repo.Owner, pull.Repo.Name, pull.Number)
 		if err != nil {
 			return fmt.Errorf("read pull request %d: %w", pull.Number, err)
 		}
@@ -84,7 +77,7 @@ func listCommand(ctx context.Context, deps Deps) *cobra.Command {
 
 		rows := make([]contentports.PullSummary, 0)
 
-		for pull, readErr := range deps.Reader.OpenPullRequests(ctx, owner, name, *author, *label) {
+		for pull, readErr := range deps.OpenPullRequests(ctx, owner, name, *author, *label) {
 			if readErr != nil {
 				return fmt.Errorf("list open pull requests: %w", readErr)
 			}

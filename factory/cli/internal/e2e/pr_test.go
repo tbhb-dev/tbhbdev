@@ -67,15 +67,17 @@ func TestPullRequestReads(t *testing.T) {
 
 		return nil
 	}, func(context.Context) (string, error) { return "test-token", nil })
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || client == nil {
+		t.Fatalf("build GitHub client: %v", err)
+
+		return
 	}
 
 	var out bytes.Buffer
 
 	var deps pr.Deps
 
-	deps.Reader, deps.Stdout = client, &out
+	deps.PullRequest, deps.OpenPullRequests, deps.Stdout = client.PullRequest, client.OpenPullRequests, &out
 
 	for _, testCase := range []struct {
 		want string

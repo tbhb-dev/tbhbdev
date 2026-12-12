@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -39,14 +40,15 @@ var ErrBranch = errors.New("--head must name the branch to open")
 // the kinds it needs. Open returns the courier that opens a pull request from head into base, and
 // OpenedBy is the value of the Opened-by line, which is empty when the opener has no root session.
 type Deps struct {
-	Writer   write.Writer
-	Courier  write.Courier
-	Open     func(head, base string) write.Courier
-	Audit    write.Audit
-	Stdin    io.Reader
-	Stdout   io.Writer
-	Reader   PullReader
-	OpenedBy string
+	Writer           write.Writer
+	Courier          write.Courier
+	Open             func(head, base string) write.Courier
+	Audit            write.Audit
+	Stdin            io.Reader
+	Stdout           io.Writer
+	PullRequest      func(context.Context, string, string, int) (contentports.PullView, error)
+	OpenPullRequests func(context.Context, string, string, string, string) iter.Seq2[contentports.PullSummary, error]
+	OpenedBy         string
 }
 
 // Command builds the pull request group without making requests.
