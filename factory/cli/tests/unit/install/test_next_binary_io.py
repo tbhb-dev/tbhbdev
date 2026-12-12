@@ -121,6 +121,48 @@ def test_install_skips_an_unreachable_release(
     assert not gh_shim.bin_dir().exists()
 
 
+def test_install_fails_on_a_missing_release_and_keeps_the_binary(
+    world: World, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del world
+    path = gh_shim.bin_dir() / "tbhbdev-next"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"old")
+    request = httpx2.Request("GET", MANIFEST_URL)
+    mocker.patch.object(
+        next_binary,
+        "fetch",
+        autospec=True,
+        side_effect=httpx2.HTTPStatusError(
+            "404", request=request, response=httpx2.Response(404, request=request)
+        ),
+    )
+
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 1
+
+    assert "release file missing" in capsys.readouterr().err
+    assert path.read_bytes() == b"old"
+
+
+def test_install_skips_a_server_error(
+    world: World, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del world
+    request = httpx2.Request("GET", MANIFEST_URL)
+    mocker.patch.object(
+        next_binary,
+        "fetch",
+        autospec=True,
+        side_effect=httpx2.HTTPStatusError(
+            "503", request=request, response=httpx2.Response(503, request=request)
+        ),
+    )
+
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
+
+    assert "skipped" in capsys.readouterr().err
+
+
 def test_fetch_returns_the_bytes_of_a_successful_response(
     mocker: MockerFixture,
 ) -> None:
