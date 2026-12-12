@@ -49,16 +49,16 @@ A lock file stops overlapping runs. After 20 minutes the timer stops the run and
 
 ## Host variables for the local plays
 
-Each `converge-<class>` play targets `localhost`, so no controller inventory supplies host variables. The play loads them from a `host_vars` file in the pulled clone, selected by the host's own name. The deployment-specifics document, kept outside this repository, gives the values per host. Every role in the set needs its required options there. For example, `agent_reconverge` requires `agent_reconverge_clone`, the path of the agent-config clone relative to the account home, and has no default. A play checks the required options first. A host without its file ends the run with a failure result before any role runs, so a missing variable shows in the failed-run alert and doesn't surface as a role error halfway through.
+Each `converge-<class>` play targets `localhost`, so no controller inventory supplies host variables. The play loads them from a `host_vars` file in the pulled clone, chosen by the host's own name. The deployment-specifics document, kept outside this repository, gives the values per host. Every role in the set gets its required options from that file. The `agent_reconverge` role, for one, requires `agent_reconverge_clone`, the path of the agent-config clone relative to the account home, and has no default. A first task in the play asserts the required options. A host without its file ends the run with a failure result before any role runs, and the failed-run alert reports it.
 
 ## Signer trust for root
 
-`ansible-pull` runs as root, and `--verify-commit` checks the signature against root's keyring, not the agent account's. Two kinds of signed object reach a host:
+`ansible-pull` runs as root, and `--verify-commit` checks the signature against root's keyring, not the agent account's. Signed objects of two kinds reach a host.
 
-- **A merge on `main`.** GitHub signs merges with an OpenPGP key. The signing role configures agents to sign with SSH keys, which `--verify-commit` can't check against a keyring. So the run needs GitHub's public key in root's keyring, and the pulled `main` tip must be a merge commit that GitHub made.
-- **The `converged-<class>` tag.** The promotion step signs it with the promotion key. The run needs that public key in root's keyring too.
+- **A merge on `main`.** GitHub signs merges with an OpenPGP key. The signing role configures agents to sign with SSH keys, which `--verify-commit` can't check against a keyring. So root's keyring needs GitHub's public key, and the pulled `main` tip must be a merge commit that GitHub made.
+- **The `converged-<class>` tag.** The promotion step signs it with the promotion key, which root's keyring needs as well.
 
-A bootstrap step imports both public keys into root's keyring on each host before the first pull timer is enabled. The role that installs the timer then keeps the keys in place on every run. The keys come from this repository, with their fingerprints pinned in the role defaults, so a host never fetches trust from the network at run time. A run whose commit isn't signed by one of these keys fails and applies nothing. Rotating a key is a Change that adds the new key first and removes the old key after every host has run clean.
+A bootstrap step imports both public keys into root's keyring on each host before the first pull timer is enabled. The role that installs the timer keeps the keys in place on every run. The keys come from this repository, with their fingerprints pinned in the role defaults, so a host never fetches trust from the network at run time. A run whose commit isn't signed by one of these keys fails and applies nothing. Rotating a key is a Change: it adds the new key first and removes the old key after every host has run clean.
 
 ## Which ref a host pulls
 
