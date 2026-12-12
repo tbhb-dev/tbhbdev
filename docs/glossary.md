@@ -39,7 +39,7 @@ This glossary defines core terms used across `tbhb-dev/tbhbdev`.
 | Term | Definition |
 | --- | --- |
 | Affected tests | The `affected-tests` preflight stage that runs the Bazel test targets affected by changes on the current branch. |
-| Brief | A structured task specification (`type: Brief`) given to a build or research agent, including scope (`Touches`) and verification criteria. |
+| Brief | A structured task specification (`type: Brief`) given to a build or research agent, including a suggested list of paths (`Touches`) and verification criteria. |
 | Frontmatter | The YAML metadata block at the top of repository Markdown files, validated against `lib/rules/docs/schemas/frontmatter.schema.json`. |
 | Gazelle | The Bazel BUILD file generator checked via `bazelisk run //:gazelle` and the `gazelle` preflight stage. |
 | Harness | The agent runtime environment (such as Claude Code, Codex, or Antigravity) executing a session. |
