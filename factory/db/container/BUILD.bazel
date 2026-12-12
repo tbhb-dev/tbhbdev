@@ -23,6 +23,9 @@ oci_image(
     name = "image",
     base = "@distroless_static",
     entrypoint = ["/tbhbdev-db"],
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tbhb-dev/tbhbdev",
+    },
     tars = [":image_binary"],
     user = "65532:65532",
 )
@@ -79,6 +82,7 @@ write_file(
         "check = unittest.TestCase()",
         "check.assertEqual(config[\"Entrypoint\"], [\"/tbhbdev-db\"])",
         "check.assertEqual(config[\"User\"], \"65532:65532\")",
+        "check.assertEqual(config[\"Labels\"][\"org.opencontainers.image.source\"], \"https://github.com/tbhb-dev/tbhbdev\")",
     ],
 )
 
