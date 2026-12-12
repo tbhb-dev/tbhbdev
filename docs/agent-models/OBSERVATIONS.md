@@ -57,5 +57,5 @@ This file backs the recommendations in [README.md](README.md). Each line is one 
 
 - Mixed at splitting an oversized prose draft. It kept every moved line and both files fit the limit, but it dropped ten section anchors and added a `tags:` field. Check anchors and front matter after a split.
 - Mixed at building a scheduled settings job. Its under-400-line claim measured 411, and it missed home-directory placeholders. Check the size and the config inputs.
-- Mixed at a narrow config fix. It moved an allowlist beyond the brief, and whether that’s right is unverified. Pin the scope in the brief.
+- Mixed at a narrow config fix. It moved an allowlist beyond the brief, and whether that’s right is unverified. Treat `Touches` as a suggested list of paths and state any required limits in the brief.
 - Succeeded at adding a metric gauge with table tests and a catalog row, and its tests passed. Nobody has reviewed the diff.

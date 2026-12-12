@@ -11,6 +11,7 @@ common --repo_env=GIT_CONFIG_GLOBAL
 {% if agent_account_bazel_remote_cache %}
 common --remote_cache=https://bazel-cache.tbhb.dev
 common --credential_helper=bazel-cache.tbhb.dev={{ (agent_account_home ~ '/.config/bazel-cache/credential-helper') | quote }}
+common --remote_proxy={{ ('unix:' ~ agent_account_bazel_remote_proxy_socket) | quote }}
 common --remote_header=Bazel-Cache-Repository=tbhb-dev/tbhbdev
 common --noremote_upload_local_results
 common --remote_timeout=120
