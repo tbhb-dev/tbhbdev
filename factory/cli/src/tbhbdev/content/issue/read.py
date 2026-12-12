@@ -19,7 +19,7 @@ from tbhbdev.content.model import Refused, split_issue_record
 from tbhbdev.support import tools
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
 
     from tbhbdev.support.json import Json
 
@@ -35,10 +35,6 @@ _CONNECTION = (
 _REPOSITORY = (
     "query($owner: String!, $name: String!, %s) {"
     " repository(owner: $owner, name: $name) { %s } }"
-)
-_REPOSITORY_PAGE = _REPOSITORY % (
-    "$cursor: String",
-    _CONNECTION % ("issues", ", states: [OPEN, CLOSED]", _ISSUE_FIELDS),
 )
 _QUALIFIED_ISSUE = _REPOSITORY % (
     "$number: Int!",
@@ -60,6 +56,13 @@ _FIELD_VALUES = " ".join(
 _FIELD_KEYS = ("text", "number", "date", "selected", "multi")
 _ENDPOINT = "number repository { nameWithOwner }"
 _RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
+_COMMENT_FIELDS = "id body updatedAt"
+_TRANSITIONS = (
+    "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"
+)
+_TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
+_CLOSED_PRS = ", includeClosedPrs: true"
+_UNFETCHED = object()
 _REPO = r"[a-z0-9-]+/[a-z0-9_.-]+"
 _RUN_REF = re.compile(
     rf"(?:https://github\.com/{_REPO}/actions/runs/|\brun +)([0-9]+)\b", re.IGNORECASE
@@ -117,10 +120,45 @@ def _endpoint(value: Json) -> str:
     return f"{repo}#{number}" if repo and type(number) is int else "restricted"
 
 
+def _inventory_query(sections: Sequence[str], filters: Collection[str]) -> str:
+    fields = {"issueFieldValues": _FIELD_VALUES, "labels": "name"}
+    options = {
+        "timelineItems": _TRANSITION_TYPES,
+        "closedByPullRequestsReferences": _CLOSED_PRS,
+    }
+    parent = ""
+    if {"notes", "runs"}.intersection(sections) or {"run", "pr"}.intersection(filters):
+        fields["comments"] = _COMMENT_FIELDS
+    if "relations" in sections:
+        fields.update(dict.fromkeys(_RELATIONS, _ENDPOINT))
+        parent = f"parent {{ {_ENDPOINT} }}"
+    if "pr" in filters:
+        fields["closedByPullRequestsReferences"] = _ENDPOINT
+    if "transitions" in sections:
+        fields["timelineItems"] = _TRANSITIONS
+    # Keep each repository page small enough to include the first nested pages.
+    nested = " ".join(
+        f"{field}(first: 10{options.get(field, '')}) {{ nodes {{ {shape} }}"
+        " totalCount pageInfo { hasNextPage endCursor } }"
+        for field, shape in fields.items()
+    )
+    return _REPOSITORY % (
+        "$cursor: String",
+        _CONNECTION
+        % (
+            "issues",
+            ", states: [OPEN, CLOSED]",
+            f"{_ISSUE_FIELDS} {parent} {nested}",
+        ),
+    )
+
+
 class _GitHubReader:
-    def __init__(self) -> None:
+    def __init__(self, *, allow_missing_id: bool = False) -> None:
         self.api = GitHubClient()
         self.problems: list[str] = []
+        self.allow_missing_id = allow_missing_id
+        self.issue_nodes: dict[object, Json] = {}
 
     def fetch(self, query: str, variables: Json) -> Json:
         try:
@@ -134,13 +172,23 @@ class _GitHubReader:
             self.problems.append(f"{context}: restricted endpoint")
         return visible
 
-    def pages(self, query: str, variables: Json, root: str, context: str) -> list[Json]:
+    def pages(
+        self,
+        query: str,
+        variables: Json,
+        root: str,
+        context: str,
+        *,
+        initial: object = _UNFETCHED,
+    ) -> list[Json]:
         nodes: list[Json] = []
         cursor: str | None = None
         seen = {""}
+        page = initial
         while True:
-            response = self.fetch(query, variables | {"cursor": cursor})
-            page = _at(response, "data", root, "page")
+            if page is _UNFETCHED:
+                response = self.fetch(query, variables | {"cursor": cursor})
+                page = _at(response, "data", root, "page")
             batch, info = _at(page, "nodes"), _at(page, "pageInfo")
             if not isinstance(batch, list) or not isinstance(info, dict):
                 reason = "missing page" if cursor else "restricted or unavailable"
@@ -153,6 +201,7 @@ class _GitHubReader:
                 case {"hasNextPage": True, "endCursor": str(end)} if end not in seen:
                     seen.add(end)
                     cursor = end
+                    page = _UNFETCHED
                 case _:
                     self.problems.append(f"{context}: missing page cursor")
                     return nodes
@@ -170,6 +219,7 @@ class _GitHubReader:
             {"id": issue["node_id"]},
             "node",
             f"{issue['address']} {field}",
+            initial=self.issue_nodes.get(issue["address"], {}).get(field, _UNFETCHED),
         )
 
     def summary(self, node: Json, repo: str) -> Json:
@@ -191,7 +241,10 @@ class _GitHubReader:
                 self.problems.append(f"{address}: restricted issue field")
         identifier = _uuid(fields.get("ID"))
         if identifier is None:
-            self.problems.append(f"{address}: missing or restricted issue UUID")
+            if self.allow_missing_id and "ID" not in fields:
+                row["complete"] = False
+            else:
+                self.problems.append(f"{address}: missing or restricted issue UUID")
         return row | {
             "id": identifier,
             "repo": repo,
@@ -211,7 +264,7 @@ class _GitHubReader:
     ) -> Json:
         row["labels"] = [label["name"] for label in self.related(row, "labels", "name")]
         if ({"notes", "runs"} & set(sections)) or ({"run", "pr"} & set(filters)):
-            row["notes"] = self.related(row, "comments", "id body updatedAt")
+            row["notes"] = self.related(row, "comments", _COMMENT_FIELDS)
         if "relations" in sections:
             row["relations"] = self.relations(row)
         notes = cast("list[Json]", row.get("notes", []))
@@ -219,9 +272,8 @@ class _GitHubReader:
         if "runs" in sections or "run" in filters:
             row["runs"] = sorted(set(_RUN_REF.findall(text)))
         if "pr" in filters:
-            opts = ", includeClosedPrs: true"
             linked = self.related(
-                row, "closedByPullRequestsReferences", _ENDPOINT, options=opts
+                row, "closedByPullRequestsReferences", _ENDPOINT, options=_CLOSED_PRS
             )
             row["pull_requests"] = [_endpoint(pr) for pr in linked] + [
                 f"{repo or row['repo']}#{number}"
@@ -230,8 +282,11 @@ class _GitHubReader:
         return row
 
     def relations(self, row: Json) -> Json:
-        query = _NODE % ("", f"parent {{ {_ENDPOINT} }}")
-        node = _at(self.fetch(query, {"id": row["node_id"]}), "data", "node")
+        cached = self.issue_nodes.get(row["address"], {})
+        node: object = cached
+        if "parent" not in cached:
+            query = _NODE % ("", f"parent {{ {_ENDPOINT} }}")
+            node = _at(self.fetch(query, {"id": row["node_id"]}), "data", "node")
         parent = _at(node, "parent")
         parent_address = _endpoint(parent) if isinstance(parent, dict) else None
         relations = {
@@ -247,7 +302,11 @@ class _GitHubReader:
         return {**relations, "parent": parent_address}
 
     def summaries(
-        self, repos: Sequence[str], reference: IssueRef | str | None
+        self,
+        repos: Sequence[str],
+        reference: IssueRef | str | None,
+        sections: Sequence[str] = (),
+        filters: Collection[str] = (),
     ) -> list[Json]:
         if isinstance(reference, IssueRef):
             owner, name = reference.owner, reference.repo
@@ -259,10 +318,14 @@ class _GitHubReader:
             self.problems.append(f"{reference.issue_id}: restricted or unavailable")
             return []
         rows = []
+        query = _inventory_query(sections, filters)
         for repo in dict.fromkeys(repo.casefold() for repo in repos):
             owner, name = repo.split("/", 1)
             nodes = self.pages(
-                _REPOSITORY_PAGE, {"owner": owner, "name": name}, "repository", repo
+                query, {"owner": owner, "name": name}, "repository", repo
+            )
+            self.issue_nodes.update(
+                (f"{repo}#{node['number']}", node) for node in nodes
             )
             rows.extend(self.summary(node, repo) for node in nodes)
         return rows
@@ -315,7 +378,7 @@ def _read_github_issues(
 ) -> tuple[list[Json], list[str]]:
     """Read visible GitHub issues and report any gaps in the result."""
     reader = _GitHubReader()
-    rows = reader.summaries(repos, reference)
+    rows = reader.summaries(repos, reference, sections, filters)
     if isinstance(reference, str):
         rows = _resolve_reference(rows, reference)
         if len(rows) <= 1 and reader.problems:
