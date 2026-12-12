@@ -58,7 +58,7 @@ class Check:
     value: str
     limit: str
     repair: str = "none"
-    detail: dict[str, float | bool] | None = None
+    detail: dict[str, float | bool | str] | None = None
 
 
 def _verdict(name: str, value: str, limit: str, repair: str, *, ok: bool) -> Check:
@@ -188,13 +188,19 @@ def _probe(host: Host) -> str:
 
 def load_checks() -> list[Check]:
     """Load, swap and memory pressure, which hold the host, and its admitted runs."""
-    host, _ = _host()
+    host, memory = _host()
     text, _ = limits.split_unfit(_probe(host))  # the check writes that verdict
-    found, admitted, _ = limits.parse_probe(text)
-    if isinstance(found, str):  # an unreadable host is not a held host
-        held = Check("pressure", ok=True, value=found, limit="host limits")
+    found, admitted, recent = limits.parse_probe(text)
+    if isinstance(found, str):  # reported, but not held: the probe may be what broke
+        held = Check(
+            "pressure",
+            ok=True,
+            value=f"unreadable: {found}",
+            limit="host limits",
+            detail={"unreadable": found},
+        )
     else:
-        now = pressure.read(host, found)
+        now = pressure.read(host, found, memory, recent)
         value = (
             f"load {now.load_per_core:g}/core, swap {now.swap_used_percent:g}% used, "
             f"{now.memory_available_kib} KiB available"

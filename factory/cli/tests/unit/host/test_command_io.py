@@ -179,12 +179,29 @@ def test_pressure_holds_the_host_and_admitted_runs_do_not(
     assert hc.load_checks()[0].ok
 
 
+@pytest.mark.parametrize(
+    ("swap_used", "pressure", "held"),
+    [(100, "0", False), (0, "10", True)],
+)
+def test_host_check_agrees_with_admission_on_pressure_and_swap(
+    monkeypatch: pytest.MonkeyPatch, swap_used: int, pressure: str, held: bool
+) -> None:
+    monkeypatch.setattr(hc.settings, "load", Mock(side_effect=userconfig.ConfigError))
+    probe(monkeypatch, f"1 4 64000000 60000000 100 {swap_used} {pressure} -\n2 1\n")
+    check = hc.load_checks()[0]
+    assert check.ok is not held
+    assert check.detail
+    assert check.detail["held"] is held
+
+
 def test_an_unreadable_probe_does_not_hold_the_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(hc.settings, "load", Mock(side_effect=userconfig.ConfigError))
     probe(monkeypatch, "garbage\n")
-    assert hc.load_checks()[0].ok
+    check = hc.load_checks()[0]
+    assert check.ok
+    assert check.detail == {"unreadable": "unparsable output"}
 
 
 def test_account_and_tool_drift_are_reported(

@@ -61,11 +61,9 @@ cli_py_library(
     name = "pressure",
     srcs = ["pressure.py"],
     imports = ["../.."],
-    pyi_deps = [
-        "//factory/cli/src/tbhbdev/agent:model",
-        "//factory/cli/src/tbhbdev/agent/decisions:limits",
-    ],
+    pyi_deps = ["//factory/cli/src/tbhbdev/agent:model"],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/agent/decisions:limits"],
 )
 
 cli_py_library(
