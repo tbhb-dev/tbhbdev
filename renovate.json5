@@ -13,6 +13,41 @@
     "github>tbhb-dev/tbhbdev//lib/renovate-config/workflow.json5",
   ],
 
+  customManagers: [
+    {
+      customType: "regex",
+      description: "Codex CLI version in ops/ansible/roles/codex_cli/defaults/main.yml",
+      managerFilePatterns: ["/^ops/ansible/roles/codex_cli/defaults/main\\.yml$/"],
+      matchStrings: [
+        "(?:^|\\n)codex_cli_version:[ \\t]*(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
+      ],
+      depNameTemplate: "openai/codex",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^rust-v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "Claude Code version in ops/ansible/roles/claude_code/defaults/main.yml",
+      managerFilePatterns: ["/^ops/ansible/roles/claude_code/defaults/main\\.yml$/"],
+      matchStrings: [
+        "(?:^|\\n)claude_code_version:[ \\t]*(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
+      ],
+      depNameTemplate: "@anthropic-ai/claude-code",
+      datasourceTemplate: "npm",
+    },
+    {
+      customType: "regex",
+      description: "macOS Python standalone release tag in ops/ansible/roles/agent_reconverge/defaults/main.yml",
+      managerFilePatterns: ["/^ops/ansible/roles/agent_reconverge/defaults/main\\.yml$/"],
+      matchStrings: [
+        "https://github\\.com/astral-sh/python-build-standalone/releases/download/(?<currentValue>[0-9]{8})/",
+      ],
+      depNameTemplate: "astral-sh/python-build-standalone",
+      datasourceTemplate: "github-releases",
+      versioningTemplate: "regex:^(?<major>\\d{4})(?<minor>\\d{2})(?<patch>\\d{2})$",
+    },
+  ],
+
   packageRules: [
     // The sandbox_runtime role installs from this manifest and its lock with
     // `npm ci`, so the npm manager's bump rewrites the version and the lock's
@@ -22,7 +57,46 @@
       matchManagers: ["npm"],
       matchFileNames: ["ops/ansible/roles/sandbox_runtime/files/package.json"],
       rangeStrategy: "pin",
-      groupName: "sandbox-runtime",
+    },
+    {
+      description: "Refresh Codex CLI digests from the GitHub release API",
+      matchPackageNames: ["openai/codex"],
+      ignoreUnstable: true,
+      postUpgradeTasks: {
+        commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
+        fileFilters: ["ops/ansible/roles/codex_cli/defaults/main.yml"],
+        executionMode: "branch",
+      },
+    },
+    {
+      description: "Refresh Claude Code digests from the native release manifest",
+      matchPackageNames: ["@anthropic-ai/claude-code"],
+      postUpgradeTasks: {
+        commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
+        fileFilters: ["ops/ansible/roles/claude_code/defaults/main.yml"],
+        executionMode: "branch",
+      },
+    },
+    {
+      description: "Refresh macOS Python version, URL and digest from SHA256SUMS",
+      matchPackageNames: ["astral-sh/python-build-standalone"],
+      postUpgradeTasks: {
+        commands: ["node ops/ansible/scripts/refresh_release_digests.mjs"],
+        fileFilters: ["ops/ansible/roles/agent_reconverge/defaults/main.yml"],
+        executionMode: "branch",
+      },
+    },
+    {
+      description: "Harness pins move together after a 12-hour cooldown for human review",
+      matchPackageNames: [
+        "openai/codex",
+        "@anthropic-ai/claude-code",
+        "@anthropic-ai/sandbox-runtime",
+        "astral-sh/python-build-standalone",
+      ],
+      groupName: "harness",
+      minimumReleaseAge: "12 hours",
+      automerge: false,
       rebaseWhen: "conflicted",
     },
     {
