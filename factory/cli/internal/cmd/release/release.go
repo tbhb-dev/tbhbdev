@@ -67,13 +67,16 @@ func failure(err error) error {
 }
 
 func draft(ctx context.Context, deps Deps) *cobra.Command {
-	var repo, notes string
+	var repo, notes, commit string
 
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "draft VERSION", "Create a draft release for tag vVERSION"
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.Flags().StringVar(&repo, "repo", "", "repository as owner/name")
+	cmd.Flags().StringVar(&commit, "commit", "", "full commit the release targets")
 	cmd.Flags().StringVar(&notes, "notes", "", "release notes that name the version, by default a skeleton line")
+
+	_ = cmd.MarkFlagRequired("commit")
 
 	cmd.RunE = func(_ *cobra.Command, args []string) error {
 		owner, name, found := strings.Cut(repo, "/")
@@ -104,7 +107,7 @@ func draft(ctx context.Context, deps Deps) *cobra.Command {
 		}
 
 		reference := ref.Ref{
-			Kind: ref.Release, Repo: ref.Repo{Owner: owner, Name: name}, ID: tag, Commit: "", Path: "", Number: 0,
+			Kind: ref.Release, Repo: ref.Repo{Owner: owner, Name: name}, ID: tag, Commit: commit, Path: "", Number: 0,
 		}
 		body := "# " + tag + "\n\n" + notes + "\n"
 		patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}

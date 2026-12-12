@@ -408,7 +408,7 @@ func TestSendCreatesADraftRelease(t *testing.T) {
 	srv := newRig(t, http.StatusOK)
 
 	reference := ref.Ref{
-		Kind: ref.Release, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "v1.2.3", Commit: "", Path: "", Number: 0,
+		Kind: ref.Release, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "v1.2.3", Commit: "abc123", Path: "", Number: 0,
 	}
 	body := "# v1.2.3\n\nSkeleton release 1.2.3.\n"
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
@@ -420,7 +420,7 @@ func TestSendCreatesADraftRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := "{\"tag_name\":\"v1.2.3\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
+	want := "{\"tag_name\":\"v1.2.3\",\"target_commitish\":\"abc123\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
 	if sent := srv.sentSnapshot()["POST /repos/o/n/releases"]; sent != want {
 		t.Fatalf("sent = %q, want %q", sent, want)
 	}

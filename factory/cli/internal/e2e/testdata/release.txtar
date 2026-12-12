@@ -18,7 +18,7 @@ stdout 'draft'
 cmp stderr $WORK/empty.txt
 
 # The draft leaf runs and refuses a repository that is not owner/name before it reaches GitHub.
-! exec ../bin/tbhbdev-next release draft 1.2.3 --repo nowhere
+! exec ../bin/tbhbdev-next release draft 1.2.3 --commit abc123 --repo nowhere
 cmp stdout $WORK/empty.txt
 stderr '--repo must be owner/name'
 
