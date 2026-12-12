@@ -40,6 +40,8 @@ components:
   credential: {in: internal/adapters/credential}
   cuevet: {in: internal/adapters/cuevet}
   cmdissue: {in: internal/cmd/issue}
+  cmdmerge: {in: internal/cmd/merge}
+  cmdpr: {in: internal/cmd/pr}
   cmdreview: {in: internal/cmd/review}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
@@ -58,6 +60,8 @@ deps:
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
+  cmdmerge: {mayDependOn: [cmdmerge], canUse: [content]}
+  cmdpr: {mayDependOn: [cmdpr, contentports], canUse: [cobra, content]}
   cmdreview: {mayDependOn: [cmdreview], canUse: [content]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}

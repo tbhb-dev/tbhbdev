@@ -13,8 +13,6 @@ Both default to `.github/PULL_REQUEST_DRAFT.md`.
 `pr edit DRAFT --pr N` updates pull request N and requires the draft path.
 It reads the LLM trailers from the pull request's commits on GitHub and refuses the edit if it cannot list those commits.
 `pr ready N [N...]` marks each one ready for review, only when the pull request's GitHub author is the account the agent's own `gh` runs as.
-`pr retitle N TITLE` changes only the title of pull request N, leaving its body and labels as they were.
-It applies the title rules of `pr create` (a Conventional Commit header of at most 64 characters, and the secret scan).
 `pr rerun N` reads every page of runs for pull request N's current head commit and reruns the failed jobs of every failed run.
 Passing and unfinished runs are skipped.
 It reports an error when no failed run exists.

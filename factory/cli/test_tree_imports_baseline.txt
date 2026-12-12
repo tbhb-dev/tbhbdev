@@ -119,7 +119,6 @@ factory/cli/tests/unit/pull_request/test_ready_io.py
 factory/cli/tests/unit/pull_request/test_rebase_io.py
 factory/cli/tests/unit/pull_request/test_repository_io.py
 factory/cli/tests/unit/pull_request/test_rerun_io.py
-factory/cli/tests/unit/pull_request/test_retitle_io.py
 factory/cli/tests/unit/pull_request/test_sizing_io.py
 factory/cli/tests/unit/repo/test_bootstrap.py
 factory/cli/tests/unit/repo/test_bootstrap_create.py

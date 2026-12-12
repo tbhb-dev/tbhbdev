@@ -25,8 +25,3 @@ def test_triage_is_a_usage_error() -> None:
     with pytest.raises(SystemExit) as exit_info:
         build_parser().parse_args(["triage", "7"])
     assert exit_info.value.code == 2
-
-
-def test_retitle_reads_a_pull_request_number_and_a_title() -> None:
-    args = build_parser().parse_args(["retitle", "7", "refactor: x"])
-    assert (args.command, args.pr, args.title) == ("retitle", 7, "refactor: x")

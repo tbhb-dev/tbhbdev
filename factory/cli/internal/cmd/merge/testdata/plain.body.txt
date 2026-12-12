@@ -1,0 +1,7 @@
+Add the cache.
+
+The cache keeps the last result, so a repeat call is fast.
+
+Generated-by: claude; run=ab12
+Assisted-by: codex; run=cd34
+Opened-by: tbhb
