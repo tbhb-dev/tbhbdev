@@ -136,10 +136,28 @@ func TestBareServeAnswersVersionWithoutTemporal(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	health := 0
+
+	healthReq, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil)
+	if reqErr != nil {
+		t.Fatalf("build health request: %v", reqErr)
+	}
+
+	healthResp, doErr := http.DefaultClient.Do(healthReq)
+	if doErr == nil {
+		health = healthResp.StatusCode
+
+		_ = healthResp.Body.Close()
+	}
+
 	cancel()
 
 	if status != http.StatusOK {
 		t.Fatalf("/version answered %d, want 200", status)
+	}
+
+	if health != http.StatusOK {
+		t.Fatalf("/healthz answered %d, want 200", health)
 	}
 
 	err = <-done

@@ -179,6 +179,9 @@ func Run(ctx context.Context, options Options) error {
 	var workErr error
 
 	if options.DeploymentName == "" && options.BuildID == "" {
+		// With no worker to wait for, the HTTP server alone is the service, so it is ready once it serves.
+		running.Store(true)
+
 		workErr = await(ctx, options, served)
 	} else {
 		workErr = poll(ctx, options, &running, served)
