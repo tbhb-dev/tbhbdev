@@ -106,10 +106,11 @@ func run(t *testing.T, live *world, stdin string, args ...string) (string, error
 
 			return live
 		},
-		OpenedBy:         live.opened,
-		Audit:            write.LineSink{Out: &live.audit, Now: time.Now},
-		Stdin:            strings.NewReader(stdin),
-		Stdout:           &out,
+		OpenedBy: live.opened,
+		Audit:    write.LineSink{Out: &live.audit, Now: time.Now},
+		Stdin:    strings.NewReader(stdin),
+		Stdout:   &out,
+
 		PullRequest:      nil,
 		OpenPullRequests: nil,
 	}
