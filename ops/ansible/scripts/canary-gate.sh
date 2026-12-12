@@ -17,6 +17,15 @@ fetch_ref() {
   fi
 }
 
+class_ref() {
+  local class=$1 channel=$2
+  if [[ $class == linux ]]; then
+    printf 'refs/heads/%s\n' "$channel"
+  else
+    printf 'refs/heads/%s/%s\n' "$class" "$channel"
+  fi
+}
+
 cmd_candidate() {
   local repo=. class='' source=''
   while (($# > 0)); do
@@ -39,7 +48,8 @@ cmd_candidate() {
 
   [[ $class =~ ^[a-z0-9_-]+$ ]] || die "invalid class: ${class:-<empty>}"
   [[ -n $source ]] || die "--source is required"
-  local ref="refs/heads/${class}/candidate"
+  local ref
+  ref=$(class_ref "$class" candidate)
 
   local source_sha current_sha new_sha
   source_sha=$(git -C "$repo" rev-parse --verify "${source}^{commit}")
@@ -90,8 +100,9 @@ cmd_stable() {
 
   [[ $class =~ ^[a-z0-9_-]+$ ]] || die "invalid class: ${class:-<empty>}"
   [[ -n $log ]] || die "--log is required"
-  local candidate_ref="refs/heads/${class}/candidate"
-  local ref="refs/heads/${class}/stable"
+  local candidate_ref ref
+  candidate_ref=$(class_ref "$class" candidate)
+  ref=$(class_ref "$class" stable)
 
   local candidate_sha current_stable
   candidate_sha=$(fetch_ref "$repo" origin "$candidate_ref")
@@ -99,7 +110,7 @@ cmd_stable() {
   git -C "$repo" verify-commit "$candidate_sha" >/dev/null 2>&1 ||
     die "$candidate_ref ($candidate_sha) failed signature verification"
 
-  if ! python3 - "$candidate_sha" "$log" <<'PY'
+  if ! python3 -c '
 import json
 import sys
 
@@ -133,7 +144,7 @@ for _, _, entry in entries:
 if not eligible:
     print(f"canary-gate: {commit} has not passed two canary runs yet", file=sys.stderr)
     sys.exit(1)
-PY
+' "$candidate_sha" "$log"
   then
     echo "canary-gate: leaving $ref unmoved"
     return 0

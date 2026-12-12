@@ -229,9 +229,14 @@ def test_refusals_catch_reboots_and_cross_host_plays(tmp_path: Path) -> None:
 
 
 def _run(
-    cmd: list[str], env: dict[str, str], check: bool = True
+    cmd: list[str],
+    env: dict[str, str],
+    check: bool = True,
+    input_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, env=env, capture_output=True, text=True, check=check)
+    return subprocess.run(
+        cmd, env=env, input=input_text, capture_output=True, text=True, check=check
+    )
 
 
 def _git(repo: Path, *args: str, env: dict[str, str]) -> str:
@@ -279,7 +284,9 @@ def _init_signing_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     return remote, work, env
 
 
-def _gate(work: Path, env: dict[str, str], *args: str) -> None:
+def _gate(
+    work: Path, env: dict[str, str], *args: str, input_text: str | None = None
+) -> None:
     _run(
         [
             str(GATE_SCRIPT),
@@ -291,6 +298,7 @@ def _gate(work: Path, env: dict[str, str], *args: str) -> None:
             *args[1:],
         ],
         env,
+        input_text=input_text,
     )
 
 
@@ -313,22 +321,22 @@ def test_canary_gate_advances_candidate_forward_only_and_signed(tmp_path: Path) 
     remote, work, env = _init_signing_repo(tmp_path)
     m1 = _git(work, "rev-parse", "HEAD", env=env)
     _gate(work, env, "candidate", "--source", m1)
-    c1 = _git(remote, "rev-parse", "refs/heads/linux/candidate", env=env)
-    _git(work, "fetch", "origin", "refs/heads/linux/candidate", env=env)
+    c1 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
+    _git(work, "fetch", "origin", "refs/heads/candidate", env=env)
     _git(work, "verify-commit", c1, env=env)
     assert _git(work, "show", f"{c1}:file.txt", env=env) == "v1"
 
     m2 = _commit_main(work, "v2\n", "v2", env)
     _gate(work, env, "candidate", "--source", m2)
-    c2 = _git(remote, "rev-parse", "refs/heads/linux/candidate", env=env)
+    c2 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
     assert c2 != c1
-    _git(work, "fetch", "origin", "refs/heads/linux/candidate", env=env)
+    _git(work, "fetch", "origin", "refs/heads/candidate", env=env)
     _git(work, "verify-commit", c2, env=env)
     _git(work, "merge-base", "--is-ancestor", c1, c2, env=env)
     assert _git(work, "show", f"{c2}:file.txt", env=env) == "v2"
 
     _gate(work, env, "candidate", "--source", m2)
-    assert _git(remote, "rev-parse", "refs/heads/linux/candidate", env=env) == c2
+    assert _git(remote, "rev-parse", "refs/heads/candidate", env=env) == c2
 
 
 def test_canary_gate_promotes_stable_only_after_two_passing_runs(
@@ -337,12 +345,16 @@ def test_canary_gate_promotes_stable_only_after_two_passing_runs(
     remote, work, env = _init_signing_repo(tmp_path)
     m1 = _git(work, "rev-parse", "HEAD", env=env)
     _gate(work, env, "candidate", "--source", m1)
-    c1 = _git(remote, "rev-parse", "refs/heads/linux/candidate", env=env)
+    c1 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
     log = tmp_path / "host-pull.jsonl"
 
-    def promote(*lines: str) -> str | None:
-        log.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        _gate(work, env, "stable", "--log", str(log))
+    def promote(*lines: str, via_stdin: bool = False) -> str | None:
+        payload = "\n".join(lines) + "\n"
+        if via_stdin:
+            _gate(work, env, "stable", "--log", "-", input_text=payload)
+        else:
+            log.write_text(payload, encoding="utf-8")
+            _gate(work, env, "stable", "--log", str(log))
         res = _run(
             [
                 "git",
@@ -350,7 +362,7 @@ def test_canary_gate_promotes_stable_only_after_two_passing_runs(
                 str(remote),
                 "rev-parse",
                 "--verify",
-                "refs/heads/linux/stable",
+                "refs/heads/stable",
             ],
             env,
             check=False,
@@ -370,6 +382,6 @@ def test_canary_gate_promotes_stable_only_after_two_passing_runs(
 
     m2 = _commit_main(work, "v2\n", "v2", env)
     _gate(work, env, "candidate", "--source", m2)
-    c2 = _git(remote, "rev-parse", "refs/heads/linux/candidate", env=env)
+    c2 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
     assert promote(_entry(3, c2, changed=1), _entry(4, c2, ok=False, failed=1)) == c1
-    assert promote(_entry(5, c2, changed=1), _entry(6, c2)) == c2
+    assert promote(_entry(5, c2, changed=1), _entry(6, c2), via_stdin=True) == c2
