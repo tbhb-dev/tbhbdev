@@ -1,9 +1,9 @@
 # `host_pull`
 
-This role installs a pull wrapper, a systemd service, and an hourly timer. The unit runs the wrapper under `flock`.
+This role installs a pull wrapper, a systemd service, and a timer that fires every hour. A `flock` call wraps each run.
 
-The wrapper runs `ansible-pull -c local --full --verify-commit` against one ref: `candidate` on the canary, `stable` elsewhere. Its one vars input is `-e @<own vars file>`. The release signing key from `host_pull_signing_key` is the single key in the keyring.
+Each run pulls one ref with `ansible-pull -c local --full --verify-commit`: `candidate` on the canary, `stable` elsewhere. Vars come from `-e @<own vars file>` and nothing else. The keyring holds the release signing key from `host_pull_signing_key` and no other key.
 
-Each run appends one JSON line to `/var/log/host-pull/host-pull.jsonl`. The fields are `run`, `commit`, `ref`, `ok`, `changed`, `failed`, `unreachable`, `reason` (`verify`, `fetch` or `play`), and `duration`. An unsigned commit fails with reason `verify`.
+A run appends one JSON line to `/var/log/host-pull/host-pull.jsonl` with these fields: `run`, `commit`, `ref`, `ok`, `changed`, `failed`, `unreachable`, `reason` (`verify`, `fetch` or `play`), and `duration`. An unsigned commit fails with reason `verify`.
 
-`host_pull_check` defaults to true. First runs report drift and change nothing. A render step delivers the vars file; the role doesn't write it.
+`host_pull_check` defaults to true, so first runs report drift and leave the host unchanged. A render step delivers the vars file. This role doesn't write it.
