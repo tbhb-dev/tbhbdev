@@ -41,6 +41,23 @@
       deploy_agent_github_client_id, the GitHub App client ID, because its Compose file requires both.
     quiet: true
 
+- name: Require the registry credentials when an internal registry is set
+  ansible.builtin.assert:
+    that:
+      - >-
+        (deploy_agent_registry | default('') | length) == 0
+        or (deploy_agent_registry_username | default('')) is match('^[A-Za-z0-9._-]+\Z')
+      - >-
+        (deploy_agent_registry | default('') | length) == 0
+        or (deploy_agent_registry_password_ref | default('')) is match('^op://[^/]+/[^/]+/[^/]+\Z')
+      - >-
+        (deploy_agent_registry | default('') | length) == 0
+        or (deploy_agent_lookup_command | default('')) is match('^.+\Z')
+    fail_msg: >-
+      When deploy_agent_registry is set, set deploy_agent_registry_username,
+      deploy_agent_registry_password_ref, and deploy_agent_lookup_command.
+    quiet: true
+
 - name: Create the agent directory
   ansible.builtin.file:
     path: "{{ item }}"
@@ -89,6 +106,40 @@
   loop_control:
     label: "{{ item.key }}"
   no_log: true
+
+- name: Create the Docker config directory
+  ansible.builtin.file:
+    path: "{{ deploy_agent_dir }}/.docker"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: (deploy_agent_registry | default('') | length) > 0
+
+- name: Write the Docker registry credentials
+  ansible.builtin.copy:
+    content: |
+      {{ {
+        'auths': {
+          deploy_agent_registry: {
+            'auth': (
+              deploy_agent_registry_username ~ ':' ~
+              lookup(
+                'ansible.builtin.pipe',
+                deploy_agent_lookup_command + ' ' + (deploy_agent_registry_password_ref | quote)
+              )
+            ) | b64encode
+          }
+        }
+      } | to_nice_json }}
+    dest: "{{ deploy_agent_dir }}/.docker/config.json"
+    owner: root
+    group: root
+    mode: "0600"
+  when: (deploy_agent_registry | default('') | length) > 0
+  no_log: true
+  diff: false
+  notify: Restart the deploy agent
 
 - name: Copy each component's Compose file from ops/apps
   ansible.builtin.copy:

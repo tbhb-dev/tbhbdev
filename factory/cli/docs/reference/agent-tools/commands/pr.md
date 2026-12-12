@@ -1,5 +1,12 @@
 ---
 description: Checking, creating, editing, readying, rerunning, closing and rebasing pull requests, and reading their checks.
+generated:
+  - role: generated
+    harness: codex:0.177.1
+    model: openai:gpt-6.2-sol
+    surface: exec
+    session: sha-256-64:9ffd10260487cfc6
+    at: "2026-12-12T20:07:45Z"
 status: stable
 tags: [agent-tools]
 title: Pull request commands
@@ -8,8 +15,13 @@ type: Reference
 
 # Pull request commands
 
-`pr check [DRAFT]` checks a draft, and `pr create [DRAFT]` opens a pull request from it.
+`pr check [DRAFT]` checks a draft, and `pr create [DRAFT] [--dry-run] [--issue OWNER/REPO#N]` opens a pull request from it.
 Both default to `.github/PULL_REQUEST_DRAFT.md`.
+
+`pr create --issue OWNER/REPO#N` adds an `Issue: OWNER/REPO#N` trailer to the body, linking the pull request on the issue's timeline. When `--issue` is omitted, `pr create` reads `TBHBDEV_ISSUE` for the same reference. `--dry-run` prints the command and rendered body.
+
+`pr check` and `pr create` report the draft line when a GitHub closing keyword such as `Fixes` precedes an issue reference. The factory closes issues after its closure checks.
+
 `pr edit DRAFT --pr N` updates pull request N and requires the draft path.
 It reads the LLM trailers from the pull request's commits on GitHub and refuses the edit if it cannot list those commits.
 `pr ready N [N...]` marks each one ready for review, only when the pull request's GitHub author is the account the agent's own `gh` runs as.

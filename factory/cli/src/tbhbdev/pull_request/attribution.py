@@ -27,6 +27,7 @@ from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
 from tbhbdev.pull_request.description import (
     OPENED_KEY,
+    body_of,
     commit_messages,
     note_line,
     opened_line,
@@ -209,3 +210,9 @@ def description(
     resolvable = {identity_key(value) for _, value in found} | runs.keys()
     vet_rendered(llm_trailers(text), PARTS, resolvable)
     return text
+
+
+def with_issue(text: str, checked: Checked, issue: str) -> str:
+    """Append the issue to the trailer paragraph, opening it if necessary."""
+    separator = "\n" if text == body_of(checked.rendered) else ""
+    return f"{text}{separator}Issue: {issue}\n"

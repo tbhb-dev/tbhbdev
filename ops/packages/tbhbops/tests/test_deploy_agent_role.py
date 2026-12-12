@@ -1,5 +1,6 @@
 """Keep the deploy agent role rendering a config with a Compose file and check per component."""
 
+import base64
 import json
 import shlex
 from pathlib import Path
@@ -226,3 +227,76 @@ def test_the_binary_is_installed_before_the_agent_starts() -> None:
     assert [h["name"] for h in handlers] == ["Restart the deploy agent"]
     restart = handlers[0]["ansible.builtin.systemd_service"]
     assert restart["name"] == "{{ deploy_agent_unit }}"
+
+
+REGISTRY = {
+    "deploy_agent_registry": "registry.example.invalid:5000",
+    "deploy_agent_registry_username": "puller",
+    "deploy_agent_registry_password_ref": "op://vault/registry/password",
+    "deploy_agent_lookup_command": "fake-lookup",
+}
+
+
+def test_the_unit_sets_docker_config_when_registry_is_set() -> None:
+    unit = _render("tbhbdev-deploy.service.j2", **REGISTRY)
+    assert (
+        f'Environment="DOCKER_CONFIG={ROLE_VARS["deploy_agent_dir"]}/.docker"' in unit
+    )
+    assert "DOCKER_CONFIG" not in _render("tbhbdev-deploy.service.j2")
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "deploy_agent_registry_username",
+        "deploy_agent_registry_password_ref",
+        "deploy_agent_lookup_command",
+    ],
+)
+def test_a_registry_without_credentials_is_refused(missing: str) -> None:
+    checks = _task("Require the registry credentials when an internal registry is set")[
+        "ansible.builtin.assert"
+    ]["that"]
+    complete = _templar(**REGISTRY)
+    assert all(complete.evaluate_expression(check) for check in checks)
+    partial = _templar(**{k: v for k, v in REGISTRY.items() if k != missing})
+    assert not all(partial.evaluate_expression(check) for check in checks)
+    without_registry = _templar()
+    assert all(without_registry.evaluate_expression(check) for check in checks)
+
+
+def test_the_docker_config_is_rendered_from_registry_credentials() -> None:
+    task = _task("Write the Docker registry credentials")
+    copy = task["ansible.builtin.copy"]
+    templar = _templar(**REGISTRY)
+    commands = []
+
+    def lookup(_plugin: str, command: str) -> str:
+        commands.append(command)
+        return "secret:pass"
+
+    environment = jinja2.Environment(
+        undefined=jinja2.StrictUndefined, keep_trailing_newline=True
+    )
+    environment.globals["lookup"] = lookup
+    environment.filters["quote"] = shlex.quote
+    environment.filters["b64encode"] = lambda s: base64.b64encode(s.encode()).decode()
+    environment.filters["to_nice_json"] = lambda v: json.dumps(v, indent=4)
+    rendered = json.loads(environment.from_string(copy["content"]).render(**REGISTRY))
+    assert rendered == {
+        "auths": {
+            "registry.example.invalid:5000": {
+                "auth": base64.b64encode(b"puller:secret:pass").decode(),
+            }
+        }
+    }
+    assert commands == ["fake-lookup op://vault/registry/password"]
+    assert templar.template(trust_as_template(copy["dest"])) == (
+        f"{ROLE_VARS['deploy_agent_dir']}/.docker/config.json"
+    )
+    assert (copy["owner"], copy["group"], copy["mode"]) == ("root", "root", "0600")
+    assert task["no_log"] is True
+    assert task["diff"] is False
+    assert task["notify"] == "Restart the deploy agent"
+    assert templar.evaluate_expression(task["when"])
+    assert not _templar().evaluate_expression(task["when"])

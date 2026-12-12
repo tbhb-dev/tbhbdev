@@ -16,6 +16,8 @@ from tbhbdev.install.git.hooks import require_git_hooks
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
+
+    from tbhbdev.pull_request.draft import Checked
 from tbhbdev import run_log
 from tbhbdev.pull_request import attribution as pr_attribution
 from tbhbdev.pull_request import draft_io as pr_draft_io
@@ -30,7 +32,7 @@ from tbhbdev.pull_request.checks import checks
 from tbhbdev.pull_request.delete_branch import delete_pr_branch
 from tbhbdev.pull_request.delete_orphan_branch import delete_orphan_branch
 from tbhbdev.pull_request.hook import hook
-from tbhbdev.pull_request.metadata import gh_args, target_of_pr
+from tbhbdev.pull_request.metadata import gh_args, target_of_pr, valid_issue_reference
 from tbhbdev.pull_request.prose import LINTERS
 from tbhbdev.pull_request.ready import ready
 from tbhbdev.pull_request.rebase import rebase
@@ -85,10 +87,40 @@ def _can_create(env: Mapping[str, str]) -> bool:
     return True
 
 
+def _create_from_draft(
+    args: argparse.Namespace,
+    checked: Checked,
+    env: Mapping[str, str],
+    issue: str | None,
+) -> int:
+    """Render, scan, and publish a checked draft."""
+    base = pr_repository.base_of(checked.meta)
+    root, line = pr_attribution.opened_by(env)
+    body = description(checked, env, pr_attribution.branch_trailers(base), line)
+    if issue is not None:
+        body = pr_attribution.with_issue(body, checked, issue)
+    try:
+        pr_publish.post_text(checked.title, body, pr_repository.base_visibility())
+    except SystemExit as exc:
+        run_log.record_refusal("pr create", str(exc))
+        raise
+    argv = [GH, "pr", "create", "--title", checked.title, "--body-file", "-"]
+    argv += gh_args(checked.meta, base)
+    return pr_publish.create_pr(argv, body, root, dry_run=args.dry_run)
+
+
 def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     """Check the draft and carry out the requested action."""
-    if args.command == "create" and not _can_create(env):
-        return 1
+    issue = None
+    if args.command == "create":
+        issue = getattr(args, "issue", None)
+        if issue is None:
+            issue = env.get("TBHBDEV_ISSUE")
+        if issue is not None and not valid_issue_reference(issue):
+            _refuse_create("--issue or TBHBDEV_ISSUE must be OWNER/REPO#N")
+            return 1
+        if not _can_create(env):
+            return 1
     checked = pr_draft_io.read_checked(args.draft)
     if args.command in ("check", "create"):
         pr_sizing.check_size(args, checked)
@@ -101,21 +133,7 @@ def _run_command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
         print("OK: the draft conforms")
         return 0
     if args.command == "create":
-        root, line = pr_attribution.opened_by(env)
-        body = description(
-            checked,
-            env,
-            pr_attribution.branch_trailers(pr_repository.base_of(checked.meta)),
-            line,
-        )
-        try:
-            pr_publish.post_text(checked.title, body, pr_repository.base_visibility())
-        except SystemExit as exc:
-            run_log.record_refusal("pr create", str(exc))
-            raise
-        argv = [GH, "pr", "create", "--title", checked.title, "--body-file", "-"]
-        argv += gh_args(checked.meta, pr_repository.base_of(checked.meta))
-        return pr_publish.create_pr(argv, body, root, dry_run=args.dry_run)
+        return _create_from_draft(args, checked, env, issue)
     line, note, url = live_pr(args.pr)
     target = target_of_pr(url)
     body = description(checked, env, pr_trailers(args.pr, target), line, note)
