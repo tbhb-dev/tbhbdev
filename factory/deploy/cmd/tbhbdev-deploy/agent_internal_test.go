@@ -257,6 +257,42 @@ func TestIncompleteConfig(t *testing.T) {
 	}
 }
 
+func TestWebStartIncludesDependencies(t *testing.T) {
+	old := "test/image@sha256:" + strings.Repeat("a", 64)
+	image := "test/image@sha256:" + strings.Repeat("b", 64)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	var started []string
+	a := agent{
+		config:      config{Compose: map[string]string{"web": "web.yaml"}, Checks: map[string]string{"web": server.URL}},
+		rejectedDir: t.TempDir(),
+		docker: func(ref string, args ...string) ([]byte, error) {
+			want := []string{"compose", "-f", "web.yaml", "up", "--wait", "web"}
+			if !slices.Equal(args, want) {
+				t.Errorf("Docker arguments = %q, want %q", args, want)
+			}
+			started = append(started, ref)
+			return nil, nil
+		},
+	}
+	if err := a.apply("web", image); err == nil {
+		t.Fatal("apply() passed a failing version check")
+	}
+	state := rollout{
+		Results:  map[string]result{},
+		Rejected: map[string]bool{},
+		Pending:  &deployment{Name: "web", Image: image, Previous: old, Rejection: "candidate"},
+	}
+	if err := a.rollback(state); err != nil {
+		t.Fatalf("rollback() = %v", err)
+	}
+	if want := []string{image, old}; !slices.Equal(started, want) {
+		t.Errorf("started = %q, want %q", started, want)
+	}
+}
+
 func TestAppliedRoute(t *testing.T) {
 	a := agent{rejectedDir: t.TempDir()}
 	for path, want := range map[string]int{"/v1/applied": http.StatusOK, "/status": http.StatusNotFound} {

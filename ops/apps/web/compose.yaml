@@ -5,8 +5,13 @@ name: web
 
 services:
   web:
-    image: ${IMAGE:?Set IMAGE to the web image pinned by SHA-256 digest}
+    image: &web-image ${IMAGE:?Set IMAGE to the web image pinned by SHA-256 digest}
     ports: ["127.0.0.1:18082:3000"]
+    entrypoint: [/bin/busybox]
+    command: [httpd, -f, -p3000, -h/srv/dist]
+    depends_on:
+      publish:
+        condition: service_completed_successfully
     # The shared network Traefik joins, so its web route reaches this service.
     networks: [web-ingress]
     runtime: runsc
@@ -26,6 +31,70 @@ services:
       options:
         tag: web
 
+  publish:
+    image: *web-image
+    user: "65532:65532"
+    entrypoint: [/bin/busybox, sh]
+    command:
+      - -ec
+      - |
+        digest=$${IMAGE##*@}
+        mkdir -p "$$2"
+        cd "$$2" || exit
+        stage=$$(mktemp -d .publish.XXXXXX)
+        trap 'rm -rf "$$stage"' EXIT
+        if [ ! -d "$$digest" ]; then
+          cp -R "$$1" "$$stage/$$digest"
+          mv "$$stage/$$digest" .
+        fi
+        # Track publish order even when several releases share a timestamp.
+        {
+          printf '%s\n' "$$digest"
+          if [ -L current ]; then
+            readlink current
+          fi
+          if [ -f .releases ]; then
+            cat .releases
+          fi
+          ls -td sha256:*
+        } > "$$stage/candidates"
+        awk '!seen[$$0]++ && ++count <= 3' "$$stage/candidates" > "$$stage/.releases"
+
+        ln -s "$$digest" "$$stage/current"
+        # Target the parent so mv replaces the symlink without following it.
+        mv "$$stage/current" .
+        mv "$$stage/.releases" .
+
+        for release in sha256:*; do
+          if ! grep -Fqx "$$release" .releases; then
+            rm -rf "$$release"
+          fi
+        done
+      - publish
+      - /srv/dist
+      - /sites/factory
+    environment:
+      IMAGE: *web-image
+    volumes:
+      - caddy-sites:/sites
+    network_mode: none
+    runtime: runsc
+    restart: "no"
+    mem_limit: 32m
+    cpus: 0.5
+    pids_limit: 32
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: journald
+      options:
+        tag: web-publish
+
 networks:
   web-ingress:
+    external: true
+
+volumes:
+  caddy-sites:
     external: true
