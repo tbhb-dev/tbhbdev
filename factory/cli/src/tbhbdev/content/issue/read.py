@@ -101,9 +101,8 @@ class _GitHubReader:
     def page(
         self, query: str, variables: Json, root: str, cursor: str | None
     ) -> object:
-        return at(
-            self.fetch(query, variables | {"cursor": cursor}), "data", root, "page"
-        )
+        response = self.fetch(query, variables | {"cursor": cursor})
+        return at(response, "data", root, "page")
 
     def pages(
         self, page_at: Callable[[str | None], object], context: str
@@ -168,19 +167,15 @@ class _GitHubReader:
                 self.problems.append(f"{address}: restricted issue field")
         fields.update(org_fields)
         identifier = issue_uuid(fields.get("ID"))
-        if (
-            self.backfill_ids
-            and "ID" not in org_fields
-            and len(self.problems) == before
-        ):
+        missing_id = "ID" not in org_fields
+        if self.backfill_ids and missing_id and len(self.problems) == before:
             try:
-                current, value = ensure_issue_id(self.api, repo, node, identifier)
+                node, identifier = ensure_issue_id(self.api, repo, node, identifier)
             except OSError, RuntimeError, ValueError, SubprocessError:
                 self.problems.append(
                     f"{address}: could not verify or assign issue UUID"
                 )
             else:
-                node, identifier = current, value
                 fields["ID"] = identifier
         elif identifier is None:
             self.problems.append(f"{address}: missing or restricted issue UUID")

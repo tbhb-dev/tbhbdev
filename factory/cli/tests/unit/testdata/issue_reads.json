@@ -1,5 +1,21 @@
 {
   "replies": {
+    "backfill unset": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}}},
+    "backfill assigned": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "12345678-1234-4234-8234-123456789abc"}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "backfill malformed": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "invalid"}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "backfill restricted": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "backfill definition": {"data": {"organization": {"issueFields": {"nodes": [{"name": "Other"}, {"name": "ID", "id": "field-id"}]}}}},
+    "backfill no definition": {"data": {"organization": {"issueFields": {"nodes": [{"name": "Other"}]}}}},
+    "backfill saved": {"data": {"setIssueFieldValue": {"issue": {"id": "issue-node", "updatedAt": "after"}, "issueFieldValues": [{"field": {"name": "ID"}, "text": "12345678-1234-4234-8234-123456789abc"}]}}},
+    "backfill saved record": {"data": {"setIssueFieldValue": {"issue": {"id": "issue-node", "updatedAt": "after"}, "issueFieldValues": [{"field": {"name": "ID"}, "text": "22345678-1234-4234-8234-123456789abc"}]}}},
+    "backfill unconfirmed": {"data": {"setIssueFieldValue": {"issue": {"id": "issue-node", "updatedAt": "after"}, "issueFieldValues": []}}},
+    "issue missing ID: new": {"data": {"repository": {"page": {"nodes": [{"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "issue missing ID: record ID": {"data": {"repository": {"page": {"nodes": [{"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"ID\": \"22345678-1234-4234-8234-123456789abc\"}}\n```\n", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "issue missing ID: already assigned": {"data": {"repository": {"page": {"nodes": [{"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "issue missing ID: invalid ID": {"data": {"repository": {"page": {"nodes": [{"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "issue missing ID: restricted read": {"data": {"repository": {"page": {"nodes": [{"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "issue missing ID: absent definition": {"data": {"repository": {"page": {"nodes": [{"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "issue missing ID: unconfirmed write": {"data": {"repository": {"page": {"nodes": [{"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
     "first repository page": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_A", "number": 8, "title": "Open issue", "state": "OPEN", "body": "", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": null}], "totalCount": 2, "pageInfo": {"hasNextPage": true, "endCursor": "repo-next"}}}}},
     "second repository page": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_B", "number": 7, "title": "Closed issue", "state": "CLOSED", "body": "Deploy needle work from https://github.com/octo/demo/actions/runs/42\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}], "totalCount": 3, "pageInfo": {"hasNextPage": true, "endCursor": "fields-next"}}, "labels": {"nodes": [{"name": "backend"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [{"id": "Comment_B", "body": "PR #21 and run 42", "updatedAt": "2026-12-06T12:00:00Z"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [{"number": 8, "repository": {"nameWithOwner": "octo/demo"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [{"number": 22, "repository": {"nameWithOwner": "octo/demo"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": {"number": 7, "repository": {"nameWithOwner": "octo/other"}}}], "totalCount": 2, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
     "first issue only": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_A", "number": 8, "title": "Open issue", "state": "OPEN", "body": "", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
@@ -25,6 +41,83 @@
     "restricted relation": {"data": {"node": {"page": {"nodes": [{"number": 8, "repository": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}}
   },
   "cases": [
+    [
+      ["list", "--fresh", "--repo", "octo/demo", "--json", "--include", "fields"],
+      "", 0,
+      {"schema_version": 1, "complete": true, "problems": [], "issues": [{"id": "12345678-1234-4234-8234-123456789abc", "address": "octo/demo#7", "repo": "octo/demo", "title": "GitHub issue", "state": "open", "type": null, "revisions": {"updated_at": "after", "body_edited_at": null}, "labels": [], "fields": {"ID": "12345678-1234-4234-8234-123456789abc"}}], "next_cursor": null},
+      "",
+      [
+        ["issueFieldValues(first:", "issue missing ID: new", {"owner": "octo", "name": "demo", "cursor": null}],
+        ["issueFieldValues(first:", "backfill unset", {"id": "issue-node"}],
+        ["organization(", "backfill definition", {"owner": "octo"}],
+        ["setIssueFieldValue(", "backfill saved", {"issue": "issue-node", "fields": [{"fieldId": "field-id", "textValue": "12345678-1234-4234-8234-123456789abc"}]}]
+      ]
+    ],
+    [
+      ["list", "--fresh", "--repo", "octo/demo", "--json", "--include", "fields"],
+      "", 0,
+      {"schema_version": 1, "complete": true, "problems": [], "issues": [{"id": "22345678-1234-4234-8234-123456789abc", "address": "octo/demo#7", "repo": "octo/demo", "title": "GitHub issue", "state": "open", "type": null, "revisions": {"updated_at": "after", "body_edited_at": null}, "labels": [], "fields": {"ID": "22345678-1234-4234-8234-123456789abc"}}], "next_cursor": null},
+      "",
+      [
+        ["issueFieldValues(first:", "issue missing ID: record ID", {"owner": "octo", "name": "demo", "cursor": null}],
+        ["issueFieldValues(first:", "backfill unset", {"id": "issue-node"}],
+        ["organization(", "backfill definition", {"owner": "octo"}],
+        ["setIssueFieldValue(", "backfill saved record", {"issue": "issue-node", "fields": [{"fieldId": "field-id", "textValue": "22345678-1234-4234-8234-123456789abc"}]}]
+      ]
+    ],
+    [
+      ["list", "--fresh", "--repo", "octo/demo", "--json", "--include", "fields"],
+      "", 0,
+      {"schema_version": 1, "complete": true, "problems": [], "issues": [{"id": "12345678-1234-4234-8234-123456789abc", "address": "octo/demo#7", "repo": "octo/demo", "title": "GitHub issue", "state": "open", "type": null, "revisions": {"updated_at": "before", "body_edited_at": null}, "labels": [], "fields": {"ID": "12345678-1234-4234-8234-123456789abc"}}], "next_cursor": null},
+      "",
+      [
+        ["issueFieldValues(first:", "issue missing ID: already assigned", {"owner": "octo", "name": "demo", "cursor": null}],
+        ["issueFieldValues(first:", "backfill assigned", {"id": "issue-node"}]
+      ]
+    ],
+    [
+      ["list", "--fresh", "--repo", "octo/demo", "--json", "--include", "fields"],
+      "", 2,
+      {"schema_version": 1, "complete": false, "problems": ["octo/demo#7: could not verify or assign issue UUID"], "issues": [{"id": null, "address": "octo/demo#7", "repo": "octo/demo", "title": "GitHub issue", "state": "open", "type": null, "revisions": {"updated_at": "before", "body_edited_at": null}, "labels": [], "fields": {}}], "next_cursor": null},
+      "",
+      [
+        ["issueFieldValues(first:", "issue missing ID: invalid ID", {"owner": "octo", "name": "demo", "cursor": null}],
+        ["issueFieldValues(first:", "backfill malformed", {"id": "issue-node"}]
+      ]
+    ],
+    [
+      ["list", "--fresh", "--repo", "octo/demo", "--json", "--include", "fields"],
+      "", 2,
+      {"schema_version": 1, "complete": false, "problems": ["octo/demo#7: could not verify or assign issue UUID"], "issues": [{"id": null, "address": "octo/demo#7", "repo": "octo/demo", "title": "GitHub issue", "state": "open", "type": null, "revisions": {"updated_at": "before", "body_edited_at": null}, "labels": [], "fields": {}}], "next_cursor": null},
+      "",
+      [
+        ["issueFieldValues(first:", "issue missing ID: restricted read", {"owner": "octo", "name": "demo", "cursor": null}],
+        ["issueFieldValues(first:", "backfill restricted", {"id": "issue-node"}]
+      ]
+    ],
+    [
+      ["list", "--fresh", "--repo", "octo/demo", "--json", "--include", "fields"],
+      "", 2,
+      {"schema_version": 1, "complete": false, "problems": ["octo/demo#7: could not verify or assign issue UUID"], "issues": [{"id": null, "address": "octo/demo#7", "repo": "octo/demo", "title": "GitHub issue", "state": "open", "type": null, "revisions": {"updated_at": "before", "body_edited_at": null}, "labels": [], "fields": {}}], "next_cursor": null},
+      "",
+      [
+        ["issueFieldValues(first:", "issue missing ID: absent definition", {"owner": "octo", "name": "demo", "cursor": null}],
+        ["issueFieldValues(first:", "backfill unset", {"id": "issue-node"}],
+        ["organization(", "backfill no definition", {"owner": "octo"}]
+      ]
+    ],
+    [
+      ["list", "--fresh", "--repo", "octo/demo", "--json", "--include", "fields"],
+      "", 2,
+      {"schema_version": 1, "complete": false, "problems": ["octo/demo#7: could not verify or assign issue UUID"], "issues": [{"id": null, "address": "octo/demo#7", "repo": "octo/demo", "title": "GitHub issue", "state": "open", "type": null, "revisions": {"updated_at": "before", "body_edited_at": null}, "labels": [], "fields": {}}], "next_cursor": null},
+      "",
+      [
+        ["issueFieldValues(first:", "issue missing ID: unconfirmed write", {"owner": "octo", "name": "demo", "cursor": null}],
+        ["issueFieldValues(first:", "backfill unset", {"id": "issue-node"}],
+        ["organization(", "backfill definition", {"owner": "octo"}],
+        ["setIssueFieldValue(", "backfill unconfirmed", {"issue": "issue-node", "fields": [{"fieldId": "field-id", "textValue": "12345678-1234-4234-8234-123456789abc"}]}]
+      ]
+    ],
     [
       ["list", "--repo", "Octo/demo", "--repo", "octo/other", "--repo", "OCTO/DEMO", "--json", "--include", "body", "--include", "fields", "--include", "notes", "--include", "runs", "--include", "relations", "--state", "closed", "--type", "TASK", "--status", "active", "--priority", "high", "--label", "Backend", "--run", "42", "--pr", "octo/demo#21", "--query", "NEEDLE"],
       "", 0,

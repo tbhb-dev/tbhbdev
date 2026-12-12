@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, call
+from uuid import UUID
 
 import pytest
 
@@ -235,7 +236,7 @@ merged-pr: 1
 
 
 def test_live_issue_reads(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     path = Path(__file__).with_name("testdata") / "issue_reads.json"
     fixture = json.loads(path.read_text(encoding="utf-8"))
@@ -244,15 +245,25 @@ def test_live_issue_reads(
         tuple[list[str], str, int, object, str, list[tuple[str, str, object]]]
     ] = fixture["cases"]
 
-    def graphql(_client: object, query: str, variables: object) -> dict[str, object]:
+    def graphql(
+        _client: object, _method: str, _path: str, payload: Json, *, env: object
+    ) -> dict[str, object]:
         field, reply, expected = next(responses)
-        assert field in query
-        assert expected is None or variables == expected
+        assert field in str(payload["query"])
+        assert expected is None or payload["variables"] == expected
+        assert env == ({"GH_TOKEN": "stub"} if reply.startswith("backfill ") else None)
         if reply == "unavailable":
             raise OSError
         return replies[reply]
 
-    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    monkeypatch.setattr(
+        "tbhbdev.content.issue.issue_id.uuid4", lambda: UUID(_CREATE_REQUEST)
+    )
+    monkeypatch.setattr(
+        issue_client.GitHubClient, "_write_env", Mock(return_value={"GH_TOKEN": "stub"})
+    )
+    monkeypatch.setattr(issue_client.GitHubClient, "_run", graphql)
     for argv, repo, status, stdout, stderr, requests in cases:
 
         def gh(_argv: list[str], repo: str = repo) -> SimpleNamespace:

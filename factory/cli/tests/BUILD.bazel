@@ -243,7 +243,6 @@ filegroup(
         "//factory/cli/tests/unit/build_launch:package_files",
         "//factory/cli/tests/unit/config:package_files",
         "//factory/cli/tests/unit/content:package_files",
-        "//factory/cli/tests/unit/content/issue:package_files",
         "//factory/cli/tests/unit/gh_app:package_files",
         "//factory/cli/tests/unit/guard:package_files",
         "//factory/cli/tests/unit/host:package_files",
