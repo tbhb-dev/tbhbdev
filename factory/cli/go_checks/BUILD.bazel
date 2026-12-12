@@ -27,6 +27,7 @@ GO_TARGETS = [
     "//factory/cli/internal/contentschemas",
     "//factory/cli/internal/domain/agent",
     "//factory/cli/internal/domain/memory",
+    "//factory/cli/internal/domain/pr",
     "//factory/cli/internal/domain/repo",
     "//factory/cli/internal/hookio",
 ]
