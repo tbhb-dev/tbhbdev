@@ -33,7 +33,7 @@ func TestBreakGlassDeploysOneComponentWithoutReleases(t *testing.T) {
 			t.Errorf("record %s lacks %s", record, want)
 		}
 	}
-	if err := f.p.promoteDqt(); err != nil {
+	if err := f.p.promoteDqt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := os.ReadFile(filepath.Join(f.p.Dir, "dqt.json"))

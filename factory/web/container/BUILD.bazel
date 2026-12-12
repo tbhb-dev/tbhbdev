@@ -10,6 +10,11 @@ load("@tbhb_rules_python//:defs.bzl", "python_tool")
 
 repo_files(visibility = ["//factory/web:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tools/oci:__pkg__"],
+)
+
 pkg_tar(
     name = "site",
     srcs = ["//factory/web:dist"],
@@ -50,7 +55,6 @@ oci_image_index(
 oci_push(
     name = "image_push",
     image = ":image_multiarch",
-    repository = "ghcr.io/tbhb-dev/tbhbdev-web",
 )
 
 write_file(

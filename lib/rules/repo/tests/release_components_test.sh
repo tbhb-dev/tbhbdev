@@ -73,3 +73,51 @@ if [[ $upload == *'bazel-bin'* ]]; then
   echo 'FAIL: "Upload the binary and its checksum" must not read from bazel-bin' >&2
   exit 1
 fi
+
+# V1: image job must push to the internal registry with environment secrets on main.
+image_job=$(awk '
+  /^  image:$/ { in_image = 1; next }
+  in_image && /^  [a-z]+:$/ { exit }
+  in_image { print }
+' "$workflow")
+
+if ! grep -Fq "if: github.ref == 'refs/heads/main'" <<<"$image_job"; then
+  echo 'FAIL: image job must gate on github.ref == refs/heads/main' >&2
+  exit 1
+fi
+if ! grep -Fq 'environment: component-release' <<<"$image_job"; then
+  echo 'FAIL: image job must use environment component-release' >&2
+  exit 1
+fi
+for secret in INTERNAL_REGISTRY_USERNAME INTERNAL_REGISTRY_PASSWORD; do
+  if ! grep -Fq "secrets.${secret}" <<<"$image_job"; then
+    echo "FAIL: image job must use environment secret ${secret}" >&2
+    exit 1
+  fi
+done
+# shellcheck disable=SC2016 # Match the literal workflow source.
+if ! grep -Fq 'REPOSITORY: ${{ vars.INTERNAL_REGISTRY }}/tbhb-dev/tbhbdev-${{ matrix.service }}' <<<"$image_job"; then
+  echo 'FAIL: image job must target the internal registry repository' >&2
+  exit 1
+fi
+# shellcheck disable=SC2016 # Match the literal workflow source.
+if ! grep -Fq -- '--repository "${REPOSITORY:-}"' <<<"$image_job"; then
+  # shellcheck disable=SC2016 # Match the literal workflow source.
+  echo 'FAIL: image_push must pass --repository "${REPOSITORY:-}"' >&2
+  exit 1
+fi
+if ! grep -Fq 'tailscale/github-action@' <<<"$image_job"; then
+  echo 'FAIL: image job must join the tailnet via tailscale/github-action' >&2
+  exit 1
+fi
+
+cleanup_job=$(awk '
+  /^  cleanup:$/ { in_cleanup = 1; next }
+  in_cleanup && /^  [a-z]+:$/ { exit }
+  in_cleanup { print }
+' "$workflow")
+# shellcheck disable=SC2016 # Match the literal workflow source.
+if ! grep -Fq '/orgs/$OWNER/packages/container/' <<<"$cleanup_job" || ! grep -Fq 'DELETE' <<<"$cleanup_job"; then
+  echo 'FAIL: cleanup job must delete internal packages from GHCR once gated' >&2
+  exit 1
+fi
