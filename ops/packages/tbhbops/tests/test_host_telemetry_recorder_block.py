@@ -4,6 +4,7 @@ import hashlib
 import re
 from pathlib import Path
 
+import yaml
 from jinja2 import StrictUndefined, Template, Undefined
 
 # Mutmut runs this test from a deeper copy under packages/tbhbops/mutants.
@@ -211,3 +212,16 @@ def test_host_pull_log_file_ships_as_host_pull_service() -> None:
     assert 'service_name = "host-pull",' in block
     assert "host         = constants.hostname," in block
     assert "forward_to = [otelcol.receiver.loki.default.receiver]" in block
+
+
+def test_linux_agent_hosts_group_vars_ship_host_pull_log_file() -> None:
+    group_vars_path = TEMPLATE.parents[3] / "playbooks/group_vars/linux_agent_hosts.yml"
+    group_vars = yaml.safe_load(group_vars_path.read_text(encoding="utf-8"))
+    assert {
+        "path": "/var/log/host-pull/host-pull.jsonl",
+        "service_name": "host-pull",
+    } in group_vars["host_telemetry_log_files"]
+
+    config = render(**group_vars)
+    assert '__path__     = "/var/log/host-pull/host-pull.jsonl",' in config
+    assert 'service_name = "host-pull",' in config
