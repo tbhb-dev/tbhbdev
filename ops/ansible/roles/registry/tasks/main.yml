@@ -20,7 +20,6 @@
     path: /etc/hosts
     regexp: '^\S+\s+{{ registry_domain | regex_escape }}(\s|$)'
     line: "127.0.0.1 {{ registry_domain }} # managed by the registry role"
-    follow: true
 
 - name: Install the Compose plugin
   ansible.builtin.get_url:

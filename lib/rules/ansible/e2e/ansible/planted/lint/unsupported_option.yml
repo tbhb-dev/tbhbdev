@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# A lineinfile task with an option the module does not list: args[module],
+# which the default lint config enables as a failure.
+- name: Point a host at loopback
+  hosts: web
+  tasks:
+    - name: Add an entry to hosts
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        line: "127.0.0.1 registry.invalid"
+        follow: true

@@ -14,6 +14,7 @@ offline: true
 # only-builtins, which rejects every module outside ansible.builtin, so
 # any playbook using a pinned collection would fail it.
 enable_list:
+  - args
   - empty-string-compare
   - galaxy-version-incorrect
   - jinja-template-extension
@@ -22,6 +23,12 @@ enable_list:
   - no-prompting
   - no-same-owner
   - role-argument-spec
+
+# Drop experimental from ansible-lint's default warn_list so args[module] fails
+# the check instead of passing as a warning.
+warn_list:
+  - fqcn[deep]
+  - jinja[spacing]
 
 # Molecule's working files and caches, which are not the project's code.
 exclude_paths:
