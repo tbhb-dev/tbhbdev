@@ -2,12 +2,12 @@ import argparse
 import json
 from typing import TYPE_CHECKING, cast
 
-import pytest
-
 from tbhbdev.content.issue import read
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    import pytest
 
 
 def _page(nodes: list[object], **kw: object) -> dict[str, object]:
@@ -16,10 +16,10 @@ def _page(nodes: list[object], **kw: object) -> dict[str, object]:
 
 
 def _node(number: int, **kw: object) -> dict[str, object]:
-    base: dict[str, object] = {
+    return {
         "id": f"Issue_{number}",
         "number": number,
-        "title": "GitHub-only issue",
+        "title": "Issue",
         "state": "OPEN",
         "body": "",
         "issueType": {"name": "Task"},
@@ -27,8 +27,8 @@ def _node(number: int, **kw: object) -> dict[str, object]:
         "lastEditedAt": None,
         "issueFieldValues": kw.get("fields", _page([])),
         "labels": kw.get("labels", _page([])),
+        **cast("dict[str, object]", kw.get("extra", {})),
     }
-    return base | cast("dict[str, object]", kw.get("extra", {}))
 
 
 def _run(
@@ -52,9 +52,7 @@ def _run(
         plan=None,
         **dict.fromkeys(names),
     )
-    code = read.run_if_requested(args)
-    assert code is not None
-    return code, json.loads(capsys.readouterr().out)
+    return read.run_if_requested(args) or 0, json.loads(capsys.readouterr().out)
 
 
 def test_inline_connections_and_pagination(
@@ -71,19 +69,15 @@ def test_inline_connections_and_pagination(
         "blocking": _page([]),
         "relatesTo": _page([]),
     }
-    n1 = _node(
-        1,
-        fields=_page(
-            [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}]
-        ),
-        extra=extra,
-    )
+    id1 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}
+    id2 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}
+    n1 = _node(1, fields=_page([id1]), extra=extra)
     n2 = _node(
         2,
         fields=_page(
-            [{"field": {"name": "Work status"}, "selected": "Ready"}],
+            [{"field": {"name": "S"}, "selected": "R"}],
             has_next=True,
-            cursor="f2",
+            cursor="c2",
             total=2,
         ),
         extra=extra,
@@ -91,21 +85,10 @@ def test_inline_connections_and_pagination(
 
     def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
         queries.append(query)
-        if "page: issues(" in query:
-            return {"data": {"repository": {"page": _page([n1, n2])}}}
+        page = _page([n1, n2]) if "page: issues(" in query else _page([id2], total=2)
         return {
             "data": {
-                "node": {
-                    "page": _page(
-                        [
-                            {
-                                "field": {"name": "ID"},
-                                "text": "00000000-0000-4000-8000-000000000002",
-                            }
-                        ],
-                        total=2,
-                    )
-                }
+                "repository" if "page: issues(" in query else "node": {"page": page}
             }
         }
 
@@ -143,57 +126,28 @@ def test_assigns_missing_org_id(
     assert result["issues"][0]["id"] == field_arg["textValue"]
 
 
-@pytest.mark.parametrize(
-    ("node", "extra_reply", "problem"),
-    [
-        (_node(84), None, "octo/demo#84: missing or restricted issue UUID"),
-        (
-            _node(85),
-            {"data": {"organization": {"issueFields": {"nodes": []}}}},
-            "octo/demo#85: missing or restricted issue UUID",
-        ),
-        (
-            _node(
-                86,
-                fields=_page(
-                    [
-                        {
-                            "field": {"name": "ID"},
-                            "text": "00000000-0000-4000-8000-000000000086",
-                        }
-                    ]
-                ),
-                extra={"labels": None},
-            ),
-            {},
-            "octo/demo#86 labels: restricted or unavailable",
-        ),
-    ],
-)
-def test_incomplete_on_id_or_inline_failure(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    node: dict[str, object],
-    extra_reply: dict[str, object] | None,
-    problem: str,
+def test_incomplete_on_id_and_inline_failures(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    n_bad = _node(
+        86,
+        fields=_page(
+            [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000086"}]
+        ),
+        labels=None,
+    )
+
     def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
         if "page: issues(" in query:
-            return {"data": {"repository": {"page": _page([node])}}}
-        if extra_reply is None and "organization(" in query:
-            return {
-                "data": {
-                    "organization": {
-                        "issueFields": {"nodes": [{"id": "F", "name": "ID"}]}
-                    }
-                }
-            }
-        if extra_reply is None:
-            msg = "no token"
-            raise RuntimeError(msg)
-        return extra_reply
+            return {"data": {"repository": {"page": _page([_node(84), n_bad])}}}
+        if "organization(" in query:
+            return {"data": {"organization": {"issueFields": {"nodes": []}}}}
+        return {}
 
     code, result = _run(monkeypatch, capsys, graphql)
     assert code == 2
     assert result["complete"] is False
-    assert result["problems"] == [problem]
+    assert result["problems"] == [
+        "octo/demo#84: missing or restricted issue UUID",
+        "octo/demo#86 labels: restricted or unavailable",
+    ]

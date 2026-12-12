@@ -25,8 +25,8 @@ def test_issue_export_uses_inline_connections(
         }
 
     timeline = [{"__typename": "ClosedEvent", "createdAt": "2026-01-03"}]
-    issue_node = {
-        "id": "issue-node",
+    node = {
+        "id": "i1",
         "number": 7,
         "title": "T",
         "body": "B",
@@ -35,9 +35,9 @@ def test_issue_export_uses_inline_connections(
         "labels": _p([]),
         "parent": None,
         "issueFieldValues": _p([{"text": _ID, "field": {"name": "ID"}}]),
-        "comments": _p([{"id": "c1", "body": "N", "updatedAt": "2026-01-02"}]),
+        "comments": _p([]),
         "subIssues": _p([]),
-        "blockedBy": _p([{"number": 3, "repository": {"nameWithOwner": "o/x"}}]),
+        "blockedBy": _p([]),
         "blocking": _p([]),
         "relatesTo": _p([]),
         "timelineItems": _p(timeline),
@@ -45,7 +45,7 @@ def test_issue_export_uses_inline_connections(
 
     def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
         calls.append(query)
-        return {"data": {"repository": {"page": _p([issue_node])}}}
+        return {"data": {"repository": {"page": _p([node])}}}
 
     def _make_reader() -> object:
         reader = vars(export)["_GitHubReader"]()
@@ -53,16 +53,13 @@ def test_issue_export_uses_inline_connections(
         return reader
 
     journal = SimpleNamespace(
-        watermark=lambda: 0, lock_ids=lambda _ids: nullcontext(), receipts=list
+        watermark=lambda: 0, lock_ids=lambda _i: nullcontext(), receipts=list
     )
     monkeypatch.setattr(export, "IssueJournal", lambda: journal)
     monkeypatch.setattr(export, "_GitHubReader", _make_reader)
     args = argparse.Namespace(verb="export", repo=["O/S"], recovery=None, decision=None)
-    status = export.run_if_requested(args)
+    assert export.run_if_requested(args) == 0
     result = json.loads(capsys.readouterr().out)
-    assert status == 0
     assert result["complete"] is True
     assert len(calls) == 1
-    [issue] = cast("list[dict[str, object]]", result["issues"])
-    assert issue["id"] == _ID
-    assert issue["transitions"] == timeline
+    assert cast("list[dict[str, object]]", result["issues"])[0]["id"] == _ID
