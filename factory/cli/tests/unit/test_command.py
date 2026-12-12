@@ -13,9 +13,10 @@ from tbhbdev.install import hooks
 
 
 def registered_commands(config: object) -> list[list[str]]:
-    """The arguments of every hook command in a harness configuration."""
+    """The arguments of every Python hook command in a harness configuration."""
     lines = re.findall(r'"command": "([^"]*)"', json.dumps(config))
-    return [shlex.split(line.removesuffix(hooks.MARK))[1:] for line in lines]
+    words = [shlex.split(line.removesuffix(hooks.MARK)) for line in lines]
+    return [argv[1:] for argv in words if argv[0] == "tbhbdev"]
 
 
 def dispatch(argv: list[str], prog: str) -> int:
@@ -41,7 +42,11 @@ def test_command_table() -> None:
         session-context state-guard verify-range version-check worktree-sweep
     """
     table = command.COMMAND_MODULES
-    assert command.COMMANDS.keys() == table.keys() - {"issue"} == set(names.split())
+    assert (
+        command.COMMANDS.keys()
+        == table.keys() - {"issue", "host-version-repair"}
+        == set(names.split())
+    )
     modules = {
         import_module(getattr(command_modules, name).__name__)
         for name in command_modules.__all__
@@ -60,6 +65,21 @@ def test_dispatch_guard(mocker: MockerFixture) -> None:
     )
     assert dispatch(["guard-gh-pr", "--help"], "p") == 7
     run.assert_called_once_with()
+
+
+def test_dispatch_host_version_repair(mocker: MockerFixture) -> None:
+    run = mocker.patch.object(
+        command_modules.version_repair, "main", autospec=True, return_value=5
+    )
+    assert dispatch(["host", "version", "repair"], "p") == 5
+    run.assert_called_once_with([], "p host version repair")
+
+
+def test_dispatch_host_help(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        dispatch(["host", "--help"], "p")
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: p host ")
 
 
 def test_dispatch_merge_help(capsys: pytest.CaptureFixture[str]) -> None:

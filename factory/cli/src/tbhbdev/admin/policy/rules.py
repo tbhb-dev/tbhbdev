@@ -32,7 +32,6 @@ SHARED = re.compile(
     rf"{ORG}/actions/(?:secrets/{_PART}|variables(?:/{_PART})?|runner-groups(?:/[0-9]+)?)"
 )
 PACKAGES = re.compile(rf"{ORG}/packages(?:/{_PART})*")
-ORG_REPOS = re.compile(rf"{ORG}/repos")
 RUNNER_GROUP = re.compile(rf"{ORG}/actions/runner-groups/[0-9]+")
 RUNNER_REPOS = re.compile(
     rf"{ORG}/actions/runner-groups/[0-9]+/repositories(?:/[0-9]+)?"
@@ -189,19 +188,15 @@ def fields(body: object) -> set[str]:
     return set()
 
 
-def visibility_refusal(method: str, path: str, body: JSON) -> bool:
-    """Public repositories are refused, and a new one must say it is private."""
+def visibility_refusal(path: str, body: JSON) -> bool:
+    """Allow public and private repository settings and guard other writes."""
     visibility = str(body.get("visibility")).lower()
     private = body.get("private")
-    if visibility == "public" or private is False:
-        return True
-    if REPO_SETTINGS.fullmatch(path) and (
-        ("private" in body and private is not True)
-        or ("visibility" in body and visibility != "private")
-    ):
-        return True
-    explicit = private is True or visibility == "private"
-    return method == "POST" and bool(ORG_REPOS.fullmatch(path)) and not explicit
+    if REPO_SETTINGS.fullmatch(path):
+        return ("private" in body and not isinstance(private, bool)) or (
+            "visibility" in body and visibility not in {"public", "private"}
+        )
+    return visibility == "public" or private is False
 
 
 def unsafe_setting(path: str, body: JSON) -> bool:
@@ -257,7 +252,7 @@ def write_refusal(
         return "membership_change"
     if repository_removal(method, path, body, protected):
         return "repository_removal"
-    if visibility_refusal(method, path, body):
+    if visibility_refusal(path, body):
         return "public_visibility"
     if unsafe_setting(path, body) or (
         ("/rulesets" in path or "/protection" in path)

@@ -41,6 +41,7 @@ COMMAND_MODULES = {
     "verify-range": ("tbhbdev.identity.verify_range", "main"),
     "version-check": ("tbhbdev.install.version_check", "main"),
     "install": ("tbhbdev.install.command", "main"),
+    "host-version-repair": ("tbhbdev.install.version_repair", "main"),
     "pre-push-guard": ("tbhbdev.guard.pre_push_guard", "main"),
     "agent": ("tbhbdev.agent.command", "main"),
     "run-stop-hook": ("tbhbdev.agent.run_stop_hook", "main"),
@@ -96,11 +97,22 @@ def pr(argv: list[str], prog: str) -> int:
     return _run("pr", prog, argv, prog=prog, hook=argv[:1] == ["hook"])
 
 
+def host(argv: list[str], prog: str) -> int:
+    # Installing a build is the install package's work; the host package may not
+    # import it, so this table routes `host version repair` there.
+    if argv[:2] == ["version", "repair"]:
+        return _run("host-version-repair", prog, argv[2:], f"{prog} version repair")
+    return _standard("host", argv, prog)
+
+
 COMMANDS: dict[str, Callable[[list[str], str], int]] = {
-    name: partial(_standard, name) for name in COMMAND_MODULES if name != "issue"
+    name: partial(_standard, name)
+    for name in COMMAND_MODULES
+    if name not in {"issue", "host-version-repair"}
 }
 COMMANDS.update(
     {
+        "host": host,
         "identity": identity_command,
         "guard-gh-pr": partial(_hook, "guard-gh-pr"),
         "guard-op": partial(_hook, "guard-op"),

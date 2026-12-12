@@ -77,6 +77,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO factory_a
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO factory_ro;
 ALTER DEFAULT PRIVILEGES FOR ROLE factory_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO factory_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE factory_owner IN SCHEMA public GRANT SELECT ON TABLES TO factory_ro;
+-- The server preloads age, so the migration tool's TRUNCATE needs ag_catalog here too.
 CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';
 \connect gateway
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;

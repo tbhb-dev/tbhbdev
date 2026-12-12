@@ -6,12 +6,12 @@
 package guard
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
 	"strings"
 
-	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/memory"
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/hookio"
 )
 
@@ -21,11 +21,35 @@ const (
 	createHint = `Do not save notes with the harness; run: printf '%s\n' "<memory text>" | tbhbdev-next memory create`
 )
 
-var (
-	// shellWrites matches a shell command that creates or changes a file.
-	shellWrites = regexp.MustCompile(`>|\b(tee|cp|mv|rm|touch|install|ln|dd)\b|\bsed\s+-\S*i`)
-	patchFiles  = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
-)
+// shellWrites matches a shell command that creates or changes a file.
+func shellWrites() *regexp.Regexp {
+	return regexp.MustCompile(`>|\b(tee|cp|mv|rm|touch|install|ln|dd)\b|\bsed\s+-\S*i`)
+}
+
+func patchFiles() *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
+}
+
+// ErrUsage marks a guard invocation the command does not know.
+var ErrUsage = errors.New("usage: tbhbdev-next guard memory <claude|codex|antigravity>")
+
+// Run runs the guard that args name, `memory <harness>`, on the hook payload stdin.
+func Run(args []string, stdin io.Reader, out io.Writer) error {
+	if len(args) != 2 || args[0] != "memory" {
+		return ErrUsage
+	}
+
+	switch args[1] {
+	case "claude":
+		return Memory(hookio.Claude, stdin, out)
+	case "codex":
+		return Memory(hookio.Codex, stdin, out)
+	case "antigravity":
+		return Memory(hookio.Antigravity, stdin, out)
+	default:
+		return fmt.Errorf("%w: unknown harness %q", ErrUsage, args[1])
+	}
+}
 
 // Memory reads one hook payload from in. When the call writes a harness memory file or edits a
 // store file in a main checkout, it writes the harness's deny reply with the replacing command to
@@ -54,15 +78,15 @@ func redirect(event hookio.Event) (string, bool) {
 	case event.Tool == noteTool:
 		return createHint, true
 	case isFileTool(event.Tool):
-		return memory.Redirect(event.Path, event.Cwd)
+		return memoryRedirect(event.Path, event.Cwd)
 	case event.Tool == patchTool:
-		for _, match := range patchFiles.FindAllStringSubmatch(event.Command, -1) {
-			if message, blocked := memory.Redirect(strings.TrimSpace(match[1]), event.Cwd); blocked {
+		for _, match := range patchFiles().FindAllStringSubmatch(event.Command, -1) {
+			if message, blocked := memoryRedirect(strings.TrimSpace(match[1]), event.Cwd); blocked {
 				return message, true
 			}
 		}
-	case isShellTool(event.Tool) && shellWrites.MatchString(event.Command):
-		return memory.Redirect(event.Command, event.Cwd)
+	case isShellTool(event.Tool) && shellWrites().MatchString(event.Command):
+		return memoryRedirect(event.Command, event.Cwd)
 	}
 
 	return "", false

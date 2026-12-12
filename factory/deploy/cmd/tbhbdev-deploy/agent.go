@@ -205,8 +205,18 @@ func (a *agent) currentImage(name, image string) (string, error) {
 	return strings.TrimSpace(string(ref)), err
 }
 
+func (a *agent) up(name, image string) error {
+	if name == "db" {
+		// The migration service exits when it finishes.
+		_, err := a.compose(name, image, "up", "--exit-code-from", name, "--no-deps", name)
+		return err
+	}
+	_, err := a.compose(name, image, "up", "--wait", "--no-deps", name)
+	return err
+}
+
 func (a *agent) apply(name, image string) error {
-	if _, err := a.compose(name, image, "up", "--wait", "--no-deps", name); err != nil {
+	if err := a.up(name, image); err != nil {
 		return err
 	}
 	if name != "db" {
@@ -222,7 +232,7 @@ func (a *agent) rollback(state rollout) error {
 	if step.Previous == "" {
 		_, err = a.compose(step.Name, step.Image, "rm", "--stop", "--force", step.Name)
 	} else {
-		_, err = a.compose(step.Name, step.Previous, "up", "--wait", "--no-deps", step.Name)
+		err = a.up(step.Name, step.Previous)
 	}
 	if err == nil {
 		state.Results[step.Name] = result{Image: step.Previous, Check: step.Failure}
