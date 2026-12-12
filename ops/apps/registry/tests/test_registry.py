@@ -113,6 +113,18 @@ def test_the_compose_file_pins_digests_and_limits_the_registry() -> None:
     assert compose["services"]["lego"]["profiles"] == ["cert"]
 
 
+def test_the_lego_data_directory_is_mounted_away_from_the_image_binary() -> None:
+    # /lego is the binary in goacme/lego, and runc cannot bind a directory onto a file.
+    lego = yaml.safe_load(_render("compose.yaml.j2"))["services"]["lego"]
+    targets = {v.split(":")[1]: v.split(":")[0] for v in lego["volumes"]}
+    assert "/lego" not in targets
+    data = [t for t, host in targets.items() if host == VARS["registry_dir"] + "/lego"]
+    assert len(data) == 1
+    script = lego["command"][0]
+    assert f"--path {data[0]} " in script
+    assert f"crt={data[0]}/certificates/" in script
+
+
 def test_no_rendered_file_but_the_htpasswd_holds_a_secret() -> None:
     for name in (
         "compose.yaml.j2",

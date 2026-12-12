@@ -61,9 +61,9 @@ services:
     command:
       - |
           set -f
-          crt=/lego/certificates/{{ registry_domain }}
+          crt=/acme-data/certificates/{{ registry_domain }}
           if [ -f "$$crt.crt" ]; then action="renew --days 30"; else action=run; fi
-          lego --path /lego --accept-tos --email '{{ registry_acme_email }}' --dns cloudflare \
+          lego --path /acme-data --accept-tos --email '{{ registry_acme_email }}' --dns cloudflare \
             --domains '{{ registry_domain }}' $$action
           umask 077
           cp "$$crt.crt" /tls/tls.crt.tmp
@@ -73,6 +73,6 @@ services:
     environment:
       CLOUDFLARE_DNS_API_TOKEN_FILE: /run/lego/dns-token
     volumes:
-      - {{ registry_dir }}/lego:/lego
+      - {{ registry_dir }}/lego:/acme-data
       - {{ registry_dir }}/tls:/tls
       - {{ registry_dir }}/secrets/dns-token:/run/lego/dns-token:ro
