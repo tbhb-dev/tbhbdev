@@ -4,10 +4,9 @@
 """Check the runtime defaults in the built OCI image layout."""
 
 import json
-from pathlib import Path
 import sys
 import unittest
-
+from pathlib import Path
 
 layout = Path(sys.argv[1])
 
@@ -27,4 +26,8 @@ check.assertEqual(config["User"], "65532:65532")
 check.assertEqual(
     [value for value in config["Env"] if value.startswith("AGENT_CAPACITY_SPOOL_DIR=")],
     ["AGENT_CAPACITY_SPOOL_DIR=/spool"],
+)
+check.assertEqual(
+    config["Labels"]["org.opencontainers.image.source"],
+    "https://github.com/tbhb-dev/tbhbdev",
 )
