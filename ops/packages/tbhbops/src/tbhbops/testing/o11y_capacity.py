@@ -45,9 +45,9 @@ def check_promtool(
             encoding="utf-8",
         )
         document = {
+            "evaluation_interval": group["interval"],
             **document,
             "rule_files": ["rules.yaml"],
-            "evaluation_interval": group["interval"],
         }
     test_file = directory / "tests.yaml"
     test_file.write_text(yaml.safe_dump(document), encoding="utf-8")

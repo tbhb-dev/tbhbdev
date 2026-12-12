@@ -66,15 +66,20 @@ def test_capacity_rules(tmp_path: Path) -> None:
         "o11y-capacity-" + k for k in ("exhaustion", "shed", "stale", "stop", "warn")
     ]
     named = {r["alert"].removeprefix("o11y-capacity-"): r for r in rules}
-    tests = []
+    tests_by_interval: dict[str, list[Document]] = {}
 
     def case(
-        name: str, inputs: list[Document], checks: list[Document], interval: str = "1m"
+        name: str,
+        inputs: list[Document],
+        checks: list[Document],
+        sample_interval: str = "1m",
+        *,
+        evaluation_interval: str = "1m",
     ) -> None:
-        tests.append(
+        tests_by_interval.setdefault(evaluation_interval, []).append(
             {
                 "name": name,
-                "interval": interval,
+                "interval": sample_interval,
                 "input_series": inputs,
                 "alert_rule_test": checks,
             }
@@ -95,6 +100,7 @@ def test_capacity_rules(tmp_path: Path) -> None:
         [],
         [assertion(rule, "7d", firing=False) for rule in rules],
         "1h",
+        evaluation_interval="1h",
     )
     case(
         "stopped collector keeps alerting until six-hour history expires",
@@ -136,14 +142,20 @@ def test_capacity_rules(tmp_path: Path) -> None:
             assertion(named["stale"], "40m", firing=[{"agent_account": "primary"}]),
         ],
     )
-    assert len(tests) == 39
-    batches = [tests[i::4] for i in range(4)]
+    assert sum(len(tests) for tests in tests_by_interval.values()) == 39
+    batches = [
+        (interval, tests[i::4])
+        for interval, tests in tests_by_interval.items()
+        for i in range(min(4, len(tests)))
+    ]
 
-    def run_batch(index_and_batch: tuple[int, list[Document]]) -> None:
-        index, batch = index_and_batch
+    def run_batch(index_and_batch: tuple[int, tuple[str, list[Document]]]) -> None:
+        index, (interval, batch) = index_and_batch
         directory = tmp_path / f"batch_{index}"
         directory.mkdir()
-        check_promtool(directory, {"tests": batch}, rules=rules)
+        check_promtool(
+            directory, {"evaluation_interval": interval, "tests": batch}, rules=rules
+        )
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         list(executor.map(run_batch, enumerate(batches)))
@@ -185,6 +197,7 @@ def exhaustion_slope_cases(exhaustion: Document, case: Callable[..., None]) -> N
             [series(UTIL, values), series(RESET, "604800+0x288")],
             [assertion(exhaustion, "24h", firing=direction == 1)],
             "5m",
+            evaluation_interval="5m",
         )
     for delta in (-3600, -1, 3600):
         case(
@@ -195,6 +208,7 @@ def exhaustion_slope_cases(exhaustion: Document, case: Callable[..., None]) -> N
             ],
             [assertion(exhaustion, "24h", firing=delta > 0)],
             "5m",
+            evaluation_interval="5m",
         )
 
 
@@ -222,6 +236,7 @@ def capacity_rule_cases(
         [],
         [assertion(r, "24h", firing=False) for r in rules],
         "5m",
+        evaluation_interval="5m",
     )
     case(
         "fresh usage suppresses carried usage across hosts",
@@ -276,6 +291,7 @@ def capacity_rule_cases(
         [series(UTIL, "0+0.003472222222222222x80")],
         [assertion(exhaustion, "6h", firing=False)],
         "5m",
+        evaluation_interval="5m",
     )
     case(
         "model weekly window excluded",
@@ -285,7 +301,9 @@ def capacity_rule_cases(
         ],
         [assertion(exhaustion, "6h", firing=False)],
         "5m",
+        evaluation_interval="5m",
     )
+    # Keep one-minute evaluation for the exact pending-to-firing transition.
     case(
         "exhaustion pending boundary",
         [series(UTIL, "0+0.003x288"), series(RESET, "604800+0x288")],
@@ -416,6 +434,7 @@ def capacity_mixed_cases(
             assertion(exhaustion, "24h", firing=True),
         ],
         "5m",
+        evaluation_interval="5m",
     )
     case(
         "stale vendors with carried emissions and a stopped collector",

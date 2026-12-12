@@ -277,4 +277,5 @@ def test_capacity_prefer_fresh(tmp_path: Path, bucket: str, same_host: bool) -> 
                 ],
             }
         )
-    check_promtool(tmp_path, {"tests": tests}, rules=rules)
+    # The samples stay one minute apart; assertions only check the state at 6h.
+    check_promtool(tmp_path, {"evaluation_interval": "5m", "tests": tests}, rules=rules)
