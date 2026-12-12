@@ -2,7 +2,7 @@
 
 Deploys read `deploy/compose.yaml` and `deploy/up.sh` from `factory/metrics/deploy/`, never from another repository.
 
-A host that deployed from `factory/github-metrics/deploy/` needs its ignored local files `.env` and `secrets/` moved to `factory/metrics/deploy/` before `deploy/up.sh` runs. The rename leaves them behind, and the launcher reads them beside the script. Keep the modes and owners of `secrets/`. The `RELEASE_COMPONENTS` repository variable should name `factory/metrics` in place of `factory/github-metrics`.
+A host that deployed from `factory/github-metrics/deploy/` needs its ignored local files `.env` and `secrets/` moved to `factory/metrics/deploy/` before `deploy/up.sh` runs, because the rename leaves them behind and the launcher reads them beside the script. Keep the modes and owners of `secrets/`. Set the `RELEASE_COMPONENTS` repository variable to name `factory/metrics` in place of `factory/github-metrics`.
 
 On the production container host, Compose runs the service and the tunnel connector and mounts the webhook secret, the App private key, and the tunnel token. A volume stores the queue. The receiver reads `GITHUB_APP_KEY_FILE`.
 
