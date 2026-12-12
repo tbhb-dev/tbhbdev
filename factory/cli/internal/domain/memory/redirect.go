@@ -10,7 +10,10 @@ import (
 
 var (
 	// managed matches the folders a harness keeps its own memory files in.
-	managed = regexp.MustCompile(`[.]claude/projects/[^/\s'"]+/memory/|[.]codex/memories(_extensions)?/|[.]gemini/antigravity/knowledge/`)
+	managed = regexp.MustCompile(
+		`[.]claude/projects/[^/\s'"]+/memory/|[.]codex/memories(_extensions)?/|` +
+			`[.]gemini/antigravity/knowledge/`,
+	)
 	// stored matches a store file. Group 1 is the rest of its path token before the store folder,
 	// and group 2 is the store path.
 	stored = regexp.MustCompile(`(\S*)factory/agent-memories/((?:shared|harness|project|role)/[^\s'"]+)`)

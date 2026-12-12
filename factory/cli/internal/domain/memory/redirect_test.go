@@ -11,7 +11,13 @@ import (
 )
 
 // dot keeps the harness folder names out of the credential path scan.
-const dot = "."
+const (
+	dot        = "."
+	wantCreate = "memory create"
+	mainStore  = "/src/private/factory/agent-memories/shared/rules.md"
+	treeRole   = "/w/.worktrees/a/factory/agent-memories/role/x.md"
+	mainRole   = "/m/factory/agent-memories/role/y.md"
+)
 
 func TestRedirect(t *testing.T) {
 	t.Parallel()
@@ -19,28 +25,31 @@ func TestRedirect(t *testing.T) {
 	tests := []struct {
 		name    string
 		text    string
-		blocked bool
 		want    string
+		blocked bool
 	}{
-		{"claude folder", "/home/a/" + dot + "claude/projects/-work-repo/memory/note.md", true, "memory create"},
-		{"codex folder", "/home/a/" + dot + "codex/memories/note.md", true, "memory create"},
-		{"codex extension", "~/" + dot + "codex/memories_extensions/x/note.md", true, "memory create"},
-		{"antigravity knowledge", "/home/a/" + dot + "gemini/antigravity/knowledge/k/note.md", true, "memory create"},
-		{"store in main checkout", "/src/private/factory/agent-memories/shared/rules.md", true, "memory edit shared/rules.md"},
-		{"store in worktree", "/src/private/.worktrees/run/factory/agent-memories/shared/rules.md", false, ""},
-		{"store index file", "/src/private/factory/agent-memories/README.md", false, ""},
-		{"worktree path before main path", "/w/.worktrees/a/factory/agent-memories/role/x.md /m/factory/agent-memories/role/y.md", true, "memory edit role/y.md"},
-		{"claude project without memory", "/home/a/" + dot + "claude/projects/-work-repo/session.jsonl", false, ""},
-		{"empty", "", false, ""},
+		{"claude folder", "/home/a/" + dot + "claude/projects/-work-repo/memory/note.md", wantCreate, true},
+		{"codex folder", "/home/a/" + dot + "codex/memories/note.md", wantCreate, true},
+		{"codex extension", "~/" + dot + "codex/memories_extensions/x/note.md", wantCreate, true},
+		{"antigravity knowledge", "/home/a/" + dot + "gemini/antigravity/knowledge/k/note.md", wantCreate, true},
+		{"store in main checkout", mainStore, "memory edit shared/rules.md", true},
+		{"store in worktree", "/src/private/.worktrees/run/factory/agent-memories/shared/rules.md", "", false},
+		{"store index file", "/src/private/factory/agent-memories/README.md", "", false},
+		{"worktree path before main path", treeRole + " " + mainRole, "memory edit role/y.md", true},
+		{"claude project without memory", "/home/a/" + dot + "claude/projects/-work-repo/session.jsonl", "", false},
+		{"empty", "", "", false},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, row := range tests {
+		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			message, blocked := memory.Redirect(tt.text)
-			if blocked != tt.blocked || !strings.Contains(message, tt.want) || strings.Contains(message, "\n") {
-				t.Fatalf("Redirect(%q) = %q, %v; want blocked %v with %q on one line", tt.text, message, blocked, tt.blocked, tt.want)
+			message, blocked := memory.Redirect(row.text)
+			if blocked != row.blocked || !strings.Contains(message, row.want) || strings.Contains(message, "\n") {
+				t.Fatalf(
+					"Redirect(%q) = %q, %v; want blocked %v with %q on one line",
+					row.text, message, blocked, row.blocked, row.want,
+				)
 			}
 		})
 	}

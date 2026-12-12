@@ -45,14 +45,6 @@ type Event struct {
 	Cwd     string
 }
 
-// claudePathKeys and antigravityPathKeys list the tool input fields that name the edited file.
-var (
-	claudePathKeys = []string{"file_path", "notebook_path", "path"}
-	antigravityPathKeys = []string{
-		"Path", "TargetFile", "AbsolutePath", "target_file", "file_path", "filePath", "path",
-	}
-)
-
 // Decode reads one payload for harness from r. It returns an Event or an
 // error; no input makes it panic.
 func Decode(harness Harness, r io.Reader) (Event, error) {
@@ -70,7 +62,9 @@ func Decode(harness Harness, r io.Reader) (Event, error) {
 	}
 
 	var fields map[string]any
-	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
+
+	err = json.Unmarshal(data, &fields)
+	if err != nil || fields == nil {
 		return Event{}, ErrMalformed
 	}
 
@@ -78,27 +72,27 @@ func Decode(harness Harness, r io.Reader) (Event, error) {
 		return antigravityEvent(fields), nil
 	}
 
-	input, _ := fields["tool_input"].(map[string]any)
+	input := object(fields["tool_input"])
 
 	return Event{
 		Tool: str(fields["tool_name"]), Command: str(input["command"]),
-		Path: firstString(input, claudePathKeys), Cwd: str(fields["cwd"]),
+		Path: firstString(input, "file_path", "notebook_path", "path"), Cwd: str(fields["cwd"]),
 	}, nil
 }
 
 // Read decodes a payload and, when it fails in a failClosed hook, writes the
-// harness's block reply to w. The error is returned either way.
-func Read(harness Harness, r io.Reader, w io.Writer, failClosed bool) (Event, error) {
+// harness's block reply to out. The error is returned either way.
+func Read(harness Harness, r io.Reader, out io.Writer, failClosed bool) (Event, error) {
 	event, err := Decode(harness, r)
 	if err != nil && failClosed {
-		err = errors.Join(err, Deny(harness, w, blockReason))
+		err = errors.Join(err, Deny(harness, out, blockReason))
 	}
 
 	return event, err
 }
 
 // Deny writes the reply that blocks the tool call with reason, in the harness's own protocol.
-func Deny(harness Harness, w io.Writer, reason string) error {
+func Deny(harness Harness, out io.Writer, reason string) error {
 	reply := map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
 	}}
@@ -106,7 +100,8 @@ func Deny(harness Harness, w io.Writer, reason string) error {
 		reply = map[string]any{"decision": "deny", "reason": reason}
 	}
 
-	if err := json.NewEncoder(w).Encode(reply); err != nil {
+	err := json.NewEncoder(out).Encode(reply)
+	if err != nil {
 		return fmt.Errorf("write block reply: %w", err)
 	}
 
@@ -114,8 +109,8 @@ func Deny(harness Harness, w io.Writer, reason string) error {
 }
 
 func antigravityEvent(fields map[string]any) Event {
-	call, _ := fields["toolCall"].(map[string]any)
-	args, _ := call["args"].(map[string]any)
+	call := object(fields["toolCall"])
+	args := object(call["args"])
 
 	tool := str(call["name"])
 	if tool == "" {
@@ -127,15 +122,19 @@ func antigravityEvent(fields map[string]any) Event {
 	}
 
 	cwd := str(fields["cwd"])
-	if workspaces, _ := fields["workspacePaths"].([]any); cwd == "" && len(workspaces) > 0 {
-		cwd = str(workspaces[0])
+	if cwd == "" {
+		cwd = firstWorkspace(fields["workspacePaths"])
 	}
 
-	return Event{Tool: tool, Command: str(args["CommandLine"]), Path: firstString(args, antigravityPathKeys), Cwd: cwd}
+	path := firstString(
+		args, "Path", "TargetFile", "AbsolutePath", "target_file", "file_path", "filePath", "path",
+	)
+
+	return Event{Tool: tool, Command: str(args["CommandLine"]), Path: path, Cwd: cwd}
 }
 
 // firstString returns the first non-empty string among the keys of fields.
-func firstString(fields map[string]any, keys []string) string {
+func firstString(fields map[string]any, keys ...string) string {
 	for _, key := range keys {
 		if value := str(fields[key]); value != "" {
 			return value
@@ -145,8 +144,28 @@ func firstString(fields map[string]any, keys []string) string {
 	return ""
 }
 
-func str(v any) string {
-	s, _ := v.(string)
+// firstWorkspace returns the first entry of v when v is a list of paths.
+func firstWorkspace(v any) string {
+	if list, ok := v.([]any); ok && len(list) > 0 {
+		return str(list[0])
+	}
 
-	return s
+	return ""
+}
+
+// object returns v when it is a JSON object, and nil otherwise.
+func object(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+
+	return nil
+}
+
+func str(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+
+	return ""
 }

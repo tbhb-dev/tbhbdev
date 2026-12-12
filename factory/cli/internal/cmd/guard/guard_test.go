@@ -21,18 +21,38 @@ const (
 	codexMemory  = "/home/a/" + dot + "codex/memories/note.md"
 	mainStore    = "/src/private/factory/agent-memories/shared/rules.md"
 	treeStore    = "/src/private/.worktrees/run/factory/agent-memories/shared/rules.md"
+	knowledge    = "/home/a/" + dot + "gemini/antigravity/knowledge/k/a.md"
+
+	keyFile    = "file_path"
+	keyCommand = "command"
+	keyTarget  = "TargetFile"
+	wantCreate = "memory create"
+	wantEdit   = "memory edit shared/rules.md"
 )
 
-func tool(name string, input map[string]string) string {
-	body, _ := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": input})
+func marshal(t *testing.T, v any) string {
+	t.Helper()
+
+	body, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
 
 	return string(body)
 }
 
-func agy(name string, args map[string]string) string {
-	body, _ := json.Marshal(map[string]any{"toolCall": map[string]any{"name": name, "args": args}})
+func tool(t *testing.T, name, key, value string) string {
+	t.Helper()
 
-	return string(body)
+	return marshal(t, map[string]any{
+		"hook_event_name": "PreToolUse", "tool_name": name, "tool_input": map[string]string{key: value},
+	})
+}
+
+func agy(t *testing.T, name, key, value string) string {
+	t.Helper()
+
+	return marshal(t, map[string]any{"toolCall": map[string]any{"name": name, "args": map[string]string{key: value}}})
 }
 
 func TestMemory(t *testing.T) {
@@ -40,45 +60,61 @@ func TestMemory(t *testing.T) {
 
 	patch := "*** Begin Patch\n*** Update File: " + codexMemory + "\n@@\n-a\n+b\n*** End Patch"
 	docPatch := "*** Begin Patch\n*** Update File: docs/a.md\n+see " + codexMemory + "\n*** End Patch"
+	sedStore := "sed -i s/a/b/ " + mainStore
 
 	tests := []struct {
 		name    string
-		harness hookio.Harness
 		payload string
 		want    string
+		harness hookio.Harness
 	}{
-		{"claude write to memory folder", hookio.Claude, tool("Write", map[string]string{"file_path": claudeMemory}), "memory create"},
-		{"claude edit to memory folder", hookio.Claude, tool("Edit", map[string]string{"file_path": claudeMemory}), "memory create"},
-		{"claude notebook edit", hookio.Claude, tool("NotebookEdit", map[string]string{"notebook_path": claudeMemory}), "memory create"},
-		{"claude edit of store in main checkout", hookio.Claude, tool("Edit", map[string]string{"file_path": mainStore}), "memory edit shared/rules.md"},
-		{"claude edit of store in worktree", hookio.Claude, tool("Edit", map[string]string{"file_path": treeStore}), ""},
-		{"claude write elsewhere", hookio.Claude, tool("Write", map[string]string{"file_path": "/work/a.go"}), ""},
-		{"claude read of memory folder", hookio.Claude, tool("Read", map[string]string{"file_path": claudeMemory}), ""},
-		{"codex patch of memory folder", hookio.Codex, tool("apply_patch", map[string]string{"command": patch}), "memory create"},
-		{"codex patch naming a path only in text", hookio.Codex, tool("apply_patch", map[string]string{"command": docPatch}), ""},
-		{"codex shell write", hookio.Codex, tool("Bash", map[string]string{"command": "echo x > " + codexMemory}), "memory create"},
-		{"codex shell store edit", hookio.Codex, tool("Bash", map[string]string{"command": "sed -i s/a/b/ " + mainStore}), "memory edit shared/rules.md"},
-		{"codex shell read", hookio.Codex, tool("Bash", map[string]string{"command": "cat " + codexMemory}), ""},
-		{"codex shell store edit in worktree", hookio.Codex, tool("Bash", map[string]string{"command": "echo x > " + treeStore}), ""},
-		{"codex note", hookio.Codex, tool("add_ad_hoc_note", map[string]string{"note": "x"}), "memory create"},
-		{"antigravity edit of knowledge item", hookio.Antigravity, agy("write_to_file", map[string]string{"TargetFile": "/home/a/" + dot + "gemini/antigravity/knowledge/k/a.md"}), "memory create"},
-		{"antigravity edit of store", hookio.Antigravity, agy("replace_file_content", map[string]string{"TargetFile": mainStore}), "memory edit shared/rules.md"},
-		{"antigravity edit elsewhere", hookio.Antigravity, agy("write_to_file", map[string]string{"TargetFile": "/work/a.go"}), ""},
-		{"antigravity shell write", hookio.Antigravity, agy("run_command", map[string]string{"CommandLine": "cp a " + mainStore}), "memory edit shared/rules.md"},
+		{"claude write to memory folder", tool(t, "Write", keyFile, claudeMemory), wantCreate, hookio.Claude},
+		{"claude edit to memory folder", tool(t, "Edit", keyFile, claudeMemory), wantCreate, hookio.Claude},
+		{"claude notebook edit", tool(t, "NotebookEdit", "notebook_path", claudeMemory), wantCreate, hookio.Claude},
+		{"claude edit of store in main checkout", tool(t, "Edit", keyFile, mainStore), wantEdit, hookio.Claude},
+		{"claude edit of store in worktree", tool(t, "Edit", keyFile, treeStore), "", hookio.Claude},
+		{"claude write elsewhere", tool(t, "Write", keyFile, "/work/a.go"), "", hookio.Claude},
+		{"claude read of memory folder", tool(t, "Read", keyFile, claudeMemory), "", hookio.Claude},
+		{"codex patch of memory folder", tool(t, "apply_patch", keyCommand, patch), wantCreate, hookio.Codex},
+		{"codex patch naming a path only in text", tool(t, "apply_patch", keyCommand, docPatch), "", hookio.Codex},
+		{"codex shell write", tool(t, "Bash", keyCommand, "echo x > "+codexMemory), wantCreate, hookio.Codex},
+		{"codex shell store edit", tool(t, "Bash", keyCommand, sedStore), wantEdit, hookio.Codex},
+		{"codex shell read", tool(t, "Bash", keyCommand, "cat "+codexMemory), "", hookio.Codex},
+		{"codex shell store edit in worktree", tool(t, "Bash", keyCommand, "echo x > "+treeStore), "", hookio.Codex},
+		{"codex note", tool(t, "add_ad_hoc_note", "note", "x"), wantCreate, hookio.Codex},
+		{
+			"antigravity edit of knowledge item",
+			agy(t, "write_to_file", keyTarget, knowledge),
+			wantCreate,
+			hookio.Antigravity,
+		},
+		{
+			"antigravity edit of store",
+			agy(t, "replace_file_content", keyTarget, mainStore),
+			wantEdit,
+			hookio.Antigravity,
+		},
+		{"antigravity edit elsewhere", agy(t, "write_to_file", keyTarget, "/work/a.go"), "", hookio.Antigravity},
+		{
+			"antigravity shell write",
+			agy(t, "run_command", "CommandLine", "cp a "+mainStore),
+			wantEdit,
+			hookio.Antigravity,
+		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, row := range tests {
+		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
 			var out bytes.Buffer
 
-			err := guard.Memory(tt.harness, strings.NewReader(tt.payload), &out)
+			err := guard.Memory(row.harness, strings.NewReader(row.payload), &out)
 			if err != nil {
 				t.Fatalf("Memory error = %v", err)
 			}
 
-			if tt.want == "" {
+			if row.want == "" {
 				if out.Len() != 0 {
 					t.Fatalf("passing call wrote %q", out.String())
 				}
@@ -86,8 +122,9 @@ func TestMemory(t *testing.T) {
 				return
 			}
 
-			if !strings.Contains(out.String(), "deny") || !strings.Contains(out.String(), tt.want) || !json.Valid(out.Bytes()) {
-				t.Fatalf("reply = %q, want a deny with %q", out.String(), tt.want)
+			if !strings.Contains(out.String(), "deny") || !strings.Contains(out.String(), row.want) ||
+				!json.Valid(out.Bytes()) {
+				t.Fatalf("reply = %q, want a deny with %q", out.String(), row.want)
 			}
 		})
 	}

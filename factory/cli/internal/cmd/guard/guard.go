@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 	"strings"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/memory"
@@ -23,12 +22,6 @@ const (
 )
 
 var (
-	// fileTools are the tools whose Path is the file they write.
-	fileTools = []string{
-		"Write", "Edit", "MultiEdit", "NotebookEdit",
-		"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content",
-	}
-	shellTools = []string{"Bash", "shell", "local_shell", "shell_command", "exec_command", "run_command"}
 	// shellWrites matches a shell command that creates or changes a file.
 	shellWrites = regexp.MustCompile(`>|\b(tee|cp|mv|rm|touch|install|ln|dd)\b|\bsed\s+-\S*i`)
 	patchFiles  = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
@@ -60,7 +53,7 @@ func redirect(event hookio.Event) (string, bool) {
 	switch {
 	case event.Tool == noteTool:
 		return createHint, true
-	case slices.Contains(fileTools, event.Tool):
+	case isFileTool(event.Tool):
 		return memory.Redirect(event.Path)
 	case event.Tool == patchTool:
 		for _, match := range patchFiles.FindAllStringSubmatch(event.Command, -1) {
@@ -68,9 +61,30 @@ func redirect(event hookio.Event) (string, bool) {
 				return message, true
 			}
 		}
-	case slices.Contains(shellTools, event.Tool) && shellWrites.MatchString(event.Command):
+	case isShellTool(event.Tool) && shellWrites.MatchString(event.Command):
 		return memory.Redirect(event.Command)
 	}
 
 	return "", false
+}
+
+// isFileTool reports whether tool writes the file named by Path.
+func isFileTool(tool string) bool {
+	switch tool {
+	case "Write", "Edit", "MultiEdit", "NotebookEdit",
+		"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content":
+		return true
+	default:
+		return false
+	}
+}
+
+// isShellTool reports whether tool runs the shell command in Command.
+func isShellTool(tool string) bool {
+	switch tool {
+	case "Bash", "shell", "local_shell", "shell_command", "exec_command", "run_command":
+		return true
+	default:
+		return false
+	}
 }
