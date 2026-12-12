@@ -54,7 +54,7 @@ vale = "3.30.0"
 zizmor = "1.33.1"
 
 # Match the cspell package and Ruff's uv.lock entry.
-node = "26.14.0"
+node = "26.15.0"
 cspell = "10.7.0"
 ruff = "0.17.6"
 
