@@ -1,0 +1,48 @@
+{
+  "enableWeakerNetworkIsolation": true,
+  "filesystem": {
+    "allowRead": [
+      "{workspace}",
+      "{run}/proof",
+      "{run}/harness",
+      "{run}/temp"
+    ],
+    "allowWrite": [
+      "{workspace}",
+      "{run}/harness",
+      "{run}/temp"
+    ],
+    "denyRead": [
+      "~/.ssh",
+      "~/.gnupg",
+      "~/.aws",
+      "~/.netrc",
+      "~/.docker/config.json",
+      "~/.config/devtools/agent-signing-key",
+      "~/.config/tbhbdev",
+      "~/.codex/auth.json",
+      "~/.gemini/antigravity-cli/antigravity-oauth-token",
+      "{workspaces_root}",
+      "{state_root}/runs",
+      "{run}/private"
+    ],
+    "denyWrite": [
+      "~/.ssh",
+      "~/.gnupg",
+      "~/.bashrc",
+      "~/.zshrc",
+      "~/.zshenv",
+      "~/.zprofile",
+      "~/.gitconfig",
+      "~/.bazelrc",
+      "~/.local/bin",
+      "~/.local/libexec",
+      "~/.config",
+      "~/.claude",
+      "~/.codex",
+      "~/.gemini",
+      "{workspace}/.git/hooks",
+      "{workspace}/.git/config"
+    ]
+  }
+}
