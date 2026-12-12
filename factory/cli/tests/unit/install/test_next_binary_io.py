@@ -120,3 +120,18 @@ def test_install_skips_an_unreachable_release(
 
     assert "skipped" in capsys.readouterr().err
     assert not gh_shim.bin_dir().exists()
+
+
+def test_fetch_returns_the_bytes_of_a_successful_response(
+    mocker: MockerFixture,
+) -> None:
+    response = httpx2.Response(
+        200, content=b"release-bytes", request=httpx2.Request("GET", MANIFEST_URL)
+    )
+    get = mocker.patch.object(httpx2, "get", autospec=True, return_value=response)
+
+    assert next_binary.fetch(MANIFEST_URL) == b"release-bytes"
+
+    get.assert_called_once_with(
+        MANIFEST_URL, timeout=next_binary.TIMEOUT, follow_redirects=True
+    )
