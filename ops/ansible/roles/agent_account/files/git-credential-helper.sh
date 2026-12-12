@@ -6,6 +6,7 @@
 set -eu
 cat >/dev/null
 [ "${1:-}" = get ] || exit 0
-token=$(cat -- "$(dirname -- "$0")/tbhb-dev-token" 2>/dev/null || true)
+dir=$(dirname -- "$0")
+token=$(cat -- "${dir}/tbhb-dev-token" 2>/dev/null || true)
 [ -n "$token" ] || exit 0
 printf 'username=x-access-token\npassword=%s\n' "$token"
