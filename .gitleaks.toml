@@ -181,6 +181,13 @@ description = "This file states the rule's own pattern, which matches the direct
 paths = ['''^\.gitleaks\.toml$''']
 
 [[rules.allowlists]]
+description = "The common sandbox policy and its test list the credential paths the policy denies, not credentials"
+paths = [
+  '''^factory/cli/src/tbhbdev/agent/sandbox_policy/common_policy\.json$''',
+  '''^factory/cli/tests/unit/agent/sandbox_policy/test_render\.py$''',
+]
+
+[[rules.allowlists]]
 description = "The awrel MCP server reads its connect token from a file; .mcp.json names the file, not the token"
 paths = ['''^factory/cli/\.mcp\.json$''']
 regexTarget = "line"
