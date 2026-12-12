@@ -251,6 +251,7 @@ cli_py_test(
     srcs = ["test_supervise_io.py"],
     imports = ["../.."],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/install:supervise",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
