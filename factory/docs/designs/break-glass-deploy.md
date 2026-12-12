@@ -16,13 +16,13 @@ decisions_open: 0
 
 ## Problem
 
-The pull request and release workflows run on Temporal, and they deploy the `factory/workflows` container. A defect in the PR workflow therefore blocks the fix for that defect: no merge, no release, no lock for the deploy agents.
+The pull request and release workflows run on Temporal, and they deploy the `factory/workflows` container. A defect in the PR workflow blocks its own fix, and the deploy agents never receive a lock for it.
 
 ## Release path and the break-glass path
 
 The normal path is a merged pull request, a release with a `release-image.json` asset, `promote` signing the `dqt` lock, and each agent rolling the lock out. The `prd` lock follows once `dqt` passes.
 
-The break-glass path skips the first two steps. The operator names an image that is already pushed and pinned by digest, and `tbhbdev-deploy break-glass` signs a lock for one component and one environment with the key `promote` uses. The agents verify and roll it out as any other lock, including the health check and the rollback.
+The break-glass path skips the first two steps. The operator supplies an image reference with a digest for an image already in the registry, and `tbhbdev-deploy break-glass` signs a lock for one component and one environment with the key `promote` uses. The agents verify and roll it out as any other lock, including the health check and the rollback.
 
 ## Who runs it, what it takes, what it leaves
 

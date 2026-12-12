@@ -1,12 +1,12 @@
-# Deploy a build by hand when the PR workflow is broken
+# Deploy a build by hand during a PR workflow outage
 
-Use this runbook when a defect stops the PR workflow and its fix can't merge or release the normal way. Run it on the machine that serves locks, as the account that can read the lock-signing key. The design is in [Break-glass deploy](../../factory/docs/designs/break-glass-deploy.md).
+Use this runbook when a defect stops the PR workflow and you can't merge or release its fix the normal way. Run it on the machine that serves locks, as the account that can read the lock-signing key. The design is in [Break-glass deploy](../../factory/docs/designs/break-glass-deploy.md).
 
 ## Steps
 
 1. Build and push the hotfix image from the fix branch. For `factory/workflows`, run `bazelisk run //factory/workflows/container:image_push` and note the digest it reports. For another component, push its image the same way from its container package.
 
-2. Form the reference `REPOSITORY@sha256:DIGEST`. For `factory/workflows`, the repository is `ghcr.io/tbhb-dev/tbhbdev-workflows` and the component name is `workflows`. The reference must carry the digest, and the command refuses one that doesn't.
+2. Form the reference `REPOSITORY@sha256:DIGEST`. For `factory/workflows`, the repository is `ghcr.io/tbhb-dev/tbhbdev-workflows` and the component name is `workflows`. The command refuses a reference without the digest.
 
 3. Deploy it to `dqt` first:
 
