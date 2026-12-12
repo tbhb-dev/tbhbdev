@@ -31,6 +31,17 @@ argument_specs:
           the credential helper under ~/.config/bazel-cache/. Defaults to true on
           macOS and false elsewhere. The token file is placed separately before
           turning this on.
+      agent_account_bazel_remote_proxy_socket:
+        type: str
+        description: >-
+          Unix socket the cache forwarder listens on and ~/.bazelrc names in --remote_proxy.
+          Defaults to proxy.sock in ~/.config/bazel-cache/. Used only when
+          agent_account_bazel_remote_cache is true.
+      agent_account_bazel_remote_proxy_socat:
+        type: str
+        description: >-
+          Absolute path of the socat the forwarder runs. Defaults to the Homebrew path on
+          macOS and /usr/bin/socat elsewhere. The task fails when the file is missing.
       agent_account_chezmoi_version:
         type: str
         default: 2.73.3

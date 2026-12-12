@@ -177,6 +177,13 @@
   ansible.builtin.include_tasks: sweep-schedule.yml
   when: not (ansible_check_mode and agent_account_new_user)
 
+# After the sweep tasks, which enable lingering and start the user manager.
+- name: Forward the Bazel remote cache socket into the sandbox
+  ansible.builtin.include_tasks: cache-forwarder.yml
+  when:
+    - agent_account_bazel_remote_cache
+    - not (ansible_check_mode and agent_account_new_user)
+
 # The home and sweep directory mode changes clear the access ACL mask.
 - name: Restore Alloy's access to the run logs
   ansible.builtin.include_role:

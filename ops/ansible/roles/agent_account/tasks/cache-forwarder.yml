@@ -1,0 +1,44 @@
+---
+- name: cache-forwarder | Find socat
+  ansible.builtin.stat:
+    path: "{{ agent_account_bazel_remote_proxy_socat }}"
+  register: agent_account_socat
+  check_mode: false
+
+- name: cache-forwarder | Require socat
+  ansible.builtin.assert:
+    that: agent_account_socat.stat.exists
+    fail_msg: "{{ agent_account_bazel_remote_proxy_socat }} is missing; install socat before enabling the remote cache."
+    quiet: true
+
+- name: cache-forwarder | Install the Linux forwarder
+  when: ansible_facts.system == 'Linux'
+  block:
+    - name: bazel-cache-forwarder | Install the Linux forwarder user unit
+      ansible.builtin.template:
+        src: cache-forwarder.service.j2
+        dest: "{{ agent_account_home }}/.config/systemd/user/bazel-cache-forwarder.service"
+        owner: '24368'
+        group: '24368'
+        mode: '0644'
+      notify: Restart the Bazel cache forwarder
+
+    - name: bazel-cache-forwarder | Enable and start the Linux forwarder
+      become: true
+      become_user: agent
+      environment:
+        XDG_RUNTIME_DIR: /run/user/24368
+      ansible.builtin.systemd_service:
+        name: bazel-cache-forwarder.service
+        scope: user
+        daemon_reload: true
+        enabled: true
+        state: started
+      when: not ansible_check_mode
+
+- name: cache-forwarder | Install the macOS forwarder launch daemon
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
+  vars:
+    launch_daemon_label: dev.tbhb.agent.bazel-cache-forwarder
+    launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.agent.bazel-cache-forwarder.plist.j2"
+  when: ansible_facts.system == 'Darwin'

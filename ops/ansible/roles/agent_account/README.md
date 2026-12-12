@@ -14,7 +14,7 @@ generated:
     at: "2026-11-23T11:13:59Z"
 ---
 
-<!-- cspell:words chgrp -->
+<!-- cspell:words chgrp socat -->
 
 `agent_account` manages the `agent` account and the keys in `agent_account_keys`. Inventory adds the lab launch key on lab nodes and one exec launch key per controller on Linux and macOS agent hosts. Each launch line contains `ssh-ed25519`, the public key, and its comment. It excludes leading whitespace, `restrict`, `command=` or other options. Launch keys can open a shell or run commands as `agent`.
 
@@ -37,6 +37,8 @@ On macOS, the role preserves account behavior, preflight checks, and the existin
 The default share of CPU, memory, and jobs is a fixed `.25` of the host. Garbage collection drops entries unused for `7d` and keeps the cache under `50G`. Set `agent_account_bazel_disk_cache_max_size` to change the size. Lab Macs in the `lab_macos` inventory group use `20G`, and a host variable can override that size.
 
 Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
+
+The remote cache block also sets `--remote_proxy=unix:<socket>`, with the socket at `~/.config/bazel-cache/proxy.sock` (`agent_account_bazel_remote_proxy_socket`). Inside `srt`, Bazel's cache client can't resolve the cache host, so the role runs a forwarder outside the sandbox: `socat` relays that one socket to `bazel-cache.tbhb.dev:443`, as a systemd user service on Linux and a launch daemon on macOS. `socat` must exist at `agent_account_bazel_remote_proxy_socat` or the role fails. On Linux the sandbox policy needs `allowAllUnixSockets: true` for the socket. The socket relays bytes to the cache's address, which a content delivery network shares with other sites, so it limits the address and doesn't pin the host.
 
 A repo hook calls the gate with `agent_account_bazel_gate_command`, `bazelisk run //:preflight`, and treats `agent_account_bazel_gate_busy_exit_code`, `75`, as busy.
 
