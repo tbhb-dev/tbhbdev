@@ -389,6 +389,19 @@ def test_go_suppressions_use_merge_base(repo: Path) -> None:
     ]
 
 
+def test_renamed_go_project_keeps_its_ceilings(repo: Path) -> None:
+    write(repo, GO_CONFIG, GO_LIMITS)
+    write(repo, f"{GO_PROJECT}/file.go", "package example //nolint:revive\n")
+    base = commit(repo)
+    git_output(repo, "mv", GO_PROJECT, "factory/renamed")
+    assert check(repo, base, commit(repo)) == []
+
+    write(repo, "factory/renamed/file.go", "package x //nolint:revive,errcheck\n")
+    assert check(repo, base, commit(repo)) == [
+        "factory/renamed: errcheck has 1 nolint suppressions (ceiling 0)",
+    ]
+
+
 def test_force_added_pr_draft_fails(repo: Path) -> None:
     draft = ".github/PULL_REQUEST_DRAFT.md"
     write(repo, ".gitignore", f"{draft}\n")
