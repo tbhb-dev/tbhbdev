@@ -25,7 +25,7 @@ def test_issue_edit_calls_edit_issue(
         calls.append((ref, patch, bool(kwargs["dry_run"])))
         return {"dry_run": kwargs["dry_run"], "issue": ref.issue_id}
 
-    mocker.patch("tbhbdev.issue_edit.edit_issue", autospec=True, side_effect=fake)
+    mocker.patch("tbhbdev.issue.edit.edit_issue", autospec=True, side_effect=fake)
     argv = ["issue", "edit", "o/r#7", "--title", "New", "--section", "Outcome=Done."]
     argv += ["--clear-field", "Severity", "--if-version", "3"]
     code = cli.main([*argv, "--dry-run"] if dry_run else argv)
@@ -66,6 +66,6 @@ def test_issue_edit_failures(
     mocker: pytest_mock.MockerFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    mocker.patch("tbhbdev.issue_edit.edit_issue", autospec=True, side_effect=error)
+    mocker.patch("tbhbdev.issue.edit.edit_issue", autospec=True, side_effect=error)
     assert cli.main(["issue", "edit", "o/r#7"]) == expected
     assert capsys.readouterr().err.startswith("tbhbdev issue edit: ")

@@ -7,10 +7,11 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 
-from tbhbdev import issue, issue_check
+from tbhbdev import issue_check
 from tbhbdev.content import issues, vet
 from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
+from tbhbdev.issue import command as issue
 from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
@@ -845,7 +846,7 @@ def test_skip_other_types_leaves_other_issue_types_alone(
 ) -> None:
     paths = _skip_run(monkeypatch, {"type": {"name": kind} if kind else None})
     check = Mock(side_effect=AssertionError("must not check"))
-    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
     code = issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev")
 
@@ -860,7 +861,7 @@ def test_skip_other_types_checks_the_issues_app_types(
 ) -> None:
     _skip_run(monkeypatch, {"type": {"name": "Feature"}})
     check = Mock(return_value=0)
-    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
     argv = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
     assert issue.main(argv, "tbhbdev") == 0
@@ -888,7 +889,7 @@ def test_skip_other_types_fails_when_the_type_read_fails(
 ) -> None:
     _skip_run(monkeypatch, failure)
     check = Mock()
-    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
     assert issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev") == 2
     check.assert_not_called()
