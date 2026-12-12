@@ -1,6 +1,6 @@
 # Codex and Antigravity confinement under the revised policy
 
-<!-- cspell:words bwrap tmpfs sqlite jetski pbtxt codex-cli -->
+<!-- cspell:words bwrap tmpfs sqlite jetski pbtxt codex-cli nogroup -->
 
 ## Question
 
@@ -8,7 +8,7 @@ Under the revised policy, do Codex and Antigravity run confined on Linux and mac
 
 ## Answer
 
-On Linux, Codex (`codex-cli` 0.177.1) runs confined inside `srt` 0.0.83 under the revised common policy when launched through `SandboxManager` with `"network": {}` (open egress) and `allowAllUnixSockets: true`. Antigravity (`agy` 1.5.29) is blocked from writing its home state (`~/.gemini` is in `denyWrite`) and reading its token (`~/.gemini/antigravity-cli/antigravity-oauth-token` is in `denyRead`), which matches version 1's refusal of `Harness.AGY` in `render.py`.
+On Linux, Codex (`codex-cli` 0.177.1) runs confined inside `srt` 0.0.83 under the revised common policy when launched through `SandboxManager` with `"network": {}` (open egress) and `allowAllUnixSockets: true`. The common policy blocks Antigravity (`agy` 1.5.29) from writing its home state (`~/.gemini` is in `denyWrite`) and reading its token (`~/.gemini/antigravity-cli/antigravity-oauth-token` is in `denyRead`), which matches version 1's refusal of `Harness.AGY` in `render.py`.
 
 **macOS: not run.** This run executed on a Linux host only, so all macOS rows remain open for a macOS peer run.
 
@@ -34,11 +34,11 @@ Passing `"network": {}` (with `allowedDomains` omitted) satisfies `runtimeConfig
 
 | Step | Check | Linux (Codex) | Linux (`agy`) | macOS |
 | --- | --- | --- | --- | --- |
-| 4 | Start harness inside `srt` | Passes (`codex --version` exits 0; `codex exec` writes state to `CODEX_HOME`) | Fails with normal `HOME` (`~/.gemini` read-only, token denied); runs with scratch `HOME` | Not run |
-| 5 | Build and `//:preflight` inside `srt` | Passes (`bazelisk run //:preflight -- --check gazelle origin/main` in 24 s; `sandbox_policy:all` passes) | Same `srt` shell environment passes | Not run |
+| 4 | Start harness inside `srt` | Passes (`codex --version` exits 0, `codex exec` writes state to `CODEX_HOME`) | Fails with normal `HOME` (`~/.gemini` read-only, token denied), runs with scratch `HOME` | Not run |
+| 5 | Build and `//:preflight` inside `srt` | Passes (`bazelisk run //:preflight -- --check gazelle origin/main` in 24 s, `sandbox_policy:all` passes) | Same `srt` shell environment passes | Not run |
 | 6 | Scratch push inside `srt` | Passes (`git push -u origin HEAD` to bare remote succeeds) | Same `srt` shell environment passes | Not run |
-| 7 | P8 in-sandbox probe | Passes (denied reads return `/dev/null` or empty/missing; outside writes fail) | Same `srt` shell environment passes | Not run |
-| 8 | Sign-in copy protection | `auth.json` in `denyWrite` stays 0 bytes | No `AGY_HOME` override; token in `denyRead` | Not run |
+| 7 | P8 in-sandbox probe | Passes (denied reads return `/dev/null` or empty/missing, outside writes fail) | Same `srt` shell environment passes | Not run |
+| 8 | Sign-in copy protection | `auth.json` in `denyWrite` stays 0 bytes | No `AGY_HOME` override, token in `denyRead` | Not run |
 | 9 | Open egress | Passes (`curl -sI https://example.com` returns `HTTP/2 200`) | Passes (`HTTP/2 200`) | Not run |
 
 Raw output from `//:preflight -- --check gazelle origin/main` inside `srt`:
@@ -66,9 +66,9 @@ branch 'master' set up to track 'origin/master'.
 
 ## AC2: sign-in copy and Antigravity state path
 
-- **Codex sign-in copy**: `run_host` places `CODEX_HOME` at `{run}/harness/codex`, and `render.py` adds `{run}/harness/codex/auth.json` to `denyWrite`. Inside `srt`, `codex exec` created its SQLite databases (`goals_1.sqlite`, `logs_2.sqlite`, `memories_1.sqlite`, `queue_1.sqlite`, `state_5.sqlite`), `installation_id`, and `skills/` in `CODEX_HOME`, while `auth.json` stayed at 0 bytes and was not overwritten.
-- **Antigravity state path**: Running `agy` with a writable scratch `HOME` shows that Antigravity stores its state under `$HOME/.gemini/antigravity-cli` (including `conversation_summaries.db`, `installation_id`, `jetski_state.pbtxt`, `cli.log`, `conversations/`, `log/`, `brain/`, `cache/`, `crashes/`, and `builtin/`), configuration under `$HOME/.gemini/config`, and plugin secrets at `$HOME/.config/antigravity/plugin-secrets.json`.
-- **Antigravity sign-in copy**: Under the common policy with normal `HOME`, `agy` does not write a sign-in copy because `~/.gemini` is in `denyWrite` and `~/.gemini/antigravity-cli/antigravity-oauth-token` is in `denyRead` (mounted as `/dev/null`).
+- **Codex sign-in copy**: `run_host` places `CODEX_HOME` at `{run}/harness/codex`, and `render.py` adds `{run}/harness/codex/auth.json` to `denyWrite`. Inside `srt`, `codex exec` created its SQLite databases (`goals_1.sqlite`, `logs_2.sqlite`, `memories_1.sqlite`, `queue_1.sqlite`, `state_5.sqlite`), `installation_id`, and `skills/` in `CODEX_HOME`, while `auth.json` stayed at 0 bytes and wasn't overwritten.
+- **Antigravity state path**: running `agy` with a writable scratch `HOME` shows that Antigravity stores its state under `$HOME/.gemini/antigravity-cli` (including `conversation_summaries.db`, `installation_id`, `jetski_state.pbtxt`, `cli.log`, `conversations/`, `log/`, `brain/`, `cache/`, `crashes/`, and `builtin/`), configuration under `$HOME/.gemini/config`, and plugin secrets at `$HOME/.config/antigravity/plugin-secrets.json`.
+- **Antigravity sign-in copy**: under the common policy with normal `HOME`, `agy` doesn't write a sign-in copy because `~/.gemini` is in `denyWrite` and `~/.gemini/antigravity-cli/antigravity-oauth-token` is in `denyRead` (mounted as `/dev/null`).
 
 Raw output from `agy` inside `srt` with normal `HOME`:
 
@@ -106,7 +106,7 @@ On Linux (`bwrap`), `srt` mounts an empty `tmpfs` over denied directories and `/
 
 ## Findings
 
-1. `SandboxManager.initialize` in `srt` 0.0.83 requires `"network": {}` rather than an omitted `network` key; omitting `network` raises `TypeError` on `runtimeConfig.network.parentProxy`.
+1. `SandboxManager.initialize` in `srt` 0.0.83 requires `"network": {}` rather than an omitted `network` key. Omitting `network` raises `TypeError` on `runtimeConfig.network.parentProxy`.
 2. Codex runs confined on Linux with `CODEX_HOME` writable and `CODEX_HOME/auth.json` write-denied, keeping its sign-in copy untouched while writing its SQLite state.
-3. Antigravity stores state under `$HOME/.gemini/antigravity-cli` (plus `$HOME/.gemini/config` and `$HOME/.config/antigravity/plugin-secrets.json`) and cannot run with normal `HOME` under the common policy (`~/.gemini` write-denied, token read-denied).
+3. Antigravity stores state under `$HOME/.gemini/antigravity-cli` (plus `$HOME/.gemini/config` and `$HOME/.config/antigravity/plugin-secrets.json`) and can't run with normal `HOME` under the common policy (`~/.gemini` write-denied, token read-denied).
 4. All macOS rows remain unverified on this Linux-only run.
