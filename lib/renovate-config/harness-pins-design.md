@@ -21,13 +21,13 @@ Other Ansible-pinned host tools (`cue_cli`, `gitleaks` in `agent_workspace`, and
 
 - Each harness `packageRules` entry sets `minimumReleaseAge: null` (matching the existing `tbhb-dev/tbhbdev` preset override in `default.json5`) and uses the default `"at any time"` schedule rather than the daily `"pins"` window.
 - Each rule sets `groupName` (one PR per harness) and `rebaseWhen: "conflicted"` (required by `renovate_grouping_test.py` when overriding group defaults).
-- Every `postUpgradeTasks` command uses `executionMode: "branch"` with `fileFilters` restricted to that role's pin files. In `.github/workflows/renovate.yaml`, `RENOVATE_ALLOWED_COMMANDS` holds one anchored regular expression for each command, and `renovate_allowlist_test.py` checks that pairing.
+- Every `postUpgradeTasks` command uses `executionMode: "branch"` with `fileFilters` restricted to that role's pin files. In `.github/workflows/renovate.yaml`, `RENOVATE_ALLOWED_COMMANDS` lists one anchored regular expression for each command, and `renovate_allowlist_test.py` checks that pairing.
 
 ### Per-pin manager and post-upgrade task
 
 1. **Codex (`codex_cli`)**
    - **Manager**: `customManagers` (`regex`) in `renovate.json5` matching `codex_cli_version: (?<currentValue>\d+\.\d+\.\d+)` in `ops/ansible/roles/codex_cli/defaults/main.yml`, with `datasourceTemplate: "github-releases"`, `depNameTemplate: "openai/codex"`, and `extractVersionTemplate: "^rust-v(?<version>\\d+\\.\\d+\\.\\d+)$"`.
-   - **Post-upgrade task**: a repo-local updater script (allowlisted in `RENOVATE_ALLOWED_COMMANDS`, `fileFilters: ["ops/ansible/roles/codex_cli/defaults/main.yml", "ops/ansible/roles/codex_cli/meta/argument_specs.yml"]`) reads the new `codex_cli_version`, fetches the `openai/codex` release for `rust-v<version>` from `api.github.com`, and rewrites `codex_cli_sha256`, `codex_cli_host_sha256`, and `argument_specs.yml` `default` from the asset `sha256:` digests for `codex-<platform>.tar.gz` and `codex-code-mode-host-<platform>.tar.gz` across all three platforms. The script fails non-zero if any of the six assets lacks a digest.
+   - **Post-upgrade task**: a repo-local updater script (allowlisted in `RENOVATE_ALLOWED_COMMANDS`, `fileFilters: ["ops/ansible/roles/codex_cli/defaults/main.yml", "ops/ansible/roles/codex_cli/meta/argument_specs.yml"]`) reads the new `codex_cli_version` and fetches the `openai/codex` release for `rust-v<version>` from `api.github.com`. It then rewrites `codex_cli_sha256`, `codex_cli_host_sha256`, and `argument_specs.yml` `default` from the asset `sha256:` digests for `codex-<platform>.tar.gz` and `codex-code-mode-host-<platform>.tar.gz` across all three platforms. The script fails non-zero if any of the six assets lacks a digest.
 
 2. **Claude Code (`claude_code`)**
    - **Manager**: `customManagers` (`regex`) in `renovate.json5` matching `claude_code_version: (?<currentValue>\d+\.\d+\.\d+)` in `ops/ansible/roles/claude_code/defaults/main.yml`, backed by either a `customDatasources` entry pointing at Anthropic's release channel (`https://downloads.claude.ai/claude-code-releases/latest`) or the `npm` data source for `@anthropic-ai/claude-code`.
@@ -39,7 +39,7 @@ Other Ansible-pinned host tools (`cue_cli`, `gitleaks` in `agent_workspace`, and
 
 4. **`sandbox-runtime` (`sandbox_runtime`)**
    - **Manager**: built-in `npm` manager, already configured in `renovate.json5` (`matchFileNames: ["ops/ansible/roles/sandbox_runtime/files/package.json"]`, `rangeStrategy: "pin"`, `groupName: "sandbox-runtime"`, `rebaseWhen: "conflicted"`). Add `minimumReleaseAge: null` to meet the one-day target.
-   - **Post-upgrade task**: none. Renovate's `npm` manager rewrites both `package.json` and `package-lock.json` (including all `sha512-...` integrity digests) in the same branch.
+   - **Post-upgrade task**: none. The `npm` manager rewrites both `package.json` and `package-lock.json` (including all `sha512-...` integrity digests) in the same branch.
 
 ## 3. Host installation after merge (AC3)
 

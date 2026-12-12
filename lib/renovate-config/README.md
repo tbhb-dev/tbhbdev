@@ -45,7 +45,7 @@ Each run uses an App token scoped to this repository. GitHub signs commits made 
 
 ## Designs
 
-- [Renovate bumps for harness pins](harness-pins-design.md): pin inventory, manager and post-upgrade task choices, and host installation runs after merge.
+- [Renovate bumps for harness pins](harness-pins-design.md): how Renovate bumps agent harness pins and which Ansible runs install them.
 
 ## Import history
 
