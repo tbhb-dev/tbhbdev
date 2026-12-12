@@ -125,3 +125,46 @@ expect push true draft false
 expect push true published true
 expect workflow_dispatch false none false
 expect workflow_dispatch true published true
+
+# A draft left by an earlier commit has no tag: it is replaced, never a reason
+# to fail. A published release at another commit is left alone.
+upload=$(step host-health-release 'Upload the draft')
+[[ -n $upload ]] || fail 'the workflow has no "Upload the draft" script'
+cat >"$tmp/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+# Records each call; answers `release view` from RELEASE_STATE and RELEASE_TARGET.
+echo "$*" >>"$CALLS"
+[[ $1 == release && $2 == view ]] || exit 0
+[[ $RELEASE_STATE != none ]] || exit 1
+case $* in
+  *isDraft*) [[ $RELEASE_STATE == draft ]] && echo true || echo false ;;
+  *targetCommitish*) echo "$RELEASE_TARGET" ;;
+esac
+STUB
+
+# upload STATE TARGET prints the gh calls and the exit status of the script.
+upload() {
+  : >"$tmp/calls"
+  : >"$tmp/env"
+  mkdir -p release
+  : >release/asset
+  local status=0
+  PATH=$tmp/bin:$PATH CALLS=$tmp/calls RELEASE_STATE=$1 RELEASE_TARGET=$2 \
+    TAG=host-health-v0.1.0 GITHUB_SHA=new GITHUB_ENV=$tmp/env bash -c "$upload" >/dev/null 2>&1 || status=$?
+  echo "status=$status"
+  cat "$tmp/calls"
+}
+
+got=$(upload draft old)
+grep -q '^status=0$' <<<"$got" || fail "a stale draft must not fail the publish: $got"
+grep -q '^release delete host-health-v0.1.0' <<<"$got" || fail "a stale draft must be deleted: $got"
+grep -q '^release create host-health-v0.1.0 --draft --target new' <<<"$got" || fail "a stale draft must be recreated at this commit: $got"
+grep -q '^release upload' <<<"$got" || fail "the assets must be uploaded to the new draft: $got"
+
+got=$(upload draft new)
+grep -q '^status=0$' <<<"$got" || fail "a draft on this commit must resume: $got"
+! grep -q '^release \(delete\|create\)' <<<"$got" || fail "a draft on this commit must be kept: $got"
+
+got=$(upload published old)
+! grep -q '^status=0$' <<<"$got" || fail "a published release at another commit must fail: $got"
+! grep -q '^release \(delete\|upload\)' <<<"$got" || fail "a published release must not be touched: $got"

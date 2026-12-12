@@ -855,11 +855,18 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
             draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
-            # An earlier draft must target this commit before it is touched.
             target=$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)
             if [[ $target != "$GITHUB_SHA" ]]; then
-              echo "::error::release $TAG targets $target, not $GITHUB_SHA" >&2
-              exit 1
+              # A published release is never touched. A draft from an earlier
+              # commit was never published and has no tag, so replace it with one
+              # for this commit instead of leaving the version stranded.
+              if [[ $draft != true ]]; then
+                echo "::error::release $TAG targets $target, not $GITHUB_SHA" >&2
+                exit 1
+              fi
+              gh release delete "$TAG" --yes
+              gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
+                --notes "Host-health worker release."
             fi
           else
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
