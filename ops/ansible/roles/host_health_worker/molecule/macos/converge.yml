@@ -1,0 +1,22 @@
+---
+- name: Converge on macOS
+  hosts: all
+  become: true
+  vars:
+    host_health_worker_run: false
+    host_health_host: host-a
+    host_health_worker_address: temporal.example.invalid:7233
+    host_health_worker_version: fake
+    host_health_worker_release_url: "file://{{ playbook_dir }}/../default/fake-host-health"
+    host_health_worker_sha256:
+      darwin-amd64: 03e2b160c7791998f7937e1e223dbcb9050f82062aa2fb404184a310e3797ad1
+      darwin-arm64: 03e2b160c7791998f7937e1e223dbcb9050f82062aa2fb404184a310e3797ad1
+    host_health_worker_cache: "{{ molecule_ephemeral_directory }}/release"
+    host_health_worker_binary: "{{ molecule_ephemeral_directory }}/host-health"
+    host_health_worker_state_dir: "{{ molecule_ephemeral_directory }}/state"
+  pre_tasks:
+    - name: Require macOS
+      ansible.builtin.assert:
+        that: ansible_facts.system == 'Darwin'
+  roles:
+    - role: host_health_worker

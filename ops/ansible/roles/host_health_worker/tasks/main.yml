@@ -91,7 +91,8 @@
   ansible.builtin.user:
     name: "{{ host_health_worker_account }}"
     uid: "{{ host_health_uid }}"
-    group: "{{ host_health_gid }}"
+    # DarwinUser looks up the group by name before setting its numeric ID.
+    group: "{{ host_health_worker_account if ansible_facts.system == 'Darwin' else host_health_gid }}"
     home: "{{ host_health_worker_state_dir }}"
     create_home: false
     shell: "{{ '/usr/sbin/nologin' if ansible_facts.system == 'Linux' else '/usr/bin/false' }}"
