@@ -3,9 +3,14 @@
 
 """Tests for `host version repair` against a fake installer."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 
-from tbhbdev.host import version_repair as vr
+from tbhbdev.install import version_repair as vr
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 OLD, NEW = "a" * 40, "b" * 40
 
@@ -24,45 +29,45 @@ class Machine:
         return self.code
 
 
-def run(monkeypatch: pytest.MonkeyPatch, machine: Machine) -> int:
-    monkeypatch.setattr(vr, "latest_build", lambda: machine.latest)
-    monkeypatch.setattr(vr, "installed_build", lambda: machine.installed)
-    monkeypatch.setattr(vr.installer, "install_cli", machine.install)
-    return vr.main([], "p")
+@pytest.fixture
+def machine(request: pytest.FixtureRequest, mocker: MockerFixture) -> Machine:
+    fake = Machine(*request.param)
+    mocker.patch.object(vr, "latest_build", autospec=True, return_value=fake.latest)
+    mocker.patch.object(
+        vr, "installed_build", autospec=True, side_effect=lambda: fake.installed
+    )
+    mocker.patch.object(
+        vr.installer, "install_cli", autospec=True, side_effect=fake.install
+    )
+    return fake
 
 
-@pytest.mark.parametrize("installed", [OLD, None])
+@pytest.mark.parametrize("machine", [(OLD, NEW, 0), (None, NEW, 0)], indirect=True)
 def test_installs_the_latest_build(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    installed: str | None,
+    machine: Machine, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    machine = Machine(installed, NEW, 0)
-    assert run(monkeypatch, machine) == 0
+    assert vr.main([], "p") == 0
     assert (machine.installed, machine.calls) == (NEW, 1)
     assert capsys.readouterr().out == f"{NEW} installed\n"
 
 
+@pytest.mark.parametrize("machine", [(NEW, NEW, 0)], indirect=True)
 def test_leaves_the_latest_build_alone(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    machine: Machine, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    machine = Machine(NEW, NEW, 0)
-    assert run(monkeypatch, machine) == 0
+    assert vr.main([], "p") == 0
     assert machine.calls == 0
     assert capsys.readouterr().out == f"{NEW} current\n"
 
 
 @pytest.mark.parametrize(
-    ("latest", "code", "calls"), [(None, 0, 0), (NEW, 1, 1)], ids=["no-main", "failed"]
+    ("machine", "calls"),
+    [((OLD, None, 0), 0), ((OLD, NEW, 1), 1)],
+    indirect=["machine"],
 )
 def test_exits_one_when_the_build_cannot_be_installed(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    latest: str | None,
-    code: int,
-    calls: int,
+    machine: Machine, calls: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    machine = Machine(OLD, latest, code)
-    assert run(monkeypatch, machine) == 1
+    assert vr.main([], "p") == 1
     assert (machine.installed, machine.calls) == (OLD, calls)
     assert capsys.readouterr().err.startswith("p: ")

@@ -41,7 +41,11 @@ def test_command_table() -> None:
         session-context state-guard verify-range version-check worktree-sweep
     """
     table = command.COMMAND_MODULES
-    assert command.COMMANDS.keys() == table.keys() - {"issue"} == set(names.split())
+    assert (
+        command.COMMANDS.keys()
+        == table.keys() - {"issue", "host-version-repair"}
+        == set(names.split())
+    )
     modules = {
         import_module(getattr(command_modules, name).__name__)
         for name in command_modules.__all__
@@ -60,6 +64,14 @@ def test_dispatch_guard(mocker: MockerFixture) -> None:
     )
     assert dispatch(["guard-gh-pr", "--help"], "p") == 7
     run.assert_called_once_with()
+
+
+def test_dispatch_host_version_repair(mocker: MockerFixture) -> None:
+    run = mocker.patch.object(
+        command_modules.version_repair, "main", autospec=True, return_value=5
+    )
+    assert dispatch(["host", "version", "repair"], "p") == 5
+    run.assert_called_once_with([], "p host version repair")
 
 
 def test_dispatch_merge_help(capsys: pytest.CaptureFixture[str]) -> None:

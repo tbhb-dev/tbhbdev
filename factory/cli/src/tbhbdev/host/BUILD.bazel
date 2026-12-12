@@ -26,7 +26,6 @@ cli_py_library(
         ":pressure",
         ":repair",
         ":setup",
-        ":version_repair",
         "//factory/cli/src/tbhbdev:command",
         "//factory/cli/src/tbhbdev:userconfig",
         "//factory/cli/src/tbhbdev:version",
@@ -75,15 +74,4 @@ cli_py_library(
     imports = ["../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/agent:model"],
     visibility = ["//factory/cli:__subpackages__"],
-)
-
-cli_py_library(
-    name = "version_repair",
-    srcs = ["version_repair.py"],
-    imports = ["../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        "//factory/cli/src/tbhbdev/install:command",
-        "//factory/cli/src/tbhbdev/install:version_check",
-    ],
 )

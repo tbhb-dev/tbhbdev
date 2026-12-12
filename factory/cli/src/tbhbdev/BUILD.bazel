@@ -379,6 +379,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/identity:verify_range",
         "//factory/cli/src/tbhbdev/install:command",
         "//factory/cli/src/tbhbdev/install:version_check",
+        "//factory/cli/src/tbhbdev/install:version_repair",
         "//factory/cli/src/tbhbdev/merge:command",
         "//factory/cli/src/tbhbdev/merge:remove",
         "//factory/cli/src/tbhbdev/monorepo:command",

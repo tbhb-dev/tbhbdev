@@ -212,15 +212,6 @@ def test_account_and_tool_drift_are_reported(
     assert hc.expected_tools_check(tmp_path).ok
 
 
-def test_version_repair_is_routed_to_its_command(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    run = Mock(return_value=0)
-    monkeypatch.setattr(hc.version_repair, "main", run)
-    assert hc.main(["version", "repair"], "tbhbdev host") == 0
-    run.assert_called_once_with([], "tbhbdev host version repair")
-
-
 def test_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hc.version, "line", lambda: "tbhbdev 0.1.0 (abc123)")
     assert hc.cli_check().value == "abc123"

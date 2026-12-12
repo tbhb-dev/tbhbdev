@@ -235,6 +235,17 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "version_repair",
+    srcs = ["version_repair.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":command",
+        ":version_check",
+    ],
+)
+
+cli_py_library(
     name = "version_check",
     srcs = ["version_check.py"],
     imports = ["../.."],

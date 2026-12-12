@@ -63,14 +63,3 @@ cli_py_test(
         "//factory/cli/tests:conftest",
     ],
 )
-
-cli_py_test(
-    name = "test_version_repair_io",
-    srcs = ["test_version_repair_io.py"],
-    imports = ["../.."],
-    deps = [
-        "//factory/cli/src/tbhbdev/host:version_repair",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)

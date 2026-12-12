@@ -28,7 +28,7 @@ from tbhbdev.agent import host_tools as agent_host_tools
 from tbhbdev.agent.bundle import home as bundle_home
 from tbhbdev.agent.decisions import limits, remote_host, repo
 from tbhbdev.agent.model import DEFAULT_RUN_MEMORY_MIB, OS, Harness, Host, Invalid
-from tbhbdev.host import pressure, repair, setup, version_repair
+from tbhbdev.host import pressure, repair, setup
 from tbhbdev.pinned_tools import pins as tool_pins
 from tbhbdev.support import git as git_repo
 from tbhbdev.support import host_tools, ssh
@@ -418,8 +418,6 @@ def _probe_remote(host_name: str, remote: str) -> int:
 
 
 def main(argv: list[str], prog: str) -> int:
-    if argv[:2] == ["version", "repair"]:
-        return version_repair.main(argv[2:], f"{prog} version repair")
     parser = argparse.ArgumentParser(prog=prog)
     subparsers = parser.add_subparsers(dest="verb", required=True)
     for verb, option in (("check", "--no-fetch"), ("repair", "--dry-run")):
