@@ -139,10 +139,18 @@
   failed_when: false
   when: not ansible_check_mode
 
-- name: Enable and start the certificate renewal timer
+- name: Enable the certificate renewal timer
   ansible.builtin.command:
-    argv: [/usr/bin/systemctl, enable, --now, registry-renew.timer]
+    argv: [/usr/bin/systemctl, enable, registry-renew.timer]
   changed_when: true
   when:
     - not ansible_check_mode
-    - registry_renew_timer_status.results | map(attribute='stdout') | list != ['enabled', 'active']
+    - registry_renew_timer_status.results[0].stdout != 'enabled'
+
+- name: Start the certificate renewal timer
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, start, registry-renew.timer]
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - registry_renew_timer_status.results[1].stdout != 'active'
