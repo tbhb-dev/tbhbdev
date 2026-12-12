@@ -196,9 +196,3 @@ func writeResult(stderr io.Writer, err error) int {
 
 	return exitCode(err)
 }
-
-// Finish reports err on stderr and returns the exit status for it, so a command in another package ends the way a
-// command of this package does.
-func Finish(stderr io.Writer, err error) int {
-	return writeResult(stderr, err)
-}

@@ -21,12 +21,10 @@ FILE_LAYERS = frozenset({"system", "user", "repository", "local", "worktree"})
 ENV_NAMES = frozenset({"os.environ", "env", "environ", "resolved_env"})
 GO_READS = frozenset(
     {
-        "GH_CONFIG_DIR",
         "GIT_COMMON_DIR",
         "GIT_DIR",
         "GIT_WORK_TREE",
         "HOME",
-        "PATH",
         "PGDATABASE",
         "PGHOST",
         "PGPORT",

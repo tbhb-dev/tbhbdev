@@ -21,7 +21,6 @@ vendors:
       - go.tbhb.dev/tbhbdev/factory/content/contenttest
       - go.tbhb.dev/tbhbdev/factory/content/doc
       - go.tbhb.dev/tbhbdev/factory/content/edit
-      - go.tbhb.dev/tbhbdev/factory/content/gate
       - go.tbhb.dev/tbhbdev/factory/content/kind
       - go.tbhb.dev/tbhbdev/factory/content/ref
       - go.tbhb.dev/tbhbdev/factory/content/write
@@ -36,7 +35,6 @@ vendors:
 components:
   agent: {in: internal/domain/agent}
   cli: {in: internal/cli}
-  contentcli: {in: internal/contentcli}
   contentports: {in: internal/contentports}
   contentschemas: {in: internal/contentschemas}
   credential: {in: internal/adapters/credential}
@@ -48,7 +46,6 @@ components:
   cmdreleasehttps: {in: internal/cmd/releasehttps}
   cmdreview: {in: internal/cmd/review}
   e2e: {in: internal/e2e}
-  content_main: {in: cmd/tbhbdev-next-content}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
   githubcontent: {in: internal/adapters/githubcontent}
   githubrepo: {in: internal/adapters/githubrepo}
@@ -63,11 +60,7 @@ components:
 deps:
   agent: {mayDependOn: [agent]}
   cli: {mayDependOn: [cli, contentports, worktree], canUse: [cobra, support, support_digest]}
-  contentcli:
-    mayDependOn: [contentcli, cli, cmdrelease, contentports, credential, githubcontent]
-    canUse: [content, support]
   contentports: {mayDependOn: [contentports]}
-  content_main: {mayDependOn: [content_main, cli, contentcli]}
   contentschemas: {mayDependOn: [contentschemas]}
   cmdguard: {mayDependOn: [cmdguard, hookio, memory]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
