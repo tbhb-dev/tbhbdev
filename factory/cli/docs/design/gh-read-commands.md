@@ -106,7 +106,7 @@ An event prompts one fresh read, including a check that the PR head matches. Ret
 
 Events can arrive late or go missing. Reserve time and request slots for one final fresh read as the deadline approaches.
 
-If the relay is unavailable or disconnects, start at 5 seconds and double the delay up to 60 seconds, with random variation. Cap the wait at 20 GitHub requests, counting the pages and the final read. Save the remaining slots for that read if another attempt would exceed the cap.
+If the relay is unavailable or disconnects, start at 5 seconds and double the delay up to 60 seconds, with random variation. Cap the wait at 20 GitHub requests in total for the pages and the final read. Save the remaining slots for that read if another attempt would exceed the cap.
 
 Fallback requests require the poll rule change in [Guard](#guard). They stay within the selected PR or commit and use the same read credential and request budget.
 
