@@ -439,6 +439,7 @@ def test_ci_gates_merges_on_bazel_jobs_only() -> None:
         "content-parity",
         "gazelle-current",
         "design-report",
+        "diff-guards",
         "pr-size",
         "release-assets",
         "release-run",

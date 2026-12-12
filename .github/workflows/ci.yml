@@ -768,6 +768,29 @@ jobs:
           # A stacked diff can use a synthetic base tree. Read policy from the actual base.
           PR_SIZE_POLICY_BASE="$BASE_SHA" bazel run --config=ci @tbhb_rules//lint:pr_size -- "$base" "$head"
 
+  diff-guards:
+    name: diff-guards
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse code in package initializers and unexplained raised ceilings
+        env:
+          # Data, not script text: the body goes to a file, never into the shell.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          printf '%s' "$PR_BODY" > pr-body.md
+          bash .github/diff-guards.sh "$BASE_SHA" "$HEAD_SHA" pr-body.md
+
   content-parity:
     name: content-parity
     if: github.event_name != 'push'
@@ -1212,6 +1235,7 @@ jobs:
       - cli-coverage
       - content-parity
       - design-report
+      - diff-guards
       - gazelle-current
       - pr-size
       - release-assets
@@ -1238,6 +1262,7 @@ jobs:
             .value.result == "success" or
             (.value.result == "skipped" and (
               (.key == "pr-size" and $event != "pull_request") or
+              (.key == "diff-guards" and $event != "pull_request") or
               (.key == "design-report" and $event == "workflow_dispatch") or
               (.key == "web-scope" and $event == "workflow_dispatch") or
               ((.key == "web-checks" or .key == "web-audit") and
