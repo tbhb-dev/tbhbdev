@@ -17,18 +17,14 @@ import (
 
 func TestApplyDatabase(t *testing.T) {
 	image := "test/image@sha256:" + strings.Repeat("a", 64)
-	migration := "compose -f db.yaml up --exit-code-from db --no-deps db"
-	check := "compose -f db.yaml run --rm --no-deps check"
+	check := "compose -f db.yaml run --rm check"
 	failed := errors.New("container exited with status 1")
 	for _, tc := range []struct {
 		name    string
-		fail    string
-		want    []string
 		wantErr error
 	}{
-		{"success", "", []string{migration, check}, nil},
-		{"migration fails", migration, []string{migration}, failed},
-		{"check fails", check, []string{migration, check}, failed},
+		{"success", nil},
+		{"check fails", failed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []string
@@ -38,16 +34,12 @@ func TestApplyDatabase(t *testing.T) {
 					if ref != image {
 						t.Errorf("Docker image = %q, want %q", ref, image)
 					}
-					call := strings.Join(args, " ")
-					calls = append(calls, call)
-					if slices.Contains(args, "--wait") || call == tc.fail {
-						return nil, failed
-					}
-					return nil, nil
+					calls = append(calls, strings.Join(args, " "))
+					return nil, tc.wantErr
 				},
 			}
-			if err := a.apply("db", image); !errors.Is(err, tc.wantErr) || !slices.Equal(calls, tc.want) {
-				t.Fatalf("apply() = %v, calls = %q, want %v and %q", err, calls, tc.wantErr, tc.want)
+			if err := a.apply("db", image); !errors.Is(err, tc.wantErr) || !slices.Equal(calls, []string{check}) {
+				t.Fatalf("apply() = %v, calls = %q, want %v and %q", err, calls, tc.wantErr, check)
 			}
 		})
 	}
@@ -58,9 +50,9 @@ func TestRollout(t *testing.T) {
 	image := "test/image@sha256:" + strings.Repeat("a", 64)
 	old := "test/image@sha256:" + strings.Repeat("b", 64)
 	payload := []byte(`{"environment":"test","images":{"web":"` + image + `","api":"` + image + `","db":"` + image + `","events":"` + image + `","frontend":"` + image + `"}}`)
-	order := []string{"db:" + image, "check:" + image, "api:" + image, "events:" + image, "frontend:" + image, "web:" + image}
+	order := []string{"check:" + image, "api:" + image, "events:" + image, "frontend:" + image, "web:" + image}
 	restore := "api:" + old
-	rollback := []string{"db:" + image, "check:" + image, "api:" + image, restore}
+	rollback := []string{"check:" + image, "api:" + image, restore}
 	unavailable := errors.New("Docker unavailable")
 	for _, tc := range []struct {
 		name, outage string
@@ -161,8 +153,74 @@ func TestRollout(t *testing.T) {
 				t.Fatalf("status after restart = %d %s, want %v", response.Code, response.Body, wantStatus)
 			}
 			restarted.LockURL = server.URL + "/next"
-			want = append(want, "db:"+old, "check:"+old)
+			want = append(want, "check:"+old)
 			check(&restarted, want, false)
+		})
+	}
+}
+
+func TestDBMigration(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	old := "test/image@sha256:" + strings.Repeat("b", 64)
+	payload := []byte(`{"environment":"test","images":{"db":"` + image + `"}}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(signedLock{Payload: payload, Signature: ed25519.Sign(key, payload)})
+	}))
+	defer server.Close()
+	migrationFailed := errors.New("exit status 1")
+	for _, tc := range []struct {
+		name, previous string
+		migrationErr   error
+		want           result
+	}{
+		{name: "passed", want: result{Image: image, Check: "passed"}},
+		{name: "failed first migration", migrationErr: migrationFailed, want: result{Check: migrationFailed.Error()}},
+		{name: "failed update", previous: old, migrationErr: migrationFailed, want: result{Check: migrationFailed.Error()}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			a := agent{config: config{Environment: "test", Key: key.Public().(ed25519.PublicKey), LockURL: server.URL,
+				Compose: map[string]string{"db": "db.yaml"}},
+				rejectedDir: t.TempDir(),
+				docker: func(_ string, args ...string) ([]byte, error) {
+					if args[0] == "inspect" {
+						return []byte(tc.previous), nil
+					}
+					command := strings.Join(args[3:], " ")
+					if command == "ps --all --quiet db" {
+						if tc.previous != "" {
+							return []byte("db-container"), nil
+						}
+						return nil, nil
+					}
+					calls = append(calls, command)
+					switch command {
+					case "up --wait --no-deps db":
+						return nil, errors.New("container db-db-1 exited (0)")
+					case "run --rm check":
+						return nil, tc.migrationErr
+					default:
+						return nil, nil
+					}
+				},
+			}
+			wantCalls := []string{"run --rm check"}
+			if tc.migrationErr != nil {
+				wantCalls = append(wantCalls, "rm --stop --force db")
+			}
+			if err := a.reconcile(); !errors.Is(err, tc.migrationErr) || !slices.Equal(calls, wantCalls) {
+				t.Fatalf("reconcile() = %v, commands = %v, want %v and %v", err, calls, tc.migrationErr, wantCalls)
+			}
+			if err := a.reconcile(); err != nil || !slices.Equal(calls, wantCalls) {
+				t.Fatalf("reconcile() for same lock = %v, commands = %v, want no new commands", err, calls)
+			}
+			response := httptest.NewRecorder()
+			a.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/applied", nil))
+			var status map[string]result
+			if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil || response.Code != http.StatusOK || status["db"] != tc.want {
+				t.Fatalf("GET /v1/applied = %d %s, want db result %v", response.Code, response.Body, tc.want)
+			}
 		})
 	}
 }

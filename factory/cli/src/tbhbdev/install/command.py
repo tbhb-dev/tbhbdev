@@ -12,7 +12,12 @@ from tbhbdev.install.designs import install_designs_root
 from tbhbdev.install.git.hooks import install_git_hooks
 from tbhbdev.install.model import HARNESSES
 from tbhbdev.install.session import session_start
-from tbhbdev.install.shims import install_gh_shim, install_next_shim, install_ssh_shim
+from tbhbdev.install.shims import (
+    install_gh_shim,
+    install_next_shim,
+    install_ssh_shim,
+    next_program,
+)
 from tbhbdev.install.statusline.pin import install_statusline
 
 
@@ -63,7 +68,16 @@ def main(argv: list[str], prog: str) -> int:
 
 
 def install_harness_hooks(*, dry_run: bool, refresh: bool = False) -> int:
+    memory_program = next_program()
+    if memory_program is None:
+        print("memory guard: skipped because tbhbdev-next is not installed")
     status = 0
     for harness in HARNESSES:
-        status |= install_config(harness, os.environ, dry_run=dry_run, refresh=refresh)
+        status |= install_config(
+            harness,
+            os.environ,
+            dry_run=dry_run,
+            refresh=refresh,
+            memory_program=memory_program,
+        )
     return status

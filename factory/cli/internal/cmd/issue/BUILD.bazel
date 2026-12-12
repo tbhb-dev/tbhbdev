@@ -14,6 +14,7 @@ go_library(
     srcs = [
         "check.go",
         "issue.go",
+        "typed.go",
     ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/issue",
     visibility = ["//factory/cli:__subpackages__"],

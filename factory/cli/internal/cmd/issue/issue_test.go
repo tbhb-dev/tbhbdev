@@ -36,19 +36,22 @@ const (
 	cmdComment    = "comment"
 	createdNumber = 42
 	testRepo      = "o/r"
+	typeDecision  = "Decision"
+	typeRequest   = "Request"
 )
 
 type world struct {
 	contenttest.Pass
 
 	sent    []string
+	types   []string
 	audit   bytes.Buffer
 	version int64
 	leak    bool
 }
 
 func newWorld(version int64, leak bool) *world {
-	return &world{Pass: contenttest.Pass{}, sent: nil, audit: bytes.Buffer{}, version: version, leak: leak}
+	return &world{Pass: contenttest.Pass{}, sent: nil, types: nil, audit: bytes.Buffer{}, version: version, leak: leak}
 }
 
 func (w *world) Target(_ context.Context, target ref.Ref) (write.Target, error) {
@@ -66,8 +69,9 @@ func (w *world) Scan(_ context.Context, text []byte, _ ref.Visibility) ([]write.
 	return nil, nil
 }
 
-func (w *world) Write(_ context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
+func (w *world) Write(_ context.Context, sealed write.Sealed, options write.ApplyOptions) (int, error) {
 	w.sent = append(w.sent, string(sealed.Body()))
+	w.types = append(w.types, options.IssueType)
 
 	if number := sealed.Ref().Number; number != 0 {
 		return number, nil
@@ -233,5 +237,136 @@ func TestBadFlags(t *testing.T) {
 		if !errors.Is(err, issue.ErrRepo) && !errors.Is(err, issue.ErrSnapshot) && !errors.Is(err, issue.ErrNumber) {
 			t.Errorf("run(%v) error = %v, want a flag refusal", args, err)
 		}
+	}
+}
+
+func typedArgs(extra ...string) []string {
+	return append([]string{cmdCreate, flagRepo, testRepo}, extra...)
+}
+
+const (
+	flagType   = "--type"
+	flagTitle  = "--title"
+	flagOption = "--option"
+	reasonText = "One cache serves every host."
+)
+
+func decisionFlags(reason string) []string {
+	return []string{
+		flagType, typeDecision, flagTitle, "Pick the cache for builds",
+		flagOption, "Use the shared cache", flagOption, "Keep per-host caches",
+		"--recommend", "Use the shared cache", "--reason", reason,
+		"--undo", "Point the hosts back at their own caches.", "--checked", "o/r#9",
+	}
+}
+
+// TestTypedCreate checks that a Decision and a Request pass the write path's checks and reach the courier
+// with their sections, and that nothing is read from standard input.
+func TestTypedCreate(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		name string
+		kind string
+		want []string
+		args []string
+	}{
+		{
+			"decision", typeDecision,
+			[]string{
+				"## Options\n\n- Use the shared cache\n- Keep per-host caches\n",
+				"## Recommendation\n\nUse the shared cache\n", "## Undo\n\nPoint", "## Decisions checked\n\n- o/r#9\n",
+			},
+			decisionFlags(reasonText),
+		},
+		{
+			"request", typeRequest,
+			[]string{"## Question\n\nMay the agent use it?\n"},
+			[]string{flagType, typeRequest, flagTitle, "Ask about the account", "--question", "May the agent use it?"},
+		},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			live := newWorld(0, false)
+
+			stdout, err := run(t, live, "", typedArgs(row.args...)...)
+			if err != nil || stdout != testRepo+"#42\n" || len(live.sent) != 1 {
+				t.Fatalf("run() = %q, %v, sent %d, want one issue", stdout, err, len(live.sent))
+			}
+
+			if live.types[0] != row.kind {
+				t.Errorf("issue type sent = %q, want %q", live.types[0], row.kind)
+			}
+
+			for _, section := range row.want {
+				if !strings.Contains(live.sent[0], section) {
+					t.Errorf("sent %q, want it to contain %q", live.sent[0], section)
+				}
+			}
+		})
+	}
+}
+
+// TestTypedRefusals checks that a typed issue that breaks its rules is refused with each failure in the
+// message, and that nothing is sent.
+func TestTypedRefusals(t *testing.T) {
+	t.Parallel()
+
+	oneOption := []string{
+		flagType, typeDecision, flagTitle, "Pick the cache for builds", flagOption, "Only choice",
+		"--recommend", "Other", "--reason", " ", "--undo", "Revert it.",
+	}
+
+	for _, row := range []struct {
+		name string
+		want []string
+		args []string
+	}{
+		{"one option", []string{
+			"a Decision takes two to six options, got 1", "--recommend must repeat", "--reason is required",
+		}, oneOption},
+		{
+			"request with options",
+			[]string{"a Request takes only --title and --question", "--question is required"},
+			[]string{flagType, typeRequest, flagTitle, "Ask about it", flagOption, "a"},
+		},
+		{"unknown type", []string{"--type must be Decision or Request"}, []string{flagType, "Spike"}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			live := newWorld(0, false)
+
+			_, err := run(t, live, "", typedArgs(row.args...)...)
+			if err == nil || len(live.sent) != 0 {
+				t.Fatalf("run() error = %v, sent %d, want a refusal and nothing sent", err, len(live.sent))
+			}
+
+			for _, text := range row.want {
+				if !strings.Contains(err.Error(), text) {
+					t.Errorf("run() error = %q, want it to contain %q", err, text)
+				}
+			}
+		})
+	}
+}
+
+// TestTypedSecret checks that a secret in a typed field is refused by the write path.
+func TestTypedSecret(t *testing.T) {
+	t.Parallel()
+
+	live := newWorld(0, true)
+
+	_, err := run(t, live, "", typedArgs(decisionFlags("Key ghp_"+strings.Repeat("a", 36))...)...)
+
+	failure, ok := errors.AsType[*contentports.Error](err)
+	if !ok || failure.Code != contentports.CodeSecret || len(live.sent) != 0 {
+		t.Errorf(
+			"run() error = %v, sent %d, want code %s and nothing sent",
+			err,
+			len(live.sent),
+			contentports.CodeSecret,
+		)
 	}
 }

@@ -2,9 +2,9 @@
 # The account that runs the pull. It needs sudo, because the entry playbook becomes root.
 host_pull_account: ops
 host_pull_repo: https://github.com/tbhb-dev/tbhbdev.git
-# The canary pulls `candidate`; the rest of the class pulls `stable`.
-host_pull_ref: candidate
-host_pull_playbook: ops/ansible/playbooks/pull-linux.yml
+# Bootstrap the macOS canary with macos/candidate before the other Macs.
+host_pull_ref: "{{ 'macos/stable' if ansible_facts.system == 'Darwin' else 'candidate' }}"
+host_pull_playbook: "ops/ansible/playbooks/pull-{{ 'macos' if ansible_facts.system == 'Darwin' else 'linux' }}.yml"
 # The host's own vars file. A render step delivers it; the role never writes it.
 host_pull_vars_file: /etc/host-pull/vars.yml
 # First runs preview with --check --diff. Set false once a drift report is clean.
