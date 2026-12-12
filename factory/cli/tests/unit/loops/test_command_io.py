@@ -105,6 +105,27 @@ def test_run_heartbeat_in_process_exits_cleanly_on_sigint(
     assert lines[0]["pass"] == 1
 
 
+def test_run_heartbeat_falls_back_to_unknown_build_identity(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def _missing_distribution(name: str) -> object:
+        raise command.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(command.metadata, "distribution", _missing_distribution)
+    timer = threading.Timer(0.05, os.kill, args=(os.getpid(), signal.SIGINT))
+    timer.start()
+    try:
+        code = command.main(["run", "heartbeat", "--interval", "60"], "tbhbdev loops")
+    finally:
+        timer.cancel()
+
+    assert code == 0
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert len(lines) == 1
+    assert lines[0]["build"] == command.version.UNKNOWN
+
+
 def test_supervise_restarts_unit_when_version_changes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -180,7 +201,12 @@ def test_supervise_recovers_missing_initial_version_and_retries_failed_restart(
 
     def _trigger() -> None:
         try:
-            _wait_until(version_log.exists)
+            _wait_until(
+                lambda: (
+                    version_log.exists()
+                    and len(version_log.read_text(encoding="utf-8").splitlines()) >= 2
+                )
+            )
             fail_version.unlink()
             _wait_until(
                 lambda: (
