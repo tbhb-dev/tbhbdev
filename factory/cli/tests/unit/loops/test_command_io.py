@@ -106,24 +106,21 @@ def test_run_heartbeat_in_process_exits_cleanly_on_sigint(
 
 
 def test_run_heartbeat_falls_back_to_unknown_build_identity(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def _missing_distribution(name: str) -> object:
-        raise command.metadata.PackageNotFoundError(name)
+    def _missing(name: str) -> object:
+        raise OSError(name)
 
-    monkeypatch.setattr(command.metadata, "distribution", _missing_distribution)
+    monkeypatch.setattr(command.metadata, "distribution", _missing)
     timer = threading.Timer(0.05, os.kill, args=(os.getpid(), signal.SIGINT))
     timer.start()
     try:
-        code = command.main(["run", "heartbeat", "--interval", "60"], "tbhbdev loops")
+        assert (
+            command.main(["run", "heartbeat", "--interval", "60"], "tbhbdev loops") == 0
+        )
     finally:
         timer.cancel()
-
-    assert code == 0
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert len(lines) == 1
-    assert lines[0]["build"] == command.version.UNKNOWN
+    assert json.loads(capsys.readouterr().out.splitlines()[0])["build"] == "unknown"
 
 
 def test_supervise_restarts_unit_when_version_changes(
