@@ -24,7 +24,7 @@ HOST = "example-linux"
 def saved(mocker: MockerFixture, isolated_home: object) -> None:
     assert isolated_home
     config = settings()
-    mocker.patch.object(agent_settings, "load", return_value=config)
+    mocker.patch.object(agent_settings, "load", autospec=True, return_value=config)
     args = launch_command.build_parser("agent").parse_args(
         launch_arguments("brief.md")[1:]
     )
@@ -33,7 +33,7 @@ def saved(mocker: MockerFixture, isolated_home: object) -> None:
 
 @pytest.mark.usefixtures("isolated_home")
 def test_unknown_key_has_no_status(mocker: MockerFixture) -> None:
-    mocker.patch.object(agent_settings, "load", return_value=settings())
+    mocker.patch.object(agent_settings, "load", autospec=True, return_value=settings())
     assert runs.lookup("sample") is None
 
 
@@ -42,22 +42,25 @@ def test_lookup_reads_the_host_phase(mocker: MockerFixture) -> None:
     reading = transport.Reading(
         phase="running", exit_code=None, launched=True, session=True, text=""
     )
-    mocker.patch.object(transport, "read", return_value=reading)
-    mocker.patch.object(lifecycle, "process_lost", return_value=False)
+    mocker.patch.object(transport, "read", autospec=True, return_value=reading)
+    lost = mocker.patch.object(lifecycle, "process_lost", autospec=True)
+    lost.return_value = False
     assert runs.lookup("sample") == runs.Status("sample", HOST, "running", None)
-    mocker.patch.object(lifecycle, "process_lost", return_value=True)
+    lost.return_value = True
     assert runs.lookup("sample") == runs.Status("sample", HOST, "dead", None)
 
 
 @pytest.mark.usefixtures("saved")
 def test_lookup_names_an_unreachable_host_unknown(mocker: MockerFixture) -> None:
-    mocker.patch.object(transport, "read", side_effect=ssh.TransportError("offline"))
+    mocker.patch.object(
+        transport, "read", autospec=True, side_effect=ssh.TransportError("offline")
+    )
     assert runs.lookup("sample") == runs.Status("sample", HOST, "unknown", None)
 
 
 @pytest.mark.usefixtures("saved")
 def test_stop_kills_the_recorded_run(mocker: MockerFixture) -> None:
-    kill = mocker.patch.object(lifecycle, "kill", return_value=0)
+    kill = mocker.patch.object(lifecycle, "kill", autospec=True, return_value=0)
     assert runs.stop("sample") == runs.Stopped("sample")
     kill.assert_called_once()
     kill.side_effect = Invalid("sample: could not reach host")
@@ -69,8 +72,10 @@ def test_stop_kills_the_recorded_run(mocker: MockerFixture) -> None:
 
 @pytest.mark.usefixtures("isolated_home")
 def test_stop_without_a_record_kills_the_local_run(mocker: MockerFixture) -> None:
-    mocker.patch.object(agent_settings, "load", return_value=settings())
-    kill = mocker.patch.object(lifecycle, "kill_local", side_effect=[0, 3])
+    mocker.patch.object(agent_settings, "load", autospec=True, return_value=settings())
+    kill = mocker.patch.object(
+        lifecycle, "kill_local", autospec=True, side_effect=[0, 3]
+    )
     assert runs.stop("sample") == runs.Stopped("sample")
     assert runs.stop("sample") == runs.Failed("sample", "exit 3", 3)
     assert kill.call_count == 2
@@ -99,18 +104,20 @@ def _launch() -> runs.LaunchAnswer:
 def test_launch_answers_by_what_the_pipeline_did(
     mocker: MockerFixture, outcome: int | Exception, answer: runs.LaunchAnswer
 ) -> None:
-    mocker.patch.object(launch_command, "_execute", side_effect=[outcome])
+    mocker.patch.object(
+        launch_command, "_execute", autospec=True, side_effect=[outcome]
+    )
     assert _launch() == answer
 
 
 @pytest.mark.usefixtures("saved")
 def test_launch_adopts_the_run_that_holds_the_key(mocker: MockerFixture) -> None:
-    execute = mocker.patch.object(launch_command, "_execute")
+    execute = mocker.patch.object(launch_command, "_execute", autospec=True)
     assert _launch() == runs.Adopted("sample")
     execute.assert_not_called()
 
 
 @pytest.mark.usefixtures("isolated_home")
 def test_launch_refuses_while_the_factory_is_stopped(mocker: MockerFixture) -> None:
-    mocker.patch.object(dispatch, "refuse_while_stopped", return_value=1)
+    mocker.patch.object(dispatch, "refuse_while_stopped", autospec=True, return_value=1)
     assert _launch() == runs.Refused("sample", "factory-stopped", 1)
