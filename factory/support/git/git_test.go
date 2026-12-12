@@ -159,6 +159,9 @@ func TestHeadWithoutGit(t *testing.T) {
 	system(t, dir, "pack-refs", "--all")
 	headWithoutGit(t, filepath.Join(dir, "sub"))
 
+	system(t, dir, "commit", "--allow-empty", "-q", "-m", "loose update")
+	headWithoutGit(t, dir)
+
 	system(t, dir, "switch", "--detach", "-q")
 	headWithoutGit(t, dir)
 

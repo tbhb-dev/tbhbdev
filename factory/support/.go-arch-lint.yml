@@ -38,7 +38,6 @@ vendors:
   pflag: {in: github.com/spf13/pflag}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   rapid: {in: pgregory.net/rapid}
-  gogit: {in: [github.com/go-git/go-git/v5, github.com/go-git/go-git/v5/**]}
   gogithub: {in: github.com/google/go-github/v93/**}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   otlp_proto: {in: [go.opentelemetry.io/proto/otlp/**, google.golang.org/protobuf/proto]}
@@ -67,7 +66,7 @@ deps:
   telemetry: {mayDependOn: [telemetry], canUse: [otel, otlp_proto]}
   git:
     mayDependOn: [git, errs, process]
-    canUse: [gogit, rapid]
+    canUse: [rapid]
   github: {mayDependOn: [github], canUse: [gogithub]}
   githubapp: {mayDependOn: [githubapp]}
   handoff: {mayDependOn: [handoff, output]}

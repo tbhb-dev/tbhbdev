@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package git reads repository refs with go-git. It uses system Git for
-// repository formats go-git cannot open and for writes that require Git's
-// initialization, index, ref transaction, or worktree behavior.
+// Package git reads HEAD from standard Git repository metadata. It uses
+// system Git for other formats and for repository writes.
 //
 // Every failure is an *errs.Error whose Code is one of CodeNotFound,
 // CodeFailed, or CodeCanceled.
@@ -12,14 +11,12 @@ package git
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
-
-	"github.com/go-git/go-git/v5/plumbing"
-
-	gogit "github.com/go-git/go-git/v5"
 
 	"go.tbhb.dev/tbhbdev/factory/support/errs"
 	"go.tbhb.dev/tbhbdev/factory/support/process"
@@ -82,79 +79,221 @@ func Init(ctx context.Context, path string, who Identity, runner Runner) (*Repo,
 	return repo, nil
 }
 
-// Open opens the repository at path. System Git handles extensions that go-git
-// cannot open, such as the SHA-256 object format in the default build.
+// Open opens the repository at path. Git handles extensions and unusual
+// layouts as well as discovery errors that need Git's diagnostics.
 func Open(ctx context.Context, path string, who Identity, runner Runner) (*Repo, error) {
 	repo := &Repo{runner: runner, path: path, who: who}
 
-	_, err := openRepository(ctx, path)
-	if unsupportedExtension(err) {
-		_, err = repo.run(ctx, "open", "rev-parse", "--git-dir")
-	} else if err != nil {
-		err = gitError(ctx, "open", err.Error(), err)
+	if err := ctx.Err(); err != nil {
+		return nil, gitError(ctx, "open", err.Error(), err)
 	}
 
-	if err != nil {
-		return nil, err
+	if _, _, head := repositoryHead(path); head == "" {
+		if _, err := repo.run(ctx, "open", "rev-parse", "--git-dir"); err != nil {
+			return nil, err
+		}
 	}
 
 	return repo, nil
 }
 
-// Head returns the commit hash HEAD points at. It uses the same repository
-// format fallback as Open and opens storage afresh to see external ref writes.
+// Head returns the commit hash HEAD points at. It reads metadata afresh to
+// see external ref writes and delegates unresolved refs to Git.
 func (r *Repo) Head(ctx context.Context) (string, error) {
-	repo, err := openRepository(ctx, r.path)
-	if unsupportedExtension(err) {
-		return r.run(ctx, "head", "rev-parse", "--verify", "HEAD")
-	}
-
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return "", gitError(ctx, "head", err.Error(), err)
 	}
 
-	ref, err := repo.Head()
-	if err != nil {
-		return "", gitError(ctx, "head", err.Error(), err)
+	common, ref, head := repositoryHead(r.path)
+	if ref == "" && head != "" {
+		return head, nil
 	}
 
-	return ref.Hash().String(), nil
-}
-
-func unsupportedExtension(err error) bool {
-	return errors.Is(err, gogit.ErrUnknownExtension) ||
-		errors.Is(err, gogit.ErrUnsupportedExtensionRepositoryFormatVersion)
-}
-
-func openRepository(ctx context.Context, path string) (*gogit.Repository, error) {
-	err := ctx.Err()
-	if err != nil {
-		return nil, fmt.Errorf("before repository discovery: %w", err)
+	if head = branchHash(common, ref); head != "" {
+		return head, nil
 	}
 
+	return r.run(ctx, "head", "rev-parse", "--verify", "HEAD")
+}
+
+// repositoryHead recognizes the files layout for SHA-1 repositories. An empty
+// HEAD delegates discovery or ref resolution to Git.
+func repositoryHead(path string) (common, ref, head string) {
+	dir := gitDirectory(path)
+	if dir == "" {
+		return "", "", ""
+	}
+
+	common = dir
+
+	link, err := os.ReadFile(filepath.Join(dir, "commondir"))
+	switch {
+	case err == nil:
+		common = metadataPath(dir, strings.TrimRight(string(link), "\r\n"))
+	case !errors.Is(err, os.ErrNotExist):
+		return "", "", ""
+	}
+
+	if !standardRepository(common) {
+		return "", "", ""
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, "HEAD"))
+	if err != nil {
+		return "", "", ""
+	}
+
+	head = strings.TrimSpace(string(data))
+	if ref, ok := strings.CutPrefix(head, "ref: "); ok && strings.HasPrefix(ref, "refs/heads/") {
+		return common, ref, head
+	}
+
+	if hash := objectID(head); hash != "" {
+		return common, "", hash
+	}
+
+	return "", "", ""
+}
+
+func gitDirectory(path string) string {
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil || !isDirectory(path) {
+		return ""
+	}
+
+	dir, err := filepath.Abs(path)
+	if err != nil {
+		return ""
+	}
+
+	for {
+		marker := filepath.Join(dir, ".git")
+		info, markerErr := os.Stat(marker)
+		switch {
+		case markerErr == nil:
+			return gitMarker(dir, marker, info)
+		case !errors.Is(markerErr, os.ErrNotExist):
+			return ""
+		}
+
+		if isDirectory(filepath.Join(dir, "objects")) && isDirectory(filepath.Join(dir, "refs")) {
+			return dir
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+
+		dir = parent
+	}
+}
+
+func gitMarker(dir, marker string, info os.FileInfo) string {
+	switch {
+	case info.IsDir():
+		return marker
+	case !info.Mode().IsRegular():
+		return ""
+	}
+
+	data, err := os.ReadFile(filepath.Clean(marker))
+	if err != nil {
+		return ""
+	}
+
+	target, ok := strings.CutPrefix(strings.TrimRight(string(data), "\r\n"), "gitdir: ")
+	if !ok || target == "" {
+		return ""
+	}
+
+	return metadataPath(dir, target)
+}
+
+func metadataPath(dir, path string) string {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+
+	return filepath.Join(dir, path)
+}
+
+func isDirectory(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, fmt.Errorf("inspect repository directory: %w", err)
+		return false
 	}
 
-	if !info.IsDir() {
-		return nil, gogit.ErrRepositoryNotExists
+	return info.IsDir()
+}
+
+func standardRepository(dir string) bool {
+	config, err := os.ReadFile(filepath.Join(dir, "config"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false
 	}
 
-	options := gogit.PlainOpenOptions{DetectDotGit: false, EnableDotGitCommonDir: true}
+	for line := range strings.Lines(string(config)) {
+		line = strings.ToLower(strings.TrimSpace(line))
+		section := strings.TrimSpace(strings.TrimPrefix(line, "["))
+		if strings.HasPrefix(section, "extensions") || strings.HasPrefix(section, "include") {
+			return false
+		}
 
-	repo, err := gogit.PlainOpenWithOptions(path, &options)
-	if errors.Is(err, gogit.ErrRepositoryNotExists) {
-		// Search parents only after checking for a bare repository at path.
-		options.DetectDotGit = true
-		repo, err = gogit.PlainOpenWithOptions(path, &options)
+		key, value, _ := strings.Cut(line, "=")
+		if strings.TrimSpace(key) == "repositoryformatversion" && strings.TrimSpace(value) != "0" {
+			return false
+		}
 	}
 
+	return isDirectory(filepath.Join(dir, "objects")) && isDirectory(filepath.Join(dir, "refs"))
+}
+
+func branchHash(common, ref string) string {
+	if ref == "" {
+		return ""
+	}
+
+	path, err := filepath.Localize(ref)
 	if err != nil {
-		return nil, fmt.Errorf("discover repository: %w", err)
+		return ""
 	}
 
-	return repo, nil
+	data, err := os.ReadFile(filepath.Join(common, path))
+	switch {
+	case err == nil:
+		return objectID(strings.TrimSpace(string(data)))
+	case !errors.Is(err, os.ErrNotExist):
+		return ""
+	}
+
+	data, err = os.ReadFile(filepath.Join(common, "packed-refs"))
+	if err != nil {
+		return ""
+	}
+
+	for line := range strings.Lines(string(data)) {
+		hash, name, _ := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
+		if name == ref {
+			return objectID(hash)
+		}
+	}
+
+	return ""
+}
+
+func objectID(text string) string {
+	const sha1HexSize = 40
+
+	if len(text) != sha1HexSize {
+		return ""
+	}
+
+	if _, err := hex.DecodeString(text); err != nil {
+		return ""
+	}
+
+	return strings.ToLower(text)
 }
 
 // CommitAll uses Git's add and commit so staging honors index formats and
@@ -181,15 +320,14 @@ func (r *Repo) Branch(ctx context.Context, name string) error {
 	return err
 }
 
-// WorktreeAdd uses system Git because go-git cannot create linked worktrees.
+// WorktreeAdd uses system Git to register and check out linked worktrees.
 func (r *Repo) WorktreeAdd(ctx context.Context, path, branch string) error {
 	_, err := r.run(ctx, "worktree add", "worktree", "add", "-b", branch, path)
 
 	return err
 }
 
-// Merge uses system Git because go-git can only fast-forward, while this
-// operation requests a merge commit and must preserve Git's conflict index.
+// Merge uses system Git to write merge commits and preserve the conflict index.
 func (r *Repo) Merge(ctx context.Context, branch string) error {
 	_, err := r.run(ctx, "merge", "merge", "--no-ff", "--no-edit", branch)
 
@@ -225,8 +363,7 @@ func gitError(ctx context.Context, operation, message string, cause error) error
 	switch {
 	case ctx.Err() != nil:
 		code = CodeCanceled
-	case errors.Is(cause, gogit.ErrRepositoryNotExists), errors.Is(cause, plumbing.ErrReferenceNotFound),
-		errors.Is(cause, os.ErrNotExist), isNotFound(message):
+	case isNotFound(message):
 		code = CodeNotFound
 	}
 
