@@ -155,7 +155,7 @@ def test_a_bot_authored_pr_without_opened_by_is_closed_on_that_basis(gh: Gh) -> 
     assert close.main(["pr", "close", "7", "--reason", "stale"], env=ENV) == 0
     assert gh.calls[-1][-1] == (
         "Closed on the basis that its GitHub author is the bot account"
-        f" app/tbhb-dev-renovate and it has no Opened-by line.\n\nstale\n\n"
+        " `app/tbhb-dev-renovate` and it has no Opened-by line.\n\nstale\n\n"
         f"{trailer_line()}\n"
     )
 

@@ -52,6 +52,7 @@ def test_container_is_hardened() -> None:
     assert service["cap_drop"] == ["ALL"]
     assert service["user"] == "473:473"
     assert service["mem_limit"] == "256m"
+    assert service["cpus"] == 1
     assert service["security_opt"] == ["no-new-privileges:true"]
 
 
@@ -96,6 +97,23 @@ def test_scrapes_keep_the_job_names_the_alerts_and_dashboard_select() -> None:
     assert f'job_name   = "{next(iter(selectors))}"' in config
 
 
+def test_log_discovery_drops_the_host_alloy_compose_service() -> None:
+    config = _render("config.alloy.j2")
+    discovery = re.search(r'discovery\.relabel "logs" \{(.*?)\n\}', config, re.DOTALL)
+    assert discovery is not None
+    assert "targets = discovery.docker.local.targets" in discovery[1]
+    assert re.search(
+        r'rule \{\s+source_labels\s*= \["__meta_docker_container_label_com_docker_compose_project", '
+        r'"__meta_docker_container_label_com_docker_compose_service"\]\s+'
+        r'regex\s*= "alloy;alloy"\s+action\s*= "drop"\s+\}',
+        discovery[1],
+    )
+    assert re.search(
+        r'loki\.source\.docker "local" \{[^}]*targets\s*= discovery\.relabel\.logs\.output',
+        config,
+    )
+
+
 def test_container_logs_keep_the_compose_labels_and_the_volume_keeps_its_name() -> None:
     config = _render("config.alloy.j2")
     for label, source in (
@@ -131,8 +149,15 @@ def test_otlp_and_container_logs_reach_the_stack_with_the_environment() -> None:
         r'otelcol\.processor\.batch "default" \{(.*?)\n\}', config, re.DOTALL
     )
     assert batch is not None, "OTLP HTTP exports need a batch processor"
-    exporter_input = r"\botelcol\.exporter\.otlphttp\.\w+\.input\b"
-    assert re.findall(exporter_input, config) == re.findall(exporter_input, batch[1]), (
+    exporters = set(
+        re.findall(r'^otelcol\.exporter\.otlphttp "(\w+)" \{', config, re.MULTILINE)
+    )
+    exporter_input = r"\botelcol\.exporter\.otlphttp\.(\w+)\.input\b"
+    batched = re.findall(exporter_input, batch[1])
+    assert set(batched) == exporters, (
+        "Every OTLP HTTP exporter needs input from the batch processor"
+    )
+    assert re.findall(exporter_input, config) == batched, (
         "Every OTLP HTTP exporter input must be wired from the batch processor"
     )
     for signal, backend in (
@@ -188,11 +213,7 @@ def test_every_temporal_signal_reaches_the_host_alloy_and_its_backend() -> None:
     assert "traces  = [otelcol.processor.attributes.environment.input]" in config
     assert "traces  = [otelcol.exporter.otlphttp.tempo.input]" in config
 
-    # V3: Alloy reads the logs of every container, Temporal's included, and nothing
-    # filters them out before the environment attribute and Loki.
-    discovery = re.search(r'discovery\.docker "local" \{[^}]*\}', config, re.DOTALL)
-    assert discovery is not None
-    assert "filter" not in discovery.group()
+    # V3: Temporal's container logs reach Loki with the environment attribute.
     assert "loki.process" not in config
     assert "logs    = [otelcol.exporter.otlphttp.loki.input]" in config
     assert alloy["environment"]["ALLOY_ENVIRONMENT"] == "prd"
