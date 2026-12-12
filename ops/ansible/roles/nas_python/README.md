@@ -10,7 +10,7 @@ status: draft
 
 `nas_python` installs the pinned `uv` release into the connecting user's `~/.local/bin` on a `Synology` storage host, then runs `uv python install`.
 
-The [Linux pull bootstrap](../../playbooks/host-pull-linux.yml) also installs `ansible-core` in an isolated environment using this interpreter. The `ansible-pull` command is installed alongside the Python link.
+The [Linux pull bootstrap](../../playbooks/host-pull-linux.yml) also installs `ansible-core` in an isolated environment using this interpreter. It places `ansible-pull` alongside the Python link.
 
 ## The uv pin
 
