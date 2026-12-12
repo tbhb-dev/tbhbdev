@@ -107,6 +107,9 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
+          # The metrics service moved from factory/github-metrics to factory/metrics.
+          # A RELEASE_COMPONENTS value that still names the old path releases the new one.
+          COMPONENTS=${COMPONENTS//factory\/github-metrics/factory\/metrics}
           for component in factory/web factory/bff factory/deploy; do
             if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
           done
