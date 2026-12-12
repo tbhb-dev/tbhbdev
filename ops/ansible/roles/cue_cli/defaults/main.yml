@@ -1,17 +1,8 @@
 ---
 # cue, installed for the agent account only. Each version unpacks into
 # <home>/.local/share/tbhbdev/cue/<version>/, and <home>/.local/bin/cue links to it.
-# The version matches the cue pin in the repository's mise.toml, which the
-# repository's own checks run.
+# The version and checksums are read from the repository's mise.toml and mise.lock.
 cue_cli_account: agent
-cue_cli_version: 0.18.0
-# The release is cue-lang/cue v<version>. Each key is a release asset's platform:
-# cue_v<version>_<key>.tar.gz holds the cue executable. The digests are the
-# ones the repository's mise.lock records for the same assets.
-cue_cli_sha256:
-  darwin_arm64: 9f8959a8a8bee82db08facd890b138f285c0b850b8b18125086761c0fded58a5
-  linux_amd64: 6f763cc20c42174344fbead70737714d63a50c3fa7ec71179e67974c4f9c5f81
-  linux_arm64: 20b99a70821f358413318d80c956d36214aa98f61307af19130d31c3490b8451
 cue_cli_platform: >-
   {{ 'darwin_arm64'
   if ansible_facts['system'] == 'Darwin' and ansible_facts['architecture'] in ['arm64', 'aarch64']

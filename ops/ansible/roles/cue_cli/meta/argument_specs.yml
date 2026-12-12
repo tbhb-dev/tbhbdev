@@ -14,12 +14,3 @@ argument_specs:
         type: str
         default: agent
         description: The account that gets cue. The role refuses root and tony.
-      cue_cli_version:
-        type: str
-        default: 0.18.0
-        description: The release, cue-lang/cue v<version>.
-      cue_cli_sha256:
-        type: dict
-        description: >-
-          The sha256 of each release archive, keyed by platform: darwin_arm64, linux_amd64 and
-          linux_arm64. Change it with the version.
