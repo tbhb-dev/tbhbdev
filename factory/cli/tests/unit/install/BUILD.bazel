@@ -237,6 +237,7 @@ cli_py_test(
     imports = ["../.."],
     pyi_deps = ["@cli_pip//pytest_mock"],
     deps = [
+        ":conftest",
         "//factory/cli/src/tbhbdev/install:version_repair",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
