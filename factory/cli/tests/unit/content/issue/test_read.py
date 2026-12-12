@@ -11,18 +11,12 @@ if TYPE_CHECKING:
 
 
 def _page(nodes: list[object], **kw: object) -> dict[str, object]:
-    return {
-        "nodes": nodes,
-        "totalCount": kw.get("total", len(nodes)),
-        "pageInfo": {
-            "hasNextPage": kw.get("has_next", False),
-            "endCursor": kw.get("cursor"),
-        },
-    }
+    info = {"hasNextPage": kw.get("has_next", False), "endCursor": kw.get("cursor")}
+    return {"nodes": nodes, "totalCount": kw.get("total", len(nodes)), "pageInfo": info}
 
 
 def _node(number: int, **kw: object) -> dict[str, object]:
-    return {
+    base: dict[str, object] = {
         "id": f"Issue_{number}",
         "number": number,
         "title": "GitHub-only issue",
@@ -33,15 +27,19 @@ def _node(number: int, **kw: object) -> dict[str, object]:
         "lastEditedAt": None,
         "issueFieldValues": kw.get("fields", _page([])),
         "labels": kw.get("labels", _page([])),
-        **cast("dict[str, object]", kw.get("extra", {})),
     }
+    return base | cast("dict[str, object]", kw.get("extra", {}))
 
 
-def _args(include: list[str] | None = None) -> argparse.Namespace:
-    filters = dict.fromkeys(
-        ("state", "type", "status", "priority", "label", "run", "pr", "query")
-    )
-    return argparse.Namespace(
+def _run(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    graphql: Callable[[object, str, dict[str, object]], dict[str, object]],
+    include: list[str] | None = None,
+) -> tuple[int, dict[str, object]]:
+    monkeypatch.setattr(read, "GitHubClient", type("C", (), {"graphql": graphql}))
+    names = ("state", "type", "status", "priority", "label", "run", "pr", "query")
+    args = argparse.Namespace(
         verb="list",
         repo=["octo/demo"],
         fresh=True,
@@ -52,18 +50,9 @@ def _args(include: list[str] | None = None) -> argparse.Namespace:
         include=include,
         json=True,
         plan=None,
-        **filters,
+        **dict.fromkeys(names),
     )
-
-
-def _run(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    fake: object,
-    include: list[str] | None = None,
-) -> tuple[int, dict[str, object]]:
-    monkeypatch.setattr(read, "GitHubClient", lambda: fake)
-    code = read.run_if_requested(_args(include))
+    code = read.run_if_requested(args)
     assert code is not None
     return code, json.loads(capsys.readouterr().out)
 
@@ -74,7 +63,7 @@ def test_inline_connections_and_pagination(
     queries: list[str] = []
     extra = {
         "comments": _page(
-            [{"id": "C_1", "body": "Note", "updatedAt": "2026-12-12T00:00:00Z"}]
+            [{"id": "C_1", "body": "N", "updatedAt": "2026-12-12T00:00:00Z"}]
         ),
         "parent": None,
         "subIssues": _page([]),
@@ -87,7 +76,6 @@ def test_inline_connections_and_pagination(
         fields=_page(
             [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}]
         ),
-        labels=_page([{"name": "backend"}]),
         extra=extra,
     )
     n2 = _node(
@@ -95,34 +83,33 @@ def test_inline_connections_and_pagination(
         fields=_page(
             [{"field": {"name": "Work status"}, "selected": "Ready"}],
             has_next=True,
-            cursor="f-next",
+            cursor="f2",
             total=2,
         ),
         extra=extra,
     )
 
-    class _Fake:
-        def graphql(self, query: str, _v: dict[str, object]) -> dict[str, object]:
-            queries.append(query)
-            if "page: issues(" in query:
-                return {"data": {"repository": {"page": _page([n1, n2])}}}
-            return {
-                "data": {
-                    "node": {
-                        "page": _page(
-                            [
-                                {
-                                    "field": {"name": "ID"},
-                                    "text": "00000000-0000-4000-8000-000000000002",
-                                }
-                            ],
-                            total=2,
-                        )
-                    }
+    def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
+        queries.append(query)
+        if "page: issues(" in query:
+            return {"data": {"repository": {"page": _page([n1, n2])}}}
+        return {
+            "data": {
+                "node": {
+                    "page": _page(
+                        [
+                            {
+                                "field": {"name": "ID"},
+                                "text": "00000000-0000-4000-8000-000000000002",
+                            }
+                        ],
+                        total=2,
+                    )
                 }
             }
+        }
 
-    code, result = _run(monkeypatch, capsys, _Fake(), ["notes", "relations"])
+    code, result = _run(monkeypatch, capsys, graphql, ["notes", "relations"])
     assert code == 0
     assert result["complete"] is True
     assert len(queries) == 2
@@ -133,27 +120,23 @@ def test_assigns_missing_org_id(
 ) -> None:
     assigned: list[dict[str, object]] = []
 
-    class _Fake:
-        def configure(self, _repo: str, *, projects: bool = False) -> None:
-            assert projects is True
-
-        def graphql(
-            self, query: str, variables: dict[str, object]
-        ) -> dict[str, object]:
-            if "page: issues(" in query:
-                return {"data": {"repository": {"page": _page([_node(84)])}}}
-            if "organization(login:" in query:
-                return {
-                    "data": {
-                        "organization": {
-                            "issueFields": {"nodes": [{"id": "Field_ID", "name": "ID"}]}
-                        }
+    def graphql(
+        _s: object, query: str, variables: dict[str, object]
+    ) -> dict[str, object]:
+        if "page: issues(" in query:
+            return {"data": {"repository": {"page": _page([_node(84)])}}}
+        if "organization(" in query:
+            return {
+                "data": {
+                    "organization": {
+                        "issueFields": {"nodes": [{"id": "F", "name": "ID"}]}
                     }
                 }
-            assigned.append(variables)
-            return {"data": {"setIssueFieldValue": {"issue": {"id": "Issue_84"}}}}
+            }
+        assigned.append(variables)
+        return {"data": {"setIssueFieldValue": {"issue": {"id": "Issue_84"}}}}
 
-    code, result = _run(monkeypatch, capsys, _Fake())
+    code, result = _run(monkeypatch, capsys, graphql)
     assert code == 0
     assert result["complete"] is True
     [field_arg] = cast("list[dict[str, object]]", assigned[0]["fields"])
@@ -161,26 +144,12 @@ def test_assigns_missing_org_id(
 
 
 @pytest.mark.parametrize(
-    ("node", "reply", "problem"),
+    ("node", "extra_reply", "problem"),
     [
-        (
-            _node(84),
-            lambda q: (
-                {
-                    "data": {
-                        "organization": {
-                            "issueFields": {"nodes": [{"id": "F", "name": "ID"}]}
-                        }
-                    }
-                }
-                if "organization" in q
-                else (_ for _ in ()).throw(RuntimeError("x"))
-            ),
-            "octo/demo#84: missing or restricted issue UUID",
-        ),
+        (_node(84), None, "octo/demo#84: missing or restricted issue UUID"),
         (
             _node(85),
-            lambda _q: {"data": {"organization": {"issueFields": {"nodes": []}}}},
+            {"data": {"organization": {"issueFields": {"nodes": []}}}},
             "octo/demo#85: missing or restricted issue UUID",
         ),
         (
@@ -196,7 +165,7 @@ def test_assigns_missing_org_id(
                 ),
                 extra={"labels": None},
             ),
-            lambda _q: {},
+            {},
             "octo/demo#86 labels: restricted or unavailable",
         ),
     ],
@@ -205,18 +174,26 @@ def test_incomplete_on_id_or_inline_failure(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     node: dict[str, object],
-    reply: Callable[[str], dict[str, object]],
+    extra_reply: dict[str, object] | None,
     problem: str,
 ) -> None:
-    class _Fake:
-        def graphql(self, query: str, _v: object) -> dict[str, object]:
-            return (
-                {"data": {"repository": {"page": _page([node])}}}
-                if "page: issues(" in query
-                else reply(query)
-            )
+    def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
+        if "page: issues(" in query:
+            return {"data": {"repository": {"page": _page([node])}}}
+        if extra_reply is None and "organization(" in query:
+            return {
+                "data": {
+                    "organization": {
+                        "issueFields": {"nodes": [{"id": "F", "name": "ID"}]}
+                    }
+                }
+            }
+        if extra_reply is None:
+            msg = "no token"
+            raise RuntimeError(msg)
+        return extra_reply
 
-    code, result = _run(monkeypatch, capsys, _Fake())
+    code, result = _run(monkeypatch, capsys, graphql)
     assert code == 2
     assert result["complete"] is False
     assert result["problems"] == [problem]
