@@ -1,0 +1,9 @@
+{
+  "name": "sandbox-runtime-install",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The pinned sandbox-runtime the sandbox_runtime role installs",
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.83"
+  }
+}

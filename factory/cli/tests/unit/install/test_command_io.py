@@ -485,3 +485,18 @@ def test_main_preserves_home_mise_files(
         assert "would remove" not in out
         assert str(config) not in out
         assert str(lock) not in out
+
+
+def test_main_supervise_passes_the_loop_and_interval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[str], float]] = []
+
+    def run(argv: list[str], interval: float) -> int:
+        calls.append((argv, interval))
+        return 7
+
+    monkeypatch.setattr(command.supervise, "run", run)
+    argv = ["supervise", "--interval", "5", "--", "loop", "--once"]
+    assert command.main(argv, "p") == 7
+    assert calls == [(["loop", "--once"], 5.0)]

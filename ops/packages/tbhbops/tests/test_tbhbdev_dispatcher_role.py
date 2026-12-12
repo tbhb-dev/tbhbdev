@@ -119,3 +119,12 @@ def test_the_image_needs_a_digest_and_the_temporal_pair_comes_whole(
 def test_the_playbook_targets_the_dispatcher_group() -> None:
     plays = yaml.safe_load((ANSIBLE / "playbooks/tbhbdev-dispatcher.yml").read_text())
     assert plays[0]["hosts"] == "tbhbdev_dispatcher"
+
+
+def test_the_health_check_ends_with_the_proof_line() -> None:
+    names = [task["name"] for task in MAIN]
+    health = names.index("Require the container to report healthy")
+    assert names[health + 1 :] == ["Print the proof line"]
+    proof = MAIN[-1]["ansible.builtin.debug"]
+    assert proof["msg"] == "proof: {{ tbhbdev_dispatcher_container_name }} healthy"
+    assert MAIN[-1]["when"] == "not ansible_check_mode"

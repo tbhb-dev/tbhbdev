@@ -44,7 +44,13 @@ const (
 	Run        KindName = "run"
 	Commit     KindName = "commit"
 	File       KindName = "file"
+	// PullTitle selects a write that changes only a pull request's title.
+	PullTitle KindName = "pull-title"
 )
+
+// Release names a release to create. ParseRef does not return it: a release has no
+// address until it exists, so a Ref of this kind holds the tag in ID.
+const Release KindName = "release"
 
 // Ref identifies an object in a GitHub repository. Number holds an issue or
 // pull request number, and ID holds an Actions run ID. Commit holds the
