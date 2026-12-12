@@ -42,6 +42,8 @@ type deliveryBody struct {
 		DefaultBranch string `json:"default_branch"` //nolint:tagliatelle // GitHub uses this field name.
 	} `json:"repository"`
 	WorkflowJob json.RawMessage `json:"workflow_job"` //nolint:tagliatelle // GitHub uses this field name.
+	// Issue reads the same fields as a pull request: node ID, created and closed times.
+	Issue pullRequest `json:"issue"`
 }
 
 // headEvent holds the fields of one delivery that time a head commit.
