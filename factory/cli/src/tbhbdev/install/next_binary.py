@@ -3,7 +3,7 @@
 The release manifest is checked for the host's platform with `go_asset`, and
 the asset is written to the directory only after its bytes match the
 manifest. An install whose binary already has the manifest's digest changes
-nothing.
+nothing, and an unreachable release skips the step with a warning.
 """
 
 import hashlib
@@ -71,7 +71,12 @@ def install_next(directory: Path, *, dry_run: bool) -> int:
         shutil.copyfile(staged.source, tmp)
         tmp.chmod(MODE)
         tmp.replace(path)
-    except (InstallError, OSError, ValueError, httpx2.HTTPError) as exc:
+    except httpx2.HTTPError as exc:
+        # An unreachable release is no reason to fail the other install steps;
+        # the next install tries again. Bad bytes and write failures do fail.
+        print(f"{LABEL}: release not reachable, skipped: {exc!r}", file=sys.stderr)
+        return 0
+    except (InstallError, OSError, ValueError) as exc:
         print(f"{PROG}: {LABEL}: cannot install {path}: {exc}", file=sys.stderr)
         return 1
     print(f"{LABEL}: wrote {path}")

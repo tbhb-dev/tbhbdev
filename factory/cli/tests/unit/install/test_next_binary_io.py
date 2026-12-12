@@ -6,12 +6,12 @@ import stat
 from typing import TYPE_CHECKING
 
 import httpx2
-import pytest
 
 from tbhbdev.gh_app import shim as gh_shim
 from tbhbdev.install import next_binary
 
 if TYPE_CHECKING:
+    import pytest
     from pytest_mock import MockerFixture
 
     from tbhbdev.testing.builders.install_world import World
@@ -79,32 +79,44 @@ def test_install_replaces_a_stale_binary(world: World) -> None:
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
 
 
-@pytest.mark.parametrize(
-    ("fail", "message"),
-    [
-        (b"tampered", "does not match the release manifest"),
-        (OSError("offline"), "offline"),
-        (httpx2.ConnectError("offline"), "offline"),
-    ],
-)
-def test_install_fails_without_writing_a_binary_it_cannot_verify(
-    world: World,
-    mocker: MockerFixture,
-    capsys: pytest.CaptureFixture[str],
-    fail: bytes | Exception,
-    message: str,
+def test_install_fails_on_bytes_that_miss_the_manifest(
+    world: World, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     del world
     served = next_binary.fetch
 
     def fetch(url: str) -> bytes:
-        if isinstance(fail, Exception):
-            raise fail
-        return served(url) if url == MANIFEST_URL else fail
+        return served(url) if url == MANIFEST_URL else b"tampered"
 
     mocker.patch.object(next_binary, "fetch", autospec=True, side_effect=fetch)
 
     assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 1
 
-    assert message in capsys.readouterr().err
+    assert "does not match the release manifest" in capsys.readouterr().err
     assert not (gh_shim.bin_dir() / "tbhbdev-next").exists()
+
+
+def test_install_fails_when_the_directory_cannot_be_made(world: World) -> None:
+    del world
+    directory = gh_shim.bin_dir()
+    directory.parent.mkdir(parents=True)
+    directory.write_text("in the way")
+
+    assert next_binary.install_next(directory, dry_run=False) == 1
+
+
+def test_install_skips_an_unreachable_release(
+    world: World, mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del world
+    mocker.patch.object(
+        next_binary,
+        "fetch",
+        autospec=True,
+        side_effect=httpx2.ConnectError("offline"),
+    )
+
+    assert next_binary.install_next(gh_shim.bin_dir(), dry_run=False) == 0
+
+    assert "skipped" in capsys.readouterr().err
+    assert not gh_shim.bin_dir().exists()
