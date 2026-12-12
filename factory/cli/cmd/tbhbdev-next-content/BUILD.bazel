@@ -31,3 +31,16 @@ go_binary(
         "//factory/cli/internal/e2e:__pkg__",
     ],
 )
+
+# The release build of the helper, stamped like `tbhbdev-next-release`. It ships beside the root binary.
+go_binary(
+    name = "tbhbdev-next-content-release",
+    embed = [":tbhbdev-next-content_lib"],
+    pure = "on",
+    static = "on",
+    tags = ["manual"],
+    visibility = ["//factory:__pkg__"],
+    x_defs = {
+        "go.tbhb.dev/tbhbdev/factory/cli/internal/cli.version": "{STABLE_TBHBDEV_VERSION}+{STABLE_TBHBDEV_COMMIT}",
+    },
+)

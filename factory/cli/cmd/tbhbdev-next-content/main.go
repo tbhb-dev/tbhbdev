@@ -24,8 +24,18 @@ func main() {
 		Stderr:      os.Stderr,
 		RunLog:      os.Getenv("TBHBDEV_RUN_LOG"),
 		RunStampDir: os.Getenv("TBHBDEV_RUN_STAMP_DIR"),
-	}, map[string]cli.Command{"release": contentcli.Release(os.Getenv("HOME"), os.Getenv("XDG_CONFIG_HOME"))})
+	}, map[string]cli.Command{"release": contentcli.Release(ghEnviron())})
 
 	stop()
 	os.Exit(code)
+}
+
+// ghEnviron lists the variables that gh needs to find its login and the real gh executable.
+func ghEnviron() []string {
+	return []string{
+		"HOME=" + os.Getenv("HOME"),
+		"XDG_CONFIG_HOME=" + os.Getenv("XDG_CONFIG_HOME"),
+		"GH_CONFIG_DIR=" + os.Getenv("GH_CONFIG_DIR"),
+		"PATH=" + os.Getenv("PATH"),
+	}
 }

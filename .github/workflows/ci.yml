@@ -529,7 +529,7 @@ jobs:
         run: |
           printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | bazel run --config=ci @tbhb_rules//lint:gitleaks_text
 
-  # A release build: four stamped platform assets and a SHA-256 manifest, built
+  # A release build: eight stamped platform assets and a SHA-256 manifest, built
   # twice from one commit to prove they match, then verified on every platform.
   release-assets:
     name: release-assets
@@ -622,7 +622,7 @@ jobs:
           grep -q '"schema_version":1' version.json
           grep -Eq '"version":"0\.0\.0-[0-9a-f]{12}"' version.json
 
-  # Publishes the skeleton release as an immutable release: the four stamped
+  # Publishes the skeleton release as an immutable release: the eight stamped
   # assets and their manifest, uploaded to a draft, gated, tagged, then
   # published. A manual dispatch on main only. Without `release`, it rehearses:
   # the draft is built, checked and run, and nothing is tagged or published.

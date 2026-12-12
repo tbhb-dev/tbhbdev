@@ -12,7 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"go.tbhb.dev/tbhbdev/factory/content/attribute"
@@ -33,15 +34,15 @@ const githubOrigin = "https://api.github.com"
 
 var _ error = (*exec.ExitError)(nil)
 
-// Release is the dispatched release command. Home and configHome are the registered HOME and XDG_CONFIG_HOME values
-// that gh reads its login from. It writes GitHub releases through the checked path:
+// Release is the dispatched release command. Environ is the process environment: gh reads its login from the HOME,
+// XDG_CONFIG_HOME and GH_CONFIG_DIR values in it, and finds the real gh on its PATH. It writes GitHub releases through the checked path:
 // Vale and gitleaks run from the checkout, and GitHub receives the request over a pinned pool of
 // the system certificates, with the token of the session's gh.
-func Release(home, configHome string) cli.Command {
+func Release(environ []string) cli.Command {
 	return func(ctx context.Context, command cli.CommandInvocation) int {
 		inv := command.Invocation
 
-		deps, err := releaseDeps(command, home, configHome)
+		deps, err := releaseDeps(command, environ)
 		if err != nil {
 			return cli.Finish(inv.Stderr, err)
 		}
@@ -50,13 +51,13 @@ func Release(home, configHome string) cli.Command {
 	}
 }
 
-func releaseDeps(command cli.CommandInvocation, home, configHome string) (release.Deps, error) {
+func releaseDeps(command cli.CommandInvocation, environ []string) (release.Deps, error) {
 	pool, err := x509.SystemCertPool()
 	if err != nil {
 		return release.Deps{}, fmt.Errorf("load the system certificates: %w", err)
 	}
 
-	env := ghEnv(home, configHome)
+	env := ghEnv(environ)
 
 	client, err := githubcontent.New(githubOrigin, pool,
 		func(context.Context) error { return nil },
@@ -88,14 +89,19 @@ func releaseDeps(command cli.CommandInvocation, home, configHome string) (releas
 	}, nil
 }
 
-// ghEnv is the environment of the gh child: the registered home and config keys, and a PATH that
-// holds the directory of the gh the search finds. A shim there leaves gh unfound and the write fails closed.
-func ghEnv(home, configHome string) []string {
-	env := []string{"HOME=" + home, "XDG_CONFIG_HOME=" + configHome}
+// ghEnvKeys are the variables that the gh child gets: the registered home and config keys, the run-local
+// credential directory, and the whole search path. Token walks that path past the shim to the real gh.
+var ghEnvKeys = []string{"HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "PATH"}
 
-	found, err := exec.LookPath("gh")
-	if err == nil {
-		env = append(env, "PATH="+filepath.Dir(found))
+// ghEnv is the environment of the gh child, taken from environ.
+func ghEnv(environ []string) []string {
+	var env []string
+
+	for _, entry := range environ {
+		key, _, _ := strings.Cut(entry, "=")
+		if slices.Contains(ghEnvKeys, key) {
+			env = append(env, entry)
+		}
 	}
 
 	return env

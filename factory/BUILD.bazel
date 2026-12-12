@@ -138,19 +138,38 @@ RELEASE_PLATFORMS = [
     for platform in RELEASE_PLATFORMS
 ]
 
-# The SHA-256 manifest of the four release assets, one `digest  name` line each.
+# The content helper that the root binary runs for the release command, for each platform.
+[
+    go_cross_binary(
+        name = "tbhbdev-next-content_" + platform,
+        platform = "@rules_go//go/toolchain:" + platform,
+        tags = ["manual"],
+        target = "//factory/cli/cmd/tbhbdev-next-content:tbhbdev-next-content-release",
+    )
+    for platform in RELEASE_PLATFORMS
+]
+
+RELEASE_BINARIES = [
+    ":tbhbdev-next_" + platform
+    for platform in RELEASE_PLATFORMS
+] + [
+    ":tbhbdev-next-content_" + platform
+    for platform in RELEASE_PLATFORMS
+]
+
+# The SHA-256 manifest of the eight release assets, one `digest  name` line each.
 genrule(
     name = "release_manifest",
-    srcs = [":tbhbdev-next_" + platform for platform in RELEASE_PLATFORMS],
+    srcs = RELEASE_BINARIES,
     outs = ["SHA256SUMS"],
     cmd = "for f in $(SRCS); do echo \"$$(sha256sum $$f | cut -d' ' -f1)  $$(basename $$f)\"; done > $@",
     tags = ["manual"],
 )
 
-# `bazel build --stamp ... //factory:release_assets` yields the four assets and
+# `bazel build --stamp ... //factory:release_assets` yields the eight assets and
 # the manifest that `//factory/cli/cmd/releaseverify` checks.
 filegroup(
     name = "release_assets",
-    srcs = [":release_manifest"] + [":tbhbdev-next_" + platform for platform in RELEASE_PLATFORMS],
+    srcs = [":release_manifest"] + RELEASE_BINARIES,
     tags = ["manual"],
 )

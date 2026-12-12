@@ -25,10 +25,12 @@ var Analyzer = &analysis.Analyzer{
 }
 
 var registeredEnv = map[string]struct{}{
+	"GH_CONFIG_DIR":          {},
 	"GIT_COMMON_DIR":         {},
 	"GIT_DIR":                {},
 	"GIT_WORK_TREE":          {},
 	"HOME":                   {},
+	"PATH":                   {},
 	"PGDATABASE":             {},
 	"PGHOST":                 {},
 	"PGPORT":                 {},
