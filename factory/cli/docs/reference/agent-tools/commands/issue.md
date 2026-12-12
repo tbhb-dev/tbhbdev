@@ -1,5 +1,5 @@
 ---
-description: Creating, linking, and picking up issues.
+description: Linking, exporting, and picking up issues.
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -15,21 +15,6 @@ type: Reference
 ---
 
 # Issue commands
-
-`tbhbdev issue create --repo OWNER/REPO --type TYPE --title TEXT --body-file FILE` creates a GitHub issue from a recognized agent session.
-Creating issues in `tbhb-dev/tbhbdev` is refused because the local vault is its issue tracker.
-Repeat `--label L` to add labels.
-Use `--parent` to set a parent and `--blocked-by` to set a blocker.
-Both accept `N` or `'#N'` in the repository named by `--repo`, or `owner/repo#N` in another repository.
-`--reason TEXT` adds a note to the local audit caller entry.
-The command prints the issue URL and number before attempting the links.
-A link refusal leaves the created issue open and exits with an error.
-
-For types that `tbhbdev issue import --check` accepts, write the body using staged issue fields such as `criteria:` or `verification:` with list items and `evidence:` for supporting text.
-Supply the type, title, and parent as command options.
-Research and Decision skip the importer check.
-The shared content scans apply to every type.
-With `--dry-run`, the command prints the creation payload as JSON and skips the write, links, and audit entry.
 
 Use `tbhbdev issue link ISSUE --parent PARENT`, `--blocked-by BLOCKER`, or `--duplicate-of CANONICAL` to link existing issues.
 With `issue link`, a bare issue number refers to the current repository's origin.

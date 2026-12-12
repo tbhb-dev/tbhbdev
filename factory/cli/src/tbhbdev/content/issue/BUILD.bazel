@@ -88,22 +88,6 @@ cli_py_library(
 )
 
 cli_py_library(
-    name = "edit",
-    srcs = ["edit.py"],
-    imports = ["../../.."],
-    visibility = ["//factory/cli:__subpackages__"],
-    deps = [
-        ":journal",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content:vet",
-        "//factory/cli/src/tbhbdev/support:json",
-        "@cli_pip//markdown_it_py",
-    ],
-)
-
-cli_py_library(
     name = "projects",
     srcs = ["projects.py"],
     imports = ["../../.."],
@@ -149,10 +133,7 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        ":journal",
         "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content:vet",
         "//factory/cli/src/tbhbdev/support:json",
     ],
 )

@@ -1,9 +1,8 @@
 import json
-import shlex
 import subprocess  # nosec B404
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
-from unittest.mock import ANY, Mock, call
+from unittest.mock import Mock
 
 import pytest
 
@@ -11,7 +10,6 @@ from tbhbdev import issue, issue_check
 from tbhbdev.content import issues, vet
 from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
-from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,13 +17,6 @@ if TYPE_CHECKING:
 type IssueMap = dict[str, dict[str, object]]
 
 ISSUE = "/repos/example/demo/issues/7"
-COMMENT = ["comment", "example/demo#7", "--body", "Read the report."]
-VIEWER = {"data": {"viewer": {"login": "build-duty[bot]"}}}
-REPO = {"full_name": "example/demo", "visibility": "public"}
-
-
-def _run_comment(argv: list[str]) -> int:
-    return issue.main(argv, "tbhbdev issue")
 
 
 def _run(
@@ -657,167 +648,6 @@ def test_comment_posting_trailer_and_invalid_comments_payload(
     monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", BadCommentsClient)
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
     assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "api-error"
-
-
-def test_work_notes_recover_a_lost_reply_and_keep_attribution(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    posted: list[dict[str, object]] = []
-    scan = Mock()
-
-    def rest(
-        method: str, path: str, payload: dict[str, object] | None = None
-    ) -> object:
-        if path == f"{ISSUE}/comments?per_page=100&page=1":
-            return [{"body": "An unrelated comment"}] * 100
-        if path == f"{ISSUE}/comments?per_page=100&page=2":
-            return posted
-        if path == "/repos/example/demo/issues/comments/101":
-            return {"issue_url": f"https://api.github.com{ISSUE}"}
-        if path == "/repos/example/demo":
-            return REPO
-        assert (method, path) == ("POST", f"{ISSUE}/comments")
-        assert payload is not None
-        assert payload["body"] == scan.call_args.args[0]
-        posted.append({"id": 101 + len(posted), **payload})
-        if len(posted) == 1:
-            message = "response lost after append"
-            raise OSError(message)
-        return posted[-1]
-
-    audit = tmp_path / "audit.jsonl"
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(audit))
-    api = SimpleNamespace(rest=rest, graphql=Mock(return_value=VIEWER))
-    monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
-    monkeypatch.setattr("tbhbdev.content.issues._scan", scan)
-    vet_check = Mock(return_value=vet.CheckResult())
-    monkeypatch.setattr("tbhbdev.content.issues.check", vet_check)
-
-    command = ["comment", "example/demo#7", "--request-id"]
-    evidence = shlex.split("verify-7 --kind evidence --body 'Read the `report`.'")
-    assert _run_comment([*command, *evidence]) == 2
-    assert "response lost after append (request ID verify-7)" in capsys.readouterr().err
-    for _ in range(2):
-        assert _run_comment([*command, *evidence]) == 0
-        assert json.loads(capsys.readouterr().out) == {"id": posted[0]["id"]}
-    assert len(posted) == 1
-    body = str(posted[0]["body"])
-    assert "Work note kind: evidence" in body
-    assert "tbhbdev-note:" in body
-
-    correction = shlex.split(
-        """decide-7 --kind decision --corrects 101 --original-author Riley
-        --original-time 2026-12-05T12:00:00Z --body 'Use corrected `report.json`.'"""
-    )
-    assert _run_comment([*command, *correction]) == 0
-    assert json.loads(capsys.readouterr().out) == {"id": 102}
-    body = str(posted[1]["body"])
-    assert "issues/7#issuecomment-101" in body
-    assert "Original author: <code>Riley</code>" in body
-    assert "Original time: <code>2026-12-05T12:00:00Z</code>" in body
-    assert "Authenticated duty: `build-duty[bot]`" in body
-    assert (
-        vet_check.call_args.kwargs["variant_schema"].name
-        == "issue-comment.work-note.cue"
-    )
-    entries = read_jsonl(audit)
-    assert [(entry["verb"], entry["scan"]) for entry in entries] == [
-        ("add_comment", "pass")
-    ] * 2
-
-
-@pytest.fixture
-def note_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
-    api = Mock()
-    api.graphql.return_value = VIEWER
-    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
-    monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr("tbhbdev.content.issues.GitHubClient", Mock(return_value=api))
-    monkeypatch.setattr("tbhbdev.content.issues._scan", Mock())
-    monkeypatch.setattr(
-        "tbhbdev.content.issues.check", Mock(return_value=vet.CheckResult())
-    )
-    return api
-
-
-def test_dry_run_previews_a_scanned_note_without_writing(
-    note_client: Mock, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    note_client.rest.return_value = REPO
-    assert _run_comment([*COMMENT, "--dry-run"]) == 0
-    preview = json.loads(capsys.readouterr().out)["body"]
-    assert "Work note kind: update" in preview
-    assert "Read the report." in preview
-    note_client.rest.assert_called_once_with("GET", "/repos/example/demo")
-    assert not (tmp_path / "journal").exists()
-
-
-def test_invalid_note_refused_before_contacting_github(
-    note_client: Mock,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    refusal = vet.Finding("work-note", "", "Invalid work note")
-    monkeypatch.setattr(
-        "tbhbdev.content.issues.check",
-        Mock(return_value=vet.CheckResult((refusal,))),
-    )
-    assert _run_comment(COMMENT) == 1
-    assert "Invalid work note" in capsys.readouterr().err
-    note_client.graphql.assert_not_called()
-    note_client.rest.assert_not_called()
-
-
-def test_note_requires_an_authenticated_duty(
-    note_client: Mock, capsys: pytest.CaptureFixture[str]
-) -> None:
-    note_client.graphql.return_value = {"data": {"viewer": {"login": "invalid login"}}}
-    assert _run_comment(COMMENT) == 1
-    assert "cannot confirm the authenticated duty" in capsys.readouterr().err
-    note_client.rest.assert_not_called()
-
-
-def test_correction_refuses_a_comment_from_another_issue(
-    note_client: Mock, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    note_client.rest.side_effect = [
-        REPO,
-        {"issue_url": f"https://api.github.com{ISSUE}1"},
-    ]
-    assert _run_comment([*COMMENT, "--corrects", "101"]) == 1
-    assert "the corrected comment must belong to this issue" in capsys.readouterr().err
-    assert note_client.rest.call_count == 2
-    assert not (tmp_path / "audit.jsonl").exists()
-
-
-@pytest.mark.parametrize(
-    ("comments", "message"),
-    [
-        ({}, "work note recovery could not read issue comments"),
-        ([], "work note outcome is uncertain because its marker was not found"),
-    ],
-)
-def test_unconfirmed_write_stays_pending(
-    note_client: Mock,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
-    comments: object,
-    message: str,
-) -> None:
-    note_client.rest.side_effect = [REPO, {"id": 0}, REPO, comments]
-    argv = [*COMMENT, "--request-id", "unconfirmed"]
-    assert _run_comment(argv) == 2
-    assert "GitHub returned no comment ID" in capsys.readouterr().err
-    assert _run_comment(argv) == 2
-    assert message in capsys.readouterr().err
-    assert note_client.rest.call_args_list == [
-        call("GET", "/repos/example/demo"),
-        call("POST", f"{ISSUE}/comments", ANY),
-        call("GET", "/repos/example/demo"),
-        call("GET", f"{ISSUE}/comments?per_page=100&page=1"),
-    ]
-    assert not (tmp_path / "audit.jsonl").exists()
 
 
 def _skip_run(

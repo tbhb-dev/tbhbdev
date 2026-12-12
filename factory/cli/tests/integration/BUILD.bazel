@@ -8,7 +8,6 @@ repo_files(visibility = ["//factory/cli:__subpackages__"])
 
 exports_files([
     "test_content_review.py",
-    "test_issue.py",
 ])
 
 cli_py_test(
@@ -27,13 +26,4 @@ cli_py_test(
         "//factory/cli/tests:cue_fixtures",
         "@cli_pip//pytest",
     ],
-)
-
-cli_py_test(
-    name = "test_issue",
-    srcs = ["test_issue.py"],
-    data = ["//factory/cli/src/tbhbdev/pm/templates:repo_files"],
-    extra_deps = ["//factory/cli/src/tbhbdev:cli"],
-    imports = [".."],
-    deps = ["//factory/cli/tests:conftest"],
 )

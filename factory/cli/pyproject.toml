@@ -232,7 +232,6 @@ ignore_imports = [
   "tbhbdev.pull_request.hook -> tbhbdev.identity.codex.payload",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.models",
   "tbhbdev.pull_request.hook -> tbhbdev.identity.payload",
-  "tbhbdev.pull_request.issue_creation -> tbhbdev.issue_check",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.antigravity.session",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.attribution",
   "tbhbdev.pull_request.opened -> tbhbdev.identity.models",

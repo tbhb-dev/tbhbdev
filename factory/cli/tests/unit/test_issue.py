@@ -19,7 +19,7 @@ def test_issue_help_lists_every_dispatched_command(
     flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     expected = (
-        "amend block check close comment create decision edit expire export ids import "
+        "amend block check close decision expire export ids import "
         "link link-sub list lint move move-touches record-audit "
         "refresh rehearse relations-audit render reopen restore show supersede "
         "unblock unlink-sub update view withdraw"
@@ -729,7 +729,6 @@ def _write_issue_store(path: Path, *, allow_offline: bool = True) -> dict[str, o
         ("show", "malformed", ["show", "1", "--offline", "--fresh"], 64),
         ("update", "malformed", ["update", "1", "--if-version", "0"], 64),
         ("update", "malformed", ["update", "1", "--request-id", "req-4"], 64),
-        ("comment", "malformed", ["comment", "1"], 64),
         ("reopen", "malformed", ["reopen", "2", "--request-id", ""], 64),
     ],
 )
@@ -792,15 +791,6 @@ def test_existing_issue_usage_keeps_prior_exit_code(
         cli.main(argv)
     assert exc.value.code == 2
     assert capsys.readouterr().out == ""
-
-
-def test_local_comment_rejects_work_note_flags(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert (
-        cli.main(["issue", "comment", "7", "--body", "Note", "--kind", "update"]) == 64
-    )
-    assert "work notes require a live issue reference" in capsys.readouterr().err
 
 
 def test_record_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
