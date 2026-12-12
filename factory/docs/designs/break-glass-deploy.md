@@ -42,7 +42,7 @@ Top event: a host keeps running the defective build.
 - The release workflow fails to publish.
   - The release workflow has a defect. **Break-glass:** the same command.
   - The registry has no image for the fix. **Not covered:** push the image first, as the runbook says.
-- The lock can't be signed.
+- The operator has no signing path.
   - The signing key is unreadable by the operator. **Not covered:** the key holder runs the command.
 - The agent rejects the lock.
   - The image isn't pinned by digest. **Refused by the command** before it signs.
