@@ -7,20 +7,21 @@ import argparse
 import re
 from typing import TYPE_CHECKING
 
-from tbhbdev.pull_request import metadata
-
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 VERBS = ("link", "link-sub", "unlink-sub", "block", "unblock")
 REFERENCE = "N|#N|OWNER/REPO#N"
+_NAME_WITH_OWNER = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.+(?:/|\Z))[A-Za-z0-9_.-]+"
+)
 
 
 def reference(text: str) -> tuple[str, int]:
     """Parse a qualified or hash-prefixed issue reference."""
     repo, _, number = text.partition("#")
     if not re.fullmatch(r"[1-9][0-9]*", number) or (
-        repo and not metadata.NAME_WITH_OWNER.fullmatch(repo)
+        repo and not _NAME_WITH_OWNER.fullmatch(repo)
     ):
         message = "expected owner/repo#N or #N"
         raise argparse.ArgumentTypeError(message)

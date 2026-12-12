@@ -29,10 +29,10 @@ from pathlib import Path
 from textwrap import indent
 from typing import TYPE_CHECKING
 
-from tbhbdev import issue_import, issue_link, userconfig
+from tbhbdev import userconfig
 from tbhbdev.config import loader
+from tbhbdev.content import issue_import, issue_link, task_parent
 from tbhbdev.content import issues as content
-from tbhbdev.content import task_parent
 from tbhbdev.identity import trailers as identity_trailers
 from tbhbdev.identity import worker_identity
 from tbhbdev.identity.commit import grammar as identity_commit_grammar

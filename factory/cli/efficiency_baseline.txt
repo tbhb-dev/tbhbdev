@@ -2,5 +2,5 @@ factory/cli/src/tbhbdev/agent/bazel_servers.py
 factory/cli/src/tbhbdev/agent/sweep.py
 factory/cli/src/tbhbdev/merge/github.py
 factory/cli/src/tbhbdev/secrets_connect.py
-factory/cli/tests/unit/test_issue_check.py
-factory/cli/tests/unit/test_issue_status.py
+factory/cli/tests/unit/content/test_issue_check.py
+factory/cli/tests/unit/content/test_issue_status.py

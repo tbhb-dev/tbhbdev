@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli/tests:pytest.bzl", "cli_py_test")
+
+package(default_testonly = True)
+
+# Listed for the test double scan only: these tests fail the type check or pylint, so package_files leaves them out.
+exports_files([
+    "test_edit.py",
+    "test_move_touches.py",
+    "test_rehearse.py",
+    "test_undo.py",
+])
+
+repo_files(
+    testonly = False,
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+filegroup(
+    name = "package_files",
+    testonly = False,
+    srcs = glob(
+        ["*.py"],
+        exclude = [
+            "test_edit.py",
+            "test_move_touches.py",
+            "test_rehearse.py",
+            "test_undo.py",
+        ],
+    ),
+    visibility = ["//factory/cli/tests:__pkg__"],
+)
+
+cli_py_test(
+    name = "test_command",
+    srcs = ["test_command.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_import",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_test(
+    name = "test_edit",
+    srcs = ["test_edit.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+    ],
+)
+
+cli_py_test(
+    name = "test_move_touches",
+    srcs = ["test_move_touches.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_rehearse",
+    srcs = ["test_rehearse.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_undo",
+    srcs = ["test_undo.py"],
+    imports = ["../.."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)

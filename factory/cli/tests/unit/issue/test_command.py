@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 import pytest
 lazy from pytest_mock import MockerFixture
 
-from tbhbdev import cli, issue_import
+from tbhbdev import cli
+from tbhbdev.content import issue_import
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -632,7 +633,9 @@ def test_lint_reads_a_reference_without_the_vault(
             }
 
     calls = fake_lint(mocker)
-    mocker.patch("tbhbdev.issue.GitHubClient", autospec=True, side_effect=Client)
+    mocker.patch(
+        "tbhbdev.issue.command.GitHubClient", autospec=True, side_effect=Client
+    )
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     assert cli.main(["issue", "lint", "o/r#7"]) == 0

@@ -7,10 +7,10 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 
-from tbhbdev import issue, issue_check
-from tbhbdev.content import issues, vet
+from tbhbdev.content import issue_check, issues, vet
 from tbhbdev.guard import scan_config_path, secret_scan
 from tbhbdev.identity import trailers
+from tbhbdev.issue import command as issue
 from tbhbdev.testing.files import read_jsonl
 
 if TYPE_CHECKING:
@@ -45,13 +45,13 @@ def _run(
                 raise subprocess.CalledProcessError(1, ["gh", "api", path])
             return responses[path]
 
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.content.issue_check.GitHubClient", Client)
 
     def lint(text: str, *_a: object, **_kw: object) -> vet.CheckResult:
         assert "Assisted-by" not in text
         return lint_result or vet.CheckResult()
 
-    monkeypatch.setattr("tbhbdev.issue_check.vet.lint", lint)
+    monkeypatch.setattr("tbhbdev.content.issue_check.vet.lint", lint)
     assert issue_check.run("o/r#1", json_output=True) == expected_code
     out = capsys.readouterr().out
     if expected_code == 2:
@@ -239,9 +239,9 @@ def test_check_text_output(
             assert method == "GET"
             return _payload("chore")[path]
 
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.content.issue_check.GitHubClient", Client)
     monkeypatch.setattr(
-        "tbhbdev.issue_check.vet.lint",
+        "tbhbdev.content.issue_check.vet.lint",
         lambda *_a, **_kw: vet.CheckResult(
             warnings=(vet.Finding("ci-restatement", "blocks.ac", "Warn"),)
         ),
@@ -287,10 +287,12 @@ def _readiness_run(
     result = vet.CheckResult(
         refusals=(vet.Finding("shape", "blocks.ac", "Bad"),) if refused else ()
     )
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    monkeypatch.setattr("tbhbdev.issue_check.vet.lint", lambda *_a, **_k: result)
-    monkeypatch.setattr("tbhbdev.issue_check.org_fields.read_org_fields", read)
-    monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", write)
+    monkeypatch.setattr("tbhbdev.content.issue_check.GitHubClient", Client)
+    monkeypatch.setattr(
+        "tbhbdev.content.issue_check.vet.lint", lambda *_a, **_k: result
+    )
+    monkeypatch.setattr("tbhbdev.content.issue_check.org_fields.read_org_fields", read)
+    monkeypatch.setattr("tbhbdev.content.issue_check.org_fields.set_org_fields", write)
     code = issue.main(["check", "o/r#1", "--json", *argv], "tbhbdev")
     return code, writes
 
@@ -388,7 +390,9 @@ def test_set_readiness_refuses_types_outside_the_issues_app(
 
 def _stub_lint(monkeypatch: pytest.MonkeyPatch, *refusals: vet.Finding) -> None:
     result = vet.CheckResult(refusals=refusals)
-    monkeypatch.setattr("tbhbdev.issue_check.vet.lint", lambda *_a, **_k: result)
+    monkeypatch.setattr(
+        "tbhbdev.content.issue_check.vet.lint", lambda *_a, **_k: result
+    )
 
 
 def _comment_client(
@@ -428,7 +432,7 @@ def _comment_client(
             raise AssertionError(msg)
 
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.content.issue_check.GitHubClient", Client)
     monkeypatch.setattr(
         "tbhbdev.content.issues.git", lambda *_a, **_k: (0, str(tmp_path))
     )
@@ -436,7 +440,9 @@ def _comment_client(
     monkeypatch.setattr(
         "tbhbdev.content.issues.secret_scan.scan", lambda *_a, **_k: None
     )
-    monkeypatch.setattr("tbhbdev.issue_check.pr_prose.lint", lambda *_a, **_k: [])
+    monkeypatch.setattr(
+        "tbhbdev.content.issue_check.pr_prose.lint", lambda *_a, **_k: []
+    )
     return writes, configured
 
 
@@ -452,7 +458,7 @@ def test_comment_lifecycle_v1_and_v2(
 
     def run_with(lint_result: vet.CheckResult) -> int:
         monkeypatch.setattr(
-            "tbhbdev.issue_check.vet.lint", lambda *_a, **_k: lint_result
+            "tbhbdev.content.issue_check.vet.lint", lambda *_a, **_k: lint_result
         )
         code = issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev")
         capsys.readouterr()
@@ -524,7 +530,7 @@ def test_comment_scans_under_the_staged_config(
 
     def run_with(refusals: tuple[vet.Finding, ...]) -> int:
         monkeypatch.setattr(
-            "tbhbdev.issue_check.vet.lint",
+            "tbhbdev.content.issue_check.vet.lint",
             lambda *_a, **_k: vet.CheckResult(refusals=refusals),
         )
         code = issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev")
@@ -598,11 +604,14 @@ def test_vale_refusal_precedes_every_write(
     ready = {"Readiness": SimpleNamespace(value="Ready", readable=True)}
     field_writes = Mock()
     monkeypatch.setattr(
-        "tbhbdev.issue_check.org_fields.read_org_fields", lambda *_a, **_k: ready
+        "tbhbdev.content.issue_check.org_fields.read_org_fields",
+        lambda *_a, **_k: ready,
     )
-    monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", field_writes)
+    monkeypatch.setattr(
+        "tbhbdev.content.issue_check.org_fields.set_org_fields", field_writes
+    )
     vale = Mock(return_value=[(3, "vale Google.Passive: avoid the passive voice")])
-    monkeypatch.setattr("tbhbdev.issue_check.pr_prose.lint", vale)
+    monkeypatch.setattr("tbhbdev.content.issue_check.pr_prose.lint", vale)
     assert issue.main(["check", "o/r#1", "--json", *flags], "tbhbdev") == 2
     assert "Google.Passive" in capsys.readouterr().out
     assert [field_writes.call_args_list, writes] == [[], []]
@@ -643,7 +652,8 @@ def test_comment_posting_trailer_and_invalid_comments_payload(
     comments: list[dict[str, object]] = []
     _comment_client(monkeypatch, tmp_path, _payload("task"), comments)
     monkeypatch.setattr(
-        "tbhbdev.issue_check.pr_attribution.posting_value", lambda _env: "agent=codex"
+        "tbhbdev.content.issue_check.pr_attribution.posting_value",
+        lambda _env: "agent=codex",
     )
     _stub_lint(monkeypatch, vet.Finding("cue", "blocks.outcome", "Missing"))
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 1
@@ -654,7 +664,7 @@ def test_comment_posting_trailer_and_invalid_comments_payload(
         def rest(self, _method: str, path: str, _body: object = None) -> object:
             return {} if path.endswith("/comments") else _payload("task")[path]
 
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", BadCommentsClient)
+    monkeypatch.setattr("tbhbdev.content.issue_check.GitHubClient", BadCommentsClient)
     assert issue.main(["check", "o/r#1", "--json", "--comment"], "tbhbdev") == 2
     assert json.loads(capsys.readouterr().out)["findings"][0]["rule"] == "api-error"
 
@@ -833,7 +843,7 @@ def _skip_run(
                 raise outcome
             return outcome
 
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.content.issue_check.GitHubClient", Client)
     return paths
 
 
@@ -845,7 +855,7 @@ def test_skip_other_types_leaves_other_issue_types_alone(
 ) -> None:
     paths = _skip_run(monkeypatch, {"type": {"name": kind} if kind else None})
     check = Mock(side_effect=AssertionError("must not check"))
-    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
     code = issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev")
 
@@ -860,7 +870,7 @@ def test_skip_other_types_checks_the_issues_app_types(
 ) -> None:
     _skip_run(monkeypatch, {"type": {"name": "Feature"}})
     check = Mock(return_value=0)
-    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
     argv = ["check", "o/r#1", "--skip-other-types", "--set-readiness", "--comment"]
     assert issue.main(argv, "tbhbdev") == 0
@@ -888,7 +898,7 @@ def test_skip_other_types_fails_when_the_type_read_fails(
 ) -> None:
     _skip_run(monkeypatch, failure)
     check = Mock()
-    monkeypatch.setattr("tbhbdev.issue.issue_check.run", check)
+    monkeypatch.setattr("tbhbdev.issue.command.issue_check.run", check)
 
     assert issue.main(["check", "o/r#1", "--skip-other-types"], "tbhbdev") == 2
     check.assert_not_called()
@@ -910,9 +920,9 @@ def test_forced_api_error_fails_and_leaves_readiness_alone(
             raise subprocess.CalledProcessError(1, ["gh", "api", method, path])
 
     writes = Mock()
-    monkeypatch.setattr("tbhbdev.issue_check.GitHubClient", Client)
-    monkeypatch.setattr("tbhbdev.issue_check.org_fields.set_org_fields", writes)
-    monkeypatch.setattr("tbhbdev.issue_check.issues.add_comment", writes)
+    monkeypatch.setattr("tbhbdev.content.issue_check.GitHubClient", Client)
+    monkeypatch.setattr("tbhbdev.content.issue_check.org_fields.set_org_fields", writes)
+    monkeypatch.setattr("tbhbdev.content.issue_check.issues.add_comment", writes)
 
     argv = ["check", "o/r#1", "--json", "--set-readiness", "--comment"]
     assert issue.main(argv, "tbhbdev") == 2

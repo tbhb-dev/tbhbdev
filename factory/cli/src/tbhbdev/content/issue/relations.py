@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, cast
 
-from tbhbdev import issue_import
+from tbhbdev.content import issue_import
 lazy from tbhbdev.support.json import JSON
 
 if TYPE_CHECKING:

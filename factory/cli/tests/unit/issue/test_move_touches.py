@@ -21,7 +21,7 @@ def _noop_scan(*_args: object, **_kwargs: object) -> None:
 
 @pytest.fixture(autouse=True)
 def _stub_prose_lint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr("tbhbdev.issue_move_touches.root", lambda: tmp_path)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.root", lambda: tmp_path)
     monkeypatch.setattr("tbhbdev.pull_request.prose.lint", lambda *_a, **_k: [])
 
 
@@ -114,7 +114,7 @@ def test_move_touches_moves_preamble_and_section_lines_and_preserves_record(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -165,7 +165,7 @@ def test_move_touches_skips_and_lists_human_edited_issues(
         5: [{"editor": {"login": "tbhbdev[bot]", "__typename": "Bot"}}],
     }
     client_cls = _make_move_touches_client(issues_by_number, edits_by_number)
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -190,7 +190,7 @@ def test_move_touches_dry_run_on_repo(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -228,7 +228,7 @@ def test_move_touches_error_exits(
                 return res
             return super().rest(method, path, payload)
 
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", StaleClient)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", StaleClient)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -241,7 +241,7 @@ def test_move_touches_error_exits(
             msg = "boom"
             raise OSError(msg)
 
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", ErrorClient)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", ErrorClient)
     assert cli.main(["issue", "move-touches", "o/r#8"]) == 2
 
 
@@ -269,7 +269,7 @@ def test_move_touches_refuses_body_with_vale_error_before_any_write(
         checked.append(lines)
         return [(3, "Vale.Error")]
 
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setattr("tbhbdev.pull_request.prose.lint", refuse)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
@@ -299,7 +299,7 @@ def test_move_touches_lints_context_first_body_as_issue_with_vale_only(
         calls.append((lines, first, kwargs))
         return []
 
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setattr("tbhbdev.pull_request.prose.lint", record)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
@@ -337,7 +337,7 @@ def test_move_touches_keeps_touches_outside_four_backtick_fence(
         },
     }
     client_cls = _make_move_touches_client(issues_by_number, {})
-    monkeypatch.setattr("tbhbdev.issue_move_touches.GitHubClient", client_cls)
+    monkeypatch.setattr("tbhbdev.issue.move_touches.GitHubClient", client_cls)
     monkeypatch.setattr("tbhbdev.content.issues._scan", _noop_scan)
     monkeypatch.setenv("TBHBDEV_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("HOME", str(tmp_path))
