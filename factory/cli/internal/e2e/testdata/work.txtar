@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 [build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
-[build-binary] exec go -C $CLI_MODULE build -o $E2E_BINARY ./cmd/tbhbdev-next-e2e
+[build-binary] exec $GO_TOOL -C $CLI_MODULE build -o $E2E_BINARY ./cmd/tbhbdev-next-e2e
 
 mkdir main/.git/objects main/.git/refs linked/nested outside
 cd outside

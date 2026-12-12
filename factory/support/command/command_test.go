@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -107,7 +108,17 @@ func TestMain(m *testing.M) {
 
 func TestSampleBinary(t *testing.T) {
 	t.Parallel()
-	testkit.RunScript(t, "testdata", nil)
+
+	sample, err := exec.LookPath("sample")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	testkit.RunScript(t, "testdata", func(env *testscript.Env) error {
+		env.Setenv("SAMPLE", sample)
+
+		return nil
+	})
 }
 
 func TestTree(t *testing.T) {

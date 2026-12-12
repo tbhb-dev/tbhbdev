@@ -6,6 +6,7 @@ package worktree_test
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -18,9 +19,17 @@ import (
 func TestResolveMatchesGit(t *testing.T) {
 	t.Parallel()
 
-	git := "git"
+	var git string
+
 	if pinned := os.Getenv("GIT_FIXTURE_BINARY"); pinned != "" {
 		git = filepath.Join(os.Getenv("TEST_SRCDIR"), pinned)
+	} else {
+		var err error
+
+		git, err = exec.LookPath("git")
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	var params testscript.Params
@@ -33,6 +42,18 @@ func TestResolveMatchesGit(t *testing.T) {
 		}
 
 		env.Setenv("GIT", git)
+
+		bin := t.TempDir()
+
+		// The pinned Git wrapper and submodule script call these utilities.
+		for _, name := range []string{"basename", "dirname", "readlink", "sed", "uname"} {
+			err = os.Symlink(filepath.Join("/usr/bin", name), filepath.Join(bin, name))
+			if err != nil {
+				return fmt.Errorf("link Git fixture tool %q: %w", name, err)
+			}
+		}
+
+		env.Setenv("PATH", bin+string(filepath.ListSeparator)+env.Getenv("PATH"))
 
 		return nil
 	}
