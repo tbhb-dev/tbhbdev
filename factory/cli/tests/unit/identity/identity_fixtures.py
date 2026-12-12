@@ -352,13 +352,20 @@ def wired_seed(tmp_path_factory: pytest.TempPathFactory, fake_bin: Path) -> Path
         stage(path, "base.txt")
         run_git(path, "add", ".pre-commit-config.yaml")
         run_git(path, "commit", "-q", "-m", "init")
+        # Release downloads have their own tests. Seed only the local hooks here.
+        install = (
+            "import runpy\n"
+            "from unittest.mock import patch\n"
+            "with patch('tbhbdev.install.command.install_next_shim', return_value=0):\n"
+            "    runpy.run_module('tbhbdev', run_name='__main__')\n"
+        )
         done = subprocess.run(
-            ["tbhbdev", "install"],
+            [sys.executable, "-c", install, "install"],
             capture_output=True,
             text=True,
             check=False,
             cwd=path,
-            env=hook_env(),
+            env=hook_env({"PYTHONPATH": pythonpath(SRC)}),
         )
         assert done.returncode == 0, done.stderr
     # A case copies this tree to another path: the hooks must stay executable,
