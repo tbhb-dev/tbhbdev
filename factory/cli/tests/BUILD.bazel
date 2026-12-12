@@ -238,6 +238,7 @@ filegroup(
         "//factory/cli/tests/unit/agent/launch:package_files",
         "//factory/cli/tests/unit/agent/launch/decisions:package_files",
         "//factory/cli/tests/unit/agent/run_host:package_files",
+        "//factory/cli/tests/unit/agent/sandbox_policy:package_files",
         "//factory/cli/tests/unit/bazel:package_files",
         "//factory/cli/tests/unit/build_launch:package_files",
         "//factory/cli/tests/unit/config:package_files",
