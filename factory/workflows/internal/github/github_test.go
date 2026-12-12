@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,17 +31,39 @@ type call struct {
 	request, auth, body string
 }
 
+const head = "0123456789abcdef0123456789abcdef01234567"
+
+// recorder holds the requests the handler goroutine saw, safe to read from the test goroutine.
+type recorder struct {
+	mu    sync.Mutex
+	calls []call
+}
+
+func (r *recorder) add(c call) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.calls = append(r.calls, c)
+}
+
+func (r *recorder) all() []call {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]call(nil), r.calls...)
+}
+
 // serve records each request and answers from replies keyed by "METHOD path".
-func serve(t *testing.T, replies map[string]string) (*github.Client, *[]call) {
+func serve(t *testing.T, replies map[string]string) (*github.Client, *recorder) {
 	t.Helper()
 
-	var calls []call
+	calls := &recorder{}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(req.Body)
 		assert.NoError(t, err)
 
-		calls = append(calls, call{req.Method + " " + req.URL.Path, req.Header.Get("Authorization"), string(body)})
+		calls.add(call{req.Method + " " + req.URL.Path, req.Header.Get("Authorization"), string(body)})
 
 		reply, ok := replies[req.Method+" "+req.URL.Path]
 		if !ok {
@@ -56,7 +79,7 @@ func serve(t *testing.T, replies map[string]string) (*github.Client, *[]call) {
 
 	token := func(context.Context) (string, error) { return secret, nil }
 
-	return github.New(srv.URL, srv.Client(), token), &calls
+	return github.New(srv.URL, srv.Client(), token), calls
 }
 
 func TestReviewPostsEventAndBody(t *testing.T) {
@@ -64,11 +87,12 @@ func TestReviewPostsEventAndBody(t *testing.T) {
 
 	client, calls := serve(t, map[string]string{"POST /repos/owner/poc/pulls/7/reviews": `{}`})
 
-	require.NoError(t, client.Review(t.Context(), repo, 7, "APPROVE", "looks right"))
+	require.NoError(t, client.Review(t.Context(), repo, 7, head, "APPROVE", "looks right"))
 
-	require.Len(t, *calls, 1)
-	require.Equal(t, "Bearer "+secret, (*calls)[0].auth)
-	require.JSONEq(t, `{"event":"APPROVE","body":"looks right"}`, (*calls)[0].body)
+	got := calls.all()
+	require.Len(t, got, 1)
+	require.Equal(t, "Bearer "+secret, got[0].auth)
+	require.JSONEq(t, `{"commit_id":"`+head+`","event":"APPROVE","body":"looks right"}`, got[0].body)
 }
 
 func TestMergeUsesMethodAndReportsRefusal(t *testing.T) {
@@ -76,10 +100,10 @@ func TestMergeUsesMethodAndReportsRefusal(t *testing.T) {
 
 	client, calls := serve(t, map[string]string{"PUT /repos/owner/poc/pulls/7/merge": `{"merged":true}`})
 
-	require.NoError(t, client.Merge(t.Context(), repo, 7, "squash"))
-	require.JSONEq(t, `{"merge_method":"squash"}`, (*calls)[0].body)
+	require.NoError(t, client.Merge(t.Context(), repo, 7, head, "squash"))
+	require.JSONEq(t, `{"sha":"`+head+`","merge_method":"squash"}`, calls.all()[0].body)
 
-	err := client.Merge(t.Context(), repo, 8, "squash")
+	err := client.Merge(t.Context(), repo, 8, head, "squash")
 	require.ErrorContains(t, err, "422")
 	require.ErrorContains(t, err, "nope")
 }
@@ -92,17 +116,34 @@ func TestEnqueueResolvesNodeIDThenQueues(t *testing.T) {
 		"POST /graphql":                `{"data":{}}`,
 	})
 
-	require.NoError(t, client.Enqueue(t.Context(), repo, 7))
-	require.Len(t, *calls, 2)
+	require.NoError(t, client.Enqueue(t.Context(), repo, 7, head))
+
+	got := calls.all()
+	require.Len(t, got, 2)
 
 	var gql struct {
+		Query     string `json:"query"`
 		Variables struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Head string `json:"head"`
 		} `json:"variables"`
 	}
 
-	require.NoError(t, json.Unmarshal([]byte((*calls)[1].body), &gql))
+	require.NoError(t, json.Unmarshal([]byte(got[1].body), &gql))
 	require.Equal(t, "PR_node", gql.Variables.ID)
+	require.Equal(t, head, gql.Variables.Head)
+	require.Contains(t, gql.Query, "expectedHeadOid: $head")
+}
+
+func TestWritesRefuseAnEmptyHead(t *testing.T) {
+	t.Parallel()
+
+	client, calls := serve(t, nil)
+
+	require.ErrorIs(t, client.Review(t.Context(), repo, 7, "", "APPROVE", ""), github.ErrNoHead)
+	require.ErrorIs(t, client.Merge(t.Context(), repo, 7, "", "squash"), github.ErrNoHead)
+	require.ErrorIs(t, client.Enqueue(t.Context(), repo, 7, ""), github.ErrNoHead)
+	require.Empty(t, calls.all())
 }
 
 func TestEnqueueReportsGraphQLErrors(t *testing.T) {
@@ -113,7 +154,7 @@ func TestEnqueueReportsGraphQLErrors(t *testing.T) {
 		"POST /graphql":                `{"errors":[{"message":"not queueable"}]}`,
 	})
 
-	require.ErrorContains(t, client.Enqueue(t.Context(), repo, 7), "not queueable")
+	require.ErrorContains(t, client.Enqueue(t.Context(), repo, 7, head), "not queueable")
 }
 
 func TestAppTokenSignsJWTAndExchangesIt(t *testing.T) {

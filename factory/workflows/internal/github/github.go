@@ -27,13 +27,15 @@ var (
 	ErrDecode = errors.New("decode reply")
 	// ErrEnqueue marks a merge queue refusal reported by GraphQL.
 	ErrEnqueue = errors.New("enqueue refused")
+	// ErrNoHead marks a write that names no head commit, which would leave it unpinned.
+	ErrNoHead = errors.New("no head commit to pin the write to")
 )
 
 const (
 	maxReplyBytes = 1 << 20
 	jwtLifetime   = 9 * time.Minute
 	jwtSkew       = time.Minute
-	enqueueQuery  = "mutation($id: ID!) { enqueuePullRequest(input: {pullRequestId: $id}) { clientMutationId } }"
+	enqueueQuery  = "mutation($id: ID!, $head: GitObjectID) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { clientMutationId } }"
 )
 
 // TokenSource returns the bearer token for one request.
@@ -51,22 +53,38 @@ func New(base string, httpClient *http.Client, token TokenSource) *Client {
 	return &Client{http: httpClient, token: token, base: base}
 }
 
-// Review posts a review with the event (APPROVE, REQUEST_CHANGES or COMMENT) and body on a pull request.
-func (c *Client) Review(ctx context.Context, repo string, number int, event, body string) error {
-	path := fmt.Sprintf("/repos/%s/pulls/%d/reviews", repo, number)
+// Review posts a review with the event (APPROVE, REQUEST_CHANGES or COMMENT) and body on a pull
+// request. The review is pinned to the head commit, so it covers only the revision that was examined.
+func (c *Client) Review(ctx context.Context, repo string, number int, head, event, body string) error {
+	if head == "" {
+		return fmt.Errorf("%w: review of %s#%d", ErrNoHead, repo, number)
+	}
 
-	return c.do(ctx, http.MethodPost, path, map[string]string{"event": event, "body": body}, nil)
+	path := fmt.Sprintf("/repos/%s/pulls/%d/reviews", repo, number)
+	payload := map[string]string{"commit_id": head, "event": event, "body": body}
+
+	return c.do(ctx, http.MethodPost, path, payload, nil)
 }
 
-// Merge merges a pull request with the method (merge, squash or rebase).
-func (c *Client) Merge(ctx context.Context, repo string, number int, method string) error {
+// Merge merges a pull request with the method (merge, squash or rebase). GitHub refuses the merge
+// when the pull request head is no longer the head commit.
+func (c *Client) Merge(ctx context.Context, repo string, number int, head, method string) error {
+	if head == "" {
+		return fmt.Errorf("%w: merge of %s#%d", ErrNoHead, repo, number)
+	}
+
 	path := fmt.Sprintf("/repos/%s/pulls/%d/merge", repo, number)
 
-	return c.do(ctx, http.MethodPut, path, map[string]string{"merge_method": method}, nil)
+	return c.do(ctx, http.MethodPut, path, map[string]string{"sha": head, "merge_method": method}, nil)
 }
 
-// Enqueue adds a pull request to the merge queue.
-func (c *Client) Enqueue(ctx context.Context, repo string, number int) error {
+// Enqueue adds a pull request to the merge queue. GitHub refuses the enqueue when the pull request
+// head is no longer the head commit.
+func (c *Client) Enqueue(ctx context.Context, repo string, number int, head string) error {
+	if head == "" {
+		return fmt.Errorf("%w: enqueue of %s#%d", ErrNoHead, repo, number)
+	}
+
 	var pull map[string]any
 
 	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", repo, number), nil, &pull)
@@ -79,7 +97,7 @@ func (c *Client) Enqueue(ctx context.Context, repo string, number int) error {
 		return fmt.Errorf("%w: %s#%d: no node_id in the pull request", ErrDecode, repo, number)
 	}
 
-	request := map[string]any{"query": enqueueQuery, "variables": map[string]string{"id": nodeID}}
+	request := map[string]any{"query": enqueueQuery, "variables": map[string]string{"id": nodeID, "head": head}}
 
 	var reply struct {
 		Errors []struct {
