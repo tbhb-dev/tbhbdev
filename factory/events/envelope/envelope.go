@@ -19,6 +19,14 @@ const (
 	GrafanaProvider = "grafana"
 	// BodyHashHeader is the message header that carries the body hash.
 	BodyHashHeader = "Event-Body-SHA256"
+	// ProviderHeader names the event provider.
+	ProviderHeader = "Event-Provider"
+	// NameHeader names the provider's event type.
+	NameHeader = "Event-Name"
+	// DeliveryHeader carries the provider's delivery ID.
+	DeliveryHeader = "Event-Delivery"
+	// ReceivedAtHeader carries the time the gateway received the delivery.
+	ReceivedAtHeader = "Event-Received-At"
 
 	// MaxMessage is the largest message the stream and the server accept.
 	MaxMessage = 26 << 20
@@ -55,10 +63,10 @@ type Envelope struct {
 // whose signature was verified.
 func (e Envelope) Headers() map[string]string {
 	return map[string]string{
-		"Event-Provider":           e.Provider,
-		"Event-Name":               e.Event,
-		"Event-Delivery":           e.Delivery,
-		"Event-Received-At":        e.ReceivedAt,
+		ProviderHeader:             e.Provider,
+		NameHeader:                 e.Event,
+		DeliveryHeader:             e.Delivery,
+		ReceivedAtHeader:           e.ReceivedAt,
 		"Event-Signature-Verified": "true",
 		BodyHashHeader:             BodyHash(e.Payload),
 	}

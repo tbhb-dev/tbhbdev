@@ -27,7 +27,19 @@ go_library(
 
 go_test(
     name = "cli_test",
-    srcs = ["cli_test.go"],
+    srcs = [
+        "archive_test.go",
+        "cli_test.go",
+    ],
+    data = ["//factory/events/internal/adapters/archive:0001_events.sql"],
+    tags = ["requires-network"],
     visibility = ["//factory/events:__pkg__"],
-    deps = [":cli"],
+    deps = [
+        ":cli",
+        "@com_github_fergusstrange_embedded_postgres_v2//eptest",
+        "@com_github_lib_pq//:pq",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_go//jetstream",
+        "@com_github_nats_io_nats_server_v2//server",
+    ],
 )
