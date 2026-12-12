@@ -1139,6 +1139,70 @@ jobs:
                   {"key": "run_id", "value": {"stringValue": "$RUN_ID"}}]}]}}]}]}]}
           EOF
 
+  selection-metric:
+    name: selection-metric
+    # Counts each run's selection outcome for the fallback alert. Like
+    # otlp-metric, it is no conclusion need, so an unreachable Alloy never
+    # blocks a merge. A fork has no workload identity.
+    needs: affected-targets
+    if: >-
+      !cancelled() && needs.affected-targets.result == 'success' &&
+      vars.O11Y_OTLP_ENDPOINT != '' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Join the tailnet as tag:ci
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CI_CLIENT_ID }}
+          audience: ${{ vars.TS_CI_AUDIENCE }}
+          tags: tag:ci
+
+      # One delta count per run, with the closed mode set selected or
+      # fallback. Alloy sums the deltas into the cumulative counter that
+      # Mimir stores as ci_target_selection_total. The run identifier stays
+      # out of the labels.
+      - name: Send the selection outcome to Alloy
+        env:
+          ENDPOINT: ${{ vars.O11Y_OTLP_ENDPOINT }}
+          COUNT: ${{ needs.affected-targets.outputs.count }}
+        shell: bash
+        run: |
+          mode=selected
+          # The selection reports "all" as its count on a fallback.
+          if [[ $COUNT == all ]]; then
+            mode=fallback
+          fi
+          now=$(date +%s)000000000
+          curl --fail --silent --show-error --max-time 30 \
+            --header 'Content-Type: application/json' \
+            --data @- "$ENDPOINT/v1/metrics" <<EOF
+          {"resourceMetrics": [{
+            "resource": {"attributes": [
+              {"key": "service.name", "value": {"stringValue": "ci"}}]},
+            "scopeMetrics": [{"metrics": [{
+              "name": "ci_target_selection",
+              "sum": {
+                "aggregationTemporality": 1,
+                "isMonotonic": true,
+                "dataPoints": [{
+                  "startTimeUnixNano": "$now",
+                  "timeUnixNano": "$now",
+                  "asInt": "1",
+                  "attributes": [
+                    {"key": "mode", "value": {"stringValue": "$mode"}}]}]}}]}]}]}
+          EOF
+
   conclusion:
     name: conclusion
     if: always() && github.event_name != 'push'
