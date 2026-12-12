@@ -696,8 +696,14 @@ jobs:
               exit 1
             fi
           else
-            gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "v$VERSION" \
-              --notes "Skeleton release $VERSION."
+            bazelisk run //:vale_sync
+            bazelisk build //:bazel_env
+            root=$(bazelisk info execution_root)
+            tools=$(bazelisk cquery --output=files //:bazel_env | awk '/\/bazel_env\/bin$/')
+            [[ -x $root/$tools/vale && -x $root/$tools/gitleaks ]]
+            export PATH="$root/$tools:$PATH"
+            bazelisk run --run_under="cd $(printf '%q' "$PWD") &&" //factory/cli/cmd/tbhbdev-next-ci -- \
+              release draft "$VERSION" --repo "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA"
             draft=true
           fi
           # A published release is immutable: a retry only checks it.

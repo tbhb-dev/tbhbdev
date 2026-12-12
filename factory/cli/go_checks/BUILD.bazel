@@ -15,6 +15,7 @@ GO_TARGETS = [
     "//factory/cli/cmd/releaseverify",
     "//factory/cli/cmd/releaseverify:releaseverify_test",
     "//factory/cli/cmd/tbhbdev-next",
+    "//factory/cli/cmd/tbhbdev-next-ci",
     "//factory/cli/internal/adapters/credential",
     "//factory/cli/internal/adapters/cuevet",
     "//factory/cli/internal/adapters/githubcontent",

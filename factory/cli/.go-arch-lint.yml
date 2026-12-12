@@ -21,6 +21,7 @@ vendors:
       - go.tbhb.dev/tbhbdev/factory/content/contenttest
       - go.tbhb.dev/tbhbdev/factory/content/doc
       - go.tbhb.dev/tbhbdev/factory/content/edit
+      - go.tbhb.dev/tbhbdev/factory/content/gate
       - go.tbhb.dev/tbhbdev/factory/content/kind
       - go.tbhb.dev/tbhbdev/factory/content/ref
       - go.tbhb.dev/tbhbdev/factory/content/write
@@ -53,6 +54,7 @@ components:
   hookio: {in: internal/hookio}
   main: {in: cmd/tbhbdev-next}
   memory: {in: internal/domain/memory}
+  releaseci: {in: cmd/tbhbdev-next-ci}
   releaseverify: {in: cmd/releaseverify}
   repo: {in: internal/domain/repo}
   worktree: {in: internal/adapters/worktree}
@@ -78,6 +80,7 @@ deps:
   hookio: {mayDependOn: [hookio]}
   main: {mayDependOn: [main, cli]}
   memory: {mayDependOn: [memory]}
+  releaseci: {mayDependOn: [releaseci, cli, cmdrelease, contentports, githubcontent], canUse: [content]}
   releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
   worktree: {mayDependOn: [worktree], canUse: [testscript, testkit]}

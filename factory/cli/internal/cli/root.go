@@ -52,7 +52,7 @@ type Command func(ctx context.Context, inv CommandInvocation) int
 func Run(ctx context.Context, inv Invocation, commands map[string]Command) int {
 	ctxErr := ctx.Err()
 	if ctxErr != nil {
-		return writeResult(inv.Stderr, ctxErr)
+		return WriteResult(inv.Stderr, ctxErr)
 	}
 
 	recordStamp(inv.Args, inv.RunLog, inv.RunStampDir)
@@ -74,12 +74,12 @@ func dispatch(ctx context.Context, inv Invocation, commands map[string]Command) 
 	if name != "hook" {
 		cwd, err := os.Getwd()
 		if err != nil {
-			return writeResult(inv.Stderr, err)
+			return WriteResult(inv.Stderr, err)
 		}
 
 		paths, err = worktree.Resolve(cwd)
 		if err != nil {
-			return writeResult(inv.Stderr, err)
+			return WriteResult(inv.Stderr, err)
 		}
 	}
 
@@ -101,7 +101,7 @@ func runRoot(ctx context.Context, inv Invocation) int {
 	root.SetOut(inv.Stdout)
 	root.SetErr(inv.Stderr)
 
-	return writeResult(inv.Stderr, root.ExecuteContext(ctx))
+	return WriteResult(inv.Stderr, root.ExecuteContext(ctx))
 }
 
 // versionCommand returns the version group. It reads no configuration, so it works when configuration is broken.
@@ -184,7 +184,8 @@ func buildVersion() (string, string) {
 	return ver, ""
 }
 
-func writeResult(stderr io.Writer, err error) int {
+// WriteResult reports a command error and returns its exit status.
+func WriteResult(stderr io.Writer, err error) int {
 	if err == nil {
 		return exitOK
 	}
