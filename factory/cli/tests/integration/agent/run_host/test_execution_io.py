@@ -727,10 +727,6 @@ def test_go_evaluation_brief(
         "docs/standards/ux-cli-human.md",
         "docs/standards/ux-cli-agent.md",
         "docs/standards/configuration.md",
-        "factory/docs/designs/go-cli-bootstrap/E-modules-and-bazel.md",
-        "factory/docs/designs/go-cli-bootstrap/J-boundaries.md",
-        "factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md",
-        "factory/docs/designs/go-cli-bootstrap/D-configuration.md",
     ]
     assert "`factory/cli/go.mod`" in section
     assert re.findall(r"`(//[^`]+)`", section) == [

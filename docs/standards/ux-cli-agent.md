@@ -62,5 +62,3 @@ These cases specify coverage for the output package and the command and UX test 
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Output and errors design](../../factory/docs/designs/go-cli-bootstrap/C-output-and-errors.md)
-- [Command and UX test kit plan](../../factory/docs/designs/go-cli-bootstrap/H-bootstrap-tooling.md)

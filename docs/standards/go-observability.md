@@ -57,4 +57,3 @@ This standard has no exceptions.
 - [Go standard](go.md)
 - [Go boundaries standard](go-boundaries.md)
 - [Go testing standard](go-testing.md)
-- [Telemetry and startup design](../../factory/docs/designs/go-cli-bootstrap/F-telemetry-and-startup.md)
