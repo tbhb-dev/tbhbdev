@@ -317,3 +317,21 @@ func TestRenderEveryKindAndModeKeepsSecretOffBothStreams(t *testing.T) {
 		}
 	})
 }
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errRead }
+
+func TestLinefAppendsNewlineAndDropsWriteError(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	output.Linef(&buf, "%s: code=%d", "run", 7)
+
+	if got, want := buf.String(), "run: code=7\n"; got != want {
+		t.Fatalf("Linef wrote %q, want %q", got, want)
+	}
+
+	output.Linef(failWriter{}, "lost %s", "line")
+}

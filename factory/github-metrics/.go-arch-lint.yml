@@ -2,7 +2,8 @@
 # Copyright Tony Burns
 
 ---
-# Import contracts for github-metrics.
+# Import contracts for github-metrics: the entry point calls the wiring in internal/cli, the wiring builds the
+# adapters and the domain, and every other edge is denied.
 version: 3
 
 allow:
@@ -11,6 +12,7 @@ allow:
 
 components:
   cmd: {in: cmd/github-metrics}
+  wiring: {in: internal/cli}
   backfill: {in: internal/backfill}
   deploy: {in: deploy}
   ghclient: {in: internal/adapters/ghclient}
@@ -29,6 +31,8 @@ vendors:
   support-telemetry: {in: go.tbhb.dev/tbhbdev/factory/support/telemetry}
   output: {in: go.tbhb.dev/tbhbdev/factory/support/output}
   repofilter: {in: go.tbhb.dev/tbhbdev/factory/support/repofilter}
+  config: {in: go.tbhb.dev/tbhbdev/factory/config}
+  configload: {in: go.tbhb.dev/tbhbdev/factory/config/load}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
   otel: {in: go.opentelemetry.io/otel/**}
   otelslog: {in: go.opentelemetry.io/contrib/bridges/otelslog}
@@ -37,7 +41,10 @@ vendors:
 
 deps:
   cmd:
+    mayDependOn: [wiring]
+  wiring:
     mayDependOn:
+      - wiring
       - ghclient
       - receiver
       - reconcile
@@ -45,7 +52,7 @@ deps:
       - store
       - telemetry
       - worker
-    canUse: [otel, githubapp, output, support-telemetry, repofilter]
+    canUse: [config, configload, githubapp, otel, output, repofilter, support-telemetry]
   backfill:
     mayDependOn: [backfill, ghclient]
     canUse: [githubapp]
@@ -58,6 +65,7 @@ deps:
   reconcile:
     mayDependOn: [reconcile, recorder]
     canUse: [otel, githubapp, repofilter]
+  # recorder and worker still import the concrete store until ports replace it.
   recorder:
     mayDependOn: [recorder, review, store]
     canUse: [otel]

@@ -53,3 +53,23 @@ if [[ $build != *'--config=ci'* || $build != *'--remote_download_outputs=topleve
   echo 'FAIL: "Build the binary and its checksum" must build with --config=ci --remote_download_outputs=toplevel' >&2
   exit 1
 fi
+
+# The binary is a cross build: Bazel writes it under a transitioned output
+# folder, not bazel-bin. The upload step must read each path from cquery.
+upload=$(awk '
+  $0 == "      - name: Upload the binary and its checksum" { in_step = 1; next }
+  in_step && /^  [a-z]+:$/ { exit }
+  in_step { print }
+' "$workflow")
+# Join backslash continuations so a wrapped command reads as one line.
+upload=${upload//\\$'\n'/}
+for target in tbhbdev-deploy_linux_amd64 tbhbdev-deploy_linux_amd64_checksum; do
+  if ! grep -Eq "bazelisk cquery .*--output=files +//factory/deploy:${target}( |\$)" <<<"$upload"; then
+    echo "FAIL: \"Upload the binary and its checksum\" must read the path of ${target} from bazelisk cquery --output=files" >&2
+    exit 1
+  fi
+done
+if [[ $upload == *'bazel-bin'* ]]; then
+  echo 'FAIL: "Upload the binary and its checksum" must not read from bazel-bin' >&2
+  exit 1
+fi

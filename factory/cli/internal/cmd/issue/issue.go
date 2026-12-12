@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package issue builds the issue create and issue edit commands. Each command reads a whole draft,
-// a level-1 title heading and a body, from standard input and sends it through write.Sender, so
-// the rules, the lint and the secret scan read the exact text that GitHub receives.
+// Package issue builds the issue create, edit and comment commands. Each command reads a draft
+// from standard input and sends it through write.Sender, so the rules, the lint and the secret scan
+// read the exact text that GitHub receives. A create or edit draft is a level-1 title heading and a
+// body, and a comment draft is the comment text.
 package issue
 
 import (
@@ -42,14 +43,21 @@ type Deps struct {
 	Stdout  io.Writer
 }
 
-// Run executes args as an issue subcommand: create or edit.
+// commentKind selects the comment rules, which the transport sends as a comment on the issue.
+const commentKind ref.KindName = "issue-comment"
+
+// Run executes args as an issue subcommand: create, edit or comment.
 func Run(ctx context.Context, deps Deps, args []string) error {
 	group := new(cobra.Command)
 	group.Use = "issue"
 	group.Short = "Write GitHub issues through the checked path"
 	group.SilenceUsage = true
 	group.SilenceErrors = true
-	group.AddCommand(subcommand(ctx, deps, false), subcommand(ctx, deps, true))
+	group.AddCommand(
+		subcommand(ctx, deps, nameCreate),
+		subcommand(ctx, deps, nameEdit),
+		subcommand(ctx, deps, nameComment),
+	)
 	group.SetArgs(args)
 
 	err := group.ExecuteContext(ctx)
@@ -91,61 +99,92 @@ func (n *number) Write(ctx context.Context, sealed write.Sealed, options write.A
 	return got, nil
 }
 
-func subcommand(ctx context.Context, deps Deps, existing bool) *cobra.Command {
-	var (
-		repo, snapshot string
-		issueNumber    int
-		version        int64
-		dryRun         bool
-	)
+// Subcommand names.
+const (
+	nameCreate  = "create"
+	nameEdit    = "edit"
+	nameComment = "comment"
+)
+
+// short returns the help line of a subcommand.
+func short(name string) string {
+	switch name {
+	case nameEdit:
+		return "Replace the title and body of an issue with a draft on standard input"
+	case nameComment:
+		return "Add a comment to an issue from standard input"
+	default:
+		return "Create an issue from a draft on standard input"
+	}
+}
+
+// values holds what the flags of one subcommand set.
+type values struct {
+	repo, snapshot string
+	number         int
+	version        int64
+	dryRun         bool
+}
+
+func subcommand(ctx context.Context, deps Deps, name string) *cobra.Command {
+	var got values
+
+	existing := name != nameCreate
 
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "create", "Create an issue from a draft on standard input"
-
-	if existing {
-		cmd.Use, cmd.Short = "edit", "Replace the title and body of an issue with a draft on standard input"
-	}
+	cmd.Use, cmd.Short = name, short(name)
 
 	cmd.Args = cobra.NoArgs
 	flags := cmd.Flags()
-	flags.StringVar(&repo, "repo", "", "repository as owner/name")
-	flags.BoolVar(&dryRun, "dry-run", false, "run every check and print the exact body without sending it")
+	flags.StringVar(&got.repo, "repo", "", "repository as owner/name")
+	flags.BoolVar(&got.dryRun, "dry-run", false, "run every check and print the exact body without sending it")
 
 	if existing {
-		flags.IntVar(&issueNumber, "number", 0, "issue number")
-		flags.Int64Var(&version, "if-version", 0, "refuse unless the issue is at this version")
-		flags.StringVar(&snapshot, "if-snapshot", "", "refuse unless the issue still matches this snapshot digest")
+		flags.IntVar(&got.number, "number", 0, "issue number")
+	}
+
+	if existing && name != nameComment {
+		flags.Int64Var(&got.version, "if-version", 0, "refuse unless the issue is at this version")
+		flags.StringVar(&got.snapshot, "if-snapshot", "", "refuse unless the issue still matches this snapshot digest")
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		target, err := parseRepo(repo)
-		if err != nil {
-			return err
-		}
-
-		if existing && issueNumber <= 0 {
-			return fmt.Errorf("%w: %d", ErrNumber, issueNumber)
-		}
-
-		target.Number = issueNumber
-
-		var expect write.Expect
-
-		if cmd.Flags().Changed("if-version") {
-			expect.Version = &version
-		}
-
-		if snapshot != "" {
-			expect.Digest, err = parseDigest(snapshot)
-			if err != nil {
-				return err
-			}
-		}
-
-		return send(ctx, deps, target, write.ApplyOptions{Expect: expect, LockHeld: false}, dryRun)
+		return got.run(ctx, deps, cmd, name)
 	}
 
 	return cmd
+}
+
+func (v *values) run(ctx context.Context, deps Deps, cmd *cobra.Command, name string) error {
+	target, err := parseRepo(v.repo)
+	if err != nil {
+		return err
+	}
+
+	if name != nameCreate && v.number <= 0 {
+		return fmt.Errorf("%w: %d", ErrNumber, v.number)
+	}
+
+	target.Number = v.number
+
+	if name == nameComment {
+		target.Kind = commentKind
+	}
+
+	var expect write.Expect
+
+	if cmd.Flags().Changed("if-version") {
+		expect.Version = &v.version
+	}
+
+	if v.snapshot != "" {
+		expect.Digest, err = parseDigest(v.snapshot)
+		if err != nil {
+			return err
+		}
+	}
+
+	return send(ctx, deps, target, write.ApplyOptions{Expect: expect, LockHeld: false}, v.dryRun)
 }
 
 func send(ctx context.Context, deps Deps, target ref.Ref, options write.ApplyOptions, dryRun bool) error {
@@ -169,7 +208,7 @@ func send(ctx context.Context, deps Deps, target ref.Ref, options write.ApplyOpt
 	}
 
 	if dryRun {
-		_, err = deps.Stdout.Write(withoutTitle(sealed.Body()))
+		_, err = deps.Stdout.Write(printed(target, sealed.Body()))
 	} else {
 		_, err = fmt.Fprintf(
 			deps.Stdout,
@@ -185,6 +224,15 @@ func send(ctx context.Context, deps Deps, target ref.Ref, options write.ApplyOpt
 	}
 
 	return nil
+}
+
+// printed returns what a dry run shows: a comment as it is sent, and any other draft without its title.
+func printed(target ref.Ref, body []byte) []byte {
+	if target.Kind == commentKind {
+		return body
+	}
+
+	return withoutTitle(body)
 }
 
 // withoutTitle returns the body GitHub receives: the sealed text without the first level-1 heading,

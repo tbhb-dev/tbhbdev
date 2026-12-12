@@ -29,6 +29,7 @@ components:
   github: {in: github}
   repofilter: {in: repofilter}
   githubapp: {in: "githubapp/**"}
+  handoff: {in: handoff}
 
 # The factory modules the support module must never import. No component
 # lists them in canUse.
@@ -68,3 +69,4 @@ deps:
     canUse: [rapid]
   github: {mayDependOn: [github], canUse: [gogithub]}
   githubapp: {mayDependOn: [githubapp]}
+  handoff: {mayDependOn: [handoff, output]}

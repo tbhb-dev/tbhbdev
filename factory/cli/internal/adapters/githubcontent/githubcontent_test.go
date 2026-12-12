@@ -30,7 +30,10 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
 )
 
-const issuePath = "/repos/o/n/issues/7"
+const (
+	issuePath   = "/repos/o/n/issues/7"
+	commentKind = "issue-comment"
+)
 
 // rig is a local HTTPS server that plays GitHub. Each read of the issue returns the next body.
 type rig struct {
@@ -437,5 +440,29 @@ func TestSendPullRequestWritesChooseTheirOperation(t *testing.T) {
 		if sent := srv.sentSnapshot()[pullKey]; sent != row.want {
 			t.Errorf("%s sent %q, want %q", row.kind, sent, row.want)
 		}
+	}
+}
+
+func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+	reference := ref.Ref{
+		Kind: commentKind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
+	}
+	body := "# Heading\n\ntext\n"
+	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
+
+	_, err := newKindSender(t, srv, io.Discard, commentKind).Send(t.Context(), reference, patch, write.ApplyOptions{
+		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := srv.sentSnapshot()
+	if got := sent["POST "+issuePath+"/comments"]; got != "{\"body\":\"# Heading\\n\\ntext\\n\"}\n" ||
+		sent["PATCH "+issuePath] != "" {
+		t.Fatalf("sent = %v, want one comment with the whole body", sent)
 	}
 }

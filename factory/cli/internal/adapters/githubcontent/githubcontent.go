@@ -164,10 +164,25 @@ func withoutTitle(body []byte) []byte {
 	return body
 }
 
-func payloadOf(sealed write.Sealed) contentports.Payload {
-	body := withoutTitle(sealed.Body())
+// commentKind is the kind of reference whose sealed body is posted as a comment.
+const commentKind = "issue-comment"
 
+func payloadOf(sealed write.Sealed) contentports.Payload {
 	reference := sealed.Ref()
+
+	if reference.Kind == commentKind {
+		return contentports.Payload{
+			Title: "",
+			Body:  string(sealed.Body()),
+			Head:  "",
+			Base:  "",
+			Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+			Seen:  sealed.Seen(),
+			Op:    contentports.OpComment,
+		}
+	}
+
+	body := withoutTitle(sealed.Body())
 
 	operation := contentports.OpIssue
 
