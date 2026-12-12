@@ -91,7 +91,7 @@ def run_wrapper(
     bin_dir.mkdir()
     fake = bin_dir / "ansible-pull"
     fake.write_text(
-        f'#!/bin/sh\nprintf "%s\\n" "$@" >"{tmp_path}/argv"\n{ansible_pull}\n',
+        f'#!/bin/sh\nprintf "%s\\n" "$@" >"{tmp_path}/argv"\nprintf "%s" "$ANSIBLE_CONFIG" >"{tmp_path}/config"\n{ansible_pull}\n',
         encoding="utf-8",
     )
     fake.chmod(0o755)
@@ -142,6 +142,9 @@ def test_wrapper_pulls_locally_with_full_clone_and_verified_commit(
     assert argv[argv.index("-C") + 1] == "candidate"
     assert "--check" not in argv
     assert argv[-1] == "ops/ansible/playbooks/pull-linux.yml"
+    assert (tmp_path / "config").read_text(encoding="utf-8") == str(
+        tmp_path / "checkout/ops/ansible/ansible.cfg"
+    )
     assert lines[0]["ok"] is True
     assert lines[0]["reason"] == ""
     assert lines[0]["changed"] == 0

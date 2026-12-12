@@ -8,6 +8,11 @@ start=$(date +%s)
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 
+# ansible-pull runs in the checkout root, where no ansible.cfg sits. Without
+# this, Ansible finds neither the host_pull role nor the local plugins.
+ANSIBLE_CONFIG="$HOST_PULL_CHECKOUT/ops/ansible/ansible.cfg"
+export ANSIBLE_CONFIG
+
 set -- ansible-pull -U "$HOST_PULL_REPO" -C "$HOST_PULL_REF" -d "$HOST_PULL_CHECKOUT" \
   -c local -i "$HOST_PULL_NAME," --full --verify-commit -e "@$HOST_PULL_VARS"
 if [ "$HOST_PULL_CHECK" = 1 ]; then
