@@ -60,7 +60,7 @@ In the property record, cite the test name and Bazel target or model configurati
 
 ### Property record review
 
-Identify the kind of property, such as an invariant or an expected result. Record the starting state, inputs or events, and the observation that distinguishes success from failure. For progress, state what enables the next step and how long the contract allows it to take if it specifies a bound.
+Identify the kind of property (an invariant or an expected result). Record the starting state, inputs or events, and the observation that distinguishes success from failure. For progress, state what enables the next step and how long the contract allows it to take if it specifies a bound.
 
 ### Safety property check
 
@@ -70,7 +70,7 @@ Cite the invariant and configuration when using a model. The `orchestrator_desig
 
 ### Bounded liveness check
 
-Trigger the operation and assert progress by the deadline on a controlled clock. In `TestInFlightWaitTimesOut`, all slots start occupied. After eight seconds of virtual time, the request returns a response that tells the caller to retry. [Receiver tests](../../factory/github-metrics/internal/adapters/receiver/receiver_test.go)
+Trigger the operation and assert progress by the deadline on a controlled clock. In `TestInFlightWaitTimesOut`, all slots start occupied. After eight seconds of virtual time, the request returns a response that tells the caller to retry. [Receiver tests](../../factory/metrics/internal/adapters/receiver/receiver_test.go)
 
 ### Model liveness check
 

@@ -314,9 +314,30 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
+def renamed_configs(root: Path, base: str, head: str) -> dict[str, str]:
+    """Map each renamed project config to the path it had at the base."""
+    fields = git_output(
+        root, "diff", "--name-status", "-z", "-M", "--diff-filter=R", base, head
+    ).split(b"\0")[:-1]
+    paths = [os.fsdecode(field) for field in fields]
+    return {
+        new: old
+        for old, new in zip(paths[1::3], paths[2::3], strict=True)
+        if CONFIG_PATH.fullmatch(old)
+        and CONFIG_PATH.fullmatch(new)
+        and old.rsplit("/", 1)[1] == new.rsplit("/", 1)[1]
+    }
+
+
 def check(root: Path, base: str, head: str) -> list[str]:
     base = git_output(root, "merge-base", "--", base, head).decode().strip()
     old_configs = read_configs(root, base)
+    renames = renamed_configs(root, base, head)
+    for new, old in renames.items():
+        # A renamed project keeps its ceilings; only a new project starts at zero.
+        # The old path stays listed, so files left behind still report its
+        # missing config.
+        old_configs[new] = old_configs[old]
     configs = read_configs(root, head)
     errors = added_draft(root, base, head) + entry_baseline_errors(root, base, head)
     for config in sorted(old_configs.keys() | configs.keys()):
@@ -334,11 +355,19 @@ def check(root: Path, base: str, head: str) -> list[str]:
                 ("lint-baselines", TEST_LIMIT), after["lint-baselines", TEST_LIMIT]
             )
             errors.extend(f"{config}: {error}" for error in growth(before, after))
+        old_project = renames.get(config, config).rsplit("/", 1)[0]
+        old_lengths, old_counts = project_metrics(
+            root, base, old_project, is_python=is_python
+        )
+        before_metrics = (
+            {project + path[len(old_project) :]: n for path, n in old_lengths.items()},
+            old_counts,
+        )
         errors.extend(
             file_growth(
                 project,
                 after,
-                project_metrics(root, base, project, is_python=is_python),
+                before_metrics,
                 project_metrics(root, head, project, is_python=is_python),
                 is_python=is_python,
             )

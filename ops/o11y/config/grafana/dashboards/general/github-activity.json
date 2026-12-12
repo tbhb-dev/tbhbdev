@@ -1,7 +1,7 @@
 {
   "uid": "o11y-github-activity",
   "title": "GitHub activity",
-  "description": "GitHub deliveries, merges and check results from the github-metrics receiver. Counters are cumulative since the receiver started, so every panel subtracts the value one window earlier, counting a new counter from zero. No title, branch, login or body is exported.",
+  "description": "GitHub deliveries, merges and check results from the metrics receiver. Counters are cumulative since the receiver started, so every panel subtracts the value one window earlier, counting a new counter from zero. No title, branch, login or body is exported.",
   "tags": [
     "o11y",
     "github"

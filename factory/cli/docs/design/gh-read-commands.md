@@ -40,7 +40,7 @@ The operator's decision record of 2026-11-27 (GitHub read commands: credential a
 - **Enforcement.** After deployment, agents must use the commands for reads they cover. The rule first records what it would refuse on each host. Then enable enforcement on that host. If the operator reverses the decision, keep the three existing `gh` hooks and make the commands voluntary.
 - The tool maintainer puts all reads under `read` and keeps the existing write commands. They maintain the output and cache defaults. [Agent command reference](../reference/agent-tools/commands.md)
 - Use the [event-first rule](../reference/agent-tools/github-polling.md) and the blocking interface of [agent wait](../reference/agent-tools/commands/agent.md) as precedents for the tool maintainer.
-- Use REST and share budget accounting with the shim. The tool maintainer follows the precedent for conditional requests in the [GitHub metrics decision](../../../docs/architecture/github-metrics/decisions/0008-the-service-reads-github-through-rest-with-condi.md).
+- Use REST and share budget accounting with the shim. The tool maintainer follows the precedent for conditional requests in the [metrics decision](../../../docs/architecture/metrics/decisions/0008-the-service-reads-github-through-rest-with-condi.md).
 
 ## Proposal
 
@@ -106,7 +106,7 @@ An event prompts one fresh read, including a check that the PR head matches. Ret
 
 Events can arrive late or go missing. Reserve time and request slots for one final fresh read as the deadline approaches.
 
-If the relay is unavailable or disconnects, start at 5 seconds and double the delay up to 60 seconds, with random variation. Cap the wait at 20 GitHub requests, including pages and the final read. Save the remaining slots for that read if another attempt would exceed the cap.
+If the relay is unavailable or disconnects, start at 5 seconds and double the delay up to 60 seconds, with random variation. Cap the wait at 20 GitHub requests in total for the pages and the final read. Save the remaining slots for that read if another attempt would exceed the cap.
 
 Fallback requests require the poll rule change in [Guard](#guard). They stay within the selected PR or commit and use the same read credential and request budget.
 
@@ -196,7 +196,7 @@ Raw invocation counts miss part of the cost. A combined command can replace pair
 
 | Risk or unknown | Effect | What handles it | Evidence |
 | --- | --- | --- | --- |
-| Existing CI status semantics differ across API surfaces | A check could appear green before it finishes | Compare checks and status contexts with the old rollup, including missing checks and mixed outcomes | Existing `pull_request/checks.py` and `pull_request/check_results.py` |
+| Existing CI status semantics differ across API surfaces | A check could appear green before it finishes | Compare checks and status contexts with the old rollup across missing checks and mixed outcomes | Existing `pull_request/checks.py` and `pull_request/check_results.py` |
 | Relay loses events | The wait might detect completion at the deadline | Subscribe before reading and re-read after signals and at the deadline | [Existing relay use](../reference/agent-tools/github-polling.md) |
 | Interactive auth and rules access vary | Some reads may require setup or the escape hatch | Test the review permission set against each endpoint and deploy the repository-scoped read credential before enforcement | Existing review credentials |
 | A script skips the shim or runs remotely with a different PATH | Its direct `gh` command may escape local argument checks | Install the shim on agent hosts and check the remote entry points. Keep GitHub credential controls in force. | Existing shim docs |

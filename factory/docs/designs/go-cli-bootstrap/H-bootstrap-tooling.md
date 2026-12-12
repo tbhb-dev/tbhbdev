@@ -43,7 +43,7 @@ D1a is complete. The design-report job in `.github/workflows/ci.yml` appends the
 | T1. Modern Go rule | [] | Add `go_fix_test` to the Go rules. Run pinned `go fix -diff ./...` on a declared scratch module. Reject outdated code, accept the modern fixture, and verify inputs remain free of diagnostics. |
 | T1a. Modernize agent-capacity | [T1] | Fix this module and pass its cached go-fix and race-enabled tests. |
 | T1b. Modernize event-gateway | [T1] | Fix this module and pass its go-fix and gateway tests. |
-| T1c. Modernize `github-metrics` | [T1] | Fix this module and pass its Go modernization and metrics tests. |
+| T1c. Modernize `metrics` | [T1] | Fix this module and pass its Go modernization and metrics tests. |
 | T2. Error type analysis | [] | Keep root `nogo` vet. Add `errortype` with a good error and a rejected pointer/value mismatch. Enable optional checks individually against the tree. |
 | T3. Nil analysis | [T2] | Pin `nilaway` in root `nogo`. Compile with both analyzers. Accept a checked pointer and reject a reachable nil dereference. |
 | T4. Shared test kit | [4, 6] | Publish `factory/support/testkit` with isolated `HOME`, terminal, and `testscript` helpers. Allow the directory import where tests use it. `Depguard` on non-test files and Bazel `testonly` reject production use. Prove both cases. |
