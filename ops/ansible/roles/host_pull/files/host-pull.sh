@@ -1,0 +1,46 @@
+#!/bin/sh
+# Pull the signed ref, converge this host, and write one JSON line per run.
+# The systemd unit runs it under flock. It passes the host's own vars file
+# and nothing else from the inventory.
+set -u
+
+start=$(date +%s)
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+
+set -- ansible-pull -U "$HOST_PULL_REPO" -C "$HOST_PULL_REF" -d "$HOST_PULL_CHECKOUT" \
+  -c local -i "$HOST_PULL_NAME," --full --verify-commit -e "@$HOST_PULL_VARS"
+if [ "$HOST_PULL_CHECK" = 1 ]; then
+  set -- "$@" --check --diff
+fi
+"$@" "$HOST_PULL_PLAYBOOK" >"$out" 2>&1
+status=$?
+cat "$out"
+
+recap=$(sed -n -E '/ok=[0-9]+ +changed=[0-9]+ +unreachable=[0-9]+ +failed=[0-9]+/h;${x;p;}' "$out")
+count() {
+  printf '%s' "$recap" | sed -n "s/.* $1=\\([0-9][0-9]*\\).*/\\1/p"
+}
+changed=$(count changed)
+failed=$(count failed)
+unreachable=$(count unreachable)
+
+reason=""
+ok=true
+if [ "$status" -ne 0 ]; then
+  ok=false
+  if grep -q 'Failed to verify GPG signature' "$out"; then
+    reason=verify
+  elif [ -n "$recap" ]; then
+    reason=play
+  else
+    reason=fetch
+  fi
+fi
+end=$(date +%s)
+commit=$(git -C "$HOST_PULL_CHECKOUT" rev-parse HEAD 2>/dev/null || true)
+
+printf '{"run":%s,"commit":"%s","ref":"%s","ok":%s,"changed":%s,"failed":%s,"unreachable":%s,"reason":"%s","duration":%s}\n' \
+  "$start" "$commit" "$HOST_PULL_REF" "$ok" "${changed:-0}" "${failed:-0}" "${unreachable:-0}" \
+  "$reason" "$((end - start))" >>"$HOST_PULL_LOG"
+exit "$status"
