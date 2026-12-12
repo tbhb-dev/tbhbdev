@@ -20,6 +20,8 @@
   gather_facts: false
   become: true
   vars:
+    registry_path_env:
+      PATH: /usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
     registry_proof_repository: "{{ registry_domain }}/tbhb-dev/registry-proof"
     # The play does not load the role defaults, so an unset list is empty.
     registry_proof_upstreams: "{{ registry_upstreams | default([]) }}"
@@ -49,6 +51,7 @@
       check_mode: false
 
     - name: Push and pull the proof image
+      environment: "{{ registry_path_env }}"
       block:
         # The password reaches docker on stdin, never in a command line.
         - name: Log in as the push user
