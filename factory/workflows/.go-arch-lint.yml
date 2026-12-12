@@ -2,8 +2,7 @@
 # Copyright Tony Burns
 
 ---
-# Import contracts for the workflows Go module: wiring imports command
-# leaves, and leaves import nothing in the module.
+# Import contracts for the workflows Go module.
 version: 3
 
 allow:
@@ -20,8 +19,14 @@ components:
   # Wiring: main and the process binding.
   wiring: {in: [cmd/*, internal/cli, internal/e2e]}
   # Command leaves: one package per leaf.
-  leaf: {in: internal/cmd/*}
+  leaf: {in: [internal/cmd/serve, internal/cmd/version, internal/cmd/versioncheck]}
+  build: {in: internal/cmd/build}
+  activities: {in: build/activities}
+  runner: {in: internal/runs/client}
 
 deps:
-  wiring: {mayDependOn: [wiring, leaf], canUse: [cobra, support, temporal, testify]}
+  wiring: {mayDependOn: [wiring, leaf, build], canUse: [cobra, support, temporal, testify]}
   leaf: {canUse: [support, temporal]}
+  build: {mayDependOn: [activities, runner], canUse: [temporal, testify]}
+  activities: {mayDependOn: [runner], canUse: [temporal]}
+  runner: {canUse: [testify]}

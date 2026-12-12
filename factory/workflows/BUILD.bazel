@@ -33,7 +33,9 @@ GO_TARGETS = [
     "//factory/workflows/cmd/tbhbdev-workflows",
     "//factory/workflows/internal/cli",
     "//factory/workflows/internal/cli:cli_test",
+    "//factory/workflows/internal/cmd/build:build_test",
     "//factory/workflows/internal/e2e:e2e_test",
+    "//factory/workflows/internal/runs/client:client_test",
     "//factory/workflows/internal/cmd/version",
     "//factory/workflows/internal/cmd/versioncheck",
 ]

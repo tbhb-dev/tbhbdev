@@ -31,7 +31,7 @@ const (
 // version is "dev" unless a release build stamps it as "<version>+<commit>".
 var version = "dev"
 
-var errUsage = errors.New("usage: tbhbdev-workflows serve|version|version-check")
+var errUsage = errors.New("usage: tbhbdev-workflows serve|version|version-check|build-worker")
 
 // Run runs the leaf named by args[0] and returns the process exit code.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
@@ -81,6 +81,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 		serveCommand(ctx, listen),
 		versionCommand(&writer),
 		versionCheckCommand(ctx),
+		buildWorkerCommand(ctx),
 	)
 
 	err = root.ExecuteContext(ctx)
