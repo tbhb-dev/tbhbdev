@@ -16,7 +16,9 @@ go_library(
     importpath = "github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/telemetry",
     visibility = ["//factory/github-metrics:__subpackages__"],
     deps = [
+        "@com_github_go_logr_logr//:logr",
         "@io_opentelemetry_go_contrib_bridges_otelslog//:otelslog",
+        "@io_opentelemetry_go_otel//:otel",
         "@io_opentelemetry_go_otel//attribute",
         "@io_opentelemetry_go_otel_exporters_otlp_otlplog_otlploghttp//:otlploghttp",
         "@io_opentelemetry_go_otel_exporters_otlp_otlpmetric_otlpmetrichttp//:otlpmetrichttp",
@@ -39,6 +41,7 @@ go_test(
     embed = [":telemetry"],
     visibility = ["//factory/github-metrics:__pkg__"],
     deps = [
+        "@io_opentelemetry_go_otel//:otel",
         "@io_opentelemetry_go_otel_metric//noop",
         "@io_opentelemetry_go_otel_trace//:trace",
         "@io_opentelemetry_go_proto_otlp//collector/logs/v1:logs",

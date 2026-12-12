@@ -5,6 +5,8 @@ package telemetry_test
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 
@@ -19,6 +22,8 @@ import (
 
 	"github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/telemetry"
 )
+
+var errExport = errors.New("export failed")
 
 func TestNewLoggerExportsAndKeepsStandardOutput(t *testing.T) {
 	t.Parallel()
@@ -96,6 +101,45 @@ func TestNewLoggerWhenDisabled(t *testing.T) {
 	err = shutdown(t.Context())
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	if !strings.Contains(stdout.String(), `"msg":"kept"`) {
+		t.Errorf("standard output = %q, want the JSON line", stdout.String())
+	}
+}
+
+// TestNewLoggerKeepsTheCollectorAddressOffStandardError holds the error handler
+// the OTel SDK reports failed exports through: it must not see the endpoint.
+//
+//nolint:paralleltest // The OTel error handler is process-wide.
+func TestNewLoggerKeepsTheCollectorAddressOffStandardError(t *testing.T) {
+	var reports []string
+
+	previousHandler := otel.GetErrorHandler()
+
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { reports = append(reports, err.Error()) }))
+	t.Cleanup(func() { otel.SetErrorHandler(previousHandler) })
+
+	const endpoint = "http://127.0.0.1:1"
+
+	var stdout bytes.Buffer
+
+	log, shutdown, err := telemetry.NewLogger(t.Context(), "test-service", "test-version",
+		telemetry.Settings{Endpoint: endpoint, Enabled: true},
+		slog.NewJSONHandler(&stdout, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	log.InfoContext(t.Context(), "kept")
+
+	// The collector is down, so the flush fails; the failure is not under test.
+	_ = shutdown(t.Context()) //nolint:errcheck // the flush against a closed port fails by design
+
+	otel.Handle(fmt.Errorf("%w: %s", errExport, endpoint))
+
+	if len(reports) != 0 {
+		t.Errorf("error handler saw %q, want no report", reports)
 	}
 
 	if !strings.Contains(stdout.String(), `"msg":"kept"`) {

@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"net/url"
 
+	"github.com/go-logr/logr"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -30,6 +32,9 @@ func NewLogger(
 	if !settings.Enabled {
 		return slog.New(handler), func(context.Context) error { return nil }, nil
 	}
+
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
+	otel.SetLogger(logr.Discard())
 
 	endpoint, err := url.JoinPath(settings.Endpoint, "v1", "logs")
 	if err != nil {
