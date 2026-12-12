@@ -65,6 +65,7 @@ filegroup(
         "//factory/cli/internal/cli:repo_files",
         "//factory/cli/internal/cmd/guard:repo_files",
         "//factory/cli/internal/cmd/issue:repo_files",
+        "//factory/cli/internal/cmd/merge:repo_files",
         "//factory/cli/internal/cmd/pr:repo_files",
         "//factory/cli/internal/cmd/release:repo_files",
         "//factory/cli/internal/cmd/releasehttps:repo_files",

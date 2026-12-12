@@ -42,6 +42,7 @@ components:
   cuevet: {in: internal/adapters/cuevet}
   cmdguard: {in: internal/cmd/guard}
   cmdissue: {in: internal/cmd/issue}
+  cmdmerge: {in: internal/cmd/merge}
   cmdpr: {in: internal/cmd/pr}
   cmdrelease: {in: internal/cmd/release}
   cmdreleasehttps: {in: internal/cmd/releasehttps}
@@ -67,6 +68,7 @@ deps:
   contentschemas: {mayDependOn: [contentschemas]}
   cmdguard: {mayDependOn: [cmdguard, hookio]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
+  cmdmerge: {mayDependOn: [cmdmerge], canUse: [content]}
   cmdpr: {mayDependOn: [cmdpr, contentports], canUse: [cobra, content]}
   cmdrelease: {mayDependOn: [cmdrelease, contentports], canUse: [cobra, content]}
   cmdreleasehttps: {mayDependOn: [cmdreleasehttps, cmdrelease, githubcontent, contentports], canUse: [content]}
