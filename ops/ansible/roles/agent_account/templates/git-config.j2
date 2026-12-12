@@ -1,0 +1,4 @@
+# Managed by Ansible (agent_account).
+[credential "https://github.com/tbhb-dev/"]
+	useHttpPath = true
+	helper = {{ ('!' ~ ((agent_account_home ~ '/.config/git/tbhb-dev-credential-helper') | quote)) }}
