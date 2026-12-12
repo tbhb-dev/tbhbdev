@@ -3,6 +3,7 @@
 The workflows service is the home of the Temporal workflows of the factory.
 Build it with `bazelisk build //factory/workflows/cmd/tbhbdev-workflows`.
 Run its tests with `bazelisk test --config=ci //factory/workflows/...`.
+Consult the [transition tables](docs/transitions/README.md) for the issue, build, and PR workflow designs.
 
 The binary `tbhbdev-workflows` has the `version` command, which prints the build version, and the `serve` command, which answers `GET /healthz` and `GET /version` with 200 on `--listen` (or the environment variable `TBHBDEV_WORKFLOWS_LISTEN`, default `:8080`) until a signal drains it.
 
