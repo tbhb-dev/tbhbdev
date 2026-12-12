@@ -12,16 +12,11 @@ exports_files([
     "test_content_vet.py",
     "test_cue_runtime.py",
     "test_dependency_allowance.py",
-    "test_issue.py",
     "test_issue_check.py",
-    "test_issue_edit.py",
     "test_issue_export.py",
-    "test_issue_move_touches.py",
     "test_issue_plan.py",
-    "test_issue_rehearse.py",
     "test_issue_status.py",
     "test_issue_transfer.py",
-    "test_issue_undo.py",
     "test_secret.py",
     "test_secrets.py",
     "test_secrets_token.py",
@@ -105,54 +100,7 @@ cli_py_test(
     deps = ["//factory/cli/tests:conftest"],
 )
 
-cli_py_test(
-    name = "test_issue",
-    srcs = ["test_issue.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:issue_import",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_check",
-    srcs = ["test_issue_check.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:issue",
-        "//factory/cli/src/tbhbdev:issue_check",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:vet",
-        "//factory/cli/src/tbhbdev/guard:scan_config_path",
-        "//factory/cli/src/tbhbdev/guard:secret_scan",
-        "//factory/cli/src/tbhbdev/identity:trailers",
-        "//factory/cli/src/tbhbdev/testing:files",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_status",
-    srcs = ["test_issue_status.py"],
-    data = ["testdata/issue_reads.json"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:issue_status",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/src/tbhbdev/content/issue:link_checks",
-        "//factory/cli/src/tbhbdev/support:json",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
+exports_files(["testdata/issue_reads.json"])
 
 cli_py_test(
     name = "test_secret",
@@ -281,32 +229,6 @@ cli_py_test(
 )
 
 cli_py_test(
-    name = "test_issue_edit",
-    srcs = ["test_issue_edit.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:model",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-        "@cli_pip//pytest_mock",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_move_touches",
-    srcs = ["test_issue_move_touches.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev/content:issue_client",
-        "//factory/cli/src/tbhbdev/content:issues",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
     name = "test_issue_export",
     srcs = ["test_issue_export.py"],
     imports = [".."],
@@ -344,29 +266,7 @@ cli_py_test(
     imports = [".."],
     deps = [
         "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/src/tbhbdev:issue",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_undo",
-    srcs = ["test_issue_undo.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
-        "//factory/cli/tests:conftest",
-        "@cli_pip//pytest",
-    ],
-)
-
-cli_py_test(
-    name = "test_issue_rehearse",
-    srcs = ["test_issue_rehearse.py"],
-    imports = [".."],
-    deps = [
-        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev/issue:command",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
     ],
@@ -379,5 +279,41 @@ cli_py_test(
     deps = [
         "//factory/cli/src/tbhbdev/testing:__init__",
         "//factory/cli/tests:conftest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_check",
+    srcs = ["test_issue_check.py"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:vet",
+        "//factory/cli/src/tbhbdev/guard:scan_config_path",
+        "//factory/cli/src/tbhbdev/guard:secret_scan",
+        "//factory/cli/src/tbhbdev/identity:trailers",
+        "//factory/cli/src/tbhbdev/issue:command",
+        "//factory/cli/src/tbhbdev/testing:files",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_issue_status",
+    srcs = ["test_issue_status.py"],
+    data = ["testdata/issue_reads.json"],
+    imports = [".."],
+    deps = [
+        "//factory/cli/src/tbhbdev:cli",
+        "//factory/cli/src/tbhbdev:issue_status",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content/issue:link_checks",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//pytest",
     ],
 )

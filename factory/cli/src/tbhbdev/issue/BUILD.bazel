@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("//factory/cli:python.bzl", "cli_py_library")
+
+repo_files(visibility = ["//factory/cli:__subpackages__"])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//factory/cli:__pkg__"],
+)
+
+cli_py_library(
+    name = "__init__",
+    srcs = ["__init__.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "command",
+    srcs = ["command.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":edit",
+        ":help",
+        ":ids",
+        ":move_touches",
+        ":record_audit",
+        ":rehearse",
+        ":title",
+        "//factory/cli/src/tbhbdev:issue_check",
+        "//factory/cli/src/tbhbdev:issue_import",
+        "//factory/cli/src/tbhbdev:issue_status",
+        "//factory/cli/src/tbhbdev:userconfig",
+        "//factory/cli/src/tbhbdev:userconfig_model",
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:vet",
+        "//factory/cli/src/tbhbdev/content/issue:plans",
+        "//factory/cli/src/tbhbdev/content/issue:read",
+        "//factory/cli/src/tbhbdev/content/issue:read_snapshot",
+        "//factory/cli/src/tbhbdev/content/issue:relations",
+        "//factory/cli/src/tbhbdev/content/issue:restore",
+        "//factory/cli/src/tbhbdev/content/issue:ruling",
+        "//factory/cli/src/tbhbdev/pull_request:close",
+        "//factory/cli/src/tbhbdev/pull_request:issue_creation",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:locks",
+    ],
+)
+
+cli_py_library(
+    name = "edit",
+    srcs = ["edit.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content/issue:edit",
+        "//factory/cli/src/tbhbdev/content/issue:read",
+        "//factory/cli/src/tbhbdev/support:exit_codes",
+    ],
+)
+
+cli_py_library(
+    name = "help",
+    srcs = ["help.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
+    name = "ids",
+    srcs = ["ids.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
+)
+
+cli_py_library(
+    name = "move_touches",
+    srcs = ["move_touches.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/content/issue:journal",
+        "//factory/cli/src/tbhbdev/pull_request:body",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+        "//factory/cli/src/tbhbdev/support:exit_codes",
+        "//factory/cli/src/tbhbdev/support:json",
+        "//factory/cli/src/tbhbdev/support:tools",
+    ],
+)
+
+cli_py_library(
+    name = "record_audit",
+    srcs = ["record_audit.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:model",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "rehearse",
+    srcs = ["rehearse.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":undo",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+)
+
+cli_py_library(
+    name = "title",
+    srcs = ["title.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/content:issues",
+        "//factory/cli/src/tbhbdev/pull_request:prose",
+    ],
+)
+
+cli_py_library(
+    name = "undo",
+    srcs = ["undo.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = ["//factory/cli/src/tbhbdev/support:json"],
+)

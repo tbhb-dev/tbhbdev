@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
-from tbhbdev import issue_undo
+from tbhbdev.issue import undo as issue_undo
 lazy from tbhbdev.support.json import JSON
 
 CANCEL_MINUTE = 25

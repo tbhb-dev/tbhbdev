@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: host-convergence
+
+on:
+  schedule:
+    # Advance at most every 6h so routine merges do not reset the hourly
+    # canary's two-run promotion window.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Gate action to run (candidate or stable)
+        required: true
+        type: choice
+        options:
+          - candidate
+          - stable
+        default: candidate
+      class:
+        description: Host class (linux or macos; empty advances all classes for candidate)
+        required: false
+        type: string
+        default: ""
+      log:
+        description: JSONL log lines from the canary host (required when action is stable)
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  advance-candidate:
+    name: Advance candidate refs
+    if: github.event_name == 'schedule' || inputs.action == 'candidate'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Advance class candidate refs
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          TARGET_CLASS: ${{ inputs.class }}
+        run: |
+          set -euo pipefail
+          if [[ -z $RELEASE_SIGNING_KEY ]]; then
+            echo "::error::RELEASE_SIGNING_KEY secret is not configured" >&2
+            exit 1
+          fi
+
+          gnupg_home=$(mktemp -d)
+          chmod 0700 "$gnupg_home"
+          trap 'rm -rf "$gnupg_home"' EXIT
+          export GNUPGHOME="$gnupg_home"
+
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --import
+          fpr=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ { print $10; exit }')
+          if [[ -z $fpr ]]; then
+            echo "::error::no secret key found in RELEASE_SIGNING_KEY" >&2
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config gpg.format openpgp
+          git config user.signingkey "$fpr"
+
+          classes=(linux macos)
+          if [[ -n $TARGET_CLASS ]]; then
+            classes=("$TARGET_CLASS")
+          fi
+          for class in "${classes[@]}"; do
+            ops/ansible/scripts/canary-gate.sh candidate \
+              --class "$class" \
+              --source "$GITHUB_SHA"
+          done
+
+  promote-stable:
+    name: Promote stable ref
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'stable'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Promote class stable ref
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          TARGET_CLASS: ${{ inputs.class }}
+          LOG_JSONL: ${{ inputs.log }}
+        run: |
+          set -euo pipefail
+          if [[ -z $TARGET_CLASS || -z $LOG_JSONL ]]; then
+            echo "::error::class and log inputs are required for stable promotion" >&2
+            exit 1
+          fi
+          if [[ -z $RELEASE_SIGNING_KEY ]]; then
+            echo "::error::RELEASE_SIGNING_KEY secret is not configured" >&2
+            exit 1
+          fi
+
+          gnupg_home=$(mktemp -d)
+          chmod 0700 "$gnupg_home"
+          trap 'rm -rf "$gnupg_home"' EXIT
+          export GNUPGHOME="$gnupg_home"
+
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --import
+          printf '%s\n' "$LOG_JSONL" |
+            ops/ansible/scripts/canary-gate.sh stable \
+              --class "$TARGET_CLASS" \
+              --log -

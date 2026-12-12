@@ -16,6 +16,7 @@ ROLE = ROOT / "ansible/roles/host_pull"
 ROLES = ROOT / "ansible/roles"
 PLAYBOOK = ROOT / "ansible/playbooks/pull-linux.yml"
 WRAPPER = ROLE / "files/host-pull.sh"
+GATE_SCRIPT = ROOT / "ansible/scripts/canary-gate.sh"
 DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
 
 REBOOT_MODULES = {
@@ -146,13 +147,15 @@ def test_wrapper_pulls_locally_with_full_clone_and_verified_commit(
         tmp_path / "checkout/ops/ansible/ansible.cfg"
     )
     assert lines[0]["ok"] is True
+    assert lines[0]["check"] is False
     assert lines[0]["reason"] == ""
     assert lines[0]["changed"] == 0
 
 
 def test_first_runs_use_check_mode(tmp_path: Path) -> None:
-    _, argv, _ = run_wrapper(tmp_path, "true", check=True)
+    _, argv, lines = run_wrapper(tmp_path, "true", check=True)
     assert {"--check", "--diff"} <= set(argv)
+    assert lines[0]["check"] is True
 
 
 def test_unsigned_commit_aborts_and_logs_verify(tmp_path: Path) -> None:
@@ -225,3 +228,172 @@ def test_refusals_catch_reboots_and_cross_host_plays(tmp_path: Path) -> None:
             if REBOOT_MODULES & task.keys() or CROSS_HOST_KEYS & task.keys()
         ]
         assert found == [bad_task]
+
+
+def _run(
+    cmd: list[str],
+    env: dict[str, str],
+    check: bool = True,
+    input_text: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd, env=env, input=input_text, capture_output=True, text=True, check=check
+    )
+
+
+def _git(repo: Path, *args: str, env: dict[str, str]) -> str:
+    return _run(["git", "-C", str(repo), *args], env).stdout.strip()
+
+
+def _commit_main(work: Path, text: str, msg: str, env: dict[str, str]) -> str:
+    (work / "file.txt").write_text(text, encoding="utf-8")
+    _git(work, "add", "file.txt", env=env)
+    _git(work, "commit", "--no-gpg-sign", "-m", msg, env=env)
+    _git(work, "push", "-u", "origin", "main", env=env)
+    return _git(work, "rev-parse", "HEAD", env=env)
+
+
+def _init_signing_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    gnupg = tmp_path / "gnupg"
+    gnupg.mkdir(mode=0o700)
+    env = os.environ | {"GNUPGHOME": str(gnupg)}
+    key_cmd = ["gpg", "--batch", "--passphrase", "", "--quick-generate-key"]
+    _run(
+        [
+            *key_cmd,
+            "tbhbdev-test <test@example.invalid>",
+            "default",
+            "default",
+            "never",
+        ],
+        env,
+    )
+    fpr = _run(["gpg", "--list-secret-keys", "--with-colons"], env).stdout
+    key_id = next(
+        line.split(":")[9] for line in fpr.splitlines() if line.startswith("fpr:")
+    )
+    remote, work = tmp_path / "origin.git", tmp_path / "work"
+    _run(["git", "init", "--bare", "-b", "main", str(remote)], env)
+    _run(["git", "clone", str(remote), str(work)], env)
+    for key, val in [
+        ("user.name", "github-actions[bot]"),
+        ("user.email", "41898282+github-actions[bot]@users.noreply.github.com"),
+        ("user.signingkey", key_id),
+        ("gpg.format", "openpgp"),
+    ]:
+        _git(work, "config", key, val, env=env)
+    _commit_main(work, "v1\n", "init", env)
+    return remote, work, env
+
+
+def _gate(
+    work: Path, env: dict[str, str], *args: str, input_text: str | None = None
+) -> None:
+    _run(
+        [
+            str(GATE_SCRIPT),
+            *args[0:1],
+            "--repo",
+            str(work),
+            "--class",
+            "linux",
+            *args[1:],
+        ],
+        env,
+        input_text=input_text,
+    )
+
+
+def _entry(
+    run: int,
+    commit: str,
+    *,
+    ok: bool = True,
+    changed: int = 0,
+    failed: int = 0,
+    check: bool | None = False,
+) -> str:
+    payload: dict[str, object] = {
+        "run": run,
+        "commit": commit,
+        "ok": ok,
+        "changed": changed,
+        "failed": failed,
+        "unreachable": 0,
+    }
+    if check is not None:
+        payload["check"] = check
+    return json.dumps(payload)
+
+
+def test_canary_gate_advances_candidate_forward_only_and_signed(tmp_path: Path) -> None:
+    remote, work, env = _init_signing_repo(tmp_path)
+    m1 = _git(work, "rev-parse", "HEAD", env=env)
+    _gate(work, env, "candidate", "--source", m1)
+    c1 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
+    _git(work, "fetch", "origin", "refs/heads/candidate", env=env)
+    _git(work, "verify-commit", c1, env=env)
+    assert _git(work, "show", f"{c1}:file.txt", env=env) == "v1"
+
+    m2 = _commit_main(work, "v2\n", "v2", env)
+    _gate(work, env, "candidate", "--source", m2)
+    c2 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
+    assert c2 != c1
+    _git(work, "fetch", "origin", "refs/heads/candidate", env=env)
+    _git(work, "verify-commit", c2, env=env)
+    _git(work, "merge-base", "--is-ancestor", c1, c2, env=env)
+    assert _git(work, "show", f"{c2}:file.txt", env=env) == "v2"
+
+    _gate(work, env, "candidate", "--source", m2)
+    assert _git(remote, "rev-parse", "refs/heads/candidate", env=env) == c2
+
+
+def test_canary_gate_promotes_stable_only_after_two_passing_runs(
+    tmp_path: Path,
+) -> None:
+    remote, work, env = _init_signing_repo(tmp_path)
+    m1 = _git(work, "rev-parse", "HEAD", env=env)
+    _gate(work, env, "candidate", "--source", m1)
+    c1 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
+    log = tmp_path / "host-pull.jsonl"
+
+    def promote(*lines: str, via_stdin: bool = False) -> str | None:
+        payload = "\n".join(lines) + "\n"
+        if via_stdin:
+            _gate(work, env, "stable", "--log", "-", input_text=payload)
+        else:
+            log.write_text(payload, encoding="utf-8")
+            _gate(work, env, "stable", "--log", str(log))
+        res = _run(
+            [
+                "git",
+                "-C",
+                str(remote),
+                "rev-parse",
+                "--verify",
+                "refs/heads/stable",
+            ],
+            env,
+            check=False,
+        )
+        return res.stdout.strip() if res.returncode == 0 else None
+
+    assert promote(_entry(1, c1)) is None
+    assert promote(_entry(1, c1, check=True), _entry(2, c1, check=True)) is None
+    assert promote(_entry(1, c1, changed=2), _entry(2, c1, check=True)) is None
+    assert promote(_entry(1, c1, check=None), _entry(2, c1, check=None)) is None
+    assert promote(_entry(1, c1, changed=2), _entry(2, c1, changed=1)) is None
+    assert promote(_entry(1, c1, changed=2), _entry(2, c1, ok=False, failed=1)) is None
+    assert (
+        promote(
+            _entry(1, c1, changed=2), _entry(2, c1, ok=False, failed=1), _entry(3, c1)
+        )
+        is None
+    )
+    assert promote(_entry(1, c1, changed=2), _entry(2, c1)) == c1
+
+    m2 = _commit_main(work, "v2\n", "v2", env)
+    _gate(work, env, "candidate", "--source", m2)
+    c2 = _git(remote, "rev-parse", "refs/heads/candidate", env=env)
+    assert promote(_entry(3, c2, changed=1), _entry(4, c2, ok=False, failed=1)) == c1
+    assert promote(_entry(5, c2, changed=1), _entry(6, c2), via_stdin=True) == c2
