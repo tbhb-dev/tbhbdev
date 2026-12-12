@@ -110,9 +110,9 @@ func TestNewLoggerWhenDisabled(t *testing.T) {
 
 // TestNewLoggerKeepsTheCollectorAddressOffStandardError holds the error handler
 // the OTel SDK reports failed exports through: it must not see the endpoint.
-//
-//nolint:paralleltest // The OTel error handler is process-wide.
 func TestNewLoggerKeepsTheCollectorAddressOffStandardError(t *testing.T) {
+	t.Parallel()
+
 	var reports []string
 
 	previousHandler := otel.GetErrorHandler()
@@ -134,7 +134,7 @@ func TestNewLoggerKeepsTheCollectorAddressOffStandardError(t *testing.T) {
 	log.InfoContext(t.Context(), "kept")
 
 	// The collector is down, so the flush fails; the failure is not under test.
-	_ = shutdown(t.Context()) //nolint:errcheck // the flush against a closed port fails by design
+	t.Logf("flush against a closed port: %v", shutdown(t.Context()))
 
 	otel.Handle(fmt.Errorf("%w: %s", errExport, endpoint))
 
