@@ -20,7 +20,7 @@ argument_specs:
         description: The account that gets Codex. The role refuses root and tony.
       codex_cli_version:
         type: str
-        default: 0.171.0
+        default: 0.177.1
         description: The release, openai/codex rust-v<version>.
       codex_cli_activate:
         type: bool

@@ -31,7 +31,11 @@ if TYPE_CHECKING:
 
 def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
     assert command.main([], "p") == 0
-    assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == ["gh", "ssh"]
+    assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == [
+        "gh",
+        "ssh",
+        "tbhbdev-next",
+    ]
     del world
 
 
@@ -48,6 +52,7 @@ def test_main_fails_when_only_the_statusline_step_fails(
     for name in (
         "install_git_hooks",
         "install_gh_shim",
+        "install_next_shim",
         "install_config",
     ):
         monkeypatch.setattr(command, name, step)
@@ -180,6 +185,7 @@ def test_main_dry_run_writes_nothing(
     assert out.count("+++ ") == 4
     assert out.count(f"+++ {world.home / '.codex' / 'config.toml'}\n") == 1
     assert f"gh-shim: would write {gh_shim.bin_dir() / 'gh'}\n" in out
+    assert f"next-binary: would write {gh_shim.bin_dir() / 'tbhbdev-next'}\n" in out
     assert list(world.home.iterdir()) == []
     assert not gh_shim.bin_dir().parent.exists()
     assert world.prek_calls() == []
@@ -485,3 +491,18 @@ def test_main_preserves_home_mise_files(
         assert "would remove" not in out
         assert str(config) not in out
         assert str(lock) not in out
+
+
+def test_main_supervise_passes_the_loop_and_interval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[str], float]] = []
+
+    def run(argv: list[str], interval: float) -> int:
+        calls.append((argv, interval))
+        return 7
+
+    monkeypatch.setattr(command.supervise, "run", run)
+    argv = ["supervise", "--interval", "5", "--", "loop", "--once"]
+    assert command.main(argv, "p") == 7
+    assert calls == [(["loop", "--once"], 5.0)]

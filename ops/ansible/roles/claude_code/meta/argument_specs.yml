@@ -16,7 +16,7 @@ argument_specs:
         description: The account that gets Claude Code. The role refuses root and tony.
       claude_code_version:
         type: str
-        default: 2.1.330
+        default: 2.1.346
         description: The native release version. Update all platform hashes with it.
       claude_code_activate:
         type: bool
