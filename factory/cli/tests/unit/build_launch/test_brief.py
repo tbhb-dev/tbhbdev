@@ -388,9 +388,9 @@ def test_check_multiple_files_continues_after_failure(
     assert brief.main(["check", str(bad), str(good)], PROG) == 1
     assert capsys.readouterr() == (
         (
-            f"{bad}:{62}: "
+            f"{bad}:62: "
             "unfilled placeholder: {REMAINING}\n"
-            f"{bad}:{24}: "
+            f"{bad}:63: "
             "forbidden instruction: prek install\n"
             f"OK: {good} {TEMPLATE_NOTE}\n"
         ),
