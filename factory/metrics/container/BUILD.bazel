@@ -17,6 +17,14 @@ pkg_tar(
     package_dir = "/",
 )
 
+# The host Compose file probes the old binary path so a rollback to an image
+# from before the rename stays healthy. The link makes the new image answer it.
+pkg_tar(
+    name = "legacy_path",
+    package_dir = "/",
+    symlinks = {"/github-metrics": "/tbhbdev-metrics"},
+)
+
 # The Bolt store lives here. A named volume copies the owner of this directory,
 # so the non-root user can write the store file.
 pkg_tar(
@@ -36,6 +44,7 @@ oci_image(
     },
     tars = [
         ":binary",
+        ":legacy_path",
         ":store_dir",
     ],
     user = "65532:65532",

@@ -71,6 +71,14 @@ def test_the_service_is_reachable_for_health_and_resolves_upstream(
     assert "./.secrets/resolv.conf:/etc/resolv.conf:ro" in service["volumes"]
 
 
+def test_the_probe_runs_in_the_previous_image_for_a_rollback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("IMAGE", IMAGE)
+    service = render()["services"]["github-metrics"]
+    assert service["healthcheck"]["test"] == ["CMD", "/github-metrics", "-healthcheck"]
+
+
 def test_the_repository_scope_comes_from_the_env_file_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
