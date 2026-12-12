@@ -9,6 +9,7 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
+from tbhbdev.content.issue import read_queries as queries
 from tbhbdev.content.issue.read_snapshot import (
     SnapshotReadOps,
     issue_repository,
@@ -27,41 +28,6 @@ if TYPE_CHECKING:
 _REFERENCE = re.compile(r"(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#(?P<number>[1-9][0-9]*)")
 _FILTERS = ("state", "type", "status", "priority", "label", "run", "pr", "query")
 SECTIONS = ("body", "fields", "relations", "notes", "runs")
-_ISSUE_FIELDS = "id number title body state issueType { name } updatedAt lastEditedAt"
-_CONNECTION = (
-    "page: %s(first: 100, after: $cursor%s) {"
-    " nodes { %s } totalCount pageInfo { hasNextPage endCursor } }"
-)
-_REPOSITORY = (
-    "query($owner: String!, $name: String!, %s) {"
-    " repository(owner: $owner, name: $name) { %s } }"
-)
-_QUALIFIED_ISSUE = _REPOSITORY % (
-    "$number: Int!",
-    f"issue(number: $number) {{ {_ISSUE_FIELDS} }}",
-)
-_NODE = "query($id: ID!%s) { node(id: $id) { ... on Issue { %s } } }"
-_FIELD_TYPES = {
-    "Text": "text: value",
-    "Number": "number: value",
-    "Date": "date: value",
-    "SingleSelect": "selected: name",
-    "MultiSelect": "multi: value",
-}
-_FIELD_NAMES = " ".join(f"... on IssueField{kind} {{ name }}" for kind in _FIELD_TYPES)
-_FIELD_VALUES = " ".join(
-    f"... on IssueField{kind}Value {{ {value} field {{ {_FIELD_NAMES} }} }}"
-    for kind, value in _FIELD_TYPES.items()
-)
-_FIELD_KEYS = ("text", "number", "date", "selected", "multi")
-_ENDPOINT = "number repository { nameWithOwner }"
-_RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
-_COMMENT_FIELDS = "id body updatedAt"
-_TRANSITIONS = (
-    "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"
-)
-_TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
-_CLOSED_PRS = ", includeClosedPrs: true"
 _UNFETCHED = object()
 _REPO = r"[a-z0-9-]+/[a-z0-9_.-]+"
 _RUN_REF = re.compile(
@@ -118,39 +84,6 @@ def _endpoint(value: Json) -> str:
     repo = _at(value, "repository", "nameWithOwner")
     number = value.get("number")
     return f"{repo}#{number}" if repo and type(number) is int else "restricted"
-
-
-def _inventory_query(sections: Sequence[str], filters: Collection[str]) -> str:
-    fields = {"issueFieldValues": _FIELD_VALUES, "labels": "name"}
-    options = {
-        "timelineItems": _TRANSITION_TYPES,
-        "closedByPullRequestsReferences": _CLOSED_PRS,
-    }
-    parent = ""
-    if {"notes", "runs"}.intersection(sections) or {"run", "pr"}.intersection(filters):
-        fields["comments"] = _COMMENT_FIELDS
-    if "relations" in sections:
-        fields.update(dict.fromkeys(_RELATIONS, _ENDPOINT))
-        parent = f"parent {{ {_ENDPOINT} }}"
-    if "pr" in filters:
-        fields["closedByPullRequestsReferences"] = _ENDPOINT
-    if "transitions" in sections:
-        fields["timelineItems"] = _TRANSITIONS
-    # Keep each repository page small enough to include the first nested pages.
-    nested = " ".join(
-        f"{field}(first: 10{options.get(field, '')}) {{ nodes {{ {shape} }}"
-        " totalCount pageInfo { hasNextPage endCursor } }"
-        for field, shape in fields.items()
-    )
-    return _REPOSITORY % (
-        "$cursor: String",
-        _CONNECTION
-        % (
-            "issues",
-            ", states: [OPEN, CLOSED]",
-            f"{_ISSUE_FIELDS} {parent} {nested}",
-        ),
-    )
 
 
 class _GitHubReader:
@@ -213,9 +146,9 @@ class _GitHubReader:
     def related(
         self, issue: Json, field: str, shape: str, *, options: str = ""
     ) -> list[Json]:
-        connection = _CONNECTION % (field, options, shape)
+        connection = queries.CONNECTION % (field, options, shape)
         return self.pages(
-            _NODE % (", $cursor: String", connection),
+            queries.NODE % (", $cursor: String", connection),
             {"id": issue["node_id"]},
             "node",
             f"{issue['address']} {field}",
@@ -232,9 +165,11 @@ class _GitHubReader:
             record = None
         row: Json = {"address": address, "node_id": node["id"]}
         fields = dict(record or {})
-        for field in self.related(row, "issueFieldValues", _FIELD_VALUES):
+        for field in self.related(row, "issueFieldValues", queries.FIELD_VALUES):
             name = _at(field, "field", "name")
-            value = next((field[key] for key in _FIELD_KEYS if key in field), None)
+            value = next(
+                (field[key] for key in queries.FIELD_KEYS if key in field), None
+            )
             if isinstance(name, str) and value is not None:
                 fields[name] = value
             else:
@@ -264,7 +199,7 @@ class _GitHubReader:
     ) -> Json:
         row["labels"] = [label["name"] for label in self.related(row, "labels", "name")]
         if ({"notes", "runs"} & set(sections)) or ({"run", "pr"} & set(filters)):
-            row["notes"] = self.related(row, "comments", _COMMENT_FIELDS)
+            row["notes"] = self.related(row, "comments", queries.COMMENT_FIELDS)
         if "relations" in sections:
             row["relations"] = self.relations(row)
         notes = cast("list[Json]", row.get("notes", []))
@@ -273,7 +208,10 @@ class _GitHubReader:
             row["runs"] = sorted(set(_RUN_REF.findall(text)))
         if "pr" in filters:
             linked = self.related(
-                row, "closedByPullRequestsReferences", _ENDPOINT, options=_CLOSED_PRS
+                row,
+                "closedByPullRequestsReferences",
+                queries.ENDPOINT,
+                options=queries.CLOSED_PRS,
             )
             row["pull_requests"] = [_endpoint(pr) for pr in linked] + [
                 f"{repo or row['repo']}#{number}"
@@ -285,13 +223,15 @@ class _GitHubReader:
         cached = self.issue_nodes.get(row["address"], {})
         node: object = cached
         if "parent" not in cached:
-            query = _NODE % ("", f"parent {{ {_ENDPOINT} }}")
+            query = queries.NODE % ("", f"parent {{ {queries.ENDPOINT} }}")
             node = _at(self.fetch(query, {"id": row["node_id"]}), "data", "node")
         parent = _at(node, "parent")
         parent_address = _endpoint(parent) if isinstance(parent, dict) else None
         relations = {
-            field: [_endpoint(node) for node in self.related(row, field, _ENDPOINT)]
-            for field in _RELATIONS
+            field: [
+                _endpoint(node) for node in self.related(row, field, queries.ENDPOINT)
+            ]
+            for field in queries.RELATIONS
         }
         if (
             not isinstance(node, dict)
@@ -311,14 +251,14 @@ class _GitHubReader:
         if isinstance(reference, IssueRef):
             owner, name = reference.owner, reference.repo
             variables: Json = {"owner": owner, "name": name, "number": reference.number}
-            response = self.fetch(_QUALIFIED_ISSUE, variables)
+            response = self.fetch(queries.QUALIFIED_ISSUE, variables)
             node = _at(response, "data", "repository", "issue")
             if isinstance(node, dict):
                 return [self.summary(node, f"{owner}/{name}".casefold())]
             self.problems.append(f"{reference.issue_id}: restricted or unavailable")
             return []
         rows = []
-        query = _inventory_query(sections, filters)
+        query = queries.inventory_query(sections, filters)
         for repo in dict.fromkeys(repo.casefold() for repo in repos):
             owner, name = repo.split("/", 1)
             nodes = self.pages(

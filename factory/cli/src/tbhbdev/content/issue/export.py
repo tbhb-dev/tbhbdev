@@ -8,9 +8,10 @@ lazy import argparse
 lazy from collections.abc import Callable
 
 from tbhbdev import adr_decision_trail
+from tbhbdev.content.issue import read_queries as queries
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.journal import IssueJournal
-from tbhbdev.content.issue.read import _TRANSITION_TYPES, _TRANSITIONS, _GitHubReader
+from tbhbdev.content.issue.read import _GitHubReader
 from tbhbdev.content.model import Refused
 
 if TYPE_CHECKING:
@@ -237,6 +238,6 @@ def _export(reader: _GitHubReader, row: Json) -> Json:
     reader.details(row, ("notes", "relations"), {})
     row["edges"] = row.pop("relations")
     row["transitions"] = reader.related(
-        row, "timelineItems", _TRANSITIONS, options=_TRANSITION_TYPES
+        row, "timelineItems", queries.TRANSITIONS, options=queries.TRANSITION_TYPES
     )
     return row
