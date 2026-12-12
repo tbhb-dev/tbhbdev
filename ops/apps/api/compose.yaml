@@ -5,9 +5,9 @@ name: api
 
 services:
   api:
-    # The deploy receiver validates the interpolated image reference.
     image: ${IMAGE:?Set IMAGE to the API image pinned by SHA-256 digest}
     command: [serve]
+    ports: ["127.0.0.1:18080:8080"]
     environment:
       - TBHBDEV_API_ENVIRONMENT
       # The JSON registry includes the bff service token's SHA-256 digest.
@@ -36,7 +36,9 @@ services:
         uid: "65532"
         gid: "65532"
         mode: 0400
-    runtime: runsc
+    networks: [default, postgres]
+    # PgBouncer's service name resolves through Docker's embedded DNS under runc.
+    runtime: runc
     mem_limit: 256m
     cpus: 1.0
     pids_limit: 128
@@ -55,3 +57,8 @@ secrets:
     file: ${API_GITHUB_CLIENT_SECRET_FILE:-./.secrets/github_client_secret}
   token_keys:
     file: ${API_TOKEN_KEYS_FILE:-./.secrets/token_keys}
+
+networks:
+  postgres:
+    name: postgres_default
+    external: true
