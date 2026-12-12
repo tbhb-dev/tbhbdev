@@ -696,8 +696,9 @@ jobs:
               exit 1
             fi
           else
-            gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "v$VERSION" \
-              --notes "Skeleton release $VERSION."
+            bazelisk run //:vale_sync
+            bazelisk run //factory/cli/cmd/tbhbdev-next-release-ci:tbhbdev-next -- \
+              "$PWD" release draft "$VERSION" --repo "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA"
             draft=true
           fi
           # A published release is immutable: a retry only checks it.
