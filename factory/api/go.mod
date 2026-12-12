@@ -8,6 +8,7 @@ require (
 	github.com/fergusstrange/embedded-postgres/v2 v2.0.1
 	github.com/lib/pq v1.12.3
 	github.com/spf13/cobra v1.10.2
+	github.com/tbhb-dev/tbhbdev/factory/auth v0.0.0
 	go.tbhb.dev/tbhbdev/factory/config v0.0.0
 	go.tbhb.dev/tbhbdev/factory/support v0.0.0
 )
@@ -17,6 +18,8 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/google/go-github/v93 v93.0.0 // indirect
+	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.31.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
@@ -45,3 +48,5 @@ require (
 replace go.tbhb.dev/tbhbdev/factory/config => ../config
 
 replace go.tbhb.dev/tbhbdev/factory/support => ../support
+
+replace github.com/tbhb-dev/tbhbdev/factory/auth => ../auth

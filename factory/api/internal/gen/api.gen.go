@@ -24,6 +24,7 @@ type Schema struct {
 type StrictServer interface {
 	GetVersion(context.Context) Version
 	GetSchema(context.Context) (Schema, bool)
+	CreateSession(http.ResponseWriter, *http.Request)
 	GetHealth(context.Context)
 	GetReadiness(context.Context) bool
 }
@@ -45,6 +46,7 @@ func Handler(server StrictServer) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(result)
 	})
+	mux.HandleFunc("POST /v1/sessions", server.CreateSession)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		server.GetHealth(r.Context())
 		w.WriteHeader(200)

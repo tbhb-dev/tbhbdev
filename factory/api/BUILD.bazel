@@ -27,6 +27,7 @@ go_arch_lint_test(
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
     siblings = [
+        "//factory/auth:go.mod",
         "//factory/config:go.mod",
         "//factory/support:go.mod",
     ],

@@ -18,6 +18,18 @@ Issue each caller a separate token in the form `environment.principal.secret`. G
 
 Send caller tokens over HTTPS.
 
+## Sign-in
+
+The `bff-web` principal can call `POST /v1/sessions` with its service token. An active member of the configured GitHub organization gets a seven-day session after GitHub accepts their authorization code. The API stores the encrypted tokens and returns the user and session details.
+
+Set `TBHBDEV_API_GITHUB_ORG` and provide these files before starting the API.
+
+| Environment variable | File content |
+| --- | --- |
+| `TBHBDEV_API_GITHUB_CLIENT_ID_FILE` | GitHub App client ID |
+| `TBHBDEV_API_GITHUB_CLIENT_SECRET_FILE` | GitHub App client secret |
+| `TBHBDEV_API_TOKEN_KEYS_FILE` | Keys as `id:hex` lines, with 32 bytes per key. Put the active key at the top. |
+
 ## Checks
 
 Run `bazelisk test //factory/api/...` to test the HTTP routes and check that the Go server matches the contract. After a contract edit, regenerate the server from the repository root.

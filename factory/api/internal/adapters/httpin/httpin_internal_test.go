@@ -15,13 +15,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/database"
 )
 
 func TestRoutes(t *testing.T) {
 	t.Parallel()
 
 	const version = "1.2.3+test"
-	server := httptest.NewServer(newServer(t.Context(), version, callerTokens{}, fakeDatabase{version: "7"}).Handler)
+	server := httptest.NewServer(newServer(t.Context(), callerTokens{}, api{version: version, db: fakeDatabase{version: "7"}}).Handler)
 	t.Cleanup(server.Close)
 
 	for _, test := range []struct {
@@ -72,6 +74,10 @@ func (f fakeDatabase) Ping(context.Context) error { return f.err }
 
 func (f fakeDatabase) SchemaVersion(context.Context) (string, error) { return f.version, f.err }
 
+func (fakeDatabase) SaveSession(context.Context, database.NewSession) (string, error) {
+	return "", errors.New("unexpected session write")
+}
+
 func TestDatabaseDecidesReadinessAndSchema(t *testing.T) {
 	t.Parallel()
 
@@ -95,7 +101,7 @@ func TestDatabaseDecidesReadinessAndSchema(t *testing.T) {
 func TestVersionedPathsRequireCaller(t *testing.T) {
 	t.Parallel()
 
-	server := newServer(t.Context(), "dev", callerTokens{}, fakeDatabase{})
+	server := newServer(t.Context(), callerTokens{}, api{version: "dev", db: fakeDatabase{}})
 	for _, path := range []string{"/v1", "/v1/", "/v1/tasks", "/v1/version/"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		response := httptest.NewRecorder()
@@ -154,7 +160,7 @@ func TestServeStopsOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if err := Serve(ctx, "127.0.0.1:0", "dev", "", "", fakeDatabase{}); err != nil {
+	if err := Serve(ctx, "127.0.0.1:0", "dev", "", "", fakeDatabase{}, SignIn{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -170,7 +176,7 @@ func TestServeDrainsAnActiveRequest(t *testing.T) {
 		t.Fatal(err)
 		return
 	}
-	server := newServer(ctx, "dev", callerTokens{}, fakeDatabase{})
+	server := newServer(ctx, callerTokens{}, api{version: "dev", db: fakeDatabase{}})
 	draining := make(chan struct{})
 	server.RegisterOnShutdown(func() { close(draining) })
 	handler := server.Handler

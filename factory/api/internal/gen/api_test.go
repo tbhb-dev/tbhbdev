@@ -12,6 +12,8 @@ import (
 
 type startingServer struct{}
 
+func (startingServer) CreateSession(http.ResponseWriter, *http.Request) {}
+
 func (startingServer) GetHealth(context.Context) {}
 
 func (startingServer) GetReadiness(context.Context) bool { return false }

@@ -56,7 +56,7 @@ func LoadKeys(path string) (Keys, error) {
 	for line := range strings.Lines(string(raw)) {
 		keyID, secret, found := strings.Cut(strings.TrimSpace(line), ":")
 		if !found || keyID == "" || strings.Contains(keyID, ".") {
-			return Keys{list: nil}, fmt.Errorf("session key line %q: want id:hex: %w", keyID, ErrInvalid)
+			return Keys{list: nil}, fmt.Errorf("session key line must be id:hex: %w", ErrInvalid)
 		}
 
 		aead, aeadErr := newAEAD(secret)
@@ -77,7 +77,13 @@ func LoadKeys(path string) (Keys, error) {
 func newAEAD(secret string) (cipher.AEAD, error) {
 	raw, err := hex.DecodeString(secret)
 	if err != nil {
-		return nil, fmt.Errorf("decode hex: %w", err)
+		return nil, fmt.Errorf("invalid key hex: %w", ErrInvalid)
+	}
+
+	const aes256KeySize = 32
+
+	if len(raw) != aes256KeySize {
+		return nil, fmt.Errorf("want a 32-byte key: %w", ErrInvalid)
 	}
 
 	block, blockErr := aes.NewCipher(raw)
@@ -91,6 +97,19 @@ func newAEAD(secret string) (cipher.AEAD, error) {
 	}
 
 	return aead, nil
+}
+
+// SealTokens encrypts each token with the active key and binds it to the session ID.
+func (keys Keys) SealTokens(sessionID, access, refresh string) (string, []byte, []byte) {
+	active := keys.list[0]
+	sealToken := func(token string) []byte {
+		nonce := make([]byte, active.aead.NonceSize())
+		rand.Read(nonce) // crypto/rand.Read always fills the buffer.
+
+		return active.aead.Seal(nonce, nonce, []byte(token), []byte(sessionID))
+	}
+
+	return active.id, sealToken(access), sealToken(refresh)
 }
 
 // Seal encrypts the session under the first key as "id.base64url(nonce+data)".

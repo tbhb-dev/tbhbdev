@@ -58,6 +58,10 @@ func (c callerTokens) guard(next http.Handler) http.Handler {
 			got := sha256.Sum256([]byte(token))
 			if registered && environment == c.environment && secret != "" &&
 				strings.EqualFold(scheme, "Bearer") && subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+				if path == "/v1/sessions" && r.Method == http.MethodPost && principal != "bff-web" {
+					sessionError(w, http.StatusForbidden, "caller_forbidden")
+					return
+				}
 				next.ServeHTTP(w, r)
 				return
 			}
