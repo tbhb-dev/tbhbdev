@@ -55,6 +55,7 @@ func TestLeafExitCodes(t *testing.T) {
 		{"root with a bad flag", []string{"--bogus"}, 2},
 		{"no leaf", []string{}, 2},
 		{"unknown leaf", []string{bogusLeaf}, 2},
+		{"serve with one build flag", []string{"serve", "--build-id", "b"}, 2},
 	}
 
 	for _, leaf := range tests {

@@ -6,8 +6,10 @@ package serve
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -63,5 +65,85 @@ func TestHealthzFollowsTheWorker(t *testing.T) {
 		}
 
 		running = true
+	}
+}
+
+// TestStopDuringDialRetriesIsClean cancels the context while the dial retries and expects no error.
+func TestStopDuringDialRetriesIsClean(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(200*time.Millisecond, cancel)
+
+	var running atomic.Bool
+
+	var options Options
+
+	options.Address, options.DeploymentName, options.BuildID = "127.0.0.1:1", "factory", "build"
+
+	err := poll(ctx, options, &running, make(chan error))
+	if err != nil {
+		t.Fatalf("poll after a stop during retries: %v, want nil", err)
+	}
+}
+
+// TestBareServeAnswersVersionWithoutTemporal runs with no build flags and expects /version to answer.
+func TestBareServeAnswersVersionWithoutTemporal(t *testing.T) {
+	t.Parallel()
+
+	var lc net.ListenConfig
+
+	probe, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("pick a port: %v", err)
+
+		return
+	}
+
+	addr := probe.Addr().String()
+
+	err = probe.Close()
+	if err != nil {
+		t.Fatalf("release the port: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+
+	var options Options
+
+	options.Listen, options.Version = addr, "1.2.3"
+
+	go func() { done <- Run(ctx, options) }()
+
+	var status int
+
+	for range 50 {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/version", nil)
+		if reqErr != nil {
+			t.Fatalf("build request: %v", reqErr)
+		}
+
+		resp, doErr := http.DefaultClient.Do(req)
+		if doErr == nil {
+			status = resp.StatusCode
+
+			_ = resp.Body.Close()
+
+			break
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	cancel()
+
+	if status != http.StatusOK {
+		t.Fatalf("/version answered %d, want 200", status)
+	}
+
+	err = <-done
+	if err != nil {
+		t.Fatalf("Run after cancel: %v, want nil", err)
 	}
 }

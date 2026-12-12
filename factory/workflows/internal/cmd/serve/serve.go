@@ -176,7 +176,13 @@ func Run(ctx context.Context, options Options) error {
 
 	go func() { served <- srv.Serve(listener) }()
 
-	workErr := poll(ctx, options, &running, served)
+	var workErr error
+
+	if options.DeploymentName == "" && options.BuildID == "" {
+		workErr = await(ctx, options, served)
+	} else {
+		workErr = poll(ctx, options, &running, served)
+	}
 
 	drainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), drainTimeout)
 	defer cancel()
@@ -216,6 +222,10 @@ func poll(ctx context.Context, options Options, running *atomic.Bool, served <-c
 		return nil
 	}, dialDelay)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+
 		return fmt.Errorf("%s: %w", options.Address, err)
 	}
 	defer rpc.Close()
@@ -247,6 +257,17 @@ func poll(ctx context.Context, options Options, running *atomic.Bool, served <-c
 
 	select {
 	case err = <-served:
+		return fmt.Errorf("serve on %q: %w", options.Listen, err)
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// await serves HTTP without a worker until ctx ends or the HTTP server fails. A break-glass deploy runs this way
+// while Temporal is down.
+func await(ctx context.Context, options Options, served <-chan error) error {
+	select {
+	case err := <-served:
 		return fmt.Errorf("serve on %q: %w", options.Listen, err)
 	case <-ctx.Done():
 		return nil
