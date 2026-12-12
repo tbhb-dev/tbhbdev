@@ -37,12 +37,12 @@ const (
 type world struct {
 	contenttest.Pass
 
-	audit   bytes.Buffer
-	sent    []string
 	current string
 	opened  string
 	head    string
 	base    string
+	sent    []string
+	audit   bytes.Buffer
 	leak    bool
 	fresh   bool
 }
