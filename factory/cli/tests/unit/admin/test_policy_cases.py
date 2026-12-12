@@ -98,6 +98,12 @@ REFUSALS: list[tuple[str, str, str, object]] = [
         "protection_weakening",
         "PATCH",
         "/repos/tbhb-dev/widget",
+        {"default_branch": "x", "visibility": "public"},
+    ),
+    (
+        "protection_weakening",
+        "PATCH",
+        "/repos/tbhb-dev/widget",
         {"allow_auto_merge": True},
     ),
     ("approval_or_merge", "PUT", "/repos/tbhb-dev/widget/pulls/7/reviews/8", {}),
@@ -292,9 +298,7 @@ REFUSALS: list[tuple[str, str, str, object]] = [
         "/orgs/tbhb-dev/actions/runner-groups",
         {"name": "g", "visibility": "selected"},
     ),
-    ("public_visibility", "POST", "/orgs/tbhb-dev/repos", {"name": "x"}),
     ("public_visibility", "POST", "/orgs/tbhb-dev/repos", {"name": "x", "private": 1}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"visibility": "Public"}),
     ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"private": "false"}),
     ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"private": None}),
     (
@@ -471,15 +475,6 @@ REFUSALS: list[tuple[str, str, str, object]] = [
     ("paid_feature", "POST", "/orgs/tbhb-dev/copilot/billing/selected_users", {}),
     ("paid_feature", "PATCH", "/ORGS/TBHB-DEV/%62illing/spending-limit/", {}),
     ("paid_feature", "PATCH", "/orgs/tbhb-dev", {"actions_spending_limit": 100}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/widget", {"visibility": "public"}),
-    ("public_visibility", "POST", "/orgs/tbhb-dev/repos", {"visibility": "public"}),
-    ("public_visibility", "PATCH", "/repos/tbhb-dev/other", {"private": False}),
-    (
-        "public_visibility",
-        "PATCH",
-        "/REPOS/TBHB-DEV/%77idget/",
-        {"visibility": "public"},
-    ),
 ]
 
 
@@ -837,10 +832,8 @@ def test_requested_reviewers_lists_each_user_and_team() -> None:
 
 
 @pytest.mark.parametrize("value", ["public", "PUBLIC", "Public"])
-def test_public_visibility_is_refused_on_any_path(value: str) -> None:
-    assert rules.visibility_refusal(
-        "PATCH", "/orgs/tbhb-dev/other", {"visibility": value}
-    )
+def test_public_visibility_is_refused_outside_repository_settings(value: str) -> None:
+    assert rules.visibility_refusal("/orgs/tbhb-dev/other", {"visibility": value})
     assert not rules.visibility_refusal(
-        "PATCH", "/orgs/tbhb-dev/other", {"visibility": "private"}
+        "/orgs/tbhb-dev/other", {"visibility": "private"}
     )

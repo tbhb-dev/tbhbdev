@@ -11,11 +11,13 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_library(
     name = "guard",
-    srcs = ["guard.go"],
+    srcs = [
+        "guard.go",
+        "redirect.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/guard",
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
-        "//factory/cli/internal/domain/memory",
         "//factory/cli/internal/hookio",
     ],
 )

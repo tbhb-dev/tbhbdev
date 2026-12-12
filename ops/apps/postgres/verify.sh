@@ -248,7 +248,7 @@ second_snapshot=$(snapshot_state)
 diff -u <(printf '%s\n' "${first_snapshot}") <(printf '%s\n' "${second_snapshot}")
 
 extensions=$(awk -F'|' '$1 == "extension" && $4 != "plpgsql" {print $2 "|" $4 "|" $5}' <<<"${first_snapshot}")
-diff -u <(printf '%s\n' 'graph|age|1.8.0' 'graph|pg_textsearch|1.6.1') <(printf '%s\n' "${extensions}")
+diff -u <(printf '%s\n' 'factory|age|1.8.0' 'graph|age|1.8.0' 'graph|pg_textsearch|1.6.1') <(printf '%s\n' "${extensions}")
 
 # Supply schema access as a test fixture. Graph schema grants belong to graph setup.
 docker exec -i -e 'PGOPTIONS=-c search_path=ag_catalog' "${container_name}" \

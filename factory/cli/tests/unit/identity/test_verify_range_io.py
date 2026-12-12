@@ -217,14 +217,21 @@ def test_subject_of_72_characters_passes(
     )
 
 
-def merge(repo: Repository, ours: str, theirs: str, *, signed: bool = True) -> str:
+def merge(
+    repo: Repository,
+    ours: str,
+    theirs: str,
+    *,
+    signed: bool = True,
+    message: str = "Merge pull request #1 from example/branch\n",
+) -> str:
     """A merge commit under a non-agent identity, as GitHub makes one."""
     return repo.commit(
         author="merger@example.com",
         committer="merger@example.com",
         signed=signed,
         parents=[ours, theirs],
-        message="Merge pull request #1 from example/branch\n",
+        message=message,
     )
 
 
@@ -370,6 +377,27 @@ def test_unsigned_merge_fails(repo: Repository) -> None:
         ["missing gpgsig header"],
         "Merge pull request #1 from example/branch",
     )
+
+
+def test_merge_with_unknown_harness_trailer_fails(
+    repo: Repository, capsys: pytest.CaptureFixture[str]
+) -> None:
+    on_branch = repo.commit()
+    on_main = repo.commit(message="chore: main\n")
+    tip = merge(
+        repo,
+        on_branch,
+        on_main,
+        message=(
+            "Merge pull request #1 from example/branch\n\n"
+            "Assisted-by: LLM harness=unknown-bot:1.0;model=test\n"
+        ),
+    )
+    assert verify_range.main([on_main, tip], PROG) == 1
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert "unknown harness unknown-bot:1.0" in out
+    assert out.endswith("verify-range: 2 commits, 1 failed\n")
 
 
 def test_root_is_not_one_parent(repo: Repository) -> None:

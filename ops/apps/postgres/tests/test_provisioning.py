@@ -63,6 +63,7 @@ def test_provision_sql_pins_extensions_and_scopes_graph_search_path() -> None:
             extensions[database] = statements
 
     assert extensions == {
+        "factory": ["CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';"],
         "graph": [
             "CREATE EXTENSION IF NOT EXISTS age VERSION '1.8.0';",
             "CREATE EXTENSION IF NOT EXISTS pg_textsearch VERSION '1.6.1';",

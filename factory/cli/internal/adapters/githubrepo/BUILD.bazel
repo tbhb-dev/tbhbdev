@@ -11,10 +11,14 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_library(
     name = "githubrepo",
-    srcs = ["githubrepo.go"],
+    srcs = [
+        "githubrepo.go",
+        "pulls.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/githubrepo",
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [
+        "//factory/cli/internal/domain/pr",
         "//factory/cli/internal/domain/repo",
         "//factory/support/github",
         "@com_github_google_go_github_v93//github",
@@ -23,7 +27,13 @@ go_library(
 
 go_test(
     name = "githubrepo_test",
-    srcs = ["githubrepo_test.go"],
+    srcs = [
+        "githubrepo_test.go",
+        "pulls_test.go",
+    ],
     visibility = ["//factory/cli/go_checks:__pkg__"],
-    deps = [":githubrepo"],
+    deps = [
+        ":githubrepo",
+        "//factory/cli/internal/domain/pr",
+    ],
 )

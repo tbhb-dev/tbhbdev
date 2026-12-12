@@ -24,7 +24,9 @@ def problems(
     commits it brings in are still in the range and are checked.
     """
     if parents > 1:
-        return [] if signed else ["missing gpgsig header"]
+        reasons = [] if signed else ["missing gpgsig header"]
+        reasons.extend(trailer_grammar.check_message(message))
+        return reasons
     reasons = []
     email = identity_policy.ident_email(identity_policy.AGENT_IDENT)
     for role, address in (("author", author), ("committer", committer)):

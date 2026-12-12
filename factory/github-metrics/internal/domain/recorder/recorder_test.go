@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -87,7 +88,7 @@ func recordCycleFixture(t *testing.T, test cycleTimeTest) (*sdkmetric.ManualRead
 
 	body, err := json.Marshal(map[string]any{
 		repositoryKey: map[string]string{fullNameKey: repositoryName},
-		"action":      test.action,
+		actionKey:     test.action,
 		pullRequestEvent: map[string]any{
 			"node_id": nodeID, "merged": test.merged, "created_at": test.createdAt,
 			"merged_at": test.end, "closed_at": test.end, "body": test.body,
@@ -685,4 +686,102 @@ func checkMainRedPoint(t *testing.T, measurement metricdata.Metrics, wantValue i
 	if !reflect.DeepEqual(attrs, wantAttrs) || point.Value != wantValue {
 		t.Fatalf("gauge = (%v, %d), want (%v, %d)", attrs, point.Value, wantAttrs, wantValue)
 	}
+}
+
+func TestRecordIssueCycleTimeSkipsIssuesBeforeTheEpoch(t *testing.T) {
+	t.Parallel()
+
+	const (
+		closedAt = "2026-12-21T10:00:00Z"
+		earlier  = "2026-12-12T10:00:00Z"
+	)
+
+	epoch := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+
+	for _, test := range []struct {
+		epoch                     time.Time
+		name, createdAt, closedAt string
+		want                      uint64
+	}{
+		{epoch, "created before the epoch", earlier, closedAt, 0},
+		{epoch, "created after the epoch", "2026-12-20T10:00:00Z", closedAt, 1},
+		{epoch, "created at the epoch", "2026-12-20T00:00:00Z", closedAt, 1},
+		{time.Time{}, "no epoch set", earlier, closedAt, 1},
+		{time.Time{}, "closed before created", closedAt, earlier, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			reader := recordIssueClose(t, test.epoch, test.createdAt, test.closedAt)
+
+			if got := issueCycleCount(t, reader); got != test.want {
+				t.Fatalf("issue cycle times recorded = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+// recordIssueClose delivers the same issue close twice, which must count once.
+func recordIssueClose(t *testing.T, epoch time.Time, createdAt, closedAt string) *sdkmetric.ManualReader {
+	t.Helper()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	ledger := newLedger(nil)
+
+	consumer, err := recorder.New(provider.Meter("test"), ledger, ledger,
+		slog.New(slog.DiscardHandler), recorder.WithIssueEpoch(epoch))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body, err := json.Marshal(map[string]any{
+		repositoryKey: map[string]string{fullNameKey: repositoryName},
+		actionKey:     closedState,
+		"issue": map[string]any{
+			"node_id":    "I_1",
+			"created_at": createdAt,
+			"closed_at":  closedAt,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		err = consumer.Record(t.Context(), "issues", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return reader
+}
+
+func issueCycleCount(t *testing.T, reader *sdkmetric.ManualReader) uint64 {
+	t.Helper()
+
+	var data metricdata.ResourceMetrics
+
+	err := reader.Collect(t.Context(), &data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var count uint64
+
+	for _, scope := range data.ScopeMetrics {
+		for _, measurement := range scope.Metrics {
+			histogram, ok := measurement.Data.(metricdata.Histogram[float64])
+			if measurement.Name != "github.issue.cycle_time" || !ok {
+				continue
+			}
+
+			for _, point := range histogram.DataPoints {
+				count += point.Count
+			}
+		}
+	}
+
+	return count
 }

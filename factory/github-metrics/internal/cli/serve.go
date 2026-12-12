@@ -107,7 +107,7 @@ func serve(
 		return fmt.Errorf("set up telemetry: %w", err)
 	}
 
-	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, settings.Reconcile, scope, meter, repo, log)
+	consumer, loop, client, err := newConsumers(ctx, metrics.Enabled, settings, meter, repo, log)
 	if err != nil {
 		shutdownCtx, cancel := clock.context(ctx)
 		defer cancel()
@@ -320,12 +320,13 @@ func newRecorder(
 	ledger recorder.Ledger,
 	records recorder.PushRecords,
 	log *slog.Logger,
+	issueEpoch time.Time,
 ) (worker.Recorder, error) {
 	if !exporting {
 		return noopRecorder{}, nil
 	}
 
-	consumer, err := recorder.New(meter, ledger, records, log)
+	consumer, err := recorder.New(meter, ledger, records, log, recorder.WithIssueEpoch(issueEpoch))
 	if err != nil {
 		return nil, fmt.Errorf("create recorder: %w", err)
 	}
