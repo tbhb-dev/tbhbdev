@@ -1,4 +1,0 @@
-     321 docs/spikes/a-verifier-language-checks-each-temporal-workflow/pr_workflow.dfy
-      64 docs/spikes/a-verifier-language-checks-each-temporal-workflow/seeded_bugs.dfy
-     120 docs/spikes/a-verifier-language-checks-each-temporal-workflow/self_improvement_workflow.dfy
-     505 total
