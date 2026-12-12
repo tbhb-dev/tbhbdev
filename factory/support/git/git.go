@@ -84,12 +84,14 @@ func Init(ctx context.Context, path string, who Identity, runner Runner) (*Repo,
 func Open(ctx context.Context, path string, who Identity, runner Runner) (*Repo, error) {
 	repo := &Repo{runner: runner, path: path, who: who}
 
-	if err := ctx.Err(); err != nil {
+	err := ctx.Err()
+	if err != nil {
 		return nil, gitError(ctx, "open", err.Error(), err)
 	}
 
-	if _, _, head := repositoryHead(path); head == "" {
-		if _, err := repo.run(ctx, "open", "rev-parse", "--git-dir"); err != nil {
+	if _, head := repositoryHead(path); head == "" {
+		_, err = repo.run(ctx, "open", "rev-parse", "--git-dir")
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -100,16 +102,17 @@ func Open(ctx context.Context, path string, who Identity, runner Runner) (*Repo,
 // Head returns the commit hash HEAD points at. It reads metadata afresh to
 // see external ref writes and delegates unresolved refs to Git.
 func (r *Repo) Head(ctx context.Context) (string, error) {
-	if err := ctx.Err(); err != nil {
+	err := ctx.Err()
+	if err != nil {
 		return "", gitError(ctx, "head", err.Error(), err)
 	}
 
-	common, ref, head := repositoryHead(r.path)
-	if ref == "" && head != "" {
-		return head, nil
+	common, head := repositoryHead(r.path)
+	if ref, symbolic := strings.CutPrefix(head, "ref: "); symbolic {
+		head = branchHash(common, ref)
 	}
 
-	if head = branchHash(common, ref); head != "" {
+	if head != "" {
 		return head, nil
 	}
 
@@ -118,41 +121,37 @@ func (r *Repo) Head(ctx context.Context) (string, error) {
 
 // repositoryHead recognizes the files layout for SHA-1 repositories. An empty
 // HEAD delegates discovery or ref resolution to Git.
-func repositoryHead(path string) (common, ref, head string) {
+func repositoryHead(path string) (string, string) {
 	dir := gitDirectory(path)
 	if dir == "" {
-		return "", "", ""
+		return "", ""
 	}
 
-	common = dir
+	common := dir
+	link, err := readMetadata(dir, "commondir")
 
-	link, err := os.ReadFile(filepath.Join(dir, "commondir"))
 	switch {
 	case err == nil:
 		common = metadataPath(dir, strings.TrimRight(string(link), "\r\n"))
 	case !errors.Is(err, os.ErrNotExist):
-		return "", "", ""
+		return "", ""
 	}
 
 	if !standardRepository(common) {
-		return "", "", ""
+		return "", ""
 	}
 
-	data, err := os.ReadFile(filepath.Join(dir, "HEAD"))
+	data, err := readMetadata(dir, "HEAD")
 	if err != nil {
-		return "", "", ""
+		return "", ""
 	}
 
-	head = strings.TrimSpace(string(data))
-	if ref, ok := strings.CutPrefix(head, "ref: "); ok && strings.HasPrefix(ref, "refs/heads/") {
-		return common, ref, head
+	head := strings.TrimSpace(string(data))
+	if strings.HasPrefix(head, "ref: refs/heads/") {
+		return common, head
 	}
 
-	if hash := objectID(head); hash != "" {
-		return common, "", hash
-	}
-
-	return "", "", ""
+	return common, objectID(head)
 }
 
 func gitDirectory(path string) string {
@@ -169,6 +168,7 @@ func gitDirectory(path string) string {
 	for {
 		marker := filepath.Join(dir, ".git")
 		info, markerErr := os.Stat(marker)
+
 		switch {
 		case markerErr == nil:
 			return gitMarker(dir, marker, info)
@@ -197,7 +197,7 @@ func gitMarker(dir, marker string, info os.FileInfo) string {
 		return ""
 	}
 
-	data, err := os.ReadFile(filepath.Clean(marker))
+	data, err := readMetadata(dir, ".git")
 	if err != nil {
 		return ""
 	}
@@ -219,16 +219,27 @@ func metadataPath(dir, path string) string {
 }
 
 func isDirectory(path string) bool {
-	info, err := os.Stat(path)
+	root, err := os.OpenRoot(path)
 	if err != nil {
 		return false
 	}
 
-	return info.IsDir()
+	return root.Close() == nil
+}
+
+func readMetadata(dir, name string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open Git metadata directory: %w", err)
+	}
+
+	data, readErr := root.ReadFile(name)
+
+	return data, errors.Join(readErr, root.Close())
 }
 
 func standardRepository(dir string) bool {
-	config, err := os.ReadFile(filepath.Join(dir, "config"))
+	config, err := readMetadata(dir, "config")
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
@@ -236,6 +247,7 @@ func standardRepository(dir string) bool {
 	for line := range strings.Lines(string(config)) {
 		line = strings.ToLower(strings.TrimSpace(line))
 		section := strings.TrimSpace(strings.TrimPrefix(line, "["))
+
 		if strings.HasPrefix(section, "extensions") || strings.HasPrefix(section, "include") {
 			return false
 		}
@@ -250,16 +262,12 @@ func standardRepository(dir string) bool {
 }
 
 func branchHash(common, ref string) string {
-	if ref == "" {
-		return ""
-	}
-
 	path, err := filepath.Localize(ref)
 	if err != nil {
 		return ""
 	}
 
-	data, err := os.ReadFile(filepath.Join(common, path))
+	data, err := readMetadata(common, path)
 	switch {
 	case err == nil:
 		return objectID(strings.TrimSpace(string(data)))
@@ -267,7 +275,7 @@ func branchHash(common, ref string) string {
 		return ""
 	}
 
-	data, err = os.ReadFile(filepath.Join(common, "packed-refs"))
+	data, err = readMetadata(common, "packed-refs")
 	if err != nil {
 		return ""
 	}
@@ -289,7 +297,8 @@ func objectID(text string) string {
 		return ""
 	}
 
-	if _, err := hex.DecodeString(text); err != nil {
+	_, err := hex.DecodeString(text)
+	if err != nil {
 		return ""
 	}
 
