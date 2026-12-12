@@ -193,3 +193,36 @@ def test_a_bff_web_component_without_sign_in_settings_is_refused(missing: str) -
     assert not all(partial.evaluate_expression(check) for check in checks)
     without_bff = _templar(deploy_agent_components={"api": {"app": "api"}})
     assert all(without_bff.evaluate_expression(check) for check in checks)
+
+
+def test_the_binary_is_installed_from_the_pinned_release_asset() -> None:
+    copy = _task("Install the pinned agent binary")["ansible.builtin.get_url"]
+    templar = _templar(**ROLE_DEFAULTS, **ROLE_VARS)
+    version = ROLE_DEFAULTS["deploy_agent_version"]
+    assert templar.template(trust_as_template(copy["url"])) == (
+        "https://github.com/tbhb-dev/tbhbdev/releases/download/"
+        f"factory/deploy/v{version}/tbhbdev-deploy_linux_amd64"
+    )
+    dest = templar.template(trust_as_template(copy["dest"]))
+    assert dest == ROLE_VARS["deploy_agent_binary"]
+    assert templar.template(trust_as_template(copy["checksum"])) == (
+        f"sha256:{ROLE_DEFAULTS['deploy_agent_sha256']}"
+    )
+    assert len(ROLE_DEFAULTS["deploy_agent_sha256"]) == 64
+    assert (copy["owner"], copy["group"], copy["mode"]) == ("root", "root", "0755")
+    assert _task("Install the pinned agent binary")["notify"] == (
+        "Restart the deploy agent"
+    )
+
+
+def test_the_binary_is_installed_before_the_agent_starts() -> None:
+    names = [task["name"] for task in MAIN]
+    assert names.index("Install the pinned agent binary") < names.index(
+        "Apply the queued restart before the start task"
+    )
+    handlers = LOADER.load_from_file(
+        str(ROLE / "handlers/main.yml"), trusted_as_template=True
+    )
+    assert [h["name"] for h in handlers] == ["Restart the deploy agent"]
+    restart = handlers[0]["ansible.builtin.systemd_service"]
+    assert restart["name"] == "{{ deploy_agent_unit }}"

@@ -4,3 +4,7 @@ deploy_agent_listen: 127.0.0.1:8090
 deploy_agent_run: true
 # File name under compose/.secrets to its content, owner, group and mode.
 deploy_agent_secrets: {}
+# The factory/deploy release to install. Change both together: the sha256 of
+# tbhbdev-deploy_linux_amd64 comes from the release's .sha256 asset.
+deploy_agent_version: 0.1.2
+deploy_agent_sha256: d8c1b458df24943cc4ca20b8fc498f6bfb2e90383726bc0fd1a1de923121f9dd

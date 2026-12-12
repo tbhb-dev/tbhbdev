@@ -101,6 +101,20 @@
   loop_control:
     label: "{{ item.key }}"
 
+# The checksum pins the asset, so a changed asset fails the download. A changed
+# binary queues the restart of the agent unit and no other unit.
+- name: Install the pinned agent binary
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/tbhb-dev/tbhbdev/releases/download/factory/deploy/v{{ deploy_agent_version
+      }}/tbhbdev-deploy_linux_amd64
+    dest: "{{ deploy_agent_binary }}"
+    checksum: "sha256:{{ deploy_agent_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart the deploy agent
+
 - name: Render the agent configuration
   ansible.builtin.template:
     src: config.json.j2

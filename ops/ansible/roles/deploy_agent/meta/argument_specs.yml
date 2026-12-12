@@ -5,7 +5,8 @@ argument_specs:
     description:
       - >-
         Writes the agent's config.json, one Compose file per component copied from ops/apps, and
-        the systemd unit, then enables and starts the unit. The agent binary is installed elsewhere.
+        the systemd unit, installs the agent binary from a pinned release asset, then enables and starts
+        the unit.
     options:
       deploy_agent_environment:
         type: str
@@ -24,6 +25,15 @@ argument_specs:
         required: false
         default: 127.0.0.1:8090
         description: Address and port for GET /v1/applied.
+      deploy_agent_version:
+        type: str
+        required: false
+        default: 0.1.2
+        description: factory/deploy release whose linux/amd64 asset the role installs, without the v.
+      deploy_agent_sha256:
+        type: str
+        required: false
+        description: sha256 of that release's tbhbdev-deploy_linux_amd64. Change it with the version.
       deploy_agent_run:
         type: bool
         required: false
