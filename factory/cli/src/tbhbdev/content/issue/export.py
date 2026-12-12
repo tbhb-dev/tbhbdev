@@ -10,7 +10,7 @@ lazy from collections.abc import Callable
 from tbhbdev import adr_decision_trail
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.journal import IssueJournal
-from tbhbdev.content.issue.read import _ISSUE_FIELDS, _GitHubReader
+from tbhbdev.content.issue.read import _GitHubReader
 from tbhbdev.content.issue.read_graphql import inline_connection, inline_fields
 from tbhbdev.content.model import Refused
 
@@ -86,7 +86,6 @@ def _run(args: argparse.Namespace) -> Json:
     start = journal.watermark()
     reader = _GitHubReader()
     fields = inline_fields(
-        _ISSUE_FIELDS,
         ("notes", "relations"),
         extra=(
             inline_connection("timelineItems", _TRANSITIONS, options=_TRANSITION_TYPES),

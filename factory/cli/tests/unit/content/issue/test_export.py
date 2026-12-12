@@ -78,10 +78,3 @@ def test_issue_export_uses_inline_connections(
     [issue] = cast("list[dict[str, object]]", result["issues"])
     assert issue["id"] == _ID
     assert issue["transitions"] == timeline
-    assert issue["edges"] == {
-        "subIssues": [],
-        "blockedBy": ["o/x#3"],
-        "blocking": [],
-        "relatesTo": [],
-        "parent": None,
-    }

@@ -1,8 +1,7 @@
-"""GraphQL query helpers, filtering, and missing org ID assignment."""
+"""GraphQL query helpers and missing org ID assignment."""
 
-from contextlib import suppress
 from typing import TYPE_CHECKING, cast
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content.model import Refused
@@ -13,6 +12,20 @@ if TYPE_CHECKING:
     from tbhbdev.content.issue_client import Client
     from tbhbdev.support.json import Json
 
+_FIELD_TYPES = {
+    "Text": "text: value",
+    "Number": "number: value",
+    "Date": "date: value",
+    "SingleSelect": "selected: name",
+    "MultiSelect": "multi: value",
+}
+_FIELD_NAMES = " ".join(f"... on IssueField{kind} {{ name }}" for kind in _FIELD_TYPES)
+FIELD_VALUES = " ".join(
+    f"... on IssueField{kind}Value {{ {value} field {{ {_FIELD_NAMES} }} }}"
+    for kind, value in _FIELD_TYPES.items()
+)
+ENDPOINT = "number repository { nameWithOwner }"
+RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
 _ORG_ID_FIELDS_QUERY = (
     "query($owner: String!) { organization(login: $owner) "
     "{ issueFields(first: 50) { nodes { ... on IssueFieldText { id name } } } } }"
@@ -22,23 +35,6 @@ _SET_ORG_FIELD_MUTATION = (
     "setIssueFieldValue(input: {issueId: $issue, issueFields: $fields}) "
     "{ issue { id } } }"
 )
-ENDPOINT = "number repository { nameWithOwner }"
-RELATIONS = ("subIssues", "blockedBy", "blocking", "relatesTo")
-
-
-def at(value: object, *path: str) -> object:
-    """Walk nested dicts by key, returning None when any step is missing."""
-    for key in path:
-        value = value.get(key) if isinstance(value, dict) else None
-    return value
-
-
-def parse_uuid(value: object) -> str | None:
-    """Return a canonical UUID string, or None when invalid."""
-    if isinstance(value, str):
-        with suppress(ValueError):
-            return str(UUID(value.strip()))
-    return None
 
 
 def inline_connection(
@@ -51,15 +47,23 @@ def inline_connection(
     )
 
 
+ISSUE_FIELDS = " ".join(
+    [
+        "id number title body state issueType { name } updatedAt lastEditedAt",
+        inline_connection("issueFieldValues", FIELD_VALUES, first=20),
+        inline_connection("labels", "name"),
+    ]
+)
+
+
 def inline_fields(
-    base_fields: str,
     sections: Sequence[str],
     filters: Mapping[str, str] | None = None,
     *,
     extra: Sequence[str] = (),
 ) -> str:
     """Build the Issue GraphQL field list for the requested sections and filters."""
-    parts = [base_fields]
+    parts = [ISSUE_FIELDS]
     active_filters = filters or {}
     if ({"notes", "runs"} & set(sections)) or ({"run", "pr"} & set(active_filters)):
         parts.append(inline_connection("comments", "id body updatedAt"))
@@ -70,47 +74,6 @@ def inline_fields(
         )
     parts.extend(extra)
     return " ".join(parts)
-
-
-def matches_filters(row: Json, filters: Mapping[str, str]) -> bool:
-    """Return whether a hydrated issue row satisfies every active CLI filter."""
-    query = f"{row['title']}\n{row['body']}\n{at(row, 'fields', 'Name') or ''}"
-    prs = cast("list[str]", row.get("pull_requests", []))
-    values = {
-        "state": [row["state"]],
-        "type": [row.get("type")],
-        "status": [at(row, "fields", "Work status")],
-        "priority": [at(row, "fields", "Priority")],
-        "label": cast("list[str]", row.get("labels", [])),
-        "run": cast("list[str]", row.get("runs", [])),
-        "pr": prs + [pr.rpartition("#")[2] for pr in prs],
-    }
-    return all(
-        value.casefold() in query.casefold()
-        if key == "query"
-        else any(
-            value.casefold() == str(candidate).casefold()
-            for candidate in values[key]
-            if candidate is not None
-        )
-        for key, value in filters.items()
-    )
-
-
-def resolve_reference(rows: list[Json], reference: str) -> list[Json]:
-    """Match rows by UUID, Name, or alias."""
-    if identifier := parse_uuid(reference):
-        return [
-            row
-            for row in rows
-            if (row.get("id") or parse_uuid(at(row, "fields", "ID"))) == identifier
-        ]
-    return [
-        row
-        for row in rows
-        if reference == at(row, "fields", "Name")
-        or reference in cast("list[str]", at(row, "fields", "aliases") or [])
-    ]
 
 
 def assign_org_id(
@@ -124,8 +87,11 @@ def assign_org_id(
     owner = repo.split("/", 1)[0]
     if owner not in cache:
         response = fetch(_ORG_ID_FIELDS_QUERY, {"owner": owner})
-        nodes = at(response, "data", "organization", "issueFields", "nodes")
-        field_id = next(
+        data = response.get("data")
+        org = data.get("organization") if isinstance(data, dict) else None
+        issue_fields = org.get("issueFields") if isinstance(org, dict) else None
+        nodes = issue_fields.get("nodes") if isinstance(issue_fields, dict) else None
+        cache[owner] = next(
             (
                 node["id"]
                 for node in (
@@ -137,7 +103,6 @@ def assign_org_id(
             ),
             None,
         )
-        cache[owner] = field_id
     field_id = cache[owner]
     if field_id is None:
         return None

@@ -5,30 +5,25 @@ import json
 import os
 import re
 import sys
+from contextlib import suppress
 from typing import TYPE_CHECKING, cast
+from uuid import UUID
 
 from tbhbdev.content.issue.read_graphql import (
     ENDPOINT as _ENDPOINT,
+)
+from tbhbdev.content.issue.read_graphql import (
+    FIELD_VALUES as _FIELD_VALUES,
+)
+from tbhbdev.content.issue.read_graphql import (
+    ISSUE_FIELDS as _ISSUE_FIELDS,
 )
 from tbhbdev.content.issue.read_graphql import (
     RELATIONS as _RELATIONS,
 )
 from tbhbdev.content.issue.read_graphql import (
     assign_org_id,
-    inline_connection,
     inline_fields,
-)
-from tbhbdev.content.issue.read_graphql import (
-    at as _at,
-)
-from tbhbdev.content.issue.read_graphql import (
-    matches_filters as _matches,
-)
-from tbhbdev.content.issue.read_graphql import (
-    parse_uuid as _uuid,
-)
-from tbhbdev.content.issue.read_graphql import (
-    resolve_reference as _resolve_reference,
 )
 from tbhbdev.content.issue.read_snapshot import (
     SnapshotReadOps,
@@ -57,26 +52,7 @@ _REPOSITORY = (
     " repository(owner: $owner, name: $name) { %s } }"
 )
 _NODE = "query($id: ID!%s) { node(id: $id) { ... on Issue { %s } } }"
-_FIELD_TYPES = {
-    "Text": "text: value",
-    "Number": "number: value",
-    "Date": "date: value",
-    "SingleSelect": "selected: name",
-    "MultiSelect": "multi: value",
-}
-_FIELD_NAMES = " ".join(f"... on IssueField{kind} {{ name }}" for kind in _FIELD_TYPES)
-_FIELD_VALUES = " ".join(
-    f"... on IssueField{kind}Value {{ {value} field {{ {_FIELD_NAMES} }} }}"
-    for kind, value in _FIELD_TYPES.items()
-)
 _FIELD_KEYS = ("text", "number", "date", "selected", "multi")
-_ISSUE_FIELDS = " ".join(
-    [
-        "id number title body state issueType { name } updatedAt lastEditedAt",
-        inline_connection("issueFieldValues", _FIELD_VALUES, first=20),
-        inline_connection("labels", "name"),
-    ]
-)
 _REPO = r"[a-z0-9-]+/[a-z0-9_.-]+"
 _RUN_REF = re.compile(
     rf"(?:https://github\.com/{_REPO}/actions/runs/|\brun +)([0-9]+)\b", re.IGNORECASE
@@ -112,6 +88,19 @@ def add_live_read_flags(
 def qualified_ref(source: str) -> IssueRef | None:
     if match := _REFERENCE.fullmatch(source):
         return IssueRef(match["owner"], match["repo"], int(match["number"]))
+    return None
+
+
+def _at(value: object, *path: str) -> object:
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def _uuid(value: object) -> str | None:
+    if isinstance(value, str):
+        with suppress(ValueError):
+            return str(UUID(value.strip()))
     return None
 
 
@@ -332,6 +321,45 @@ class _GitHubReader:
         return rows
 
 
+def _matches(row: Json, filters: Mapping[str, str]) -> bool:
+    query = f"{row['title']}\n{row['body']}\n{_at(row, 'fields', 'Name') or ''}"
+    prs = cast("list[str]", row.get("pull_requests", []))
+    values = {
+        "state": [row["state"]],
+        "type": [row.get("type")],
+        "status": [_at(row, "fields", "Work status")],
+        "priority": [_at(row, "fields", "Priority")],
+        "label": cast("list[str]", row.get("labels", [])),
+        "run": cast("list[str]", row.get("runs", [])),
+        "pr": prs + [pr.rpartition("#")[2] for pr in prs],
+    }
+    return all(
+        value.casefold() in query.casefold()
+        if key == "query"
+        else any(
+            value.casefold() == str(candidate).casefold()
+            for candidate in values[key]
+            if candidate is not None
+        )
+        for key, value in filters.items()
+    )
+
+
+def _resolve_reference(rows: list[Json], reference: str) -> list[Json]:
+    if identifier := _uuid(reference):
+        return [
+            row
+            for row in rows
+            if (row.get("id") or _uuid(_at(row, "fields", "ID"))) == identifier
+        ]
+    return [
+        row
+        for row in rows
+        if reference == _at(row, "fields", "Name")
+        or reference in cast("list[str]", _at(row, "fields", "aliases") or [])
+    ]
+
+
 def _read_github_issues(
     repos: Sequence[str],
     reference: IssueRef | str | None,
@@ -340,7 +368,7 @@ def _read_github_issues(
 ) -> tuple[list[Json], list[str]]:
     """Read visible GitHub issues and report any gaps in the result."""
     reader = _GitHubReader()
-    fields = inline_fields(_ISSUE_FIELDS, sections, filters)
+    fields = inline_fields(sections, filters)
     rows = reader.summaries(repos, reference, fields=fields)
     if isinstance(reference, str):
         rows = _resolve_reference(rows, reference)

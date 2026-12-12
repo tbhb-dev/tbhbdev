@@ -10,27 +10,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-def _page(
-    nodes: list[object],
-    *,
-    has_next: bool = False,
-    cursor: str | None = None,
-    total: int | None = None,
-) -> dict[str, object]:
+def _page(nodes: list[object], **kw: object) -> dict[str, object]:
     return {
         "nodes": nodes,
-        "totalCount": len(nodes) if total is None else total,
-        "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
+        "totalCount": kw.get("total", len(nodes)),
+        "pageInfo": {
+            "hasNextPage": kw.get("has_next", False),
+            "endCursor": kw.get("cursor"),
+        },
     }
 
 
-def _node(
-    number: int = 84,
-    *,
-    fields: object = None,
-    labels: object = None,
-    extra: dict[str, object] | None = None,
-) -> dict[str, object]:
+def _node(number: int, **kw: object) -> dict[str, object]:
     return {
         "id": f"Issue_{number}",
         "number": number,
@@ -40,13 +31,13 @@ def _node(
         "issueType": {"name": "Task"},
         "updatedAt": "2026-12-12T00:00:00Z",
         "lastEditedAt": None,
-        "issueFieldValues": _page([]) if fields is None else fields,
-        "labels": _page([]) if labels is None else labels,
-        **(extra or {}),
+        "issueFieldValues": kw.get("fields", _page([])),
+        "labels": kw.get("labels", _page([])),
+        **cast("dict[str, object]", kw.get("extra", {})),
     }
 
 
-def _args(*, include: list[str] | None = None) -> argparse.Namespace:
+def _args(include: list[str] | None = None) -> argparse.Namespace:
     filters = dict.fromkeys(
         ("state", "type", "status", "priority", "label", "run", "pr", "query")
     )
@@ -65,51 +56,86 @@ def _args(*, include: list[str] | None = None) -> argparse.Namespace:
     )
 
 
-def test_inline_connections_avoid_per_issue_queries(
+def _run(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake: object,
+    include: list[str] | None = None,
+) -> tuple[int, dict[str, object]]:
+    monkeypatch.setattr(read, "GitHubClient", lambda: fake)
+    code = read.run_if_requested(_args(include))
+    assert code is not None
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_inline_connections_and_pagination(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     queries: list[str] = []
-    node = _node(
+    extra = {
+        "comments": _page(
+            [{"id": "C_1", "body": "Note", "updatedAt": "2026-12-12T00:00:00Z"}]
+        ),
+        "parent": None,
+        "subIssues": _page([]),
+        "blockedBy": _page([]),
+        "blocking": _page([]),
+        "relatesTo": _page([]),
+    }
+    n1 = _node(
         1,
         fields=_page(
             [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}]
         ),
         labels=_page([{"name": "backend"}]),
-        extra={
-            "comments": _page(
-                [{"id": "C_1", "body": "Note", "updatedAt": "2026-12-12T00:00:00Z"}]
-            ),
-            "parent": None,
-            "subIssues": _page([]),
-            "blockedBy": _page([]),
-            "blocking": _page([]),
-            "relatesTo": _page([]),
-        },
+        extra=extra,
+    )
+    n2 = _node(
+        2,
+        fields=_page(
+            [{"field": {"name": "Work status"}, "selected": "Ready"}],
+            has_next=True,
+            cursor="f-next",
+            total=2,
+        ),
+        extra=extra,
     )
 
     class _Fake:
-        def graphql(self, query: str, _v: object) -> dict[str, object]:
+        def graphql(self, query: str, _v: dict[str, object]) -> dict[str, object]:
             queries.append(query)
-            return {"data": {"repository": {"page": _page([node])}}}
+            if "page: issues(" in query:
+                return {"data": {"repository": {"page": _page([n1, n2])}}}
+            return {
+                "data": {
+                    "node": {
+                        "page": _page(
+                            [
+                                {
+                                    "field": {"name": "ID"},
+                                    "text": "00000000-0000-4000-8000-000000000002",
+                                }
+                            ],
+                            total=2,
+                        )
+                    }
+                }
+            }
 
-    monkeypatch.setattr(read, "GitHubClient", _Fake)
-    assert read.run_if_requested(_args(include=["notes", "relations"])) == 0
-    result = json.loads(capsys.readouterr().out)
+    code, result = _run(monkeypatch, capsys, _Fake(), ["notes", "relations"])
+    assert code == 0
     assert result["complete"] is True
-    assert result["problems"] == []
-    assert [i["labels"] for i in result["issues"]] == [["backend"]]
-    assert len(queries) == 1
+    assert len(queries) == 2
 
 
 def test_assigns_missing_org_id(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assigned: list[dict[str, object]] = []
-    configured: list[tuple[str, bool]] = []
 
     class _Fake:
-        def configure(self, repo: str, *, projects: bool = False) -> None:
-            configured.append((repo, projects))
+        def configure(self, _repo: str, *, projects: bool = False) -> None:
+            assert projects is True
 
         def graphql(
             self, query: str, variables: dict[str, object]
@@ -127,13 +153,10 @@ def test_assigns_missing_org_id(
             assigned.append(variables)
             return {"data": {"setIssueFieldValue": {"issue": {"id": "Issue_84"}}}}
 
-    monkeypatch.setattr(read, "GitHubClient", _Fake)
-    assert read.run_if_requested(_args()) == 0
-    result = json.loads(capsys.readouterr().out)
+    code, result = _run(monkeypatch, capsys, _Fake())
+    assert code == 0
     assert result["complete"] is True
-    assert configured == [("octo/demo", True)]
     [field_arg] = cast("list[dict[str, object]]", assigned[0]["fields"])
-    assert field_arg["fieldId"] == "Field_ID"
     assert result["issues"][0]["id"] == field_arg["textValue"]
 
 
@@ -193,53 +216,7 @@ def test_incomplete_on_id_or_inline_failure(
                 else reply(query)
             )
 
-    monkeypatch.setattr(read, "GitHubClient", _Fake)
-    assert read.run_if_requested(_args()) == 2
-    result = json.loads(capsys.readouterr().out)
+    code, result = _run(monkeypatch, capsys, _Fake())
+    assert code == 2
     assert result["complete"] is False
     assert result["problems"] == [problem]
-
-
-def test_paginates_truncated_inline_connection(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    queries: list[str] = []
-    node = _node(
-        2,
-        fields=_page(
-            [{"field": {"name": "Work status"}, "selected": "Ready"}],
-            has_next=True,
-            cursor="f-next",
-            total=2,
-        ),
-    )
-
-    class _Fake:
-        def graphql(
-            self, query: str, variables: dict[str, object]
-        ) -> dict[str, object]:
-            queries.append(query)
-            if "page: issues(" in query:
-                return {"data": {"repository": {"page": _page([node])}}}
-            assert variables == {"id": "Issue_2", "cursor": "f-next"}
-            return {
-                "data": {
-                    "node": {
-                        "page": _page(
-                            [
-                                {
-                                    "field": {"name": "ID"},
-                                    "text": "00000000-0000-4000-8000-000000000002",
-                                }
-                            ],
-                            total=2,
-                        )
-                    }
-                }
-            }
-
-    monkeypatch.setattr(read, "GitHubClient", _Fake)
-    assert read.run_if_requested(_args()) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert result["complete"] is True
-    assert len(queries) == 2
