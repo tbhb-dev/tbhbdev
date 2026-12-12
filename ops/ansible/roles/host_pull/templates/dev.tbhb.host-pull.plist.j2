@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.tbhb.host-pull</string>
+    <key>UserName</key>
+    <string>{{ host_pull_account | e }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/lockf</string>
+        <string>-t</string>
+        <string>0</string>
+        <string>{{ host_pull_state_dir | e }}/run.lock</string>
+        <string>{{ host_pull_wrapper_dir | e }}/host-pull</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+{% for key, value in {
+    'PATH': host_pull_macos_path,
+    'HOST_PULL_NAME': ansible_facts.hostname,
+    'HOST_PULL_REPO': host_pull_repo,
+    'HOST_PULL_REF': host_pull_ref,
+    'HOST_PULL_PLAYBOOK': host_pull_playbook,
+    'HOST_PULL_VARS': host_pull_vars_file,
+    'HOST_PULL_CHECK': '1' if host_pull_check else '0',
+    'HOST_PULL_CHECKOUT': host_pull_state_dir ~ '/checkout',
+    'HOST_PULL_LOG': '/var/log/host-pull/host-pull.jsonl',
+    'GNUPGHOME': host_pull_state_dir ~ '/gnupg',
+}.items() %}
+        <key>{{ key }}</key>
+        <string>{{ value | e }}</string>
+{% endfor %}
+    </dict>
+    <key>StartInterval</key>
+    <integer>3600</integer>
+</dict>
+</plist>

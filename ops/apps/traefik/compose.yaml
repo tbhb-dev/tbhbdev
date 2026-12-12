@@ -48,8 +48,7 @@ services:
     cpus: 1.0
     pids_limit: 128
     runtime: runc
-    # `api` is the API project's own network: its deploy receiver refuses external
-    # networks, so Traefik joins the API's network to reach `api:8080`.
+    # Traefik joins the API project's default network to reach `api:8080`.
     networks: [default, web-ingress, api]
     # The entrypoint listens on 8443 so the container needs no capability.
     ports:

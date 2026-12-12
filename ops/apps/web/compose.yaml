@@ -6,6 +6,7 @@ name: web
 services:
   web:
     image: &web-image ${IMAGE:?Set IMAGE to the web image pinned by SHA-256 digest}
+    ports: ["127.0.0.1:18082:3000"]
     entrypoint: [/bin/busybox]
     command: [httpd, -f, -p3000, -h/srv/dist]
     depends_on:

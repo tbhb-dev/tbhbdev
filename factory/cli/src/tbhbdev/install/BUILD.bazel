@@ -105,6 +105,7 @@ cli_py_library(
     deps = [
         ":codex",
         ":files",
+        ":hooks",
         ":model",
         ":settings",
     ],

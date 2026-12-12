@@ -7,4 +7,6 @@ galaxy_info:
   platforms:
     - name: Ubuntu
       versions: [resolute]
+    - name: MacOSX
+      versions: [all]
 dependencies: []

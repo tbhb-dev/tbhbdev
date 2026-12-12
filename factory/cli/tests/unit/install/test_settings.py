@@ -34,7 +34,7 @@ def test_config_paths() -> None:
 MINE = {"type": "command", "command": hooks.command("old")}
 
 
-THEIRS = {"type": "command", "command": "their-hook"}
+THEIRS: JSON = {"type": "command", "command": "their-hook"}
 
 
 def test_strip_ours() -> None:
@@ -142,6 +142,28 @@ def test_merge_antigravity_replaces_managed_groups_and_keeps_user_groups() -> No
     merged = settings.merged_config("antigravity", config)
     assert merged == {**user, **hooks.agy_hooks()}
     assert settings.merged_config("antigravity", merged) == merged
+
+
+def test_merge_antigravity_removes_only_the_managed_memory_hook() -> None:
+    stale = hooks.handler("guard memory antigravity", program="tbhbdev-next")
+    user_event = {"SessionStart": [THEIRS]}
+    matcher = "run_command"
+    key = "tbhbdev-memory"
+    config: JSON = {
+        key: {**user_event, "PreToolUse": [hooks.group(matcher, stale, THEIRS)]},
+    }
+    merged = settings.merged_config("antigravity", config, memory_program=None)
+    assert merged[key] == {**user_event, "PreToolUse": [hooks.group(matcher, THEIRS)]}
+    assert settings.merged_config("antigravity", merged, memory_program=None) == merged
+
+    config[key] = {**user_event, "PreToolUse": [hooks.group(matcher, stale)]}
+    assert settings.merged_config("antigravity", config, memory_program=None)[key] == (
+        user_event
+    )
+    config[key] = user_event
+    assert settings.merged_config("antigravity", config, memory_program=None)[key] == (
+        user_event
+    )
 
 
 def test_merged_config_per_harness() -> None:

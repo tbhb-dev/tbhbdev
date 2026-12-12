@@ -27,7 +27,7 @@ type: Reference
 | `GH_ENTERPRISE_TOKEN` | `Dropped (filtered)` | `dropped` | sensitive token | unset | repo bootstrap | none | No (raw) | dropped |
 | `GH_HOST` | `Dropped (filtered)` | `dropped` | host | unset | repo bootstrap | none | No | dropped |
 | `GH_REPO` | `github.repo` | `setting` | repository selector | discover from Git | pr | `environment` | No | active |
-| `GH_TOKEN` | `runtime.github_token` | `runtime` | sensitive token | issues App credential when no job token | issue write | `environment` | No (raw) | active |
+| `GH_TOKEN` | `runtime.github_token` | `runtime` | sensitive token | issues App credential for issue writes | issue write, release draft | `environment` | No (raw) | active |
 | `GITHUB_ACTIONS` | `runtime.github_actions` | `runtime` | literal true marker | off | issue write | `environment` | No | active |
 | `GITHUB_ENTERPRISE_TOKEN` | `Dropped (filtered)` | `dropped` | sensitive token | unset | repo bootstrap | none | No (raw) | dropped |
 | `GITHUB_TOKEN` | `Dropped (filtered)` | `dropped` | sensitive token | unset | repo bootstrap, issue write | none | No (raw) | dropped |
