@@ -1277,8 +1277,9 @@ groups:
         annotations:
           summary: Fewer than 2 NATS voters have answered for 5 minutes.
           description: >-
-            JetStream needs two of its three voters. Check which voters pass
-            their health check and restore one at once.
+            JetStream needs two of its three voters. The count uses each
+            voter's meta group health, which ignores stream catch-up. Check
+            which voters pass it and restore one at once.
         data:
           - refId: A
             datasourceUid: mimir
@@ -1287,8 +1288,8 @@ groups:
               refId: A
               instant: true
               expr: >-
-                count((gnatsd_healthz_status{job="nats"} == 0
-                  and time() - timestamp(gnatsd_healthz_status{job="nats"}) < 90)
+                count((gnatsd_healthz_js_server_only_status{job="nats"} == 0
+                  and time() - timestamp(gnatsd_healthz_js_server_only_status{job="nats"}) < 90)
                   and on (host_name) (jetstream_server_jetstream_disabled{job="nats"} == 0
                   and time() - timestamp(jetstream_server_jetstream_disabled{job="nats"}) < 90))
                 or vector(0)

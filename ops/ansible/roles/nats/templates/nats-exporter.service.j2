@@ -6,7 +6,7 @@ After=nats.service
 
 [Service]
 User={{ nats_user }}
-ExecStart={{ nats_exporter_binary }} -addr 127.0.0.1 -port {{ nats_exporter_port }} -varz -healthz -jsz=all http://127.0.0.1:{{ nats_monitor_port }}
+ExecStart={{ nats_exporter_binary }} -addr 127.0.0.1 -port {{ nats_exporter_port }} -varz -healthz -healthz_js_server_only -jsz=all http://127.0.0.1:{{ nats_monitor_port }}
 Restart=on-failure
 NoNewPrivileges=true
 ProtectSystem=strict

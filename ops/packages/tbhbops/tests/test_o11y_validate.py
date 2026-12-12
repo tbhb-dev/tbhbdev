@@ -544,11 +544,14 @@ def nats_rule(uid: str) -> dict[str, Any]:
 def test_nats_rules_report_a_down_server_and_lost_quorum() -> None:
     down = nats_rule("nats-node-down")
     quorum = nats_rule("nats-quorum-lost")
-    for rule, comparison in ((down, "gt"), (quorum, "lt")):
+    for rule, comparison, metric in (
+        (down, "gt", "gnatsd_healthz_status"),
+        (quorum, "lt", "gnatsd_healthz_js_server_only_status"),
+    ):
         query, threshold = rule["data"]
         expr = " ".join(query["model"]["expr"].split())
         assert (rule["for"], rule["noDataState"]) == ("5m", "Alerting")
-        assert 'gnatsd_healthz_status{job="nats"}' in expr
+        assert f'{metric}{{job="nats"}}' in expr
         assert "time() - timestamp(" in expr
         assert "< 90" in expr
         assert query["datasourceUid"] == "mimir"
@@ -562,6 +565,9 @@ def test_nats_rules_report_a_down_server_and_lost_quorum() -> None:
         quorum_query["model"]["expr"].split()
     )
     assert quorum_threshold["model"]["conditions"][0]["evaluator"]["params"] == [2]
+    assert 'gnatsd_healthz_status{job="nats"}' not in " ".join(
+        quorum_query["model"]["expr"].split()
+    )
 
 
 def test_removed_gateway_alert_is_deleted_from_provisioned_groups() -> None:
