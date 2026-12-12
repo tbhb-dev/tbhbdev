@@ -107,43 +107,39 @@ func issue(title, version string) string {
 func TestCreateSendsTheIssue(t *testing.T) {
 	t.Parallel()
 
-	srv := newRig(t, http.StatusOK)
+	for _, row := range []struct {
+		name, issueType, want string
+	}{
+		{"untyped", "", "{\"title\":\"t\",\"body\":\"body\"}\n"},
+		{"typed", "Decision", "{\"title\":\"t\",\"body\":\"body\",\"type\":\"Decision\"}\n"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 
-	ref := contentports.Ref{Owner: "o", Repo: "n", Number: 0}
+			srv := newRig(t, http.StatusOK)
 
-	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "", Base: "", Tag: "", IssueType: "", Op: contentports.OpIssue, Ref: ref, Seen: [32]byte{},
-	}
+			payload := contentports.Payload{
+				Title:     "t",
+				Body:      "body",
+				Head:      "",
+				Base:      "",
+				Tag:       "",
+				IssueType: row.issueType,
+				Op:        contentports.OpIssue,
+				Ref:       contentports.Ref{Owner: "o", Repo: "n", Number: 0},
+				Seen:      [32]byte{},
+			}
 
-	got, err := srv.client.Write(t.Context(), payload)
-	if err != nil {
-		t.Fatal(err)
-	}
+			got, err := srv.client.Write(t.Context(), payload)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	sent := srv.sentSnapshot()["POST /repos/o/n/issues"]
-	if got.Number != 7 || sent != "{\"title\":\"t\",\"body\":\"body\"}\n" {
-		t.Fatalf("sent = %q, result = %+v", sent, got)
-	}
-}
-
-func TestCreateSendsTheIssueType(t *testing.T) {
-	t.Parallel()
-
-	srv := newRig(t, http.StatusOK)
-
-	payload := contentports.Payload{
-		Title: "t", Body: "body", Head: "", Base: "", Tag: "", IssueType: "Decision", Op: contentports.OpIssue,
-		Ref: contentports.Ref{Owner: "o", Repo: "n", Number: 0}, Seen: [32]byte{},
-	}
-
-	_, err := srv.client.Write(t.Context(), payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	sent := srv.sentSnapshot()["POST /repos/o/n/issues"]
-	if want := "{\"title\":\"t\",\"body\":\"body\",\"type\":\"Decision\"}\n"; sent != want {
-		t.Fatalf("sent = %q, want %q", sent, want)
+			sent := srv.sentSnapshot()["POST /repos/o/n/issues"]
+			if got.Number != 7 || sent != row.want {
+				t.Fatalf("sent = %q, result = %+v, want %q", sent, got, row.want)
+			}
+		})
 	}
 }
 
@@ -251,7 +247,15 @@ func TestNumberedWritesSendWhenTheTargetIsUnchanged(t *testing.T) {
 			}
 
 			payload := contentports.Payload{
-				Title: "t2", Body: "b2", Head: "", Base: "", Tag: "", IssueType: "", Op: scenario.op, Ref: ref, Seen: target.Snapshot,
+				Title:     "t2",
+				Body:      "b2",
+				Head:      "",
+				Base:      "",
+				Tag:       "",
+				IssueType: "",
+				Op:        scenario.op,
+				Ref:       ref,
+				Seen:      target.Snapshot,
 			}
 
 			got, err := srv.client.Write(t.Context(), payload)

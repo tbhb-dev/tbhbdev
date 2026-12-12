@@ -181,9 +181,13 @@ func payloadOf(sealed write.Sealed, head, base, issueType string) contentports.P
 			Base:      "",
 			Tag:       "",
 			IssueType: "",
-			Ref:       contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
-			Seen:      sealed.Seen(),
-			Op:        contentports.OpComment,
+			Ref: contentports.Ref{
+				Owner:  reference.Repo.Owner,
+				Repo:   reference.Repo.Name,
+				Number: reference.Number,
+			},
+			Seen: sealed.Seen(),
+			Op:   contentports.OpComment,
 		}
 	}
 

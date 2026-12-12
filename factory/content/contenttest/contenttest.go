@@ -63,7 +63,11 @@ func Seal(t *testing.T, transport write.Transport, path, body string) write.Seal
 	}
 	target := ref.Ref{Kind: ref.File, Repo: ref.Repo{Owner: "", Name: ""}, ID: "", Commit: "", Path: path, Number: 0}
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
-	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, IssueType: ""}
+	options := write.ApplyOptions{
+		Expect:    write.Expect{Version: nil, Digest: [32]byte{}},
+		LockHeld:  false,
+		IssueType: "",
+	}
 
 	sealed, err := writer.Apply(t.Context(), target, patch, options)
 	if err != nil {

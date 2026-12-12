@@ -117,7 +117,11 @@ func (d Deps) sender(dryRun bool, entry ...kind.Kind) (write.Sender, error) {
 // send runs patch through sender and reports the result: the sealed text for a dry run, or the
 // pull request that was written.
 func (d Deps) send(ctx context.Context, sender write.Sender, pull ref.Ref, patch edit.Patch) error {
-	options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, IssueType: ""}
+	options := write.ApplyOptions{
+		Expect:    write.Expect{Version: nil, Digest: [32]byte{}},
+		LockHeld:  false,
+		IssueType: "",
+	}
 
 	sealed, err := sender.Send(ctx, pull, patch, options)
 	if err != nil {
@@ -229,7 +233,11 @@ func createCommand(ctx context.Context, deps Deps) *cobra.Command {
 		sender.Transport = numbered{Courier: deps.Open(head, base), number: &created}
 		patch := edit.Patch{Title: nil, Body: &text, Record: nil, Meta: nil, Sections: nil}
 
-		options := write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false, IssueType: ""}
+		options := write.ApplyOptions{
+			Expect:    write.Expect{Version: nil, Digest: [32]byte{}},
+			LockHeld:  false,
+			IssueType: "",
+		}
 
 		sealed, err := sender.Send(ctx, pull, patch, options)
 		if err != nil {

@@ -26,12 +26,14 @@ import (
 
 // world is the live issue, the courier, and the checks. It records what the courier received.
 const (
-	flagRepo   = "--repo"
-	flagNumber = "--number"
-	cmdCreate  = "create"
-	cmdEdit    = "edit"
-	cmdComment = "comment"
-	testRepo   = "o/r"
+	flagRepo     = "--repo"
+	flagNumber   = "--number"
+	cmdCreate    = "create"
+	cmdEdit      = "edit"
+	cmdComment   = "comment"
+	testRepo     = "o/r"
+	typeDecision = "Decision"
+	typeRequest  = "Request"
 )
 
 type world struct {
@@ -227,7 +229,7 @@ const (
 
 func decisionFlags(reason string) []string {
 	return []string{
-		flagType, "Decision", flagTitle, "Pick the cache for builds",
+		flagType, typeDecision, flagTitle, "Pick the cache for builds",
 		flagOption, "Use the shared cache", flagOption, "Keep per-host caches",
 		"--recommend", "Use the shared cache", "--reason", reason,
 		"--undo", "Point the hosts back at their own caches.", "--checked", "o/r#9",
@@ -246,7 +248,7 @@ func TestTypedCreate(t *testing.T) {
 		args []string
 	}{
 		{
-			"decision", "Decision",
+			"decision", typeDecision,
 			[]string{
 				"## Options\n\n- Use the shared cache\n- Keep per-host caches\n",
 				"## Recommendation\n\nUse the shared cache\n", "## Undo\n\nPoint", "## Decisions checked\n\n- o/r#9\n",
@@ -254,9 +256,9 @@ func TestTypedCreate(t *testing.T) {
 			decisionFlags(reasonText),
 		},
 		{
-			"request", "Request",
+			"request", typeRequest,
 			[]string{"## Question\n\nMay the agent use it?\n"},
-			[]string{flagType, "Request", flagTitle, "Ask about the account", "--question", "May the agent use it?"},
+			[]string{flagType, typeRequest, flagTitle, "Ask about the account", "--question", "May the agent use it?"},
 		},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -288,7 +290,7 @@ func TestTypedRefusals(t *testing.T) {
 	t.Parallel()
 
 	oneOption := []string{
-		flagType, "Decision", flagTitle, "Pick the cache for builds", flagOption, "Only choice",
+		flagType, typeDecision, flagTitle, "Pick the cache for builds", flagOption, "Only choice",
 		"--recommend", "Other", "--reason", " ", "--undo", "Revert it.",
 	}
 
@@ -303,7 +305,7 @@ func TestTypedRefusals(t *testing.T) {
 		{
 			"request with options",
 			[]string{"a Request takes only --title and --question", "--question is required"},
-			[]string{flagType, "Request", flagTitle, "Ask about it", flagOption, "a"},
+			[]string{flagType, typeRequest, flagTitle, "Ask about it", flagOption, "a"},
 		},
 		{"unknown type", []string{"--type must be Decision or Request"}, []string{flagType, "Spike"}},
 	} {
