@@ -1,30 +1,36 @@
 workspace extends "../factory/workspace.dsl" {
     name "Events service"
-    description "The tbhbdev-events health server and its GitHub webhook intake code."
+    description "The tbhbdev-events GitHub webhook intake, JetStream store, and Postgres archive."
 
     model {
         github = softwareSystem "GitHub" "Sends signed webhook deliveries." "External"
+        nats = softwareSystem "NATS JetStream" "Stores and delivers event envelopes." "External"
+        gatewaydb = softwareSystem "Gateway database" "Archives event deliveries." "External"
 
-        events = softwareSystem "Events service" "Provides service health checks and defines how GitHub deliveries become event envelopes." {
+        events = softwareSystem "Events service" "Accepts and archives GitHub deliveries and provides service health checks." {
             !docs .
             !adrs decisions
 
-            server = container "Events server" "Runs the health listener. The GitHub intake code awaits listener and store wiring." "Go" {
+            server = container "Events server" "Runs the HTTP listener and the archive consumer." "Go" {
                 cli = component "Command line" "Binds serve, healthcheck, and version to the process." "Go"
                 health = component "Health endpoints" "Serves health probes and drains the HTTP listener on shutdown." "net/http"
                 readiness = component "Readiness state" "Tracks when the listener is ready to accept traffic." "Go"
-                webhook = component "GitHub webhook adapter" "Authenticates and bounds incoming requests. The serve command does not mount this handler yet." "net/http"
+                webhook = component "GitHub webhook adapter" "Authenticates and bounds incoming requests." "net/http"
                 intake = component "GitHub intake" "Validates authenticated deliveries and passes event envelopes to an injected store." "Go"
                 envelope = component "Event envelope" "Defines the encoded event, subject, delivery key, and body hash." "Go"
+                archive = component "Postgres archive" "Copies event deliveries from a durable consumer to Postgres." "Go"
             }
         }
 
         contributor -> cli "Starts and probes the service" "CLI"
         cli -> health "Starts the listener and probes liveness" "Go"
         health -> readiness "Reads and updates readiness" "Go"
-        github -> webhook "Delivers signed webhooks once ingress is wired" "HTTP"
+        github -> webhook "Delivers signed webhooks" "HTTP"
         webhook -> intake "Passes verified deliveries" "Go"
         intake -> envelope "Creates event envelopes" "Go"
+        intake -> nats "Publishes event envelopes" "NATS"
+        archive -> nats "Consumes stored deliveries" "NATS"
+        archive -> gatewaydb "Inserts event rows" "Postgres"
     }
 
     views {

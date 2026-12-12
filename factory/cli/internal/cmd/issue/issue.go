@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package issue builds the issue create, edit and comment commands. Each command reads a draft
+// Package issue builds the issue create, edit, comment and check commands. Each command reads a draft
 // from standard input and sends it through write.Sender, so the rules, the lint and the secret scan
 // read the exact text that GitHub receives. A create or edit draft is a level-1 title heading and a
 // body, and a comment draft is the comment text.
@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -41,6 +42,8 @@ type Deps struct {
 	Audit   write.Audit
 	Stdin   io.Reader
 	Stdout  io.Writer
+	// Store holds the issue files the check commands read, one folder per status.
+	Store fs.FS
 }
 
 // commentKind selects the comment rules, which the transport sends as a comment on the issue.
@@ -58,6 +61,7 @@ func Run(ctx context.Context, deps Deps, args []string) error {
 		subcommand(ctx, deps, nameEdit),
 		subcommand(ctx, deps, nameComment),
 	)
+	group.AddCommand(checkCommands(deps)...)
 	group.SetArgs(args)
 
 	err := group.ExecuteContext(ctx)

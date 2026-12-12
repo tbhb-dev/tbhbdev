@@ -1,6 +1,7 @@
 """Render the agent account's Bazel settings and check the remote cache helper."""
 
 import json
+import plistlib
 import shlex
 import subprocess
 from pathlib import Path
@@ -23,6 +24,12 @@ BAZEL_TASKS = next(
     if task["name"] == "Configure Bazel for the agent"
 )
 TEMPLATE = ROLE / "templates/bazelrc.j2"
+SERVICE_TEMPLATE = ROLE / "templates/cache-forwarder.service.j2"
+PLIST_TEMPLATE = ROLE / "templates/dev.tbhb.agent.bazel-cache-forwarder.plist.j2"
+FORWARDER_TASKS = yaml.safe_load(
+    (ROLE / "tasks/cache-forwarder.yml").read_text(encoding="utf-8")
+)
+MAIN_TASKS = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
 HELPER_SCRIPT = ROLE / "files/credential-helper.sh"
 
 BASE_BAZELRC = (
@@ -39,7 +46,7 @@ BASE_BAZELRC = (
 )
 
 
-def render(**variables: object) -> str:
+def render(template_path: Path = TEMPLATE, /, **variables: object) -> str:
     # Ansible's template module trims block newlines and keeps the trailing one.
     environment = jinja2.Environment(
         trim_blocks=True,
@@ -47,8 +54,15 @@ def render(**variables: object) -> str:
         undefined=jinja2.StrictUndefined,
     )
     environment.filters["quote"] = shlex.quote
-    template = environment.from_string(TEMPLATE.read_text(encoding="utf-8"))
-    return template.render(DEFAULTS | variables)
+    template = environment.from_string(template_path.read_text(encoding="utf-8"))
+    merged = {"ansible_facts": {"system": "Linux"}} | DEFAULTS | variables
+    templar = Templar(loader=DataLoader(), variables=merged)
+    for name in (
+        "agent_account_bazel_remote_proxy_socket",
+        "agent_account_bazel_remote_proxy_socat",
+    ):
+        merged[name] = templar.template(trust_as_template(merged[name]))
+    return template.render(merged)
 
 
 @pytest.mark.parametrize(("system", "expected"), [("Darwin", True), ("Linux", False)])
@@ -89,6 +103,7 @@ def test_bazelrc_with_remote_cache_on_renders_read_only_block(home: str) -> None
     expected_block = (
         "common --remote_cache=https://bazel-cache.tbhb.dev\n"
         f"common --credential_helper=bazel-cache.tbhb.dev={home}/.config/bazel-cache/credential-helper\n"
+        f"common --remote_proxy=unix:{home}/.config/bazel-cache/proxy.sock\n"
         "common --remote_header=Bazel-Cache-Repository=tbhb-dev/tbhbdev\n"
         "common --noremote_upload_local_results\n"
         "common --remote_timeout=120\n"
@@ -143,6 +158,87 @@ def test_bazel_tasks_install_credential_helper_when_enabled() -> None:
         )
         assert not off_templar.evaluate_conditional(trust_as_template(condition))
         assert on_templar.evaluate_conditional(trust_as_template(condition))
+
+
+def test_linux_forwarder_unit_relays_one_socket_to_the_cache_port() -> None:
+    rendered = render(
+        SERVICE_TEMPLATE,
+        agent_account_home="/home/agent",
+        ansible_facts={"system": "Linux"},
+    )
+    exec_start = next(
+        line for line in rendered.splitlines() if line.startswith("ExecStart=")
+    )
+    assert shlex.split(exec_start.removeprefix("ExecStart=")) == [
+        "/usr/bin/socat",
+        "UNIX-LISTEN:/home/agent/.config/bazel-cache/proxy.sock,fork,mode=600,unlink-early",
+        "TCP:bazel-cache.tbhb.dev:443",
+    ]
+    assert "Restart=always" in rendered
+    assert "WantedBy=default.target" in rendered
+
+
+def test_macos_forwarder_daemon_runs_as_agent_and_stays_up() -> None:
+    rendered = render(
+        PLIST_TEMPLATE,
+        agent_account_home="/Users/agent",
+        ansible_facts={"system": "Darwin"},
+    )
+    plist = plistlib.loads(rendered.encode())
+    assert plist["Label"] == "dev.tbhb.agent.bazel-cache-forwarder"
+    assert plist["UserName"] == "agent"
+    assert plist["KeepAlive"] is True
+    assert plist["ProgramArguments"] == [
+        "/opt/homebrew/bin/socat",
+        "UNIX-LISTEN:/Users/agent/.config/bazel-cache/proxy.sock,fork,mode=600,unlink-early",
+        "TCP:bazel-cache.tbhb.dev:443",
+    ]
+
+
+def test_forwarder_tasks_run_only_with_the_remote_cache() -> None:
+    include = next(
+        task
+        for task in MAIN_TASKS
+        if task.get("ansible.builtin.include_tasks") == "cache-forwarder.yml"
+    )
+    assert "agent_account_bazel_remote_cache" in include["when"]
+    installed = [
+        task["ansible.builtin.template"]["src"]
+        for block in FORWARDER_TASKS
+        for task in block.get("block", [])
+        if "ansible.builtin.template" in task
+    ]
+    assert installed == ["cache-forwarder.service.j2"]
+    assert any(
+        task.get("vars", {}).get("launch_daemon_label")
+        == "dev.tbhb.agent.bazel-cache-forwarder"
+        for task in FORWARDER_TASKS
+    )
+
+
+def test_bazelrc_is_written_after_the_forwarder_is_installed() -> None:
+    names = [task["name"] for task in MAIN_TASKS]
+    forwarder = names.index("Forward the Bazel remote cache socket into the sandbox")
+    settings = names.index("Write the agent's Bazel settings")
+    assert forwarder < settings
+    assert all(
+        task.get("ansible.builtin.template", {}).get("src") != "bazelrc.j2"
+        for task in BAZEL_TASKS
+    )
+
+
+def test_macos_installs_socat_before_requiring_it() -> None:
+    names = [task["name"] for task in FORWARDER_TASKS]
+    install = names.index("cache-forwarder | Install socat with Homebrew")
+    require = names.index("cache-forwarder | Require socat")
+    assert (
+        install
+        < require
+        < names.index("cache-forwarder | Install the macOS forwarder launch daemon")
+    )
+    task = FORWARDER_TASKS[install]
+    assert task["community.general.homebrew"]["name"] == "socat"
+    assert "ansible_facts.system == 'Darwin'" in task["when"]
 
 
 def test_credential_helper_prints_json_header_from_token_file(tmp_path: Path) -> None:

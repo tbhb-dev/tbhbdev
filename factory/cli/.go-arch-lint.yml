@@ -42,6 +42,8 @@ components:
   cmdguard: {in: internal/cmd/guard}
   cmdissue: {in: internal/cmd/issue}
   cmdpr: {in: internal/cmd/pr}
+  cmdrelease: {in: internal/cmd/release}
+  cmdreleasehttps: {in: internal/cmd/releasehttps}
   cmdreview: {in: internal/cmd/review}
   e2e: {in: internal/e2e}
   e2e_main: {in: cmd/tbhbdev-next-e2e}
@@ -63,6 +65,8 @@ deps:
   cmdguard: {mayDependOn: [cmdguard, hookio, memory]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
   cmdpr: {mayDependOn: [cmdpr, contentports], canUse: [cobra, content]}
+  cmdrelease: {mayDependOn: [cmdrelease, contentports], canUse: [cobra, content]}
+  cmdreleasehttps: {mayDependOn: [cmdreleasehttps, cmdrelease, githubcontent, contentports], canUse: [content]}
   cmdreview: {mayDependOn: [cmdreview], canUse: [content]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}

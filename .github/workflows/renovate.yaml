@@ -228,7 +228,7 @@ jobs:
       # are public. Add it only if a run reports github.com rate limiting.
       - name: Self-hosted Renovate
         id: renovate
-        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
         env:
           LOG_LEVEL: ${{ inputs.log_level || 'DEBUG' }}
           # Info includes the completion marker even on a clean run.
@@ -256,7 +256,8 @@ jobs:
           # The root config refreshes the Go API client proxy on module updates.
           RENOVATE_ALLOWED_COMMANDS: '["^bazelisk run //:worker_types_test\\.update$",
             "^bazelisk run //nested:worker_types_test\\.update$",
-            "^node factory/api-clients/go-tools/update_proxy\\.mjs$"]'
+            "^node factory/api-clients/go-tools/update_proxy\\.mjs$",
+            "^node ops/ansible/scripts/refresh_release_digests\\.mjs$"]'
           # The custom.dugite datasource calls api.github.com with hostType
           # "custom", which the platform token does not cover. Registered
           # host-rule tokens are sanitized from Renovate's logs. Keep this

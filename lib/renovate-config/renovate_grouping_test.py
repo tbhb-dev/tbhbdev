@@ -288,6 +288,43 @@ class GroupingTest(unittest.TestCase):
                 if "postUpgradeTasks" in rule:
                     self.assertNotEqual(rule.get("groupName"), "pins", preset.name)
 
+    def test_harness_group(self):
+        presets = DEFAULT + ["../../renovate.json5"]
+        for update in [
+            {
+                "manager": "regex",
+                "packageName": "openai/codex",
+                "depName": "openai/codex",
+                "datasource": "github-releases",
+                "updateType": "minor",
+            },
+            {
+                "manager": "regex",
+                "packageName": "@anthropic-ai/claude-code",
+                "depName": "@anthropic-ai/claude-code",
+                "datasource": "npm",
+                "updateType": "patch",
+            },
+            {
+                "manager": "npm",
+                "packageName": "@anthropic-ai/sandbox-runtime",
+                "depName": "@anthropic-ai/sandbox-runtime",
+                "datasource": "npm",
+                "updateType": "minor",
+            },
+            {
+                "manager": "regex",
+                "packageName": "astral-sh/python-build-standalone",
+                "depName": "astral-sh/python-build-standalone",
+                "datasource": "github-releases",
+                "updateType": "minor",
+            },
+        ]:
+            resolved = self.check(presets, update, "harness", schedule=None)
+            self.assertEqual(resolved.get("minimumReleaseAge"), "12 hours", update)
+            self.assertIs(resolved.get("automerge"), False, update)
+            self.assertEqual(resolved.get("rebaseWhen"), "conflicted", update)
+
 
 if __name__ == "__main__":
     unittest.main()

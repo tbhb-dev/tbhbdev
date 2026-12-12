@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.tbhb.agent.bazel-cache-forwarder</string>
+    <key>UserName</key>
+    <string>agent</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ agent_account_bazel_remote_proxy_socat | e }}</string>
+        <string>UNIX-LISTEN:{{ agent_account_bazel_remote_proxy_socket | e }},fork,mode=600,unlink-early</string>
+        <string>TCP:bazel-cache.tbhb.dev:443</string>
+    </array>
+    <key>KeepAlive</key>
+    <true/>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
