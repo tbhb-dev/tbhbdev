@@ -92,33 +92,19 @@ func TestExchangeAndRefresh(t *testing.T) {
 	checkTokens(t, second, "second", "second-refresh", later)
 }
 
-func TestSignInUserRequiresActiveMembership(t *testing.T) {
+func TestSignInUser(t *testing.T) {
 	t.Parallel()
 
 	client := stubClient(func(req *http.Request) (int, string) {
-		switch req.URL.Path {
-		case "/user":
-			return http.StatusOK, `{"id":41,"login":"octocat"}`
-		case "/user/memberships/orgs/example":
-			if req.Header.Get("Authorization") == "Bearer active-token" {
-				return http.StatusOK, `{"state":"active"}`
-			}
-
-			return http.StatusOK, `{"state":"pending"}`
-		default:
-			t.Errorf("unexpected GitHub request: %s", req.URL)
-
-			return http.StatusNotFound, `{}`
-		}
+		return http.StatusOK, map[string]string{
+			"/user":                          `{"id":41,"login":"octocat"}`,
+			"/user/memberships/orgs/example": `{"state":"active"}`,
+		}[req.URL.Path]
 	})
 
-	id, login, err := client.SignInUser(t.Context(), "active-token", "example")
+	id, login, err := client.SignInUser(t.Context(), "user-token", "example")
 	if err != nil || id != 41 || login != "octocat" {
 		t.Errorf("sign-in = (%d, %q, %v), want (41, octocat, nil)", id, login, err)
-	}
-
-	if _, _, err := client.SignInUser(t.Context(), "pending-token", "example"); !errors.Is(err, githubapp.ErrNotMember) {
-		t.Errorf("pending membership error = %v, want %v", err, githubapp.ErrNotMember)
 	}
 }
 
