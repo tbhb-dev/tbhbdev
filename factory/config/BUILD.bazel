@@ -22,7 +22,10 @@ filegroup(
         "//factory/config/configtest:repo_files",
         "//factory/config/load:repo_files",
     ],
-    visibility = ["//factory/agent-capacity:__pkg__"],
+    visibility = [
+        "//factory/agent-capacity:__pkg__",
+        "//factory/github-metrics:__pkg__",
+    ],
 )
 
 exports_files(
@@ -30,6 +33,7 @@ exports_files(
     visibility = [
         "//factory/agent-capacity:__pkg__",
         "//factory/api:__pkg__",
+        "//factory/github-metrics:__pkg__",
     ],
 )
 

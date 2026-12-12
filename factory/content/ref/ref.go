@@ -44,6 +44,8 @@ const (
 	Run        KindName = "run"
 	Commit     KindName = "commit"
 	File       KindName = "file"
+	// PullTitle selects a write that changes only a pull request's title.
+	PullTitle KindName = "pull-title"
 )
 
 // Release names a release to create. ParseRef does not return it: a release has no

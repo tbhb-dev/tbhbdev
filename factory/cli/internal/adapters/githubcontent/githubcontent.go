@@ -20,9 +20,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
-	"go.tbhb.dev/tbhbdev/factory/content/ref"
 	"go.tbhb.dev/tbhbdev/factory/content/write"
 
+	contentref "go.tbhb.dev/tbhbdev/factory/content/ref"
 	githubsupport "go.tbhb.dev/tbhbdev/factory/support/github"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
@@ -129,9 +129,10 @@ type Courier struct {
 	Client *Client
 }
 
-// Write sends a sealed issue, or a draft release when the sealed reference is a release. The
-// title is the first level-1 heading of the sealed body, and the rest of the body is the text.
-// It returns the number of the created or updated issue, or zero for a release.
+// Write sends a sealed issue, a pull request edit or title change, or a draft release when the
+// sealed reference is a release. The title is the first level-1 heading of the sealed body, and
+// the rest of the body is the text. It returns the number of the created or updated issue or pull
+// request, or zero for a release.
 func (c Courier) Write(ctx context.Context, sealed write.Sealed, _ write.ApplyOptions) (int, error) {
 	result, err := c.Client.Write(ctx, payloadOf(sealed))
 	if err != nil {
@@ -186,8 +187,15 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 	body := withoutTitle(sealed.Body())
 
 	operation, tag := contentports.OpIssue, ""
-	if reference.Kind == ref.Release {
+
+	switch reference.Kind {
+	case contentref.Pull:
+		operation = contentports.OpPREdit
+	case contentref.PullTitle:
+		operation = contentports.OpPRTitle
+	case contentref.Release:
 		operation, tag = contentports.OpRelease, reference.ID
+	case contentref.Repository, contentref.Issue, contentref.Run, contentref.Commit, contentref.File:
 	}
 
 	return contentports.Payload{
