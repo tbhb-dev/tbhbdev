@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
@@ -75,7 +77,8 @@ func NoTerminal(t *testing.T) {
 	t.Setenv("CLICOLOR_FORCE", "")
 }
 
-// Setup configures an isolated home directory and non-terminal environment on a testscript environment.
+// Setup gives scripts an isolated home, temporary directory, and PATH with only sh and env.
+// It preserves testscript's built-in variables and the Go coverage output directory.
 func Setup(env *testscript.Env) error {
 	home := filepath.Join(env.WorkDir, "home")
 
@@ -84,6 +87,32 @@ func Setup(env *testscript.Env) error {
 		return err
 	}
 
+	bin := filepath.Join(env.WorkDir, ".bin")
+
+	err = os.MkdirAll(bin, dirPerm)
+	if err != nil {
+		return fmt.Errorf("create script tool directory: %w", err)
+	}
+
+	for _, tool := range []string{"/bin/sh", "/usr/bin/env"} {
+		link := filepath.Join(bin, filepath.Base(tool))
+
+		err = os.Symlink(tool, link)
+		if err != nil {
+			return fmt.Errorf("add script tool %q: %w", tool, err)
+		}
+	}
+
+	env.Vars = slices.DeleteFunc(env.Vars, func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		switch name {
+		case "WORK", "TMPDIR", "GOTRACEBACK", "GOCOVERDIR", "devnull", "/", ":", "$", "exe":
+			return false
+		default:
+			return true
+		}
+	})
+	env.Setenv("PATH", bin)
 	env.Setenv("HOME", home)
 
 	for name, dir := range dirs {
@@ -99,7 +128,7 @@ func Setup(env *testscript.Env) error {
 	return nil
 }
 
-// RunScript runs the testscript files in dir with an isolated home directory and non-terminal environment.
+// RunScript runs the testscript files in dir with the isolated environment from Setup.
 // If setup is non-nil, it is invoked after the base environment is configured.
 func RunScript(t *testing.T, dir string, setup func(*testscript.Env) error) {
 	t.Helper()

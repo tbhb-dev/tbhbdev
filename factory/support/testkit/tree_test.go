@@ -10,8 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -183,15 +183,31 @@ func (state *fixtureState) execute(ctx context.Context, stdin io.Reader, args ..
 	return stdout.String(), stderr.String(), errors.Join(err, testkit.CheckTree(root))
 }
 
-func fixtureFile(t *testing.T, name string) []byte {
-	t.Helper()
+func TestCompareGolden(t *testing.T) {
+	t.Parallel()
 
-	data, err := fs.ReadFile(os.DirFS("testdata/cobra"), name)
+	path := filepath.Join(t.TempDir(), "output.golden")
+	want := []byte("first \r\nsecond\x00")
+
+	err := os.WriteFile(path, want, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return data
+	err = testkit.CompareGolden(path, want)
+	if err != nil {
+		t.Errorf("matching bytes: %v", err)
+	}
+
+	err = testkit.CompareGolden(path, []byte("first \r\nsecond\n"))
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("one-byte mismatch: got %v, want an error naming %q", err, path)
+	}
+
+	got, err := os.ReadFile(path) // #nosec G304 -- The fixture was created under this test's temporary directory.
+	if err != nil || !bytes.Equal(got, want) {
+		t.Errorf("read after comparison: got (%q, %v), want %q", got, err, want)
+	}
 }
 
 func TestCobraHelpAndSuggestion(t *testing.T) {
@@ -200,13 +216,23 @@ func TestCobraHelpAndSuggestion(t *testing.T) {
 	var state fixtureState
 
 	stdout, stderr, err := state.execute(t.Context(), nil, "repo", "item", viewName, "--help")
-	if want := string(fixtureFile(t, "help.golden")); stdout != want || stderr != "" || err != nil {
-		t.Fatalf("help = (%q, %q, %v), want stdout %q with no diagnostic", stdout, stderr, err, want)
+	if stderr != "" || err != nil {
+		t.Fatalf("help: stderr = %q, error = %v, want neither", stderr, err)
+	}
+
+	err = testkit.CompareGolden("testdata/cobra/help.golden", []byte(stdout))
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	stdout, stderr, err = state.execute(t.Context(), nil, "rep", "item", viewName)
-	if want := string(fixtureFile(t, "typo.stderr.golden")); stdout != "" || stderr != want || err == nil {
-		t.Fatalf("typo = (%q, %q, %v), want stderr %q and an error", stdout, stderr, err, want)
+	if stdout != "" || err == nil {
+		t.Fatalf("typo: stdout = %q, error = %v, want an error and empty stdout", stdout, err)
+	}
+
+	err = testkit.CompareGolden("testdata/cobra/typo.stderr.golden", []byte(stderr))
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	if state.calls != 0 {
@@ -266,7 +292,12 @@ func TestCobraReplay(t *testing.T) {
 		Writes []string `json:"writes"`
 	}
 
-	decodeErr := json.Unmarshal(fixtureFile(t, "replay.json"), &steps)
+	data, readErr := os.ReadFile("testdata/cobra/replay.json")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+
+	decodeErr := json.Unmarshal(data, &steps)
 	if decodeErr != nil {
 		t.Fatal(decodeErr)
 	}

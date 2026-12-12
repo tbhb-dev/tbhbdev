@@ -4,12 +4,14 @@
 package testkit
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -27,6 +29,22 @@ const (
 	pemCert      = "CERTIFICATE"
 	pemKey       = "PRIVATE KEY"
 )
+
+var errGoldenMismatch = errors.New("golden mismatch")
+
+// CompareGolden compares actual with the fixture at path byte for byte.
+func CompareGolden(path string, actual []byte) error {
+	want, err := os.ReadFile(path) // #nosec G304 -- The caller supplies its test fixture path.
+	if err != nil {
+		return fmt.Errorf("read golden fixture: %w", err)
+	}
+
+	if !bytes.Equal(actual, want) {
+		return fmt.Errorf("%s: %w\nwant %q\ngot  %q", path, errGoldenMismatch, want, actual)
+	}
+
+	return nil
+}
 
 // FreeAddress returns a loopback address that nothing listens on.
 func FreeAddress(t *testing.T) string {
