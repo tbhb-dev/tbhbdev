@@ -1,0 +1,7 @@
+TestResult.DisplayName,TestResult.Outcome,TestResult.Duration,TestResult.ResourceCount,RandomSeed
+SelfImprovementWorkflow.StepPropose (correctness),Passed,00:00:00.0648212,18886,0
+SelfImprovementWorkflow.StepVerify (correctness),Passed,00:00:00.0648071,19045,0
+SelfImprovementWorkflow.StepApply (correctness),Passed,00:00:00.0394587,19995,0
+SelfImprovementWorkflow.StepRetryOrEscalate (correctness),Passed,00:00:00.0372963,21370,0
+SelfImprovementWorkflow.RunBounded (correctness),Passed,00:00:00.0263423,81745,0
+SelfImprovementWorkflow.PhaseRank (well-formedness),Passed,00:00:00.0068157,8435,0

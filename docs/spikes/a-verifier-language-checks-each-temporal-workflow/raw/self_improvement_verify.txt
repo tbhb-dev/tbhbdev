@@ -1,0 +1,6 @@
+
+Dafny program verifier finished with 6 verified, 0 errors
+Results File: /tmp/si_verify.csv
+real 0.83
+user 0.80
+sys 0.14
