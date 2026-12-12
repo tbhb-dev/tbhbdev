@@ -206,7 +206,7 @@ func (a *agent) currentImage(name, image string) (string, error) {
 }
 
 func (a *agent) apply(name, image string) error {
-	if _, err := a.compose(name, image, "up", "--wait", "--no-deps", name); err != nil {
+	if err := a.start(name, image); err != nil {
 		return err
 	}
 	if name != "db" {
@@ -216,13 +216,23 @@ func (a *agent) apply(name, image string) error {
 	return err
 }
 
+func (a *agent) start(name, image string) error {
+	args := []string{"up", "--wait"}
+	// Web publishes the selected image's files before starting its server.
+	if name != "web" {
+		args = append(args, "--no-deps")
+	}
+	_, err := a.compose(name, image, append(args, name)...)
+	return err
+}
+
 func (a *agent) rollback(state rollout) error {
 	step := state.Pending
 	var err error
 	if step.Previous == "" {
 		_, err = a.compose(step.Name, step.Image, "rm", "--stop", "--force", step.Name)
 	} else {
-		_, err = a.compose(step.Name, step.Previous, "up", "--wait", "--no-deps", step.Name)
+		err = a.start(step.Name, step.Previous)
 	}
 	if err == nil {
 		state.Results[step.Name] = result{Image: step.Previous, Check: step.Failure}

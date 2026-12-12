@@ -110,6 +110,23 @@ py_test(
     ],
 )
 
+py_test(
+    name = "web_tests",
+    srcs = ["apps/web/tests/test_compose.py"],
+    args = [
+        "-p",
+        "no:cacheprovider",
+        "ops/apps/web/tests",
+    ],
+    data = ["apps/web/compose.yaml"],
+    legacy_create_init = False,
+    main_module = "pytest",
+    deps = [
+        "@cli_pip//pytest",
+        "@cli_pip//pyyaml",
+    ],
+)
+
 sh_test(
     name = "postgres_docker_test",
     timeout = "long",
