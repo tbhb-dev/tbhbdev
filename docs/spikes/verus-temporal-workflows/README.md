@@ -8,7 +8,7 @@ Do Temporal workflows written in Rust let `Verus` prove each one?
 
 ## Answer
 
-No directly, yes via a synchronous core, and the recommendation is not to adopt it.
+No directly, yes via a synchronous core, and the recommendation is against adopting it.
 
 `Verus` (`0.2026.12.06`) can't verify `async fn` Temporal workflows directly: `.await` lowers to an opaque `impl Future` state machine and drops `ensures` clauses (probed in [async probe output](outputs/verus-async-probe.txt)), and `temporalio-sdk` proc-macros (`#[workflow]`, `#[workflow_methods]`, `#[activities]`) expand into async traits outside `verus!`. Extracting the workflow's state machine into a pure synchronous Rust module (`verus/pr_loop_model.rs`) lets `Verus` prove all four safety invariants (`16 verified, 0 errors` in 3.371 s in [model output](outputs/verus-model.txt)), while an unverified `async fn` Temporal shell ([main.rs](src/main.rs)) drives activities on `temporalio-sdk` `1.4.0`.
 
@@ -20,7 +20,7 @@ The pure state machine in [pr_loop_model.rs](verus/pr_loop_model.rs) proves the 
 
 ## Seeded bugs
 
-`Verus` checks inductive state invariants, not temporal logic (`<>`, `~>`, `WF_vars`). Safety bugs fail directly. Liveness bugs pass safety verification, so `Verus` catches them only if you restate them as per-state action-availability invariants (`no_stuck_idle` in [seeded_liveness.rs](verus/seeded_liveness.rs)), without checking fairness over infinite traces.
+`Verus` checks inductive state invariants, not temporal logic (`<>`, `~>`, `WF_vars`). Safety bugs fail directly. Liveness bugs pass safety verification, so `Verus` catches them only if you restate them as single-state action-availability invariants (`no_stuck_idle` in [seeded_liveness.rs](verus/seeded_liveness.rs)), without checking fairness over infinite traces.
 
 | Configuration | Property in `Orchestrator.tla` | `Verus` result | Raw output |
 | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ The pure state machine in [pr_loop_model.rs](verus/pr_loop_model.rs) proves the 
 
 ## Software development kit maturity, Go interop, cost, and recommendation
 
-- **SDK maturity (`temporalio-sdk` `1.4.0`, `temporalio-sdk-core` `0.13.0`).** The crate works end-to-end, with four rough edges: (1) `temporalio-protos` and `prost-wkt-types` require `protoc` at build time, (2) `#[workflow_methods]` and `#[activities]` leak internal crate names (`temporalio_workflow`, `temporalio_common`, `futures`) into the caller's `Cargo.toml`, (3) `Worker::run()` returns a non-`Send` future, preventing `tokio::spawn` on multi-threaded runtimes without `LocalSet` or `tokio::join!`, and (4) crates.io reports `license: non-standard`.
+- **SDK maturity (`temporalio-sdk` `1.4.0`, `temporalio-sdk-core` `0.13.0`).** The crate works end-to-end, with four rough edges: (1) `temporalio-protos` and `prost-wkt-types` require `protoc` at build time, (2) `#[workflow_methods]` and `#[activities]` leak internal crate names (`temporalio_workflow`, `temporalio_common`, `futures`) into the caller's `Cargo.toml`, (3) `Worker::run()` returns a non-`Send` future, preventing `tokio::spawn` on multi-threaded runtimes without `LocalSet` or joining on the main task, and (4) crates.io reports `license: non-standard`.
 - **Go interop.** The gRPC and Protobuf wire protocol of Temporal allows Go clients and activity workers (`factory/workflows`, `factory/workflow-worker`) to interoperate with a Rust workflow worker over task queues and JSON or Protobuf payloads with no Foreign Function Interface (FFI), at the cost of duplicating payload schemas in both languages.
 - **Cost.** Adopting Rust and `Verus` adds `rustc` (`1.92.0+`), `protoc`, `Verus` + `z3`, and `rules_rust` to `MODULE.bazel`, requires a `language-choice-011` exception to `language-choice-005` (Go for factory workers), and still leaves the `async fn` Temporal shell unverified while requiring manual inductive invariants that TLA+ (`Orchestrator.tla`) checks automatically alongside temporal liveness.
 - **Recommendation.** Don't adopt `Verus` or rewrite Temporal workflows in Rust. Keep factory workers in Go (`language-choice-005`), keep TLA+ for design-level safety and liveness proofs, and verify Go workflow behavior with Temporal replay and deterministic tests.
