@@ -138,7 +138,7 @@ func apply(t *testing.T, world *fakeWorld, expect write.Expect) (write.Sealed, e
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
 	sealed, err := world.writer(t).
-		Apply(t.Context(), reference, patch, write.ApplyOptions{Expect: expect, LockHeld: false})
+		Apply(t.Context(), reference, patch, write.ApplyOptions{Expect: expect, LockHeld: false, IssueType: ""})
 	if err != nil {
 		return sealed, fmt.Errorf("apply: %w", err)
 	}
@@ -289,7 +289,7 @@ func sendTo(t *testing.T, world *fakeWorld, reference ref.Ref, out *bytes.Buffer
 
 	sealed, err := sender.Send(t.Context(), reference,
 		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}, write.ApplyOptions{
-			Expect: noExpect(), LockHeld: false,
+			Expect: noExpect(), LockHeld: false, IssueType: "",
 		})
 	if err != nil {
 		return sealed, fmt.Errorf("send: %w", err)
@@ -419,7 +419,7 @@ func TestFailedAuditIsAnAuditStageError(t *testing.T) {
 
 	_, err := sender.Send(t.Context(), issueRef(),
 		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}, write.ApplyOptions{
-			Expect: noExpect(), LockHeld: false,
+			Expect: noExpect(), LockHeld: false, IssueType: "",
 		})
 
 	var failed *write.Error

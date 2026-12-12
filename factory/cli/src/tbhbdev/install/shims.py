@@ -1,13 +1,14 @@
 """Install the user-level GitHub CLI and SSH shims."""
 
 import os
+import shutil
 import stat
 import sys
 from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app.shim import bin_dir, wrapper_text
 from tbhbdev.install.model import PROG
-from tbhbdev.install.next_binary import install_next
+from tbhbdev.install.next_binary import NAME, install_next
 from tbhbdev.install.scripts import SSH_SHIM_PATTERN, SSH_SHIM_TEXT
 
 if TYPE_CHECKING:
@@ -65,3 +66,10 @@ def install_ssh_shim(*, dry_run: bool) -> int:
 def install_next_shim(*, dry_run: bool) -> int:
     """Put the pinned `tbhbdev-next` release asset in the agent-bin directory."""
     return install_next(bin_dir(), dry_run=dry_run)
+
+
+def next_program() -> str | None:
+    """The command a harness can use for the installed `tbhbdev-next`."""
+    if shutil.which(NAME):
+        return NAME
+    return shutil.which(str(bin_dir() / NAME))

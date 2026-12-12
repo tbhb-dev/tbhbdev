@@ -14,12 +14,16 @@ def marked(text: str) -> str:
     return hooks.command(text)
 
 
-MEMORY_GUARD_HASH = trust.hook_hash(
-    "pre_tool_use",
-    "^(apply_patch|Bash|shell)$",
-    hooks.command("guard memory codex", program="tbhbdev-next"),
-    600,
-)
+def memory_guard_hash(program: str) -> str:
+    return trust.hook_hash(
+        "pre_tool_use",
+        "^(apply_patch|Bash|shell)$",
+        hooks.command("guard memory codex", program=program),
+        600,
+    )
+
+
+MEMORY_GUARD_HASH = memory_guard_hash("tbhbdev-next")
 
 
 def trust_hash(label: str, matcher: str | None, text: str) -> str:
@@ -31,7 +35,7 @@ def trusted_in(path: Path) -> dict[str, str]:
     return {key: entry["trusted_hash"] for key, entry in state.items()}
 
 
-def our_trust(hooks: Path) -> dict[str, str]:
+def our_trust(hooks: Path, *, memory_program: str = "tbhbdev-next") -> dict[str, str]:
     """The trust a fresh Codex install earns, spelled out from the hooks."""
     return {
         f"{hooks}:stop:0:0": trust_hash("stop", None, "run-stop-hook codex"),
@@ -68,7 +72,7 @@ def our_trust(hooks: Path) -> dict[str, str]:
         f"{hooks}:pre_tool_use:6:0": trust_hash(
             "pre_tool_use", "^Bash$", "guard-gh-config-dir"
         ),
-        f"{hooks}:pre_tool_use:7:0": MEMORY_GUARD_HASH,
+        f"{hooks}:pre_tool_use:7:0": memory_guard_hash(memory_program),
     }
 
 

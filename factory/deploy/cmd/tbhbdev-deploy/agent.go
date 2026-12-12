@@ -206,36 +206,36 @@ func (a *agent) currentImage(name, image string) (string, error) {
 }
 
 func (a *agent) up(name, image string) error {
-	if name == "db" {
-		// The migration service exits when it finishes.
-		_, err := a.compose(name, image, "up", "--exit-code-from", name, "--no-deps", name)
-		return err
-	}
 	_, err := a.compose(name, image, "up", "--wait", "--no-deps", name)
 	return err
 }
 
 func (a *agent) apply(name, image string) error {
+	if name == "db" {
+		// Compose starts db as a dependency and waits for its successful exit before check.
+		_, err := a.compose(name, image, "run", "--rm", "check")
+		return err
+	}
 	if err := a.up(name, image); err != nil {
 		return err
 	}
-	if name != "db" {
-		return get(a.Checks[name], nil)
-	}
-	_, err := a.compose(name, image, "run", "--rm", "--no-deps", "check")
-	return err
+	return get(a.Checks[name], nil)
 }
 
 func (a *agent) rollback(state rollout) error {
 	step := state.Pending
+	previous := step.Previous
+	if step.Name == "db" {
+		previous = ""
+	}
 	var err error
-	if step.Previous == "" {
+	if previous == "" {
 		_, err = a.compose(step.Name, step.Image, "rm", "--stop", "--force", step.Name)
 	} else {
-		err = a.up(step.Name, step.Previous)
+		err = a.up(step.Name, previous)
 	}
 	if err == nil {
-		state.Results[step.Name] = result{Image: step.Previous, Check: step.Failure}
+		state.Results[step.Name] = result{Image: previous, Check: step.Failure}
 		state.Rejected[step.Rejection] = true
 		state.Pending = nil
 	} else {

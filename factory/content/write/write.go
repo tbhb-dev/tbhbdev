@@ -106,7 +106,10 @@ type Expect struct {
 
 // ApplyOptions are the caller's choices for one write.
 type ApplyOptions struct {
-	Expect Expect
+	// IssueType names the GitHub issue type a created issue gets, such as Decision or Request. Empty
+	// leaves the type unset. A pull request, an edit and a comment ignore it.
+	IssueType string
+	Expect    Expect
 	// LockHeld says the caller of a local write already holds the store's lock.
 	LockHeld bool
 }
