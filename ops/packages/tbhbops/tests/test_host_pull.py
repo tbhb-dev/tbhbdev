@@ -147,13 +147,15 @@ def test_wrapper_pulls_locally_with_full_clone_and_verified_commit(
         tmp_path / "checkout/ops/ansible/ansible.cfg"
     )
     assert lines[0]["ok"] is True
+    assert lines[0]["check"] is False
     assert lines[0]["reason"] == ""
     assert lines[0]["changed"] == 0
 
 
 def test_first_runs_use_check_mode(tmp_path: Path) -> None:
-    _, argv, _ = run_wrapper(tmp_path, "true", check=True)
+    _, argv, lines = run_wrapper(tmp_path, "true", check=True)
     assert {"--check", "--diff"} <= set(argv)
+    assert lines[0]["check"] is True
 
 
 def test_unsigned_commit_aborts_and_logs_verify(tmp_path: Path) -> None:
@@ -303,18 +305,25 @@ def _gate(
 
 
 def _entry(
-    run: int, commit: str, *, ok: bool = True, changed: int = 0, failed: int = 0
+    run: int,
+    commit: str,
+    *,
+    ok: bool = True,
+    changed: int = 0,
+    failed: int = 0,
+    check: bool | None = False,
 ) -> str:
-    return json.dumps(
-        {
-            "run": run,
-            "commit": commit,
-            "ok": ok,
-            "changed": changed,
-            "failed": failed,
-            "unreachable": 0,
-        }
-    )
+    payload: dict[str, object] = {
+        "run": run,
+        "commit": commit,
+        "ok": ok,
+        "changed": changed,
+        "failed": failed,
+        "unreachable": 0,
+    }
+    if check is not None:
+        payload["check"] = check
+    return json.dumps(payload)
 
 
 def test_canary_gate_advances_candidate_forward_only_and_signed(tmp_path: Path) -> None:
@@ -370,6 +379,9 @@ def test_canary_gate_promotes_stable_only_after_two_passing_runs(
         return res.stdout.strip() if res.returncode == 0 else None
 
     assert promote(_entry(1, c1)) is None
+    assert promote(_entry(1, c1, check=True), _entry(2, c1, check=True)) is None
+    assert promote(_entry(1, c1, changed=2), _entry(2, c1, check=True)) is None
+    assert promote(_entry(1, c1, check=None), _entry(2, c1, check=None)) is None
     assert promote(_entry(1, c1, changed=2), _entry(2, c1, changed=1)) is None
     assert promote(_entry(1, c1, changed=2), _entry(2, c1, ok=False, failed=1)) is None
     assert (

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Advance a class's candidate ref forward-only with a signed commit, or promote
-# its stable ref after two passing canary runs (an ok line, then changed=0).
+# its stable ref after two passing apply-mode canary runs (an ok line, then changed=0).
 set -euo pipefail
 
 die() {
@@ -131,6 +131,7 @@ eligible = False
 for _, _, entry in entries:
     if (
         entry.get("ok") is True
+        and entry.get("check") is False
         and entry.get("failed", 0) == 0
         and entry.get("unreachable", 0) == 0
     ):

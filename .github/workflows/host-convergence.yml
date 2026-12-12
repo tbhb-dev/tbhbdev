@@ -5,8 +5,10 @@
 name: host-convergence
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # Advance at most every 6h so routine merges do not reset the hourly
+    # canary's two-run promotion window.
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       action:
@@ -37,7 +39,7 @@ concurrency:
 jobs:
   advance-candidate:
     name: Advance candidate refs
-    if: github.event_name == 'push' || inputs.action == 'candidate'
+    if: github.event_name == 'schedule' || inputs.action == 'candidate'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
