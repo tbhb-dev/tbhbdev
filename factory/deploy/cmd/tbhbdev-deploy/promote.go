@@ -4,15 +4,25 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"go.tbhb.dev/tbhbdev/factory/support/process"
+)
+
+const (
+	defaultRepository     = "tbhb-dev/tbhbdev"
+	defaultSignerWorkflow = "tbhb-dev/tbhbdev/.github/workflows/release-components.yml"
 )
 
 // releasesInterval spaces the releases-list requests. GitHub allows 60
@@ -21,18 +31,21 @@ import (
 const releasesInterval = 2 * time.Minute
 
 type promoteConfig struct {
-	KeyFile     string            `json:"key_file"`
-	Dir         string            `json:"dir"`
-	Listen      string            `json:"listen"`
-	ReleasesURL string            `json:"releases_url"`
-	AppliedURL  string            `json:"applied_url"`
-	Components  map[string]string `json:"components"`
+	KeyFile        string            `json:"key_file"`
+	Dir            string            `json:"dir"`
+	Listen         string            `json:"listen"`
+	ReleasesURL    string            `json:"releases_url"`
+	AppliedURL     string            `json:"applied_url"`
+	Components     map[string]string `json:"components"`
+	Repository     string            `json:"repository,omitempty"`
+	SignerWorkflow string            `json:"signer_workflow,omitempty"`
 }
 
 type promoter struct {
 	promoteConfig
-	key ed25519.PrivateKey
-	now func() time.Time
+	key          ed25519.PrivateKey
+	now          func() time.Time
+	verifyDigest func(context.Context, string) error
 	// lastReleases is when promoteDqt last requested the releases list.
 	lastReleases time.Time
 }
@@ -55,17 +68,44 @@ func newPromoter(c promoteConfig) (*promoter, error) {
 	if err != nil || len(seed) != ed25519.SeedSize {
 		return nil, fmt.Errorf("key file %s must hold a Base64 Ed25519 seed", c.KeyFile)
 	}
-	return &promoter{promoteConfig: c, key: ed25519.NewKeyFromSeed(seed), now: time.Now}, nil
+	if c.Repository == "" {
+		c.Repository = defaultRepository
+	}
+	if c.SignerWorkflow == "" {
+		c.SignerWorkflow = defaultSignerWorkflow
+	}
+	p := &promoter{promoteConfig: c, key: ed25519.NewKeyFromSeed(seed), now: time.Now}
+	p.verifyDigest = p.verifyAttestation
+	return p, nil
+}
+
+func (p *promoter) verifyAttestation(ctx context.Context, image string) error {
+	var stderr bytes.Buffer
+	err := (process.Runner{}).Run(ctx, process.Command{
+		Path: "gh",
+		Args: []string{
+			"attestation", "verify", "oci://" + image,
+			"--repo", p.Repository,
+			"--signer-workflow", p.SignerWorkflow,
+			"--format", "json",
+		},
+		Stdout: io.Discard,
+		Stderr: &stderr,
+	})
+	if err != nil {
+		return fmt.Errorf("attestation for %s: %w (%s)", image, err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 // promote writes the dqt lock from the newest releases, at most once per
 // releasesInterval unless hold-dqt exists, then the prd lock when
 // dqt applied every image of its lock and nobody holds prd.
-func (p *promoter) promote() error {
-	return errors.Join(p.promoteDqt(), p.promotePrd())
+func (p *promoter) promote(ctx context.Context) error {
+	return errors.Join(p.promoteDqt(ctx), p.promotePrd(ctx))
 }
 
-func (p *promoter) promoteDqt() error {
+func (p *promoter) promoteDqt(ctx context.Context) error {
 	if held, err := p.held("dqt"); held {
 		return err
 	}
@@ -81,6 +121,9 @@ func (p *promoter) promoteDqt() error {
 	for component, prefix := range p.Components {
 		image, err := newestImage(releases, prefix)
 		if err != nil {
+			return fmt.Errorf("%s: %w", component, err)
+		}
+		if err := p.verifyDigest(ctx, image); err != nil {
 			return fmt.Errorf("%s: %w", component, err)
 		}
 		images[component] = image
@@ -121,7 +164,7 @@ func (p *promoter) held(environment string) (bool, error) {
 	return true, err
 }
 
-func (p *promoter) promotePrd() error {
+func (p *promoter) promotePrd(ctx context.Context) error {
 	if held, err := p.held("prd"); held {
 		return err
 	}
@@ -133,6 +176,11 @@ func (p *promoter) promotePrd() error {
 	var lock struct{ Images map[string]string }
 	if err := errors.Join(json.Unmarshal(data, &signed), json.Unmarshal(signed.Payload, &lock)); err != nil {
 		return err
+	}
+	for component, image := range lock.Images {
+		if err := p.verifyDigest(ctx, image); err != nil {
+			return fmt.Errorf("%s: %w", component, err)
+		}
 	}
 	var applied map[string]result
 	if err := get(p.AppliedURL, &applied); err != nil {

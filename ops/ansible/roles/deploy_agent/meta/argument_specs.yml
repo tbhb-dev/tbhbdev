@@ -77,3 +77,20 @@ argument_specs:
         description: >-
           GitHub App client ID. Required with a bff-web component, and the unit passes it to Compose
           as GITHUB_CLIENT_ID.
+      deploy_agent_registry:
+        type: str
+        required: false
+        description: >-
+          Internal registry host (and optional port), such as registry.tail.example:5000. When set,
+          the role writes Docker pull credentials under deploy_agent_dir/.docker/config.json and passes
+          DOCKER_CONFIG to the unit.
+      deploy_agent_registry_username:
+        type: str
+        required: false
+        description: Pull username for deploy_agent_registry. Required when deploy_agent_registry is set.
+      deploy_agent_registry_password_ref:
+        type: str
+        required: false
+        description: >-
+          Controller op:// reference for the deploy_agent_registry pull password. Required when
+          deploy_agent_registry is set.
