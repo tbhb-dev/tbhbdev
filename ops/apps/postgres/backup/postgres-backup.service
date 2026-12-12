@@ -1,0 +1,13 @@
+[Unit]
+Description=Run pgBackRest full backup for the shared Postgres cluster
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+StateDirectory=postgres-backup
+RuntimeDirectory=postgres-backup
+Environment=POSTGRES_DUMP_STATUS=/var/lib/postgres-backup/status.json POSTGRES_DUMP_STARTED=/run/postgres-backup/started
+ExecStartPre=/usr/bin/touch /run/postgres-backup/started
+ExecStart=/usr/bin/op run --env-file=/etc/postgres-backup/refs.env -- /usr/local/libexec/postgres-backup.sh
+ExecStopPost=/usr/local/libexec/postgres-dump-status.sh

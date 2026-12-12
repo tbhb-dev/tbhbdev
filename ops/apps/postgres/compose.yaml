@@ -38,6 +38,7 @@ services:
         target: /var/log/postgresql
         bind: {create_host_path: false}
       - ./.secrets/postgres_password:/run/secrets/postgres_password:ro
+      - ./backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     command:
       - postgres
       - -c
@@ -52,6 +53,10 @@ services:
       - log_destination=jsonlog
       - -c
       - log_directory=/var/log/postgresql
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=main archive-push %p
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
       interval: 10s

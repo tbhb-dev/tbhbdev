@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly pgBackRest full backup of the shared Postgres cluster
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
