@@ -74,6 +74,13 @@ def test_dispatch_host_version_repair(mocker: MockerFixture) -> None:
     run.assert_called_once_with([], "p host version repair")
 
 
+def test_dispatch_host_help(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        dispatch(["host", "--help"], "p")
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: p host ")
+
+
 def test_dispatch_merge_help(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         dispatch(["merge", "--help"], "p")

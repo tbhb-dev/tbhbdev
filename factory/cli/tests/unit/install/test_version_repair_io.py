@@ -71,3 +71,14 @@ def test_exits_one_when_the_build_cannot_be_installed(
     assert vr.main([], "p") == 1
     assert (machine.installed, machine.calls) == (OLD, calls)
     assert capsys.readouterr().err.startswith("p: ")
+
+
+def test_reads_the_builds_through_the_version_check(mocker: MockerFixture) -> None:
+    mocker.patch.object(vr.version_check, "latest", autospec=True, return_value=NEW)
+    mocker.patch.object(vr.version_check, "local_name", autospec=True, return_value="h")
+    probe = mocker.patch.object(
+        vr.version_check, "probe", autospec=True, return_value=(OLD, True)
+    )
+    assert vr.latest_build() == NEW
+    assert vr.installed_build() == OLD
+    probe.assert_called_once_with("h", vr.version_check.run, "h")
