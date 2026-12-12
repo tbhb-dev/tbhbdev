@@ -51,13 +51,14 @@ components:
   hookio: {in: internal/hookio}
   main: {in: cmd/tbhbdev-next}
   memory: {in: internal/domain/memory}
+  plan: {in: internal/domain/plan}
   releaseverify: {in: cmd/releaseverify}
   repo: {in: internal/domain/repo}
   worktree: {in: internal/adapters/worktree}
 
 deps:
   agent: {mayDependOn: [agent]}
-  cli: {mayDependOn: [cli, contentports, worktree], canUse: [cobra, support, support_digest]}
+  cli: {mayDependOn: [cli, contentports, plan, worktree], canUse: [cobra, support, support_digest]}
   contentports: {mayDependOn: [contentports]}
   contentschemas: {mayDependOn: [contentschemas]}
   cmdguard: {mayDependOn: [cmdguard, hookio, memory]}
@@ -74,6 +75,7 @@ deps:
   hookio: {mayDependOn: [hookio]}
   main: {mayDependOn: [main, cli]}
   memory: {mayDependOn: [memory]}
+  plan: {mayDependOn: [plan]}
   releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
   repo: {mayDependOn: [repo], canUse: [rapid]}
   worktree: {mayDependOn: [worktree], canUse: [testscript, testkit]}

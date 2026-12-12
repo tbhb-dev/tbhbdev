@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[build-binary] env GOCACHE=$WORK/go-cache GOWORK=off GOTOOLCHAIN=local
+[build-binary] exec go -C $CLI_MODULE build -o $CLI_BINARY ./cmd/tbhbdev-next
+
+exec cp -R clean clean-before
+exec $CLI_BINARY plan check clean
+cmp stdout empty.txt
+cmp stderr empty.txt
+exec diff -r clean-before clean
+
+exec cp -R missing missing-before
+! exec $CLI_BINARY plan check missing
+cmp stdout empty.txt
+cmp stderr missing.txt
+exec diff -r missing-before missing
+
+exec cp -R unplaced unplaced-before
+! exec $CLI_BINARY plan check unplaced
+cmp stdout empty.txt
+cmp stderr unplaced.txt
+exec diff -r unplaced-before unplaced
+
+exec cp -R malformed malformed-before
+! exec $CLI_BINARY plan check malformed
+cmp stdout empty.txt
+cmp stderr malformed.txt
+exec diff -r malformed-before malformed
+
+-- clean/Plans/roadmap.json --
+{"issues":[]}
+-- clean/Plans/quarter.json --
+{"issues":[{"path":"Issues/sample/placed.md"}]}
+-- clean/Issues/sample/placed.md --
+---
+schema_version: 1
+version: 1
+state: open
+title: Example
+---
+-- clean/Issues/sample/archived.md --
+---
+schema_version: 1
+version: 2
+state: closed
+title: Example
+---
+-- missing/Plans/roadmap.json --
+{"issues":[{"path":"Issues/sample/missing.md"},{"path":"Issues/sample/missing.md"}]}
+-- unplaced/Plans/roadmap.json --
+{"issues":[]}
+-- unplaced/Issues/sample/unplaced.md --
+---
+schema_version: 1
+version: 1
+state: open
+title: Example
+---
+-- malformed/Plans/roadmap.json --
+{"issues": [
+-- missing.txt --
+Plans/roadmap.json: entry 1: missing issue file Issues/sample/missing.md
+Plans/roadmap.json: entry 2: missing issue file Issues/sample/missing.md
+-- unplaced.txt --
+Issues/sample/unplaced.md: open issue is missing from every plan
+-- malformed.txt --
+Plans/roadmap.json: invalid plan JSON: unexpected end of JSON input
+-- empty.txt --

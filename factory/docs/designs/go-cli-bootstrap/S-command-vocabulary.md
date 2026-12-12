@@ -20,7 +20,7 @@ Use `<noun> <verb>` or `<noun> <noun> <verb>` for a runnable path. A nested noun
 
 ## Nouns
 
-`admin`, `adr`, `agent`, `agent-model`, `analytics`, `app`, `archive`, `bazel`, `branch`, `brief`, `build`, `bundle`, `check`, `claim`, `cli`, `config`, `contract`, `cooldown`, `cue`, `diff`, `document`, `draft`, `escalation`, `field`, `gh`, `gh-config-dir`, `gh-poll`, `gh-pr`, `guard`, `harness`, `hook`, `host`, `id`, `identity`, `import`, `issue`, `log`, `loop`, `message`, `monorepo`, `op`, `path`, `policy`, `pr`, `pre-push`, `queue`, `range`, `record`, `relation`, `repo`, `request`, `result`, `review`, `run`, `run-stop`, `scope`, `script`, `secret`, `sendmessage-clock`, `session`, `session-context`, `session-start`, `slot`, `ssh`, `state`, `stop`, `summary`, `thread`, `title`, `token`, `tool-call`, `trailer`, `version`, `workflow`, `worktree`.
+`admin`, `adr`, `agent`, `agent-model`, `analytics`, `app`, `archive`, `bazel`, `branch`, `brief`, `build`, `bundle`, `check`, `claim`, `cli`, `config`, `contract`, `cooldown`, `cue`, `diff`, `document`, `draft`, `escalation`, `field`, `gh`, `gh-config-dir`, `gh-poll`, `gh-pr`, `guard`, `harness`, `hook`, `host`, `id`, `identity`, `import`, `issue`, `log`, `loop`, `message`, `monorepo`, `op`, `path`, `plan`, `policy`, `pr`, `pre-push`, `queue`, `range`, `record`, `relation`, `repo`, `request`, `result`, `review`, `run`, `run-stop`, `scope`, `script`, `secret`, `sendmessage-clock`, `session`, `session-context`, `session-start`, `slot`, `ssh`, `state`, `stop`, `summary`, `thread`, `title`, `token`, `tool-call`, `trailer`, `version`, `workflow`, `worktree`.
 
 Product names, established abbreviations and fixed hook subjects are literal entries. Add a noun in the same PR as its first caller.
 

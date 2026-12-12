@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	helpFlag    = "--help"
 	badFlagArg  = "--does-not-exist"
 	versionFlag = "--version"
 	hookCmd     = "hook"
@@ -117,7 +118,7 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	inv := cli.Invocation{
-		Args:        []string{hookCmd, "--help", badFlagArg, "--", "arg1"},
+		Args:        []string{hookCmd, helpFlag, badFlagArg, "--", "arg1"},
 		Stdin:       strings.NewReader("fixed-input"),
 		Stdout:      &stdout,
 		Stderr:      &stderr,
@@ -138,7 +139,7 @@ func TestCommandDispatchBeforeParsing(t *testing.T) {
 		t.Errorf("stdin = %q, want %q", gotStdin, "fixed-input")
 	}
 
-	wantArgs := []string{"--help", badFlagArg, "--", "arg1"}
+	wantArgs := []string{helpFlag, badFlagArg, "--", "arg1"}
 	if !slices.Equal(gotArgs, wantArgs) {
 		t.Errorf("args = %q, want %q", gotArgs, wantArgs)
 	}
@@ -172,5 +173,14 @@ func TestVersionOutput(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestPlanCheckHelp(t *testing.T) {
+	t.Parallel()
+
+	code, stdout, stderr := run(t.Context(), t, []string{"plan", "check", helpFlag})
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "tbhbdev-next plan check STORE") {
+		t.Errorf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
 	}
 }

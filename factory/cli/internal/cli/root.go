@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/support/output"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/worktree"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/plan"
 )
 
 const (
@@ -95,13 +96,41 @@ func runRoot(ctx context.Context, inv Invocation) int {
 		Short:   "Run the tbhbdev command line",
 		Version: version,
 	})
-	root.AddCommand(versionCommand(inv))
+	// A root version flag runs before any command and needs no leaves.
+	if len(inv.Args) != 1 || (inv.Args[0] != "--version" && inv.Args[0] != "-V") {
+		root.AddCommand(versionCommand(inv), planCommand())
+	}
+
 	root.SetArgs(inv.Args)
 	root.SetIn(inv.Stdin)
 	root.SetOut(inv.Stdout)
 	root.SetErr(inv.Stderr)
 
 	return writeResult(inv.Stderr, root.ExecuteContext(ctx))
+}
+
+// planCommand registers the read-only check of the plan and issue store.
+func planCommand() *cobra.Command {
+	group := new(cobra.Command)
+	group.Use = "plan"
+	group.Short = "Inspect plans"
+
+	check := new(cobra.Command)
+	check.Use = "check STORE"
+	check.Short = "Report missing issue files and open issues without a plan"
+	check.Args = cobra.ExactArgs(1)
+	check.RunE = func(_ *cobra.Command, args []string) error {
+		store, err := os.OpenRoot(args[0])
+		if err != nil {
+			return fmt.Errorf("open store: %w", err)
+		}
+
+		return errors.Join(plan.Check(store.FS()), store.Close())
+	}
+
+	group.AddCommand(check)
+
+	return group
 }
 
 // versionCommand returns the version group. It reads no configuration, so it works when configuration is broken.

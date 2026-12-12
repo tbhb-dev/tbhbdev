@@ -21,6 +21,7 @@ go_library(
     deps = [
         "//factory/cli/internal/adapters/worktree",
         "//factory/cli/internal/contentports",
+        "//factory/cli/internal/domain/plan",
         "//factory/support/command",
         "//factory/support/files/digest",
         "//factory/support/output",
