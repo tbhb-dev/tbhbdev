@@ -122,10 +122,10 @@ func short(name string) string {
 // values holds what the flags of one subcommand set.
 type values struct {
 	repo, snapshot string
+	typed          typed
 	number         int
 	version        int64
 	dryRun         bool
-	typed          typed
 }
 
 func subcommand(ctx context.Context, deps Deps, name string) *cobra.Command {
@@ -220,7 +220,6 @@ func (v *values) draft(deps Deps, name string) ([]byte, error) {
 }
 
 func send(ctx context.Context, deps Deps, target ref.Ref, draft []byte, options write.ApplyOptions, dryRun bool) error {
-
 	text := string(draft)
 
 	var patch edit.Patch
