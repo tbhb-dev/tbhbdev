@@ -1,0 +1,98 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  vars_files:
+    - ../../defaults/main.yml
+  vars:
+    sandbox_runtime_source_dir: "{{ playbook_dir }}/../../files"
+  tasks:
+    - name: Run srt as the agent
+      ansible.builtin.command:
+        argv: [srt, --help]
+      become: true
+      become_user: agent
+      register: sandbox_runtime_verified_help
+      changed_when: false
+
+    - name: Require srt's usage text
+      ansible.builtin.assert:
+        that: sandbox_runtime_verified_help.stdout is search('Usage')
+        quiet: true
+
+    - name: Read the install
+      ansible.builtin.stat:
+        path: "{{ sandbox_runtime_dir }}/node_modules/.bin/srt"
+      register: sandbox_runtime_verified_install
+
+    - name: Require a root-owned install the agent can't change
+      ansible.builtin.assert:
+        that:
+          - sandbox_runtime_verified_install.stat.pw_name == 'root'
+          - not sandbox_runtime_verified_install.stat.woth
+          - not sandbox_runtime_verified_install.stat.wgrp
+        quiet: true
+
+    - name: Find files in the install that the agent owns
+      ansible.builtin.command:
+        argv: [find, "{{ sandbox_runtime_root }}", -user, agent]
+      register: sandbox_runtime_verified_owned
+      changed_when: false
+
+    - name: Require nothing owned by the agent
+      ansible.builtin.assert:
+        that: sandbox_runtime_verified_owned.stdout == ''
+        quiet: true
+
+    # A lock whose digest differs from the registry's tarball must stop the run.
+    - name: Refuse a digest mismatch
+      block:
+        - name: Copy the pins with a changed digest
+          ansible.builtin.copy:
+            src: "{{ sandbox_runtime_source_dir }}/"
+            dest: /tmp/tampered/
+            mode: "0644"
+        - name: Change the lock's digest
+          ansible.builtin.replace:
+            path: /tmp/tampered/package-lock.json
+            regexp: '(sandbox-runtime-0\.0\.83\.tgz",\n\s+"integrity": "sha512-)y'
+            replace: '\1z'
+        - name: Run the role against the changed lock in a new directory
+          ansible.builtin.include_role:
+            name: sandbox_runtime
+          vars:
+            sandbox_runtime_source_dir: /tmp/tampered
+            sandbox_runtime_root: /tmp/tampered-root
+        - name: Fail if the role accepted it
+          ansible.builtin.fail:
+            msg: the role accepted a changed digest
+      rescue:
+        - name: Require the refusal to be the integrity check
+          ansible.builtin.assert:
+            that: ansible_failed_result.stderr | default('') is search('EINTEGRITY')
+            fail_msg: "{{ ansible_failed_result.msg | default('') }}"
+            quiet: true
+
+    - name: Refuse a missing dependency
+      block:
+        - name: Move socat away
+          ansible.builtin.command:
+            argv: [mv, /usr/bin/socat, /usr/bin/socat.away]
+          changed_when: true
+        - name: Run the role without it
+          ansible.builtin.include_role:
+            name: sandbox_runtime
+        - name: Fail if the role accepted it
+          ansible.builtin.fail:
+            msg: the role accepted a missing socat
+      rescue:
+        - name: Require the refusal to name socat
+          ansible.builtin.assert:
+            that: ansible_failed_result.msg is search('socat is missing')
+            fail_msg: "{{ ansible_failed_result.msg | default('') }}"
+            quiet: true
+      always:
+        - name: Put socat back
+          ansible.builtin.command:
+            argv: [mv, /usr/bin/socat.away, /usr/bin/socat]
+          changed_when: true
