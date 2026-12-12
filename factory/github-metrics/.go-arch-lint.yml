@@ -34,7 +34,6 @@ vendors:
   config: {in: go.tbhb.dev/tbhbdev/factory/config}
   configload: {in: go.tbhb.dev/tbhbdev/factory/config/load}
   bbolt: {in: [go.etcd.io/bbolt, go.etcd.io/bbolt/errors]}
-  logr: {in: github.com/go-logr/logr}
   otel: {in: go.opentelemetry.io/otel/**}
   otelroot: {in: go.opentelemetry.io/otel}
   otelslog: {in: go.opentelemetry.io/contrib/bridges/otelslog}
@@ -78,7 +77,7 @@ deps:
     canUse: [bbolt]
   telemetry:
     mayDependOn: [telemetry]
-    canUse: [logr, otel, otelroot, otelslog, otlp, protobuf]
+    canUse: [otel, otelroot, otelslog, otlp, protobuf]
   deploy:
     mayDependOn: [deploy]  # no imports from the module; go-arch-lint rejects an empty list
   version:

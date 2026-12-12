@@ -16,7 +16,6 @@ go_library(
     importpath = "github.com/tbhb-dev/tbhbdev/factory/github-metrics/internal/adapters/telemetry",
     visibility = ["//factory/github-metrics:__subpackages__"],
     deps = [
-        "@com_github_go_logr_logr//:logr",
         "@io_opentelemetry_go_contrib_bridges_otelslog//:otelslog",
         "@io_opentelemetry_go_otel//:otel",
         "@io_opentelemetry_go_otel//attribute",
