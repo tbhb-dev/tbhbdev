@@ -106,7 +106,7 @@ func newGitHub(t *testing.T) (*github, release.Deps, *bytes.Buffer) {
 			Kinds: nil, Transport: live{client: client}, Schema: pass, Linter: pass, Scanner: pass,
 			Attribute: attribute.Ports{Identity: pass, Trailers: pass},
 		},
-		Courier: githubcontent.Courier{Client: client},
+		Courier: githubcontent.Courier{Client: client, Head: "", Base: ""},
 		Now:     func() time.Time { return time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC) },
 		Stdout:  &out,
 	}
