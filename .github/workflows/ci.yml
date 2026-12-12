@@ -735,17 +735,19 @@ jobs:
 
   # Publishes the host-health worker as a release the role can pin: linux and
   # macOS builds, each with a SHA-256 checksum file, uploaded to a draft and then
-  # tagged and published. A manual dispatch on main with `component` host-health
-  # only, so a rehearsal never runs the skeleton job. Without
-  # `host_health_release`, it rehearses: the assets are built and checked
+  # tagged and published. A push to main publishes it when the push changed the
+  # worker and its version is not already out. A manual dispatch on main with
+  # `component` host-health does the same on demand, so a rehearsal never runs
+  # the skeleton job. Without `host_health_release`, a dispatch rehearses: the assets are built and checked
   # locally, and the release and the tag are never read or written, so a later
   # publish from a newer commit of main is not blocked by a rehearsal draft.
   # A retry on the same commit resumes.
   host-health-release:
     name: host-health-release
     if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      inputs.component == 'host-health'
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.component == 'host-health'))
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -755,7 +757,8 @@ jobs:
       cancel-in-progress: false
     env:
       TAG: host-health-v0.1.0
-      PUBLISH: ${{ inputs.host_health_release }}
+      PUBLISH: ${{ github.event_name == 'push' || inputs.host_health_release }}
+      BEFORE: ${{ github.event.before }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
@@ -764,13 +767,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
+      - name: Decide whether to publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          skip=false
+          # A push that leaves the worker alone has nothing to release.
+          if [[ $GITHUB_EVENT_NAME == push ]] && git diff --quiet "$BEFORE" HEAD -- factory/host-health; then
+            skip=true
+          fi
+          # A published version is out for good: skip it.
+          if [[ $PUBLISH == true ]]; then
+            draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)
+            [[ $draft == false ]] && skip=true
+          fi
+          echo "SKIP=$skip" >>"$GITHUB_ENV"
+
       - name: Set up Bazel for CI
+        if: env.SKIP != 'true'
         uses: ./.github/actions/setup-bazel-ci
         with:
           disk-cache: ${{ github.workflow }}-${{ github.job }}-ubuntu-26.04
           targets: ""
 
       - name: Build the assets and check their checksums
+        if: env.SKIP != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -785,7 +806,7 @@ jobs:
           (cd release && sha256sum --check --strict ./*.sha256)
 
       - name: Check the tag
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.SKIP != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -795,7 +816,7 @@ jobs:
           fi
 
       - name: Upload the draft
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.SKIP != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -817,7 +838,7 @@ jobs:
           echo "state=$([[ $draft == true ]] && echo draft || echo published)" >>"$GITHUB_ENV"
 
       - name: Tag and publish
-        if: env.PUBLISH == 'true' && env.state == 'draft'
+        if: env.PUBLISH == 'true' && env.SKIP != 'true' && env.state == 'draft'
         shell: bash
         run: |
           set -euo pipefail

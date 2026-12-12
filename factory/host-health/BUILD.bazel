@@ -160,3 +160,11 @@ sh_test(
     args = ["$(rootpaths :release_assets)"],
     data = [":release_assets"],
 )
+
+sh_test(
+    name = "release_trigger_test",
+    size = "small",
+    srcs = ["release_trigger_test.sh"],
+    data = ["//:.github/workflows/ci.yml"],
+    env = {"WORKFLOW_RLOCATIONPATH": "$(rlocationpath //:.github/workflows/ci.yml)"},
+)
