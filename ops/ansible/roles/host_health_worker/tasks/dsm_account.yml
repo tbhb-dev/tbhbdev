@@ -1,0 +1,116 @@
+---
+# cspell:words synogroup synouser memberadd
+# DSM has neither groupadd nor useradd. synogroup and synouser make the account, as in dsm_accounts, and
+# neither takes an ID, so DSM picks them. The role then owns the state folder by those IDs, and
+# host_health_uid and host_health_gid go unused here. Each step reads first and changes only what is missing.
+- name: dsm_account | Read the account database before any change
+  ansible.builtin.include_tasks: dsm_account_read.yml
+
+- name: dsm_account | Predict the group in check mode
+  ansible.builtin.debug:
+    msg: Would create the DSM group {{ host_health_worker_account }}.
+  when:
+    - ansible_check_mode
+    - host_health_worker_dsm_group_gids | length == 0
+  changed_when: true
+
+- name: dsm_account | Create the DSM group
+  ansible.builtin.command:
+    argv: [synogroup, --add, "{{ host_health_worker_account }}"]
+  become: true
+  register: host_health_worker_dsm_group_add
+  when:
+    - not ansible_check_mode
+    - host_health_worker_dsm_group_gids | length == 0
+  changed_when: host_health_worker_dsm_group_add.rc == 0
+
+- name: dsm_account | Predict the user in check mode
+  ansible.builtin.debug:
+    msg: Would create the DSM user {{ host_health_worker_account }}.
+  when:
+    - ansible_check_mode
+    - host_health_worker_dsm_user_uids | length == 0
+  changed_when: true
+
+# The arguments are the name, a password, a full name, expired, a mail address and an app privilege.
+# Expired 1 makes the account a disabled one, as password_lock does on Linux, and the worker still runs as it.
+# synouser takes the password as an argument, so it shows in the NAS's process list while the command runs.
+# Nobody learns it, because it is random and kept nowhere.
+- name: dsm_account | Create the DSM user
+  ansible.builtin.command:
+    argv:
+      - synouser
+      - --add
+      - "{{ host_health_worker_account }}"
+      - "{{ lookup('ansible.builtin.password', '/dev/null length=40 chars=ascii_letters,digits') }}"
+      - Host health worker
+      - "1"
+      - ""
+      - "0"
+  become: true
+  register: host_health_worker_dsm_user_add
+  when:
+    - not ansible_check_mode
+    - host_health_worker_dsm_user_uids | length == 0
+  changed_when: host_health_worker_dsm_user_add.rc == 0
+  no_log: true
+
+- name: dsm_account | Read the account database again for the IDs that DSM gave
+  ansible.builtin.include_tasks: dsm_account_read.yml
+  when: not ansible_check_mode
+
+- name: dsm_account | Require both records
+  ansible.builtin.assert:
+    that:
+      - host_health_worker_dsm_gid is defined
+      - host_health_worker_dsm_uid is defined
+    fail_msg: >-
+      DSM has no group or user named {{ host_health_worker_account }} after synogroup and synouser ran.
+    quiet: true
+  when: not ansible_check_mode
+
+# DSM keeps group membership of its own, so synogroup --get is the read, as for the log group.
+- name: dsm_account | Read the group membership
+  ansible.builtin.command:
+    argv: [synogroup, --get, "{{ host_health_worker_account }}"]
+  become: true
+  register: host_health_worker_dsm_group_read
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: host_health_worker_dsm_group_gids | length > 0
+
+- name: dsm_account | Require a recognized group response
+  ansible.builtin.assert:
+    that:
+      - host_health_worker_dsm_group_read.rc == 0
+      - host_health_worker_dsm_group_read.stdout.split('Group Members:') | length == 2
+    fail_msg: Cannot read the DSM group {{ host_health_worker_account }} with synogroup --get.
+    quiet: true
+  when: host_health_worker_dsm_group_read is not skipped
+
+- name: dsm_account | Work out whether the user is a member
+  ansible.builtin.set_fact:
+    host_health_worker_dsm_member_needed: >-
+      {{ host_health_worker_dsm_group_read is skipped
+      or host_health_worker_account not in
+      host_health_worker_dsm_group_read.stdout.split('Group Members:')[1]
+      | regex_findall('(?m)^\s*[0-9]+:\[([^\]\r\n]+)\]\s*$') }}
+
+- name: dsm_account | Predict the membership in check mode
+  ansible.builtin.debug:
+    msg: Would add {{ host_health_worker_account }} to its DSM group.
+  when:
+    - ansible_check_mode
+    - host_health_worker_dsm_member_needed
+  changed_when: true
+
+- name: dsm_account | Add the user to its group
+  ansible.builtin.command:
+    argv: [synogroup, --memberadd, "{{ host_health_worker_account }}", "{{ host_health_worker_account }}"]
+  become: true
+  register: host_health_worker_dsm_member_add
+  when:
+    - not ansible_check_mode
+    - host_health_worker_dsm_member_needed
+  changed_when: host_health_worker_dsm_member_add.rc == 0

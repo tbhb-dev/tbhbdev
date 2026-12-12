@@ -1,22 +1,27 @@
 ---
 argument_specs:
   main:
-    short_description: Run the host-health worker under its own account on Linux and macOS
+    short_description: Run the host-health worker under its own account on Linux, macOS and Synology DSM
     description:
       - >-
         Takes the released worker binary by version and SHA-256 on the controller, and builds nothing.
         A wrong checksum stops the play before any host changes. Creates the account and its
         private state folder, and installs a systemd unit on Linux or a LaunchDaemon on macOS.
         Every setting is a flag in the unit or the property list.
+        On a Synology DSM host it makes the account with synogroup and synouser, and drives systemd with systemctl.
     options:
       host_health_uid:
         type: int
         required: true
-        description: Numeric user ID of the account, from the inventory. It must be free.
+        description: >-
+          Numeric user ID of the account, from the inventory. It must be free.
+          DSM picks its own ID, so DSM hosts only need a positive value here.
       host_health_gid:
         type: int
         required: true
-        description: Numeric group ID of the account, from the inventory. It must be free.
+        description: >-
+          Numeric group ID of the account, from the inventory. It must be free.
+          DSM picks its own ID, so DSM hosts only need a positive value here.
       host_health_host:
         type: str
         required: true
@@ -31,6 +36,13 @@ argument_specs:
         description: >-
           CA file of the Temporal frontend. Empty runs the worker over plaintext
           with no certificate flags and no CA mount.
+      host_health_worker_dsm:
+        type: bool
+        description: >-
+          True on a Synology DSM host, which has no groupadd or useradd. With no value set, it is true for a host in the
+          nas group, where the dsm_accounts role runs. The role then creates the group and the user with
+          synogroup and synouser, owns the state folder by the IDs that DSM picks, installs the same unit,
+          runs docker and systemctl with a PATH that finds them, and drops the container's 65532 pin.
       host_health_worker_account:
         type: str
         default: temporal-health
@@ -82,7 +94,8 @@ argument_specs:
         default: false
         description: >-
           Run the worker as a Compose project on a storage host, with no unit or LaunchDaemon.
-          The account IDs must be 65532, the roots must sit in the state folder, and `docker compose` must exist.
+          The account IDs must be 65532 off DSM, and on DSM the container runs as the IDs that DSM picked.
+          The roots must sit in the state folder, and `docker compose` must exist.
       host_health_worker_image:
         type: str
         description: Image of the container, with `wget`, pinned by digest. Required with the container.

@@ -1,0 +1,33 @@
+---
+# Read-only. The reads run in check mode too, so --check shows the real state.
+# /etc/passwd and /etc/group are what the dsm_accounts role reads, and synogroup --get says who is in a group.
+- name: dsm_account_read | Read the account database
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - /etc/passwd
+    - /etc/group
+  loop_control:
+    label: "{{ item }}"
+  register: host_health_worker_dsm_files
+  check_mode: false
+
+# The account name is checked against a plain pattern in main.yml, so it is safe in a regular expression.
+- name: dsm_account_read | Find the group and the user
+  ansible.builtin.set_fact:
+    host_health_worker_dsm_group_gids: >-
+      {{ host_health_worker_dsm_files.results[1].content | b64decode
+      | regex_findall('(?m)^' ~ host_health_worker_account ~ ':[^:\n]*:([0-9]+):') }}
+    host_health_worker_dsm_user_uids: >-
+      {{ host_health_worker_dsm_files.results[0].content | b64decode
+      | regex_findall('(?m)^' ~ host_health_worker_account ~ ':[^:\n]*:([0-9]+):') }}
+
+- name: dsm_account_read | Record the IDs that DSM gave the account
+  ansible.builtin.set_fact:
+    host_health_worker_dsm_gid: "{{ host_health_worker_dsm_group_gids | first | int }}"
+  when: host_health_worker_dsm_group_gids | length > 0
+
+- name: dsm_account_read | Record the user ID that DSM gave the account
+  ansible.builtin.set_fact:
+    host_health_worker_dsm_uid: "{{ host_health_worker_dsm_user_uids | first | int }}"
+  when: host_health_worker_dsm_user_uids | length > 0

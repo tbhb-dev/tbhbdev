@@ -32,7 +32,7 @@ services:
       - {{ host_health_worker_renew_root }}
 {% endif %}
     restart: unless-stopped
-    user: "65532:65532"
+    user: "{{ host_health_worker_uid }}:{{ host_health_worker_gid }}"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
