@@ -32,7 +32,7 @@ On macOS, the role preserves account behavior, preflight checks, and the existin
 
 ## Bazel settings
 
-`agent_account` replaces the agent's entire `~/.bazelrc` and creates `~/.cache/bazel-disk` with mode `0700` under the agent's home. Checkouts on the host share this cache. The Bazel server uses a 3 GiB heap and exits after 900 idle seconds.
+`agent_account` replaces the agent's entire `~/.bazelrc` and creates `~/.cache/bazel-disk` with mode `0700` under the agent's home. Checkouts on the host share this cache. The Bazel server uses a 3 GiB heap and exits after 900 idle seconds. It also passes `GIT_CONFIG_GLOBAL` to repository rules with `common --repo_env=GIT_CONFIG_GLOBAL` so sandboxed runs can use a run-scoped git config.
 
 The default share of CPU, memory, and jobs is a fixed `.25` of the host. Garbage collection drops entries unused for `7d` and keeps the cache under `50G`. Set `agent_account_bazel_disk_cache_max_size` to change the size. Lab Macs in the `lab_macos` inventory group use `20G`, and a host variable can override that size.
 

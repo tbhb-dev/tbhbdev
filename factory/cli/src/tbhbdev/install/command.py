@@ -12,7 +12,7 @@ from tbhbdev.install.designs import install_designs_root
 from tbhbdev.install.git.hooks import install_git_hooks
 from tbhbdev.install.model import HARNESSES
 from tbhbdev.install.session import session_start
-from tbhbdev.install.shims import install_gh_shim, install_ssh_shim
+from tbhbdev.install.shims import install_gh_shim, install_next_shim, install_ssh_shim
 from tbhbdev.install.statusline.pin import install_statusline
 
 
@@ -55,6 +55,7 @@ def main(argv: list[str], prog: str) -> int:
     status |= install_git_hooks(None, dry_run=args.dry_run)
     status |= install_gh_shim(dry_run=args.dry_run)
     status |= install_ssh_shim(dry_run=args.dry_run)
+    status |= install_next_shim(dry_run=args.dry_run)
     status |= install_harness_hooks(dry_run=args.dry_run)
     status |= install_statusline(env, dry_run=args.dry_run)
     status |= install_designs_root(dry_run=args.dry_run)
