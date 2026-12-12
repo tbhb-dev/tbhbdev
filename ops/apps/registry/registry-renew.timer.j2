@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+{% set weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] %}
+[Unit]
+Description=Renew the registry certificate weekly
+
+[Timer]
+OnCalendar={{ weekdays[registry_renew_weekday | int] }} *-*-* {{ '%02d' | format(registry_renew_hour | int) }}:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

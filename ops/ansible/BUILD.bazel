@@ -50,6 +50,7 @@ exports_files([
     "roles/nats/templates/nats.service.j2",
     "roles/nats/templates/start-on-boot.sh.j2",
     "roles/nats/vars/main.yml",
+    "roles/registry/defaults/main.yml",
     "roles/registry/tasks/main.yml",
     "pyproject.toml",
     "requirements.lock.json",

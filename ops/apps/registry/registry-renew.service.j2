@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Renew the registry certificate
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor="{{ registry_dir }}"
+
+[Service]
+Type=oneshot
+ExecStart="{{ registry_dir }}/renew.sh"

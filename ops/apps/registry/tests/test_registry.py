@@ -127,8 +127,30 @@ def test_the_tasks_write_secret_files_privately_and_hide_them() -> None:
         module = task.get("ansible.builtin.copy") or task["ansible.builtin.template"]
         assert task["no_log"] is True
         assert module["mode"] == "0600"
-    (cron,) = (t for t in tasks if "ansible.builtin.cron" in t)
-    assert cron["ansible.builtin.cron"]["weekday"] == "{{ registry_renew_weekday }}"
+
+
+def test_the_renewal_timer_uses_the_role_schedule() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    timer = _render("registry-renew.timer.j2", **defaults)
+    assert "OnCalendar=Sun *-*-* 03:00:00" in timer.splitlines()
+    timer = _render(
+        "registry-renew.timer.j2", registry_renew_weekday="4", registry_renew_hour=17
+    )
+    assert "OnCalendar=Thu *-*-* 17:00:00" in timer.splitlines()
+
+
+def test_the_role_enables_the_timer_for_the_renewal_script() -> None:
+    service = _render("registry-renew.service.j2")
+    assert 'ExecStart="/volume1/registry/renew.sh"' in service.splitlines()
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    assert all("ansible.builtin.cron" not in task for task in tasks)
+    (timer,) = (
+        task["ansible.builtin.systemd_service"]
+        for task in tasks
+        if "ansible.builtin.systemd_service" in task
+    )
+    assert timer["name"] == "registry-renew.timer"
+    assert timer["enabled"] is True
 
 
 def _proof_tasks() -> list[dict[str, Any]]:

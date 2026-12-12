@@ -13,6 +13,7 @@ py_test(
     ],
     data = glob(["*.j2"]) + [
         "//ops/ansible:playbooks/registry-proof.yml",
+        "//ops/ansible:roles/registry/defaults/main.yml",
         "//ops/ansible:roles/registry/tasks/main.yml",
     ],
     legacy_create_init = False,

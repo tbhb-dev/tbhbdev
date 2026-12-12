@@ -106,11 +106,20 @@
 - name: Apply the pending restarts
   ansible.builtin.meta: flush_handlers
 
-- name: Schedule the weekly certificate renewal
-  ansible.builtin.cron:
-    name: registry certificate renewal
-    weekday: "{{ registry_renew_weekday }}"
-    hour: "{{ registry_renew_hour }}"
-    minute: "0"
-    user: root
-    job: "{{ registry_dir }}/renew.sh"
+- name: Install the certificate renewal units
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../../apps/registry/{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [registry-renew.service, registry-renew.timer]
+  register: registry_renew_units
+
+- name: Enable and start the weekly certificate renewal timer
+  ansible.builtin.systemd_service:
+    name: registry-renew.timer
+    daemon_reload: "{{ registry_renew_units.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if registry_renew_units.changed else 'started' }}"
+  when: not ansible_check_mode

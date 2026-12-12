@@ -106,4 +106,10 @@ argument_specs:
         type: str
         required: false
         default: "0"
-        description: Cron weekday of the certificate renewal.
+        choices: ["0", "1", "2", "3", "4", "5", "6"]
+        description: Weekday of the renewal timer, from 0 for Sunday to 6 for Saturday.
+      registry_renew_hour:
+        type: int
+        required: false
+        default: 3
+        description: Hour of the renewal timer in local time, from 0 to 23.
