@@ -3,7 +3,8 @@ name: ca
 
 services:
   step-ca:
-    image: smallstep/step-ca:0.30.2@sha256:a2b17872915c193259b75a5474c398326f41bd199f0842093e52cf4182bc8270
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      smallstep/step-ca:0.30.2@sha256:a2b17872915c193259b75a5474c398326f41bd199f0842093e52cf4182bc8270"
     user: "1000:1000"
     restart: unless-stopped
     extra_hosts:
@@ -33,7 +34,8 @@ services:
       - ${CA_DATA_DIR:-./db}:/home/step/db
 
   ts:
-    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c"
     restart: unless-stopped
     environment:
       TS_AUTH_ONCE: "true"

@@ -85,6 +85,7 @@
 - name: render | Write the Compose environment file
   ansible.builtin.copy:
     content: |
+      REGISTRY_CACHE_HOST={{ registry_cache_host }}
       {% if postgres_storage == 'host' %}
       POSTGRES_DATA_DIR={{ postgres_data_dir }}
       POSTGRES_LOG_DIR={{ postgres_log_dir }}

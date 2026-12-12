@@ -46,7 +46,10 @@ BAD_DIRECTORY = (
     "the deploy directory must be one plain name under a directory other than /"
 )
 
-_TS_IMAGE = re.compile(r"^\s*image:\s*(tailscale/tailscale:\S+)\s*$", re.MULTILINE)
+_TS_IMAGE = re.compile(
+    r'^\s*image:\s*"([^"\s]+/cache/dockerhub/tailscale/tailscale:[^"\s]+)"\s*$',
+    re.MULTILINE,
+)
 _LOGIN_URL = re.compile(r"https://login\.tailscale\.com/a/[0-9a-z]+")
 
 # $1 is the deploy directory's name, checked by split_directory. mkdir -m
@@ -122,7 +125,7 @@ def split_directory(directory: str) -> tuple[str, str]:
 
 def ts_image(compose_text: str) -> str:
     """Return the pinned tailscale image from the compose file."""
-    match = _TS_IMAGE.search(compose_text)
+    match = _TS_IMAGE.search(re.sub(r"\\\n +", "", compose_text))
     if match is None:
         raise ValueError(NO_TS_IMAGE)
     return match.group(1)
@@ -286,6 +289,16 @@ def main(
     if args.step in CHANGES and args.confirm != args.step:
         out.write(f"{args.step} changes {host}; pass --confirm {args.step}\n")
         return 2
+    if args.step in {"stage", "secrets"}:
+        cache_host = env.get("REGISTRY_CACHE_HOST", "")
+        if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::[0-9]+)?", cache_host):
+            out.write(
+                "set REGISTRY_CACHE_HOST to the registry cache host and optional port\n"
+            )
+            return 2
+        compose_text = compose_text.replace(
+            "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}", cache_host
+        )
     if args.step == "secrets":
         keys = (
             "OP_CONNECT_DEPLOY_ACCOUNT",

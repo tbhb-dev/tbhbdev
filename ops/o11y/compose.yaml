@@ -52,7 +52,8 @@ services:
         ipv4_address: 203.0.113.2
         # @O11Y_FIXED_ADDRESSES@ end
     <<: *common
-    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c"
     environment:
       TS_AUTH_ONCE: "true"
       TS_EXTRA_ARGS: --advertise-tags=tag:o11y
@@ -82,7 +83,8 @@ services:
     # @O11Y_TS_HOSTNAME@ end
   rustfs:
     <<: *common
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
     stop_grace_period: 30s
     environment:
       RUSTFS_VOLUMES: /data
@@ -120,7 +122,8 @@ services:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
 
   s3-buckets:
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
     restart: "no"
     logging: *logging
     env_file: ${O11Y_S3_ENV_FILE:?}
@@ -138,7 +141,8 @@ services:
         ipv4_address: 203.0.113.3
         # @O11Y_FIXED_ADDRESSES@ end
     <<: *common
-    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
     user: "10001:10001"
     command: ["-config.file=/etc/loki/config.yaml", "-config.expand-env=true"]
     env_file: ${O11Y_S3_ENV_FILE:?}
@@ -161,7 +165,8 @@ services:
         ipv4_address: 203.0.113.4
         # @O11Y_FIXED_ADDRESSES@ end
     <<: *common
-    image: grafana/tempo:3.1.0@sha256:3076b8dcdfb32fd6bc5ccef85e7b7313e6199b9cb84366257fc17ecb696db5fd
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      grafana/tempo:3.1.0@sha256:3076b8dcdfb32fd6bc5ccef85e7b7313e6199b9cb84366257fc17ecb696db5fd"
     user: "10001:10001"
     command: ["-target=all", "-config.file=/etc/tempo/config.yaml"]
     env_file: ${O11Y_S3_ENV_FILE:?}
@@ -177,7 +182,8 @@ services:
       test: ["CMD", "/tempo", "-health", "-health.url=http://127.0.0.1:3200/ready"]
 
   mimir-health-tools:
-    image: busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      library/busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6"
     restart: "no"
     logging: *logging
     command:
@@ -198,7 +204,8 @@ services:
         ipv4_address: 203.0.113.5
         # @O11Y_FIXED_ADDRESSES@ end
     <<: *common
-    image: grafana/mimir:3.2.7@sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      grafana/mimir:3.2.7@sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6"
     command: ["-config.file=/etc/mimir/config.yaml", "-config.expand-env=true"]
     env_file: ${O11Y_S3_ENV_FILE:?}
     volumes:
@@ -221,7 +228,8 @@ services:
         ipv4_address: 203.0.113.6
         # @O11Y_FIXED_ADDRESSES@ end
     <<: *common
-    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189"
     command:
       - run
       - /etc/alloy/config.alloy
@@ -274,7 +282,8 @@ services:
       default:
         ipv4_address: 203.0.113.9
         # @O11Y_FIXED_ADDRESSES@ end
-    image: nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      library/nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
     command: ["nginx", "-c", "/etc/nginx/grafana-tls.conf", "-g", "daemon off;"]
     volumes:
       - ${O11Y_CONFIG_GRAFANA_TLS:?}/nginx.conf:/etc/nginx/grafana-tls.conf:ro
@@ -299,7 +308,8 @@ services:
         ipv4_address: 203.0.113.7
         # @O11Y_FIXED_ADDRESSES@ end
     <<: *common
-    image: grafana/grafana:13.2.4@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      grafana/grafana:13.2.4@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f"
     user: "472:472"
     entrypoint: ["/bin/sh", "/etc/o11y-grafana/entrypoint.sh"]
     environment:
@@ -358,7 +368,8 @@ services:
       default:
         ipv4_address: 203.0.113.8
         # @O11Y_FIXED_ADDRESSES@ end
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
     user: "472:472"
     restart: "no"
     logging: *logging

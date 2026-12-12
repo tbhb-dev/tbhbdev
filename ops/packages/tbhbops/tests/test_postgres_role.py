@@ -41,6 +41,7 @@ PROVISIONED = [
     "pgbouncer_auth",
 ]
 INPUTS = {
+    "registry_cache_host": "registry.example.invalid",
     "postgres_root": "/opt/postgres",
     "postgres_storage": "host",
     "postgres_data_dir": "/var/lib/postgres",
@@ -302,6 +303,7 @@ def _storage_env_lines(inputs: dict[str, object]) -> list[str]:
 def test_default_storage_keeps_the_host_bind_mounts() -> None:
     lines = _storage_env_lines(INPUTS)
     assert lines == [
+        "REGISTRY_CACHE_HOST=registry.example.invalid",
         "POSTGRES_DATA_DIR=/var/lib/postgres",
         "POSTGRES_LOG_DIR=/var/log/postgres",
         "COMPOSE_PROFILES=tailscale",

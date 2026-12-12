@@ -74,7 +74,11 @@ def test_namespace_job_runs_once_after_the_server_is_healthy(
     compose: dict[str, Any],
 ) -> None:
     job = compose["services"]["namespaces"]
-    assert job["image"].startswith("temporalio/admin-tools:1.32.2@sha256:")
+    assert (
+        job["image"]
+        .split("/cache/dockerhub/", 1)[1]
+        .startswith("temporalio/admin-tools:1.32.2@sha256:")
+    )
     assert job["image"] == compose["services"]["schema"]["image"]
     assert job["restart"] == "no"
     assert job["depends_on"] == {"temporal": {"condition": "service_healthy"}}

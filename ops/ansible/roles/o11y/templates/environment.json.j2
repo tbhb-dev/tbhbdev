@@ -1,4 +1,7 @@
 {
+{% if registry_cache_host is defined %}
+  "REGISTRY_CACHE_HOST": {{ registry_cache_host | to_json }},
+{% endif %}
   "O11Y_TS_HOSTNAME": {{ o11y_ts_hostname | string | to_json }},
   "O11Y_FIXED_ADDRESSES": {{ o11y_fixed_addresses | string | to_json }},
 {% if o11y_grafana_tls_cert_dir | default('') | length > 0 %}

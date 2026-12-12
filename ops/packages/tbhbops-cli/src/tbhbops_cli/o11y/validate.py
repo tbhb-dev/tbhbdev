@@ -363,6 +363,8 @@ def prepare(system: System, source: Path, temporary: Path, root_url: str) -> Pat
         "O11Y_GRAFANA_OWNER_LOGIN": "owner@example.invalid",
         "O11Y_HOST_NAME": "validate",
     }
+    if "REGISTRY_CACHE_HOST" in system.env:
+        settings["REGISTRY_CACHE_HOST"] = system.env["REGISTRY_CACHE_HOST"]
     render.dispatch(
         argparse.Namespace(source=source, out=temporary, config_root=None),
         replace(system, env=settings),

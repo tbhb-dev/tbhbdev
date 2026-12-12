@@ -93,4 +93,5 @@
       # Check mode on a fresh host reports the installs without making the files Compose needs.
       when: not ansible_check_mode or caddy_project_files.results | map(attribute='stat.exists') | min
       environment:
+        REGISTRY_CACHE_HOST: "{{ registry_cache_host }}"
         CADDY_CONFIG_CHECKSUM: "{{ caddy_config.checksum | default('') }}"

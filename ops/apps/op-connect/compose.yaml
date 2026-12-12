@@ -17,21 +17,24 @@ name: op-connect
 
 services:
   api:
-    image: 1password/connect-api:1.8.4@sha256:0f74924c55c9156b8116f59f485223b2c2d30a5148d362562aa27838159bdffa
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      1password/connect-api:1.8.4@sha256:0f74924c55c9156b8116f59f485223b2c2d30a5148d362562aa27838159bdffa"
     restart: unless-stopped
     volumes:
       - ${CONNECT_CREDENTIALS_FILE:?Set the Connect credentials file}:/home/opuser/.op/1password-credentials.json:ro
       - ${CONNECT_DATA_DIR:-./data}:/home/opuser/.op/data
 
   sync:
-    image: 1password/connect-sync:1.8.4@sha256:ca34850f2a20ca302e688a9347cdb696f29ce3bfc011d2554eff338e315c9089
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      1password/connect-sync:1.8.4@sha256:ca34850f2a20ca302e688a9347cdb696f29ce3bfc011d2554eff338e315c9089"
     restart: unless-stopped
     volumes:
       - ${CONNECT_CREDENTIALS_FILE:?Set the Connect credentials file}:/home/opuser/.op/1password-credentials.json:ro
       - ${CONNECT_DATA_DIR:-./data}:/home/opuser/.op/data
 
   ts:
-    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
+    image: "${REGISTRY_CACHE_HOST:?Set REGISTRY_CACHE_HOST}/cache/dockerhub/\
+      tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c"
     restart: unless-stopped
     environment:
       # No auth key: the first start prints a login URL, and an admin

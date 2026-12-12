@@ -87,6 +87,8 @@ run_gate() (
     --no-interpolate --no-env-resolution --format json)
   admin_image=$(jq -er '.services.schema.image' <<<"$config")
   server_image=$(jq -er '.services.temporal.image' <<<"$config")
+  admin_image="docker.io/${admin_image#*/cache/dockerhub/}"
+  server_image="docker.io/${server_image#*/cache/dockerhub/}"
   install -m 644 "$app_dir/dynamicconfig/docker.yaml" "$work_dir/dynamicconfig.yaml"
 
   if [[ "$expected_major" == 19 ]]; then

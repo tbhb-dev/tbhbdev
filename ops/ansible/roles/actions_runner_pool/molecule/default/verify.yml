@@ -996,7 +996,7 @@
               actions_runner_pool_docker[actions_runner_pool_docker.index('--tmpfs') + 1]
               == '/home/runner/_work:rw,exec,uid=1001,gid=1001,mode=0700,size=256m'
           - >-
-              'ghcr.io/actions/actions-runner@sha256:4ffadc0002b2581327e06101fc8c06cd189232baf79fe561fac9caeb76f5e807'
+              'registry.example.invalid/cache/ghcr/actions/actions-runner@sha256:4ffadc0002b2581327e06101fc8c06cd189232baf79fe561fac9caeb76f5e807'
               in actions_runner_pool_docker
           - >-
               actions_runner_pool_docker

@@ -4,7 +4,11 @@ registry_path_env:
   PATH: /usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 registry_memory_max: 2G
 registry_pids: 512
-registry_upstreams: []
+registry_upstreams:
+  - https://registry-1.docker.io
+  - https://ghcr.io
+  - https://quay.io
+  - https://gcr.io
 # Where the host reaches the registry itself: 127.0.0.1 on this port, under registry_domain.
 registry_loopback_port: 5443
 registry_retention_count: 20
