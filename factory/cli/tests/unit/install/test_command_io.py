@@ -31,7 +31,11 @@ if TYPE_CHECKING:
 
 def test_main_installs_the_ssh_shim_beside_gh(world: World) -> None:
     assert command.main([], "p") == 0
-    assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == ["gh", "ssh"]
+    assert sorted(p.name for p in gh_shim.bin_dir().iterdir()) == [
+        "gh",
+        "ssh",
+        "tbhbdev-next",
+    ]
     del world
 
 
@@ -48,6 +52,7 @@ def test_main_fails_when_only_the_statusline_step_fails(
     for name in (
         "install_git_hooks",
         "install_gh_shim",
+        "install_next_shim",
         "install_config",
     ):
         monkeypatch.setattr(command, name, step)
@@ -180,6 +185,7 @@ def test_main_dry_run_writes_nothing(
     assert out.count("+++ ") == 4
     assert out.count(f"+++ {world.home / '.codex' / 'config.toml'}\n") == 1
     assert f"gh-shim: would write {gh_shim.bin_dir() / 'gh'}\n" in out
+    assert f"next-binary: would write {gh_shim.bin_dir() / 'tbhbdev-next'}\n" in out
     assert list(world.home.iterdir()) == []
     assert not gh_shim.bin_dir().parent.exists()
     assert world.prek_calls() == []

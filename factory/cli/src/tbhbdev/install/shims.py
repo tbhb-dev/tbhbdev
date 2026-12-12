@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from tbhbdev.gh_app.shim import bin_dir, wrapper_text
 from tbhbdev.install.model import PROG
+from tbhbdev.install.next_binary import install_next
 from tbhbdev.install.scripts import SSH_SHIM_PATTERN, SSH_SHIM_TEXT
 
 if TYPE_CHECKING:
@@ -59,3 +60,8 @@ def install_ssh_shim(*, dry_run: bool) -> int:
     scp and sftp call /usr/bin/ssh directly on macOS and Ubuntu, so they skip it.
     """
     return install_shim("ssh", SSH_SHIM_TEXT, dry_run=dry_run, mark=SSH_SHIM_PATTERN)
+
+
+def install_next_shim(*, dry_run: bool) -> int:
+    """Put the pinned `tbhbdev-next` release asset in the agent-bin directory."""
+    return install_next(bin_dir(), dry_run=dry_run)
