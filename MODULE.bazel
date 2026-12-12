@@ -296,6 +296,10 @@ go_mod_proxy.from_file(
     go_sum = "//factory/support:go.sum",
 )
 go_mod_proxy.from_file(
+    name = "sandbox_go_mod_proxy",
+    go_sum = "//factory/sandbox:go.sum",
+)
+go_mod_proxy.from_file(
     name = "workflow_worker_go_mod_proxy",
     go_sum = "//factory/workflow-worker:go.sum",
 )
@@ -320,6 +324,7 @@ use_repo(
     "github_metrics_go_mod_proxy",
     "host_health_go_mod_proxy",
     "mcp_go_mod_proxy",
+    "sandbox_go_mod_proxy",
     "support_go_mod_proxy",
     "workflow_worker_go_mod_proxy",
     "workflows_go_mod_proxy",

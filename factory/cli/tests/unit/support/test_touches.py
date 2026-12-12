@@ -15,16 +15,14 @@ def test_parse_touches_without_line_raises() -> None:
         parse_touches("# Build\n\nNo list here")
 
 
-def test_parse_touches_rejects_parenthesized_note() -> None:
-    with pytest.raises(ValueError, match=r"\(only the new file\)"):
-        parse_touches("Touches: a/b.py (only the new file)")
+def test_parse_touches_skips_notes_and_globs() -> None:
+    assert parse_touches("Touches: a/b.py (note) x/*.py") == ["a/b.py"]
 
 
-def test_parse_touches_rejects_bracketed_note() -> None:
-    with pytest.raises(ValueError, match=r"\[maybe\]"):
-        parse_touches("Touches: a/b.py [maybe]")
+def test_parse_touches_skips_multiword_notes() -> None:
+    brief = "Touches: a/b.py (only the new file) [see notes] c/d.py"
+    assert parse_touches(brief) == ["a/b.py", "c/d.py"]
 
 
-def test_parse_touches_rejects_glob_token() -> None:
-    with pytest.raises(ValueError, match=r"a/\*\.py"):
-        parse_touches("Touches: x.py a/*.py")
+def test_parse_touches_skips_globs_with_character_classes() -> None:
+    assert parse_touches("Touches: x.py a/[bc].py [ab]/d.py") == ["x.py"]
