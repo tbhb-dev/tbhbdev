@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -49,8 +50,21 @@ func load(store fs.FS) ([]record, error) {
 
 		found := record{path: name, folder: path.Dir(name), id: "", status: "", blockedBy: nil}
 
+		listing := false
+
 		for line := range strings.Lines(string(doc.Parse(raw, doc.Markdown).FrontMatter())) {
-			key, value, _ := strings.Cut(strings.TrimSpace(line), ":")
+			trimmed := strings.TrimSpace(line)
+
+			// A block list puts each blocker on its own "- item" line under an empty blocked_by key.
+			if item, isItem := strings.CutPrefix(trimmed, "-"); isItem && listing {
+				found.blockedBy = append(found.blockedBy, strings.FieldsFunc(item, isListPunctuation)...)
+
+				continue
+			}
+
+			listing = false
+
+			key, value, _ := strings.Cut(trimmed, ":")
 			value = strings.TrimSpace(value)
 
 			switch key {
@@ -60,6 +74,7 @@ func load(store fs.FS) ([]record, error) {
 				found.status = value
 			case "blocked_by":
 				found.blockedBy = strings.FieldsFunc(value, isListPunctuation)
+				listing = value == ""
 			}
 		}
 
@@ -71,9 +86,11 @@ func load(store fs.FS) ([]record, error) {
 
 // checkCommand returns a command that prints one line per fault that fault reports and fails when
 // it printed any.
-func checkCommand(deps Deps, use, short string, fault func([]record) []string) *cobra.Command {
+func checkCommand(
+	deps Deps, use, short string, args cobra.PositionalArgs, fault func([]record) []string,
+) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short, cmd.Args = use, short, cobra.NoArgs
+	cmd.Use, cmd.Short, cmd.Args = use, short, args
 
 	cmd.RunE = func(*cobra.Command, []string) error {
 		records, err := load(deps.Store)
@@ -154,6 +171,29 @@ func misfiled(records []record) []string {
 	return lines
 }
 
+// ErrReference reports a check argument that is not an owner/repo#N issue reference.
+var ErrReference = errors.New("the issue reference must be owner/repo#N")
+
+// referenceArgs accepts the optional live issue reference that the issue-check workflow passes.
+func referenceArgs(cmd *cobra.Command, args []string) error {
+	err := cobra.MaximumNArgs(1)(cmd, args)
+	if err != nil {
+		return fmt.Errorf("check arguments: %w", err)
+	}
+
+	if len(args) == 1 {
+		repo, number, found := strings.Cut(args[0], "#")
+		owner, name, slash := strings.Cut(repo, "/")
+
+		num, convErr := strconv.Atoi(number)
+		if !found || !slash || owner == "" || name == "" || strings.Contains(name, "/") || convErr != nil || num < 1 {
+			return fmt.Errorf("%w: %q", ErrReference, args[0])
+		}
+	}
+
+	return nil
+}
+
 // group returns a command that only holds subcommands.
 func group(use, short string, children ...*cobra.Command) *cobra.Command {
 	cmd := new(cobra.Command)
@@ -169,9 +209,10 @@ func checkCommands(deps Deps) []*cobra.Command {
 
 	return []*cobra.Command{
 		group("id", "Check issue IDs",
-			checkCommand(deps, nameCheck, "Report each issue with no ID", missingIDs)),
+			checkCommand(deps, nameCheck, "Report each issue with no ID", cobra.NoArgs, missingIDs)),
 		group("relation", "Check issue relations",
-			checkCommand(deps, nameCheck, relation, unreadyBlockers)),
-		checkCommand(deps, nameCheck, "Report each issue whose status disagrees with its folder", misfiled),
+			checkCommand(deps, nameCheck, relation, cobra.NoArgs, unreadyBlockers)),
+		checkCommand(deps, nameCheck+" [owner/repo#N]", "Report each issue whose status disagrees with its folder",
+			referenceArgs, misfiled),
 	}
 }
