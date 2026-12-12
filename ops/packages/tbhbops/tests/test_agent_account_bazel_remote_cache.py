@@ -35,6 +35,7 @@ BASE_BAZELRC = (
     "build --disk_cache={home}/.cache/bazel-disk\n"
     "build --experimental_disk_cache_gc_max_size=50G\n"
     "build --experimental_disk_cache_gc_max_age=7d\n"
+    "common --repo_env=GIT_CONFIG_GLOBAL\n"
 )
 
 
