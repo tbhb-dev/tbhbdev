@@ -12,7 +12,13 @@ go_library(
     importpath = "go.tbhb.dev/tbhbdev/factory/events/internal/cmd/serve",
     visibility = ["//factory/events:__subpackages__"],
     deps = [
+        "//factory/events/internal/adapters/archive",
+        "//factory/events/internal/adapters/httpin",
         "//factory/events/internal/adapters/httpserver",
+        "//factory/events/internal/adapters/jetstream",
+        "//factory/events/internal/domain/health",
+        "//factory/events/internal/domain/intake",
         "//factory/support/repofilter",
+        "@com_github_nats_io_nats_go//jetstream",
     ],
 )

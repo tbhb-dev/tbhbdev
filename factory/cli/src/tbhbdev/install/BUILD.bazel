@@ -206,12 +206,25 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "next_binary",
+    srcs = ["next_binary.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":go_asset",
+        ":model",
+        "@cli_pip//httpx2",
+    ],
+)
+
+cli_py_library(
     name = "shims",
     srcs = ["shims.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":model",
+        ":next_binary",
         ":scripts",
         "//factory/cli/src/tbhbdev/gh_app:shim",
     ],

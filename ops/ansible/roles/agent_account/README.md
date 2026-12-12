@@ -14,7 +14,7 @@ generated:
     at: "2026-11-23T11:13:59Z"
 ---
 
-<!-- cspell:words chgrp -->
+<!-- cspell:words chgrp socat -->
 
 `agent_account` manages the `agent` account and the keys in `agent_account_keys`. Inventory adds the lab launch key on lab nodes and one exec launch key per controller on Linux and macOS agent hosts. Each launch line contains `ssh-ed25519`, the public key, and its comment. It excludes leading whitespace, `restrict`, `command=` or other options. Launch keys can open a shell or run commands as `agent`.
 
@@ -32,11 +32,13 @@ On macOS, the role preserves account behavior, preflight checks, and the existin
 
 ## Bazel settings
 
-`agent_account` replaces the agent's entire `~/.bazelrc` and creates `~/.cache/bazel-disk` with mode `0700` under the agent's home. Checkouts on the host share this cache. The Bazel server uses a 3 GiB heap and exits after 900 idle seconds.
+`agent_account` replaces the agent's entire `~/.bazelrc` and creates `~/.cache/bazel-disk` with mode `0700` under the agent's home. Checkouts on the host share this cache. The Bazel server uses a 3 GiB heap and exits after 900 idle seconds. It also passes `GIT_CONFIG_GLOBAL` to repository rules with `common --repo_env=GIT_CONFIG_GLOBAL` so sandboxed runs can use a run-scoped git config.
 
 The default share of CPU, memory, and jobs is a fixed `.25` of the host. Garbage collection drops entries unused for `7d` and keeps the cache under `50G`. Set `agent_account_bazel_disk_cache_max_size` to change the size. Lab Macs in the `lab_macos` inventory group use `20G`, and a host variable can override that size.
 
 Set `agent_account_bazel_remote_cache` to `true` to append the shared remote cache block to `~/.bazelrc` and install the credential helper at `~/.config/bazel-cache/credential-helper` with mode `0700`. The block keeps uploads off with `--noremote_upload_local_results`, and because this role doesn't write the secret, place the mode `0600` token file at `~/.config/bazel-cache/token` before enabling the variable.
+
+Remote cache hosts also get `--remote_proxy=unix:<socket>` in that block, with the socket at `~/.config/bazel-cache/proxy.sock` (`agent_account_bazel_remote_proxy_socket`). A forwarder outside the sandbox serves it, because Bazel's cache client can't resolve the cache host inside `srt`: `socat` relays the socket to `bazel-cache.tbhb.dev:443`, as a systemd user service on Linux and a launch daemon on macOS. macOS installs `socat` with Homebrew, as the account that owns `/opt/homebrew`, if the host lacks it. Set `agent_account_bazel_remote_proxy_socat` to where `socat` lives, or the role fails before it writes `~/.bazelrc`, which it does only after the forwarder runs. Linux sandbox policy needs `allowAllUnixSockets: true` for the socket. Because a content delivery network shares the cache's address with other sites, the socket limits the address and doesn't pin the host.
 
 A repo hook calls the gate with `agent_account_bazel_gate_command`, `bazelisk run //:preflight`, and treats `agent_account_bazel_gate_busy_exit_code`, `75`, as busy.
 

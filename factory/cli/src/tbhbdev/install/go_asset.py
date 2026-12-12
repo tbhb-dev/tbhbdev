@@ -31,6 +31,7 @@ CPU_NAMES = {
     "arm64": "arm64",
 }
 SHA256 = re.compile(r"[0-9a-f]{64}")
+ASSET_NAME = re.compile(r"tbhbdev-next_([a-z]+)_([a-z0-9]+)")
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,32 @@ def parse_manifest(text: str) -> list[Asset]:
         if not SHA256.fullmatch(asset.sha256) or asset.size <= 0:
             message = f"bad digest or size for {asset.name}"
             raise InstallError(message)
+    return assets
+
+
+def parse_sums(text: str) -> list[Asset]:
+    """The assets listed in a release's `SHA256SUMS`, or InstallError.
+
+    Each line is `digest  tbhbdev-next_OS_CPU`. The file carries no sizes, so
+    each asset has size 0 until its bytes are fetched.
+    """
+    assets = []
+    for line in text.splitlines():
+        digest, _, name = line.partition("  ")
+        match = ASSET_NAME.fullmatch(name)
+        if not match or not SHA256.fullmatch(digest):
+            message = f"bad SHA256SUMS line: {line!r}"
+            raise InstallError(message)
+        system, cpu = match.groups()
+        assets.append(
+            Asset(
+                name=name,
+                sha256=digest,
+                size=0,
+                systems=normalize([system], OS_NAMES, "OS"),
+                cpus=normalize([cpu], CPU_NAMES, "CPU"),
+            )
+        )
     return assets
 
 

@@ -10,3 +10,15 @@
     daemon_reload: true
     state: restarted
   when: not ansible_check_mode
+
+- name: Restart the Bazel cache forwarder
+  become: true
+  become_user: agent
+  environment:
+    XDG_RUNTIME_DIR: /run/user/24368
+  ansible.builtin.systemd_service:
+    name: bazel-cache-forwarder.service
+    scope: user
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode

@@ -1,6 +1,6 @@
 # 1. Introduction and goals
 
-The events service gives provider deliveries a common envelope for downstream consumers. Today the binary exposes service health. The GitHub intake code can authenticate a delivery and pass its envelope to a store supplied by a caller.
+The events service gives provider deliveries a common envelope for downstream consumers. Signed GitHub deliveries go to JetStream after authentication. A durable consumer archives them in Postgres. Operators can probe service health on the same listener.
 
 | Stakeholder | Goal |
 | --- | --- |

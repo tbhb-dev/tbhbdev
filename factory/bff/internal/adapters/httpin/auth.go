@@ -16,7 +16,7 @@ import (
 	"github.com/tbhb-dev/tbhbdev/factory/auth/session"
 )
 
-// Config holds what the sign-in paths need.
+// Config holds what the sign-in paths need. An empty Origin turns sign-in off.
 type Config struct {
 	Keys           session.Keys
 	Upstream       string

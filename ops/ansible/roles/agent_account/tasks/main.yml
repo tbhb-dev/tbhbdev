@@ -136,14 +136,6 @@
         mode: '0700'
       when: agent_account_bazel_remote_cache
 
-    - name: Write the agent's Bazel settings
-      ansible.builtin.template:
-        src: bazelrc.j2
-        dest: "{{ agent_account_home }}/.bazelrc"
-        owner: '24368'
-        group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
-        mode: '0600'
-
 - name: Require single-line agent exec launch public keys
   ansible.builtin.assert:
     that:
@@ -175,6 +167,23 @@
 
 - name: Schedule periodic agent run sweeps
   ansible.builtin.include_tasks: sweep-schedule.yml
+  when: not (ansible_check_mode and agent_account_new_user)
+
+# After the sweep tasks, which enable lingering and start the user manager.
+- name: Forward the Bazel remote cache socket into the sandbox
+  ansible.builtin.include_tasks: cache-forwarder.yml
+  when:
+    - agent_account_bazel_remote_cache
+    - not (ansible_check_mode and agent_account_new_user)
+
+# Written after the forwarder, so ~/.bazelrc never names a socket nothing serves.
+- name: Write the agent's Bazel settings
+  ansible.builtin.template:
+    src: bazelrc.j2
+    dest: "{{ agent_account_home }}/.bazelrc"
+    owner: '24368'
+    group: "{{ '24368' if agent_account_primary_group == 'agent' else '33835' }}"
+    mode: '0600'
   when: not (ansible_check_mode and agent_account_new_user)
 
 # The home and sweep directory mode changes clear the access ACL mask.

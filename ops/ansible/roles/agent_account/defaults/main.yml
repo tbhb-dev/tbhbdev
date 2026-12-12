@@ -13,6 +13,13 @@ agent_account_bazel_jobs: ''
 # which read what the macos-cache-fill workflow writes. The token file is
 # placed separately.
 agent_account_bazel_remote_cache: "{{ ansible_facts.system == 'Darwin' }}"
+# The host-run forwarder relays this one Unix socket to the cache's port 443,
+# and Bazel reaches it with --remote_proxy inside srt, where direct network
+# access is not available. The socket sits in the folder the credential helper
+# already needs readable.
+agent_account_bazel_remote_proxy_socket: "{{ agent_account_home }}/.config/bazel-cache/proxy.sock"
+agent_account_bazel_remote_proxy_socat: >-
+  {{ '/opt/homebrew/bin/socat' if ansible_facts.system == 'Darwin' else '/usr/bin/socat' }}
 # The command a repo hook runs to call the Bazel gate, and the exit code it
 # returns when another gate run already holds the checkout. The role only
 # declares them; it renders no file from them.

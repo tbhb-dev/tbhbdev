@@ -23,6 +23,8 @@ cli_py_library(
     imports = ["../.."],
     visibility = ["//factory/cli/tests:__subpackages__"],
     deps = [
+        "//factory/cli/src/tbhbdev/install:go_asset",
+        "//factory/cli/src/tbhbdev/install:next_binary",
         "//factory/cli/src/tbhbdev/testing/builders:install_world",
         "//factory/cli/tests:fake_tool",
         "@cli_pip//pytest",
@@ -168,6 +170,24 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/install:settings",
         "//factory/cli/tests:conftest",
         "@cli_pip//pytest",
+    ],
+)
+
+cli_py_test(
+    name = "test_next_binary_io",
+    srcs = ["test_next_binary_io.py"],
+    imports = ["../.."],
+    pyi_deps = [
+        "@cli_pip//pytest",
+        "@cli_pip//pytest_mock",
+        "//factory/cli/src/tbhbdev/testing/builders:install_world",
+    ],
+    deps = [
+        ":conftest",
+        "//factory/cli/src/tbhbdev/gh_app:shim",
+        "//factory/cli/src/tbhbdev/install:next_binary",
+        "//factory/cli/tests:conftest",
+        "@cli_pip//httpx2",
     ],
 )
 

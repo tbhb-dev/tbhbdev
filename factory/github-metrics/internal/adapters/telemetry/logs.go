@@ -10,6 +10,7 @@ import (
 	"net/url"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -30,6 +31,9 @@ func NewLogger(
 	if !settings.Enabled {
 		return slog.New(handler), func(context.Context) error { return nil }, nil
 	}
+
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
+	discard(otel.SetLogger)
 
 	endpoint, err := url.JoinPath(settings.Endpoint, "v1", "logs")
 	if err != nil {
@@ -63,4 +67,12 @@ func NewLogger(
 	tee := slog.NewMultiHandler(handler, otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(provider)))
 
 	return slog.New(tee), provider.Shutdown, nil
+}
+
+// discard hands set the zero value of its argument type. The zero logr.Logger
+// drops every record, and taking it from SetLogger keeps the logr module out
+// of this module's direct dependencies.
+func discard[T any](set func(T)) {
+	var zero T
+	set(zero)
 }
