@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package serve
+package cli
 
 import (
 	"bytes"
@@ -192,7 +192,7 @@ func TestRunWithoutReconciler(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
 	done := make(chan error, 1)
 
-	go func() { done <- run(ctx, addr, "*/*", "test", log) }()
+	go func() { done <- run(ctx, testSettings(t, addr), "test", log) }()
 
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
@@ -217,6 +217,22 @@ func TestRunWithoutReconciler(t *testing.T) {
 	if bytes.Count(logs.Bytes(), []byte(`"level":"INFO","msg":"reconciler disabled"`)) != 1 {
 		t.Fatalf("want one INFO line for the disabled reconciler, got %s", logs.String())
 	}
+}
+
+const allRepositories = "*/*"
+
+// testSettings loads the settings the test environment holds, with every repository in scope.
+func testSettings(t *testing.T, addr string) Settings {
+	t.Helper()
+
+	settings, err := LoadSettings(os.Getenv, map[string]any{"repositories": allRepositories})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	settings.Listen = addr
+
+	return settings
 }
 
 func setupTestService(t *testing.T) string {
@@ -324,7 +340,7 @@ func runQueuedJob(t *testing.T) int {
 
 	log := slog.New(slog.NewJSONHandler(stopAfterRecord{stop: cancel}, nil))
 
-	err = run(ctx, "127.0.0.1:0", "*/*", "test", log)
+	err = run(ctx, testSettings(t, "127.0.0.1:0"), "test", log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,17 +468,6 @@ func TestCIBackfillConfig(t *testing.T) {
 		if err == nil ||
 			err.Error() != "GITHUB_CI_BACKFILL must name a repository and days from 1 to 7" {
 			t.Fatalf("expected redacted variable error, got %v", err)
-		}
-	}
-}
-
-func TestRunRefusesUnusableRepositoryList(t *testing.T) {
-	t.Parallel()
-
-	for _, list := range []string{"", "example", "example/a,", "example/?"} {
-		err := run(t.Context(), "127.0.0.1:0", list, "test", slog.New(slog.DiscardHandler))
-		if err == nil || !strings.Contains(err.Error(), "TBHBDEV_GITHUB_METRICS_REPOSITORIES") {
-			t.Errorf("run with list %q: error = %v, want a refusal naming the setting", list, err)
 		}
 	}
 }
