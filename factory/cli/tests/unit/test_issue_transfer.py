@@ -700,3 +700,134 @@ def test_graph_links_are_hydrated_across_nested_pages(tmp_path: Path) -> None:
         "sub_issues": ["tbhb-dev/alpha#3"],
         "blocked_by": ["tbhb-dev/alpha#4", "tbhb-dev/alpha#5"],
     }
+
+
+def _inline_issue(
+    num: int, fields: object = None, labels: object = None
+) -> dict[str, object]:
+    return {
+        "id": f"I_{num}",
+        "number": num,
+        "title": "T",
+        "state": "OPEN",
+        "body": "",
+        "issueType": {"name": "Task"},
+        "updatedAt": "2026-12-12T00:00:00Z",
+        "lastEditedAt": None,
+        "issueFieldValues": sc.sp([]) if fields is None else fields,
+        "labels": sc.sp([]) if labels is None else labels,
+        "parent": None,
+        **{
+            k: sc.sp([])
+            for k in (
+                "comments",
+                "subIssues",
+                "blockedBy",
+                "blocking",
+                "relatesTo",
+                "timelineItems",
+            )
+        },
+    }
+
+
+def test_list_fresh_uses_inline_connections_and_assigns_missing_org_id(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[str] = []
+    assigned: list[dict[str, object]] = []
+    n1 = _inline_issue(1, sc.sp([{"field": {"name": "ID"}, "text": _ID}]))
+    n2 = _inline_issue(2, sc.sp([{"field": {"name": "S"}}], "c2") | {"totalCount": 2})
+    n3 = _inline_issue(3)
+
+    def gql(_s: object, q: str, v: dict[str, object]) -> dict[str, object]:
+        calls.append(q)
+        if "page: issues(" in q:
+            return {
+                "data": {
+                    "repository": {"page": sc.sp([n1, n2, n3]) | {"totalCount": 3}}
+                }
+            }
+        if "page: issueFieldValues(" in q:
+            return {
+                "data": {
+                    "node": {
+                        "page": sc.sp([{"field": {"name": "ID"}, "text": _ID}])
+                        | {"totalCount": 2}
+                    }
+                }
+            }
+        if "organization(" in q:
+            return {
+                "data": {
+                    "organization": {
+                        "issueFields": {"nodes": [{"id": "F", "name": "ID"}]}
+                    }
+                }
+            }
+        assigned.append(v)
+        return {"data": {"setIssueFieldValue": {"issue": {"id": "I_3"}}}}
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", gql)
+    assert (
+        cli.main(
+            [
+                "issue",
+                "list",
+                "--fresh",
+                "--repo",
+                "octo/demo",
+                "--include",
+                "notes",
+                "--include",
+                "relations",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    res = json.loads(capsys.readouterr().out)
+    assert (res["complete"], len(calls), len(assigned)) == (True, 4, 1)
+
+
+def test_list_fresh_reports_missing_id_and_restricted_inline_connection(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    n_bad = _inline_issue(86, sc.sp([{"field": {"name": "ID"}, "text": _ID}]), None)
+
+    def gql(_s: object, q: str, _v: object) -> dict[str, object]:
+        if "page: issues(" in q:
+            return {
+                "data": {
+                    "repository": {
+                        "page": sc.sp([_inline_issue(84), n_bad]) | {"totalCount": 2}
+                    }
+                }
+            }
+        return {"data": {"organization": {"issueFields": {"nodes": []}}}}
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", gql)
+    assert cli.main(["issue", "list", "--fresh", "--repo", "octo/demo", "--json"]) == 2
+    res = json.loads(capsys.readouterr().out)
+    assert res["complete"] is False
+    assert res["problems"] == [
+        "octo/demo#84: missing or restricted issue UUID",
+        "octo/demo#86 labels: restricted or unavailable",
+    ]
+
+
+def test_export_uses_inline_connections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    calls: list[str] = []
+    node = _inline_issue(7, sc.sp([{"field": {"name": "ID"}, "text": _ID}]))
+
+    def gql(_s: object, q: str, _v: object) -> dict[str, object]:
+        calls.append(q)
+        return {"data": {"repository": {"page": sc.sp([node]) | {"totalCount": 1}}}}
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", gql)
+    assert cli.main(["issue", "export", "--repo", "o/source"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert (res["complete"], len(calls), res["issues"][0]["id"]) == (True, 1, _ID)
