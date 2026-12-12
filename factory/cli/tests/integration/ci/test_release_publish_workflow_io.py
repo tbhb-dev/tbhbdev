@@ -23,3 +23,18 @@ def test_release_publish_checks_the_draft_target_before_uploading() -> None:
     guard = run[check:upload]
     assert "$GITHUB_SHA" in guard
     assert "exit 1" in guard
+
+
+def test_host_health_release_rehearses_before_it_publishes() -> None:
+    path = WORKSPACE / ".github/workflows/ci.yml"
+    job = yaml.safe_load(path.read_text())["jobs"]["host-health-release"]
+    assert job["if"] == (
+        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+    )
+    steps = {s["name"]: s for s in job["steps"]}
+    build = str(steps["Build the assets and check their checksums"]["run"])
+    assert "//factory/host-health:release_assets" in build
+    assert "sha256sum --check" in build
+    publish = steps["Tag and publish"]
+    assert "env.PUBLISH == 'true'" in str(publish["if"])
+    assert "git push origin" in str(publish["run"])
