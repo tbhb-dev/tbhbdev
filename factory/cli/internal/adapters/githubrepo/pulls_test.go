@@ -4,9 +4,11 @@
 package githubrepo_test
 
 import (
+	"context"
 	"crypto/x509"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,6 +16,24 @@ import (
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/pr"
 )
+
+type fakePullRequestReader struct {
+	err  error
+	list iter.Seq2[pr.Summary, error]
+	view pr.View
+}
+
+var _ pr.Reader = (*fakePullRequestReader)(nil)
+
+func (f *fakePullRequestReader) PullRequest(context.Context, string, string, int) (pr.View, error) {
+	return f.view, f.err
+}
+
+func (f *fakePullRequestReader) ListPullRequests(
+	context.Context, string, string, pr.ListFilter,
+) iter.Seq2[pr.Summary, error] {
+	return f.list
+}
 
 func newMuxRig(t *testing.T, handler http.HandlerFunc) *rig {
 	t.Helper()
@@ -129,7 +149,7 @@ func TestListPullRequestsFiltersAndPagesLazily(t *testing.T) {
 			`]`)
 	})
 
-	early := collectPullNumbers(t, srv, 1)
+	early := collectPullNumbers(t, srv.client, 1)
 	if !slices.Equal(early, []int{1}) {
 		t.Fatalf("early = %v, want [1]", early)
 	}
@@ -138,18 +158,18 @@ func TestListPullRequestsFiltersAndPagesLazily(t *testing.T) {
 		t.Fatalf("requests after early break = %d, want 1 (lazy paging)", got)
 	}
 
-	all := collectPullNumbers(t, srv, 0)
+	all := collectPullNumbers(t, srv.client, 0)
 	if !slices.Equal(all, []int{1, 3}) {
 		t.Fatalf("all = %v, want [1, 3]", all)
 	}
 }
 
-func collectPullNumbers(t *testing.T, srv *rig, limit int) []int {
+func collectPullNumbers(t *testing.T, reader pr.Reader, limit int) []int {
 	t.Helper()
 
 	var numbers []int
 
-	for item, err := range srv.client.ListPullRequests(t.Context(), "o", "r", pr.ListFilter{
+	for item, err := range reader.ListPullRequests(t.Context(), "o", "r", pr.ListFilter{
 		Author: "alice",
 		Labels: []string{"bug"},
 	}) {
