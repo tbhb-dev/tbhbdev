@@ -50,15 +50,16 @@ def test_host_health_release_rehearses_before_it_publishes() -> None:
     path = WORKSPACE / ".github/workflows/ci.yml"
     job = yaml.safe_load(path.read_text())["jobs"]["host-health-release"]
     assert _condition(job) == (
-        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
-        " && inputs.component == 'host-health'"
+        "github.ref == 'refs/heads/main' && (github.event_name == 'push' ||"
+        " (github.event_name == 'workflow_dispatch' &&"
+        " inputs.component == 'host-health'))"
     )
     steps = {s["name"]: s for s in job["steps"]}
     build = str(steps["Build the assets and check their checksums"]["run"])
     assert "//factory/host-health:release_assets" in build
     assert "sha256sum --check" in build
     for name in ("Check the tag", "Upload the draft"):
-        assert steps[name]["if"] == "env.PUBLISH == 'true'"
+        assert steps[name]["if"] == "env.PUBLISH == 'true' && env.SKIP != 'true'"
     upload = str(steps["Upload the draft"]["run"])
     guard = upload[upload.index("targetCommitish") : upload.index("gh release upload")]
     assert "$GITHUB_SHA" in guard
