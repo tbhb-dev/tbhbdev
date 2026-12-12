@@ -925,9 +925,8 @@ def test_check_prints_each_broken_rule_with_its_line(
 def test_check_takes_the_pre_launch_flags(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    file = tmp_path / "brief.md"
     ref = "refs/heads/agent/pr-12"
-    file.write_text(FILLED + f"\nSee {ref}.\n", encoding="utf-8")
+    (file := tmp_path / "brief.md").write_text(FILLED + f"\nSee {ref}.\n")
     flags = ["--profile", "build", "--start-branch", "agent/pr-12", "--fetch-ref", ref]
     assert brief.main(["check", *flags, str(file)], PROG) == 0
     assert capsys.readouterr().out == f"OK: {file} {TEMPLATE_NOTE}\n"
