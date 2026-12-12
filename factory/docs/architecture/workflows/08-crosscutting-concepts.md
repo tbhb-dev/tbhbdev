@@ -17,6 +17,21 @@ generated:
 
 The worker writes JSON logs with `log/slog` to standard error. It logs the start and stop, and any failure that ends the run. It doesn't print flag parsing errors, because they can quote argument values.
 
+## Intake authorization
+
+Before calling Temporal, the dispatcher checks each matching live route against the Cedar policy set. Cedar identifies the action by the stored event's provider and name.
+
+| Cedar action | Attributes the decision reads | Events admitted |
+| --- | --- | --- |
+| `github.issue_comment` | Webhook `action` and `comment.author_association` | New comments from repository owners or organization members |
+| `github.pull_request` | Event provider and name | Pull request activity |
+| `derived.grafana_alert` | Event provider and name | Alerts from the dispatcher's derivation step |
+| Other actions | Event provider and name | None |
+
+GitHub supplies the comment author's association. When Cedar denies a route, the dispatcher drops it and logs the policy ID, route name, and event sequence. The dispatcher acknowledges the event after every matching route settles.
+
+Workflows must check each action that depends on workflow state. A command workflow checks whether its current phase accepts the command.
+
 ## Errors
 
 Each error wraps its cause with `%w` and says which step failed: reading the CA, loading the key pair, dialing, or starting the worker. The usage error is a sentinel, `errUsage`, so tests can match it.
