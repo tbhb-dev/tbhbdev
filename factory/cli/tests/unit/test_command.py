@@ -13,9 +13,10 @@ from tbhbdev.install import hooks
 
 
 def registered_commands(config: object) -> list[list[str]]:
-    """The arguments of every hook command in a harness configuration."""
+    """The arguments of every Python hook command in a harness configuration."""
     lines = re.findall(r'"command": "([^"]*)"', json.dumps(config))
-    return [shlex.split(line.removesuffix(hooks.MARK))[1:] for line in lines]
+    words = [shlex.split(line.removesuffix(hooks.MARK)) for line in lines]
+    return [argv[1:] for argv in words if argv[0] == "tbhbdev"]
 
 
 def dispatch(argv: list[str], prog: str) -> int:
