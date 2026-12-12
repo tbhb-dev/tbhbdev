@@ -30,6 +30,8 @@ exports_files(
 )
 
 GO_TARGETS = [
+    "//factory/mcp/internal/debounce",
+    "//factory/mcp/internal/debounce:debounce_test",
     "//factory/mcp/internal/channel",
     "//factory/mcp/internal/channel:channel_test",
     "//factory/mcp/internal/escalations",
