@@ -53,6 +53,8 @@ RULES = (
     "loop-build-starved",
     "loop-fatal",
     "loop-heartbeat",
+    "nats-node-down",
+    "nats-quorum-lost",
     "o11y-alloy-export",
     "o11y-capacity-exhaustion",
     "o11y-capacity-shed",

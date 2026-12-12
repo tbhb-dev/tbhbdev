@@ -65,7 +65,7 @@ const (
 	OpPRTitle
 	// OpPRClose closes pull request Ref.Number without merging it.
 	OpPRClose
-	// OpRelease creates a draft release for Tag with Title and the notes in Body.
+	// OpRelease creates a draft release for Tag on Commit with Title and the notes in Body.
 	OpRelease
 )
 
@@ -79,6 +79,8 @@ type Payload struct {
 	Base string
 	// Tag names the tag of OpRelease.
 	Tag string
+	// Commit names the commit OpRelease targets.
+	Commit string
 	// IssueType names the issue type OpIssue gives a created issue. Empty leaves it unset.
 	IssueType string
 	Ref       Ref

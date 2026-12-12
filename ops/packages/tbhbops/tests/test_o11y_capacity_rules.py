@@ -1,5 +1,6 @@
 """Evaluate capacity alert rules against synthetic histories with promtool."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 lazy from collections.abc import Callable
 
@@ -85,9 +86,15 @@ def test_capacity_rules(tmp_path: Path) -> None:
         [],
         [
             assertion(rule, time, firing=False)
-            for time in ("0m", "2m", "10m", "30m", "35m", "40m", "2h", "7d1m")
+            for time in ("0m", "2m", "10m", "30m", "35m", "40m", "2h")
             for rule in rules
         ],
+    )
+    case(
+        "no capacity series for seven days, nothing fires",
+        [],
+        [assertion(rule, "7d", firing=False) for rule in rules],
+        "1h",
     )
     case(
         "stopped collector keeps alerting until six-hour history expires",
@@ -129,8 +136,17 @@ def test_capacity_rules(tmp_path: Path) -> None:
             assertion(named["stale"], "40m", firing=[{"agent_account": "primary"}]),
         ],
     )
-    assert len(tests) == 38
-    check_promtool(tmp_path, {"tests": tests}, rules=rules)
+    assert len(tests) == 39
+    batches = [tests[i::4] for i in range(4)]
+
+    def run_batch(index_and_batch: tuple[int, list[Document]]) -> None:
+        index, batch = index_and_batch
+        directory = tmp_path / f"batch_{index}"
+        directory.mkdir()
+        check_promtool(directory, {"tests": batch}, rules=rules)
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        list(executor.map(run_batch, enumerate(batches)))
 
 
 def tier_edge_cases(tiers: list[Document], case: Callable[..., None]) -> None:
@@ -201,7 +217,12 @@ def capacity_rule_cases(
         "30m",
         {"service": "agent-capacity", "severity": "high", "env": "prd"},
     )
-    case("no capacity series", [], [assertion(r, "24h", firing=False) for r in rules])
+    case(
+        "no capacity series",
+        [],
+        [assertion(r, "24h", firing=False) for r in rules],
+        "5m",
+    )
     case(
         "fresh usage suppresses carried usage across hosts",
         [
