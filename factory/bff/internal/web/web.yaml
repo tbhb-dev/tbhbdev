@@ -23,10 +23,24 @@ paths:
     get:
       operationId: getMe
       responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
         "401":
           description: A session is required.
 components:
   schemas:
+    Me:
+      type: object
+      required: [id, login]
+      properties:
+        id:
+          type: string
+        login:
+          type: string
     Version:
       type: object
       required: [version, apiVersion]

@@ -174,6 +174,14 @@ func TestSignInAndLogout(t *testing.T) {
 	}
 	signedIn := cookieNamed(t, rec, session.CookieName)
 
+	// The signed-in user is readable; a request without the cookie is refused.
+	if rec = do(h, http.MethodGet, "/api/v1/me", "", signedIn); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"id":"u1","login":"octocat"}` {
+		t.Errorf("GET /api/v1/me = %d %q, want 200 with the user", rec.Code, rec.Body.String())
+	}
+	if rec = do(h, http.MethodGet, "/api/v1/me", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("GET /api/v1/me without a session = %d, want 401", rec.Code)
+	}
+
 	// Logout takes only POST, revokes the session and clears the cookie.
 	if rec = do(h, http.MethodGet, "/auth/logout", "", signedIn); rec.Code != http.StatusMethodNotAllowed || revoked.Load() {
 		t.Errorf("GET /auth/logout = %d, revoked %v, want 405 and a live session", rec.Code, revoked.Load())

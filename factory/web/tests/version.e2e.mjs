@@ -101,7 +101,7 @@ try {
       (route) => {
         cookie = route.request().headers().cookie;
         return signedIn
-          ? route.fulfill({ json: { user_id: "u1", login: "octocat" } })
+          ? route.fulfill({ json: { id: "u1", login: "octocat" } })
           : route.fulfill({ status: 401 });
       },
     );
