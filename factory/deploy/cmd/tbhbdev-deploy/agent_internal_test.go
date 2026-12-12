@@ -15,6 +15,36 @@ import (
 	"testing"
 )
 
+func TestApplyDatabase(t *testing.T) {
+	image := "test/image@sha256:" + strings.Repeat("a", 64)
+	check := "compose -f db.yaml run --rm check"
+	failed := errors.New("container exited with status 1")
+	for _, tc := range []struct {
+		name    string
+		wantErr error
+	}{
+		{"success", nil},
+		{"check fails", failed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			a := agent{
+				config: config{Compose: map[string]string{"db": "db.yaml"}},
+				docker: func(ref string, args ...string) ([]byte, error) {
+					if ref != image {
+						t.Errorf("Docker image = %q, want %q", ref, image)
+					}
+					calls = append(calls, strings.Join(args, " "))
+					return nil, tc.wantErr
+				},
+			}
+			if err := a.apply("db", image); !errors.Is(err, tc.wantErr) || !slices.Equal(calls, []string{check}) {
+				t.Fatalf("apply() = %v, calls = %q, want %v and %q", err, calls, tc.wantErr, check)
+			}
+		})
+	}
+}
+
 func TestRollout(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	image := "test/image@sha256:" + strings.Repeat("a", 64)

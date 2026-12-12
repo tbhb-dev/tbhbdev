@@ -118,7 +118,7 @@ def test_install_config_codex_trusts_its_hooks(
     assert harness_config.install_config("codex", env, dry_run=False) == 0
     assert capsys.readouterr().out == (
         f"codex: wrote {codex / 'hooks.json'}\n"
-        f"codex: trusted 12 hooks in {codex / 'config.toml'}\n"
+        f"codex: trusted 13 hooks in {codex / 'config.toml'}\n"
     )
 
 

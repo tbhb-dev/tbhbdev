@@ -205,13 +205,18 @@ func (a *agent) currentImage(name, image string) (string, error) {
 	return strings.TrimSpace(string(ref)), err
 }
 
+func (a *agent) up(name, image string) error {
+	_, err := a.compose(name, image, "up", "--wait", "--no-deps", name)
+	return err
+}
+
 func (a *agent) apply(name, image string) error {
 	if name == "db" {
 		// Compose starts db as a dependency and waits for its successful exit before check.
 		_, err := a.compose(name, image, "run", "--rm", "check")
 		return err
 	}
-	if _, err := a.compose(name, image, "up", "--wait", "--no-deps", name); err != nil {
+	if err := a.up(name, image); err != nil {
 		return err
 	}
 	return get(a.Checks[name], nil)
@@ -227,7 +232,7 @@ func (a *agent) rollback(state rollout) error {
 	if previous == "" {
 		_, err = a.compose(step.Name, step.Image, "rm", "--stop", "--force", step.Name)
 	} else {
-		_, err = a.compose(step.Name, previous, "up", "--wait", "--no-deps", step.Name)
+		err = a.up(step.Name, previous)
 	}
 	if err == nil {
 		state.Results[step.Name] = result{Image: previous, Check: step.Failure}

@@ -80,3 +80,27 @@ func cycleStart(start time.Time, body string) (time.Time, string) {
 
 	return start, source
 }
+
+// recordIssueClosed records the cycle time of a closed issue once. An issue created before the
+// import epoch is skipped without a claim, because the import stamped it with the import time.
+func (r *Recorder) recordIssueClosed(ctx context.Context, repository, event string, delivery deliveryBody) error {
+	closed := delivery.Issue
+	if event != eventIssues || delivery.Action != actionClosed {
+		return nil
+	}
+
+	created, ended := parseTime(closed.CreatedAt), parseTime(closed.ClosedAt)
+	if closed.NodeID == "" || created.IsZero() || ended.Before(created) || created.Before(r.issueEpoch) {
+		return nil
+	}
+
+	claimed, err := r.claim(ctx, closed.NodeID+"\x00issue_closed")
+	if err != nil || !claimed {
+		return err
+	}
+
+	r.issueCycleTime.Record(ctx, ended.Sub(created).Seconds(),
+		metric.WithAttributes(attribute.String("repository", repository)))
+
+	return nil
+}
