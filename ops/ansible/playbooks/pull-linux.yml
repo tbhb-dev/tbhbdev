@@ -32,3 +32,8 @@
       when: ansible_facts.distribution == 'Ubuntu'
     - role: agent_harness
       when: ansible_facts.distribution == 'Ubuntu'
+
+  post_tasks:
+    - name: Apply queued Changes for this host
+      ansible.builtin.import_role:
+        name: host_pull_changes

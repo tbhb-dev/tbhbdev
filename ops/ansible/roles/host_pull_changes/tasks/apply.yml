@@ -1,0 +1,38 @@
+---
+- name: apply | Validate the Change identifier
+  ansible.builtin.assert:
+    that: host_pull_changes_entry.id is regex('[a-z0-9][a-z0-9-]*', match_type='fullmatch')
+    quiet: true
+
+- name: apply | Look for the local completion marker
+  ansible.builtin.stat:
+    path: "{{ host_pull_changes_state }}/{{ host_pull_changes_entry.id }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: host_pull_changes_marker
+
+- name: apply | Run the Change and record completion
+  when: not host_pull_changes_marker.stat.exists
+  block:
+    - name: apply | Create the local Change state directory
+      ansible.builtin.file:
+        path: "{{ host_pull_changes_state }}"
+        state: directory
+        mode: "0755"
+
+    - name: apply | Run the Change tasks
+      ansible.builtin.include_tasks: "changes/{{ host_pull_changes_entry.id }}.yml"
+
+    - name: apply | Run any notified handlers before recording completion
+      ansible.builtin.meta: flush_handlers
+
+    - name: apply | Write the local completion marker
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ host_pull_changes_state }}/{{ host_pull_changes_entry.id }}"
+        mode: "0644"
+
+- name: apply | Report the completed Change for the pull log
+  ansible.builtin.debug:
+    msg: "host-pull applied {{ host_pull_changes_entry.id }}"

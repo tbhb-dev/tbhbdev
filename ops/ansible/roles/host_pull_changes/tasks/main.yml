@@ -1,0 +1,16 @@
+---
+- name: Require the local target groups as a list
+  ansible.builtin.assert:
+    that: (host_pull_changes_groups | default([]) | type_debug) == 'list'
+    quiet: true
+  when: host_pull_changes_plan | length > 0
+
+- name: Apply scheduled Changes for this host
+  ansible.builtin.include_tasks: apply.yml
+  loop: "{{ host_pull_changes_plan }}"
+  loop_control:
+    loop_var: host_pull_changes_entry
+    label: "{{ host_pull_changes_entry.id }}"
+  when:
+    - not ansible_check_mode
+    - host_pull_changes_entry.group in (host_pull_changes_groups | default([]))

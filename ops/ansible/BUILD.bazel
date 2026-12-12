@@ -106,6 +106,7 @@ ansible_syntax_check_test(
         "playbooks/host-health-schedule.yml",
         "playbooks/host-pull-linux.yml",
         "playbooks/host-pull-macos.yml",
+        "playbooks/host-pull-proof.yml",
         "playbooks/agent-harness.yml",
         "playbooks/agent-signing.yml",
         "playbooks/lab-accounts.yml",
