@@ -6,6 +6,7 @@ name: frontend
 services:
   frontend:
     image: ${IMAGE:?Set IMAGE to the web BFF image pinned by SHA-256 digest}
+    ports: ["127.0.0.1:18081:8080"]
     environment:
       API_URL: http://api:8080
       # Sign-in turns on when all four settings are set; with none the backend

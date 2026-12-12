@@ -6,6 +6,7 @@ name: web
 services:
   web:
     image: ${IMAGE:?Set IMAGE to the web image pinned by SHA-256 digest}
+    ports: ["127.0.0.1:18082:3000"]
     # The shared network Traefik joins, so its web route reaches this service.
     networks: [web-ingress]
     runtime: runsc
