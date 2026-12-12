@@ -355,6 +355,11 @@ func sendBody(t *testing.T, sender write.Sender, number int, body string) {
 	}, body)
 }
 
+// targetRef is a reference to a target of the given kind in the repository o/n.
+func targetRef(kind ref.KindName, id string, number int) ref.Ref {
+	return ref.Ref{Kind: kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: id, Commit: "", Path: "", Number: number}
+}
+
 func sendRef(t *testing.T, sender write.Sender, reference ref.Ref, body string) {
 	t.Helper()
 
@@ -419,11 +424,9 @@ func TestSendCreatesADraftRelease(t *testing.T) {
 
 	srv := newRig(t, http.StatusOK)
 
-	reference := ref.Ref{
-		Kind: ref.Release, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "v1.2.3", Commit: "", Path: "", Number: 0,
-	}
+	sender := newKindSender(t, srv, io.Discard, ref.Release)
 
-	sendRef(t, newKindSender(t, srv, io.Discard, ref.Release), reference, "# v1.2.3\n\nSkeleton release 1.2.3.\n")
+	sendRef(t, sender, targetRef(ref.Release, "v1.2.3", 0), "# v1.2.3\n\nSkeleton release 1.2.3.\n")
 
 	want := "{\"tag_name\":\"v1.2.3\",\"name\":\"v1.2.3\",\"body\":\"Skeleton release 1.2.3.\\n\",\"draft\":true}\n"
 	if sent := srv.sentSnapshot()["POST /repos/o/n/releases"]; sent != want {
@@ -469,11 +472,7 @@ func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
 	t.Parallel()
 
 	srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
-	reference := ref.Ref{
-		Kind: commentKind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
-	}
-
-	sendRef(t, newKindSender(t, srv, io.Discard, commentKind), reference, "# Heading\n\ntext\n")
+	sendRef(t, newKindSender(t, srv, io.Discard, commentKind), targetRef(commentKind, "", 7), "# Heading\n\ntext\n")
 
 	sent := srv.sentSnapshot()
 	if got := sent["POST "+issuePath+"/comments"]; got != "{\"body\":\"# Heading\\n\\ntext\\n\"}\n" ||
