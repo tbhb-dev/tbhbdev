@@ -52,7 +52,9 @@ func TestServeUsesTheFactoryDatabase(t *testing.T) {
 	}
 	t.Setenv("TBHBDEV_API_DATABASE_URL_FILE", urlFile)
 	t.Setenv("TBHBDEV_API_ENVIRONMENT", "test")
-	t.Setenv("TBHBDEV_API_CALLERS", fmt.Sprintf(`{"cli":"%x"}`, sha256.Sum256([]byte(callerToken))))
+	t.Setenv("TBHBDEV_API_CALLERS", fmt.Sprintf(`{"cli":"%x","bff":"%x"}`,
+		sha256.Sum256([]byte(callerToken)), sha256.Sum256([]byte(bffToken))))
+	github := stubGitHub(t)
 
 	address := freeAddress(t)
 	base := "http://" + address
@@ -71,6 +73,7 @@ func TestServeUsesTheFactoryDatabase(t *testing.T) {
 	if status, body := get(t, base+"/v1/schema"); status != http.StatusOK || strings.TrimSpace(body) != `{"version":"3"}` {
 		t.Errorf("/v1/schema = %d %q, want 200 with version 3", status, body)
 	}
+	t.Run("GitHub sessions", func(t *testing.T) { checkSessions(t, base, conn, github) })
 
 	if _, err := conn.ExecContext(t.Context(), "UPDATE schema_migrations SET dirty = true"); err != nil {
 		t.Fatal(err)
@@ -108,22 +111,26 @@ func freeAddress(t *testing.T) string {
 
 func get(t *testing.T, url string) (int, string) {
 	t.Helper()
+	return callAPI(t, http.MethodGet, url, "", callerToken)
+}
 
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+func callAPI(t *testing.T, method, url, body, token string) (int, string) {
+	t.Helper()
+	request, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 
 		return 0, ""
 	}
-	request.Header.Set("Authorization", "Bearer "+callerToken)
+	request.Header.Set("Authorization", "Bearer "+token)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return 0, err.Error()
 	}
 	defer response.Body.Close()
-	body, _ := io.ReadAll(response.Body)
+	data, _ := io.ReadAll(response.Body)
 
-	return response.StatusCode, string(body)
+	return response.StatusCode, string(data)
 }
 
 func waitForStatus(t *testing.T, url string, want int) {

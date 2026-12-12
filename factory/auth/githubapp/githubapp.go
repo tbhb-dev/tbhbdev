@@ -18,6 +18,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	gh "github.com/google/go-github/v93/github"
 )
 
 const (
@@ -34,6 +36,15 @@ var ErrBadRefreshToken = errors.New("github app: bad_refresh_token")
 
 // ErrInvalidResponse indicates GitHub failed to return a complete token pair.
 var ErrInvalidResponse = errors.New("github app: invalid token response")
+
+// ErrBadCode reports an invalid or already used authorization code.
+var ErrBadCode = errors.New("bad_code")
+
+// ErrClientCredentials reports rejected GitHub App credentials.
+var ErrClientCredentials = errors.New("client_credentials")
+
+// ErrNotMember reports that GitHub could not confirm active organization membership.
+var ErrNotMember = errors.New("github app: active membership required")
 
 var errRevoke = errors.New("github app: token deletion failed")
 
@@ -80,12 +91,36 @@ type Tokens struct {
 }
 
 // Exchange trades the callback code and its PKCE verifier for a token pair.
-func (c *Client) Exchange(ctx context.Context, code, verifier string, now time.Time) (Tokens, error) {
+func (c *Client) Exchange(ctx context.Context, code, verifier, redirectURI string, now time.Time) (Tokens, error) {
 	return c.requestTokens(ctx, url.Values{
 		"code":          {code},
 		"code_verifier": {verifier},
-		"redirect_uri":  {c.redirectURI},
+		"redirect_uri":  {redirectURI},
 	}, now)
+}
+
+// SignInUser reads the token owner's identity and requires active membership.
+func (c *Client) SignInUser(ctx context.Context, token, org string) (int64, string, error) {
+	client, err := gh.NewClient(gh.WithHTTPClient(c.http), gh.WithAuthToken(token))
+	if err != nil {
+		return 0, "", fmt.Errorf("create GitHub user client: %w", err)
+	}
+
+	user, _, err := client.Users.Get(ctx, "")
+	if err != nil {
+		return 0, "", fmt.Errorf("read GitHub user: %w", err)
+	}
+
+	if user.GetID() == 0 || user.GetLogin() == "" {
+		return 0, "", ErrInvalidResponse
+	}
+
+	membership, response, err := client.Organizations.GetOrgMembership(ctx, "", org)
+	if err != nil || response.StatusCode != http.StatusOK || membership.GetState() != "active" {
+		return 0, "", ErrNotMember
+	}
+
+	return user.GetID(), user.GetLogin(), nil
 }
 
 // Refresh trades the current refresh token for a new pair. Store both returned
@@ -164,8 +199,13 @@ func (c *Client) requestTokens(ctx context.Context, form url.Values, now time.Ti
 	})
 	closeErr := resp.Body.Close()
 
-	if err == nil && replyError == "bad_refresh_token" {
-		return Tokens{}, ErrBadRefreshToken
+	tokenError := map[string]error{
+		"bad_refresh_token":            ErrBadRefreshToken,
+		"bad_verification_code":        ErrBadCode,
+		"incorrect_client_credentials": ErrClientCredentials,
+	}[replyError]
+	if err == nil && tokenError != nil {
+		return Tokens{}, tokenError
 	}
 
 	if resp.StatusCode != http.StatusOK || err != nil || replyError != "" ||

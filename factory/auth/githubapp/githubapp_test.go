@@ -75,7 +75,7 @@ func TestExchangeAndRefresh(t *testing.T) {
 			`"refresh_token":"first-refresh","refresh_token_expires_in":3600}`
 	})
 
-	first, err := client.Exchange(t.Context(), "callback-code", verifier, now)
+	first, err := client.Exchange(t.Context(), "callback-code", verifier, callback, now)
 	if err != nil {
 		t.Fatal(err)
 	}

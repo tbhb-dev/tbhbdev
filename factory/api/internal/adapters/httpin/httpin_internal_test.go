@@ -21,7 +21,7 @@ func TestRoutes(t *testing.T) {
 	t.Parallel()
 
 	const version = "1.2.3+test"
-	server := httptest.NewServer(newServer(t.Context(), version, callerTokens{}, fakeDatabase{version: "7"}).Handler)
+	server := httptest.NewServer(newServer(t.Context(), version, callerTokens{}, fakeDatabase{version: "7"}, http.NewServeMux()).Handler)
 	t.Cleanup(server.Close)
 
 	for _, test := range []struct {
@@ -95,7 +95,7 @@ func TestDatabaseDecidesReadinessAndSchema(t *testing.T) {
 func TestVersionedPathsRequireCaller(t *testing.T) {
 	t.Parallel()
 
-	server := newServer(t.Context(), "dev", callerTokens{}, fakeDatabase{})
+	server := newServer(t.Context(), "dev", callerTokens{}, fakeDatabase{}, http.NewServeMux())
 	for _, path := range []string{"/v1", "/v1/", "/v1/tasks", "/v1/version/"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		response := httptest.NewRecorder()
@@ -154,7 +154,7 @@ func TestServeStopsOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if err := Serve(ctx, "127.0.0.1:0", "dev", "", "", fakeDatabase{}); err != nil {
+	if err := Serve(ctx, "127.0.0.1:0", "dev", "", "", fakeDatabase{}, http.NewServeMux()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -170,7 +170,7 @@ func TestServeDrainsAnActiveRequest(t *testing.T) {
 		t.Fatal(err)
 		return
 	}
-	server := newServer(ctx, "dev", callerTokens{}, fakeDatabase{})
+	server := newServer(ctx, "dev", callerTokens{}, fakeDatabase{}, http.NewServeMux())
 	draining := make(chan struct{})
 	server.RegisterOnShutdown(func() { close(draining) })
 	handler := server.Handler

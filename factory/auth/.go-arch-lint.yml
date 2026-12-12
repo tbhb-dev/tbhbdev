@@ -13,8 +13,12 @@ components:
   githubapp: {in: githubapp}
   session: {in: session}
 
+vendors:
+  github: {in: github.com/google/go-github/v93/github}
+
 deps:
   githubapp:
     mayDependOn: [githubapp]
+    canUse: [github]
   session:
     mayDependOn: [session]

@@ -11,7 +11,11 @@ go_test(
     name = "servetest_test",
     size = "large",
     timeout = "long",
-    srcs = ["serve_test.go"],
+    srcs = [
+        "serve_test.go",
+        "sessions_test.go",
+    ],
+    data = ["//factory/db/internal/schema:migrations"],
     tags = ["requires-network"],
     visibility = ["//factory/api:__pkg__"],
     deps = [

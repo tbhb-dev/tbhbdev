@@ -16,6 +16,7 @@ go_library(
         "//factory/api/internal/adapters/database",
         "//factory/api/internal/adapters/healthprobe",
         "//factory/api/internal/adapters/httpin",
+        "//factory/api/internal/sessions",
         "//factory/config",
         "//factory/config/load",
         "//factory/support/command",

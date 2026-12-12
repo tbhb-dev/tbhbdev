@@ -18,6 +18,16 @@ Issue each caller a separate token in the form `environment.principal.secret`. G
 
 Send caller tokens over HTTPS.
 
+## GitHub sessions
+
+Register the digest of the web backend's service token under `bff` in `TBHBDEV_API_CALLERS`. The session routes require that principal.
+
+Set `TBHBDEV_API_GITHUB_CLIENT_ID` and `TBHBDEV_API_GITHUB_ORG` for the GitHub App and the organization whose active members can sign in. Store the GitHub App secret and the token keys in files. Point `TBHBDEV_API_GITHUB_CLIENT_SECRET_FILE` and `TBHBDEV_API_TOKEN_KEYS_FILE` at those files. Write each token key as `id:hex` with a 32-byte key encoded in hex. Put the active key first. Keep old keys until their sessions end.
+
+- `POST /v1/sessions` takes `provider` (`github`), `code`, `verifier`, and `redirect_uri`. The API exchanges the code and checks the user's organization membership. For an active member it creates a session and returns 201 with `session_id`, `user`, and `expires_at`. GitHub code and credential rejections return 400 with `error` set to `bad_code` or `client_credentials`. Unconfirmed membership returns 403.
+- `GET /v1/sessions/{id}` returns the user's `id` and `login` for a live session. The API returns 401 if the web backend requested revocation or if the session reached its seven-day limit. A 24-hour gap between requests also ends the session.
+- `DELETE /v1/sessions/{id}` ends the session and attempts to revoke the GitHub access token. A GitHub revoke failure leaves the local session revoked.
+
 ## Checks
 
 Run `bazelisk test //factory/api/...` to test the HTTP routes and check that the Go server matches the contract. After a contract edit, regenerate the server from the repository root.

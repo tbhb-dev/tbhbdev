@@ -22,7 +22,7 @@ type Database interface {
 }
 
 // Serve listens until ctx is canceled, then drains the HTTP server.
-func Serve(ctx context.Context, address, version, environment, digests string, db Database) error {
+func Serve(ctx context.Context, address, version, environment, digests string, db Database, mux *http.ServeMux) error {
 	callers, err := parseCallerTokens(environment, digests)
 	if err != nil {
 		return err
@@ -33,12 +33,13 @@ func Serve(ctx context.Context, address, version, environment, digests string, d
 		return fmt.Errorf("listen for API: %w", err)
 	}
 
-	return serve(ctx, newServer(ctx, version, callers, db), listener)
+	return serve(ctx, newServer(ctx, version, callers, db, mux), listener)
 }
 
-func newServer(ctx context.Context, version string, callers callerTokens, db Database) *http.Server {
+func newServer(ctx context.Context, version string, callers callerTokens, db Database, mux *http.ServeMux) *http.Server {
+	mux.Handle("/", gen.Handler(api{version: version, db: db}))
 	return &http.Server{
-		Handler:           callers.guard(http.MaxBytesHandler(gen.Handler(api{version: version, db: db}), 0)),
+		Handler:           callers.guard(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,

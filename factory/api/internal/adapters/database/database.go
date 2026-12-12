@@ -21,7 +21,7 @@ import (
 var ErrDirty = errors.New("schema is dirty")
 
 // DB is a lazy connection pool to the factory database.
-type DB struct{ pool *sql.DB }
+type DB struct{ *sql.DB }
 
 // OpenFile reads DATABASE_URL from the file at path and opens a pool for it.
 // The pool connects on first use, so a database that is down does not stop the start.
@@ -42,15 +42,15 @@ func OpenFile(path string) (*DB, error) {
 
 	pool := sql.OpenDB(connector)
 
-	return &DB{pool: pool}, nil
+	return &DB{DB: pool}, nil
 }
 
 // Close releases every connection.
-func (d *DB) Close() { _ = d.pool.Close() }
+func (d *DB) Close() { _ = d.DB.Close() }
 
 // Ping fails unless the database answers.
 func (d *DB) Ping(ctx context.Context) error {
-	if err := d.pool.PingContext(ctx); err != nil {
+	if err := d.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping database: %w", err)
 	}
 
@@ -64,7 +64,7 @@ func (d *DB) SchemaVersion(ctx context.Context) (string, error) {
 		dirty   bool
 	)
 
-	err := d.pool.QueryRowContext(ctx, "SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty)
+	err := d.QueryRowContext(ctx, "SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty)
 	if err != nil {
 		return "", fmt.Errorf("read schema version: %w", err)
 	}

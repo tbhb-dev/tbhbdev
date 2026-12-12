@@ -56,7 +56,7 @@ func LoadKeys(path string) (Keys, error) {
 	for line := range strings.Lines(string(raw)) {
 		keyID, secret, found := strings.Cut(strings.TrimSpace(line), ":")
 		if !found || keyID == "" || strings.Contains(keyID, ".") {
-			return Keys{list: nil}, fmt.Errorf("session key line %q: want id:hex: %w", keyID, ErrInvalid)
+			return Keys{list: nil}, fmt.Errorf("session key line must be id:hex: %w", ErrInvalid)
 		}
 
 		aead, aeadErr := newAEAD(secret)
@@ -80,9 +80,11 @@ func newAEAD(secret string) (cipher.AEAD, error) {
 		return nil, fmt.Errorf("decode hex: %w", err)
 	}
 
+	const keySize = 32
+
 	block, blockErr := aes.NewCipher(raw)
-	if blockErr != nil {
-		return nil, fmt.Errorf("new cipher: %w", blockErr)
+	if blockErr != nil || len(raw) != keySize {
+		return nil, fmt.Errorf("expected a 32-byte key: %w", ErrInvalid)
 	}
 
 	aead, gcmErr := cipher.NewGCM(block)
@@ -105,17 +107,9 @@ func seal(keys Keys, purpose string, payload any) (string, error) {
 		return "", fmt.Errorf("marshal cookie: %w", err)
 	}
 
-	active := keys.list[0]
-	nonce := make([]byte, active.aead.NonceSize())
+	id, sealed := keys.SealBytes(plain, purpose)
 
-	_, err = rand.Read(nonce)
-	if err != nil {
-		return "", fmt.Errorf("read nonce: %w", err)
-	}
-
-	sealed := active.aead.Seal(nonce, nonce, plain, []byte(purpose+active.id))
-
-	return active.id + "." + base64.RawURLEncoding.EncodeToString(sealed), nil
+	return id + "." + base64.RawURLEncoding.EncodeToString(sealed), nil
 }
 
 // Open decrypts a sealed session and refuses one that expired before now.
@@ -133,26 +127,43 @@ func Open(keys Keys, sealed string, now time.Time) (Session, error) {
 func open(keys Keys, sealed, purpose string, payload any) error {
 	keyID, body, _ := strings.Cut(sealed, ".")
 
-	index := slices.IndexFunc(keys.list, func(k key) bool { return k.id == keyID })
-
 	data, err := base64.RawURLEncoding.DecodeString(body)
-	if index < 0 || err != nil || len(data) < keys.list[index].aead.NonceSize() {
+	if err != nil {
 		return ErrInvalid
+	}
+
+	plain, err := keys.OpenBytes(keyID, data, purpose)
+	if err != nil || json.Unmarshal(plain, payload) != nil {
+		return ErrInvalid
+	}
+
+	return nil
+}
+
+// SealBytes seals raw data with the active key and binds it to purpose.
+func (keys Keys) SealBytes(plain []byte, purpose string) (string, []byte) {
+	active := keys.list[0]
+	nonce := make([]byte, active.aead.NonceSize())
+	_, _ = rand.Read(nonce)
+
+	return active.id, active.aead.Seal(nonce, nonce, plain, []byte(purpose+active.id))
+}
+
+// OpenBytes opens raw data sealed with the named key and purpose.
+func (keys Keys) OpenBytes(keyID string, data []byte, purpose string) ([]byte, error) {
+	index := slices.IndexFunc(keys.list, func(k key) bool { return k.id == keyID })
+	if index < 0 || len(data) < keys.list[index].aead.NonceSize() {
+		return nil, ErrInvalid
 	}
 
 	size := keys.list[index].aead.NonceSize()
 
 	plain, err := keys.list[index].aead.Open(nil, data[:size], data[size:], []byte(purpose+keyID))
 	if err != nil {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
 
-	err = json.Unmarshal(plain, payload)
-	if err != nil {
-		return ErrInvalid
-	}
-
-	return nil
+	return plain, nil
 }
 
 // Cookie wraps a sealed session in a host-only cookie.
