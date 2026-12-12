@@ -32,6 +32,8 @@ CONTEXT = {
     "host_health_worker_health_address": "127.0.0.1:8080",
     "host_health_worker_renew_url": "https://ca.example.invalid/renew",
     "host_health_worker_renew_root": "/fake/root.pem",
+    "host_health_worker_uid": 65532,
+    "host_health_worker_gid": 65532,
     "host_health_worker_container": True,
     "host_health_worker_image": "registry.example.invalid/busybox@sha256:fake",
     "host_health_worker_disks": ["/volume1", "/volume2"],
@@ -194,6 +196,153 @@ def test_container_is_unprivileged_with_a_read_only_root() -> None:
     assert worker["cap_drop"] == ["ALL"]
     assert worker["read_only"] is True
     assert "no-new-privileges:true" in worker["security_opt"]
+
+
+def test_container_runs_as_the_account_ids_that_own_the_state_folder() -> None:
+    worker = _definition(host_health_worker_uid=1038, host_health_worker_gid=65538)
+    assert worker["services"]["worker"]["user"] == "1038:65538"
+
+
+def _tasks(name: str) -> list[dict]:
+    return yaml.safe_load((ROLE / "tasks" / name).read_text(encoding="utf-8"))
+
+
+def _dsm_vars(dsm: bool, **overrides: object) -> dict:
+    """Render the role's vars the way Ansible does, on or off DSM."""
+    context = {
+        **CONTEXT,
+        "host_health_uid": 24401,
+        "host_health_gid": 24401,
+        "host_health_worker_container": False,
+        "host_health_worker_dsm": dsm,
+        "ansible_facts": {"system": "Linux"},
+        **overrides,
+    }
+    env = NativeEnvironment()
+    context.pop("host_health_worker_uid"), context.pop("host_health_worker_gid")
+    vars_ = yaml.safe_load((ROLE / "vars" / "main.yml").read_text(encoding="utf-8"))
+    for name in (
+        "host_health_worker_uid",
+        "host_health_worker_gid",
+        "host_health_worker_environment",
+        "host_health_worker_restart_handler",
+    ):
+        context[name] = env.from_string(vars_[name]).render(**context)
+    return context
+
+
+def test_off_dsm_the_role_keeps_the_inventory_ids_the_path_and_the_linux_handler() -> (
+    None
+):
+    context = _dsm_vars(False)
+    assert (context["host_health_worker_uid"], context["host_health_worker_gid"]) == (
+        24401,
+        24401,
+    )
+    assert context["host_health_worker_environment"] == {}
+    assert context["host_health_worker_restart_handler"].strip() == (
+        "Restart host-health worker on Linux"
+    )
+
+
+def test_on_dsm_the_role_uses_the_ids_dsm_picked_a_docker_path_and_the_dsm_handler() -> (
+    None
+):
+    before = _dsm_vars(True)
+    assert before["host_health_worker_uid"] == 24401  # check mode, no account yet
+    context = _dsm_vars(
+        True, host_health_worker_dsm_uid=1038, host_health_worker_dsm_gid=65538
+    )
+    assert (context["host_health_worker_uid"], context["host_health_worker_gid"]) == (
+        1038,
+        65538,
+    )
+    assert context["host_health_worker_environment"]["PATH"].startswith(
+        "/usr/local/bin:"
+    )
+    assert context["host_health_worker_restart_handler"].strip() == (
+        "Restart host-health worker on DSM"
+    )
+    handlers = yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
+    assert "Restart host-health worker on DSM" in [h["name"] for h in handlers]
+
+
+def test_dsm_hosts_make_the_group_and_user_with_synogroup_and_synouser() -> None:
+    main = _tasks("main.yml")
+    by_name = {t["name"]: t for t in main}
+    for name in ("Create the worker group", "Create the worker account"):
+        assert by_name[name]["when"] == "not host_health_worker_dsm"
+    include = by_name["Create the worker account on DSM"]
+    assert include["ansible.builtin.include_tasks"] == "dsm_account.yml"
+    assert include["when"] == "host_health_worker_dsm"
+    names = list(by_name)
+    assert (
+        names.index("Fetch the released worker on the controller")
+        < names.index(include["name"])
+        < names.index("Create the private state folder")
+    )
+    text = (ROLE / "tasks" / "dsm_account.yml").read_text(encoding="utf-8")
+    assert "ansible.builtin.group:" not in text and "ansible.builtin.user:" not in text
+
+
+def test_dsm_account_creation_checks_first_and_reports_changes_accurately() -> None:
+    tasks = {t["name"]: t for t in _tasks("dsm_account.yml")}
+    for name, tool, flag, missing in (
+        ("dsm_account | Create the DSM group", "synogroup", "--add", "group_gids"),
+        ("dsm_account | Create the DSM user", "synouser", "--add", "user_uids"),
+    ):
+        task = tasks[name]
+        argv = task["ansible.builtin.command"]["argv"]
+        assert argv[:2] == [tool, flag]
+        assert task["become"] is True
+        assert f"host_health_worker_dsm_{missing} | length == 0" in task["when"]
+        assert "not ansible_check_mode" in task["when"]
+        assert ".rc == 0" in task["changed_when"]
+    assert tasks["dsm_account | Create the DSM user"]["no_log"] is True
+    member = tasks["dsm_account | Add the user to its group"]
+    assert member["ansible.builtin.command"]["argv"][:2] == ["synogroup", "--memberadd"]
+    assert "host_health_worker_dsm_member_needed" in member["when"]
+    read = tasks["dsm_account | Read the group membership"]
+    assert read["changed_when"] is False
+    assert read["check_mode"] is False
+    # Check mode reports each change that a real run would make.
+    predicted = [t for t in tasks.values() if "ansible.builtin.debug" in t]
+    assert len(predicted) == 3
+    assert all(t["changed_when"] is True for t in predicted)
+
+
+def test_dsm_unit_is_driven_with_systemctl_and_every_docker_task_gets_the_path() -> (
+    None
+):
+    main = _tasks("main.yml")
+    block = next(t for t in main if "block" in t)["block"]
+    for task in block:
+        if "ansible.builtin.systemd_service" in task:
+            assert "not host_health_worker_dsm" in task["when"]
+    dsm = next(t for t in block if t["name"] == "Enable and start the unit on DSM")
+    assert dsm["ansible.builtin.include_tasks"] == "dsm_unit.yml"
+    argvs = [
+        t["ansible.builtin.command"]["argv"]
+        for t in _tasks("dsm_unit.yml")
+        if "ansible.builtin.command" in t
+    ]
+    assert all(argv[0] == "/usr/bin/systemctl" for argv in argvs)
+    probe = next(t for t in main if t["name"] == "Probe docker compose")
+    compose = next(t for t in block if "community.docker.docker_compose_v2" in t)
+    handlers = yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
+    container = next(h for h in handlers if h["name"].endswith("container"))
+    enroll = _tasks("enroll.yml")
+    commands = [
+        enroll[0],
+        *(
+            t
+            for t in enroll[1]["block"]
+            if "ansible.builtin.command" in t
+            and "--state-dir" in t["ansible.builtin.command"]["argv"]
+        ),
+    ]
+    for task in (probe, compose, container, *commands):
+        assert task["environment"] == "{{ host_health_worker_environment }}"
 
 
 def test_one_shot_tasks_reuse_the_definition_through_compose_run() -> None:

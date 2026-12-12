@@ -1,4 +1,7 @@
 ---
+# True on a Synology DSM host, which has no groupadd or useradd and keeps docker out of the default PATH.
+# dsm_accounts runs on the nas group, and so does this.
+host_health_worker_dsm: "{{ 'nas' in group_names }}"
 host_health_worker_account: temporal-health
 host_health_worker_binary: /usr/local/bin/host-health
 host_health_worker_state_dir: /var/lib/temporal-health

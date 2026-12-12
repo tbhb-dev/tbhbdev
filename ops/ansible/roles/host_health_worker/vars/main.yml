@@ -12,6 +12,15 @@ host_health_worker_definition: "{{ lookup('ansible.builtin.template', 'compose.y
 host_health_worker_one_shot: >-
   {{ ['docker', 'compose', '--file', '-', 'run', '--rm', '-T', '--no-deps', 'worker']
   if host_health_worker_container else [host_health_worker_binary] }}
+# The IDs that own the state folder. DSM assigns its own, which dsm_account.yml records in
+# host_health_worker_dsm_uid and host_health_worker_dsm_gid. Until the account exists, such as in check mode, the
+# inventory IDs stand in.
+host_health_worker_uid: "{{ host_health_worker_dsm_uid | default(host_health_uid) }}"
+host_health_worker_gid: "{{ host_health_worker_dsm_gid | default(host_health_gid) }}"
+# The registry role gives its docker tasks this PATH too, because DSM's own PATH misses docker.
+host_health_worker_environment: >-
+  {{ {'PATH': '/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin'} if host_health_worker_dsm else {} }}
 host_health_worker_restart_handler: >-
   Restart host-health worker {{ 'container' if host_health_worker_container
+  else 'on DSM' if host_health_worker_dsm
   else 'on Linux' if ansible_facts.system == 'Linux' else 'on macOS' }}

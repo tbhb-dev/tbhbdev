@@ -1,0 +1,27 @@
+---
+# DSM runs systemd, but the systemd module doesn't drive it. The registry role runs systemctl at its
+# full path, and enables and starts in two steps, each only when the unit isn't already in that state.
+- name: dsm_unit | Reload the systemd units
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, daemon-reload]
+  changed_when: false
+
+- name: dsm_unit | Check whether the unit is enabled and active
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, "{{ item }}", host-health-worker.service]
+  loop: [is-enabled, is-active]
+  register: host_health_worker_dsm_unit_status
+  changed_when: false
+  failed_when: false
+
+- name: dsm_unit | Enable the unit
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, enable, host-health-worker.service]
+  changed_when: true
+  when: host_health_worker_dsm_unit_status.results[0].stdout != 'enabled'
+
+- name: dsm_unit | Start the unit
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, start, host-health-worker.service]
+  changed_when: true
+  when: host_health_worker_dsm_unit_status.results[1].stdout != 'active'

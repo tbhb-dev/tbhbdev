@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: tbhb
-  description: Run the host-health worker under its own account on Linux and macOS
+  description: Run the host-health worker under its own account on Linux, macOS and Synology DSM
   license: Apache-2.0
   min_ansible_version: "2.22"
   platforms:

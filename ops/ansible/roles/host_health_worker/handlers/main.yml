@@ -6,6 +6,16 @@
     state: restarted
   when:
     - ansible_facts.system == 'Linux'
+    - not host_health_worker_dsm
+    - host_health_worker_run
+    - not ansible_check_mode
+
+# DSM runs systemd, but the registry role drives it with systemctl at its full path, and so does this.
+- name: Restart host-health worker on DSM
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, restart, host-health-worker.service]
+  changed_when: true
+  when:
     - host_health_worker_run
     - not ansible_check_mode
 
@@ -22,6 +32,7 @@
   community.docker.docker_compose_v2:
     definition: "{{ host_health_worker_definition | from_yaml }}"
     state: restarted
+  environment: "{{ host_health_worker_environment }}"
   when:
     - host_health_worker_container
     - host_health_worker_run
