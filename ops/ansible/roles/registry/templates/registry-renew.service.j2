@@ -1,0 +1,6 @@
+[Unit]
+Description=Renew the registry certificate
+
+[Service]
+Type=oneshot
+ExecStart="{{ registry_dir | replace('%', '%%') }}/renew.sh"

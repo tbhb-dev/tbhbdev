@@ -55,6 +55,13 @@ func TestExchangeAndRefresh(t *testing.T) {
 
 	now := time.Unix(1_000, 0)
 	client := stubClient(func(req *http.Request) (int, string) {
+		switch req.URL.Path {
+		case "/user":
+			return http.StatusOK, `{"id":42,"login":"member"}`
+		case "/user/memberships/orgs/example":
+			return http.StatusOK, `{"state":"active"}`
+		}
+
 		checkTokenRequest(t, req)
 
 		if req.Form.Get("grant_type") == "refresh_token" {
@@ -75,12 +82,17 @@ func TestExchangeAndRefresh(t *testing.T) {
 			`"refresh_token":"first-refresh","refresh_token_expires_in":3600}`
 	})
 
-	first, err := client.Exchange(t.Context(), "callback-code", verifier, callback, now)
+	first, err := client.Exchange(t.Context(), "callback-code", verifier, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	checkTokens(t, first, "first", "first-refresh", now)
+
+	id, login, err := client.Identity(t.Context(), first.AccessToken, "example")
+	if err != nil || id != 42 || login != "member" {
+		t.Errorf("identity = %d, %q, %v", id, login, err)
+	}
 
 	later := now.Add(time.Minute)
 
@@ -92,7 +104,7 @@ func TestExchangeAndRefresh(t *testing.T) {
 	checkTokens(t, second, "second", "second-refresh", later)
 }
 
-func TestSignInUser(t *testing.T) {
+func TestIdentity(t *testing.T) {
 	t.Parallel()
 
 	client := stubClient(func(req *http.Request) (int, string) {
@@ -102,7 +114,7 @@ func TestSignInUser(t *testing.T) {
 		}[req.URL.Path]
 	})
 
-	id, login, err := client.SignInUser(t.Context(), "user-token", "example")
+	id, login, err := client.Identity(t.Context(), "user-token", "example")
 	if err != nil || id != 41 || login != "octocat" {
 		t.Errorf("sign-in = (%d, %q, %v), want (41, octocat, nil)", id, login, err)
 	}

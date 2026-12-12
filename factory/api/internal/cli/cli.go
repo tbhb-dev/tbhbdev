@@ -7,7 +7,6 @@ package cli
 import (
 	"context"
 	"io"
-	"net/http"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -15,7 +14,6 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/database"
 	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/healthprobe"
 	"go.tbhb.dev/tbhbdev/factory/api/internal/adapters/httpin"
-	"go.tbhb.dev/tbhbdev/factory/api/internal/sessions"
 	"go.tbhb.dev/tbhbdev/factory/config"
 	"go.tbhb.dev/tbhbdev/factory/config/load"
 	"go.tbhb.dev/tbhbdev/factory/support/command"
@@ -127,13 +125,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 			}
 			defer db.Close()
 
-			mux := http.NewServeMux()
-			if err := sessions.Register(mux, db.DB); err != nil {
+			signIn, err := loadSignIn()
+			if err != nil {
 				return &errs.Error{Code: "config", Cause: err}
 			}
+
 			return httpin.Serve(
 				cmd.Context(), address, version,
-				os.Getenv("TBHBDEV_API_ENVIRONMENT"), os.Getenv("TBHBDEV_API_CALLERS"), db, mux,
+				os.Getenv("TBHBDEV_API_ENVIRONMENT"), os.Getenv("TBHBDEV_API_CALLERS"), db, signIn,
 			)
 		},
 	}

@@ -1,0 +1,10 @@
+{% set weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}
+[Unit]
+Description=Schedule weekly renewal of the registry certificate
+
+[Timer]
+OnCalendar={{ weekdays[registry_renew_weekday | int] }} *-*-* {{ '%02d' | format(registry_renew_hour | int) }}:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

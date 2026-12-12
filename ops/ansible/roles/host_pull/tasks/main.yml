@@ -23,7 +23,7 @@
     path: "{{ item.path }}"
     state: directory
     owner: "{{ host_pull_account }}"
-    group: "{{ 'wheel' if ansible_facts.system == 'Darwin' else host_pull_account }}"
+    group: "{{ host_pull_account_group }}"
     mode: "{{ item.mode }}"
   loop:
     - {path: "{{ host_pull_state_dir }}", mode: "0755"}
@@ -52,7 +52,7 @@
     content: "{{ host_pull_signing_key }}"
     dest: "{{ host_pull_state_dir }}/release-signing-key.asc"
     owner: "{{ host_pull_account }}"
-    group: "{{ 'wheel' if ansible_facts.system == 'Darwin' else host_pull_account }}"
+    group: "{{ host_pull_account_group }}"
     mode: "0644"
   register: host_pull_key
 

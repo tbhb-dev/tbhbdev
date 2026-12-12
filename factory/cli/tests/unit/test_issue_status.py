@@ -267,6 +267,73 @@ def test_live_issue_reads(
         assert next(responses, None) is None, argv
 
 
+@pytest.mark.parametrize("verb", ["list", "export"])
+def test_issue_inventory_finishes_with_one_request_per_repository(
+    verb: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = Path(__file__).with_name("testdata") / "issue_reads.json"
+    replies = json.loads(path.read_text(encoding="utf-8"))["replies"]
+    empty = replies["empty connection"]["data"]["node"]["page"]
+    repositories = iter(
+        [
+            (
+                "demo",
+                "first issue only",
+                replies["first issue fields"]["data"]["node"]["page"],
+            ),
+            ("other", "other repository", empty),
+        ]
+    )
+
+    def graphql(_client: object, query: str, variables: dict[str, object]) -> object:
+        assert "page: issues(" in query, "inventory exceeded its request budget"
+        name, reply, fields = next(repositories)
+        assert variables == {"owner": "octo", "name": name, "cursor": None}
+        page = replies[reply]["data"]["repository"]["page"]
+        nested = {
+            "issueFieldValues": fields,
+            "labels": empty,
+            "comments": empty,
+            "subIssues": empty,
+            "blockedBy": empty,
+            "blocking": empty,
+            "relatesTo": empty,
+            "timelineItems": empty,
+        }
+        for row in page["nodes"]:
+            row.update(
+                {
+                    field: value
+                    for field, value in nested.items()
+                    if f"{field}(" in query
+                }
+            )
+            if "parent {" in query:
+                row["parent"] = None
+        return replies[reply]
+
+    monkeypatch.setattr("tbhbdev.content.issue_client.GitHubClient.graphql", graphql)
+    monkeypatch.setenv("TBHBDEV_ISSUE_JOURNAL", str(tmp_path / "journal"))
+    args = ["issue", verb, "--repo", "octo/demo", "--repo", "octo/other"]
+    if verb == "list":
+        args += ["--fresh", "--json"]
+    status = cli.main(args)
+    assert next(repositories, None) is None
+    result = json.loads(capsys.readouterr().out)
+    first, second = result["issues"]
+    assert first["id"] == "00000000-0000-4000-8000-000000000001"
+    assert second["address"] == "octo/other#7"
+    assert second["id"] is None
+    if verb == "export":
+        assert (status, result["complete"], result["problems"]) == (0, True, [])
+        assert second["complete"] is False
+    else:
+        assert (status, result["complete"]) == (2, False)
+
+
 _CREATE_REPO = "tbhb-dev/tbhbdev"
 _CREATE_REQUEST = "12345678-1234-4234-8234-123456789abc"
 _CREATE_CLIENT = "tbhbdev.pull_request.issue_creation.GitHubClient"

@@ -21,7 +21,7 @@ import (
 var ErrDirty = errors.New("schema is dirty")
 
 // DB is a lazy connection pool to the factory database.
-type DB struct{ *sql.DB }
+type DB struct{ pool *sql.DB }
 
 // OpenFile reads DATABASE_URL from the file at path and opens a pool for it.
 // The pool connects on first use, so a database that is down does not stop the start.
@@ -31,26 +31,30 @@ func OpenFile(path string) (*DB, error) {
 		return nil, fmt.Errorf("read DATABASE_URL file: %w", err)
 	}
 
-	// Queries without arguments use the simple protocol, so PgBouncer in
-	// transaction mode never sees a prepared statement that a later server
-	// connection would lack. The connector parses the URL now and connects on
-	// first use, so a database that is down does not stop the start.
-	connector, err := pq.NewConnector(strings.TrimSpace(string(data)))
+	config, err := pq.NewConfig(strings.TrimSpace(string(data)))
 	if err != nil {
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
 	}
 
+	// Send Parse and Bind together on an unnamed statement, so PgBouncer
+	// cannot release the server connection between them in transaction mode.
+	config.BinaryParameters = true
+	connector, err := pq.NewConnectorConfig(config)
+	if err != nil {
+		return nil, fmt.Errorf("configure database connector: %w", err)
+	}
+
 	pool := sql.OpenDB(connector)
 
-	return &DB{DB: pool}, nil
+	return &DB{pool: pool}, nil
 }
 
 // Close releases every connection.
-func (d *DB) Close() { _ = d.DB.Close() }
+func (d *DB) Close() { _ = d.pool.Close() }
 
 // Ping fails unless the database answers.
 func (d *DB) Ping(ctx context.Context) error {
-	if err := d.PingContext(ctx); err != nil {
+	if err := d.pool.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping database: %w", err)
 	}
 
@@ -64,7 +68,7 @@ func (d *DB) SchemaVersion(ctx context.Context) (string, error) {
 		dirty   bool
 	)
 
-	err := d.QueryRowContext(ctx, "SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty)
+	err := d.pool.QueryRowContext(ctx, "SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty)
 	if err != nil {
 		return "", fmt.Errorf("read schema version: %w", err)
 	}

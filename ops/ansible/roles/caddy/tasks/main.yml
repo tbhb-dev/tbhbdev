@@ -37,6 +37,16 @@
 - name: Create or retain the volume shared with site publishers
   community.docker.docker_volume:
     name: caddy-sites
+  register: caddy_sites_volume
+
+- name: Grant site publishers write access to the volume
+  ansible.builtin.file:
+    path: "{{ caddy_sites_volume.volume.Mountpoint }}"
+    state: directory
+    owner: "65532"
+    group: "65532"
+    mode: "0755"
+  when: not ansible_check_mode or caddy_sites_volume.volume.Mountpoint is defined
 
 - name: Install and start the Caddy Compose project
   vars:

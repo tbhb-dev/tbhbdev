@@ -9,14 +9,17 @@ repo_files(visibility = ["//factory/api:__subpackages__"])
 
 go_library(
     name = "cli",
-    srcs = ["cli.go"],
+    srcs = [
+        "cli.go",
+        "signin.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/api/internal/cli",
     visibility = ["//factory/api:__subpackages__"],
     deps = [
         "//factory/api/internal/adapters/database",
         "//factory/api/internal/adapters/healthprobe",
         "//factory/api/internal/adapters/httpin",
-        "//factory/api/internal/sessions",
+        "//factory/auth/session",
         "//factory/config",
         "//factory/config/load",
         "//factory/support/command",

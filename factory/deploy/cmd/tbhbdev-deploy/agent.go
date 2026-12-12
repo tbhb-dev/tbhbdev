@@ -206,7 +206,12 @@ func (a *agent) currentImage(name, image string) (string, error) {
 }
 
 func (a *agent) up(name, image string) error {
-	_, err := a.compose(name, image, "up", "--wait", "--no-deps", name)
+	args := []string{"up", "--wait"}
+	// Web publishes the selected image's files before starting its server.
+	if name != "web" {
+		args = append(args, "--no-deps")
+	}
+	_, err := a.compose(name, image, append(args, name)...)
 	return err
 }
 

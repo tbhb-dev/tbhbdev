@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	bffToken    = "test.bff.local-credential"
+	bffToken    = "test.bff-web.local-credential"
 	callerToken = "test.cli.local-credential"
 	waitFor     = 30 * time.Second
 )
@@ -56,7 +56,7 @@ func TestServeUsesTheFactoryDatabase(t *testing.T) {
 	}
 	t.Setenv("TBHBDEV_API_DATABASE_URL_FILE", urlFile)
 	t.Setenv("TBHBDEV_API_ENVIRONMENT", "test")
-	t.Setenv("TBHBDEV_API_CALLERS", fmt.Sprintf(`{"cli":"%x","bff":"%x"}`,
+	t.Setenv("TBHBDEV_API_CALLERS", fmt.Sprintf(`{"cli":"%x","bff-web":"%x"}`,
 		sha256.Sum256([]byte(callerToken)), sha256.Sum256([]byte(bffToken))))
 	github := stubGitHub(t)
 
@@ -190,9 +190,9 @@ func (stub *githubStub) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func stubGitHub(t *testing.T) *githubStub {
 	t.Helper()
-	t.Setenv("TBHBDEV_API_GITHUB_CLIENT_ID", "client-id")
 	t.Setenv("TBHBDEV_API_GITHUB_ORG", "example")
 	for name, value := range map[string]string{
+		"GITHUB_CLIENT_ID":     "client-id",
 		"GITHUB_CLIENT_SECRET": "client-secret",
 		"TOKEN_KEYS":           "test:" + strings.Repeat("12", 32),
 	} {
@@ -232,10 +232,11 @@ func checkSessions(t *testing.T, base string, conn *sql.DB, stub *githubStub) {
 			`{"provider":"github","code":%q,"verifier":"proof","redirect_uri":"https://example.test/auth/callback/github"}`, code), token, want)
 	}
 	exchange("access", callerToken, 403)
-	for code, want := range map[string]string{"bad_verification_code": "bad_code", "incorrect_client_credentials": "client_credentials"} {
-		if got := exchange(code, bffToken, 400); !strings.Contains(got, want) {
-			t.Errorf("exchange %q = %s, want %s", code, got, want)
-		}
+	if got := exchange("bad_verification_code", bffToken, 400); !strings.Contains(got, "bad_code") {
+		t.Errorf("exchange bad verification code = %s, want bad_code", got)
+	}
+	if got := exchange("incorrect_client_credentials", bffToken, 502); !strings.Contains(got, "client_credentials") {
+		t.Errorf("exchange incorrect client credentials = %s, want client_credentials", got)
 	}
 	exchange("pending", bffToken, 403)
 	call(http.MethodGet, "/v1/sessions/invalid", "", bffToken, 401)

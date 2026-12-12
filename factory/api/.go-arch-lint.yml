@@ -9,7 +9,7 @@ allow:
   deepScan: false
 
 vendors:
-  auth: {in: [github.com/tbhb-dev/tbhbdev/factory/auth/githubapp, github.com/tbhb-dev/tbhbdev/factory/auth/session]}
+  auth: {in: github.com/tbhb-dev/tbhbdev/factory/auth/**}
   cobra: {in: github.com/spf13/cobra}
   pq: {in: github.com/lib/pq}
   config: {in: [go.tbhb.dev/tbhbdev/factory/config, go.tbhb.dev/tbhbdev/factory/config/load]}
@@ -23,13 +23,11 @@ components:
   healthprobe: {in: internal/adapters/healthprobe}
   database: {in: internal/adapters/database}
   generated: {in: internal/gen}
-  sessions: {in: internal/sessions}
 
 deps:
   entry: {mayDependOn: [wiring], canUse: [support]}
-  wiring: {mayDependOn: [wiring, httpin, healthprobe, database, sessions], canUse: [cobra, config, support, pq, eptest]}
-  httpin: {mayDependOn: [generated]}
+  wiring: {mayDependOn: [wiring, httpin, healthprobe, database], canUse: [auth, cobra, config, support, pq, eptest]}
+  httpin: {mayDependOn: [database, generated], canUse: [auth]}
   healthprobe: {mayDependOn: [healthprobe]}
   database: {mayDependOn: [database], canUse: [pq]}
   generated: {mayDependOn: [generated]}
-  sessions: {canUse: [auth]}

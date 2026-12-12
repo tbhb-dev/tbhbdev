@@ -9,12 +9,12 @@ allow:
   depOnAnyVendor: false
   deepScan: false  # deep scanning runs the go command; the test has none
 
+vendors:
+  github: {in: github.com/google/go-github/v93/github}
+
 components:
   githubapp: {in: githubapp}
   session: {in: session}
-
-vendors:
-  github: {in: github.com/google/go-github/v93/github}
 
 deps:
   githubapp:
