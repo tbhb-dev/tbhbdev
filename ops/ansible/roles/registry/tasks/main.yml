@@ -5,6 +5,13 @@
     quiet: true
   when: registry_read_only | bool
 
+- name: Check the weekly renewal schedule
+  ansible.builtin.assert:
+    that:
+      - (registry_renew_weekday | string) is match('^[0-7]$')
+      - (registry_renew_hour | string) is match('^(0?[0-9]|1[0-9]|2[0-3])$')
+    quiet: true
+
 - name: Install the Compose plugin
   ansible.builtin.get_url:
     url: >-
@@ -106,11 +113,34 @@
 - name: Apply the pending restarts
   ansible.builtin.meta: flush_handlers
 
-- name: Schedule the weekly certificate renewal
-  ansible.builtin.cron:
-    name: registry certificate renewal
-    weekday: "{{ registry_renew_weekday }}"
-    hour: "{{ registry_renew_hour }}"
-    minute: "0"
-    user: root
-    job: "{{ registry_dir }}/renew.sh"
+- name: Install the certificate renewal units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [registry-renew.service, registry-renew.timer]
+
+- name: Reload the systemd units
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, daemon-reload]
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Check whether the certificate renewal timer is enabled and active
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, "{{ item }}", registry-renew.timer]
+  loop: [is-enabled, is-active]
+  register: registry_renew_timer_status
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Enable and start the certificate renewal timer
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, enable, --now, registry-renew.timer]
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - registry_renew_timer_status.results | map(attribute='stdout') | list != ['enabled', 'active']
