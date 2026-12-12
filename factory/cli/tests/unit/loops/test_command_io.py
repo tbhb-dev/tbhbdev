@@ -17,6 +17,8 @@ from tbhbdev.loops import command
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
 FAKE_TBHBDEV = """#!/bin/sh
 if [ "$1" = "--version" ]; then
     if [ -f "$TEST_STATE/fail_version" ]; then
@@ -106,12 +108,11 @@ def test_run_heartbeat_in_process_exits_cleanly_on_sigint(
 
 
 def test_run_heartbeat_falls_back_to_unknown_build_identity(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def _missing(name: str) -> object:
-        raise OSError(name)
-
-    monkeypatch.setattr(command.metadata, "distribution", _missing)
+    mocker.patch.object(
+        command.metadata, "distribution", autospec=True, side_effect=OSError("missing")
+    )
     timer = threading.Timer(0.05, os.kill, args=(os.getpid(), signal.SIGINT))
     timer.start()
     try:
