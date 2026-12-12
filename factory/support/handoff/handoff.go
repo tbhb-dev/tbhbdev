@@ -3,6 +3,18 @@
 
 // Package handoff sends a job's files and a build to the first of several hosts that
 // admits it, starts the job there over a remote link, and confirms that it began.
+//
+// # Production callers
+//
+// None.
+//
+// # Test callers
+//
+// factory/support/handoff.
+//
+// # Planned consumers
+//
+// The Go agent launch adapter that wires the handoff into run launch.
 package handoff
 
 import (

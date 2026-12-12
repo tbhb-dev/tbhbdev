@@ -3,6 +3,20 @@
 
 // Package files writes files atomically, locks them against concurrent
 // writers, and digests their content.
+//
+// # Production callers
+//
+// factory/agent-capacity/internal/cli, factory/agent-capacity/internal/spool,
+// factory/host-health/internal/hosthealth, factory/mcp/internal/escalations.
+//
+// # Test callers
+//
+// factory/support/files.
+//
+// # Planned consumers
+//
+// The Go issue store, run records, and installer are planned users of atomic
+// writes and locks.
 package files
 
 import (

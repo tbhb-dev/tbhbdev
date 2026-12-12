@@ -2,6 +2,22 @@
 // Copyright Tony Burns
 
 // Package testkit provides isolated home, terminal, and testscript helpers for factory tests.
+//
+// # Production callers
+//
+// None.
+//
+// # Test callers
+//
+// factory/cli/internal/adapters/worktree, factory/cli/internal/e2e,
+// factory/dispatcher/internal/e2e, factory/host-health/cmd/host-health,
+// factory/support/command, factory/support/testkit. The negative lint fixture
+// in factory/support/fixtures/badtestkit checks that a non-test import is
+// rejected.
+//
+// # Planned consumers
+//
+// Additional tbhbdev-next command tests as the command groups are ported.
 package testkit
 
 import (

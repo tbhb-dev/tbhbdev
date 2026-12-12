@@ -4,6 +4,22 @@
 // Package repofilter parses the repository scope that factory services take
 // from TBHBDEV_<SERVICE>_REPOSITORIES and --repositories, and matches
 // repositories against it.
+//
+// # Production callers
+//
+// factory/events/internal/cmd/serve, factory/events/internal/domain/intake,
+// factory/github-metrics/internal/adapters/receiver,
+// factory/github-metrics/internal/cli, factory/github-metrics/internal/domain/reconcile.
+//
+// # Test callers
+//
+// factory/events/internal/adapters/httpin,
+// factory/github-metrics/internal/adapters/receiver, factory/github-metrics/internal/cli,
+// factory/github-metrics/internal/domain/reconcile, factory/support/repofilter.
+//
+// # Planned consumers
+//
+// None recorded.
 package repofilter
 
 import (

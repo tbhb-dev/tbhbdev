@@ -7,6 +7,18 @@
 //
 // Every failure is an *errs.Error whose Code is one of CodeNotFound,
 // CodeFailed, or CodeCanceled.
+//
+// # Production callers
+//
+// None.
+//
+// # Test callers
+//
+// factory/support/git.
+//
+// # Planned consumers
+//
+// The tbhbdev-next worktree and merge ports that operate on repositories.
 package git
 
 import (

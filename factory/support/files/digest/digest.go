@@ -2,6 +2,19 @@
 // Copyright Tony Burns
 
 // Package digest computes SHA-256 checksums.
+//
+// # Production callers
+//
+// factory/cli/cmd/releaseverify, factory/cli/internal/cli,
+// factory/support/files.
+//
+// # Test callers
+//
+// factory/support/files/digest.
+//
+// # Planned consumers
+//
+// The Go run-record and installer ports that need content checksums.
 package digest
 
 import (

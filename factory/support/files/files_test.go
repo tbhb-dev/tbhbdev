@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/tbhbdev/factory/support/files"
@@ -21,6 +22,37 @@ const (
 )
 
 var errStopped = errors.New("stopped")
+
+func TestPackageDocListsCallers(t *testing.T) {
+	t.Parallel()
+
+	source, err := os.ReadFile("files.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, packageSource, _ := strings.Cut(string(source), "// Package files ")
+	doc, _, _ := strings.Cut(packageSource, "\npackage files\n")
+	operation, _, _ := strings.Cut(doc, "\n//\n")
+
+	for _, test := range []struct {
+		doc  string
+		name string
+		want bool
+	}{
+		{doc: doc, name: "package comment", want: true},
+		{doc: operation, name: "copy without callers", want: false},
+	} {
+		for _, section := range []string{"Production callers", "Test callers", "Planned consumers"} {
+			_, entries, found := strings.Cut(test.doc, "\n//\n// # "+section+"\n//\n")
+			populated := found && strings.HasPrefix(entries, "// ") && !strings.HasPrefix(entries, "// # ")
+
+			if populated != test.want {
+				t.Errorf("%s: populated %s section = %t, want %t", test.name, section, populated, test.want)
+			}
+		}
+	}
+}
 
 func allSteps() []string {
 	return []string{"create", "write", "chmod", "sync", "close", "rename"}

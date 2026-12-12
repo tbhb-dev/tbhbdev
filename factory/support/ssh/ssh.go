@@ -3,6 +3,18 @@
 
 // Package ssh runs the system ssh through the process runner, so the
 // operator's SSH configuration applies to every call.
+//
+// # Production callers
+//
+// None.
+//
+// # Test callers
+//
+// factory/support/ssh.
+//
+// # Planned consumers
+//
+// The Go ports of remote agent and host operations.
 package ssh
 
 import (

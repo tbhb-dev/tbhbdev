@@ -1,9 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package github builds the go-github client that every factory tool shares. Each
-// request reserves quota, carries a token, travels over a pinned TLS connection, retries within a
-// fixed limit, and ends within one deadline.
+// Package github builds a shared GitHub REST client for factory tools. Each
+// request reserves quota, carries a token, travels over a pinned TLS connection,
+// retries within a fixed limit, and ends within one deadline.
+//
+// # Production callers
+//
+// factory/cli/internal/adapters/githubcontent,
+// factory/cli/internal/adapters/githubrepo,
+// factory/github-metrics/internal/adapters/ghclient.
+//
+// # Test callers
+//
+// factory/support/github.
+//
+// # Planned consumers
+//
+// Additional tbhbdev-next adapters for command ports that read from or write to
+// GitHub.
 package github
 
 import (

@@ -3,6 +3,23 @@
 
 // Package errs defines shared structured errors, exit classes, named causes, and
 // secret redaction for factory Go command-line tools and libraries.
+//
+// # Production callers
+//
+// factory/api/internal/cli, factory/db/internal/cli,
+// factory/deploy/cmd/tbhbdev-deploy, factory/dispatcher/internal/cli,
+// factory/events/internal/cli, factory/host-health/cmd/host-health,
+// factory/support/git, factory/support/output, factory/workflows/internal/cli.
+//
+// # Test callers
+//
+// factory/host-health/internal/hosthealth, factory/support/errs,
+// factory/support/git, factory/support/output.
+//
+// # Planned consumers
+//
+// Ported tbhbdev-next command leaves and domain packages that return structured
+// failures.
 package errs
 
 import (

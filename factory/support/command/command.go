@@ -1,8 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package command builds the Cobra root every factory Go binary shares and checks a command tree
-// against a noun and verb list.
+// Package command builds a shared Cobra root for factory Go binaries and checks
+// a command tree against a noun and verb list.
+//
+// # Production callers
+//
+// factory/api/internal/cli, factory/cli/internal/cli, factory/db/internal/cli,
+// factory/deploy/cmd/tbhbdev-deploy, factory/dispatcher/internal/cli,
+// factory/events/internal/cli, factory/host-health/internal/hosthealth,
+// factory/workflows/internal/cli.
+//
+// # Test callers
+//
+// factory/support/command.
+//
+// # Planned consumers
+//
+// Additional tbhbdev-next command groups as their Cobra commands are ported.
 package command
 
 import (

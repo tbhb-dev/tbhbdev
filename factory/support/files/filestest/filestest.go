@@ -3,6 +3,19 @@
 
 // Package filestest is an in-memory stand-in for the files package, for tests
 // of code that writes files.
+//
+// # Production callers
+//
+// None.
+//
+// # Test callers
+//
+// factory/support/files/filestest.
+//
+// # Planned consumers
+//
+// Tests for the Go issue store, run records, and installer when they adopt
+// files.
 package filestest
 
 import (

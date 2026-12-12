@@ -2,6 +2,18 @@
 // Copyright Tony Burns
 
 // Package sshtest provides a fake ssh program for factory tests.
+//
+// # Production callers
+//
+// None.
+//
+// # Test callers
+//
+// factory/support/ssh, factory/support/ssh/sshtest.
+//
+// # Planned consumers
+//
+// Tests of the Go ports that run system SSH through the ssh package.
 package sshtest
 
 import (

@@ -2,6 +2,18 @@
 // Copyright Tony Burns
 
 // Package processtest provides a recording process runner for factory tests.
+//
+// # Production callers
+//
+// None.
+//
+// # Test callers
+//
+// factory/support/process/processtest.
+//
+// # Planned consumers
+//
+// Tests of the tbhbdev-next ports that use the shared process runner.
 package processtest
 
 import (

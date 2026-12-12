@@ -2,6 +2,20 @@
 // Copyright Tony Burns
 
 // Package telemetry resolves OTLP endpoint settings and exports command spans and logs.
+//
+// # Production callers
+//
+// factory/agent-capacity/internal/cli, factory/api/internal/cli,
+// factory/deploy/cmd/tbhbdev-deploy, factory/github-metrics/internal/cli.
+//
+// # Test callers
+//
+// factory/support/telemetry.
+//
+// # Planned consumers
+//
+// The tbhbdev-next command boundary, including ported hooks and agent launch,
+// and the event service and loop workers.
 package telemetry
 
 import (

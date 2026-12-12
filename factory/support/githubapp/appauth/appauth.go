@@ -2,6 +2,18 @@
 // Copyright Tony Burns
 
 // Package appauth supplies tokens for one GitHub App installation.
+//
+// # Production callers
+//
+// factory/github-metrics/internal/cli.
+//
+// # Test callers
+//
+// factory/support/githubapp/appauth.
+//
+// # Planned consumers
+//
+// None recorded.
 package appauth
 
 import (

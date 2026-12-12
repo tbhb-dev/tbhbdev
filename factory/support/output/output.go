@@ -2,6 +2,27 @@
 // Copyright Tony Burns
 
 // Package output selects and writes result formats for factory Go commands.
+//
+// # Production callers
+//
+// factory/agent-capacity/internal/cli, factory/api/internal/cli,
+// factory/cli/internal/cli, factory/db/internal/cli,
+// factory/deploy/cmd/tbhbdev-deploy, factory/dispatcher/internal/cli,
+// factory/dispatcher/internal/cmd, factory/dispatcher/internal/cmd/parked,
+// factory/events/internal/cli, factory/events/internal/cmd/replay,
+// factory/events/internal/cmd/version, factory/github-metrics/internal/cli,
+// factory/host-health/internal/hosthealth, factory/support/command,
+// factory/support/handoff, factory/workflows/internal/cli,
+// factory/workflows/internal/cmd/version.
+//
+// # Test callers
+//
+// factory/dispatcher/internal/cmd/parked, factory/events/internal/cmd/replay,
+// factory/support/command, factory/support/output.
+//
+// # Planned consumers
+//
+// Additional tbhbdev-next result commands as they are ported.
 package output
 
 import (

@@ -2,6 +2,22 @@
 // Copyright Tony Burns
 
 // Package process runs child commands for factory tools with caller-supplied streams.
+//
+// # Production callers
+//
+// factory/cli/internal/adapters/cuevet, factory/deploy/cmd/tbhbdev-deploy,
+// factory/support/git, factory/support/ssh.
+//
+// # Test callers
+//
+// factory/api/cmd/tbhbdev-api, factory/support/git, factory/support/process,
+// factory/support/process/processtest. The last package also imports process in
+// its test-only runner implementation.
+//
+// # Planned consumers
+//
+// The tbhbdev-next credential adapter that runs gh and the ports of command
+// wrappers.
 package process
 
 import (

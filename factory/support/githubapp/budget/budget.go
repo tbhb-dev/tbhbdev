@@ -5,6 +5,23 @@
 // A token bucket holds the primary budget, a pacer spaces requests for the
 // secondary limit, and a block window stops all work after a low
 // `x-ratelimit-remaining` or a secondary rate limit response.
+//
+// # Production callers
+//
+// factory/github-metrics/internal/adapters/ghclient,
+// factory/github-metrics/internal/backfill, factory/github-metrics/internal/cli,
+// factory/github-metrics/internal/domain/reconcile.
+//
+// # Test callers
+//
+// factory/github-metrics/internal/adapters/ghclient,
+// factory/github-metrics/internal/backfill,
+// factory/github-metrics/internal/domain/reconcile,
+// factory/support/githubapp/budget.
+//
+// # Planned consumers
+//
+// None recorded.
 package budget
 
 import (
