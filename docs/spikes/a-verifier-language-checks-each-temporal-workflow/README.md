@@ -44,7 +44,7 @@ Line counts trace to [loc.txt](raw/loc.txt).
 | `no_reconcile` | Violates `Terminates` | Caught (1 error) | `ProgressInvariant` fails when `ciSeen` misses `ci` |
 | `no_ack` | Violates `EscalationsAcknowledged` | Caught (1 error) | `AckInvariant` fails when `ackGoal` is false |
 
-`Dafny` catches `platform_gate`, `bot_bug`, `no_reconcile`, and `no_ack`, with an important modeling caveat: `bot_bug`, `no_reconcile`, and `no_ack` are temporal liveness properties in TLA+ (`Terminates`, `EscalationsAcknowledged` under weak fairness `WF_vars`). `Dafny` has no built-in temporal logic or fairness operator, so the spec encodes those checks as single-state progress invariants (`ProgressInvariant`, `AckInvariant`).
+`Dafny` catches `platform_gate`, `bot_bug`, `no_reconcile`, and `no_ack`, with an important modeling caveat: `bot_bug`, `no_reconcile`, and `no_ack` are temporal liveness properties in TLA+ (`Terminates`, `EscalationsAcknowledged` under weak fairness `WF_vars`). `Dafny` has no built-in temporal logic or fairness operator. The spec encodes those checks as single-state progress invariants (`ProgressInvariant`, `AckInvariant`).
 
 ## Go output and cost per workflow (AC3)
 
@@ -61,7 +61,7 @@ Raw `dafny translate go` output doesn't fit `factory/workflow-worker` as is:
 
 1. **Toolchain dependency:** `dafny translate go` exits with code 3 when `goimports` is absent from `PATH`.
 2. **Broken module import:** even with `--go-module-name=example.com/prworkflow` and `--include-runtime`, `go build ./...` fails with `System_/System_.go:7:2: package dafny is not in std` because emitted files import `"dafny"` instead of the module-qualified path.
-3. **API friction:** generated signatures use `Dafny` runtime types (`_dafny.Int`, `_dafny.Map`, `_dafny.Set`) and companion structs (`CompanionStruct_Default___`), for example `Create_State_(Head _dafny.Int, ...)` and `DecideNextAction(c Config, s State) Action`.
+3. **API friction:** generated signatures use `Dafny` runtime types (`_dafny.Int`, `_dafny.Map`, `_dafny.Set`) and companion structs (`CompanionStruct_Default___`), including `Create_State_(Head _dafny.Int, ...)` and `DecideNextAction(c Config, s State) Action`.
 
 To use generated code in a Temporal Go workflow, keep Temporal SDK calls (activities, signals, timers) in handwritten Go and call a pure `DecideNextAction` kernel through a thin adapter package that converts Go primitives to `_dafny` types and rewrites the `"dafny"` import path.
 
