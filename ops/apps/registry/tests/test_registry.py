@@ -123,6 +123,7 @@ def test_the_host_reaches_the_registry_on_a_loopback_port_under_its_own_name() -
     tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
     (task,) = (t for t in tasks if "/etc/hosts" in str(t))
     hosts = task["ansible.builtin.lineinfile"]
+    assert "follow" not in hosts
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
     env.filters["regex_escape"] = re.escape
     line = env.from_string(hosts["line"]).render(VARS)

@@ -78,3 +78,10 @@ def test_proof_play_docker_commands_search_usr_local_bin_first() -> None:
         assert isinstance(env, dict), f"{task['name']} is missing environment"
         assert env == defaults["registry_path_env"], task["name"]
         assert env["PATH"].split(":")[0] == "/usr/local/bin", task["name"]
+
+
+def test_etc_hosts_task_omits_unsupported_follow_option() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    (task,) = (t for t in tasks if "/etc/hosts" in str(t))
+    hosts = task["ansible.builtin.lineinfile"]
+    assert "follow" not in hosts
