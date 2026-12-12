@@ -65,11 +65,11 @@ def test_the_save_subject_is_a_conventional_commit_subject() -> None:
     assert len(SAVE) <= 72
 
 
-def test_body_is_a_fixed_template_that_links_the_failure_output() -> None:
-    link = "https://github.com/example/repo/actions?query=branch%3Aagent%2Fx"
-    text = draft_pr.body(link)
+def test_body_is_a_fixed_template_that_names_the_host_failure_output() -> None:
+    text = draft_pr.body()
     assert text.startswith(UNFINISHED_MARK)
-    assert f"]({link})" in text
+    assert "`out` and `log` files" in text
+    assert "/actions" not in text
     assert "exit_code" not in text
     assert "Issue note" not in text
 

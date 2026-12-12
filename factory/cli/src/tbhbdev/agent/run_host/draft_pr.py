@@ -7,7 +7,6 @@ from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import quote
 
 import httpx2
 
@@ -33,7 +32,6 @@ if TYPE_CHECKING:
 
 SAVE = "chore(agent): rescue the saved work of a failed run"
 NO_TITLE = "no run commit has a valid pull request title"
-TIME_LIMIT = 124
 IO_SECONDS = 5
 
 
@@ -63,14 +61,15 @@ def title(subjects: Sequence[str], directory: Path) -> str | None:
     )
 
 
-def body(branch_runs: str) -> str:
-    """Return the fixed draft text, with the raw failure output linked."""
+def body() -> str:
+    """Return the fixed draft text, naming where the raw failure output lives."""
     return (
         f"{UNFINISHED_MARK}\n\n"
         "The run stopped before it finished, and the last commit saves its "
         "unfinished work.\n\n"
-        "The branch hasn't passed review. Read the raw output of the failed run "
-        f"in the [workflow runs for this branch]({branch_runs})."
+        "The branch hasn't passed review. The raw output of the failed run is in "
+        "the `out` and `log` files of the run on the run host, not in GitHub "
+        "Actions."
     )
 
 
@@ -153,8 +152,7 @@ def _attempt(run: Run, workspace: Path, base: str, tip: str) -> str:
             *_fetched_exclusions(run),
         )
         subject = _draft_title(directory, base, records)
-        query = quote(f"branch:{branch}", safe="")
-        text = body(f"https://github.com/{target}/actions?query={query}")
+        text = body()
         base_tree, tip_tree = git(
             "rev-parse", f"{default_tip[1]}^{{tree}}", f"{tip}^{{tree}}"
         ).splitlines()

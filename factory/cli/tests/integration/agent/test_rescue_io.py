@@ -507,7 +507,8 @@ def test_fault_draft(
         assert payload["draft"] is True
         assert run.files.path("pr").read_text().strip() == "31"
         assert "draft pull request: opened 31" in log
-        assert "/actions?query=branch%3Aagent%2Fexample)" in payload["body"]
+        assert "`out` and `log` files" in payload["body"]
+        assert "/actions" not in payload["body"]
 
 
 def prepare_fault_draft_checkout(
