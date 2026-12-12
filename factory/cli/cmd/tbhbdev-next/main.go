@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/guard"
 )
 
 func main() {
@@ -22,7 +23,13 @@ func main() {
 		Stderr:      os.Stderr,
 		RunLog:      os.Getenv("TBHBDEV_RUN_LOG"),
 		RunStampDir: os.Getenv("TBHBDEV_RUN_STAMP_DIR"),
-	}, nil)
+	}, map[string]cli.Command{
+		"hook": func(_ context.Context, call cli.CommandInvocation) int {
+			inv := call.Invocation
+
+			return guard.Run(inv.Args, inv.Stdin, inv.Stdout, inv.Stderr)
+		},
+	})
 
 	stop()
 	os.Exit(code)

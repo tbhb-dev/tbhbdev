@@ -45,7 +45,7 @@ def test_command_quotes_the_program(tmp_path: Path) -> None:
     assert hooks.ours({"command": command})
 
 
-def test_every_command_is_marked_and_runs_tbhbdev_from_path() -> None:
+def test_every_command_is_marked_and_runs_from_path() -> None:
     every = [
         *(c for gs in hooks.claude_hooks().values() for c in commands(gs)),
         *(c for gs in hooks.codex_hooks().values() for c in commands(gs)),
@@ -59,7 +59,7 @@ def test_every_command_is_marked_and_runs_tbhbdev_from_path() -> None:
             )
     assert every
     for text in every:
-        assert text.startswith("tbhbdev ")
+        assert text.split()[0] in {"tbhbdev", "tbhbdev-next"}
         assert text.endswith(f" {hooks.MARK}")
 
 
@@ -139,6 +139,17 @@ def test_claude_hooks() -> None:
                     {"type": "command", "command": hooks.command("guard-agent-model")}
                 ],
             },
+            {
+                "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "tbhbdev-next hook memory run claude "
+                        "# tbhbdev install",
+                        "timeout": 10,
+                    }
+                ],
+            },
         ],
         "PostToolUse": [
             {"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash", "hooks": [record]},
@@ -194,6 +205,18 @@ def test_codex_hooks() -> None:
             {"matcher": "^(Bash|shell)$", "hooks": [one("guard-op")]},
             {"matcher": "apply_patch", "hooks": [one("guard-op")]},
             {"matcher": "^Bash$", "hooks": [one("guard-gh-config-dir")]},
+            {
+                "matcher": "^(apply_patch|Bash|shell|local_shell|shell_command"
+                "|exec_command|add_ad_hoc_note)$",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "tbhbdev-next hook memory run codex "
+                        "# tbhbdev install",
+                        "timeout": 600,
+                    }
+                ],
+            },
         ],
     }
 
@@ -304,6 +327,21 @@ def test_agy_hooks() -> None:
                     ],
                 }
             ],
+        },
+        "tbhbdev-memory-guard": {
+            "PreToolUse": [
+                {
+                    "matcher": f"{edits}|run_command",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": "tbhbdev-next hook memory run antigravity "
+                            "# tbhbdev install",
+                            "timeout": 30,
+                        }
+                    ],
+                }
+            ]
         },
     }
 

@@ -75,6 +75,73 @@ def test_main_installs_the_git_hooks_and_every_harness(
     assert (world.hooks / "commit-msg").is_file()
 
 
+@pytest.mark.parametrize(
+    ("harness", "relative_path", "expected_hook"),
+    [
+        (
+            "claude",
+            ".claude/settings.json",
+            ("Write|Edit|MultiEdit|NotebookEdit|Bash", 10),
+        ),
+        (
+            "codex",
+            ".codex/hooks.json",
+            (
+                "^(apply_patch|Bash|shell|local_shell|shell_command|exec_command|add_ad_hoc_note)$",
+                600,
+            ),
+        ),
+        (
+            "antigravity",
+            ".gemini/config/hooks.json",
+            (
+                (
+                    "write_file|edit_file|write_to_file|replace_file_content"
+                    "|multi_replace_file_content|run_command"
+                ),
+                30,
+            ),
+        ),
+    ],
+)
+def test_main_previews_and_merges_memory_guard(
+    world: World,
+    capsys: pytest.CaptureFixture[str],
+    harness: str,
+    relative_path: str,
+    expected_hook: tuple[str, int],
+) -> None:
+    matcher, timeout = expected_hook
+    path = world.home / relative_path
+    path.parent.mkdir(parents=True)
+    group = {"matcher": "CustomTool", "hooks": [THEIRS]}
+    user = {"PreToolUse": [group]}
+    root = "custom" if harness == "antigravity" else "hooks"
+    old = json.dumps({root: user}, indent=2) + "\n"
+    path.write_text(old)
+
+    guard = f"tbhbdev-next hook memory run {harness} # tbhbdev install"
+    assert command.main(["--dry-run"], "p") == 0
+    preview = capsys.readouterr().out
+    assert f'"command": "{guard}"' in preview
+    assert f'"matcher": "{matcher}"' in preview
+    assert path.read_text() == old
+
+    assert command.main([], "p") == 0
+    merged = json.loads(path.read_text())
+    expected = {
+        "matcher": matcher,
+        "hooks": [{"type": "command", "command": guard, "timeout": timeout}],
+    }
+    if harness == "antigravity":
+        assert merged[root] == user
+        assert merged["tbhbdev-memory-guard"] == {"PreToolUse": [expected]}
+    else:
+        groups = merged[root]["PreToolUse"]
+        assert groups[0] == group
+        assert groups.count(expected) == 1
+
+
 def test_main_adds_a_missing_designs_root_without_rewriting_settings(
     world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -348,7 +415,7 @@ def test_main_twice_with_existing_configs_changes_nothing_the_second_time(
     assert command.main([], "p") == 0
     out = capsys.readouterr().out
     assert f"claude: {settings} is up to date\n" in out
-    assert f"codex: 12 hooks already trusted in {config}\n" in out
+    assert f"codex: 13 hooks already trusted in {config}\n" in out
     assert "wrote" not in out
     assert snapshot == {
         p: (p.read_bytes(), p.stat().st_mtime_ns)
@@ -396,7 +463,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
         for at, group in enumerate(groups)
         for one in group["hooks"]
     ]
-    assert len(ours) == 12
+    assert len(ours) == 13
     state = parsed["hooks"]["state"]
     for event, at, one in ours:
         assert one["timeout"] == hooks.CODEX_TIMEOUT
@@ -448,7 +515,7 @@ def test_main_twice_trusts_every_codex_hook_and_sets_the_environment(
     }
     assert command.main([], "p") == 0
     out = capsys.readouterr().out
-    assert f"codex: 12 hooks already trusted in {config}\n" in out
+    assert f"codex: 13 hooks already trusted in {config}\n" in out
     assert "wrote" not in out
     assert config.read_bytes() == first
     assert snapshot == {

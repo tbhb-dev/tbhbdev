@@ -19,7 +19,10 @@ go_library(
         "//factory/cli/internal/budget:__pkg__",
         "//factory/cli/internal/e2e:__pkg__",
     ],
-    deps = ["//factory/cli/internal/cli"],
+    deps = [
+        "//factory/cli/internal/cli",
+        "//factory/cli/internal/cmd/guard",
+    ],
 )
 
 go_binary(

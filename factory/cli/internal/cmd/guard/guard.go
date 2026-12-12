@@ -6,6 +6,7 @@
 package guard
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -19,13 +20,34 @@ const (
 	noteTool   = "add_ad_hoc_note"
 	patchTool  = "apply_patch"
 	createHint = `Do not save notes with the harness; run: printf '%s\n' "<memory text>" | tbhbdev-next memory create`
+	exitDeny   = 2
 )
 
-var (
-	// shellWrites matches a shell command that creates or changes a file.
-	shellWrites = regexp.MustCompile(`>|\b(tee|cp|mv|rm|touch|install|ln|dd)\b|\bsed\s+-\S*i`)
-	patchFiles  = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
-)
+var errHookUsage = errors.New("usage: tbhbdev-next hook memory run <claude|codex|antigravity>")
+
+// Run routes a classified hook invocation and reports failures to the harness.
+func Run(args []string, input io.Reader, stdout, stderr io.Writer) int {
+	err := errHookUsage
+
+	if len(args) == 3 && args[0] == "memory" && args[1] == "run" {
+		switch args[2] {
+		case "claude":
+			err = Memory(hookio.Claude, input, stdout)
+		case "codex":
+			err = Memory(hookio.Codex, input, stdout)
+		case "antigravity":
+			err = Memory(hookio.Antigravity, input, stdout)
+		}
+	}
+
+	if err == nil {
+		return 0
+	}
+
+	fmt.Fprintln(stderr, err) //nolint:errcheck // A closed diagnostic stream still denies the hook.
+
+	return exitDeny
+}
 
 // Memory reads one hook payload from in. When the call writes a harness memory file or edits a
 // store file in a main checkout, it writes the harness's deny reply with the replacing command to
@@ -56,13 +78,17 @@ func redirect(event hookio.Event) (string, bool) {
 	case isFileTool(event.Tool):
 		return memory.Redirect(event.Path, event.Cwd)
 	case event.Tool == patchTool:
+		patchFiles := regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
 		for _, match := range patchFiles.FindAllStringSubmatch(event.Command, -1) {
 			if message, blocked := memory.Redirect(strings.TrimSpace(match[1]), event.Cwd); blocked {
 				return message, true
 			}
 		}
-	case isShellTool(event.Tool) && shellWrites.MatchString(event.Command):
-		return memory.Redirect(event.Command, event.Cwd)
+	case isShellTool(event.Tool):
+		shellWrites := regexp.MustCompile(`>|\b(tee|cp|mv|rm|touch|install|ln|dd)\b|\bsed\s+-\S*i`)
+		if shellWrites.MatchString(event.Command) {
+			return memory.Redirect(event.Command, event.Cwd)
+		}
 	}
 
 	return "", false

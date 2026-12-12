@@ -106,6 +106,12 @@ def claude_hooks() -> dict[str, list[JSON]]:
             group("Bash|Write|Edit", guard),
             group("Bash", handler("guard-gh-config-dir")),
             group("Agent", handler("guard-agent-model")),
+            group(
+                "Write|Edit|MultiEdit|NotebookEdit|Bash",
+                handler(
+                    "hook memory run claude", HARNESS_TIMEOUT, program="tbhbdev-next"
+                ),
+            ),
         ],
         "PostToolUse": [
             group("Write|Edit|MultiEdit|NotebookEdit|Bash", record),
@@ -135,6 +141,11 @@ def codex_hooks() -> dict[str, list[JSON]]:
             group("^(Bash|shell)$", handler("guard-op", CODEX_TIMEOUT)),
             group("apply_patch", handler("guard-op", CODEX_TIMEOUT)),
             group("^Bash$", handler("guard-gh-config-dir", CODEX_TIMEOUT)),
+            group(
+                "^(apply_patch|Bash|shell|local_shell|shell_command|exec_command"
+                "|add_ad_hoc_note)$",
+                handler("hook memory run codex", CODEX_TIMEOUT, program="tbhbdev-next"),
+            ),
         ],
     }
 
@@ -172,6 +183,18 @@ def agy_hooks() -> JSON:
         "tbhbdev-scripts": {
             "PreToolUse": [
                 group("run_command|write_file", handler("guard-scripts", AGY_TIMEOUT))
+            ],
+        },
+        "tbhbdev-memory-guard": {
+            "PreToolUse": [
+                group(
+                    f"{AGY_EDITS}|run_command",
+                    handler(
+                        "hook memory run antigravity",
+                        AGY_TIMEOUT,
+                        program="tbhbdev-next",
+                    ),
+                )
             ],
         },
     }

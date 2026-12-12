@@ -25,6 +25,26 @@ exec $CLI_BINARY version view --json
 cmp stdout version.json
 cmp stderr empty.txt
 
+stdin memory-write.json
+exec $CLI_BINARY hook memory run claude
+cmp stdout memory-denied.json
+cmp stderr empty.txt
+
+stdin memory-read.json
+exec $CLI_BINARY hook memory run claude
+cmp stdout empty.txt
+cmp stderr empty.txt
+
+stdin memory-note.json
+exec $CLI_BINARY hook memory run codex
+stdout '"permissionDecision":"deny"'
+cmp stderr empty.txt
+
+stdin knowledge-write.json
+exec $CLI_BINARY hook memory run antigravity
+stdout '^\{"decision":"deny","reason":'
+cmp stderr empty.txt
+
 ! exec $CLI_BINARY --does-not-exist
 cmp stdout empty.txt
 cmp stderr bad-flag.txt
@@ -35,6 +55,16 @@ tbhbdev-next version dev
 {"commit":"","schema_version":1,"version":"dev"}
 -- broken.toml --
 [invalid
+-- memory-write.json --
+{"tool_name":"Write","tool_input":{"file_path":".claude/projects/demo/memory/MEMORY.md"}}
+-- memory-read.json --
+{"tool_name":"Read","tool_input":{"file_path":".claude/projects/demo/memory/MEMORY.md"}}
+-- memory-denied.json --
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Do not write memory files; run: printf '%s\\n' \"\u003cmemory text\u003e\" | tbhbdev-next memory create"}}
+-- memory-note.json --
+{"tool_name":"add_ad_hoc_note","tool_input":{"note":"example"}}
+-- knowledge-write.json --
+{"toolCall":{"name":"write_to_file","args":{"TargetFile":".gemini/antigravity/knowledge/note.md"}}}
 -- bad-flag.txt --
 unknown flag: --does-not-exist
 -- empty.txt --

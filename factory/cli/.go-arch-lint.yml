@@ -72,7 +72,7 @@ deps:
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}
   gometrics: {mayDependOn: [gometrics], canUse: [packages]}
   hookio: {mayDependOn: [hookio]}
-  main: {mayDependOn: [main, cli]}
+  main: {mayDependOn: [main, cli, cmdguard]}
   memory: {mayDependOn: [memory]}
   releaseverify: {mayDependOn: [releaseverify], canUse: [support_digest]}
   repo: {mayDependOn: [repo], canUse: [rapid]}

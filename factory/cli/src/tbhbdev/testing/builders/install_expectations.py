@@ -60,6 +60,13 @@ def our_trust(hooks: Path) -> dict[str, str]:
         f"{hooks}:pre_tool_use:6:0": trust_hash(
             "pre_tool_use", "^Bash$", "guard-gh-config-dir"
         ),
+        f"{hooks}:pre_tool_use:7:0": trust.hook_hash(
+            "pre_tool_use",
+            "^(apply_patch|Bash|shell|local_shell|shell_command|exec_command"
+            "|add_ad_hoc_note)$",
+            "tbhbdev-next hook memory run codex # tbhbdev install",
+            600,
+        ),
     }
 
 
