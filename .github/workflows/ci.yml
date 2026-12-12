@@ -789,7 +789,9 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: host-health-release
+      # A rehearsal writes nothing, so it queues apart from the publishes: it can
+      # neither evict a pending publish nor wait behind one.
+      group: host-health-release${{ github.event_name != 'push' && !inputs.host_health_release && '-rehearsal' || '' }}
       cancel-in-progress: false
     env:
       TAG: host-health-v0.1.0

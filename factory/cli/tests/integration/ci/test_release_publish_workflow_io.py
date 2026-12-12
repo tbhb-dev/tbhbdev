@@ -61,6 +61,11 @@ def test_host_health_release_rehearses_before_it_publishes() -> None:
     job = jobs["host-health-release"]
     assert job["needs"] == "host-health-changes"
     assert _condition(job) == "needs.host-health-changes.outputs.changed == 'true'"
+    # A rehearsal queues apart from the publishes, so it cannot evict one.
+    group = job["concurrency"]["group"]
+    assert group.startswith("host-health-release${{")
+    assert "'-rehearsal'" in group
+    assert "github.event_name != 'push' && !inputs.host_health_release" in group
     steps = {s["name"]: s for s in job["steps"]}
     build = str(steps["Build the assets and check their checksums"]["run"])
     assert "//factory/host-health:release_assets" in build
