@@ -1,0 +1,21 @@
+---
+- name: Bootstrap the macOS signed pull schedule
+  hosts: lab_macos:operator_macs
+  remote_user: ops
+  gather_facts: false
+  become: true
+  pre_tasks:
+    - name: Require the operations account before connecting
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.pipe', '/usr/bin/id -un') == 'ops'
+          - ansible_user | default('ops') == 'ops'
+          - ansible_become_user | default('root') == 'root'
+        fail_msg: Run this play as ops and connect as ops with sudo to root.
+        quiet: true
+
+    - name: Gather host facts
+      ansible.builtin.setup:
+
+  roles:
+    - host_pull

@@ -1,7 +1,7 @@
 ---
 argument_specs:
   main:
-    short_description: Pull a signed ref on a systemd timer and converge this host
+    short_description: Pull a signed ref hourly and converge this host
     options:
       host_pull_signing_key:
         type: str
@@ -17,12 +17,10 @@ argument_specs:
         description: Repository to pull.
       host_pull_ref:
         type: str
-        default: candidate
-        description: Ref the host pulls, `candidate` on the canary and `stable` elsewhere.
+        description: Ref the host pulls. Defaults to candidate on Linux and macos/stable on macOS.
       host_pull_playbook:
         type: str
-        default: ops/ansible/playbooks/pull-linux.yml
-        description: Entry playbook inside the checkout.
+        description: Entry playbook inside the checkout. Defaults to the entry playbook for the platform.
       host_pull_vars_file:
         type: path
         default: /etc/host-pull/vars.yml
