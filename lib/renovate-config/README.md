@@ -43,6 +43,10 @@ Renovate runs on pushes to `main`, on a schedule, and on demand. Before running,
 
 Each run uses an App token scoped to this repository. GitHub signs commits made through its API. The runner allows `bazelModDeps` to refresh the Bazel lockfile. Mise runs in safe mode.
 
+## Designs
+
+- [Renovate bumps for agent harness version pins](harness-pins-design.md) — Pin inventory, manager and post-upgrade task choices, and post-merge host installation runs.
+
 ## Import history
 
 The presets came from `tbhb-dev/renovate-config` at commit `6fc408cfec75871cd01b04bf1396e4f82c7fc792`. [IMPORT-MAP.toml](IMPORT-MAP.toml) records which files the import copied, rewrote, or dropped.
