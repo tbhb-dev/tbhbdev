@@ -17,7 +17,14 @@ type: Reference
 # Brief
 
 `tbhbdev brief new RUN --repo OWNER/REPO` writes a peer-run brief skeleton to stdout, or to a file with `-o FILE`.
-Fill its placeholders, then run `tbhbdev brief check FILE...` to check the completed brief.
+Its first line is a template marker, `<!-- template: NAME VERSION -->`, such as `<!-- template: peer-run v1 -->`.
+Fill its placeholders, then run `tbhbdev brief check FILE...` to check the brief.
+Two callers run the check: the author of a completed brief, and the coordinator's pre-launch check, which checks every brief before it launches a run.
+Rendering a brief stays with the caller.
+The check reads the template name and version from the first line and reports a missing or malformed marker.
+Each problem prints as `FILE:LINE: RULE`, and a rule the brief lacks points at line 1.
+The command exits 1 if any file has a problem.
+`--profile PROFILE` (default `build`) and `--start-branch BRANCH` give the check the launch's profile and start branch, so it checks the brief the way the launcher will.
 Use `--branch` and `--base` to override the worktree defaults.
 `--push --scan-command CMD` includes the required outgoing scan command supplied by the operator.
 The command must be non-empty and contain no newline or backtick.
