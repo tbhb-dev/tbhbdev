@@ -172,12 +172,37 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "issue_id",
+    srcs = ["issue_id.py"],
+    imports = ["../../.."],
+    pyi_deps = [
+        "//factory/cli/src/tbhbdev/content:issue_client",
+        "//factory/cli/src/tbhbdev/support:json",
+    ],
+    visibility = ["//factory/cli:__subpackages__"],
+    deps = [
+        ":journal",
+        ":live_query",
+        "//factory/cli/src/tbhbdev/content:model",
+    ],
+)
+
+cli_py_library(
+    name = "live_query",
+    srcs = ["live_query.py"],
+    imports = ["../../.."],
+    visibility = ["//factory/cli:__subpackages__"],
+)
+
+cli_py_library(
     name = "read",
     srcs = ["read.py"],
     imports = ["../../.."],
     pyi_deps = ["//factory/cli/src/tbhbdev/support:json"],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":issue_id",
+        ":live_query",
         ":read_snapshot",
         "//factory/cli/src/tbhbdev/content:issue_client",
         "//factory/cli/src/tbhbdev/content:model",
@@ -206,6 +231,7 @@ cli_py_library(
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         ":journal",
+        ":live_query",
         ":read",
         ":transfer",
         "//factory/cli/src/tbhbdev:adr_decision_trail",
@@ -232,6 +258,7 @@ cli_py_library(
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
+        ":live_query",
         ":read",
         ":read_snapshot",
         "//factory/cli/src/tbhbdev/content:issues",

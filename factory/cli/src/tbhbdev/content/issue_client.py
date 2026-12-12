@@ -137,12 +137,21 @@ class GitHubClient:
         )
 
     def graphql(self, query: str, variables: Json) -> Json:
-        payload: Json = {"query": query, "variables": variables}
         env = None
         if not query.lstrip().startswith("query"):
             issue_only = any(name in query for name in _ISSUE_MUTATIONS)
             projects = self._projects or not issue_only
             env = self._write_env(self._repo, projects=projects)
+        return self._graphql(query, variables, env)
+
+    def graphql_as_writer(self, query: str, variables: Json) -> Json:
+        """Read or set organization fields with the configured issues App."""
+        return self._graphql(
+            query, variables, self._write_env(self._repo, projects=True)
+        )
+
+    def _graphql(self, query: str, variables: Json, env: dict[str, str] | None) -> Json:
+        payload: Json = {"query": query, "variables": variables}
         response = self._run("POST", "graphql", payload, env=env)
         if response.get("errors"):
             message = "GitHub GraphQL write failed"

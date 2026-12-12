@@ -1,0 +1,22 @@
+{
+  "issue": {"number": 7, "id": "issue-node", "title": "GitHub issue", "state": "OPEN", "body": "", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}},
+  "replies": {
+    "unset": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false}}}}},
+    "assigned": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "12345678-1234-4234-8234-123456789abc"}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "malformed": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "invalid"}], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "restricted": {"data": {"node": {"id": "issue-node", "updatedAt": "before", "issueFieldValues": {"nodes": [], "totalCount": 1, "pageInfo": {"hasNextPage": false}}}}},
+    "definition": {"data": {"organization": {"issueFields": {"nodes": [{"name": "Other"}, {"name": "ID", "id": "field-id"}]}}}},
+    "no definition": {"data": {"organization": {"issueFields": {"nodes": [{"name": "Other"}]}}}},
+    "saved": {"data": {"setIssueFieldValue": {"issue": {"id": "issue-node", "updatedAt": "after"}, "issueFieldValues": [{"field": {"name": "ID"}, "text": "12345678-1234-4234-8234-123456789abc"}]}}},
+    "unconfirmed": {"data": {"setIssueFieldValue": {"issue": {"id": "issue-node", "updatedAt": "after"}, "issueFieldValues": []}}}
+  },
+  "cases": [
+    ["new", "", ["unset", "definition", "saved"], 0, "after"],
+    ["creation marker", "<!-- tbhbdev-issue-id:12345678-1234-4234-8234-123456789abc -->", ["unset", "definition", "saved"], 0, "after"],
+    ["already assigned", "", ["assigned"], 0, "before"],
+    ["invalid ID", "", ["malformed"], 2, null],
+    ["restricted read", "", ["restricted"], 2, null],
+    ["absent definition", "", ["unset", "no definition"], 2, null],
+    ["unconfirmed write", "", ["unset", "definition", "unconfirmed"], 2, null]
+  ]
+}

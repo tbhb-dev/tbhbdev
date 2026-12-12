@@ -51,7 +51,6 @@ class ExportGitHub:
             }
         ]
         self.connections: dict[str, list[object]] = {
-            "issues": self.issues,
             "issueFieldValues": [{"text": _ID, "field": {"name": "ID"}}],
             "comments": [{"id": "c1", "body": "Note", "updatedAt": "2026-01-02"}],
             "blockedBy": [{"number": 3, "repository": {"nameWithOwner": "o/x"}}],
@@ -61,23 +60,29 @@ class ExportGitHub:
         self.uuids: dict[str, str] = {}
 
     def graphql(self, query: str, _variables: dict[str, object]) -> dict[str, object]:
-        match = re.search(r"page: (\w+)\(", query)
-        if match is None:
-            return {"data": {"node": {"parent": None}}}
-        field = match[1]
-        root = "repository" if field == "issues" else "node"
-        if field == self.hidden:
-            return {"data": {root: None}}
-        nodes = self.connections.get(field, [])
-        uuid = self.uuids.get(str(_variables.get("id")))
-        if field == "issueFieldValues" and uuid:
-            nodes = [{"text": uuid, "field": {"name": "ID"}}]
-        page = {
-            "nodes": nodes,
-            "totalCount": len(nodes),
-            "pageInfo": {"hasNextPage": False},
-        }
-        return {"data": {root: {"page": page}}}
+        assert "page: issues(" in query
+
+        def page(nodes: list[object]) -> dict[str, object]:
+            return {
+                "nodes": nodes,
+                "totalCount": len(nodes),
+                "pageInfo": {"hasNextPage": False},
+            }
+
+        fields = re.findall(r"(\w+)\(first: 10\b", query)
+        nodes: list[object] = []
+        for issue in self.issues:
+            issue = cast("dict[str, object]", issue)
+            row = issue | {"parent": None}
+            for field in fields:
+                values = self.connections.get(field, [])
+                if field == "issueFieldValues" and (
+                    uuid := self.uuids.get(str(issue["id"]))
+                ):
+                    values = [{"text": uuid, "field": {"name": "ID"}}]
+                row[field] = None if field == self.hidden else page(values)
+            nodes.append(row)
+        return {"data": {"repository": {"page": page(nodes)}}}
 
 
 @pytest.fixture
@@ -184,7 +189,7 @@ def test_issue_export_marks_writes_during_the_export_incomplete(
     original = github.graphql
 
     def write_during(query: str, variables: dict[str, object]) -> dict[str, object]:
-        if "page: comments(" in query:
+        if "comments(first:" in query:
             _receipt(journal, "o/source#9", "filed:late")
         return original(query, variables)
 
@@ -888,6 +893,7 @@ def test_decision_export_is_the_decision_subset_of_a_full_export(
     assert status == 0
     assert scoped["watermarks"] == full["watermarks"]
     rows = cast("list[dict[str, object]]", full["issues"])
+    assert len(rows) == len(github.issues)
     assert scoped["issues"] == [r for r in rows if r["address"] != "o/source#10"]
     [first, _] = cast("list[dict[str, object]]", scoped["decisions"])
     assert first["authority"] == "operator"

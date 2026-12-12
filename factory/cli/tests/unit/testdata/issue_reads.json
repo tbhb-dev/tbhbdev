@@ -1,12 +1,12 @@
 {
   "replies": {
-    "first repository page": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_A", "number": 8, "title": "Open issue", "state": "OPEN", "body": "", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null}], "totalCount": 2, "pageInfo": {"hasNextPage": true, "endCursor": "repo-next"}}}}},
-    "second repository page": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_B", "number": 7, "title": "Closed issue", "state": "CLOSED", "body": "Deploy needle work from https://github.com/octo/demo/actions/runs/42\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null}], "totalCount": 2, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
-    "first issue only": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_A", "number": 8, "title": "Open issue", "state": "OPEN", "body": "", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
-    "second issue only": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_B", "number": 7, "title": "Closed issue", "state": "CLOSED", "body": "Deploy needle work from https://github.com/octo/demo/actions/runs/42\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
-    "other repository": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_C", "number": 7, "title": "Other issue", "state": "OPEN", "body": "```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": null, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
+    "first repository page": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_A", "number": 8, "title": "Open issue", "state": "OPEN", "body": "", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": null}], "totalCount": 2, "pageInfo": {"hasNextPage": true, "endCursor": "repo-next"}}}}},
+    "second repository page": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_B", "number": 7, "title": "Closed issue", "state": "CLOSED", "body": "Deploy needle work from https://github.com/octo/demo/actions/runs/42\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}], "totalCount": 3, "pageInfo": {"hasNextPage": true, "endCursor": "fields-next"}}, "labels": {"nodes": [{"name": "backend"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [{"id": "Comment_B", "body": "PR #21 and run 42", "updatedAt": "2026-12-06T12:00:00Z"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [{"number": 8, "repository": {"nameWithOwner": "octo/demo"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [{"number": 22, "repository": {"nameWithOwner": "octo/demo"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": {"number": 7, "repository": {"nameWithOwner": "octo/other"}}}], "totalCount": 2, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
+    "first issue only": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_A", "number": 8, "title": "Open issue", "state": "OPEN", "body": "", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
+    "second issue only": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_B", "number": 7, "title": "Closed issue", "state": "CLOSED", "body": "Deploy needle work from https://github.com/octo/demo/actions/runs/42\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}], "totalCount": 3, "pageInfo": {"hasNextPage": true, "endCursor": "fields-next"}}, "labels": {"nodes": [{"name": "backend"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [{"id": "Comment_B", "body": "PR #21 and run 42", "updatedAt": "2026-12-06T12:00:00Z"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [{"number": 8, "repository": {"nameWithOwner": "octo/demo"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [{"number": 22, "repository": {"nameWithOwner": "octo/demo"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": {"number": 7, "repository": {"nameWithOwner": "octo/other"}}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
+    "other repository": {"data": {"repository": {"page": {"nodes": [{"id": "Issue_C", "number": 7, "title": "Other issue", "state": "OPEN", "body": "```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": null, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000003"}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": null}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
     "qualified issue": {"data": {"repository": {"issue": {"id": "Issue_B", "number": 7, "title": "Closed issue", "state": "CLOSED", "body": "Deploy needle work from https://github.com/octo/demo/actions/runs/42\n\n```json tbhbdev-record\n{\"version\": 1, \"values\": {\"Name\": \"current-slug\", \"aliases\": [\"old-slug\"]}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null}}}},
-    "partial repository": {"data": {"repository": {"page": {"nodes": [null, {"id": "Issue_D", "number": 9, "title": "Unavailable fields", "state": "OPEN", "body": "```json tbhbdev-record\n{\"version\": 2, \"values\": {}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null}], "totalCount": 3, "pageInfo": {"hasNextPage": true, "endCursor": "hidden-next"}}}}},
+    "partial repository": {"data": {"repository": {"page": {"nodes": [null, {"id": "Issue_D", "number": 9, "title": "Unavailable fields", "state": "OPEN", "body": "```json tbhbdev-record\n{\"version\": 2, \"values\": {}}\n```\n", "issueType": {"name": "Task"}, "updatedAt": "2026-12-06T12:00:00Z", "lastEditedAt": null, "issueFieldValues": {"nodes": [{"field": {"name": "ID"}}], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "labels": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "comments": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "subIssues": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blockedBy": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "blocking": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "relatesTo": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "closedByPullRequestsReferences": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": false, "endCursor": null}}, "parent": null}], "totalCount": 3, "pageInfo": {"hasNextPage": true, "endCursor": "hidden-next"}}}}},
     "empty page with cursor": {"data": {"repository": {"page": {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": true, "endCursor": "repeat"}}}}},
     "inconsistent count": {"data": {"repository": {"page": {"nodes": [], "totalCount": 1, "pageInfo": {"hasNextPage": false, "endCursor": null}}}}},
     "missing page": {},
@@ -84,35 +84,8 @@
       [
         ["page: issues", "first repository page", {"owner": "octo", "name": "demo", "cursor": null}],
         ["page: issues", "second repository page", {"owner": "octo", "name": "demo", "cursor": "repo-next"}],
-        ["page: issueFieldValues", "first issue fields", {"id": "Issue_A", "cursor": null}],
-        ["page: issueFieldValues", "second issue fields page one", {"id": "Issue_B", "cursor": null}],
         ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}],
-        ["page: issues", "other repository", {"owner": "octo", "name": "other", "cursor": null}],
-        ["page: issueFieldValues", "other issue fields", {"id": "Issue_C", "cursor": null}],
-        ["page: labels", "empty connection", null],
-        ["page: comments", "empty connection", null],
-        ["parent {", "absent parent", null],
-        ["page: subIssues", "empty connection", null],
-        ["page: blockedBy", "empty connection", null],
-        ["page: blocking", "empty connection", null],
-        ["page: relatesTo", "empty connection", null],
-        ["page: closedByPullRequestsReferences", "empty connection", null],
-        ["page: labels", "backend label", null],
-        ["page: comments", "work note", null],
-        ["parent {", "parent issue", null],
-        ["page: subIssues", "sub-issue", null],
-        ["page: blockedBy", "empty connection", null],
-        ["page: blocking", "empty connection", null],
-        ["page: relatesTo", "empty connection", null],
-        ["page: closedByPullRequestsReferences", "linked pull request", null],
-        ["page: labels", "empty connection", null],
-        ["page: comments", "empty connection", null],
-        ["parent {", "absent parent", null],
-        ["page: subIssues", "empty connection", null],
-        ["page: blockedBy", "empty connection", null],
-        ["page: blocking", "empty connection", null],
-        ["page: relatesTo", "empty connection", null],
-        ["page: closedByPullRequestsReferences", "empty connection", null]
+        ["page: issues", "other repository", {"owner": "octo", "name": "other", "cursor": null}]
       ]
     ],
     [
@@ -143,11 +116,7 @@
       [
         ["page: issues", "first repository page", {"owner": "octo", "name": "demo", "cursor": null}],
         ["page: issues", "second repository page", {"owner": "octo", "name": "demo", "cursor": "repo-next"}],
-        ["page: issueFieldValues", "first issue fields", {"id": "Issue_A", "cursor": null}],
-        ["page: issueFieldValues", "second issue fields page one", {"id": "Issue_B", "cursor": null}],
-        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}],
-        ["page: labels", "empty connection", null],
-        ["page: labels", "backend label", null]
+        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}]
       ]
     ],
     [
@@ -156,9 +125,7 @@
       "(no issues)\n",
       "",
       [
-        ["page: issues", "other repository", {"owner": "octo", "name": "other", "cursor": null}],
-        ["page: issueFieldValues", "other issue fields", {"id": "Issue_C", "cursor": null}],
-        ["page: labels", "empty connection", null]
+        ["page: issues", "other repository", {"owner": "octo", "name": "other", "cursor": null}]
       ]
     ],
     [
@@ -167,9 +134,7 @@
       "(no issues)\n",
       "",
       [
-        ["page: issues", "first issue only", null],
-        ["page: issueFieldValues", "first issue fields", {"id": "Issue_A", "cursor": null}],
-        ["page: labels", "empty connection", null]
+        ["page: issues", "first issue only", null]
       ]
     ],
     [
@@ -210,9 +175,7 @@
       "",
       [
         ["page: issues", "second issue only", null],
-        ["page: issueFieldValues", "second issue fields page one", {"id": "Issue_B", "cursor": null}],
-        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}],
-        ["page: labels", "backend label", null]
+        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}]
       ]
     ],
     [
@@ -241,9 +204,7 @@
       "",
       [
         ["page: issues", "second issue only", null],
-        ["page: issueFieldValues", "second issue fields page one", {"id": "Issue_B", "cursor": null}],
-        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}],
-        ["page: labels", "backend label", null]
+        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}]
       ]
     ],
     [
@@ -272,9 +233,7 @@
       "",
       [
         ["page: issues", "second issue only", null],
-        ["page: issueFieldValues", "second issue fields page one", {"id": "Issue_B", "cursor": null}],
-        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}],
-        ["page: labels", "backend label", null]
+        ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}]
       ]
     ],
     [
@@ -284,10 +243,8 @@
       "tbhbdev issue: ambiguous alias old-slug: octo/demo#7, octo/other#7\n",
       [
         ["page: issues", "second issue only", null],
-        ["page: issueFieldValues", "second issue fields page one", {"id": "Issue_B", "cursor": null}],
         ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}],
-        ["page: issues", "other repository", {"owner": "octo", "name": "other", "cursor": null}],
-        ["page: issueFieldValues", "other issue fields", {"id": "Issue_C", "cursor": null}]
+        ["page: issues", "other repository", {"owner": "octo", "name": "other", "cursor": null}]
       ]
     ],
     [
@@ -297,7 +254,6 @@
       "tbhbdev issue: issue unknown-slug not found\n",
       [
         ["page: issues", "second issue only", null],
-        ["page: issueFieldValues", "second issue fields page one", {"id": "Issue_B", "cursor": null}],
         ["page: issueFieldValues", "second issue fields page two", {"id": "Issue_B", "cursor": "fields-next"}]
       ]
     ],
@@ -340,9 +296,7 @@
       "octo/demo: restricted endpoint\nocto/demo: missing page\nocto/demo#9: invalid issue record\nocto/demo#9: restricted issue field\nocto/demo#9: missing or restricted issue UUID\n",
       [
         ["page: issues", "partial repository", null],
-        ["page: issues", "missing page", null],
-        ["page: issueFieldValues", "restricted issue field", null],
-        ["page: labels", "empty connection", null]
+        ["page: issues", "missing page", null]
       ]
     ],
     [

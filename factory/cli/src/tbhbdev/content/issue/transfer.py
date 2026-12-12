@@ -2,12 +2,14 @@
 
 import argparse
 import json
+from functools import partial
 from typing import cast
 lazy from collections.abc import Callable
 
 from tbhbdev.content import issues as content
 from tbhbdev.content.issue import read as issue_read
-from tbhbdev.content.issue.read import _CONNECTION, _REPOSITORY, _at, _GitHubReader
+from tbhbdev.content.issue.live_query import _CONNECTION, _REPOSITORY, at
+from tbhbdev.content.issue.read import _GitHubReader
 from tbhbdev.content.issue.read_snapshot import issue_repository
 lazy from tbhbdev.support.json import JSON
 
@@ -39,7 +41,7 @@ def _audience(reader: _GitHubReader, repo: str) -> tuple[str, set[object]]:
     visibility = str(metadata.get("visibility")).upper()
     if (
         str(metadata.get("full_name")).casefold() != repo
-        or _at(metadata, "owner", "type") != "Organization"
+        or at(metadata, "owner", "type") != "Organization"
         or visibility not in {"PUBLIC", "INTERNAL", "PRIVATE"}
     ):
         msg = f"cannot confirm organization repository and visibility for {repo}"
@@ -48,7 +50,9 @@ def _audience(reader: _GitHubReader, repo: str) -> tuple[str, set[object]]:
         return visibility, set()
     owner, name = repo.split("/")
     query = _REPOSITORY % ("$cursor: String", _CONNECTION % ("collaborators", "", "id"))
-    rows = reader.pages(query, {"owner": owner, "name": name}, "repository", repo)
+    rows = reader.pages(
+        partial(reader.page, query, {"owner": owner, "name": name}, "repository"), repo
+    )
     if reader.problems or any(not isinstance(row.get("id"), str) for row in rows):
         msg = f"cannot verify repository audience for {repo}"
         raise content.Refused(msg)
@@ -72,7 +76,7 @@ def _run_move(address: str, repository: str) -> str:
     if visibility != source_visibility or readers != source_readers:
         msg = "source and destination have incompatible visibility or audiences"
         raise content.Refused(msg)
-    rows = reader.summaries([], ref)
+    rows = reader.qualified(ref)
     if reader.problems:
         msg = "cannot verify the source issue and its ID"
         raise content.Refused(msg)
@@ -80,11 +84,11 @@ def _run_move(address: str, repository: str) -> str:
     query = """query($id: ID!) { node(id: $id) { ... on Issue {
       number repository { nameWithOwner } body milestone { title description }
     } } }"""
-    details = _at(reader.fetch(query, {"id": row["node_id"]}), "data", "node")
+    details = at(reader.fetch(query, {"id": row["node_id"]}), "data", "node")
     if (
-        str(_at(details, "repository", "nameWithOwner")).casefold() != source
-        or _at(details, "number") != ref.number
-        or not isinstance(body := _at(details, "body"), str)
+        str(at(details, "repository", "nameWithOwner")).casefold() != source
+        or at(details, "number") != ref.number
+        or not isinstance(body := at(details, "body"), str)
     ):
         msg = "cannot verify that the source address still names the issue"
         raise content.Refused(msg)
@@ -92,7 +96,7 @@ def _run_move(address: str, repository: str) -> str:
     if row["state"] == "closed":
         return json.dumps(result | {"capability": "closed-unverified"})
 
-    text = _history(reader, row, body, _at(details, "milestone"))
+    text = _history(reader, row, body, at(details, "milestone"))
     content.check_text(reader.api, text, "issue history", visibility, repo=target)
     return json.dumps(result | {"capability": "open-preflight-passed"})
 
@@ -114,7 +118,9 @@ def _history(reader: _GitHubReader, row: JSON, body: str, milestone: object) -> 
     edits = [
         edit
         for node_id in (row["node_id"], *(comment["id"] for comment in comments))
-        for edit in reader.pages(query, {"id": node_id}, "node", "issue history")
+        for edit in reader.pages(
+            partial(reader.page, query, {"id": node_id}, "node"), "issue history"
+        )
     ]
     if reader.problems or any(
         edit.get("deletedAt") or not isinstance(edit.get("diff"), str) for edit in edits

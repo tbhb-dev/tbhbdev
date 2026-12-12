@@ -10,6 +10,7 @@ lazy from collections.abc import Callable
 from tbhbdev import adr_decision_trail
 from tbhbdev.content.issue import transfer as issue_transfer
 from tbhbdev.content.issue.journal import IssueJournal
+from tbhbdev.content.issue.live_query import _TRANSITION_TYPES, _TRANSITIONS
 from tbhbdev.content.issue.read import _GitHubReader
 from tbhbdev.content.model import Refused
 
@@ -17,10 +18,7 @@ if TYPE_CHECKING:
     from tbhbdev.content.issue.journal import IssueReceipt
     from tbhbdev.support.json import Json
 
-_TRANSITIONS = (
-    "__typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt }"
-)
-_TRANSITION_TYPES = ", itemTypes: [CLOSED_EVENT, REOPENED_EVENT]"
+_SECTIONS = ("notes", "relations")
 _PAYLOADS = {
     "plan_order",
     "leases",
@@ -83,8 +81,10 @@ def run_if_requested(args: argparse.Namespace) -> int | None:
 def _run(args: argparse.Namespace) -> Json:
     journal = IssueJournal()
     start = journal.watermark()
-    reader = _GitHubReader()
-    issues = [_export(reader, row) for row in reader.summaries(args.repo, None)]
+    reader = _GitHubReader(backfill_ids=True)
+    issues = [
+        _export(reader, row) for row in reader.summaries(args.repo, None, _SECTIONS, {})
+    ]
     with journal.lock_ids(["watermark"]):
         end = journal.watermark()
         receipts = journal.receipts()
@@ -237,7 +237,7 @@ def _removed_issues(
 
 
 def _export(reader: _GitHubReader, row: Json) -> Json:
-    reader.details(row, ("notes", "relations"), {})
+    reader.details(row, _SECTIONS, {})
     row["edges"] = row.pop("relations")
     row["transitions"] = reader.related(
         row, "timelineItems", _TRANSITIONS, options=_TRANSITION_TYPES
