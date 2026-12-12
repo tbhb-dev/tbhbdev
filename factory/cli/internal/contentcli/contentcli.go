@@ -34,8 +34,9 @@ const githubOrigin = "https://api.github.com"
 
 var _ error = (*exec.ExitError)(nil)
 
-// Release is the dispatched release command. Environ is the process environment: gh reads its login from the HOME,
-// XDG_CONFIG_HOME and GH_CONFIG_DIR values in it, and finds the real gh on its PATH. It writes GitHub releases through the checked path:
+// Release is the dispatched release command. Environ is the process environment: gh reads its login from the
+// HOME, XDG_CONFIG_HOME and GH_CONFIG_DIR values in it, and finds the real gh on its PATH. It writes GitHub
+// releases through the checked path:
 // Vale and gitleaks run from the checkout, and GitHub receives the request over a pinned pool of
 // the system certificates, with the token of the session's gh.
 func Release(environ []string) cli.Command {
@@ -89,12 +90,11 @@ func releaseDeps(command cli.CommandInvocation, environ []string) (release.Deps,
 	}, nil
 }
 
-// ghEnvKeys are the variables that the gh child gets: the registered home and config keys, the run-local
-// credential directory, and the whole search path. Token walks that path past the shim to the real gh.
-var ghEnvKeys = []string{"HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "PATH"}
-
-// ghEnv is the environment of the gh child, taken from environ.
+// ghEnv is the environment of the gh child, taken from environ. It keeps the registered home and config keys,
+// the run-local credential directory, and the whole search path. Token walks that path past the shim to the real gh.
 func ghEnv(environ []string) []string {
+	ghEnvKeys := []string{"HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "PATH"}
+
 	var env []string
 
 	for _, entry := range environ {

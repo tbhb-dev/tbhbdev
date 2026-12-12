@@ -57,7 +57,8 @@ func helperPath(self, helper string) string {
 	dir, base := filepath.Split(self)
 	if _, suffix, ok := strings.Cut(base, "_"); ok {
 		suffixed := filepath.Join(dir, helper+"_"+suffix)
-		if info, err := os.Stat(suffixed); err == nil && !info.IsDir() {
+		info, err := os.Stat(suffixed)
+		if err == nil && !info.IsDir() {
 			return suffixed
 		}
 	}

@@ -23,7 +23,8 @@ func TestHelperPath(t *testing.T) {
 		t.Fatalf("no helper on disk: got %s, want %s", got, plain)
 	}
 
-	if err := os.WriteFile(suffixed, nil, 0o600); err != nil {
+	err := os.WriteFile(suffixed, nil, 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 

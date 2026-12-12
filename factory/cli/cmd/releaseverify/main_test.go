@@ -36,6 +36,7 @@ func fake(name string) []byte {
 
 	_, platform, _ := strings.Cut(name, "_")
 	machine, isELF := machines[platform]
+
 	if !isELF {
 		header := make([]byte, 0, 32+len(stamp))
 		for _, word := range []uint32{macho.Magic64, uint32(cpus[platform]), 0, uint32(macho.TypeExec), 0, 0, 0, 0} {

@@ -76,7 +76,10 @@ func draft(ctx context.Context, deps Deps) *cobra.Command {
 	cmd.Flags().StringVar(&commit, "commit", "", "full commit the release targets")
 	cmd.Flags().StringVar(&notes, "notes", "", "release notes that name the version, by default a skeleton line")
 
-	_ = cmd.MarkFlagRequired("commit")
+	err := cmd.MarkFlagRequired("commit")
+	if err != nil {
+		panic(err)
+	}
 
 	cmd.RunE = func(_ *cobra.Command, args []string) error {
 		owner, name, found := strings.Cut(repo, "/")

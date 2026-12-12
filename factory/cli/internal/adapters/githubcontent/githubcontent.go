@@ -173,14 +173,15 @@ func payloadOf(sealed write.Sealed) contentports.Payload {
 
 	if reference.Kind == commentKind {
 		return contentports.Payload{
-			Title: "",
-			Body:  string(sealed.Body()),
-			Head:  "",
-			Base:  "",
-			Tag:   "",
-			Ref:   contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
-			Seen:  sealed.Seen(),
-			Op:    contentports.OpComment,
+			Title:  "",
+			Body:   string(sealed.Body()),
+			Head:   "",
+			Base:   "",
+			Tag:    "",
+			Commit: "",
+			Ref:    contentports.Ref{Owner: reference.Repo.Owner, Repo: reference.Repo.Name, Number: reference.Number},
+			Seen:   sealed.Seen(),
+			Op:     contentports.OpComment,
 		}
 	}
 

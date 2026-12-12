@@ -34,6 +34,8 @@ const (
 	version     = "1.2.3"
 	cmdDraft    = "draft"
 	flagRepo    = "--repo"
+	flagCommit  = "--commit"
+	testCommit  = "abc123"
 	testRepo    = "o/n"
 	releasePath = "POST /repos/o/n/releases"
 )
@@ -128,12 +130,13 @@ func TestDraftCreatesTheRelease(t *testing.T) {
 
 	srv, deps, out := newGitHub(t)
 
-	err := release.Run(t.Context(), deps, []string{cmdDraft, version, flagRepo, testRepo})
+	err := release.Run(t.Context(), deps, []string{cmdDraft, version, flagRepo, testRepo, flagCommit, testCommit})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 
-	want := `{"tag_name":"v1.2.3","name":"v1.2.3","body":"Skeleton release 1.2.3.\n","draft":true}` + "\n"
+	want := `{"tag_name":"v1.2.3","target_commitish":"` + testCommit +
+		`","name":"v1.2.3","body":"Skeleton release 1.2.3.\n","draft":true}` + "\n"
 	if sent, _ := srv.sentTo(releasePath); sent != want {
 		t.Errorf("release sent = %q, want %q", sent, want)
 	}
@@ -153,14 +156,15 @@ func TestDraftRefusesBadInput(t *testing.T) {
 
 	srv, deps, out := newGitHub(t)
 
-	err := release.Run(t.Context(), deps, []string{cmdDraft, version, flagRepo, testRepo, "--notes", "Nothing here."})
+	args := []string{cmdDraft, version, flagRepo, testRepo, flagCommit, testCommit, "--notes", "Nothing here."}
+	err := release.Run(t.Context(), deps, args)
 
 	failure, ok := errors.AsType[*contentports.Error](err)
 	if _, sent := srv.sentTo(releasePath); !ok || failure.Code != contentports.CodeInvalid || sent {
 		t.Errorf("Run() error = %v, sent %v, want code %s and nothing sent", err, sent, contentports.CodeInvalid)
 	}
 
-	err = release.Run(t.Context(), deps, []string{cmdDraft, version, flagRepo, "nope"})
+	err = release.Run(t.Context(), deps, []string{cmdDraft, version, flagRepo, "nope", flagCommit, testCommit})
 	if !errors.Is(err, release.ErrRepo) || out.Len() != 0 {
 		t.Errorf("Run() error = %v, want %v", err, release.ErrRepo)
 	}

@@ -50,6 +50,7 @@ GO_TEST_TARGETS = [
     "//factory/cli/internal/cmd/pr:pr_test",
     "//factory/cli/internal/cmd/releasehttps:releasehttps_test",
     "//factory/cli/internal/cmd/review:review_test",
+    "//factory/cli/internal/contentcli:contentcli_test",
     "//factory/cli/internal/hookio:hookio_test",
     "//factory/cli/internal/contentschemas:contentschemas_test",
     "//factory/cli/internal/e2e:e2e_test",
