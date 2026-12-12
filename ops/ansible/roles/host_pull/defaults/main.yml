@@ -3,7 +3,7 @@
 host_pull_account: ops
 host_pull_repo: https://github.com/tbhb-dev/tbhbdev.git
 # The canary pulls `candidate`; the rest of the class pulls `stable`.
-host_pull_ref: candidate
+host_pull_ref: stable
 host_pull_playbook: ops/ansible/playbooks/pull-linux.yml
 # The host's own vars file. A render step delivers it; the role never writes it.
 host_pull_vars_file: /etc/host-pull/vars.yml

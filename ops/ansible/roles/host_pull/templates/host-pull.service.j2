@@ -4,7 +4,6 @@ Description=Pull the signed {{ host_pull_ref }} ref and converge this host
 [Service]
 Type=oneshot
 User={{ host_pull_account }}
-Environment=HOST_PULL_NAME={{ inventory_hostname }}
 Environment=HOST_PULL_REPO={{ host_pull_repo }}
 Environment=HOST_PULL_REF={{ host_pull_ref }}
 Environment=HOST_PULL_PLAYBOOK={{ host_pull_playbook }}

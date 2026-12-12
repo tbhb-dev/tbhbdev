@@ -5,6 +5,11 @@
   gather_facts: false
   vars:
     ansible_user: ops
-    nas_python_interpreter: /home/ops/.local/bin/python3.14
+    ansible_python_interpreter: /home/ops/.local/bin/python3.14
   roles:
     - nas_python
+  tasks:
+    - name: Install the pull environment
+      ansible.builtin.import_role:
+        name: nas_python
+        tasks_from: pull.yml

@@ -1,0 +1,23 @@
+---
+- name: Prepare the storage pull environment
+  hosts: nas:!windows
+  gather_facts: false
+  become: false
+  roles:
+    - nas_python
+  tasks:
+    - name: Install Ansible on the managed interpreter
+      ansible.builtin.import_role:
+        name: nas_python
+        tasks_from: pull.yml
+
+- name: Schedule signed Linux pulls
+  hosts: linux_agent_hosts:ci:ci_deploy:o11y:deploy_agent:nas:!windows
+  gather_facts: true
+  become: true
+  roles:
+    - role: host_pull
+      vars:
+        host_pull_playbook: >-
+          {{ 'ops/ansible/playbooks/pull-storage.yml' if 'nas' in group_names
+          else 'ops/ansible/playbooks/pull-linux.yml' }}

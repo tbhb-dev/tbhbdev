@@ -1,0 +1,7 @@
+---
+- name: Converge Python on this storage host
+  hosts: all
+  gather_facts: false
+  become: false
+  roles:
+    - nas_python
