@@ -34,6 +34,8 @@ GO_TARGETS = [
     "//factory/mcp/internal/channel:channel_test",
     "//factory/mcp/internal/escalations",
     "//factory/mcp/internal/escalations:escalations_test",
+    "//factory/mcp/internal/github",
+    "//factory/mcp/internal/github:github_test",
 ]
 
 golangci_lint_test(

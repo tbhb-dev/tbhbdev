@@ -12,10 +12,16 @@ allow:
 components:
   channel: {in: internal/channel}
   escalations: {in: internal/escalations}
+  github: {in: internal/github}
 
 vendors:
   mcp:
     in: [github.com/modelcontextprotocol/go-sdk/jsonrpc, github.com/modelcontextprotocol/go-sdk/mcp]
+  nats:
+    in:
+      - github.com/nats-io/nats-server/v2/server
+      - github.com/nats-io/nats.go
+      - github.com/nats-io/nats.go/jetstream
   support_files: {in: go.tbhb.dev/tbhbdev/factory/support/files}
 
 deps:
@@ -25,3 +31,6 @@ deps:
   escalations:
     mayDependOn: [escalations]
     canUse: [support_files]
+  github:
+    mayDependOn: [channel, github]
+    canUse: [mcp, nats]

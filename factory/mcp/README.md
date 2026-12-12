@@ -18,4 +18,8 @@ The cursor stops before the first item that may still send. A restart resumes at
 Processes with one key share the cursor under a lock on the state file (mode 0600).
 Each notification appends a send row (time, key hash, class, every id) to the shared send log.
 
+`internal/github` reads GitHub envelopes from the `EVENTS` stream of JetStream through a durable consumer per session key.
+`github_subscribe` and `github_unsubscribe` filter on event, action, repository, and conclusion; an empty field matches any value.
+The consumer starts at the first subscription with the events that follow it. Each matching event is one channel notification with a compact payload, which `Notify` clips. A failed send leaves the event for redelivery.
+
 Licensed under the [Apache License 2.0](../../LICENSE).
