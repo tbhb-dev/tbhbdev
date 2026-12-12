@@ -57,6 +57,16 @@ func TestSealAndOpenAcrossKeyRotation(t *testing.T) {
 		t.Error("token sealing did not use the active key and separate nonces")
 	}
 
+	token, err := rotated.OpenToken(want.ID, keyID, access)
+	if err != nil || token != "test-token" {
+		t.Errorf("open token = %q, %v, want test-token", token, err)
+	}
+
+	_, err = rotated.OpenToken("other-session", keyID, access)
+	if !errors.Is(err, session.ErrInvalid) {
+		t.Errorf("open token for another session = %v, want ErrInvalid", err)
+	}
+
 	got, err := session.Open(rotated, sealed, now)
 	if err != nil {
 		t.Fatalf("open after rotation: %v", err)

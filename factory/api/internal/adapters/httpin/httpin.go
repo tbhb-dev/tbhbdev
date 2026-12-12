@@ -40,8 +40,13 @@ func Serve(ctx context.Context, address, version, environment, digests string, d
 }
 
 func newServer(ctx context.Context, callers callerTokens, handler api) *http.Server {
+	mux := http.NewServeMux()
+	mux.Handle("/", gen.Handler(handler))
+	mux.HandleFunc("GET /v1/sessions/{id}", handler.getSession)
+	mux.HandleFunc("DELETE /v1/sessions/{id}", handler.revokeSession)
+
 	return &http.Server{
-		Handler:           callers.guard(gen.Handler(handler)),
+		Handler:           callers.guard(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,

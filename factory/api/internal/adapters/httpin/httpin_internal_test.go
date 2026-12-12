@@ -78,6 +78,14 @@ func (fakeDatabase) SaveSession(context.Context, database.NewSession) (string, e
 	return "", errors.New("unexpected session write")
 }
 
+func (fakeDatabase) GetSession(context.Context, string) (database.SessionUser, error) {
+	return database.SessionUser{}, errors.New("unexpected session lookup")
+}
+
+func (fakeDatabase) RevokeSession(context.Context, string) (string, string, []byte, error) {
+	return "", "", nil, errors.New("unexpected session revocation")
+}
+
 func TestDatabaseDecidesReadinessAndSchema(t *testing.T) {
 	t.Parallel()
 

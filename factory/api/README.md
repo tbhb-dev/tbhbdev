@@ -20,7 +20,11 @@ Send caller tokens over HTTPS.
 
 ## Sign-in
 
-The `bff-web` principal can call `POST /v1/sessions` with its service token. An active member of the configured GitHub organization gets a seven-day session after GitHub accepts their authorization code. The API stores the encrypted tokens and returns the user and session details.
+The session routes require the `bff-web` principal's service token. An active member of the configured GitHub organization gets a seven-day session after GitHub accepts their authorization code. The API stores the encrypted tokens and returns the user and session details.
+
+- `POST /v1/sessions` exchanges a GitHub authorization code and creates a session.
+- `GET /v1/sessions/{id}` returns the user's `id` and `login` for a live session. The API returns 401 if the web backend revoked the session or if the session reached its seven-day limit or went idle for 24 hours.
+- `DELETE /v1/sessions/{id}` ends the session and attempts to revoke the GitHub access token. A GitHub revoke failure leaves the local session revoked.
 
 Set `TBHBDEV_API_GITHUB_ORG` and provide these files before starting the API.
 
@@ -28,7 +32,7 @@ Set `TBHBDEV_API_GITHUB_ORG` and provide these files before starting the API.
 | --- | --- |
 | `TBHBDEV_API_GITHUB_CLIENT_ID_FILE` | GitHub App client ID |
 | `TBHBDEV_API_GITHUB_CLIENT_SECRET_FILE` | GitHub App client secret |
-| `TBHBDEV_API_TOKEN_KEYS_FILE` | Keys as `id:hex` lines, with 32 bytes per key. Put the active key at the top. |
+| `TBHBDEV_API_TOKEN_KEYS_FILE` | Keys as `id:hex` lines, with 32 bytes per key. Put the active key at the top. Keep old keys until their sessions end. |
 
 ## Checks
 

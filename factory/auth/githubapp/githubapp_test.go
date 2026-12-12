@@ -104,6 +104,22 @@ func TestExchangeAndRefresh(t *testing.T) {
 	checkTokens(t, second, "second", "second-refresh", later)
 }
 
+func TestIdentity(t *testing.T) {
+	t.Parallel()
+
+	client := stubClient(func(req *http.Request) (int, string) {
+		return http.StatusOK, map[string]string{
+			"/user":                          `{"id":41,"login":"octocat"}`,
+			"/user/memberships/orgs/example": `{"state":"active"}`,
+		}[req.URL.Path]
+	})
+
+	id, login, err := client.Identity(t.Context(), "user-token", "example")
+	if err != nil || id != 41 || login != "octocat" {
+		t.Errorf("sign-in = (%d, %q, %v), want (41, octocat, nil)", id, login, err)
+	}
+}
+
 func TestRefreshRejectsIncompleteTokensAndBadRefreshToken(t *testing.T) {
 	t.Parallel()
 

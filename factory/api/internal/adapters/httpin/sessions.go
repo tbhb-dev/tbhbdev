@@ -6,10 +6,12 @@ package httpin
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -28,6 +30,8 @@ type SignIn struct {
 
 type sessionStore interface {
 	SaveSession(context.Context, database.NewSession) (string, error)
+	GetSession(context.Context, string) (database.SessionUser, error)
+	RevokeSession(context.Context, string) (string, string, []byte, error)
 }
 
 func (a api) CreateSession(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +93,33 @@ func (a api) storeSession(ctx context.Context, w http.ResponseWriter, client *gi
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"session_id": sessionID, "expires_at": expires, "user": map[string]string{"id": userID, "login": login},
 	})
+}
+
+func (a api) getSession(w http.ResponseWriter, r *http.Request) {
+	user, err := a.sessions.GetSession(r.Context(), r.PathValue("id"))
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	writeJSON(w, http.StatusOK, user)
+}
+
+func (a api) revokeSession(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id, keyID, access, err := a.sessions.RevokeSession(ctx, r.PathValue("id"))
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	default:
+		client := githubapp.New(a.githubTransport, a.signIn.ClientID, a.signIn.ClientSecret, "")
+		token, err := a.signIn.Keys.OpenToken(id, keyID, access)
+		if err != nil || client.Revoke(ctx, token) != nil {
+			slog.WarnContext(ctx, "GitHub token revocation failed")
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func newSessionID() string {

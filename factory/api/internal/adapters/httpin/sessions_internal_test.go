@@ -21,6 +21,7 @@ import (
 )
 
 type signInStub struct {
+	fakeDatabase
 	saved                  database.NewSession
 	tokenReply, membership string
 	membershipStatus       int

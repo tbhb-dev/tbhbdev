@@ -10,14 +10,34 @@ services:
     ports: ["127.0.0.1:18080:8080"]
     environment:
       - TBHBDEV_API_ENVIRONMENT
+      # The JSON registry includes the bff-web service token's SHA-256 digest.
       - TBHBDEV_API_CALLERS
       - TBHBDEV_API_DATABASE_URL_FILE=/run/secrets/database_url
+      - TBHBDEV_API_GITHUB_CLIENT_ID_FILE=/run/secrets/github_client_id
+      - TBHBDEV_API_GITHUB_ORG
+      - TBHBDEV_API_GITHUB_CLIENT_SECRET_FILE=/run/secrets/github_client_secret
+      - TBHBDEV_API_TOKEN_KEYS_FILE=/run/secrets/token_keys
     # The file holds DATABASE_URL for factory_app through PgBouncer, which the
     # deploy_agent role renders from the vault password as 0400 for uid 65532
     # before the first start.
     secrets:
       - source: database_url
         target: database_url
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+      - source: github_client_id
+        target: github_client_id
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+      - source: github_client_secret
+        target: github_client_secret
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+      - source: token_keys
+        target: token_keys
         uid: "65532"
         gid: "65532"
         mode: 0400
@@ -38,6 +58,12 @@ services:
 secrets:
   database_url:
     file: ${API_DATABASE_URL_FILE:-./.secrets/database_url}
+  github_client_id:
+    file: ${API_GITHUB_CLIENT_ID_FILE:-./.secrets/github_client_id}
+  github_client_secret:
+    file: ${API_GITHUB_CLIENT_SECRET_FILE:-./.secrets/github_client_secret}
+  token_keys:
+    file: ${API_TOKEN_KEYS_FILE:-./.secrets/token_keys}
 
 networks:
   postgres:

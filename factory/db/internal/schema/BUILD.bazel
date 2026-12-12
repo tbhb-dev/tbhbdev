@@ -11,7 +11,10 @@ repo_files(visibility = ["//factory/db:__subpackages__"])
 filegroup(
     name = "migrations",
     srcs = glob(["migrations/*.sql"]),
-    visibility = ["//factory/db:__pkg__"],
+    visibility = [
+        "//factory/api/internal/cli/servetest:__pkg__",
+        "//factory/db:__pkg__",
+    ],
 )
 
 exports_files(

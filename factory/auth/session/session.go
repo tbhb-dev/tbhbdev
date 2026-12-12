@@ -112,6 +112,13 @@ func (keys Keys) SealTokens(sessionID, access, refresh string) (string, []byte, 
 	return active.id, sealToken(access), sealToken(refresh)
 }
 
+// OpenToken decrypts a token sealed for the given session and key IDs.
+func (keys Keys) OpenToken(sessionID, keyID string, sealed []byte) (string, error) {
+	plain, err := keys.openBytes(keyID, sealed, sessionID)
+
+	return string(plain), err
+}
+
 // Seal encrypts the session under the first key as "id.base64url(nonce+data)".
 // The key ID is the associated data, so a swapped ID fails to open.
 func Seal(keys Keys, s Session) (string, error) {
@@ -152,26 +159,33 @@ func Open(keys Keys, sealed string, now time.Time) (Session, error) {
 func open(keys Keys, sealed, purpose string, payload any) error {
 	keyID, body, _ := strings.Cut(sealed, ".")
 
-	index := slices.IndexFunc(keys.list, func(k key) bool { return k.id == keyID })
-
 	data, err := base64.RawURLEncoding.DecodeString(body)
-	if index < 0 || err != nil || len(data) < keys.list[index].aead.NonceSize() {
-		return ErrInvalid
-	}
-
-	size := keys.list[index].aead.NonceSize()
-
-	plain, err := keys.list[index].aead.Open(nil, data[:size], data[size:], []byte(purpose+keyID))
 	if err != nil {
 		return ErrInvalid
 	}
 
-	err = json.Unmarshal(plain, payload)
-	if err != nil {
+	plain, err := keys.openBytes(keyID, data, purpose+keyID)
+	if err != nil || json.Unmarshal(plain, payload) != nil {
 		return ErrInvalid
 	}
 
 	return nil
+}
+
+func (keys Keys) openBytes(keyID string, data []byte, associated string) ([]byte, error) {
+	index := slices.IndexFunc(keys.list, func(k key) bool { return k.id == keyID })
+	if index < 0 || len(data) < keys.list[index].aead.NonceSize() {
+		return nil, ErrInvalid
+	}
+
+	size := keys.list[index].aead.NonceSize()
+
+	plain, err := keys.list[index].aead.Open(nil, data[:size], data[size:], []byte(associated))
+	if err != nil {
+		return nil, ErrInvalid
+	}
+
+	return plain, nil
 }
 
 // Cookie wraps a sealed session in a host-only cookie.

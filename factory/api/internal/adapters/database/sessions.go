@@ -38,3 +38,32 @@ func (d *DB) SaveSession(ctx context.Context, s NewSession) (string, error) {
 
 	return userID, err
 }
+
+// SessionUser is the identity returned for a live session.
+type SessionUser struct {
+	ID    string `json:"id"`
+	Login string `json:"login"`
+}
+
+// GetSession returns the user for a live session and updates its idle deadline.
+func (d *DB) GetSession(ctx context.Context, id string) (SessionUser, error) {
+	var user SessionUser
+	err := d.pool.QueryRowContext(ctx, `
+		UPDATE user_sessions s SET last_seen_at = now(), updated_at = now() FROM users u
+		WHERE s.id = (CASE WHEN pg_input_is_valid($1::text, 'uuid') THEN $1::text END)::uuid
+			AND s.user_id = u.id AND s.revoked_at IS NULL
+			AND s.expires_at > now() AND s.last_seen_at > now() - interval '24 hours'
+		RETURNING u.id, u.login`, id).Scan(&user.ID, &user.Login)
+	return user, err
+}
+
+// RevokeSession ends a session and returns its sealed access token.
+func (d *DB) RevokeSession(ctx context.Context, id string) (string, string, []byte, error) {
+	var sessionID, keyID string
+	var access []byte
+	err := d.pool.QueryRowContext(ctx, `
+		UPDATE user_sessions SET revoked_at = now(), updated_at = now()
+		WHERE id = (CASE WHEN pg_input_is_valid($1::text, 'uuid') THEN $1::text END)::uuid AND revoked_at IS NULL
+		RETURNING id, key_id, access_token_sealed`, id).Scan(&sessionID, &keyID, &access)
+	return sessionID, keyID, access, err
+}
