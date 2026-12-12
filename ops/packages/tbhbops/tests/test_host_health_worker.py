@@ -8,8 +8,11 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import yaml
+from ansible.modules.user import DarwinUser
 from jinja2 import Template
 from jinja2.nativetypes import NativeEnvironment
 
@@ -83,6 +86,38 @@ def test_role_creates_a_hidden_locked_account_and_a_private_state_folder() -> No
     assert user["hidden"] == "{{ ansible_facts.system == 'Darwin' or omit }}"
     state = next(t for t in tasks if "state folder" in t["name"])
     assert state["ansible.builtin.file"]["mode"] == "0700"
+
+
+def test_macos_worker_account_resolves_the_new_groups_name() -> None:
+    tasks = _tasks("main.yml")
+    group_index, group = next(
+        (i, t["ansible.builtin.group"])
+        for i, t in enumerate(tasks)
+        if "ansible.builtin.group" in t
+    )
+    user = next(
+        t["ansible.builtin.user"]
+        for t in tasks[group_index + 1 :]
+        if "ansible.builtin.user" in t
+    )
+    env = NativeEnvironment()
+    context = {
+        "ansible_facts": {"system": "Darwin"},
+        "host_health_worker_account": "temporal-health",
+        "host_health_gid": 24402,
+    }
+    group_name = env.from_string(group["name"]).render(context)
+    gid = env.from_string(group["gid"]).render(context)
+    directory = {group_name: SimpleNamespace(gr_gid=gid)}
+    account = object.__new__(DarwinUser)
+    account.group = str(env.from_string(user["group"]).render(context))
+    with (
+        patch("ansible.modules.user.grp.getgrnam", directory.__getitem__),
+        patch.object(account, "module", create=True) as module,
+    ):
+        module.fail_json.side_effect = AssertionError
+        account._make_group_numerical()
+    assert account.group == "24402"
 
 
 def test_only_the_schedule_playbook_applies_the_schedule() -> None:

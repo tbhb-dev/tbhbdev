@@ -1,0 +1,23 @@
+---
+- name: Remove the macOS worker test fixtures
+  hosts: all
+  become: true
+  tasks:
+    - name: Remove the test account and group
+      when: ansible_facts.system == 'Darwin'
+      block:
+        - name: Remove the test account
+          ansible.builtin.user:
+            name: "{{ host_health_worker_account }}"
+            state: absent
+
+        - name: Remove the test group
+          ansible.builtin.group:
+            name: "{{ host_health_worker_account }}"
+            state: absent
+
+        - name: Remove the test files
+          ansible.builtin.file:
+            path: "{{ molecule_ephemeral_directory }}/{{ item }}"
+            state: absent
+          loop: [release, host-health, state]
