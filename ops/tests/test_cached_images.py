@@ -28,8 +28,8 @@ NON_UPSTREAM_PULLS = {
     "ops/apps/events/compose.yaml": {
         "${IMAGE:?Set IMAGE to the events image pinned by SHA-256 digest}"
     },
-    "ops/apps/github-metrics/compose.yaml": {
-        "${IMAGE:?Set IMAGE to the github-metrics image pinned by SHA-256 digest}"
+    "ops/apps/metrics/compose.yaml": {
+        "${IMAGE:?Set IMAGE to the metrics image pinned by SHA-256 digest}"
     },
     "ops/apps/postgres/compose.yaml": {"shared-postgres:19"},
     "ops/apps/registry/compose.yaml.j2": {
@@ -43,7 +43,7 @@ NON_UPSTREAM_PULLS = {
     "ops/apps/workflows/compose.yaml": {
         "${IMAGE:?Set IMAGE to the workflows image pinned by SHA-256 digest}"
     },
-    "factory/github-metrics/deploy/compose.yaml": {
+    "factory/metrics/deploy/compose.yaml": {
         "${GITHUB_METRICS_IMAGE:?start with deploy/up.sh, which sets the image digest}",
     },
 }
@@ -51,7 +51,7 @@ NON_UPSTREAM_PULLS = {
 
 def test_compose_upstream_images_use_cache_and_digest() -> None:
     failures = []
-    for folder in ("ops/apps", "ops/o11y", "factory/github-metrics/deploy"):
+    for folder in ("ops/apps", "ops/o11y", "factory/metrics/deploy"):
         for path in sorted((ROOT / folder).rglob("*compose*.y*ml*")):
             name = path.relative_to(ROOT).as_posix()
             content = path.read_text()
