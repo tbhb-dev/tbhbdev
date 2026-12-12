@@ -10,7 +10,7 @@ The `Containers` view shows one Events server. The `Components` view follows the
 | GitHub webhook adapter | [HTTP intake](../../../events/internal/adapters/httpin) | Check the request path, cap the body, and map intake outcomes to HTTP responses. |
 | GitHub intake | `internal/domain/intake` | Verify signatures and check metadata. Pass the envelope to the store. |
 | Event envelope | `envelope` | Define encoding, the subject, the delivery key, and the body hash. |
-
-The health endpoints form the live path. The GitHub adapter and its store callback can run in tests while service wiring is pending.
+| JetStream store | [JetStream adapter](../../../events/internal/adapters/jetstream) | Persist delivery envelopes and deduplicate publishing retries. |
+| Postgres archive | `internal/adapters/archive` | Copy deliveries from a durable JetStream consumer to the gateway database. |
 
 [Structurizr workspace](workspace.dsl) · [Events source](../../../events)

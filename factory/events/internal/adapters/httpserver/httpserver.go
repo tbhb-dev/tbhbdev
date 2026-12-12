@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package httpserver serves the health routes of the events service over HTTP.
+// Package httpserver runs the events service's HTTP listener.
 package httpserver
 
 import (
@@ -22,12 +22,11 @@ const (
 	idleTimeout       = time.Minute
 	drainTimeout      = 20 * time.Second
 	probeTimeout      = 5 * time.Second
-	maxBodyBytes      = 1 << 10
 )
 
-// Handler answers GET /healthz while the process runs and GET /readyz while state is ready.
-func Handler(state *health.State) http.Handler {
+func handler(state *health.State, webhook http.Handler) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("/webhooks/github", webhook)
 
 	mux.HandleFunc("GET /healthz", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusOK)
@@ -42,11 +41,11 @@ func Handler(state *health.State) http.Handler {
 		writer.WriteHeader(http.StatusOK)
 	})
 
-	return http.MaxBytesHandler(mux, maxBodyBytes)
+	return mux
 }
 
 // Serve listens on addr until ctx is canceled, then fails readiness and drains in-flight requests.
-func Serve(ctx context.Context, addr string) error {
+func Serve(ctx context.Context, addr string, state *health.State, webhook http.Handler) error {
 	var lc net.ListenConfig
 
 	listener, err := lc.Listen(ctx, "tcp", addr)
@@ -54,10 +53,8 @@ func Serve(ctx context.Context, addr string) error {
 		return fmt.Errorf("listen on %q: %w", addr, err)
 	}
 
-	var state health.State
-
 	srv := new(http.Server)
-	srv.Handler = Handler(&state)
+	srv.Handler = handler(state, webhook)
 	srv.ReadHeaderTimeout = readHeaderTimeout
 	srv.ReadTimeout = readTimeout
 	srv.WriteTimeout = writeTimeout
@@ -66,8 +63,6 @@ func Serve(ctx context.Context, addr string) error {
 	served := make(chan error, 1)
 
 	go func() { served <- srv.Serve(listener) }()
-
-	state.SetReady(true)
 
 	select {
 	case err = <-served:

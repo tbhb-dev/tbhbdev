@@ -5,6 +5,8 @@ go 1.27
 toolchain go1.27.5
 
 require (
+	github.com/fergusstrange/embedded-postgres/v2 v2.0.1
+	github.com/lib/pq v1.12.3
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.56.0
 	github.com/spf13/cobra v1.10.2

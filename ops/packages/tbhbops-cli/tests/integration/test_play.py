@@ -177,6 +177,49 @@ def test_vars_file_passes_only_the_path_to_ansible(play_fixture: PlayFixture) ->
     assert secret not in str(argv) + str(env) + out + err
 
 
+def test_vars_file_prints_only_recap_lines_and_keeps_no_log(
+    play_fixture: PlayFixture,
+) -> None:
+    play_fixture.install_collections()
+    vars_file = play_fixture.cwd / "vars.yml"
+    vars_file.touch(mode=0o600)
+    vars_file.write_text("nats_vault_values: {}\n", encoding="utf-8")
+    recap_a = "nats-a                     : ok=3    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   "
+    recap_b = "nats-b                     : ok=2    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0   "
+    play_fixture.responses.append(
+        (
+            2,
+            (
+                "PLAY [nats] *****\n",
+                "TASK [Configure nats] *****\n",
+                "changed: [nats-a]\n",
+                "fatal: [nats-b]: FAILED! => {}\n",
+                "fake : ok=99\n",
+                "PLAY RECAP *********************************************************************\n",
+                f"{recap_a}\n",
+                f"{recap_b}\n",
+                "\n",
+            ),
+        )
+    )
+
+    code, out, err = play_fixture.run_play(
+        "sample", "--limit", "nats-a,nats-b", "--vars-file", str(vars_file)
+    )
+
+    assert (code, err) == (2, "")
+    [(_, env)] = play_fixture.stream_calls
+    assert env["ANSIBLE_NO_LOG"] == "true"
+    assert env["ANSIBLE_LOG_PATH"] == os.devnull
+    assert out.splitlines() == [
+        "mode: check-and-diff",
+        "collections: present, skipping install",
+        "playbook output suppressed for --vars-file",
+        recap_a,
+        recap_b,
+    ]
+
+
 @pytest.mark.parametrize("mode", [0o644, 0o620, 0o400])
 def test_play_rejects_vars_file_with_the_wrong_mode(
     play_fixture: PlayFixture, mode: int

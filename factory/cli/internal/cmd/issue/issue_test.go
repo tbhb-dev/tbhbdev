@@ -91,6 +91,7 @@ func run(t *testing.T, live *world, stdin string, args ...string) (string, error
 		Audit:   write.LineSink{Out: &live.audit, Now: time.Now},
 		Stdin:   strings.NewReader(stdin),
 		Stdout:  &out,
+		Store:   nil,
 	}
 
 	err = issue.Run(t.Context(), deps, args)

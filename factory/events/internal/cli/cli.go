@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -84,9 +85,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 
 	var repositories string
 
-	serveLeaf := listenCommand(ctx, "serve", "Answer health until a signal drains the service", listen,
+	serveLeaf := listenCommand(ctx, "serve", "Run the event gateway", listen,
 		func(ctx context.Context, address string) error {
-			return serve.Run(ctx, address, repositories)
+			return serve.Run(ctx, address, repositories, getenv, slog.New(slog.NewTextHandler(stderr, nil)))
 		})
 	serveLeaf.Flags().StringVar(&repositories, "repositories", getenv(repositoriesEnv),
 		"comma-separated owner/name patterns with * globs and ! exclusions (env: "+repositoriesEnv+")")
