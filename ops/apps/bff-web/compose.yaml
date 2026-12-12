@@ -33,7 +33,8 @@ services:
       traefik:
         # Traefik's bff route names the upstream bff-web.
         aliases: [bff-web]
-    runtime: runsc
+    # Docker's embedded resolver resolves the API by service name under runc.
+    runtime: runc
     mem_limit: 64m
     cpus: 0.5
     pids_limit: 32
