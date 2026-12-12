@@ -8,6 +8,7 @@ Contributors and automation read `docs/`. Products depend on `lib/` only and mus
 - [Project glossary](glossary.md) — Definitions of core terms used across the repository.
 - [Agent models](agent-models/README.md) — Model roster and observations.
 - [Constitution](constitution/README.md) — Full draft text of the factory constitution.
+- [Decision records](decisions/index.md). Choices and their consequences.
 - [Models](models/README.md) — Formal and semi-formal system models.
 
 ### Practices

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -56,11 +57,14 @@ func newFixture(t *testing.T, image string, bare ...string) *promoteFixture {
 	if err := os.WriteFile(keyFile, []byte(base64.StdEncoding.EncodeToString(make([]byte, ed25519.SeedSize))), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var err error
-	f.p, err = newPromoter(promoteConfig{KeyFile: keyFile, Dir: dir, ReleasesURL: f.server.URL + "/releases", AppliedURL: f.server.URL + "/applied",
+	p, err := newPromoter(promoteConfig{KeyFile: keyFile, Dir: dir, ReleasesURL: f.server.URL + "/releases", AppliedURL: f.server.URL + "/applied",
 		Components: map[string]string{"api": "apps/api", "web": "apps/web"}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if p != nil {
+		p.verifyDigest = func(context.Context, string) error { return nil }
+		f.p = p
 	}
 	return f
 }
@@ -68,7 +72,7 @@ func newFixture(t *testing.T, image string, bare ...string) *promoteFixture {
 func TestPromoteSignedLockIsAccepted(t *testing.T) {
 	image := "test/image@sha256:" + strings.Repeat("a", 64)
 	f := newFixture(t, image)
-	if err := f.p.promoteDqt(); err != nil {
+	if err := f.p.promoteDqt(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	lock := httptest.NewServer(http.FileServer(http.Dir(f.p.Dir)))
@@ -105,7 +109,7 @@ func TestPromoteSignedLockIsAccepted(t *testing.T) {
 
 func TestPromoteRefusesReleaseWithoutAsset(t *testing.T) {
 	f := newFixture(t, "test/image@sha256:"+strings.Repeat("a", 64), "web")
-	if err := f.p.promote(); err == nil || !strings.Contains(err.Error(), "no release-image.json") {
+	if err := f.p.promote(t.Context()); err == nil || !strings.Contains(err.Error(), "no release-image.json") {
 		t.Errorf("promote() = %v, want a missing asset error", err)
 	}
 	if _, err := os.Stat(filepath.Join(f.p.Dir, "dqt.json")); !os.IsNotExist(err) {
@@ -119,7 +123,7 @@ func TestPromotePrdWaitsForPassedDqtAndNoHold(t *testing.T) {
 	prd := filepath.Join(f.p.Dir, "prd.json")
 	written := func(step string) bool {
 		t.Helper()
-		if err := f.p.promote(); err != nil {
+		if err := f.p.promote(t.Context()); err != nil {
 			t.Fatalf("%s: promote() = %v", step, err)
 		}
 		_, err := os.Stat(prd)
@@ -156,7 +160,7 @@ func TestPromoteRequestsReleasesOncePerInterval(t *testing.T) {
 	now := time.Now()
 	f.p.now = func() time.Time { return now }
 	for range 4 { // 30-second polls
-		if err := f.p.promote(); err != nil {
+		if err := f.p.promote(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		now = now.Add(30 * time.Second)
@@ -164,7 +168,7 @@ func TestPromoteRequestsReleasesOncePerInterval(t *testing.T) {
 	if f.releaseRequests != 1 {
 		t.Errorf("releases requests in two minutes minus a poll = %d, want 1", f.releaseRequests)
 	}
-	if err := f.p.promote(); err != nil {
+	if err := f.p.promote(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if f.releaseRequests != 2 {
@@ -181,10 +185,42 @@ func TestPromotePrdHoldDuringAppliedRequest(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if err := f.p.promote(); err != nil {
+	if err := f.p.promote(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(f.p.Dir, "prd.json")); !os.IsNotExist(err) {
 		t.Errorf("prd lock written after hold-prd appeared during the applied request: %v", err)
+	}
+}
+
+func TestPromoteRefusesUnattestedDigestAndAcceptsAttestedOne(t *testing.T) {
+	image := "registry.example.invalid/tbhb-dev/tbhbdev-api@sha256:" + strings.Repeat("a", 64)
+	f := newFixture(t, image)
+	f.applied = map[string]result{"api": {Image: image, Check: "passed"}, "web": {Image: image, Check: "passed"}}
+
+	var attested bool
+	f.p.verifyDigest = func(_ context.Context, ref string) error {
+		if !attested {
+			return fmt.Errorf("no attestation for %s", ref)
+		}
+		return nil
+	}
+
+	if err := f.p.promote(t.Context()); err == nil || !strings.Contains(err.Error(), "no attestation") {
+		t.Fatalf("promote() = %v, want attestation refusal", err)
+	}
+	if _, err := os.Stat(filepath.Join(f.p.Dir, "dqt.json")); !os.IsNotExist(err) {
+		t.Errorf("dqt lock written for unattested digest: %v", err)
+	}
+
+	attested = true
+	f.p.lastReleases = time.Time{}
+	if err := f.p.promote(t.Context()); err != nil {
+		t.Fatalf("promote() with attested digest = %v", err)
+	}
+	for _, env := range []string{"dqt.json", "prd.json"} {
+		if _, err := os.Stat(filepath.Join(f.p.Dir, env)); err != nil {
+			t.Errorf("%s not written for attested digest: %v", env, err)
+		}
 	}
 }
