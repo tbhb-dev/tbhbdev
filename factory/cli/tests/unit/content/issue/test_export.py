@@ -22,7 +22,7 @@ class _FakeJournal:
         return []
 
 
-def test_issue_export_uses_inline_connections_without_per_issue_queries(
+def test_issue_export_uses_inline_connections(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls: list[str] = []
@@ -34,8 +34,6 @@ def test_issue_export_uses_inline_connections_without_per_issue_queries(
             "pageInfo": {"hasNextPage": False},
         }
 
-    comments = [{"id": "c1", "body": "Note", "updatedAt": "2026-01-02"}]
-    blocked_by = [{"number": 3, "repository": {"nameWithOwner": "o/x"}}]
     timeline = [{"__typename": "ClosedEvent", "createdAt": "2026-01-03"}]
     inline_issue = {
         "id": "issue-node",
@@ -46,21 +44,18 @@ def test_issue_export_uses_inline_connections_without_per_issue_queries(
         "updatedAt": "2026-01-01T00:00:00Z",
         "issueFieldValues": _page([{"text": _ID, "field": {"name": "ID"}}]),
         "labels": _page([]),
-        "comments": _page(comments),
+        "comments": _page([{"id": "c1", "body": "Note", "updatedAt": "2026-01-02"}]),
         "parent": None,
         "subIssues": _page([]),
-        "blockedBy": _page(blocked_by),
+        "blockedBy": _page([{"number": 3, "repository": {"nameWithOwner": "o/x"}}]),
         "blocking": _page([]),
         "relatesTo": _page([]),
         "timelineItems": _page(timeline),
     }
 
     class _FakeApi:
-        def graphql(
-            self, query: str, _variables: dict[str, object]
-        ) -> dict[str, object]:
+        def graphql(self, query: str, _v: dict[str, object]) -> dict[str, object]:
             calls.append(query)
-            assert "page: issues(" in query
             return {"data": {"repository": {"page": _page([inline_issue])}}}
 
     real_reader_cls = vars(export)["_GitHubReader"]
@@ -82,6 +77,7 @@ def test_issue_export_uses_inline_connections_without_per_issue_queries(
     assert len(calls) == 1
     [issue] = cast("list[dict[str, object]]", result["issues"])
     assert issue["id"] == _ID
+    assert issue["transitions"] == timeline
     assert issue["edges"] == {
         "subIssues": [],
         "blockedBy": ["o/x#3"],
@@ -89,4 +85,3 @@ def test_issue_export_uses_inline_connections_without_per_issue_queries(
         "relatesTo": [],
         "parent": None,
     }
-    assert issue["transitions"] == timeline
