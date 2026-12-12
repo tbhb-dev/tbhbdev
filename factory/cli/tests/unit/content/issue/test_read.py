@@ -10,25 +10,25 @@ if TYPE_CHECKING:
     import pytest
 
 
-def _page(nodes: list[object], **kw: object) -> dict[str, object]:
+def _p(nodes: list[object], **kw: object) -> dict[str, object]:
     info = {"hasNextPage": kw.get("has_next", False), "endCursor": kw.get("cursor")}
     return {"nodes": nodes, "totalCount": kw.get("total", len(nodes)), "pageInfo": info}
 
 
-def _node(number: int, **kw: object) -> dict[str, object]:
-    return {
-        "id": f"Issue_{number}",
+def _n(number: int, **kw: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "id": f"I_{number}",
         "number": number,
-        "title": "Issue",
+        "title": "T",
         "state": "OPEN",
         "body": "",
         "issueType": {"name": "Task"},
         "updatedAt": "2026-12-12T00:00:00Z",
         "lastEditedAt": None,
-        "issueFieldValues": kw.get("fields", _page([])),
-        "labels": kw.get("labels", _page([])),
-        **cast("dict[str, object]", kw.get("extra", {})),
+        "issueFieldValues": kw.get("fields", _p([])),
+        "labels": kw.get("labels", _p([])),
     }
+    return base | cast("dict[str, object]", kw.get("extra", {}))
 
 
 def _run(
@@ -38,7 +38,7 @@ def _run(
     include: list[str] | None = None,
 ) -> tuple[int, dict[str, object]]:
     monkeypatch.setattr(read, "GitHubClient", type("C", (), {"graphql": graphql}))
-    names = ("state", "type", "status", "priority", "label", "run", "pr", "query")
+    keys = ("state", "type", "status", "priority", "label", "run", "pr", "query")
     args = argparse.Namespace(
         verb="list",
         repo=["octo/demo"],
@@ -50,7 +50,7 @@ def _run(
         include=include,
         json=True,
         plan=None,
-        **dict.fromkeys(names),
+        **dict.fromkeys(keys),
     )
     return read.run_if_requested(args) or 0, json.loads(capsys.readouterr().out)
 
@@ -59,64 +59,79 @@ def test_inline_connections_and_pagination(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     queries: list[str] = []
-    extra = {k: _page([]) for k in ("subIssues", "blockedBy", "blocking", "relatesTo")}
-    extra |= {"comments": _page([]), "parent": None}
+    extra = {
+        k: _p([])
+        for k in ("comments", "subIssues", "blockedBy", "blocking", "relatesTo")
+    }
+    extra["parent"] = None
     id1 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000001"}
     id2 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000002"}
-    n1 = _node(1, fields=_page([id1]), extra=extra)
-    f2 = _page([{"field": {"name": "S"}}], has_next=True, cursor="c2", total=2)
-    n2 = _node(2, fields=f2, extra=extra)
+    n1 = _n(1, fields=_p([id1]), extra=extra)
+    n2 = _n(
+        2,
+        fields=_p([{"field": {"name": "S"}}], has_next=True, cursor="c2", total=2),
+        extra=extra,
+    )
 
-    def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
-        queries.append(query)
-        is_repo = "page: issues(" in query
-        page = _page([n1, n2]) if is_repo else _page([id2], total=2)
-        return {"data": {"repository" if is_repo else "node": {"page": page}}}
+    def graphql(_s: object, q: str, _v: dict[str, object]) -> dict[str, object]:
+        queries.append(q)
+        is_repo = "page: issues(" in q
+        return {
+            "data": {
+                "repository" if is_repo else "node": {
+                    "page": _p([n1, n2]) if is_repo else _p([id2], total=2)
+                }
+            }
+        }
 
-    code, result = _run(monkeypatch, capsys, graphql, ["notes", "relations"])
+    code, res = _run(monkeypatch, capsys, graphql, ["notes", "relations"])
     assert code == 0
-    assert result["complete"] is True
+    assert res["complete"] is True
     assert len(queries) == 2
 
 
-def test_assigns_missing_org_id(
+def test_assigns_missing_org_id_and_reports_failures(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assigned: list[dict[str, object]] = []
 
-    def graphql(
-        _s: object, query: str, variables: dict[str, object]
-    ) -> dict[str, object]:
-        if "page: issues(" in query:
-            return {"data": {"repository": {"page": _page([_node(84)])}}}
-        if "organization(" in query:
-            fields = {"nodes": [{"id": "F", "name": "ID"}]}
-            return {"data": {"organization": {"issueFields": fields}}}
-        assigned.append(variables)
-        return {"data": {"setIssueFieldValue": {"issue": {"id": "Issue_84"}}}}
+    def graphql_ok(_s: object, q: str, v: dict[str, object]) -> dict[str, object]:
+        if "page: issues(" in q:
+            return {"data": {"repository": {"page": _p([_n(84)])}}}
+        if "organization(" in q:
+            return {
+                "data": {
+                    "organization": {
+                        "issueFields": {"nodes": [{"id": "F", "name": "ID"}]}
+                    }
+                }
+            }
+        assigned.append(v)
+        return {"data": {"setIssueFieldValue": {"issue": {"id": "I_84"}}}}
 
-    code, result = _run(monkeypatch, capsys, graphql)
+    code, res = _run(monkeypatch, capsys, graphql_ok)
     assert code == 0
-    assert result["complete"] is True
-    [field_arg] = cast("list[dict[str, object]]", assigned[0]["fields"])
-    assert result["issues"][0]["id"] == field_arg["textValue"]
+    assert res["complete"] is True
+    [arg] = cast("list[dict[str, object]]", assigned[0]["fields"])
+    assert res["issues"][0]["id"] == arg["textValue"]
 
+    n_bad = _n(
+        86,
+        fields=_p(
+            [{"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000086"}]
+        ),
+        labels=None,
+    )
 
-def test_incomplete_on_id_and_inline_failures(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    id86 = {"field": {"name": "ID"}, "text": "00000000-0000-4000-8000-000000000086"}
-    n_bad = _node(86, fields=_page([id86]), labels=None)
-
-    def graphql(_s: object, query: str, _v: dict[str, object]) -> dict[str, object]:
-        if "page: issues(" in query:
-            return {"data": {"repository": {"page": _page([_node(84), n_bad])}}}
+    def graphql_err(_s: object, q: str, _v: dict[str, object]) -> dict[str, object]:
+        if "page: issues(" in q:
+            return {"data": {"repository": {"page": _p([_n(84), n_bad])}}}
         return {"data": {"organization": {"issueFields": {"nodes": []}}}}
 
-    code, result = _run(monkeypatch, capsys, graphql)
-    assert code == 2
-    assert result["complete"] is False
-    assert result["problems"] == [
+    code2, res2 = _run(monkeypatch, capsys, graphql_err)
+    assert code2 == 2
+    assert res2["complete"] is False
+    assert res2["problems"] == [
         "octo/demo#84: missing or restricted issue UUID",
         "octo/demo#86 labels: restricted or unavailable",
     ]

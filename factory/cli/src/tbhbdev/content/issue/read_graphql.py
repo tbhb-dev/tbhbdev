@@ -1,7 +1,8 @@
 """GraphQL query helpers and missing org ID assignment."""
 
+from contextlib import suppress
 from typing import TYPE_CHECKING, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content.model import Refused
@@ -68,6 +69,60 @@ def inline_fields(
         parts.append(f"parent {{ {ENDPOINT} }}")
         parts.extend(inline_connection(f, ENDPOINT, first=20) for f in RELATIONS)
     return " ".join([*parts, *extra])
+
+
+def at(value: object, *path: str) -> object:
+    """Walk nested dicts by key, returning None when any step is missing."""
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def parse_uuid(value: object) -> str | None:
+    """Return a canonical UUID string, or None when invalid."""
+    if isinstance(value, str):
+        with suppress(ValueError):
+            return str(UUID(value.strip()))
+    return None
+
+
+def matches_filters(row: Json, filters: Mapping[str, str]) -> bool:
+    """Return whether a hydrated issue row satisfies every active CLI filter."""
+    query = f"{row['title']}\n{row['body']}\n{at(row, 'fields', 'Name') or ''}"
+    prs = cast("list[str]", row.get("pull_requests", []))
+    values = {
+        "state": [row["state"]],
+        "type": [row.get("type")],
+        "status": [at(row, "fields", "Work status")],
+        "priority": [at(row, "fields", "Priority")],
+        "label": cast("list[str]", row.get("labels", [])),
+        "run": cast("list[str]", row.get("runs", [])),
+        "pr": prs + [pr.rpartition("#")[2] for pr in prs],
+    }
+    return all(
+        value.casefold() in query.casefold()
+        if key == "query"
+        else any(
+            value.casefold() == str(c).casefold() for c in values[key] if c is not None
+        )
+        for key, value in filters.items()
+    )
+
+
+def resolve_reference(rows: list[Json], reference: str) -> list[Json]:
+    """Match rows by UUID, Name, or alias."""
+    if identifier := parse_uuid(reference):
+        return [
+            r
+            for r in rows
+            if (r.get("id") or parse_uuid(at(r, "fields", "ID"))) == identifier
+        ]
+    return [
+        r
+        for r in rows
+        if reference == at(r, "fields", "Name")
+        or reference in cast("list[str]", at(r, "fields", "aliases") or [])
+    ]
 
 
 def assign_org_id(
