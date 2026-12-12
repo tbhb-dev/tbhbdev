@@ -4,8 +4,10 @@ import argparse
 import json
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 from importlib import metadata as pkg
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from tbhbdev import secrets, telemetry, userconfig
@@ -32,6 +34,8 @@ from tbhbdev.scan_config import source
 from tbhbdev.support import arguments, host_tools, ssh
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from tbhbdev.agent.launch.decisions.metadata import Run
 
 _OPTIONAL = ("--ref", "--start-ref", "--reason", "--claude-profile")
@@ -124,7 +128,42 @@ def _admit(
         driver_launch.launch_attributes(run)
 
 
+def _resolve_review_commit(run: Run, ref: str) -> None:
+    # The run host's account can't read a private repository; this one can.
+    listed = plan.COMMIT.fullmatch(ref) is None
+    refs = driver_launch.listing(run.request.repo, ref) if listed else ""
+    run.request = replace(run.request, commit=plan.resolve_ref(ref, refs))
+
+
+def _claim(loaded: Settings, run: Run, *, review: bool) -> None:
+    with metadata.launch_lock():
+        if review:
+            reviews.refuse_live_duplicate(loaded, run)
+        reviews.refuse_live_duplicate_build(loaded, run)
+        metadata.save(run)
+
+
+@contextmanager
+def _step(steps: dict[str, float], name: str) -> Generator[None]:
+    started = perf_counter()
+    try:
+        yield
+    finally:
+        steps[name] = perf_counter() - started
+
+
 def _execute(args: argparse.Namespace) -> int:
+    steps: dict[str, float] = {}
+    try:
+        return _launch(args, steps)
+    finally:
+        telemetry.attributes(
+            **{f"tbhb.agent.launch.{n}_seconds": f"{t:.1f}" for n, t in steps.items()}
+        )
+
+
+def _launch(args: argparse.Namespace, steps: dict[str, float]) -> int:
+    began = perf_counter()
     loaded = settings.load()
     _refuse_host_names(args, loaded)
     plan.check_steer(args)
@@ -141,10 +180,7 @@ def _execute(args: argparse.Namespace) -> int:
     driver_launch.launch_attributes(run)
     review = run.request.profile is Profile.REVIEW
     if review:
-        # The run host's account can't read a private repository; this one can.
-        listed = plan.COMMIT.fullmatch(args.ref) is None
-        refs = driver_launch.listing(run.request.repo, args.ref) if listed else ""
-        run.request = replace(run.request, commit=plan.resolve_ref(args.ref, refs))
+        _resolve_review_commit(run, args.ref)
     prompt_text = brief_inputs.checked_prompt(args)
     schema_text = brief_inputs.checked_schema(args)
     designs = (
@@ -154,22 +190,23 @@ def _execute(args: argparse.Namespace) -> int:
     )
     scan = _scan_config(run.request.profile)
     bundle, run.cli_commit, run.cli_sha256 = cli_bundle.installed()
+    steps["prepare"] = perf_counter() - began
     deadline = time.monotonic() + loaded.launch_wait_seconds
     # The launch ships its own bundle, so the host is judged but never healed.
-    _admit(loaded, args, run, deadline)
+    with _step(steps, "admit"):
+        _admit(loaded, args, run, deadline)
     telemetry.attributes(**hosts.reading_attributes(run.admission))
-    with metadata.launch_lock():
-        if review:
-            reviews.refuse_live_duplicate(loaded, run)
-        reviews.refuse_live_duplicate_build(loaded, run)
-        metadata.save(run)
+    _claim(loaded, run, review=review)
     body = json.dumps(request.to_dict(run.request))
     inputs = transport.Inputs(
         body, prompt_text, schema_text, run.owner, designs=designs
     )
     try:
         shipping = time.monotonic()
-        ship.send(loaded, run.host, run, bundle, inputs, deadline - shipping, scan.text)
+        with _step(steps, "ship"):
+            ship.send(
+                loaded, run.host, run, bundle, inputs, deadline - shipping, scan.text
+            )
         owner = transport.Stdin(run.owner, f"{time.monotonic() - shipping}\n".encode())
         cmd = bootstrap.start(
             run.name,
@@ -178,20 +215,22 @@ def _execute(args: argparse.Namespace) -> int:
             (run.cli_sha256, scan.sha256),
             steer=args.steer,
         )
-        transport.call(
-            loaded, run.host, cmd, owner, timeout=deadline - time.monotonic()
-        )
+        with _step(steps, "start"):
+            transport.call(
+                loaded, run.host, cmd, owner, timeout=deadline - time.monotonic()
+            )
     except transport.CollisionError:
         metadata.archive_metadata(metadata.metadata_path(run.name), run.started)
         raise
     except ssh.TransportError as exc:
         return startup.start_error(loaded, run, exc)
-    try:
-        return startup.poll_launch(loaded, run, deadline)
-    except transport.CollisionError:
-        metadata.not_owner(run)
-    except ssh.TransportError:
-        return startup.unconfirmed(loaded, run, "unreachable")
+    with _step(steps, "poll"):
+        try:
+            return startup.poll_launch(loaded, run, deadline)
+        except transport.CollisionError:
+            metadata.not_owner(run)
+        except ssh.TransportError:
+            return startup.unconfirmed(loaded, run, "unreachable")
 
 
 def main(argv: list[str], prog: str) -> int:

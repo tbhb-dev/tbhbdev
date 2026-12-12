@@ -189,6 +189,24 @@ def test_launch_resolves_the_harness_from_the_model(
     assert shipped == [harness]
 
 
+def test_launch_log_records_each_step_duration(
+    brief: Path, mocker: MockerFixture
+) -> None:
+    recorded = mocker.spy(telemetry, "attributes")
+    _launch_with(mocker, noop)
+    assert command.main(launch_argv(brief), PROG) == 0
+    steps = {
+        key.split(".")[-1]: value
+        for call in recorded.call_args_list
+        for key, value in call.kwargs.items()
+        if key.startswith("tbhb.agent.launch.")
+    }
+    assert list(steps) == [
+        f"{step}_seconds" for step in ("prepare", "admit", "ship", "start", "poll")
+    ]
+    assert all(float(value) >= 0 for value in steps.values())
+
+
 def test_launch_refuses_codex_for_a_claude_model_before_host_work(
     brief: Path, mocker: MockerFixture
 ) -> None:
