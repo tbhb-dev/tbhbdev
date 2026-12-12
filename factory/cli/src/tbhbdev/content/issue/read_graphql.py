@@ -125,6 +125,23 @@ def resolve_reference(rows: list[Json], reference: str) -> list[Json]:
     ]
 
 
+def endpoint(value: Json) -> str:
+    """Format an issue or PR endpoint node as owner/repo#number."""
+    repo = at(value, "repository", "nameWithOwner")
+    number = value.get("number")
+    return f"{repo}#{number}" if repo and type(number) is int else "restricted"
+
+
+def view_issue(rows: list[Json], problems: list[str], ref: object) -> Json | None:
+    """Return the single viewed issue, or raise Refused when missing or ambiguous."""
+    if len(rows) == 1 or (not rows and problems):
+        return next(iter(rows), None)
+    addrs = ", ".join(str(row["address"]) for row in rows)
+    raise Refused(
+        f"ambiguous alias {ref}: {addrs}" if rows else f"issue {ref} not found"
+    )
+
+
 def assign_org_id(
     api: Client,
     fetch: Callable[[str, Json], Json],

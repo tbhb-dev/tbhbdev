@@ -27,6 +27,9 @@ from tbhbdev.content.issue.read_graphql import (
     at as _at,
 )
 from tbhbdev.content.issue.read_graphql import (
+    endpoint as _endpoint,
+)
+from tbhbdev.content.issue.read_graphql import (
     matches_filters as _matches,
 )
 from tbhbdev.content.issue.read_graphql import (
@@ -35,13 +38,16 @@ from tbhbdev.content.issue.read_graphql import (
 from tbhbdev.content.issue.read_graphql import (
     resolve_reference as _resolve_reference,
 )
+from tbhbdev.content.issue.read_graphql import (
+    view_issue as _view_issue,
+)
 from tbhbdev.content.issue.read_snapshot import (
     SnapshotReadOps,
     issue_repository,
     run_snapshot_read,
 )
 from tbhbdev.content.issue_client import GitHubClient, IssueRef, SubprocessError
-from tbhbdev.content.model import Refused, split_issue_record
+from tbhbdev.content.model import split_issue_record
 from tbhbdev.support import tools
 
 if TYPE_CHECKING:
@@ -99,12 +105,6 @@ def qualified_ref(source: str) -> IssueRef | None:
     if match := _REFERENCE.fullmatch(source):
         return IssueRef(match["owner"], match["repo"], int(match["number"]))
     return None
-
-
-def _endpoint(value: Json) -> str:
-    repo = _at(value, "repository", "nameWithOwner")
-    number = value.get("number")
-    return f"{repo}#{number}" if repo and type(number) is int else "restricted"
 
 
 class _GitHubReader:
@@ -383,17 +383,6 @@ def _repositories(repos: Sequence[str], ref: IssueRef | str | None) -> list[str]
             raise RuntimeError(msg)
         repos = [done.stdout.strip()]
     return [issue_repository(repo) for repo in repos]
-
-
-def _view_issue(
-    rows: list[Json], problems: list[str], ref: IssueRef | str
-) -> Json | None:
-    if len(rows) == 1 or (not rows and problems):
-        return next(iter(rows), None)
-    addrs = ", ".join(str(row["address"]) for row in rows)
-    raise Refused(
-        f"ambiguous alias {ref}: {addrs}" if rows else f"issue {ref} not found"
-    )
 
 
 def _print_rows(rows: list[Json], sections: Sequence[str], problems: list[str]) -> None:
