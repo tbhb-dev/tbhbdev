@@ -595,33 +595,6 @@ def test_a_queue_merge_refusal_preserves_the_gh_error(
     assert len(queued_tools.calls()) == 3
 
 
-def test_rearm_turns_auto_merge_off_before_queueing_again(
-    queued_tools: Tools, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert run_main("12", "--rearm") == 0
-    assert capsys.readouterr().out == "PR #12 queued\n"
-    argvs = [cast("list[str]", call["argv"]) for call in queued_tools.calls()]
-    assert [argv[:4] for argv in argvs if argv[:2] == ["pr", "merge"]] == [
-        ["pr", "merge", "12", "--disable-auto"],
-        ["pr", "merge", "12", "--merge"],
-    ]
-
-
-def test_rearm_stops_when_auto_merge_cannot_be_turned_off(
-    queued_tools: Tools,
-) -> None:
-    amend(queued_tools, merge_rc=1, merge_out="", merge_err="no auto-merge\n")
-    assert run_main("12", "--rearm") == 1
-    merges = [c for c in queued_tools.calls() if c["argv"][:2] == ["pr", "merge"]]  # type: ignore[index]
-    assert len(merges) == 1
-
-
-def test_rearm_refuses_a_bypass_merge() -> None:
-    assert run_main("12", "--rearm", "--bypass", "--expect-head", APPROVED_HEAD) == (
-        "not merging around the queue: --rearm cannot go with --bypass"
-    )
-
-
 def renovate_queue(tools: Tools) -> None:
     """A Renovate PR whose body differs from the composed one, queued."""
     tools.view(

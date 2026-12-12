@@ -20,7 +20,7 @@ type: Reference
 
 ## Re-arming auto-merge
 
-`merge N --rearm` turns auto-merge off with `gh pr merge --disable-auto` and then runs the usual merge, which arms it again. A pull request that sits clean and approved with auto-merge armed but never queued enters the merge queue once its checks pass. `--rearm` cannot go with `--bypass`.
+`merge N --rearm` turns auto-merge off with `gh pr merge --disable-auto` and then runs the usual merge, which arms it again. A pull request that sits clean and approved with auto-merge armed but never queued enters the merge queue once its checks pass. `--rearm` can't go with `--bypass`.
 
 ## The merge queue and the message
 
