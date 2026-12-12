@@ -20,7 +20,6 @@ from tbhbdev import cli
 from tbhbdev import command as registry
 from tbhbdev.agent import command as agent
 from tbhbdev.agent import run_stop_hook, ssh_serve
-from tbhbdev.agent.run_host import dispatcher
 from tbhbdev.build_launch import brief
 from tbhbdev.gh_app import command as gh_app_command
 from tbhbdev.guard import pre_push_guard
@@ -171,24 +170,11 @@ def test_harness_hooks_run_from_the_top_without_config(
     assert capsys.readouterr() == ("", "")
 
 
-@pytest.mark.parametrize(
-    ("verb", "module", "function", "args"),
-    [
-        ("run-host", dispatcher, "main", ["example", "--host", "example-linux"]),
-        ("ssh-serve", ssh_serve, "main", ["extra"]),
-    ],
-)
-def test_agent_host_command_wiring(
-    verb: str,
-    module: ModuleType,
-    function: str,
-    args: list[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_agent_ssh_serve_command_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
     run = Mock(return_value=37)
-    monkeypatch.setattr(module, function, run)
-    assert agent.main([verb, *args], "example agent") == 37
-    run.assert_called_once_with(args, f"example agent {verb}")
+    monkeypatch.setattr(ssh_serve, "main", run)
+    assert agent.main(["ssh-serve", "extra"], "example agent") == 37
+    run.assert_called_once_with(["extra"], "example agent ssh-serve")
 
 
 @pytest.mark.parametrize(
@@ -285,7 +271,8 @@ def test_config_check_refuses_write_paths_under_the_shell_config_directory(
 
 
 @pytest.mark.parametrize(
-    ("argv", "rc"), [(["--help"], 0), (["bogus", "x"], 2), (["-x"], 2)]
+    ("argv", "rc"),
+    [(["--help"], 0), (["bogus", "x"], 2), (["-x"], 2), (["run-host", "--help"], 2)],
 )
 def test_command_options(
     argv: list[str], capsys: pytest.CaptureFixture[str], rc: int

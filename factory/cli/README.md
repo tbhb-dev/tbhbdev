@@ -82,38 +82,24 @@ The approved descriptions are grouped by issue type and issue field. [Organizati
 restrict,command="<agent home>/.local/bin/tbhbdev agent ssh-serve" ssh-ed25519 PUBLIC_KEY
 ```
 
-Controllers select their key and turn off the identity agent:
+Controllers use the forced command to read results or stop a run. Only `tbhbdev agent run` can start the run dispatcher. Select the controller key and disable the identity agent as shown below.
 
 ```sh
-ssh -i KEY -o IdentitiesOnly=yes -o IdentityAgent=none agent@HOST 'run-host NAME'
-ssh -i KEY -o IdentitiesOnly=yes -o IdentityAgent=none agent@HOST 'preflight NAME'
 ssh -i KEY -o IdentitiesOnly=yes -o IdentityAgent=none agent@HOST 'result NAME'
 ssh -i KEY -o IdentitiesOnly=yes -o IdentityAgent=none agent@HOST 'kill NAME'
 ```
 
 On macOS, the controller uses `/Library/Application Support/tbhbdev/agent-launch/id_ed25519` (`ssh_serve.MACOS_LAUNCH_KEY`). Linux uses `/etc/tbhbdev/agent-launch/id_ed25519` (`ssh_serve.LINUX_LAUNCH_KEY`). Quote the macOS path when passing it to `-i`.
 
-`run-host NAME` and `preflight NAME` read one JSON object from stdin, at most 1 MiB:
-
-```json
-{"v": 1, "request": {"v": 2}}
-```
-
-Replace `request` with the complete existing run-host request for a public GitHub repository. Request and envelope versions are separate. Prepare `NAME.prompt` in the existing run state directory before connecting. This interface uses run-host's current prompt and configuration files. It creates `NAME.request.json` with mode `0600` under `$XDG_STATE_HOME/tbhbdev/agent-runs`, which defaults to `$HOME/.local/state/tbhbdev/agent-runs`. Each entry claims `NAME.owner` with exclusive creation before launch. An existing owner or request refuses a second run of that name.
-
-One SSH connection remains open until the run finishes and shows run-host's normal output. Build runs use the GitHub credentials delivered to the harness to push and open pull requests.
-
-`result NAME` prints one JSON object with `v`, `name`, `rc`, `state`, `report`, `log_tail`, `branch`, `head`, `tools_commit` and `wheel_commit`. It reads the existing run files and limits the log to its last 200 lines. While a run continues, `rc` is `null`. Missing output fields use `null`. The `branch` field names the branch verified on origin for a successful build. `tools_commit` and `wheel_commit` identify the tools checkout and installed distribution, and absent provenance prints `unknown`. Run-host records both identities in its log header.
+`result NAME` prints one JSON object with `v`, `name`, `exit_code`, `state`, `report`, `log_tail`, `branch`, `pr`, `head`, `tools_commit` and `wheel_commit`. It reads the existing run files and limits the log to its last 200 lines. While a run continues, `exit_code` is `null`. Missing output fields use `null`. The `branch` field names the branch verified on origin for a successful build. `tools_commit` and `wheel_commit` identify the tools checkout and installed distribution, and absent provenance prints `unknown`. The run supervisor records both identities in its log header.
 
 `kill NAME` stops the recorded process group after checking its identity. A supervisor records the run's completion. For a finished run it prints `already finished` and exits with code 0.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Successful command. |
-| 2 | Refused command, account, envelope, or run data. |
+| 2 | Refused command, account, or run data. |
 | 3 | Unknown run name. |
-| 4 | Branch push failed. |
-| Other | The run-host exit status, including 1 for a refused run, 124 for a timeout, and 143 for an interrupted run. |
 
 The GitHub credential (`gh`) is optional. Without it, a build run requests its GitHub token from the pull-requests App when the config sets `pull_requests_app_client_id` and `pull_requests_app_pem`, and otherwise has no GitHub credential. The `signing` setting also accepts an absolute path to an account-owned OpenSSH key file with no group or world access. Sandbox rules deny access to that path.
 

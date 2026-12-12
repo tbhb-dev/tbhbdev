@@ -355,11 +355,8 @@ cli_py_library(
     deps = [
         ":build_info",
         ":model",
-        ":ownership",
         ":process_group",
         ":runfiles",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
-        "//factory/cli/src/tbhbdev/support:json",
     ],
 )
 
@@ -457,7 +454,6 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver/decisions:steering",
         "//factory/cli/src/tbhbdev/agent/launch:command",
         "//factory/cli/src/tbhbdev/agent/run_host:configuration",
-        "//factory/cli/src/tbhbdev/agent/run_host:dispatcher",
         "//factory/cli/src/tbhbdev/support:arguments",
     ],
 )

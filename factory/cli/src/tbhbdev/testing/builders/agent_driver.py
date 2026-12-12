@@ -124,11 +124,11 @@ elif name == "tmux":
         start = args[8:]
         if "--traceparent" in start:
             start = start[: start.index("--traceparent")]
-        assert start == [str(root / "home/.local/bin/tbhbdev"),
-                            "agent", "run-host", "sample",
-                            "--host", os.environ["EXAMPLE_SSH_HOST"], "--owned"] + (
-                                ["--steer"] if control.get("steer") else []
-                            )
+        assert start[:7] == [str(root / "home/.local/bin/tbhbdev"),
+                             "agent", "run", "sample",
+                             "--host", os.environ["EXAMPLE_SSH_HOST"], "--owned"]
+        assert start[7] == "--cli-sha256" and start[9] == "--scan-sha256"
+        assert start[11:] == (["--steer"] if control.get("steer") else [])
         (run / "sample.run.lock").write_text("")
         control["session"] = True
         launch = control.get("launch", {"launched": ""})
@@ -263,12 +263,26 @@ def start_run(
     name: str,
     sockets_dir: str,
     host_name: str,
-    _digests: tuple[str, str],
+    digests: tuple[str, str],
     *,
     steer: bool = False,
 ) -> tuple[str, ...]:
     host = next(h for h in agent_settings.load().hosts if h.name == host_name)
-    command = shlex.join(("agent", "run-host", name, "--host", host_name, "--owned"))
+    sha256, scan_sha256 = digests
+    command = shlex.join(
+        (
+            "agent",
+            "run",
+            name,
+            "--host",
+            host_name,
+            "--owned",
+            "--cli-sha256",
+            sha256,
+            "--scan-sha256",
+            scan_sha256,
+        )
+    )
     if steer:
         command += " --steer"
     return (

@@ -18,13 +18,7 @@ from tbhbdev.agent.run_host import execution, intake
 from tbhbdev.agent.run_host.state import RunInterruptedError
 
 
-def main(
-    arguments: list[str],
-    prog: str,
-    *,
-    claimed: bool = False,
-    build: str | None = None,
-) -> int:
+def main(arguments: list[str], prog: str, *, build: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument("name", nargs="?")
     parser.add_argument("request", nargs="?")
@@ -45,7 +39,7 @@ def main(
         with process_group.defer_signals():
             files = intake.files_for(args.name)
             refuse_started(files)
-            ownership.claim(files, claimed=claimed, owned=args.owned)
+            ownership.claim(files, owned=args.owned)
         # Anything that fails before this lock is held, including taking the
         # lock, belongs to a waiter and writes nothing: the records are the
         # run that holds the lock.

@@ -40,16 +40,9 @@ def verify(files: RunFiles) -> None:
         raise RunExistsError(message)
 
 
-def claim(
-    files: RunFiles,
-    *,
-    claimed: bool = False,
-    owned: bool = False,
-) -> None:
+def claim(files: RunFiles, *, owned: bool = False) -> None:
     if owned:
         verify(files)
-        return
-    if claimed:
         return
     try:
         descriptor = os.open(

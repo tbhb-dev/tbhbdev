@@ -450,17 +450,11 @@ def test_late_temporary_cleanup_keeps_finished_records(
     assert run.files.path("log").read_text() == build_info.line() + "\nharness log\n"
 
 
-@pytest.mark.parametrize("claimed", [False, True])
-def test_main_claims_owner_before_loading(
-    monkeypatch: pytest.MonkeyPatch,
-    claimed: bool,
-) -> None:
+def test_main_claims_owner_before_loading(monkeypatch: pytest.MonkeyPatch) -> None:
     files = runfiles.RunFiles(
         runfiles.state_home(Path.home()) / "tbhbdev/agent-runs", "example"
     )
 
-    if claimed:
-        files.write("owner", "host\n")
     calls: list[bool] = []
 
     def load(_args: object, _temporary: Path) -> tuple[state.Run, str]:
@@ -471,7 +465,7 @@ def test_main_claims_owner_before_loading(
         raise Invalid(message)
 
     monkeypatch.setattr(host_intake, "load", load)
-    assert host_dispatcher.main(["example"], "run-host", claimed=claimed) == 1
+    assert host_dispatcher.main(["example"], "agent run") == 1
     assert calls == [True]
 
 
