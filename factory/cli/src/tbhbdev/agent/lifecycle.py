@@ -4,7 +4,9 @@ import json
 import time
 from contextlib import suppress
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+from tenacity import Retrying, retry_if_result, wait_fixed
 
 from tbhbdev.agent import process_group, runfiles, transport
 from tbhbdev.agent.decisions import run_state
@@ -113,10 +115,11 @@ def wait(
     sleep: Callable[[float], None] | None = None,
 ) -> int:
     monotonic = monotonic or time.monotonic
-    sleep = sleep or time.sleep
     unreachable = 240
-    failed_since = None
-    while True:
+    failed_since: float | None = None
+
+    def probe() -> int | None:
+        nonlocal failed_since
         attempt = monotonic()
         timeout = (
             unreachable
@@ -159,7 +162,14 @@ def wait(
             if result is not None:
                 _report_finished(run, reading)
                 return result
-        sleep(30)
+        return None
+
+    status = Retrying(
+        sleep=sleep or time.sleep,
+        retry=retry_if_result(lambda status: status is None),
+        wait=wait_fixed(30),
+    )(probe)
+    return cast("int", status)
 
 
 def process_lost(settings: Settings, run: Run, reading: transport.Reading) -> bool:

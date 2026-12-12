@@ -3,9 +3,16 @@
 """Read the pull request, its repository rules and its merge queue from GitHub."""
 
 import json
-import time
 from typing import cast
 from urllib.parse import quote
+
+from tenacity import (
+    RetryError,
+    Retrying,
+    retry_if_result,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 from tbhbdev.identity.commit.policy import AGENT_EMAIL
 from tbhbdev.identity.models import SLUGS
@@ -163,12 +170,14 @@ def pull_commits(request: PullRequest, target: str, number: int) -> list[object]
 def verify_head(
     number: int, expected: str | None
 ) -> tuple[PullRequest, str, list[object]]:
-    request = fetch(number)
-    for delay in (0.5, 1, 2):
-        if request.mergeable != "UNKNOWN":
-            break
-        time.sleep(delay)
-        request = fetch(number)
+    try:
+        request = Retrying(
+            retry=retry_if_result(lambda pull: pull.mergeable == "UNKNOWN"),
+            stop=stop_after_attempt(4),
+            wait=wait_exponential(multiplier=0.5),
+        )(fetch, number)
+    except RetryError as error:
+        request = cast("PullRequest", error.last_attempt.result())
     prefix = f"not merging PR #{number}: "
     if reasons := refusals(request) or approval_reasons(request, expected):
         error = prefix + "; ".join(reasons)

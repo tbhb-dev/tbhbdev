@@ -40,7 +40,10 @@ cli_py_library(
     srcs = ["lock.py"],
     imports = ["../../.."],
     visibility = ["//factory/cli:__subpackages__"],
-    deps = ["//factory/cli/src/tbhbdev/install:model"],
+    deps = [
+        "//factory/cli/src/tbhbdev/install:model",
+        "@cli_pip//tenacity",
+    ],
 )
 
 cli_py_library(

@@ -3,6 +3,8 @@
 import time
 from typing import TYPE_CHECKING
 
+from tenacity import Retrying, retry_if_result, wait_fixed
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -21,9 +23,10 @@ def until(
     least once even when the deadline has passed. The clock defaults to `time`.
     """
     monotonic = monotonic or time.monotonic
-    sleep = sleep or time.sleep
-    while not condition():
-        if monotonic() >= deadline:
-            return False
-        sleep(interval)
-    return True
+    return Retrying(
+        sleep=sleep or time.sleep,
+        retry=retry_if_result(lambda ready: not ready),
+        wait=wait_fixed(interval),
+        stop=lambda _: monotonic() >= deadline,
+        retry_error_callback=lambda _: False,
+    )(condition)

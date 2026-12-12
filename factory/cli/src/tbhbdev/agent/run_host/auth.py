@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import subprocess  # nosec B404
 
+from tenacity import Retrying, retry_if_exception_type
+
 from tbhbdev.agent import credentials, process_group, runfiles
 from tbhbdev.agent.model import Harness
 from tbhbdev.agent.run_host.paths import planned_paths
@@ -18,15 +20,22 @@ if TYPE_CHECKING:
 
 def claim_recovery_dir(parent: Path, name: str, instant: datetime) -> Path:
     """Create a private directory under PARENT stamped at INSTANT or later."""
-    while True:
+
+    def claim() -> Path:
+        nonlocal instant
         stamp = instant.strftime("%Y%m%dT%H%M%S.%fZ")
         directory = parent / f"{name}-{stamp}"
         try:
             directory.mkdir(mode=0o700)
         except FileExistsError:
             instant += timedelta(microseconds=1)
-        else:
-            return directory
+            raise
+        return directory
+
+    return Retrying(
+        sleep=lambda _: None,
+        retry=retry_if_exception_type(FileExistsError),
+    )(claim)
 
 
 def recover_auth(run: Run, destination: Path) -> Path:

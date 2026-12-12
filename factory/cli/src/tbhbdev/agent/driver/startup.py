@@ -1,7 +1,9 @@
 """Observe a remote launch and unwind unconfirmed startup."""
 
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+from tenacity import Retrying, retry_if_result, wait_fixed
 
 from tbhbdev.agent import shims, transport
 from tbhbdev.agent.cleanup import clean
@@ -61,9 +63,10 @@ def poll_launch(
     sleep: Callable[[float], None] | None = None,
 ) -> int:
     monotonic = monotonic or time.monotonic
-    sleep = sleep or time.sleep
     poll_deadline = deadline
-    while True:
+
+    def probe() -> int | None:
+        nonlocal poll_deadline
         reading = transport.read(
             settings,
             run.host,
@@ -92,7 +95,14 @@ def poll_launch(
             return 0
         if action == "deadline":
             return unconfirmed(settings, run, reading.phase)
-        sleep(0.5)
+        return None
+
+    status = Retrying(
+        sleep=sleep or time.sleep,
+        retry=retry_if_result(lambda status: status is None),
+        wait=wait_fixed(0.5),
+    )(probe)
+    return cast("int", status)
 
 
 def unconfirmed(settings: Settings, run: Run, phase: str) -> int:

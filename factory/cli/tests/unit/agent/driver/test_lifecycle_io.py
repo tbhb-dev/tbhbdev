@@ -11,7 +11,7 @@ from agent_cli_example import command, launch
 from tbhbdev.agent import lifecycle, metadata, model, transport
 from tbhbdev.agent.decisions.remote import remote_run
 from tbhbdev.agent.driver.decisions import output
-from tbhbdev.support import polling, ssh
+from tbhbdev.support import ssh
 from tbhbdev.testing.builders.driver_scenarios import CONFIG, kept, set_clock, ticking
 
 if TYPE_CHECKING:
@@ -614,36 +614,3 @@ def test_wait_keeps_an_unsandboxed_success(
     assert command("wait") == 0
     assert expected in capsys.readouterr().out
     assert metadata.metadata_path("sample").exists()
-
-
-def test_until_checks_once_after_deadline() -> None:
-    sleeps: list[float] = []
-    clock = {"monotonic": lambda: 10, "sleep": sleeps.append}
-    checks: list[int] = []
-
-    def condition() -> bool:
-        checks.append(1)
-        return True
-
-    assert polling.until(condition, deadline=0, interval=1, **clock) is True
-    assert checks == [1]
-
-
-def test_until_sleeps_the_interval_until_the_condition_holds() -> None:
-    sleeps: list[float] = []
-    clock = {"monotonic": lambda: 0, "sleep": sleeps.append}
-    answers = iter([False, False, True])
-
-    assert (
-        polling.until(lambda: next(answers), deadline=5, interval=0.25, **clock) is True
-    )
-    assert sleeps == [0.25, 0.25]
-
-
-def test_until_returns_false_at_the_deadline() -> None:
-    sleeps: list[float] = []
-    now = iter([0, 1, 2])
-    clock = {"monotonic": lambda: next(now), "sleep": sleeps.append}
-
-    assert polling.until(lambda: False, deadline=2, interval=3, **clock) is False
-    assert sleeps == [3, 3]

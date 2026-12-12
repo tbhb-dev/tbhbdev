@@ -190,7 +190,7 @@ def test_stop_bazel_validates_the_process_and_bounds_the_wait(
     assert bazel_servers.stop(base, server) == result
     assert sent.call_count == int(state == "running")
     assert closed.call_count == int(state in {"running", "reused while opening"})
-    assert pauses.call_count == (10 if state == "running" else 0)
+    assert pauses.call_count == (9 if state == "running" else 0)
 
 
 def test_discovery_refuses_unconfirmed_server_metadata(

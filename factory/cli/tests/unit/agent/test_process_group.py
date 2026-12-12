@@ -550,10 +550,6 @@ def test_stop_grace_deadline_and_signal_order(
     monkeypatch: pytest.MonkeyPatch, released: bool
 ) -> None:
     events: list[object] = []
-    ticks = iter((10, 10.1, 10.5, 10.6))
-
-    def clock() -> float:
-        return next(ticks)
 
     def alive(group: int) -> bool:
         assert group == 23
@@ -568,7 +564,7 @@ def test_stop_grace_deadline_and_signal_order(
         assert group == 23
         events.append(number)
 
-    monkeypatch.setattr(time, "monotonic", clock)
+    monkeypatch.setattr(time, "monotonic", lambda: 10.5 if "sleep" in events else 10)
     monkeypatch.setattr(time, "sleep", pause)
     monkeypatch.setattr(groups, "alive", alive)
     monkeypatch.setattr(os, "killpg", signal_group)
@@ -724,16 +720,13 @@ def test_permission_denial_never_means_stopped(
 
     monkeypatch.setattr(os, "killpg", denied)
     monkeypatch.setattr(time, "sleep", constant(None))
-    ticks = iter((10, 11, 12, 13))
-    monkeypatch.setattr(time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(time, "monotonic", lambda: float(len(signals)))
     assert groups.alive(23) is True
     assert groups.stop_started(23, 0) is False
     assert signal.SIGKILL in signals
 
 
 def test_sigkill_must_be_verified(monkeypatch: pytest.MonkeyPatch) -> None:
-    ticks = iter((10, 11, 12, 12.1, 12.2))
-    monkeypatch.setattr(time, "monotonic", lambda: next(ticks))
     monkeypatch.setattr(groups, "alive", constant(value=True))
     signals: list[tuple[int, int]] = []
     sleeps: list[float] = []
@@ -749,6 +742,7 @@ def test_sigkill_must_be_verified(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(os, "killpg", send)
     monkeypatch.setattr(time, "sleep", pause)
+    monkeypatch.setattr(time, "monotonic", lambda: 10.2 if sleeps else 10)
     assert groups.stop_started(23, 0) is False
     assert signals == [(23, signal.SIGTERM), (23, signal.SIGKILL)]
     assert sleeps == [0.02]
@@ -801,8 +795,7 @@ def test_reap_continues_after_permission_denial(
         reaped.append(True)
 
     monkeypatch.setattr(os, "killpg", send)
-    ticks = iter((0, 0, 0, 0.2))
-    monkeypatch.setattr(time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(time, "monotonic", lambda: len(reaped) * 0.2)
     assert groups.stop_started(23, 0, poll, reports.append) is True
     assert signals == [signal.SIGTERM, 0, signal.SIGKILL, 0]
     assert reaped == [True, True]

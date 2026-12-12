@@ -5,8 +5,9 @@
 import argparse
 import datetime as dt
 import sys
-import time
-from typing import TYPE_CHECKING, cast
+from typing import cast
+
+from tenacity import Retrying, retry_if_result, stop_after_attempt, wait_fixed
 
 from tbhbdev.pull_request import github as pr_github
 from tbhbdev.pull_request import tools as pr_tools
@@ -15,9 +16,6 @@ from tbhbdev.pull_request.run_results import failures, in_progress, job_is_stale
 from tbhbdev.pull_request.tools import GH
 lazy from tbhbdev.support.json import JSON
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
 CANCEL_POLLS = 12
 CANCEL_PAUSE = 5.0
 
@@ -25,11 +23,6 @@ CANCEL_PAUSE = 5.0
 def utcnow() -> dt.datetime:
     """The current time in UTC."""
     return dt.datetime.now(dt.UTC)
-
-
-def pause(seconds: float, *, sleep: Callable[[float], None] = time.sleep) -> None:
-    """Sleep between polls of a cancelled run; ``sleep`` is the clock to wait on."""
-    sleep(seconds)
 
 
 def run_view(run_id: object, field: str) -> JSON:
@@ -66,12 +59,17 @@ def stuck_job(run_id: object) -> bool:
 
 def finished_as(run_id: object) -> str | None:
     """The run's conclusion once it completes within the bounded polls, else None."""
-    for _ in range(CANCEL_POLLS):
+
+    def conclusion() -> str | None:
         view = run_view(run_id, "status,conclusion")
-        if view["status"] == "completed":
-            return str(view["conclusion"])
-        pause(CANCEL_PAUSE)
-    return None
+        return str(view["conclusion"]) if view["status"] == "completed" else None
+
+    return Retrying(
+        retry=retry_if_result(lambda outcome: outcome is None),
+        stop=stop_after_attempt(CANCEL_POLLS),
+        wait=wait_fixed(CANCEL_PAUSE),
+        retry_error_callback=lambda _: None,
+    )(conclusion)
 
 
 def run_numbers(run_id: object) -> list[object]:

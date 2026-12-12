@@ -2,8 +2,9 @@
 
 import subprocess  # nosec B404
 import sys
-import time
 from pathlib import Path
+
+from tenacity import Retrying, retry_if_result, wait_fixed
 
 
 def run(argv: list[str], interval: float) -> int:
@@ -14,15 +15,20 @@ def run(argv: list[str], interval: float) -> int:
     this prints one line whenever that install changed.
     """
     live = Path.home() / ".local/bin/tbhbdev"
-    running = live.resolve()
-    while True:
-        if not running.is_file():
+    running: Path | None = None
+
+    def run_pass() -> int:
+        nonlocal running
+        latest = live.resolve()
+        if running is not None and latest != running:
+            print(f"supervise: reload {running} -> {latest}", file=sys.stderr)
+        running = latest
+        if not latest.is_file():
             print(f"supervise: no install at {live}", file=sys.stderr)
             return 1
-        status = subprocess.run([live, *argv], check=False).returncode  # nosec B603
-        if status:
-            return status
-        time.sleep(interval)
-        if (latest := live.resolve()) != running:
-            print(f"supervise: reload {running} -> {latest}", file=sys.stderr)
-            running = latest
+        return subprocess.run([live, *argv], check=False).returncode  # nosec B603
+
+    return Retrying(
+        retry=retry_if_result(lambda status: status == 0),
+        wait=wait_fixed(interval),
+    )(run_pass)

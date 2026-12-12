@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tenacity import Retrying, retry_if_result, stop_after_attempt, wait_fixed
+
 from tbhbdev.agent import process_group, runfiles
 from tbhbdev.agent.model import Invalid
 from tbhbdev.support import host_tools, polling
@@ -227,11 +229,13 @@ def stop(base: Path, server: Server) -> str:
         return "exit_code=0"
     except PermissionError:
         return "permission denied"
-    for _ in range(10):
-        if process_group.leader_start(server.pid) != server.started:
-            return "exit_code=0"
-        time.sleep(0.02)
-    return "server alive"
+    stopped = Retrying(
+        retry=retry_if_result(lambda exited: not exited),
+        stop=stop_after_attempt(10),
+        wait=wait_fixed(0.02),
+        retry_error_callback=lambda _: False,
+    )(lambda: process_group.leader_start(server.pid) != server.started)
+    return "exit_code=0" if stopped else "server alive"
 
 
 def _alive(procs: list[tuple[int, str]]) -> list[tuple[int, str]]:

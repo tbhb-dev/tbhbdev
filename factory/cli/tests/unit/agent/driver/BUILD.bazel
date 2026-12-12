@@ -157,7 +157,6 @@ cli_py_test(
         "//factory/cli/src/tbhbdev/agent:transport",
         "//factory/cli/src/tbhbdev/agent/decisions/remote:remote_run",
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
-        "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/src/tbhbdev/support:ssh",
         "//factory/cli/src/tbhbdev/testing/builders:driver_scenarios",
         "//factory/cli/tests:agent_cli_example",

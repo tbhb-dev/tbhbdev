@@ -57,6 +57,23 @@ def test_cleanup_deletes_only_the_recorded_base_and_its_links(
     assert "bazel cleanup: freed" in run.files.path("log").read_text()
 
 
+def test_remove_owned_dir_stops_after_three_incomplete_attempts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "base"
+    base.mkdir()
+    attempts: list[str] = []
+
+    def incomplete(path: str, **_options: object) -> None:
+        attempts.append(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(shutil, "rmtree", incomplete)
+        assert not host_bazel_cache.remove_owned_dir(tmp_path, base)
+    assert attempts == [base.name] * 3
+    assert base.is_dir()
+
+
 def test_space_reads_statvfs(tmp_path: Path) -> None:
     fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -88,12 +105,11 @@ def test_cleanup_refuses_a_symlinked_ancestor(tmp_path: Path) -> None:
     run, prepared = bazel_run(tmp_path)
     base = prepared.bases[0]
     victim = tmp_path / "victim"
-    (victim / "_bazel_x").mkdir(parents=True)
-    victim_base = victim / base.parent.name / base.name
+    cache = base.parent.parent
+    victim_base = victim / base.relative_to(cache)
     victim_base.mkdir(parents=True)
-    (run.home / ".cache").symlink_to(victim)
-    (victim / "bazel").mkdir()
-    (victim / "bazel" / base.parent.name).symlink_to(victim / base.parent.name)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.symlink_to(victim)
     assert stop_and_clean(run, prepared)["bases"] == 0
     assert victim_base.is_dir()
     assert "refused" in run.files.path("log").read_text()

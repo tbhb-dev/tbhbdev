@@ -68,6 +68,7 @@ manifest:
     rpds: rpds_py
     six: six
     sortedcontainers: sortedcontainers
+    tenacity: tenacity
     time_machine: time_machine
     tomlkit: tomlkit
     truststore: truststore
@@ -78,4 +79,4 @@ manifest:
     yaml: pyyaml
   pip_repository:
     name: cli_pip
-integrity: e83dbd5abab2f047dd8f5bca55ac842c10ec729d2ec40b325e24104ab0032dc7
+integrity: 2a9699fbcec5f26e4f3371fb15da7ebd05ebca1d42524472e0fa157f2c7c82d0

@@ -7,6 +7,8 @@ import time
 from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING
 
+from tenacity import Retrying, retry_if_result
+
 from tbhbdev.install.model import PROG, InstallError
 
 if TYPE_CHECKING:
@@ -78,18 +80,22 @@ def break_stale(lock: Path) -> bool:
 def hooks_lock(hooks: Path, timeout: int) -> Generator[None]:
     """Hold the hooks directory's install lock."""
     lock = hooks / LOCK
-    tenths = 0
-    while not try_mkdir(lock):
-        if break_stale(lock):
-            continue
-        if tenths >= timeout * 10:
-            message = (
-                f"could not take {lock} within {timeout}s; if no other install "
-                "is running, remove it"
-            )
-            raise InstallError(message)
-        time.sleep(0.1)
-        tenths += 1
+    # Clearing a stale lock earns an immediate attempt without using the wait budget.
+    acquired = Retrying(
+        sleep=lambda delay: time.sleep(delay) if delay else None,
+        retry=retry_if_result(lambda owned: not owned),
+        wait=lambda _: 0 if break_stale(lock) else 0.1,
+        stop=lambda state: (
+            state.upcoming_sleep > 0 and round(state.idle_for * 10) >= timeout * 10
+        ),
+        retry_error_callback=lambda _: False,
+    )(try_mkdir, lock)
+    if not acquired:
+        message = (
+            f"could not take {lock} within {timeout}s; if no other install "
+            "is running, remove it"
+        )
+        raise InstallError(message)
     try:
         (lock / PID).write_text(f"{os.getpid()}\n")
         yield

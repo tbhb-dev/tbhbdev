@@ -1,7 +1,6 @@
 """Host orchestration with fake credentials and disposable launch processes."""
 
 import dataclasses
-import getpass
 import hashlib
 import os
 import subprocess
@@ -94,7 +93,7 @@ def bazel_base(run: state.Run, worktree: Path) -> Path:
     name = hashlib.md5(
         os.path.realpath(worktree).encode(), usedforsecurity=False
     ).hexdigest()
-    return run.home / ".cache/bazel" / f"_bazel_{getpass.getuser()}" / name
+    return host_bazel_cache.account_cache_root(run.home) / name
 
 
 class HostRuntime:

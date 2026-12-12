@@ -85,6 +85,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/support:json",
         "//factory/cli/src/tbhbdev/support:tools",
         "//factory/cli/src/tbhbdev/support/github:graphql",
+        "@cli_pip//tenacity",
     ],
 )
 

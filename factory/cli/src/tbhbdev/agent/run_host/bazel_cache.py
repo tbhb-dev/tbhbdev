@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tenacity import Retrying, retry_if_result, stop_after_attempt
+
 from tbhbdev.agent import bazel_servers, process_group
 
 if TYPE_CHECKING:
@@ -167,10 +169,16 @@ def _remove_base(parent_fd: int, name: str) -> None:
                 if _owned_dir(os.stat(target, dir_fd=parent_fd, follow_symlinks=False)):
                     os.chmod(target, 0o700, dir_fd=parent_fd)
 
-    for _attempt in range(3):
+    def removed() -> bool:
         shutil.rmtree(name, onexc=unlock, dir_fd=parent_fd)
-        if not _exists(parent_fd, name):
-            return
+        return not _exists(parent_fd, name)
+
+    Retrying(
+        sleep=lambda _: None,
+        retry=retry_if_result(lambda gone: not gone),
+        stop=stop_after_attempt(3),
+        retry_error_callback=lambda _: False,
+    )(removed)
 
 
 def _exists(parent_fd: int, name: str) -> bool:

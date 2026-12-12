@@ -320,6 +320,7 @@ cli_py_library(
         ":runfiles",
         "//factory/cli/src/tbhbdev/support:host_tools",
         "//factory/cli/src/tbhbdev/support:polling",
+        "@cli_pip//tenacity",
     ],
 )
 
@@ -503,6 +504,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/support:polling",
         "//factory/cli/src/tbhbdev/support:ssh",
+        "@cli_pip//tenacity",
     ],
 )
 

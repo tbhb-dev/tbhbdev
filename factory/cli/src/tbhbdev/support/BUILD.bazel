@@ -76,6 +76,7 @@ cli_py_library(
     srcs = ["polling.py"],
     imports = ["../.."],
     visibility = ["//factory/cli:__subpackages__"],
+    deps = ["@cli_pip//tenacity"],
 )
 
 cli_py_library(

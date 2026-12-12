@@ -380,6 +380,7 @@ cli_py_library(
         ":run_results",
         ":tools",
         "//factory/cli/src/tbhbdev/support:json",
+        "@cli_pip//tenacity",
     ],
 )
 

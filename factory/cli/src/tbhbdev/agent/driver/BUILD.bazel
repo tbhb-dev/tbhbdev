@@ -138,6 +138,7 @@ cli_py_library(
         "//factory/cli/src/tbhbdev/agent/driver/decisions:output",
         "//factory/cli/src/tbhbdev/agent/run_host:publication",
         "//factory/cli/src/tbhbdev/support:ssh",
+        "@cli_pip//tenacity",
     ],
 )
 

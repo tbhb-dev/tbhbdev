@@ -114,6 +114,7 @@ modules_mapping(
         "@cli_pip//pytest:whl",
         "@cli_pip//pytest_mock:whl",
         "@cli_pip//pyyaml:whl",
+        "@cli_pip//tenacity:whl",
         "@cli_pip//time_machine:whl",
         "@cli_pip//tomlkit:whl",
     ],

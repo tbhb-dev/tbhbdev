@@ -5,6 +5,7 @@
 
 import datetime as dt
 import json
+import time
 from typing import cast
 
 import pytest
@@ -189,7 +190,7 @@ class Stuck:
             pr_github, "invoke_gh", autospec=True, side_effect=self.invoke
         )
         mocker.patch.object(
-            pr_rerun, "pause", autospec=True, side_effect=self.pauses.append
+            time, "sleep", autospec=True, side_effect=self.pauses.append
         )
 
     def head(self, _number: int) -> str:
@@ -401,7 +402,7 @@ def test_rerun_stuck_refuses_when_the_cancel_never_completes(
     assert run_main("rerun", "45", "--stuck") == 1
     assert "did not finish cancelling" in capsys.readouterr().err
     assert scene.invoked == [["run", "cancel", "7"]]
-    assert len(scene.pauses) == pr_rerun.CANCEL_POLLS
+    assert scene.pauses == [pr_rerun.CANCEL_PAUSE] * (pr_rerun.CANCEL_POLLS - 1)
 
 
 def test_rerun_stuck_reports_an_unreadable_pull_request(world: World) -> None:
@@ -419,12 +420,6 @@ def test_run_view_reports_an_unreadable_run(world: World) -> None:
 def test_run_view_returns_the_mapping_gh_prints(world: World) -> None:
     world.fake("gh", stdout='{"jobs": []}')
     assert pr_rerun.run_view(7, "jobs") == {"jobs": []}
-
-
-def test_pause_sleeps() -> None:
-    slept: list[float] = []
-    pr_rerun.pause(2.5, sleep=slept.append)
-    assert slept == [2.5]
 
 
 def test_utcnow_is_timezone_aware() -> None:
