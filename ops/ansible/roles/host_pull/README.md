@@ -10,6 +10,14 @@ A run appends one JSON line to `/var/log/host-pull/host-pull.jsonl` with these f
 
 `host_pull_check` defaults to true, so first runs report drift and leave the host unchanged. A render step delivers the vars file. This role doesn't write it.
 
+## Linux bootstrap
+
+Run `playbooks/host-pull-linux.yml` with the controller inventory and limit it to the hosts to enroll. Provide the release public key and the path to each host's rendered vars. Set `host_pull_ref: candidate` for the Linux canary and use the default `stable` for the other hosts. Switch `host_pull_check` to false after checking the drift report.
+
+The operations account needs sudo for bootstrap and working Git, GnuPG, and `flock`. On Ubuntu, provide `ansible-pull` on the system service's path and the existing agent and harness variables in the host's vars file. On storage hosts, bootstrap builds an isolated Ansible environment on the interpreter installed by `nas_python`. The timer uses that interpreter for the Git checkout and the local play.
+
+The Linux entry play gathers facts on storage. On Ubuntu it converges the agent account, its settings schedule, and the harness. Shared services stay on the controller.
+
 ## macOS bootstrap
 
 Provision the agent workspace and signing tools before running `playbooks/host-pull-macos.yml` as `ops`. Bootstrap needs the release public key and the path to the Mac's own rendered vars. The Mac needs passwordless sudo for `ops` and working `git`, `gpg`, and `ansible-pull` binaries on the daemon's path. The single-host inventory uses the Mac's short hostname to match `ansible-pull`'s host limit.

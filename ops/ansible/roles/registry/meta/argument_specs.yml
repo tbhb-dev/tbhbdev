@@ -6,8 +6,8 @@ argument_specs:
       - >-
         Installs the pinned Compose plugin, renders the registry config, access rules, Tailscale
         serve file and Compose project under one directory, and starts it. The registry keeps
-        its own certificate from a weekly DNS-01 renewal. The role holds no secret: the caller
-        passes each from the vault.
+        its own certificate from a weekly DNS-01 renewal scheduled by a systemd timer.
+        The caller passes each secret from the vault.
     options:
       registry_dir:
         type: path
@@ -106,10 +106,9 @@ argument_specs:
         type: str
         required: false
         default: "0"
-        choices: ["0", "1", "2", "3", "4", "5", "6"]
-        description: Weekday of the renewal timer, from 0 for Sunday to 6 for Saturday.
+        description: Weekday of the certificate renewal, from 0 (Sunday) through 6 (Saturday). 7 also means Sunday.
       registry_renew_hour:
-        type: int
+        type: str
         required: false
-        default: 3
-        description: Hour of the renewal timer in local time, from 0 to 23.
+        default: "3"
+        description: Local hour of the certificate renewal, from 0 through 23.

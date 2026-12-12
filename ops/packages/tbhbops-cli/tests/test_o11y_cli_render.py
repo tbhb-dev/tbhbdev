@@ -540,6 +540,38 @@ def test_disabled_sidecar_keeps_later_config_directories() -> None:
     assert "O11Y_CONFIG_Z" in targets(fs)
 
 
+def test_render_settings_job_alert_rules(tmp_path: Path) -> None:
+    source = o11y_source(tmp_path)
+    output = tmp_path / "rendered"
+    assert render_run(filesystem.LocalFilesystem(), source=source, output=output) == (
+        0,
+        "",
+        "",
+    )
+    rules = yaml.safe_load(next(output.rglob("alerting/rules.yaml")).read_text())
+    [group] = [group for group in rules["groups"] if group["name"] == "settings-job"]
+    fault, silence = group["rules"]
+    assert [fault["uid"], silence["uid"]] == [
+        "settings-memory-fault",
+        "settings-job-silent",
+    ]
+    for rule, limit in ((fault, 1), (silence, 0)):
+        assert rule["noDataState"] == "OK"
+        assert "notification_settings" not in rule
+        assert rule["labels"]["service"] == "settings-job"
+        query, threshold = rule["data"]
+        assert query["datasourceUid"] == "loki"
+        assert query["model"]["queryType"] == "instant"
+        assert "label_format host_name=host" in query["model"]["expr"]
+        assert threshold["refId"] == rule["condition"]
+        assert threshold["model"]["expression"] == query["refId"]
+        assert threshold["model"]["conditions"] == [
+            {"evaluator": {"type": "gt", "params": [limit]}}
+        ]
+    assert 'fresh!="unknown"' in fault["data"][0]["model"]["expr"]
+    assert "unless on (host_name)" in silence["data"][0]["model"]["expr"]
+
+
 def test_default_release_bytes(tmp_path: Path) -> None:
     source = o11y_source(tmp_path)
     output = tmp_path / "rendered"
@@ -558,7 +590,7 @@ def test_default_release_bytes(tmp_path: Path) -> None:
     }
     # Snapshot of all rendered bytes and filenames.
     assert hashlib.sha256(model.manifest(files).encode()).hexdigest() == (
-        "e23097c8069665eb75ff99566652102c1ac12f7de4df0a4b5e6743d8b9014e6a"
+        "e22dca4da2e2d72b31fdb6b93017c75349bcad896ad9a0bd49ddd1878e02d05c"
     )
 
 

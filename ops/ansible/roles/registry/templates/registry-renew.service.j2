@@ -7,4 +7,4 @@ RequiresMountsFor="{{ registry_dir }}"
 
 [Service]
 Type=oneshot
-ExecStart="{{ registry_dir }}/renew.sh"
+ExecStart="{{ registry_dir | replace('%', '%%') }}/renew.sh"

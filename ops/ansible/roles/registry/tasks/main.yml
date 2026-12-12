@@ -5,6 +5,13 @@
     quiet: true
   when: registry_read_only | bool
 
+- name: Check the weekly renewal schedule
+  ansible.builtin.assert:
+    that:
+      - (registry_renew_weekday | string) is match('^[0-7]$')
+      - (registry_renew_hour | string) is match('^(0?[0-9]|1[0-9]|2[0-3])$')
+    quiet: true
+
 - name: Install the Compose plugin
   ansible.builtin.get_url:
     url: >-
@@ -108,7 +115,7 @@
 
 - name: Install the certificate renewal units
   ansible.builtin.template:
-    src: "{{ role_path }}/../../../apps/registry/{{ item }}.j2"
+    src: "{{ item }}.j2"
     dest: "/etc/systemd/system/{{ item }}"
     owner: root
     group: root
@@ -116,7 +123,7 @@
   loop: [registry-renew.service, registry-renew.timer]
   register: registry_renew_units
 
-- name: Enable and start the weekly certificate renewal timer
+- name: Enable and start the certificate renewal timer
   ansible.builtin.systemd_service:
     name: registry-renew.timer
     daemon_reload: "{{ registry_renew_units.changed }}"
