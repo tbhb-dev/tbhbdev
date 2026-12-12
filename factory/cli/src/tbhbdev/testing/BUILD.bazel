@@ -21,6 +21,14 @@ cli_py_library(
 )
 
 cli_py_library(
+    name = "ci_workflow",
+    srcs = ["ci_workflow.py"],
+    imports = ["../.."],
+    visibility = ["//factory/cli/tests:__subpackages__"],
+    deps = ["@cli_pip//pyyaml"],
+)
+
+cli_py_library(
     name = "cue",
     srcs = ["cue.py"],
     imports = ["../.."],
