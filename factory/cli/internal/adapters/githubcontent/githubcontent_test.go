@@ -312,16 +312,20 @@ func (l live) Target(ctx context.Context, reference ref.Ref) (write.Target, erro
 func newSender(t *testing.T, srv *rig, audit io.Writer) write.Sender {
 	t.Helper()
 
+	return newKindSender(t, srv, audit, ref.Issue)
+}
+
+func newKindSender(t *testing.T, srv *rig, audit io.Writer, name ref.KindName) write.Sender {
+	t.Helper()
+
 	var registry kind.Registry
 
-	for _, name := range []string{string(ref.Issue), commentKind} {
-		err := registry.Register(kind.Kind{
-			Name: name, Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
-			Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
+	err := registry.Register(kind.Kind{
+		Name: string(name), Schema: nil, Validate: func(kind.Subject) []kind.Finding { return nil },
+		Lint: kind.LintProfile{ValePath: "", ValeSection: "", CSpell: false, Rumdl: false},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	pass := contenttest.Pass{}
@@ -405,6 +409,68 @@ func TestSendIssueKeepsFrontMatterAndDropsOnlyTheTitle(t *testing.T) {
 	}
 }
 
+func TestSendPullRequestWritesChooseTheirOperation(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		kind ref.KindName
+		want string
+	}{
+		{ref.PullTitle, "{\"title\":\"New title\"}\n"},
+		{ref.Pull, "{\"title\":\"New title\",\"body\":\"new text\\n\"}\n"},
+	} {
+		srv := newRig(t, http.StatusOK, issue("old", "3"), issue("old", "3"), issue("old", "3"))
+		sender := newKindSender(t, srv, io.Discard, row.kind)
+
+		body := "# New title\n\nnew text\n"
+		reference := ref.Ref{
+			Kind: row.kind, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 7,
+		}
+
+		_, err := sender.Send(
+			t.Context(),
+			reference,
+			edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
+			write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if sent := srv.sentSnapshot()[pullKey]; sent != row.want {
+			t.Errorf("%s sent %q, want %q", row.kind, sent, row.want)
+		}
+	}
+}
+
+func TestSendNewPullRequestOpensItFromTheCourierBranches(t *testing.T) {
+	t.Parallel()
+
+	srv := newRig(t, http.StatusOK)
+	sender := newKindSender(t, srv, io.Discard, ref.Pull)
+	sender.Transport = githubcontent.Courier{Client: srv.client, Head: "topic", Base: "main"}
+
+	body := "# New title\n\nnew text\n"
+	reference := ref.Ref{
+		Kind: ref.Pull, Repo: ref.Repo{Owner: "o", Name: "n"}, ID: "", Commit: "", Path: "", Number: 0,
+	}
+
+	_, err := sender.Send(
+		t.Context(),
+		reference,
+		edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil},
+		write.ApplyOptions{Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "{\"title\":\"New title\",\"head\":\"topic\",\"base\":\"main\",\"body\":\"new text\\n\"}\n"
+	if sent := srv.sentSnapshot()["POST /repos/o/n/pulls"]; sent != want {
+		t.Errorf("sent %q, want %q", sent, want)
+	}
+}
+
 func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
 	t.Parallel()
 
@@ -415,7 +481,7 @@ func TestSendCommentPostsTheWholeBodyAsAComment(t *testing.T) {
 	body := "# Heading\n\ntext\n"
 	patch := edit.Patch{Title: nil, Body: &body, Record: nil, Meta: nil, Sections: nil}
 
-	_, err := newSender(t, srv, io.Discard).Send(t.Context(), reference, patch, write.ApplyOptions{
+	_, err := newKindSender(t, srv, io.Discard, commentKind).Send(t.Context(), reference, patch, write.ApplyOptions{
 		Expect: write.Expect{Version: nil, Digest: [32]byte{}}, LockHeld: false,
 	})
 	if err != nil {

@@ -19,7 +19,11 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/content/doc"
 )
 
-const generatedKey = "Generated-by"
+const (
+	generatedKey = "Generated-by"
+	// OpenedKey is the key of the line that names the opener of a pull request.
+	OpenedKey = "Opened-by"
+)
 
 // ErrDraftTrailer reports a draft that holds an attribution trailer. Only the
 // stage writes trailers, from the live facts.
@@ -86,12 +90,15 @@ func Apply(ctx context.Context, d *doc.Document, ports Ports) (*doc.Document, er
 }
 
 // merge keeps each value once, Generated-by over Assisted-by, and puts the
-// Generated-by lines first. Each value keeps the place of its first line.
+// Opened-by lines first, then the Generated-by lines. An Opened-by line keeps its value even when
+// another line has it. Each value keeps the place of its first line.
 func merge(trailers []Trailer) []Trailer {
 	merged := make([]Trailer, 0, len(trailers))
 
 	for _, next := range trailers {
-		found := slices.IndexFunc(merged, func(m Trailer) bool { return m.Value == next.Value })
+		found := slices.IndexFunc(merged, func(m Trailer) bool {
+			return m.Value == next.Value && m.Key != OpenedKey && next.Key != OpenedKey
+		})
 
 		switch {
 		case found < 0:
@@ -109,11 +116,14 @@ func merge(trailers []Trailer) []Trailer {
 }
 
 func rank(line Trailer) int {
-	if line.Key == generatedKey {
+	switch line.Key {
+	case OpenedKey:
 		return 0
+	case generatedKey:
+		return 1
+	default:
+		return 2
 	}
-
-	return 1
 }
 
 // paragraph appends line as a paragraph of its own. A final record block stays

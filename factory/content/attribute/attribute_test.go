@@ -119,6 +119,11 @@ func TestApply(t *testing.T) {
 			plain + "\nGenerated-by: " + build + "\nAssisted-by: " + review + "\n",
 		},
 		{
+			nil, live(trailer(gen, build), trailer("Opened-by", build)),
+			"opened-by goes first and keeps a value that generated-by uses", plain,
+			plain + "\nOpened-by: " + build + "\nGenerated-by: " + build + "\n",
+		},
+		{
 			nil, live(trailer(gen, build)), "trailers go before a final record block", withRecord,
 			plain + "\nGenerated-by: " + build + "\n\n" + record,
 		},
