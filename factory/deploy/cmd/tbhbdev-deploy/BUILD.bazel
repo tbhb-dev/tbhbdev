@@ -11,6 +11,7 @@ go_library(
     name = "tbhbdev-deploy_lib",
     srcs = [
         "agent.go",
+        "breakglass.go",
         "main.go",
         "promote.go",
     ],
@@ -28,6 +29,7 @@ go_test(
     name = "tbhbdev-deploy_test",
     srcs = [
         "agent_internal_test.go",
+        "breakglass_internal_test.go",
         "promote_internal_test.go",
     ],
     embed = [":tbhbdev-deploy_lib"],

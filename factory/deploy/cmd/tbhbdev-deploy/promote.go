@@ -59,13 +59,16 @@ func newPromoter(c promoteConfig) (*promoter, error) {
 }
 
 // promote writes the dqt lock from the newest releases, at most once per
-// releasesInterval, then the prd lock when
+// releasesInterval unless hold-dqt exists, then the prd lock when
 // dqt applied every image of its lock and nobody holds prd.
 func (p *promoter) promote() error {
 	return errors.Join(p.promoteDqt(), p.promotePrd())
 }
 
 func (p *promoter) promoteDqt() error {
+	if held, err := p.held("dqt"); held {
+		return err
+	}
 	if now := p.now(); !p.lastReleases.IsZero() && now.Sub(p.lastReleases) < releasesInterval {
 		return nil
 	}
@@ -108,10 +111,10 @@ func newestImage(releases []release, prefix string) (string, error) {
 	return "", fmt.Errorf("no release with tag prefix %s/v", prefix)
 }
 
-// held reports whether the hold-prd file exists, or the error that kept the
-// check from answering.
-func (p *promoter) held() (bool, error) {
-	_, err := os.Stat(filepath.Join(p.Dir, "hold-prd"))
+// held reports whether the environment's hold file exists, or the error that
+// kept the check from answering.
+func (p *promoter) held(environment string) (bool, error) {
+	_, err := os.Stat(filepath.Join(p.Dir, "hold-"+environment))
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -119,7 +122,7 @@ func (p *promoter) held() (bool, error) {
 }
 
 func (p *promoter) promotePrd() error {
-	if held, err := p.held(); held {
+	if held, err := p.held("prd"); held {
 		return err
 	}
 	data, err := os.ReadFile(filepath.Join(p.Dir, "dqt.json"))
@@ -142,7 +145,7 @@ func (p *promoter) promotePrd() error {
 	}
 	// The operator can create hold-prd while the applied request runs, so check
 	// again right before publishing.
-	if held, err := p.held(); held {
+	if held, err := p.held("prd"); held {
 		return err
 	}
 	return p.writeLock("prd", lock.Images)

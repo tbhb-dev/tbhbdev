@@ -27,7 +27,7 @@ Encode the lock's `payload` and `signature` as Base64 strings in a JSON object. 
 
 Run `tbhbdev-deploy promote CONFIG.json` on the machine that serves locks. It reads the newest release of each component once per two minutes, which keeps the releases-list requests under GitHub's limit of 60 unauthenticated requests per hour. It signs a `dqt` lock and writes it as `dqt.json` in `dir`. Point the `dqt` agent's `lock_url` at `http://LISTEN/dqt.json` and the `prd` agent's at `prd.json`. If a newest release has no `release-image.json` asset, promote refuses the release and doesn't write a lock until every release has one.
 
-Each 30-second pass writes `prd.json` after `applied_url`, the `dqt` agent's `GET /v1/applied`, shows a `passed` check for every image in `dqt.json`. A `hold-prd` file in `dir` freezes `prd.json`. Delete the file to continue promoting.
+Each 30-second pass writes `prd.json` after `applied_url`, the `dqt` agent's `GET /v1/applied`, shows a `passed` check for every image in `dqt.json`. A `hold-prd` file in `dir` freezes `prd.json`, and a `hold-dqt` file freezes `dqt.json`. Delete the file to continue promoting.
 
 | Field | Value |
 | --- | --- |
@@ -37,6 +37,10 @@ Each 30-second pass writes `prd.json` after `applied_url`, the `dqt` agent's `GE
 | `releases_url` | GitHub releases list of the repository, newest first, such as `.../releases?per_page=100`. |
 | `applied_url` | `GET /v1/applied` of the `dqt` agent. |
 | `components` | Component names and the release tag prefix of each, so `apps/api` matches `apps/api/v1.2.3`. |
+
+## Break-glass
+
+Run `tbhbdev-deploy break-glass CONFIG.json ENVIRONMENT COMPONENT IMAGE REASON` on the machine that serves locks, with the `promote` configuration. `ENVIRONMENT` is `dqt` or `prd`, `COMPONENT` is a key of `components`, and `IMAGE` is pinned with `@sha256:`. It signs a lock for that one component, creates `hold-ENVIRONMENT` so promote stops replacing the lock, and appends the time, operator, environment, component, image and reason to `break-glass.jsonl` in `dir`. It reads no releases list. Delete the hold after the backport. The [runbook](../../docs/runbooks/break-glass-deploy.md) has the steps.
 
 ```sh
 bazelisk test //factory/deploy/cmd/tbhbdev-deploy:tbhbdev-deploy_test
