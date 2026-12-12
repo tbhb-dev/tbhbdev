@@ -2,71 +2,87 @@
 - name: Check the pull inputs
   ansible.builtin.assert:
     that:
-      - ansible_facts.system == 'Linux'
+      - ansible_facts.system in ['Linux', 'Darwin']
       - host_pull_account is match('^[a-z_][a-z0-9_-]{0,31}$')
       - host_pull_ref is match('^[A-Za-z0-9._/-]+$')
       - host_pull_repo is match('^https://[A-Za-z0-9._/-]+$')
       - host_pull_playbook is match('^[A-Za-z0-9._/-]+$')
     quiet: true
 
+- name: Require the macOS refs, entry playbook, and service account
+  ansible.builtin.assert:
+    that:
+      - host_pull_account == 'ops'
+      - host_pull_ref in ['macos/candidate', 'macos/stable']
+      - host_pull_playbook == 'ops/ansible/playbooks/pull-macos.yml'
+    quiet: true
+  when: ansible_facts.system == 'Darwin'
+
 - name: Create the pull directories
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
     owner: "{{ host_pull_account }}"
-    group: "{{ host_pull_account }}"
+    group: "{{ 'wheel' if ansible_facts.system == 'Darwin' else host_pull_account }}"
     mode: "{{ item.mode }}"
   loop:
-    - {path: /var/lib/host-pull, mode: "0755"}
-    - {path: /var/lib/host-pull/gnupg, mode: "0700"}
+    - {path: "{{ host_pull_state_dir }}", mode: "0755"}
+    - {path: "{{ host_pull_state_dir }}/gnupg", mode: "0700"}
     - {path: /var/log/host-pull, mode: "0755"}
+
+- name: Create the macOS wrapper directory
+  ansible.builtin.file:
+    path: "{{ host_pull_wrapper_dir }}"
+    state: directory
+    owner: root
+    group: wheel
+    mode: "0755"
+  when: ansible_facts.system == 'Darwin'
 
 - name: Install the pull wrapper
   ansible.builtin.copy:
     src: host-pull.sh
-    dest: /usr/local/sbin/host-pull
+    dest: "{{ host_pull_wrapper_dir }}/host-pull"
     owner: root
-    group: root
+    group: "{{ 'wheel' if ansible_facts.system == 'Darwin' else 'root' }}"
     mode: "0755"
 
 - name: Install the release signing key
   ansible.builtin.copy:
     content: "{{ host_pull_signing_key }}"
-    dest: /var/lib/host-pull/release-signing-key.asc
+    dest: "{{ host_pull_state_dir }}/release-signing-key.asc"
     owner: "{{ host_pull_account }}"
-    group: "{{ host_pull_account }}"
+    group: "{{ 'wheel' if ansible_facts.system == 'Darwin' else host_pull_account }}"
     mode: "0644"
   register: host_pull_key
 
 - name: Look for the keyring
   ansible.builtin.stat:
-    path: /var/lib/host-pull/gnupg/pubring.kbx
+    path: "{{ host_pull_state_dir }}/gnupg/pubring.kbx"
   register: host_pull_keyring
 
 - name: Import the release signing key into the keyring
   become: true
   become_user: "{{ host_pull_account }}"
+  environment: "{{ {'PATH': host_pull_macos_path} if ansible_facts.system == 'Darwin' else {} }}"
   ansible.builtin.command:
-    argv: [gpg, --homedir, /var/lib/host-pull/gnupg, --import, /var/lib/host-pull/release-signing-key.asc]
+    argv:
+      - gpg
+      - --batch
+      - --homedir
+      - "{{ host_pull_state_dir }}/gnupg"
+      - --import
+      - "{{ host_pull_state_dir }}/release-signing-key.asc"
   when: not ansible_check_mode and (host_pull_key.changed or not host_pull_keyring.stat.exists)
   changed_when: true
 
-- name: Install the pull units
-  ansible.builtin.template:
-    src: "{{ item }}.j2"
-    dest: "/etc/systemd/system/{{ item }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop: [host-pull.service, host-pull.timer]
-  notify: Reload the host pull units
+- name: Install the Linux pull schedule
+  ansible.builtin.include_tasks: linux.yml
+  when: ansible_facts.system == 'Linux'
 
-- name: Load the changed pull units
-  ansible.builtin.meta: flush_handlers
-
-- name: Enable and start the pull timer
-  ansible.builtin.systemd_service:
-    name: host-pull.timer
-    enabled: true
-    state: started
-  when: not ansible_check_mode
+- name: Install the macOS pull schedule
+  ansible.builtin.include_tasks: "{{ role_path }}/../../tasks/launch-daemon.yml"
+  vars:
+    launch_daemon_label: dev.tbhb.host-pull
+    launch_daemon_source: "{{ role_path }}/templates/dev.tbhb.host-pull.plist.j2"
+  when: ansible_facts.system == 'Darwin'

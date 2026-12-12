@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pull the signed ref, converge this host, and write one JSON line per run.
-# The systemd unit runs it under flock. It passes the host's own vars file
+# The timer units serialize runs. The wrapper passes the host's own vars file
 # and nothing else from the inventory.
 set -u
 
@@ -24,7 +24,7 @@ fi
 status=$?
 cat "$out"
 
-recap=$(sed -n -E '/ok=[0-9]+ +changed=[0-9]+ +unreachable=[0-9]+ +failed=[0-9]+/h;${x;p;}' "$out")
+recap=$(awk '/ok=[0-9]+ +changed=[0-9]+ +unreachable=[0-9]+ +failed=[0-9]+/ { recap = $0 } END { print recap }' "$out")
 count() {
   printf '%s' "$recap" | sed -n "s/.* $1=\\([0-9][0-9]*\\).*/\\1/p"
 }

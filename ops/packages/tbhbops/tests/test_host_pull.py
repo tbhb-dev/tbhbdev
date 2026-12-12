@@ -1,10 +1,11 @@
-"""Check the Linux pull role: its unit, wrapper, run log, own-vars rule, and entry playbook."""
+"""Check the host pull units, wrapper, run log, own-vars rule, and entry playbooks."""
 
-# cspell:ignore flock execstart ansible-pull
+# cspell:ignore flock lockf execstart ansible-pull
 
 import configparser
 import json
 import os
+import plistlib
 import subprocess
 from pathlib import Path
 
@@ -15,6 +16,8 @@ ROOT = next(path for path in Path(__file__).parents if (path / "ansible").is_dir
 ROLE = ROOT / "ansible/roles/host_pull"
 ROLES = ROOT / "ansible/roles"
 PLAYBOOK = ROOT / "ansible/playbooks/pull-linux.yml"
+MACOS_PLAYBOOK = ROOT / "ansible/playbooks/pull-macos.yml"
+MACOS_BOOTSTRAP = ROOT / "ansible/playbooks/host-pull-macos.yml"
 WRAPPER = ROLE / "files/host-pull.sh"
 GATE_SCRIPT = ROOT / "ansible/scripts/canary-gate.sh"
 DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
@@ -34,9 +37,13 @@ def render(name: str, **variables: object) -> str:
         undefined=jinja2.StrictUndefined, keep_trailing_newline=True
     )
     template = (ROLE / "templates" / name).read_text(encoding="utf-8")
-    return environment.from_string(template).render(
-        DEFAULTS | {"inventory_hostname": "canary-a"} | variables
-    )
+    role_vars = yaml.safe_load((ROLE / "vars/main.yml").read_text(encoding="utf-8"))
+    inputs = {"ansible_facts": {"system": "Linux"}, "inventory_hostname": "canary-a"}
+    values = DEFAULTS | role_vars | inputs | variables
+    for key, value in values.items():
+        if isinstance(value, str):
+            values[key] = environment.from_string(value).render(values)
+    return environment.from_string(template).render(values)
 
 
 def tasks_of(node: object) -> list[dict]:
@@ -129,6 +136,42 @@ def test_timer_runs_the_wrapper_under_flock() -> None:
         "randomizeddelaysec": "300",
         "persistent": "true",
     }
+
+
+def test_macos_daemon_runs_the_wrapper_hourly_as_ops() -> None:
+    template = "dev.tbhb.host-pull.plist.j2"
+    facts = {"system": "Darwin", "hostname": "local-mac"}
+    daemon = plistlib.loads(render(template, ansible_facts=facts).encode())
+    assert daemon["Label"] == "dev.tbhb.host-pull"
+    assert daemon["StartInterval"] == 3600
+    assert daemon["UserName"] == "ops"
+    assert daemon["ProgramArguments"][0] == "/usr/bin/lockf"
+    assert daemon["ProgramArguments"][-1] == "/Library/tbhb-host-pull/host-pull"
+    env = daemon["EnvironmentVariables"]
+    assert env["HOST_PULL_REF"] == "macos/stable"
+    assert env["HOST_PULL_NAME"] == "local-mac"
+    assert env["HOST_PULL_PLAYBOOK"] == "ops/ansible/playbooks/pull-macos.yml"
+    candidate = plistlib.loads(
+        render(template, ansible_facts=facts, host_pull_ref="macos/candidate").encode()
+    )
+    assert candidate["EnvironmentVariables"]["HOST_PULL_REF"] == "macos/candidate"
+
+
+def test_macos_plays_guard_the_invoker_before_gathering_facts() -> None:
+    condition = "lookup('ansible.builtin.pipe', '/usr/bin/id -un') == 'ops'"
+    for playbook in (MACOS_BOOTSTRAP, MACOS_PLAYBOOK):
+        (play,) = yaml.safe_load(playbook.read_text(encoding="utf-8"))
+        assert play["gather_facts"] is False
+        guard, setup = play["pre_tasks"]
+        assert condition in guard["ansible.builtin.assert"]["that"]
+        assert "ansible.builtin.setup" in setup
+
+
+def test_macos_entry_playbook_limits_convergence_to_agent_and_harness() -> None:
+    assert refusals(MACOS_PLAYBOOK) == []
+    (play,) = yaml.safe_load(MACOS_PLAYBOOK.read_text(encoding="utf-8"))
+    expected = "agent_account agent_reconverge codex_cli cue_cli claude_code agy_cli agent_harness"
+    assert role_names(play) == expected.split()
 
 
 def test_wrapper_pulls_locally_with_full_clone_and_verified_commit(

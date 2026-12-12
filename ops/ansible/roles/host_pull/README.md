@@ -1,9 +1,22 @@
 # `host_pull`
 
-This role installs a pull wrapper, a systemd service, and an hourly timer. A `flock` call wraps each run.
+<!-- cspell:words lockf -->
+
+This role schedules a pull every hour. Linux uses a systemd timer and `flock`. macOS uses the `dev.tbhb.host-pull` LaunchDaemon and `lockf`. The settings refresh in `agent_reconverge` has its own 900-second schedule.
 
 Each run pulls one ref with `ansible-pull -c local --full --verify-commit`: `candidate` on the canary, `stable` elsewhere. Vars come from `-e @<own vars file>` and nothing else. The keyring contains the release signing key from `host_pull_signing_key` and no other key.
 
 A run appends one JSON line to `/var/log/host-pull/host-pull.jsonl` with these fields: `run`, `commit`, `ref`, `check`, `ok`, `changed`, `failed`, `unreachable`, `reason` (`verify`, `fetch` or `play`), and `duration`. An unsigned commit fails with reason `verify`.
 
 `host_pull_check` defaults to true, so first runs report drift and leave the host unchanged. A render step delivers the vars file. This role doesn't write it.
+
+## macOS bootstrap
+
+Provision the agent workspace and signing tools before running `playbooks/host-pull-macos.yml` as `ops`. Bootstrap needs the release public key and the path to the Mac's own rendered vars. The Mac needs passwordless sudo for `ops` and working `git`, `gpg`, and `ansible-pull` binaries on the daemon's path. The single-host inventory uses the Mac's short hostname to match `ansible-pull`'s host limit.
+
+## Canary verification
+
+1. Bootstrap the canary with `host_pull_ref: macos/candidate` in check mode.
+2. When the drift report is clean, set `host_pull_check: false` and confirm two successful apply runs at the same commit with `changed: 0` on the second.
+3. Try a bad signature in an isolated checkout. The wrapper must exit with `reason: verify` before applying roles.
+4. After promotion, bootstrap the remaining Macs with the default `macos/stable` ref.
