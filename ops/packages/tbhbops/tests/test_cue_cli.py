@@ -14,7 +14,12 @@ ANSIBLE = next(
 )
 ROLE = ANSIBLE / "roles" / "cue_cli"
 REPO = ANSIBLE.parent.parent
-AGENT_PLAYBOOKS = ["agent-accounts.yml", "lab-hosts.yml", "lab-macos.yml"]
+AGENT_PLAYBOOKS = [
+    "agent-accounts.yml",
+    "lab-hosts.yml",
+    "lab-macos.yml",
+    "pull-macos.yml",
+]
 PLATFORMS = {"darwin_arm64", "linux_amd64", "linux_arm64"}
 
 

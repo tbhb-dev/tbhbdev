@@ -8,6 +8,8 @@ if TYPE_CHECKING:
 
 
 MARK = "# tbhbdev install"
+MEMORY_PROGRAM = "tbhbdev-next"
+AGY_MEMORY_GROUP = "tbhbdev-memory"
 AGY_EDITS = (
     "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content"
 )
@@ -58,6 +60,11 @@ def stop_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON
     return {"Stop": [stop if harness == "antigravity" else group(None, stop)]}
 
 
+def memory_guard(harness: str, timeout: int, *, program: str) -> JSON:
+    """The handler that redirects native memory writes to the memory commands."""
+    return handler(f"guard memory {harness}", timeout, program=program)
+
+
 def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]]:
     """A run's private session, Stop and git hook guard registrations.
 
@@ -79,11 +86,13 @@ def run_hooks(harness: str, *, program: str = "tbhbdev") -> dict[str, list[JSON]
     }
 
 
-def claude_hooks() -> dict[str, list[JSON]]:
+def claude_hooks(
+    *, memory_program: str | None = MEMORY_PROGRAM
+) -> dict[str, list[JSON]]:
     """Claude Code's hooks, the ones the tbhb-dev repositories used to carry."""
     record = handler("identity record claude")
     guard = handler("state-guard", HARNESS_TIMEOUT)
-    return {
+    events = {
         **stop_hooks("claude"),
         "SessionStart": [
             group(
@@ -114,12 +123,22 @@ def claude_hooks() -> dict[str, list[JSON]]:
         "PostToolUseFailure": [group("Bash", record)],
         "PostModelSwitch": [group(None, record)],
     }
+    if memory_program is not None:
+        events["PreToolUse"].append(
+            group(
+                "Write|Edit|MultiEdit|NotebookEdit|Bash",
+                memory_guard("claude", HARNESS_TIMEOUT, program=memory_program),
+            )
+        )
+    return events
 
 
-def codex_hooks() -> dict[str, list[JSON]]:
+def codex_hooks(
+    *, memory_program: str | None = MEMORY_PROGRAM
+) -> dict[str, list[JSON]]:
     """Codex's hooks, the ones the tbhb-dev repositories used to carry."""
     record = handler("identity record codex", CODEX_TIMEOUT)
-    return {
+    events = {
         **stop_hooks("codex"),
         "SessionStart": [group(None, record)],
         "SubagentStart": [group(None, record)],
@@ -137,12 +156,20 @@ def codex_hooks() -> dict[str, list[JSON]]:
             group("^Bash$", handler("guard-gh-config-dir", CODEX_TIMEOUT)),
         ],
     }
+    if memory_program is not None:
+        events["PreToolUse"].append(
+            group(
+                "^(apply_patch|Bash|shell)$",
+                memory_guard("codex", CODEX_TIMEOUT, program=memory_program),
+            )
+        )
+    return events
 
 
-def agy_hooks() -> JSON:
+def agy_hooks(*, memory_program: str | None = MEMORY_PROGRAM) -> JSON:
     """Antigravity's named hook groups, the ones the repositories used to carry."""
     record = handler("identity record antigravity", AGY_TIMEOUT)
-    return {
+    named: JSON = {
         "tbhbdev-run-stop": stop_hooks("antigravity"),
         "tbhbdev-identity": {
             "SessionStart": [handler("identity record antigravity")],
@@ -175,3 +202,13 @@ def agy_hooks() -> JSON:
             ],
         },
     }
+    if memory_program is not None:
+        named[AGY_MEMORY_GROUP] = {
+            "PreToolUse": [
+                group(
+                    f"run_command|add_ad_hoc_note|{AGY_EDITS}",
+                    memory_guard("antigravity", AGY_TIMEOUT, program=memory_program),
+                )
+            ],
+        }
+    return named
