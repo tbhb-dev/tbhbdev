@@ -11,6 +11,11 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/cli"
 )
 
+const (
+	guardCommand = "guard"
+	memoryName   = "memory"
+)
+
 func runGuard(t *testing.T, args []string, stdin string) (int, string, string) {
 	t.Helper()
 
@@ -35,7 +40,9 @@ func TestGuardMemoryIsRegistered(t *testing.T) {
 		t.Run(harness, func(t *testing.T) {
 			t.Parallel()
 
-			code, stdout, stderr := runGuard(t, []string{"guard", "memory", harness}, `{"tool_name":"add_ad_hoc_note"}`)
+			args := []string{guardCommand, memoryName, harness}
+
+			code, stdout, stderr := runGuard(t, args, `{"tool_name":"add_ad_hoc_note"}`)
 			if code != 0 || stderr != "" {
 				t.Fatalf("exit = %d, stderr = %q; want 0 and empty stderr", code, stderr)
 			}
@@ -50,7 +57,9 @@ func TestGuardMemoryIsRegistered(t *testing.T) {
 func TestGuardMemoryRejectsBadArguments(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"guard"}, {"guard", "memory"}, {"guard", "memory", "nope"}, {"guard", "other", "claude"}} {
+	for _, args := range [][]string{
+		{guardCommand}, {guardCommand, memoryName}, {guardCommand, memoryName, "nope"}, {guardCommand, "other", "claude"},
+	} {
 		code, _, stderr := runGuard(t, args, "{}")
 		if code == 0 || !strings.Contains(stderr, "usage") {
 			t.Errorf("args %v: exit = %d, stderr = %q; want failure with usage", args, code, stderr)

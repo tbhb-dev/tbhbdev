@@ -23,7 +23,6 @@ go_library(
         "//factory/cli/internal/adapters/worktree",
         "//factory/cli/internal/cmd/guard",
         "//factory/cli/internal/contentports",
-        "//factory/cli/internal/hookio",
         "//factory/support/command",
         "//factory/support/files/digest",
         "//factory/support/output",
