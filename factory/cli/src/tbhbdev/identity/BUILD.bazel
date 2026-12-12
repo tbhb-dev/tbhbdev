@@ -32,6 +32,7 @@ cli_py_library(
         ":payload",
         ":records",
         ":storage",
+        ":verify_range",
         "//factory/cli/src/tbhbdev/identity/antigravity:session",
         "//factory/cli/src/tbhbdev/identity/claude:hooks",
         "//factory/cli/src/tbhbdev/identity/codex:hooks",

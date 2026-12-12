@@ -8,7 +8,10 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_test(
     name = "e2e_test",
-    srcs = ["root_test.go"],
+    srcs = [
+        "pr_test.go",
+        "root_test.go",
+    ],
     data = glob(["testdata/**"]) + [
         "//factory/cli/cmd/tbhbdev-next",
         "//factory/cli/cmd/tbhbdev-next:tbhbdev-next-stamped",
@@ -21,6 +24,8 @@ go_test(
     },
     visibility = ["//factory/cli/go_checks:__pkg__"],
     deps = [
+        "//factory/cli/internal/adapters/githubcontent",
+        "//factory/cli/internal/cmd/pr",
         "//factory/support/testkit",
         "@com_github_rogpeppe_go_internal//testscript",
     ],

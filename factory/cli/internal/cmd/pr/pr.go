@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package pr builds the pr create, pr edit and pr title commands. Each one sends its text through
+// Package pr builds the pull request commands. Each write sends its text through
 // write.Sender, so the rules, the lint and the secret scan read the exact text that GitHub receives.
 package pr
 
@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/tbhbdev/factory/content/write"
 
 	"go.tbhb.dev/tbhbdev/factory/cli/internal/contentports"
+	"go.tbhb.dev/tbhbdev/factory/cli/internal/domain/repo"
 )
 
 // ErrRepo reports a --repo value that is not owner/name.
@@ -34,7 +35,7 @@ var ErrTitle = errors.New("--title must not be empty")
 // ErrBranch reports a missing --head value.
 var ErrBranch = errors.New("--head must name the branch to open")
 
-// Deps are the ports the commands write through. Writer.Kinds is ignored: each command registers
+// Deps are the ports the commands use. Writer.Kinds is ignored: each command registers
 // the kinds it needs. Open returns the courier that opens a pull request from head into base, and
 // OpenedBy is the value of the Opened-by line, which is empty when the opener has no root session.
 type Deps struct {
@@ -44,17 +45,27 @@ type Deps struct {
 	Audit    write.Audit
 	Stdin    io.Reader
 	Stdout   io.Writer
+	Reader   PullReader
 	OpenedBy string
 }
 
-// Run executes args as a pr subcommand: create, edit or title.
-func Run(ctx context.Context, deps Deps, args []string) error {
+// Command builds the pull request group without making requests.
+func Command(ctx context.Context, deps Deps) *cobra.Command {
 	group := new(cobra.Command)
 	group.Use = "pr"
-	group.Short = "Write GitHub pull requests through the checked path"
+	group.Short = "Read and write GitHub pull requests"
 	group.SilenceUsage = true
 	group.SilenceErrors = true
-	group.AddCommand(createCommand(ctx, deps), editCommand(ctx, deps), titleCommand(ctx, deps))
+	group.SetOut(deps.Stdout)
+	group.AddCommand(createCommand(ctx, deps), editCommand(ctx, deps), titleCommand(ctx, deps),
+		viewCommand(ctx, deps), listCommand(ctx, deps))
+
+	return group
+}
+
+// Run executes args as a pr subcommand.
+func Run(ctx context.Context, deps Deps, args []string) error {
+	group := Command(ctx, deps)
 	group.SetArgs(args)
 
 	err := group.ExecuteContext(ctx)
@@ -79,10 +90,10 @@ func failure(err error) error {
 }
 
 // target names pull request number in repo, written as kind.
-func target(repo string, number int, name ref.KindName) (ref.Ref, error) {
-	owner, repository, found := strings.Cut(repo, "/")
-	if !found || owner == "" || repository == "" || strings.Contains(repository, "/") {
-		return ref.Ref{}, fmt.Errorf("%w: %q", ErrRepo, repo)
+func target(slug string, number int, name ref.KindName) (ref.Ref, error) {
+	owner, repository, err := repo.ParseName(slug)
+	if err != nil {
+		return ref.Ref{}, fmt.Errorf("%w: %q", ErrRepo, slug)
 	}
 
 	if number <= 0 {

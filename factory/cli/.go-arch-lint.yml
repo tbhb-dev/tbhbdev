@@ -62,11 +62,11 @@ deps:
   contentschemas: {mayDependOn: [contentschemas]}
   cmdguard: {mayDependOn: [cmdguard, hookio, memory]}
   cmdissue: {mayDependOn: [cmdissue, contentports], canUse: [cobra, content]}
-  cmdpr: {mayDependOn: [cmdpr, contentports], canUse: [cobra, content]}
+  cmdpr: {mayDependOn: [cmdpr, contentports, repo], canUse: [cobra, content]}
   cmdreview: {mayDependOn: [cmdreview], canUse: [content]}
   credential: {mayDependOn: [credential]}
   cuevet: {mayDependOn: [cuevet], canUse: [support]}
-  e2e: {mayDependOn: [e2e], canUse: [testscript, testkit]}
+  e2e: {mayDependOn: [e2e, cmdpr, githubcontent], canUse: [testscript, testkit]}
   e2e_main: {mayDependOn: [e2e_main, cli]}
   githubcontent: {mayDependOn: [githubcontent, contentports], canUse: [content, github, github_support]}
   githubrepo: {mayDependOn: [githubrepo, repo], canUse: [github, github_support]}

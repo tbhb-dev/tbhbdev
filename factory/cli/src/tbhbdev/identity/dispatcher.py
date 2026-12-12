@@ -7,6 +7,7 @@ import sys
 lazy import traceback
 lazy from collections.abc import Mapping
 
+lazy from tbhbdev.identity import verify_range
 lazy from tbhbdev.identity.antigravity.session import record_agy, save_agy_session
 lazy from tbhbdev.identity.claude.hooks import handle_claude
 lazy from tbhbdev.identity.codex.hooks import handle_codex
@@ -55,7 +56,7 @@ def cmd_record(harness: str, env: Mapping[str, str]) -> int:
 USAGE = (
     "usage: tbhbdev identity record <harness> | trailer <msgfile> [source]"
     " | trailer --dry-run"
-    " | consume | check <msgfile> | stamp-docs"
+    " | consume | check <msgfile> | range check BASE TIP | stamp-docs"
 )
 
 
@@ -63,18 +64,21 @@ def main(argv: list[str], env: Mapping[str, str]) -> int:
     """Dispatch a command line (``argv`` without the program name)."""
     match argv:
         case ["record", harness, *_]:
-            return cmd_record(harness, env)
+            result = cmd_record(harness, env)
         case ["trailer", msgfile, *rest]:
-            return trailer_command(msgfile, rest[0] if rest else None, env)
+            result = trailer_command(msgfile, rest[0] if rest else None, env)
         case ["consume", *_]:
-            return claims.cmd_consume()
+            result = claims.cmd_consume()
         case ["stamp-docs", *_]:
-            return document_hooks.cmd_stamp_docs(env)
+            result = document_hooks.cmd_stamp_docs(env)
         case ["check", msgfile, *_]:
-            return commit_hooks.cmd_check(msgfile, env)
+            result = commit_hooks.cmd_check(msgfile, env)
+        case ["range", "check", *args]:
+            result = verify_range.main(args, "tbhbdev identity range check")
         case _:
             print(USAGE, file=sys.stderr)
-            return 2
+            result = 2
+    return result
 
 
 def run(argv: list[str], env: Mapping[str, str]) -> int:

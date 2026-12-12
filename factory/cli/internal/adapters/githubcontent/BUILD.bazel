@@ -11,7 +11,10 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_library(
     name = "githubcontent",
-    srcs = ["githubcontent.go"],
+    srcs = [
+        "githubcontent.go",
+        "pulls.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/adapters/githubcontent",
     visibility = ["//factory/cli:__subpackages__"],
     deps = [

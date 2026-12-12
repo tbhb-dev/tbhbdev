@@ -11,11 +11,15 @@ repo_files(visibility = ["//factory/cli:__pkg__"])
 
 go_library(
     name = "pr",
-    srcs = ["pr.go"],
+    srcs = [
+        "pr.go",
+        "read.go",
+    ],
     importpath = "go.tbhb.dev/tbhbdev/factory/cli/internal/cmd/pr",
     visibility = ["//factory/cli:__subpackages__"],
     deps = [
         "//factory/cli/internal/contentports",
+        "//factory/cli/internal/domain/repo",
         "//factory/content/attribute",
         "//factory/content/edit",
         "//factory/content/kind",

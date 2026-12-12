@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package contentports holds the types a content transport and the command line share:
-// the target of a write, the payload sent, and the error codes of the content domain.
+// Package contentports holds the types a content transport and the command line share.
 package contentports
 
 import (
@@ -87,6 +86,32 @@ type Payload struct {
 // Result names the issue or pull request a write reached.
 type Result struct {
 	Number int
+}
+
+// PullRef names a branch and the commit GitHub reported for it.
+type PullRef struct {
+	Ref string `json:"ref"`
+	SHA string `json:"sha"`
+}
+
+// PullSummary is the part of a pull request available in a repository listing.
+type PullSummary struct {
+	Head   PullRef  `json:"head"`
+	Base   PullRef  `json:"base"`
+	Title  string   `json:"title"`
+	State  string   `json:"state"`
+	Author string   `json:"author"`
+	Labels []string `json:"labels"`
+	Number int      `json:"number"`
+	Draft  bool     `json:"draft"`
+}
+
+// PullView adds the merge state and changed paths returned by the detail endpoints.
+type PullView struct {
+	*PullSummary
+
+	MergeState string   `json:"mergeState"`
+	Files      []string `json:"files"`
 }
 
 // Transport reads and writes content on one host.

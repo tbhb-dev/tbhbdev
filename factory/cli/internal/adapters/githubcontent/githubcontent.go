@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package githubcontent writes GitHub issues, comments and pull requests through go-github from a
+// Package githubcontent reads and writes GitHub content through go-github from a
 // fixed origin. It sets up its client the way githubrepo does: a pinned certificate pool, one
 // origin, and a quota slot and a token for each request.
 package githubcontent
@@ -352,6 +352,11 @@ func (c *Client) read(ctx context.Context, ref contentports.Ref) (liveIssue, *gi
 
 // classify turns a failed response into the content error that carries its code.
 func classify(resp *github.Response, err error) error {
+	if apiErr, ok := errors.AsType[*github.ErrorResponse](err); resp == nil && ok {
+		resp = new(github.Response)
+		resp.Response = apiErr.Response
+	}
+
 	if resp != nil && resp.Response != nil &&
 		(resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
 		return &contentports.Error{

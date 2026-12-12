@@ -316,7 +316,7 @@ def test_identity_only_accepts_agent_and_human_trailers(
     )
 
 
-def test_identity_only_skips_merges_and_base_history(
+def test_identity_only_accepts_merges_without_trailers_and_skips_base_history(
     repo: Repository, capsys: pytest.CaptureFixture[str]
 ) -> None:
     base = repo.commit(message="chore: already on main\n")
@@ -324,7 +324,11 @@ def test_identity_only_skips_merges_and_base_history(
     tip = merge(repo, base, queued, signed=False)
     assert verify_range.main(["--identity-only", base, tip], PROG) == 0
     assert capsys.readouterr() == (
-        f"{queued} ok feat: example\nverify-range: 1 commits, 0 failed\n",
+        (
+            f"{queued} ok feat: example\n"
+            f"{tip} ok Merge pull request #1 from example/branch\n"
+            "verify-range: 2 commits, 0 failed\n"
+        ),
         "",
     )
 

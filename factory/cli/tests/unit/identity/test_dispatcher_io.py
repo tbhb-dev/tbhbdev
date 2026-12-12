@@ -349,8 +349,25 @@ def test_main_dispatch(
     assert (
         dispatcher.USAGE == "usage: tbhbdev identity record <harness> | "
         "trailer <msgfile> [source] | trailer --dry-run "
-        "| consume | check <msgfile> | stamp-docs"
+        "| consume | check <msgfile> | range check BASE TIP | stamp-docs"
     )
+
+
+@pytest.mark.parametrize("flags", [[], ["--identity-only"]])
+@pytest.mark.parametrize("harness", ["unlisted", "unknown"])
+def test_range_check_refuses_unknown_harness_on_merge(
+    repo: Path, capsys: pytest.CaptureFixture[str], flags: list[str], harness: str
+) -> None:
+    assert git_commit(repo, "chore: base", None, "--allow-empty").returncode == 0
+    base = run_git(repo, "rev-parse", "HEAD").strip()
+    tree = run_git(repo, "rev-parse", "HEAD^{tree}").strip()
+    side = run_git(repo, "commit-tree", tree, "-p", base, "-m", "chore: side").strip()
+    tip = run_git(
+        repo, "commit-tree", tree, "-p", base, "-p", side,
+        "-m", f"Merge topic\n\nGenerated-by: LLM\n harness={harness};model=test",
+    ).strip()  # fmt: skip
+    assert dispatcher.run(["range", "check", *flags, side, tip], {}) == 1
+    assert f"unknown harness {harness}" in capsys.readouterr().out
 
 
 def test_runs_as_tbhbdev_identity(tmp_path: Path) -> None:
