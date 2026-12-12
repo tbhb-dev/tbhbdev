@@ -1,7 +1,8 @@
 """GraphQL query builders and missing org ID assignment for live issue reads."""
 
+from contextlib import suppress
 from typing import TYPE_CHECKING, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from tbhbdev.content.issue_client import SubprocessError
 from tbhbdev.content.model import Refused
@@ -87,6 +88,69 @@ def inline_fields(
         )
     parts.extend(extra)
     return " ".join(parts)
+
+
+def at(value: object, *path: str) -> object:
+    """Walk nested dicts by key, returning None when any step is missing."""
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def parse_uuid(value: object) -> str | None:
+    """Return a canonical UUID string, or None when invalid."""
+    if isinstance(value, str):
+        with suppress(ValueError):
+            return str(UUID(value.strip()))
+    return None
+
+
+def endpoint(value: Json) -> str:
+    """Format an issue or PR endpoint node as owner/repo#number."""
+    repo = at(value, "repository", "nameWithOwner")
+    number = value.get("number")
+    return f"{repo}#{number}" if repo and type(number) is int else "restricted"
+
+
+def matches_filters(row: Json, filters: Mapping[str, str]) -> bool:
+    """Return whether a hydrated issue row satisfies every active CLI filter."""
+    query = f"{row['title']}\n{row['body']}\n{at(row, 'fields', 'Name') or ''}"
+    prs = cast("list[str]", row.get("pull_requests", []))
+    values = {
+        "state": [row["state"]],
+        "type": [row.get("type")],
+        "status": [at(row, "fields", "Work status")],
+        "priority": [at(row, "fields", "Priority")],
+        "label": cast("list[str]", row.get("labels", [])),
+        "run": cast("list[str]", row.get("runs", [])),
+        "pr": prs + [pr.rpartition("#")[2] for pr in prs],
+    }
+    return all(
+        value.casefold() in query.casefold()
+        if key == "query"
+        else any(
+            value.casefold() == str(candidate).casefold()
+            for candidate in values[key]
+            if candidate is not None
+        )
+        for key, value in filters.items()
+    )
+
+
+def resolve_reference(rows: list[Json], reference: str) -> list[Json]:
+    """Match rows by UUID, Name, or alias."""
+    if identifier := parse_uuid(reference):
+        return [
+            row
+            for row in rows
+            if (row.get("id") or parse_uuid(at(row, "fields", "ID"))) == identifier
+        ]
+    return [
+        row
+        for row in rows
+        if reference == at(row, "fields", "Name")
+        or reference in cast("list[str]", at(row, "fields", "aliases") or [])
+    ]
 
 
 def org_id_field(

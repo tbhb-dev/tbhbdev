@@ -63,7 +63,7 @@ def test_issue_export_uses_inline_connections_without_per_issue_queries(
             assert "page: issues(" in query
             return {"data": {"repository": {"page": _page([inline_issue])}}}
 
-    real_reader_cls = getattr(export, "_GitHubReader")  # noqa: B009
+    real_reader_cls = vars(export)["_GitHubReader"]
 
     def _make_reader() -> object:
         reader = real_reader_cls()

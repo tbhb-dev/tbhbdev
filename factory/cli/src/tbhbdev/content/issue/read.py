@@ -5,9 +5,7 @@ import json
 import os
 import re
 import sys
-from contextlib import suppress
 from typing import TYPE_CHECKING, cast
-from uuid import UUID
 
 from tbhbdev.content.issue.read_graphql import (
     CONNECTION,
@@ -20,6 +18,21 @@ from tbhbdev.content.issue.read_graphql import (
     REPOSITORY,
     assign_org_id,
     inline_fields,
+)
+from tbhbdev.content.issue.read_graphql import (
+    at as _at,
+)
+from tbhbdev.content.issue.read_graphql import (
+    endpoint as _endpoint,
+)
+from tbhbdev.content.issue.read_graphql import (
+    matches_filters as _matches,
+)
+from tbhbdev.content.issue.read_graphql import (
+    parse_uuid as _uuid,
+)
+from tbhbdev.content.issue.read_graphql import (
+    resolve_reference as _resolve_reference,
 )
 from tbhbdev.content.issue.read_snapshot import (
     SnapshotReadOps,
@@ -75,25 +88,6 @@ def qualified_ref(source: str) -> IssueRef | None:
     if match := _REFERENCE.fullmatch(source):
         return IssueRef(match["owner"], match["repo"], int(match["number"]))
     return None
-
-
-def _at(value: object, *path: str) -> object:
-    for key in path:
-        value = value.get(key) if isinstance(value, dict) else None
-    return value
-
-
-def _uuid(value: object) -> str | None:
-    if isinstance(value, str):
-        with suppress(ValueError):
-            return str(UUID(value.strip()))
-    return None
-
-
-def _endpoint(value: Json) -> str:
-    repo = _at(value, "repository", "nameWithOwner")
-    number = value.get("number")
-    return f"{repo}#{number}" if repo and type(number) is int else "restricted"
 
 
 class _GitHubReader:
@@ -305,45 +299,6 @@ class _GitHubReader:
             )
             rows.extend(self.summary(node, repo) for node in nodes)
         return rows
-
-
-def _matches(row: Json, filters: Mapping[str, str]) -> bool:
-    query = f"{row['title']}\n{row['body']}\n{_at(row, 'fields', 'Name') or ''}"
-    prs = cast("list[str]", row.get("pull_requests", []))
-    values = {
-        "state": [row["state"]],
-        "type": [row.get("type")],
-        "status": [_at(row, "fields", "Work status")],
-        "priority": [_at(row, "fields", "Priority")],
-        "label": cast("list[str]", row.get("labels", [])),
-        "run": cast("list[str]", row.get("runs", [])),
-        "pr": prs + [pr.rpartition("#")[2] for pr in prs],
-    }
-    return all(
-        value.casefold() in query.casefold()
-        if key == "query"
-        else any(
-            value.casefold() == str(candidate).casefold()
-            for candidate in values[key]
-            if candidate is not None
-        )
-        for key, value in filters.items()
-    )
-
-
-def _resolve_reference(rows: list[Json], reference: str) -> list[Json]:
-    if identifier := _uuid(reference):
-        return [
-            row
-            for row in rows
-            if (row.get("id") or _uuid(_at(row, "fields", "ID"))) == identifier
-        ]
-    return [
-        row
-        for row in rows
-        if reference == _at(row, "fields", "Name")
-        or reference in cast("list[str]", _at(row, "fields", "aliases") or [])
-    ]
 
 
 def _read_github_issues(
