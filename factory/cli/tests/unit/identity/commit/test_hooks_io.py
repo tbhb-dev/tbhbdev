@@ -5,7 +5,6 @@
 
 import json
 import os
-import subprocess
 from typing import cast
 lazy from pathlib import Path
 
@@ -28,9 +27,9 @@ from unit.identity.identity_fixtures import (
     generated_subagents,
     git_commit,
     hook_data,
-    hook_env,
     hook_rollouts,
     init_repo,
+    install_test_hooks,
     last_message,
     meta,
     msg_file,
@@ -545,12 +544,7 @@ def with_msg_linter(wired: Path) -> Path:
         }
     )
     config.write_text(yaml.safe_dump(loaded_config), encoding="utf-8")
-    subprocess.run(
-        ["tbhbdev", "install"],
-        check=True,
-        capture_output=True,
-        env=hook_env(),
-    )
+    install_test_hooks(wired)
     run_git(wired, "add", "cog.sh", ".pre-commit-config.yaml")
     done = git_commit(wired, "chore: linter", HUMAN_COMMIT_ENV)
     assert done.returncode == 0, done.stderr

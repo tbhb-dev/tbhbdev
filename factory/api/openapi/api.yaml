@@ -7,7 +7,7 @@ openapi: 3.0.3
 info:
   title: Factory API
   version: 1.0.0
-  description: The factory API reports its build version, its health and its database schema version.
+  description: The factory API creates user sessions and reports its build version, health, and database schema version.
 paths:
   /v1/version:
     get:
@@ -35,6 +35,51 @@ paths:
                 $ref: "#/components/schemas/Schema"
         "503":
           description: The database does not answer or its schema is dirty.
+  /v1/sessions:
+    post:
+      operationId: createSession
+      summary: Create a user session from a GitHub authorization code.
+      tags: [sessions]
+      security: [{serviceToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionExchange"
+      responses:
+        "201":
+          description: The new session and user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedSession"
+        "400":
+          description: The request is invalid or GitHub rejected the code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionError"
+        "401":
+          description: The service token is missing or invalid.
+        "403":
+          description: The caller is forbidden or the user lacks active organization membership.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionError"
+        "502":
+          description: GitHub rejected the App credentials or the exchange failed upstream.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionError"
+        "503":
+          description: The API could not save the session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionError"
   /healthz:
     get:
       operationId: getHealth
@@ -54,7 +99,39 @@ paths:
         "503":
           description: The server does not accept requests yet.
 components:
+  securitySchemes:
+    serviceToken:
+      type: http
+      scheme: bearer
   schemas:
+    SessionExchange:
+      type: object
+      required: [provider, code, verifier, redirect_uri]
+      properties:
+        provider: {type: string, enum: [github]}
+        code: {type: string, minLength: 1}
+        verifier: {type: string, minLength: 1}
+        redirect_uri: {type: string}
+    CreatedSession:
+      type: object
+      required: [session_id, user, expires_at]
+      properties:
+        session_id: {type: string}
+        user:
+          $ref: "#/components/schemas/SessionUser"
+        expires_at: {type: string, format: date-time}
+    SessionUser:
+      type: object
+      required: [id, login]
+      properties:
+        id: {type: string}
+        login: {type: string}
+    SessionError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+
     Version:
       type: object
       required: [version]

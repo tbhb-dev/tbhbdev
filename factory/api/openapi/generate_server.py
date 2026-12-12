@@ -19,6 +19,14 @@ def main() -> None:
     for path, path_item in contract["paths"].items():
         for method, operation in path_item.items():
             name = operation["operationId"]
+            route = {
+                "name": name[0].upper() + name[1:],
+                "pattern": f"{method.upper()} {path}",
+                "body": "requestBody" in operation,
+            }
+            routes.append(route)
+            if route["body"]:
+                continue
             responses = operation["responses"]
             status, *other = sorted(responses)
             media = responses[status].get("content", {})
@@ -29,15 +37,7 @@ def main() -> None:
                 fields = contract["components"]["schemas"][model]["properties"]
                 models[model] = list(fields)
             (failure,) = other or [""]
-            routes.append(
-                {
-                    "name": name[0].upper() + name[1:],
-                    "pattern": f"{method.upper()} {path}",
-                    "model": model,
-                    "status": status,
-                    "failure": failure,
-                }
-            )
+            route.update(model=model, status=status, failure=failure)
 
     environment = Environment(
         loader=FileSystemLoader(source),

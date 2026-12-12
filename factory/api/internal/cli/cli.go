@@ -125,9 +125,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) errs.Exit
 			}
 			defer db.Close()
 
+			signIn, err := loadSignIn()
+			if err != nil {
+				return &errs.Error{Code: "config", Cause: err}
+			}
+
 			return httpin.Serve(
 				cmd.Context(), address, version,
-				os.Getenv("TBHBDEV_API_ENVIRONMENT"), os.Getenv("TBHBDEV_API_CALLERS"), db,
+				os.Getenv("TBHBDEV_API_ENVIRONMENT"), os.Getenv("TBHBDEV_API_CALLERS"), db, signIn,
 			)
 		},
 	}

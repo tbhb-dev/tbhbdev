@@ -55,6 +55,13 @@ func TestExchangeAndRefresh(t *testing.T) {
 
 	now := time.Unix(1_000, 0)
 	client := stubClient(func(req *http.Request) (int, string) {
+		switch req.URL.Path {
+		case "/user":
+			return http.StatusOK, `{"id":42,"login":"member"}`
+		case "/user/memberships/orgs/example":
+			return http.StatusOK, `{"state":"active"}`
+		}
+
 		checkTokenRequest(t, req)
 
 		if req.Form.Get("grant_type") == "refresh_token" {
@@ -81,6 +88,11 @@ func TestExchangeAndRefresh(t *testing.T) {
 	}
 
 	checkTokens(t, first, "first", "first-refresh", now)
+
+	id, login, err := client.Identity(t.Context(), first.AccessToken, "example")
+	if err != nil || id != 42 || login != "member" {
+		t.Errorf("identity = %d, %q, %v", id, login, err)
+	}
 
 	later := now.Add(time.Minute)
 

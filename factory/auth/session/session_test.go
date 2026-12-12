@@ -4,6 +4,7 @@
 package session_test
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"os"
@@ -50,6 +51,11 @@ func TestSealAndOpenAcrossKeyRotation(t *testing.T) {
 	}
 
 	rotated := loadKeys(t, newKey, oldKey)
+
+	keyID, access, refresh := rotated.SealTokens(want.ID, "test-token", "test-token")
+	if keyID != "k2" || bytes.Equal(access, refresh) || bytes.Contains(access, []byte("test-token")) {
+		t.Error("token sealing did not use the active key and separate nonces")
+	}
 
 	got, err := session.Open(rotated, sealed, now)
 	if err != nil {
